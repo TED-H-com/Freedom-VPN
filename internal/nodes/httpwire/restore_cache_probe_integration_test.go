@@ -14,6 +14,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki/pkitest"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 	"github.com/TED-H-com/Freedom-VPN/pkg/envelope"
@@ -108,6 +109,7 @@ func TestAT30_D095_HTTPRestoreCacheProbe(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.completeBeforeObservation {
+				usagetest.CompleteRecoveryCatchUp(t, r.Pool)
 				if err = ledger.CompleteRecovery(t.Context(), nodes.SystemActorUUID.String()); err != nil {
 					t.Fatal(err)
 				}

@@ -46,6 +46,7 @@ on:
       - internal/signing/*
       - internal/usage/*
       - internal/usage/cmd/**
+      - internal/usage/usagetest/**
       - mk/e2e.mk
       - node/agent/**
       - node/dns/**

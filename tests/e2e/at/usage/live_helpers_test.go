@@ -503,9 +503,11 @@ func (s *liveSuite) buildAndInstallUsageAdmin() {
 	}
 }
 
+// runUsageAdmin allows 12 minutes so complete-recovery -wait 10m can wait for
+// the worker's recovery catch-up.
 func (s *liveSuite) runUsageAdmin(args ...string) ([]byte, int, error) {
 	fullArgs := append([]string{"/tmp/fvpn-usage-admin", "-config", "/etc/fvpn/central.json"}, args...)
-	return s.execInContainer("control", fullArgs...)
+	return s.execInContainerTimeout(12*time.Minute, "control", fullArgs...)
 }
 
 func (s *liveSuite) ackNodeGeneration(nodeID, incID uuid.UUID, nodeClient *http.Client, targetGen uint64) (uuid.UUID, uint64, time.Time, api.DesiredState) {

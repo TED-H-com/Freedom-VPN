@@ -84,6 +84,7 @@ func replayNotFinishedError(open []openReplayStream) error {
 		reported = reported[:maxReportedOpenStreams]
 	}
 	return apierr.New(apierr.StateConflict, b.String()).
+		WithDetail("waiting_for", "replay").
 		WithDetail("open_stream_count", len(open)).
 		WithDetail("open_streams", reported)
 }

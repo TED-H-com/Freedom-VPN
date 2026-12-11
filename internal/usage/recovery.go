@@ -330,17 +330,50 @@ func (s *Service) BeginRecovery(ctx context.Context, req RecoveryRequest) (Recov
 	return result, nil
 }
 
-// CompleteRecovery exits reconciling mode after replay/gap recording finishes
-// (§17.3, §17.4 step 5). It refuses with STATE_CONFLICT, changing nothing, when
-// the ledger is not reconciling under an open recovery record, or when a stream
-// of a current incarnation still has a sequence gap in the current epoch: the
-// node must replay the range or report it replay_unavailable first.
+// CompleteRecoveryRequest asks complete-recovery to return the ledger to normal.
+type CompleteRecoveryRequest struct {
+	Actor string
+	// SkipCatchUpReason, when not blank, completes without waiting for the
+	// recovery catch-up runs; the reason is recorded in the audit row. It never
+	// skips the replay check.
+	SkipCatchUpReason string
+}
+
+// RecoveryCompletion reports what complete-recovery found when it succeeded.
+type RecoveryCompletion struct {
+	RecoveryID                uuid.UUID      `json:"recovery_id"`
+	LedgerEpoch               uuid.UUID      `json:"ledger_epoch"`
+	CatchUp                   []CatchUpStep  `json:"catch_up"`
+	CatchUpSkippedReason      string         `json:"catch_up_skipped_reason,omitempty"`
+	DeadLetteredSinceRecovery map[string]int `json:"dead_lettered_since_recovery"`
+}
+
+// CompleteRecovery is CompleteRecoveryWithReport without a skip reason.
 func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
+	_, err := s.CompleteRecoveryWithReport(ctx, CompleteRecoveryRequest{Actor: actor})
+	return err
+}
+
+// CompleteRecoveryWithReport exits reconciling mode once recovery has finished
+// (§17.3, §17.4 step 5). It refuses with STATE_CONFLICT, changing nothing:
+//   - when the ledger is not reconciling under an open recovery record;
+//   - while a stream of a current incarnation still has a sequence gap in the
+//     current epoch (the node must replay the range or report it
+//     replay_unavailable first); details carry waiting_for = "replay";
+//   - while the recovery catch-up runs (RecoveryCatchUpSteps) have not all been
+//     delivered, unless SkipCatchUpReason is given; details carry
+//     waiting_for = "catch_up".
+//
+// Dead letters since the recovery began are reported, not waited for.
+func (s *Service) CompleteRecoveryWithReport(ctx context.Context, req CompleteRecoveryRequest) (RecoveryCompletion, error) {
+	actor := req.Actor
 	if strings.TrimSpace(actor) == "" {
-		return apierr.Validation("actor is required", apierr.FieldError{Field: "/actor", Reason: "required"})
+		return RecoveryCompletion{}, apierr.Validation("actor is required", apierr.FieldError{Field: "/actor", Reason: "required"})
 	}
+	skipReason := strings.TrimSpace(req.SkipCatchUpReason)
 	now := s.now()
-	return db.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
+	var result RecoveryCompletion
+	err := db.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
 		state, err := s.lockLedgerStateForUpdateInTx(ctx, tx)
 		if err != nil {
 			return err
@@ -358,6 +391,28 @@ func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 		}
 		if len(open) > 0 {
 			return replayNotFinishedError(open)
+		}
+		steps, caughtUp, err := recoveryCatchUpInTx(ctx, tx, *state.ActiveRecoveryID)
+		if err != nil {
+			return err
+		}
+		if !caughtUp {
+			if skipReason == "" {
+				return catchUpNotFinishedError(steps)
+			}
+			for i := range steps {
+				if steps[i].Status != CatchUpDone {
+					steps[i].Status = CatchUpSkipped
+				}
+			}
+		}
+		var recoveryBegan time.Time
+		if err := tx.QueryRow(ctx, `SELECT created_at FROM usage_recovery_records WHERE id = $1`, *state.ActiveRecoveryID).Scan(&recoveryBegan); err != nil {
+			return fmt.Errorf("usage: read recovery record: %w", err)
+		}
+		deadLetters, err := deadLettersSinceInTx(ctx, tx, recoveryBegan)
+		if err != nil {
+			return err
 		}
 
 		tag, err := tx.Exec(ctx, `
@@ -398,7 +453,15 @@ func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 			"actor":           actor,
 		}
 		afterMap["recovery_id"] = state.ActiveRecoveryID.String()
-		afterBytes, _ := json.Marshal(afterMap)
+		afterMap["catch_up"] = steps
+		afterMap["dead_lettered_since_recovery"] = deadLetters
+		if !caughtUp {
+			afterMap["catch_up_skipped_reason"] = skipReason
+		}
+		afterBytes, err := json.Marshal(afterMap)
+		if err != nil {
+			return fmt.Errorf("usage: encode complete_recovery audit: %w", err)
+		}
 		if err := db.AppendAudit(ctx, tx, db.AuditEvent{
 			Actor:         actID,
 			ActorType:     actType,
@@ -411,8 +474,21 @@ func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 		}); err != nil {
 			return fmt.Errorf("usage: append complete_recovery audit: %w", err)
 		}
+		result = RecoveryCompletion{
+			RecoveryID:                *state.ActiveRecoveryID,
+			LedgerEpoch:               state.LedgerEpoch,
+			CatchUp:                   steps,
+			DeadLetteredSinceRecovery: deadLetters,
+		}
+		if !caughtUp {
+			result.CatchUpSkippedReason = skipReason
+		}
 		return nil
 	})
+	if err != nil {
+		return RecoveryCompletion{}, err
+	}
+	return result, nil
 }
 
 // RecordReplayUnavailable records unrecoverable sequence ranges reported by a node

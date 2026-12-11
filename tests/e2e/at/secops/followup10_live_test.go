@@ -533,7 +533,7 @@ func (p *liveProbe) runProductRestoreProtocol9(
 
 	// Step 5: complete-recovery
 	step5Time := time.Now().UTC()
-	step5Cmd, _ := p.runUsageAdmin(cfgPath, "complete-recovery", "--actor", actor)
+	step5Cmd, _ := p.runUsageAdmin(cfgPath, "complete-recovery", "--actor", actor, "--wait", "10m")
 	var modeAfterComplete string
 	var reconcilingCount int
 	if err := p.db.QueryRow(ctx, `SELECT mode FROM usage_ledger_state WHERE id='00000000-0000-0000-0000-000000000130'`).Scan(&modeAfterComplete); err != nil {

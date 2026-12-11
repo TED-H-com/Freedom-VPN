@@ -17,6 +17,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/TED-H-com/Freedom-VPN/pkg/envelope"
@@ -164,6 +165,7 @@ func TestAT29_RecoveryLeaseFence(t *testing.T) {
 		t.Errorf("entitlement reader called %d times in recovery", forbidden.calls)
 	}
 	f.lease.entitlements = reader
+	usagetest.CompleteRecoveryCatchUp(t, f.pool)
 	if err := f.usage.CompleteRecovery(t.Context(), "TEST ONLY actor"); err != nil {
 		t.Fatalf("complete recovery: %v", err)
 	}

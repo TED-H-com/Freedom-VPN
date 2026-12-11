@@ -4,6 +4,8 @@ package worker
 
 import (
 	"crypto/ed25519"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/members/httpadapter"
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	usageledger "github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -218,6 +221,12 @@ func TestRecoveryCatchUp_BillingThenMembers(t *testing.T) {
 	rows = catchUpRows(t, pool, rec2)
 	if got := catchUpTypes(rows); !catchUpEqual(got, []string{"billing.reconcile", "billing.reconcile", "members.reconcile"}) {
 		t.Fatalf("second recovery after billing finished: %v", got)
+	}
+	// complete-recovery reads the same runs: it waits for the member sweep.
+	err := svc2.CompleteRecovery(t.Context(), "TEST ONLY actor")
+	if ae := (*apierr.Error)(nil); !errors.As(err, &ae) || ae.Code != apierr.StateConflict || ae.Details["waiting_for"] != "catch_up" ||
+		!strings.Contains(ae.Message, "members.reconcile is running") {
+		t.Fatalf("complete-recovery with the member sweep pending: %v, want a catch-up refusal", err)
 	}
 	catchUpDeliver(t, pool, rows[2].ID)
 	if err := svc2.CompleteRecovery(t.Context(), "TEST ONLY actor"); err != nil {

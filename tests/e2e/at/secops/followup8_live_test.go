@@ -1094,18 +1094,25 @@ func (p *liveProbe) runUsageAdmin(cfgPath string, subArgs ...string) (map[string
 	start := time.Now()
 	cmd := exec.CommandContext(p.t.Context(), "go", argv...)
 	cmd.Dir = p.root
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		p.t.Fatalf("fvpn-usage-admin %v failed: %v (%s)", subArgs, err, strings.TrimSpace(string(out)))
+	// stdout is the JSON result; stderr carries go run and complete-recovery
+	// --wait progress lines.
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		p.t.Fatalf("fvpn-usage-admin %v failed: %v (%s)", subArgs, err, strings.TrimSpace(stderr.String()+"\n"+stdout.String()))
 	}
 	var parsed any
-	_ = json.Unmarshal(out, &parsed)
-	return map[string]any{
+	_ = json.Unmarshal(stdout.Bytes(), &parsed)
+	record := map[string]any{
 		"command":         append([]string{"go"}, argv...),
 		"elapsed_seconds": time.Since(start).Seconds(),
 		"exit_code":       0,
 		"output":          parsed,
-	}, parsed
+	}
+	if progress := strings.TrimSpace(stderr.String()); progress != "" {
+		record["stderr"] = progress
+	}
+	return record, parsed
 }
 
 func (p *liveProbe) runProductRestoreProtocol(image string, t0Time time.Time, nodeID uuid.UUID, n0Seq, n1Seq uint64, m1, m2 *liveSession, peerM2D1 flowPeer) map[string]any {
@@ -1176,7 +1183,7 @@ func (p *liveProbe) runProductRestoreProtocol(image string, t0Time time.Time, no
 
 	// Step 5: complete-recovery
 	step5Time := time.Now().UTC()
-	step5Cmd, _ := p.runUsageAdmin(cfgPath, "complete-recovery", "--actor", actor)
+	step5Cmd, _ := p.runUsageAdmin(cfgPath, "complete-recovery", "--actor", actor, "--wait", "10m")
 	var modeAfterComplete string
 	var reconcilingCount int
 	if err := p.db.QueryRow(ctx, `SELECT mode FROM usage_ledger_state WHERE id='00000000-0000-0000-0000-000000000130'`).Scan(&modeAfterComplete); err != nil {

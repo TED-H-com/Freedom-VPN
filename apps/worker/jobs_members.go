@@ -16,6 +16,7 @@ import (
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	nodelib "github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/commandtx"
+	usagepkg "github.com/TED-H-com/Freedom-VPN/internal/usage"
 	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -446,19 +447,16 @@ func memberScheduleCycle(ctx context.Context, s *membersruntime.Services) error 
 	return scheduleRecoveryCatchUp(ctx, s)
 }
 
-// recoveryCatchUpOrder is the member work a usage-ledger recovery reruns before
-// complete-recovery (§17.4 step 5): a full billing reconcile, then a full member
-// sweep that starts only after every billing page is delivered, so entitlements
-// recomputed from the restored database reflect the payment provider first.
-var recoveryCatchUpOrder = []string{"billing.reconcile", "members.reconcile"}
-
-// scheduleRecoveryCatchUp queues the next catch-up step while the ledger is
-// reconciling under an open recovery record. Each step is one run whose pages
-// carry the recovery id. A step is done when some run of it has every page
-// delivered; while a run has a page waiting it is left alone; a step with no
-// run, or whose runs all ended in a dead letter, gets a fresh run. Run ids
-// derive from the recovery, the step and the run count, so schedule ticks on
-// several workers queue the same row once.
+// scheduleRecoveryCatchUp queues the next step of usagepkg.RecoveryCatchUpSteps
+// (§17.4 step 5: a full billing reconcile, then a full member sweep that starts
+// only after every billing page is delivered, so entitlements recomputed from
+// the restored database reflect the payment provider first) while the ledger is
+// reconciling under an open recovery record; complete-recovery waits for both.
+// Each step is one run whose pages carry the recovery id. A step is done when
+// some run of it has every page delivered; while a run has a page waiting it is
+// left alone; a step with no run, or whose runs all ended in a dead letter,
+// gets a fresh run. Run ids derive from the recovery, the step and the run
+// count, so schedule ticks on several workers queue the same row once.
 func scheduleRecoveryCatchUp(ctx context.Context, s *membersruntime.Services) error {
 	pool := s.HTTP.Members.Pool
 	var recovery uuid.UUID
@@ -472,7 +470,7 @@ func scheduleRecoveryCatchUp(ctx context.Context, s *membersruntime.Services) er
 	if err != nil {
 		return err
 	}
-	for _, name := range recoveryCatchUpOrder {
+	for _, name := range usagepkg.RecoveryCatchUpSteps {
 		var runs int
 		var done, pending bool
 		if err := pool.QueryRow(ctx, `WITH runs AS (
