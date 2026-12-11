@@ -252,3 +252,26 @@ upstream dependents adopt a compatible patched minimatch API. Do not apply the
 blanket override solely to clear the advisory. Any eventual dependency repair
 must pass a clean install, `portal-verify`, and the live `portal-e2e` suite, plus
 the PR's own Portal CI before merge. No alert dismissal was performed.
+
+## Development dependency update — 2026-12-11
+
+Dependabot reported five open alerts on `apps/portal/package-lock.json`, all
+`scope: development`, and `npm audit` reported one more:
+
+| Package | Locked | Now | Advisories | Path |
+| --- | --- | --- | --- | --- |
+| `cross-spawn` | 7.0.6 | 7.1.2 | GHSA-ghv9-86vm-4v8m (critical), GHSA-w3gc-668g-rf8f, GHSA-m6qr-m48x-3xhh (Windows command and argument injection) | `eslint` |
+| `minimatch` | 11.0.5 | 11.0.12 | GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 | `@typescript-eslint/typescript-estree@8.25.0` (pinned by the `overrides` entry in `package.json`) |
+| `ws` | 8.22.0 | 8.23.2 | GHSA-37g9-w4hg-h9qr (memory exhaustion through pong replies) | `jsdom` (Vitest environment) |
+
+Only those three lockfile entries (version, tarball and integrity) and the
+override pin changed. Each new version keeps its parent's semver range and the
+same dependency list, so no other package moved. The `minimatch@3.1.5` copies
+used by ESLint and `eslint-plugin-jsx-a11y` are outside every advisory range and
+stay as they are, so the jsx-a11y break described in the follow-up 19 section
+above does not apply. None of these packages is in the production bundle.
+
+After a clean `npm ci`: `npm audit` reports 0 vulnerabilities; `npm run
+typecheck`, `npm run lint`, `npm run format:check`, `npm run test:coverage`
+(Node harness tests and 367 Vitest tests) and `npm run build` pass. The
+Playwright `portal-e2e` suite runs in the Portal CI workflow.
