@@ -166,20 +166,30 @@ func (s *Service) getLedgerStateInTx(ctx context.Context, tx pgx.Tx) (LedgerStat
 }
 
 func (s *Service) lockLedgerStateForShareInTx(ctx context.Context, tx pgx.Tx) (LedgerState, error) {
-	return s.queryLedgerStateInTx(ctx, tx, "FOR SHARE OF s")
+	return s.queryLedgerStateInTx(ctx, tx, "FOR SHARE")
 }
 
 func (s *Service) lockLedgerStateForUpdateInTx(ctx context.Context, tx pgx.Tx) (LedgerState, error) {
-	return s.queryLedgerStateInTx(ctx, tx, "FOR UPDATE OF s")
+	return s.queryLedgerStateInTx(ctx, tx, "FOR UPDATE")
 }
 
+// queryLedgerStateInTx reads the ledger state, first locking the singleton row
+// with lockClause when one is given. The lock is a statement of its own: a
+// joined SELECT ... FOR SHARE OF s that waits on BeginRecovery re-checks the
+// join against the epoch row it read before waiting, matches nothing and
+// returns no row. The read after the lock sees the committed recovery.
 func (s *Service) queryLedgerStateInTx(ctx context.Context, tx pgx.Tx, lockClause string) (LedgerState, error) {
 	var (
 		st      LedgerState
 		modeStr string
 		genText string
 	)
-	q := `
+	if lockClause != "" {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM usage_ledger_state WHERE id = $1 `+lockClause, ledgerStateSingletonID); err != nil {
+			return LedgerState{}, fmt.Errorf("usage: lock ledger state in tx: %w", err)
+		}
+	}
+	const q = `
 		SELECT s.current_epoch,
 		       s.mode,
 		       s.mode_reason,
@@ -192,9 +202,6 @@ func (s *Service) queryLedgerStateInTx(ctx context.Context, tx pgx.Tx, lockClaus
 		  ON g.projection_name = $2 AND g.state = 'active'
 		WHERE s.id = $1
 	`
-	if lockClause != "" {
-		q += "\n\t\t" + lockClause
-	}
 	err := tx.QueryRow(ctx, q, ledgerStateSingletonID, ProjectionNameMemberUsage).Scan(
 		&st.LedgerEpoch,
 		&modeStr,
