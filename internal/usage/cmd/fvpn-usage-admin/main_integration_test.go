@@ -68,6 +68,7 @@ func TestCLI_FreezeRecoveryCompleteAdjustAndAudit(t *testing.T) {
 
 	// 3. complete-recovery
 	out.Reset()
+	usagetest.CompleteRecoveryCatchUp(t, pool)
 	if err := Run(ctx, svc, []string{"complete-recovery", "--actor", adminID.String()}, &out); err != nil {
 		t.Fatalf("Run complete-recovery: %v", err)
 	}

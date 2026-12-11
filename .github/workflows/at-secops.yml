@@ -34,6 +34,7 @@ on:
       - 'internal/signing/*'
       - 'internal/usage/*'
       - 'internal/usage/cmd/**'
+      - 'internal/usage/usagetest/**'
       - 'node/agent/observe.go'
       - 'node/agent/serving.go'
       - 'node/agent/sync.go'

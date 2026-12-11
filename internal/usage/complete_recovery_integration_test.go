@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
 	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
@@ -86,6 +87,7 @@ func TestCompleteRecovery_RequiresReconcilingMode(t *testing.T) {
 	if _, err := env.svc.BeginRecovery(ctx, usage.RecoveryRequest{RestoredTo: env.now, Reason: "restore drill", Actor: "ops-admin"}); err != nil {
 		t.Fatalf("BeginRecovery: %v", err)
 	}
+	usagetest.CompleteRecoveryCatchUp(t, env.pool)
 	if err := env.svc.CompleteRecovery(ctx, "ops-admin"); err != nil {
 		t.Fatalf("CompleteRecovery with nothing to replay: %v", err)
 	}
@@ -149,6 +151,7 @@ func TestCompleteRecovery_WaitsForUnresolvedReplay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BeginRecovery: %v", err)
 	}
+	usagetest.CompleteRecoveryCatchUp(t, env.pool)
 	before := readCompleteRecoveryView(t, env)
 	if before.Mode != "reconciling" || before.RecordStatus != "reconciling" || before.RollupsReconciling == 0 {
 		t.Fatalf("after BeginRecovery: %+v, want reconciling with rollups marked", before)

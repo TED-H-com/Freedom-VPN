@@ -11,6 +11,7 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
@@ -121,6 +122,7 @@ func TestAT30_IsolatedRestoreReplayer(t *testing.T) {
 	if accepted != 10-int(expectedACK) || duplicate != int(expectedACK) || repeat != 10 || again.HighestContiguousSeq != 10 {
 		t.Fatalf("replay counts accepted=%d duplicate=%d repeat=%d ack=%s", accepted, duplicate, repeat, again.HighestContiguousSeq)
 	}
+	usagetest.CompleteRecoveryCatchUp(t, pool)
 	if svc.CompleteRecovery(ctx, actor) != nil {
 		t.Fatal("complete recovery")
 	}

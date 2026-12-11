@@ -587,6 +587,7 @@ func TestAT30_D105FreezeRecoveryAndOriginalReplayUnavailable(t *testing.T) {
 	if n := handoffCount(t, f, `SELECT count(*) FROM usage_checkpoints WHERE incarnation_id=$1`, f.id.NodeIncarnationID); n != 0 {
 		t.Fatal("recovery hand-off changed current stream")
 	}
+	usagetest.CompleteRecoveryCatchUp(t, f.pool)
 	if err := f.svc.CompleteRecovery(t.Context(), actor); err != nil {
 		t.Fatal(err)
 	}

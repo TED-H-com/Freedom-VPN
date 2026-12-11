@@ -16,6 +16,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
@@ -116,6 +117,7 @@ func (f *restoreFixture) begin() {
 func (f *restoreFixture) complete() {
 	f.t.Helper()
 	f.now = f.now.Add(time.Minute)
+	usagetest.CompleteRecoveryCatchUp(f.t, f.pool)
 	if err := f.usage.CompleteRecovery(f.t.Context(), nodes.SystemActorUUID.String()); err != nil {
 		f.t.Fatal(err)
 	}
