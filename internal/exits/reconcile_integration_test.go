@@ -322,7 +322,6 @@ func TestReconcileNetBird_PagesOncePerDeployment(t *testing.T) {
 	previous := reconcilePageSize
 	reconcilePageSize = 2
 	t.Cleanup(func() { reconcilePageSize = previous })
-	before := f.intents()
 	var exits []uuid.UUID
 	for n := 1; n <= 5; n++ {
 		exitID := uuid.MustParse(fmt.Sprintf("00000000-0000-4000-8000-%012d", n))
@@ -333,7 +332,8 @@ func TestReconcileNetBird_PagesOncePerDeployment(t *testing.T) {
 		f.seedOrdered(exitID, deployment, string(api.PublicationIntentPublished))
 		exits = append(exits, exitID)
 	}
-	before = f.intents()
+	// Snapshot after seeding: reconciling must not change any intent.
+	before := f.intents()
 	items, err := f.svc.ReconcileNetBird(f.ctx)
 	if err != nil {
 		t.Fatal(err)
