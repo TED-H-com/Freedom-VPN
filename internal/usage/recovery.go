@@ -482,26 +482,7 @@ func (s *Service) recordReplayUnavailable(
 	}
 
 	return db.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
-		preState, err := s.getLedgerStateInTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if preState.Mode == LedgerModeFrozen {
-			return apierr.New(apierr.DependencyUnavailable, "usage ledger is frozen for recovery")
-		}
-		if preState.Mode != LedgerModeReconciling {
-			return apierr.New(apierr.StateConflict, "replay_unavailable is only accepted while ledger mode is reconciling").
-				WithDetail("ledger_mode", string(preState.Mode))
-		}
-		if preState.LedgerEpoch != ledgerEpoch {
-			return apierr.New(apierr.LedgerEpochMismatch, "ledger_epoch changed during request").
-				WithDetail("current_ledger_epoch", preState.LedgerEpoch.String())
-		}
-
-		if _, err := ensureAndLockCheckpointInTx(ctx, tx, nodeIdentity.NodeID, nodeIdentity.NodeIncarnationID, ledgerEpoch, receivedAt); err != nil {
-			return err
-		}
-
+		// Ledger before checkpoint, the same order as ingestSingleEvent and BeginRecovery.
 		state, err := s.lockLedgerStateForShareInTx(ctx, tx)
 		if err != nil {
 			return err
@@ -516,6 +497,10 @@ func (s *Service) recordReplayUnavailable(
 		if state.LedgerEpoch != ledgerEpoch {
 			return apierr.New(apierr.LedgerEpochMismatch, "ledger_epoch changed during request").
 				WithDetail("current_ledger_epoch", state.LedgerEpoch.String())
+		}
+
+		if _, err := ensureAndLockCheckpointInTx(ctx, tx, nodeIdentity.NodeID, nodeIdentity.NodeIncarnationID, ledgerEpoch, receivedAt); err != nil {
+			return err
 		}
 
 		for _, r := range parsed {

@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -591,24 +592,42 @@ func TestAT30_D105FreezeRecoveryAndOriginalReplayUnavailable(t *testing.T) {
 	}
 }
 
+// A freeze that starts during a hand-off ingest waits for it to commit; the
+// same hand-off sent after the freeze is refused and adds nothing (§17.3 step 1).
 func TestAT30_D105FreezeFencesInFlightHandoff(t *testing.T) {
 	f := newHandoffFixture(t, 0, time.Time{})
-	var freezeErr error
-	ctx := usage.WithCheckpointInitTrace(t.Context(), &usage.CheckpointInitTrace{
+	bounded, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	freezeErr := make(chan error, 1)
+	var freezeOnce sync.Once
+	ctx := usage.WithCheckpointInitTrace(bounded, &usage.CheckpointInitTrace{
 		AfterInitialMiss: func() {
-			freezeErr = f.svc.FreezeIngest(t.Context(), "admin:"+uuid.NewString(), "TEST ONLY in-flight hand-off freeze")
+			freezeOnce.Do(func() {
+				go func() {
+					freezeErr <- f.svc.FreezeIngest(bounded, "admin:"+uuid.NewString(), "TEST ONLY in-flight hand-off freeze")
+				}()
+				if _, _, err := waitForLockWait(bounded, f.pool, 0, "usage_ledger_state"); err != nil {
+					t.Errorf("freeze did not wait for the in-flight hand-off: %v", err)
+				}
+			})
 		},
 	})
-	_, err := f.svc.IngestBatch(ctx, f.id, f.v.Cases[0].Request)
-	if freezeErr != nil {
-		t.Fatal(freezeErr)
+	got, err := f.svc.IngestBatch(ctx, f.id, f.v.Cases[0].Request)
+	if err != nil {
+		t.Fatalf("in-flight hand-off: %v", err)
 	}
+	assertHandoffJSON(t, got.UsageBatchResult, f.v.Cases[0].Response)
+	if err := <-freezeErr; err != nil {
+		t.Fatal(err)
+	}
+	committed := handoffCount(t, f, `SELECT count(*) FROM usage_events`)
+	_, err = f.svc.IngestBatch(bounded, f.id, f.v.Cases[0].Request)
 	var ae *apierr.Error
 	if !errors.As(err, &ae) || ae.Code != apierr.DependencyUnavailable {
-		t.Fatalf("in-flight hand-off freeze=%v", err)
+		t.Fatalf("hand-off after freeze=%v", err)
 	}
-	if n := handoffCount(t, f, `SELECT count(*) FROM usage_events`); n != int(f.v.Context.Prefix) {
-		t.Fatal("in-flight hand-off committed after freeze")
+	if n := handoffCount(t, f, `SELECT count(*) FROM usage_events`); n != committed {
+		t.Fatal("hand-off committed after freeze")
 	}
 }
 

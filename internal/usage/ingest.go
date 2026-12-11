@@ -164,26 +164,11 @@ func (s *Service) ingestSingleEvent(
 				apierr.Code(eventError.Code), reason, &ev.EventSeq)
 		}()
 
-		preState, err := s.getLedgerStateInTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if preState.Mode == LedgerModeFrozen {
-			return apierr.New(apierr.DependencyUnavailable, "usage ledger is frozen for recovery")
-		}
-		if preState.LedgerEpoch != initialState.LedgerEpoch {
-			return apierr.New(apierr.LedgerEpochMismatch, "ledger_epoch changed during batch ingestion").
-				WithDetail("current_ledger_epoch", preState.LedgerEpoch.String())
-		}
-
-		if _, err := ensureAndLockCheckpointInTx(ctx, tx, nodeIdentity.NodeID, nodeIdentity.NodeIncarnationID, preState.LedgerEpoch, receivedAt); err != nil {
-			return err
-		}
-
-		// Acquire a share-level row lock on usage_ledger_state after checkpoint locking
-		// and re-read the mode immediately before writing usage_events so FreezeIngest
-		// and BeginRecovery (which take FOR UPDATE) fence in-flight ingests without
-		// serializing concurrent ingests on each other (§17.3 step 1).
+		// Share-lock usage_ledger_state before the stream checkpoint. FreezeIngest,
+		// BeginRecovery and CompleteRecovery take FOR UPDATE on it first, and
+		// BeginRecovery then rewrites checkpoints, so locking the checkpoint first
+		// would let an ingest and a recovery wait on each other. Concurrent ingests
+		// share the lock, and the mode read under it fences writes (§17.3 step 1).
 		state, err := s.lockLedgerStateForShareInTx(ctx, tx)
 		if err != nil {
 			return err
@@ -194,6 +179,10 @@ func (s *Service) ingestSingleEvent(
 		if state.LedgerEpoch != initialState.LedgerEpoch {
 			return apierr.New(apierr.LedgerEpochMismatch, "ledger_epoch changed during batch ingestion").
 				WithDetail("current_ledger_epoch", state.LedgerEpoch.String())
+		}
+
+		if _, err := ensureAndLockCheckpointInTx(ctx, tx, nodeIdentity.NodeID, nodeIdentity.NodeIncarnationID, state.LedgerEpoch, receivedAt); err != nil {
+			return err
 		}
 
 		// D-105/D-112: the bound applies to every handed-off event, including
