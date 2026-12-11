@@ -330,7 +330,11 @@ func (s *Service) BeginRecovery(ctx context.Context, req RecoveryRequest) (Recov
 	return result, nil
 }
 
-// CompleteRecovery exits reconciling mode after replay/gap recording finishes (§17.3).
+// CompleteRecovery exits reconciling mode after replay/gap recording finishes
+// (§17.3, §17.4 step 5). It refuses with STATE_CONFLICT, changing nothing, when
+// the ledger is not reconciling under an open recovery record, or when a stream
+// of a current incarnation still has a sequence gap in the current epoch: the
+// node must replay the range or report it replay_unavailable first.
 func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 	if strings.TrimSpace(actor) == "" {
 		return apierr.Validation("actor is required", apierr.FieldError{Field: "/actor", Reason: "required"})
@@ -341,15 +345,33 @@ func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 		if err != nil {
 			return err
 		}
+		if state.Mode != LedgerModeReconciling || state.ActiveRecoveryID == nil {
+			return apierr.Newf(apierr.StateConflict,
+				"usage ledger is %s, not reconciling: complete-recovery runs only after begin-recovery", state.Mode).
+				WithDetail("mode", string(state.Mode))
+		}
+		// The ledger row is locked FOR UPDATE, and ingest takes it FOR SHARE
+		// before any checkpoint, so no replay can move a watermark under this read.
+		open, err := openReplayStreamsInTx(ctx, tx, state.LedgerEpoch)
+		if err != nil {
+			return err
+		}
+		if len(open) > 0 {
+			return replayNotFinishedError(open)
+		}
 
-		if state.ActiveRecoveryID != nil {
-			if _, err := tx.Exec(ctx, `
-				UPDATE usage_recovery_records
-				SET status = 'completed', completed_at = $2, completed_by = $3
-				WHERE id = $1 AND status <> 'completed'
-			`, *state.ActiveRecoveryID, now, actor); err != nil {
-				return fmt.Errorf("usage: complete recovery record: %w", err)
-			}
+		tag, err := tx.Exec(ctx, `
+			UPDATE usage_recovery_records
+			SET status = 'completed', completed_at = $2, completed_by = $3
+			WHERE id = $1 AND status = 'reconciling'
+		`, *state.ActiveRecoveryID, now, actor)
+		if err != nil {
+			return fmt.Errorf("usage: complete recovery record: %w", err)
+		}
+		if tag.RowsAffected() != 1 {
+			return apierr.Newf(apierr.StateConflict,
+				"recovery record %s is not open; run begin-recovery again", *state.ActiveRecoveryID).
+				WithDetail("recovery_id", state.ActiveRecoveryID.String())
 		}
 
 		genStr := formatUint64(state.ActiveProjectionGeneration)
@@ -375,9 +397,7 @@ func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 			"ledger_epoch":    state.LedgerEpoch.String(),
 			"actor":           actor,
 		}
-		if state.ActiveRecoveryID != nil {
-			afterMap["recovery_id"] = state.ActiveRecoveryID.String()
-		}
+		afterMap["recovery_id"] = state.ActiveRecoveryID.String()
 		afterBytes, _ := json.Marshal(afterMap)
 		if err := db.AppendAudit(ctx, tx, db.AuditEvent{
 			Actor:         actID,
