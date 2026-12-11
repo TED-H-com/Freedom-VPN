@@ -1150,7 +1150,7 @@ func (c *Compiler) RecompileBatch(ctx context.Context, events []db.ClaimedEvent)
 		return orderedNodeIDs[i].String() < orderedNodeIDs[j].String()
 	})
 
-	var compiled []CompiledDesiredState
+	toCompile := make([]uuid.UUID, 0, len(orderedNodeIDs))
 	for _, nid := range orderedNodeIDs {
 		if fupOnly[nid] {
 			var filter []uuid.UUID
@@ -1161,12 +1161,20 @@ func (c *Compiler) RecompileBatch(ctx context.Context, events []db.ClaimedEvent)
 			}
 			current, err := c.fairUseEnvelopeCurrent(ctx, nid, filter)
 			if err != nil {
-				return compiled, err
+				return nil, err
 			}
 			if current {
 				continue
 			}
 		}
+		toCompile = append(toCompile, nid)
+	}
+	if err := c.restoreHoldBeforeBatch(ctx, toCompile); err != nil {
+		return nil, err
+	}
+
+	var compiled []CompiledDesiredState
+	for _, nid := range toCompile {
 		res, err := c.Compile(ctx, nid)
 		if err != nil {
 			var apiErr *apierr.Error
@@ -1178,6 +1186,43 @@ func (c *Compiler) RecompileBatch(ctx context.Context, events []db.ClaimedEvent)
 		compiled = append(compiled, res)
 	}
 	return compiled, nil
+}
+
+// restoreHoldBeforeBatch returns the first D-095 hold among nodeIDs while the
+// ledger is frozen or reconciling, before any of them is compiled. The worker
+// retries a held job then without counting attempts (2b-3), so compiling the
+// nodes ahead of the held one would give them a new generation on every retry.
+// Those nodes still converge through their own desired-state requests, which
+// compile the current state. Compile checks the hold again under the node lock.
+// In normal mode a batch keeps its old order and attempt budget.
+func (c *Compiler) restoreHoldBeforeBatch(ctx context.Context, nodeIDs []uuid.UUID) error {
+	if len(nodeIDs) < 2 {
+		return nil
+	}
+	return db.InTx(ctx, c.pool, db.TxOptions{TxOptions: pgx.TxOptions{AccessMode: pgx.ReadOnly}}, func(tx pgx.Tx) error {
+		var restricted bool
+		// A missing ledger row restricts worker claims, so it counts here too.
+		if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM usage_ledger_state WHERE mode='normal')`).Scan(&restricted); err != nil || !restricted {
+			return err
+		}
+		for _, nid := range nodeIDs {
+			var incarnation *uuid.UUID
+			if err := tx.QueryRow(ctx, `SELECT current_incarnation_id FROM nodes WHERE id=$1`, nid).Scan(&incarnation); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					continue
+				}
+				return err
+			}
+			if incarnation == nil || *incarnation == uuid.Nil {
+				continue
+			}
+			// Any error here, the hold included, is one Compile would return.
+			if _, _, _, err := restoreObservation(ctx, tx, nid, *incarnation); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (c *Compiler) findNodesForGroups(ctx context.Context, groupIDs []uuid.UUID) ([]uuid.UUID, error) {
