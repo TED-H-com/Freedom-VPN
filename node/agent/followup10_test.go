@@ -20,6 +20,7 @@ import (
 
 func TestReviewD064_ProbeDoesNotTakeUpdateLock(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	enrollBoot(t, r)
 	lock, err := nodelock.TryAcquire(r.eng.cfg.LockPath)
@@ -58,6 +59,7 @@ func TestReviewD063_HealthRechecksBaseline(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
+			alignControlClock(r)
 			p := &failAfterProbePlane{}
 			r.eng.plane = p
 			r.eng.prober = &verProbe{version: "0.76.2"}
@@ -97,6 +99,7 @@ func TestReviewD063_ProbeChallengeInstalledOnce(t *testing.T) {
 	for _, writeFails := range []bool{false, true} {
 		t.Run(map[bool]string{false: "answered", true: "answer_write_failed"}[writeFails], func(t *testing.T) {
 			r := newRig(t)
+			alignControlClock(r)
 			r.eng.prober = &verProbe{version: "0.76.2"}
 			r.srv.SetPublication(api.PublicationIntentUnpublished)
 			enrollBoot(t, r)
@@ -230,6 +233,7 @@ func TestReviewD063_DNSApplierEvidenceMustMatch(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
+			alignControlClock(r)
 			r.eng.prober = &verProbe{version: "0.76.2"}
 			body := []byte(exampleResolverBody)
 			ref := exampleRef(body)

@@ -330,6 +330,7 @@ func readFile(t *testing.T, path string) []byte {
 
 func TestHealthAttest_RestartAnswersStoredDesired(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	r.srv.SetPublication(api.PublicationIntentUnpublished)
 	if err := r.eng.Enroll(context.Background(), "token-test-only"); err != nil {

@@ -64,6 +64,7 @@ func countKind(calls []planeCall, kind string) int {
 
 func TestProbeException_BaselineThenClear(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	r.srv.SetPublication(api.PublicationIntentUnpublished)
 	enrollBoot(t, r)
@@ -143,6 +144,7 @@ func TestProbeException_BaselineThenClear(t *testing.T) {
 
 func TestProbeException_ServingApplyThenClear(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	snap := &snapProbe{verProbe: verProbe{version: "0.76.2"}}
 	r.eng.prober = snap
 	enrollBoot(t, r)
