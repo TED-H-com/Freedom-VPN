@@ -15,6 +15,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// alignControlClock makes the fake control sign its time from the rig's clock.
+// A test that checks an attestation against the rig's clock needs it: otherwise
+// the real time that passes while the test runs becomes a signed anchor ahead
+// of the rig's clock.
 func alignControlClock(r *rig) {
 	r.srv.SetClock(func() time.Time { return r.clock.Wall() })
 }

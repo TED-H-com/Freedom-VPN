@@ -11,6 +11,7 @@ import (
 
 func TestReviewD061_CredentialAbsentFromLogsObservationAndAttestation(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	const secret = "pw-d061-do-not-leak"
 	path := t.TempDir() + "/creds.json"

@@ -222,6 +222,7 @@ func TestD155_CrashedTransactionsKeepAgentRunning(t *testing.T) {
 	for _, stage := range []updatejournal.Stage{updatejournal.StageBlocked, updatejournal.StageSwitched, updatejournal.StageChecking} {
 		t.Run(string(stage), func(t *testing.T) {
 			r := newRig(t)
+			alignControlClock(r)
 			serveBoundGeneration(t, r)
 			cfg := r.eng.cfg
 			boot := r.eng.bootID

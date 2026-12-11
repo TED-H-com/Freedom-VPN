@@ -46,6 +46,7 @@ func serveBoundGeneration(t *testing.T, r *rig) {
 // and has installed the baseline, then a live challenge arrives.
 func TestReviewR11_ServingProbeIgnoresUpdateLock(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	serveBoundGeneration(t, r)
 	lock, err := nodelock.TryAcquire(r.eng.cfg.LockPath)
 	if err != nil {
@@ -546,6 +547,7 @@ func TestReviewR11_RestartRemainCapAndAnomalyExtension(t *testing.T) {
 
 func TestReviewR11_ClearFailureNextStep(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	fp := &failAfterProbePlane{failClear: true}
 	r.eng.plane = fp
 	r.eng.prober = &verProbe{version: "0.76.2"}

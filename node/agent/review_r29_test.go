@@ -55,6 +55,7 @@ func TestR29_H1_CandidateBootUnderHeldUpdateLockDefersRecoverAndServesAfterCommi
 	// keeps recoverBlocked=true while contended and retries recover on Step once
 	// update.lock is released, clearing recoverBlocked and serving without a restart.
 	r := newRig(t)
+	alignControlClock(r)
 	serveBoundGeneration(t, r)
 
 	// Simulate fvpn-updater stepBlock / stepFinalSample / stepStop before stepStart:
@@ -280,6 +281,7 @@ done
 
 func TestR29_Held_D053AndD064PassWhileRecoverBlockedUnderHeldUpdateLock(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	serveBoundGeneration(t, r)
 
 	blockedPath := filepath.Join(r.eng.cfg.JournalDir, "forwarding.blocked")

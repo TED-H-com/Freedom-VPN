@@ -82,6 +82,7 @@ func TestReviewD061_MissingResolverStaysNotRun(t *testing.T) {
 
 func TestReviewD056_ForgedETagDoesNotHideTheNewDocument(t *testing.T) {
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	r.srv.SetPublication(api.PublicationIntentUnpublished)
 	enrollBoot(t, r)

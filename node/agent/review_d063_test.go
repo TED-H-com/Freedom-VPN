@@ -54,6 +54,7 @@ func (p *failAfterProbePlane) BaselineModel(ctx context.Context, model enforce.M
 func TestReviewD063_Agent_BaselineFailureAfterProbeStillAttestsPassed(t *testing.T) {
 	// H-1: cleanup and subsequent baseline verification failures must fail both health checks.
 	r := newRig(t)
+	alignControlClock(r)
 	fp := &failAfterProbePlane{}
 	r.eng.plane = fp
 	r.eng.prober = &verProbe{version: "0.76.2"}
@@ -273,6 +274,7 @@ func TestReviewD063_Agent_ServingProbeSwallowsExternalMeterReset(t *testing.T) {
 func TestReviewD063_Agent_DNSPolicyPassesOnApplierDigestMismatch(t *testing.T) {
 	// H-4: verified evidence for another digest or generation cannot attest DNS success.
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	body := []byte(exampleResolverBody)
 	ref := exampleRef(body)
@@ -453,6 +455,7 @@ func TestReviewD063_Held_HealthBeforeDNSApplyAndStaleETag(t *testing.T) {
 
 	t.Run("downloaded_in_cache_but_not_yet_applied", func(t *testing.T) {
 		r := newRig(t)
+		alignControlClock(r)
 		r.eng.prober = &verProbe{version: "0.76.2"}
 		r.srv.PutResolverBody(ref1.DocumentId, body1)
 		r.srv.SetResolverRef(&ref1)
@@ -478,6 +481,7 @@ func TestReviewD063_Held_HealthBeforeDNSApplyAndStaleETag(t *testing.T) {
 
 	t.Run("applied_for_different_document_id", func(t *testing.T) {
 		r := newRig(t)
+		alignControlClock(r)
 		r.eng.prober = &verProbe{version: "0.76.2"}
 		r.eng.dnsApply = &scriptDNS{ret: dns.Evidence{DocumentHash: ref1.ContentSha256}}
 		r.srv.PutResolverBody(ref1.DocumentId, body1)
@@ -499,6 +503,7 @@ func TestReviewD063_Held_HealthBeforeDNSApplyAndStaleETag(t *testing.T) {
 
 	t.Run("downloaded_with_sha256_mismatch", func(t *testing.T) {
 		r := newRig(t)
+		alignControlClock(r)
 		r.eng.prober = &verProbe{version: "0.76.2"}
 		r.eng.dnsApply = &scriptDNS{}
 		badRef := ref1
@@ -663,6 +668,7 @@ func TestReviewD061_Held_ResolverAdminURLsAndSIGHUPHalfWrittenFile(t *testing.T)
 
 	// Symlink in a world-writable directory and SIGHUP with a half-written credential file.
 	r := newRig(t)
+	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	const secret = "pw-sighup-half-written-do-not-leak"
 
