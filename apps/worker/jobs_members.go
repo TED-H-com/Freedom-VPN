@@ -334,6 +334,9 @@ func fencedMemberEvents(ctx context.Context, s *membersruntime.Services, member 
 type scheduledPage struct {
 	Run   uuid.UUID `json:"run_id"`
 	After uuid.UUID `json:"after"`
+	// Recovery tags the catch-up runs of one usage-ledger recovery. Omitted
+	// otherwise, so the payload and derived ids of ordinary runs are unchanged.
+	Recovery uuid.UUID `json:"recovery_id,omitzero"`
 }
 
 func enqueueMemberWork(ctx context.Context, s *membersruntime.Services, name string, p scheduledPage) error {
@@ -395,6 +398,9 @@ func RunMemberSchedule(ctx context.Context, s *membersruntime.Services) error {
 					return fmt.Errorf("schedule member work: %w", e)
 				}
 			}
+			if e := scheduleRecoveryCatchUp(ctx, s); e != nil {
+				return fmt.Errorf("schedule recovery catch-up: %w", e)
+			}
 		}
 	}
 }
@@ -436,6 +442,67 @@ func memberScheduleCycle(ctx context.Context, s *membersruntime.Services) error 
 		if e := scheduleMemberWork(ctx, s, v.name, v.interval); e != nil {
 			return e
 		}
+	}
+	return scheduleRecoveryCatchUp(ctx, s)
+}
+
+// recoveryCatchUpOrder is the member work a usage-ledger recovery reruns before
+// complete-recovery (§17.4 step 5): a full billing reconcile, then a full member
+// sweep that starts only after every billing page is delivered, so entitlements
+// recomputed from the restored database reflect the payment provider first.
+var recoveryCatchUpOrder = []string{"billing.reconcile", "members.reconcile"}
+
+// scheduleRecoveryCatchUp queues the next catch-up step while the ledger is
+// reconciling under an open recovery record. Each step is one run whose pages
+// carry the recovery id. A step is done when some run of it has every page
+// delivered; while a run has a page waiting it is left alone; a step with no
+// run, or whose runs all ended in a dead letter, gets a fresh run. Run ids
+// derive from the recovery, the step and the run count, so schedule ticks on
+// several workers queue the same row once.
+func scheduleRecoveryCatchUp(ctx context.Context, s *membersruntime.Services) error {
+	pool := s.HTTP.Members.Pool
+	var recovery uuid.UUID
+	err := pool.QueryRow(ctx, `SELECT r.id FROM usage_ledger_state l
+		JOIN usage_ledger_epochs e ON e.id = l.current_epoch
+		JOIN usage_recovery_records r ON r.id = e.recovery_record_id
+		WHERE l.mode = 'reconciling' AND r.status = 'reconciling'`).Scan(&recovery)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, name := range recoveryCatchUpOrder {
+		var runs int
+		var done, pending bool
+		if err := pool.QueryRow(ctx, `WITH runs AS (
+			SELECT bool_and(delivered_at IS NOT NULL) AS done,
+			       bool_or(delivered_at IS NULL AND dead_lettered_at IS NULL) AS pending
+			FROM outbox_events
+			WHERE event_type = $1 AND payload->>'recovery_id' = $2::text
+			GROUP BY payload->>'run_id')
+			SELECT count(*), coalesce(bool_or(done), false), coalesce(bool_or(pending), false) FROM runs`,
+			name, recovery).Scan(&runs, &done, &pending); err != nil {
+			return err
+		}
+		switch {
+		case done:
+			continue
+		case pending:
+			return nil
+		}
+		raw, e := canonjson.Marshal([]any{name, recovery.String(), runs})
+		if e != nil {
+			return e
+		}
+		hash, e := canonjson.Hash(raw)
+		if e != nil {
+			return e
+		}
+		id, _ := uuid.FromBytes(hash[:16])
+		id[6] = id[6]&15 | 0x80
+		id[8] = id[8]&63 | 0x80
+		return enqueueMemberWork(ctx, s, name, scheduledPage{Run: id, Recovery: recovery})
 	}
 	return nil
 }
