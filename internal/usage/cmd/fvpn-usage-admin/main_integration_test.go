@@ -6,16 +6,21 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/TED-H-com/Freedom-VPN/pkg/envelope"
 )
 
@@ -66,11 +71,44 @@ func TestCLI_FreezeRecoveryCompleteAdjustAndAudit(t *testing.T) {
 		t.Fatalf("Verify recovery record with PurposeLedgerEpoch: %v", err)
 	}
 
-	// 3. complete-recovery
+	// 3. complete-recovery: refused until the worker's catch-up runs finish,
+	// then --wait completes once they do.
 	out.Reset()
+	err = Run(ctx, svc, []string{"complete-recovery", "--actor", adminID.String()}, &out)
+	if !waitingForRecovery(err) || !strings.Contains(err.Error(), "recovery catch-up has not finished") || out.Len() != 0 {
+		t.Fatalf("Run complete-recovery before catch-up: err %v output %q, want a catch-up refusal and no output", err, out.String())
+	}
+	progress := &lockedBuffer{}
+	setCompleteRecoveryWait(t, 10*time.Millisecond, progress)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, svc, []string{"complete-recovery", "--actor", adminID.String(), "--wait", "1m"}, &out)
+	}()
+	waitFor(t, func() bool {
+		return strings.Contains(progress.String(), "complete-recovery: waiting: STATE_CONFLICT: recovery catch-up has not finished")
+	})
+	time.Sleep(100 * time.Millisecond) // several more polls see the same reason
 	usagetest.CompleteRecoveryCatchUp(t, pool)
-	if err := Run(ctx, svc, []string{"complete-recovery", "--actor", adminID.String()}, &out); err != nil {
-		t.Fatalf("Run complete-recovery: %v", err)
+	if err := <-done; err != nil {
+		t.Fatalf("Run complete-recovery --wait: %v", err)
+	}
+	if n := strings.Count(progress.String(), "\n"); n != 1 {
+		t.Fatalf("progress repeated an unchanged reason: %q", progress.String())
+	}
+	var completed struct {
+		Status     string              `json:"status"`
+		Actor      string              `json:"actor"`
+		RecoveryID uuid.UUID           `json:"recovery_id"`
+		CatchUp    []usage.CatchUpStep `json:"catch_up"`
+		DeadLetter map[string]int      `json:"dead_lettered_since_recovery"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &completed); err != nil {
+		t.Fatalf("unmarshal complete-recovery output %q: %v", out.String(), err)
+	}
+	if completed.Status != "normal" || completed.Actor != adminID.String() || completed.RecoveryID != recState.RecoveryID ||
+		len(completed.CatchUp) != 2 || completed.CatchUp[0].Status != usage.CatchUpDone || completed.CatchUp[1].Status != usage.CatchUpDone ||
+		completed.DeadLetter == nil || len(completed.DeadLetter) != 0 {
+		t.Fatalf("complete-recovery output = %s", out.String())
 	}
 
 	// 4. adjust
@@ -128,5 +166,113 @@ func TestCLI_FreezeRecoveryCompleteAdjustAndAudit(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// lockedBuffer is a bytes.Buffer safe for one writer and one reader.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func setCompleteRecoveryWait(t *testing.T, poll time.Duration, progress *lockedBuffer) {
+	t.Helper()
+	oldPoll, oldProgress := completeRecoveryPoll, completeRecoveryProgress
+	completeRecoveryPoll, completeRecoveryProgress = poll, progress
+	t.Cleanup(func() { completeRecoveryPoll, completeRecoveryProgress = oldPoll, oldProgress })
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met within 10s")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func newCLIService(t *testing.T) (*usage.Service, *pgxpool.Pool) {
+	t.Helper()
+	pool := dbtest.New(t)
+	uFix := usagetest.New(t)
+	ps := usage.NewProviderSigner(uFix.Provider)
+	svc, err := usage.NewService(usage.Config{Pool: pool, Signer: ps, LedgerEpochSigner: ps})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	return svc, pool
+}
+
+// TestCLI_CompleteRecoveryWaitAndSkip proves --wait gives up with the last
+// refusal when time runs out, does not wait on a refusal that waiting cannot
+// fix, and that --skip-catch-up completes without the catch-up and is audited.
+func TestCLI_CompleteRecoveryWaitAndSkip(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := newCLIService(t)
+	progress := &lockedBuffer{}
+	setCompleteRecoveryWait(t, 10*time.Millisecond, progress)
+	var out bytes.Buffer
+
+	// In normal mode the refusal is final: --wait returns at once.
+	started := time.Now()
+	err := Run(ctx, svc, []string{"complete-recovery", "--actor", "ops-admin", "--wait", "5s"}, &out)
+	var ae *apierr.Error
+	if !errors.As(err, &ae) || ae.Code != apierr.StateConflict || waitingForRecovery(err) || time.Since(started) > 2*time.Second {
+		t.Fatalf("complete-recovery --wait in normal mode: err %v after %s, want an immediate final refusal", err, time.Since(started))
+	}
+	if progress.String() != "" {
+		t.Fatalf("progress written for a final refusal: %q", progress.String())
+	}
+
+	if err := Run(ctx, svc, []string{"begin-recovery", "--actor", "ops-admin", "--reason", "restore snapshot"}, &out); err != nil {
+		t.Fatalf("Run begin-recovery: %v", err)
+	}
+	var recState usage.RecoveryState
+	if err := json.Unmarshal(out.Bytes(), &recState); err != nil {
+		t.Fatalf("unmarshal begin-recovery output: %v", err)
+	}
+
+	// --wait runs out: the last refusal comes back, still a catch-up refusal.
+	out.Reset()
+	err = Run(ctx, svc, []string{"complete-recovery", "--actor", "ops-admin", "--wait", "50ms"}, &out)
+	if !waitingForRecovery(err) || !strings.Contains(err.Error(), "still refused after waiting 50ms") || out.Len() != 0 {
+		t.Fatalf("complete-recovery --wait 50ms: err %v output %q", err, out.String())
+	}
+
+	// --skip-catch-up completes and audits the reason.
+	err = Run(ctx, svc, []string{"complete-recovery", "--actor", "ops-admin", "--skip-catch-up", "worker down during drill"}, &out)
+	if err != nil {
+		t.Fatalf("complete-recovery --skip-catch-up: %v", err)
+	}
+	var completed struct {
+		Status  string              `json:"status"`
+		CatchUp []usage.CatchUpStep `json:"catch_up"`
+		Reason  string              `json:"catch_up_skipped_reason"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &completed); err != nil {
+		t.Fatalf("unmarshal complete-recovery output %q: %v", out.String(), err)
+	}
+	if completed.Status != "normal" || completed.Reason != "worker down during drill" || len(completed.CatchUp) != 2 ||
+		completed.CatchUp[0].Status != usage.CatchUpSkipped || completed.CatchUp[1].Status != usage.CatchUpSkipped {
+		t.Fatalf("complete-recovery --skip-catch-up output = %s", out.String())
+	}
+	var reason string
+	if err := pool.QueryRow(ctx, `SELECT after_diff->>'catch_up_skipped_reason' FROM audit_events
+		WHERE action = 'usage_ledger.complete_recovery' AND after_diff->>'recovery_id' = $1`, recState.RecoveryID.String()).Scan(&reason); err != nil || reason != "worker down during drill" {
+		t.Fatalf("audit catch_up_skipped_reason = %q, %v", reason, err)
 	}
 }

@@ -590,7 +590,7 @@ func (s *liveSuite) evalAT15(t *testing.T) Record {
 	var reconcileAck api.UsageBatchResult
 	_ = json.Unmarshal(reconcileReplayResp.body, &reconcileAck)
 
-	completeOut, completeCode, completeErr := s.runUsageAdmin("complete-recovery", "-actor", adminActorID)
+	completeOut, completeCode, completeErr := s.runUsageAdmin("complete-recovery", "-actor", adminActorID, "-wait", "10m")
 
 	if freezeErr != nil || freezeCode != 0 || frozenBatchResp.status != http.StatusServiceUnavailable ||
 		beginErr != nil || beginCode != 0 || cpRecSigned.LedgerEpoch == cp0Signed.LedgerEpoch || cpRecSigned.RecoveryRecordId.IsNull() ||

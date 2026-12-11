@@ -472,7 +472,11 @@ func (s *liveSuite) readSecret(name string) string {
 }
 
 func (s *liveSuite) runHostCmd(name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
+	return s.runHostCmdTimeout(60*time.Second, name, args...)
+}
+
+func (s *liveSuite) runHostCmdTimeout(timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(s.ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = s.root
@@ -488,8 +492,12 @@ func (s *liveSuite) cleanupDocker(args ...string) {
 }
 
 func (s *liveSuite) execInContainer(service string, args ...string) ([]byte, int, error) {
+	return s.execInContainerTimeout(60*time.Second, service, args...)
+}
+
+func (s *liveSuite) execInContainerTimeout(timeout time.Duration, service string, args ...string) ([]byte, int, error) {
 	fullArgs := append([]string{"exec", s.containerName(service)}, args...)
-	out, err := s.runHostCmd("docker", fullArgs...)
+	out, err := s.runHostCmdTimeout(timeout, "docker", fullArgs...)
 	exitCode := 0
 	if err != nil {
 		var exitErr *exec.ExitError

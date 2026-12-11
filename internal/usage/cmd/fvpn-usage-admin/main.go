@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 )
 
 func main() {
@@ -152,16 +154,22 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		fs := flag.NewFlagSet("complete-recovery", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		actor := fs.String("actor", "", "actor UUID or identifier")
+		skip := fs.String("skip-catch-up", "", "reason to complete without waiting for the recovery catch-up runs (audited)")
+		wait := fs.Duration("wait", 0, "keep retrying for up to this long while replay or catch-up has not finished")
 		if err := fs.Parse(rest); err != nil {
 			return err
 		}
-		if err := svc.CompleteRecovery(ctx, *actor); err != nil {
+		if *wait < 0 {
+			return errors.New("--wait must not be negative")
+		}
+		if flagSet(fs, "skip-catch-up") && strings.TrimSpace(*skip) == "" {
+			return errors.New("--skip-catch-up needs a non-blank reason")
+		}
+		report, err := completeRecoveryWaiting(ctx, svc, usage.CompleteRecoveryRequest{Actor: *actor, SkipCatchUpReason: *skip}, *wait)
+		if err != nil {
 			return err
 		}
-		return writeJSON(stdout, map[string]any{
-			"status": "normal",
-			"actor":  *actor,
-		})
+		return writeJSON(stdout, completeRecoveryOutput{Status: "normal", Actor: *actor, RecoveryCompletion: report})
 
 	case "adjust":
 		fs := flag.NewFlagSet("adjust", flag.ContinueOnError)
@@ -219,4 +227,74 @@ func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+// completeRecoveryOutput is complete-recovery's JSON result.
+type completeRecoveryOutput struct {
+	Status string `json:"status"`
+	Actor  string `json:"actor"`
+	usage.RecoveryCompletion
+}
+
+// completeRecoveryPoll is how often --wait retries complete-recovery.
+var completeRecoveryPoll = 5 * time.Second
+
+// completeRecoveryProgress receives a line each time --wait sees a new reason
+// to keep waiting.
+var completeRecoveryProgress io.Writer = os.Stderr
+
+// completeRecoveryWaiting retries complete-recovery for up to wait while it is
+// refused only because replay or the recovery catch-up has not finished. Any
+// other refusal, and the last refusal when wait runs out, is returned as is.
+func completeRecoveryWaiting(ctx context.Context, svc *usage.Service, req usage.CompleteRecoveryRequest, wait time.Duration) (usage.RecoveryCompletion, error) {
+	deadline := time.Now().Add(wait)
+	var last string
+	for {
+		report, err := svc.CompleteRecoveryWithReport(ctx, req)
+		if err == nil || !waitingForRecovery(err) {
+			return report, err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			if wait > 0 {
+				return report, fmt.Errorf("still refused after waiting %s: %w", wait, err)
+			}
+			return report, err
+		}
+		if msg := err.Error(); msg != last {
+			fmt.Fprintf(completeRecoveryProgress, "complete-recovery: waiting: %s\n", msg)
+			last = msg
+		}
+		timer := time.NewTimer(min(completeRecoveryPoll, remaining))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return usage.RecoveryCompletion{}, errors.Join(ctx.Err(), err)
+		case <-timer.C:
+		}
+	}
+}
+
+// waitingForRecovery reports whether complete-recovery was refused because
+// replay or the recovery catch-up has not finished yet.
+func waitingForRecovery(err error) bool {
+	var ae *apierr.Error
+	if !errors.As(err, &ae) || ae.Code != apierr.StateConflict {
+		return false
+	}
+	switch ae.Details["waiting_for"] {
+	case "replay", "catch_up":
+		return true
+	}
+	return false
+}
+
+func flagSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	return set
 }
