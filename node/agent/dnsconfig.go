@@ -28,11 +28,12 @@ const (
 )
 
 var (
-	errDNSBoth = errors.New("agent: dns resolvers and resolver_credentials_file must both be set")
-	errDNSHost = errors.New("agent: dns resolver is not a host-local address")
-	errDNSID   = errors.New("agent: dns resolver id is not usable")
-	errDNSMany = errors.New("agent: dns has too many resolvers")
-	errDNSPath = errors.New("agent: dns resolver_credentials_file is not usable")
+	errDNSBoth         = errors.New("agent: dns needs resolvers and a credentials file for each resolver")
+	errDNSHost         = errors.New("agent: dns resolver is not a host-local address")
+	errDNSID           = errors.New("agent: dns resolver id is not usable")
+	errDNSMany         = errors.New("agent: dns has too many resolvers")
+	errDNSPath         = errors.New("agent: dns resolver_credentials_file is not usable")
+	errDNSResolverPath = errors.New("agent: a dns resolver's credentials_file is not usable")
 
 	errResolverCred = errors.New("agent: resolver credentials are not usable")
 
@@ -42,6 +43,9 @@ var (
 // DNSConfig is the optional dns object in agent.json (D-061).
 // Absent leaves the resolver applier unset. A referenced document then
 // fails closed and does not open an AdGuard client.
+// ResolverCredentialsFile is the shared admin credentials file. A
+// resolver whose CredentialsFile is set reads that file instead.
+// Several resolvers may name one file, including the shared path.
 type DNSConfig struct {
 	Resolvers               []DNSResolver `json:"resolvers"`
 	ResolverCredentialsFile string        `json:"resolver_credentials_file"`
@@ -49,11 +53,13 @@ type DNSConfig struct {
 
 // DNSResolver is one AdGuard target. AdminURL is the admin origin.
 // DNSAddr is host:port of the DNS listener. dns.New requires both, and
-// the admin port is not the DNS port.
+// the admin port is not the DNS port. CredentialsFile is an optional
+// absolute path of this resolver's admin pair. Empty uses the shared file.
 type DNSResolver struct {
-	ID       string `json:"id,omitempty"`
-	AdminURL string `json:"admin_url"`
-	DNSAddr  string `json:"dns_addr"`
+	ID              string `json:"id,omitempty"`
+	AdminURL        string `json:"admin_url"`
+	DNSAddr         string `json:"dns_addr"`
+	CredentialsFile string `json:"credentials_file,omitempty"`
 }
 
 type resolverCredentials struct {
@@ -61,19 +67,33 @@ type resolverCredentials struct {
 	Password string `json:"password"`
 }
 
+// validateDNS requires a resolver list. A resolver with an empty
+// credentials_file needs a shared path that is not blank. More than
+// maxDNSResolvers is rejected before any path check. A resolver's own
+// path is checked only after its id and addresses, and only when set.
 func (c Config) validateDNS() error {
 	if c.DNS == nil {
 		return nil
 	}
 	d := c.DNS
-	if len(d.Resolvers) == 0 || strings.TrimSpace(d.ResolverCredentialsFile) == "" {
+	blankShared := strings.TrimSpace(d.ResolverCredentialsFile) == ""
+	missingOwn := false
+	for _, r := range d.Resolvers {
+		if r.CredentialsFile == "" {
+			missingOwn = true
+			break
+		}
+	}
+	if len(d.Resolvers) == 0 || (missingOwn && blankShared) {
 		return errDNSBoth
 	}
 	if len(d.Resolvers) > maxDNSResolvers {
 		return errDNSMany
 	}
-	if err := validCredPath(d.ResolverCredentialsFile); err != nil {
-		return err
+	if d.ResolverCredentialsFile != "" {
+		if err := validCredPath(d.ResolverCredentialsFile); err != nil {
+			return err
+		}
 	}
 	seen := map[string]struct{}{}
 	for _, r := range d.Resolvers {
@@ -91,6 +111,9 @@ func (c Config) validateDNS() error {
 		}
 		if err := parseDNSAddr(r.DNSAddr); err != nil {
 			return errDNSHost
+		}
+		if r.CredentialsFile != "" && validCredPath(r.CredentialsFile) != nil {
+			return errDNSResolverPath
 		}
 	}
 	return nil
@@ -193,9 +216,51 @@ func hostAssigned(ip netip.Addr) bool {
 	return false
 }
 
-// reloadResolvers loads the credential file and builds the node/dns applier.
-// A bad mode or owner drops any applier already held. Options.DNS, when
-// set by a test, is left in place. The URL and the secret are not logged.
+// resolverTargets returns one target per resolver, in config order.
+// A resolver uses its own credentials file when that path is not empty,
+// and the shared path otherwise. Each distinct path is read once, at its
+// first use. An empty effective path or a read error returns
+// errResolverCred and no targets. That error does not carry the path or
+// the reader's error.
+func resolverTargets(cfg *DNSConfig, read func(path string) (username, password string, err error)) ([]dns.Target, error) {
+	if cfg == nil || len(cfg.Resolvers) == 0 {
+		return nil, errResolverCred
+	}
+	seen := map[string]resolverCredentials{}
+	targets := make([]dns.Target, len(cfg.Resolvers))
+	for i, r := range cfg.Resolvers {
+		path := r.CredentialsFile
+		if path == "" {
+			path = cfg.ResolverCredentialsFile
+		}
+		if path == "" {
+			return nil, errResolverCred
+		}
+		cred, ok := seen[path]
+		if !ok {
+			user, pass, err := read(path)
+			if err != nil {
+				return nil, errResolverCred
+			}
+			cred = resolverCredentials{Username: user, Password: pass}
+			seen[path] = cred
+		}
+		targets[i] = dns.Target{
+			ID:       r.ID,
+			AdminURL: r.AdminURL,
+			Username: cred.Username,
+			Password: cred.Password,
+			DNSAddr:  r.DNSAddr,
+		}
+	}
+	return targets, nil
+}
+
+// reloadResolvers builds the node/dns applier. Each resolver uses its own
+// credentials file when that field is set, and the shared file otherwise.
+// One unusable file drops any applier already held. Options.DNS, when
+// set by a test, is left in place. The path, the URL and the secret are
+// not logged.
 func (e *Engine) reloadResolvers() {
 	if e == nil || e.dnsPinned {
 		return
@@ -205,20 +270,10 @@ func (e *Engine) reloadResolvers() {
 		e.dnsCredDetail = ""
 		return
 	}
-	user, pass, err := readResolverCredentials(e.cfg.DNS.ResolverCredentialsFile)
+	targets, err := resolverTargets(e.cfg.DNS, readResolverCredentials)
 	if err != nil {
 		e.refuseResolvers()
 		return
-	}
-	targets := make([]dns.Target, len(e.cfg.DNS.Resolvers))
-	for i, r := range e.cfg.DNS.Resolvers {
-		targets[i] = dns.Target{
-			ID:       r.ID,
-			AdminURL: r.AdminURL,
-			Username: user,
-			Password: pass,
-			DNSAddr:  r.DNSAddr,
-		}
 	}
 	ap, err := dns.New(targets)
 	if err != nil {
