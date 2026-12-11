@@ -143,10 +143,11 @@ func TestAPI01_HTTPIfMatchZeroRowMatches(t *testing.T) {
 	}
 }
 
-// These service entry points are also parser callers, although the HTTP revoke
-// and retire handlers use enrollment and publication uses SetPublicationTx.
+// exits.Service.SetPublication is also a parser caller, although the HTTP
+// handler uses SetPublicationTx. Revoke and retire have no service entry point
+// besides enrollment, which TestAPI01_HTTPZeroIfMatchConflictAndSameKeyRetry covers.
 func TestAPI01_StandaloneZeroIfMatchConflictAndSameKeyRetry(t *testing.T) {
-	for _, name := range []string{"revoke", "retire", "publication"} {
+	for _, name := range []string{"publication"} {
 		t.Run(name, func(t *testing.T) {
 			f := setup(t)
 			_, enrolled, _ := f.enroll(f.create(nil))
@@ -156,14 +157,7 @@ func TestAPI01_StandaloneZeroIfMatchConflictAndSameKeyRetry(t *testing.T) {
 			}
 			key := uuid.New()
 			call := func(header string) (api.Operation, string, error) {
-				switch name {
-				case "revoke":
-					return f.r.Nodes.RevokeNode(t.Context(), nodes.RevokeNodeParams{NodeID: enrolled.NodeId, Principal: f.p.Scope(), IdempotencyKey: key, IfMatch: header, Request: api.ReasonRequest{Reason: "TEST ONLY zero version"}})
-				case "retire":
-					return f.r.Nodes.RetireNode(t.Context(), nodes.RetireNodeParams{NodeID: enrolled.NodeId, Principal: f.p.Scope(), IdempotencyKey: key, IfMatch: header, Reason: "TEST ONLY zero version"})
-				default:
-					return exits.NewService(f.r.Pool, nil, nil).SetPublication(t.Context(), exits.SetPublicationParams{NodeID: enrolled.NodeId, Principal: f.p.Scope(), IdempotencyKey: key, IfMatch: header, Request: api.PublicationRequest{PublicationIntent: api.PublicationIntentDisabled, Reason: "TEST ONLY zero version"}})
-				}
+				return exits.NewService(f.r.Pool, nil, nil).SetPublication(t.Context(), exits.SetPublicationParams{NodeID: enrolled.NodeId, Principal: f.p.Scope(), IdempotencyKey: key, IfMatch: header, Request: api.PublicationRequest{PublicationIntent: api.PublicationIntentDisabled, Reason: "TEST ONLY zero version"}})
 			}
 			before := f.conditionalWriteSnapshot(enrolled.NodeId)
 			_, _, err = call(`"0"`)

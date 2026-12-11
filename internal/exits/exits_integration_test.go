@@ -574,40 +574,22 @@ func TestAudit_D029Conformance_NodesDesiredStateLeasesExits(t *testing.T) {
 		t.Fatalf("Renew: %v", err)
 	}
 
-	// 5. nodes.UpdateNode, RevokeNode, RetireNode (write node:<uuid> audit rows).
+	// 5. nodes.UpdateNode (writes a node:<uuid> audit row). Revocation and
+	// retirement are enrollment commands; TestD029_EnrollmentAuditAndOperationsRoundTrip
+	// checks their audit rows.
 	_, etag2, err := nodesSvc.GetNode(ctx, nodeID)
 	if err != nil {
 		t.Fatalf("GetNode(2): %v", err)
 	}
 	notes := "updated notes for D-029"
-	updRes, err := nodesSvc.UpdateNode(ctx, nodes.UpdateNodeParams{
+	if _, err := nodesSvc.UpdateNode(ctx, nodes.UpdateNodeParams{
 		NodeID:         nodeID,
 		Principal:      adminUUID.String(),
 		IdempotencyKey: uuid.New(),
 		IfMatch:        etag2,
 		Patch:          api.NodePatch{Notes: &notes},
-	})
-	if err != nil {
-		t.Fatalf("UpdateNode: %v", err)
-	}
-	_, etag3, err := nodesSvc.RevokeNode(ctx, nodes.RevokeNodeParams{
-		NodeID:         nodeID,
-		Principal:      adminUUID.String(),
-		IdempotencyKey: uuid.New(),
-		IfMatch:        updRes.ETag,
-		Request:        api.ReasonRequest{Reason: "revoke for D-029 audit test"},
-	})
-	if err != nil {
-		t.Fatalf("RevokeNode: %v", err)
-	}
-	if _, _, err := nodesSvc.RetireNode(ctx, nodes.RetireNodeParams{
-		NodeID:         nodeID,
-		Principal:      adminUUID.String(),
-		IdempotencyKey: uuid.New(),
-		IfMatch:        etag3,
-		Reason:         "retire for D-029 audit test",
 	}); err != nil {
-		t.Fatalf("RetireNode: %v", err)
+		t.Fatalf("UpdateNode: %v", err)
 	}
 
 	// 6. Prove with audit.Store.List that all rows are returned with zero anomalies.
@@ -615,8 +597,8 @@ func TestAudit_D029Conformance_NodesDesiredStateLeasesExits(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events`).Scan(&rawAuditCount); err != nil {
 		t.Fatalf("count audit_events: %v", err)
 	}
-	if rawAuditCount < 7 {
-		t.Fatalf("raw audit_events count = %d, want >= 7", rawAuditCount)
+	if rawAuditCount < 5 {
+		t.Fatalf("raw audit_events count = %d, want >= 5", rawAuditCount)
 	}
 
 	limit := 100
@@ -656,8 +638,6 @@ func TestAudit_D029Conformance_NodesDesiredStateLeasesExits(t *testing.T) {
 		"node.observation_applied",
 		"node.lease_renewed",
 		"node.update",
-		"node.revoke",
-		"node.retire",
 	} {
 		if !seenActions[wantAct] {
 			t.Errorf("missing expected audit action %q in audit.Store.List results", wantAct)
