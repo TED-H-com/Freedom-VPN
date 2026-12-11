@@ -37,6 +37,20 @@ secrets are persisted/logged. There is deliberately no automatic reset/replay of
 dead letters: investigate and repair the domain condition before an operator
 creates a new explicitly audited retry intent.
 
+A restore hold is the exception (2b-3). After a database restore, the
+desired-state compiler holds each node's first compile until that node sends a
+fresh observation (D-095), and a job that reaches a held node fails with
+`DEPENDENCY_UNAVAILABLE` / `pending fresh observation after restore`. While the
+usage ledger is `frozen` or `reconciling`, the dispatcher retries such a job
+without using up an attempt: it gives back the attempt the claim counted and
+tries again after about 30 seconds (clamped to the configured backoff range,
+jittered), counted as `fvpn_worker_events_total{result="restore_hold"}`. A
+joined error that also carries a real failure still uses up its attempt. During
+recovery a batch that touches a held node compiles none of its nodes, so the
+nodes that already reported do not get a new generation on every retry; they
+still pick up the current state through their own desired-state requests. In
+`normal` mode a held job uses the ordinary attempt budget.
+
 `fvpn-worker -config control.json` uses the same secret-file/configuration loader.
 Its separate metrics/health listener defaults to loopback; keep it private.
 Prometheus exports `fvpn_worker_events_total{result}`, `fvpn_worker_active`,

@@ -16,6 +16,7 @@ import (
 	centralconfig "github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/httpapi"
+	usagepkg "github.com/TED-H-com/Freedom-VPN/internal/usage"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/google/uuid"
@@ -150,6 +151,12 @@ func (d *Dispatcher) Once(ctx context.Context) (bool, error) {
 	if ctx.Err() != nil {
 		return true, ctx.Err()
 	}
+	if usagepkg.IsRestoreObservationHold(e) {
+		held, err := d.retryRestoreHold(ctx, event)
+		if held || err != nil {
+			return true, err
+		}
+	}
 	if event.Attempt >= d.config.Attempts {
 		return true, d.deadLetter(ctx, event, code)
 	}
@@ -164,6 +171,35 @@ func (d *Dispatcher) Once(ctx context.Context) (bool, error) {
 	}
 	return true, e
 }
+
+// restoreHoldPoll is how often held work looks again for a node's fresh
+// observation. It is clamped to the configured backoff range and jittered.
+const restoreHoldPoll = 30 * time.Second
+
+// retryRestoreHold handles a job that a node's D-095 restore hold stopped. The
+// hold ends with the node's next observation, not with a repair, so while the
+// ledger is frozen or reconciling the retry gives back the attempt its claim
+// counted (2b-3). Member and device work allowed during recovery is then not
+// dead-lettered because an exit has not reported yet. In normal mode the hold
+// uses the ordinary attempt budget, and the caller handles it as before.
+func (d *Dispatcher) retryRestoreHold(ctx context.Context, event db.ClaimedEvent) (bool, error) {
+	var restricted bool
+	// A missing ledger row also restricts claims, so it restricts here too.
+	if err := d.pool.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM usage_ledger_state WHERE mode='normal')`).Scan(&restricted); err != nil {
+		return false, err
+	}
+	if !restricted {
+		return false, nil
+	}
+	delay := min(max(restoreHoldPoll, d.config.Backoff), d.config.MaxBackoff)
+	delay = delay/2 + time.Duration(rand.Int64N(int64(delay/2)+1))
+	if err := db.RetryOutboxHeld(ctx, d.pool, event, delay); err != nil {
+		return true, err
+	}
+	d.results.WithLabelValues("restore_hold").Inc()
+	return true, nil
+}
+
 func invoke(ctx context.Context, h Handler, e db.ClaimedEvent) (receipt string, err error) {
 	defer func() {
 		if recover() != nil {

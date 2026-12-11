@@ -444,3 +444,70 @@ func Test15_4_OutboxConcurrentClaimsAndLeaseExpiry(t *testing.T) {
 		t.Fatalf("redelivered completed event: %v", err)
 	}
 }
+
+// A held retry gives back the attempt its claim counted (2b-3). It keeps the
+// same lease fence and backoff as RetryOutbox.
+func Test15_4_OutboxHeldRetryRefundsAttempt(t *testing.T) {
+	p := dbtest.New(t)
+	ctx := context.Background()
+	err := db.InTx(ctx, p, db.TxOptions{}, func(tx pgx.Tx) error {
+		return db.EnqueueOutbox(ctx, tx, db.OutboxEvent{AggregateID: uuid.New(), AggregateType: "test", AggregateVersion: "1", EventType: "test", SchemaVersion: 1, Payload: []byte(`{}`)})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt := func(id uuid.UUID) int {
+		t.Helper()
+		var n int
+		if err := p.QueryRow(ctx, `SELECT attempt FROM outbox_events WHERE id=$1`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	claim := func(worker string) db.ClaimedEvent {
+		t.Helper()
+		events, err := db.ClaimOutbox(ctx, p, worker, 1, time.Minute)
+		if err != nil || len(events) != 1 {
+			t.Fatalf("claim: %v %+v", err, events)
+		}
+		return events[0]
+	}
+	first := claim("one")
+	if first.Attempt != 1 {
+		t.Fatalf("first claim attempt = %d", first.Attempt)
+	}
+	for range 3 {
+		if err := db.RetryOutboxHeld(ctx, p, first, 0); err != nil {
+			t.Fatal(err)
+		}
+		if n := attempt(first.ID); n != 0 {
+			t.Fatalf("held retry left attempt %d, want 0", n)
+		}
+		first = claim("one")
+		if first.Attempt != 1 {
+			t.Fatalf("claim after held retry: attempt = %d, want 1", first.Attempt)
+		}
+	}
+	// A stale claim cannot refund an attempt it no longer owns.
+	exec(t, p, `UPDATE outbox_events SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1`, first.ID)
+	current := claim("two")
+	if err := db.RetryOutboxHeld(ctx, p, first, 0); !errors.Is(err, db.ErrLeaseLost) {
+		t.Fatalf("stale held retry: %v", err)
+	}
+	if n := attempt(first.ID); n != 2 {
+		t.Fatalf("stale held retry changed attempt to %d, want 2", n)
+	}
+	if err := db.RetryOutboxHeld(ctx, p, current, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if n := attempt(current.ID); n != 1 {
+		t.Fatalf("held retry after an ordinary retry left attempt %d, want 1", n)
+	}
+	none, err := db.ClaimOutbox(ctx, p, "three", 10, time.Minute)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("held retry ignored its backoff: %v %+v", err, none)
+	}
+	if err := db.RetryOutboxHeld(ctx, p, current, -time.Second); err == nil {
+		t.Fatal("negative held backoff accepted")
+	}
+}

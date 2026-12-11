@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -294,4 +295,74 @@ func TestAT30_D095_FreshReceiptWithOlderNodeClock(t *testing.T) {
 		t.Fatalf("older node-clock projection = %s, %v; want unchanged 11", applied, err)
 	}
 	f.assertFirstOffer()
+}
+
+// freshObservation records a central receipt after the freeze for one node.
+func (f *restoreFixture) freshObservation(node, inc uuid.UUID, applied uint64) {
+	f.t.Helper()
+	if _, err := f.pool.Exec(f.t.Context(), `INSERT INTO node_observations
+		(node_id,incarnation_id,report_id,payload_hash,observed_at,received_at,applied_generation,
+		schema_version,checks,control_status,data_health,safety_status)
+		VALUES($1,$2,$3,decode(repeat('cd',32),'hex'),$4,$4,$5::numeric,1,'{}','online','unknown','unknown')`,
+		node, inc, uuid.New(), f.now, strconv.FormatUint(applied, 10)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *restoreFixture) storedGenerations(node uuid.UUID) int {
+	f.t.Helper()
+	var n int
+	if err := f.pool.QueryRow(f.t.Context(), `SELECT count(*) FROM desired_states WHERE node_id=$1`, node).Scan(&n); err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
+// 2b-3: while the ledger is frozen or reconciling, the worker retries a held
+// batch without using up its attempts. A batch that touches a node still
+// waiting for its fresh observation therefore compiles nothing, so the nodes
+// that already reported do not get a new generation on every retry. They still
+// converge through their own desired-state requests.
+func TestAT30_D095_BatchWaitsForEveryHeldNodeDuringRecovery(t *testing.T) {
+	f := newRestoreFixture(t)
+	other, otherInc, _, _ := seedCompilerTestNode(t, t.Context(), f.pool, uuid.Nil, api.PublicationIntentUnpublished, nil)
+	if _, err := f.compiler.Compile(t.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	// The old code compiled the nodes it reached before the held one, so put
+	// the node that reports first in compile order.
+	reported, reportedInc, reportedGen, held, heldInc := other, otherInc, uint64(1), f.node, f.inc
+	if f.node.String() < other.String() {
+		reported, reportedInc, reportedGen, held, heldInc = f.node, f.inc, 14, other, otherInc
+	}
+	batch := []db.ClaimedEvent{
+		{EventType: EventNodeUpdated, AggregateID: f.node},
+		{EventType: EventNodeUpdated, AggregateID: other},
+	}
+	f.freeze()
+	f.now = f.now.Add(time.Second)
+	f.freshObservation(reported, reportedInc, reportedGen)
+	before := map[uuid.UUID]int{reported: f.storedGenerations(reported), held: f.storedGenerations(held)}
+	for _, mode := range []string{"frozen", "reconciling"} {
+		if mode == "reconciling" {
+			f.begin()
+		}
+		for range 3 {
+			out, err := f.compiler.RecompileBatch(t.Context(), batch)
+			if len(out) != 0 || !usage.IsRestoreObservationHold(err) {
+				t.Fatalf("%s: batch with a held node = %d compiled, %v; want the restore hold", mode, len(out), err)
+			}
+		}
+		for node, want := range before {
+			if got := f.storedGenerations(node); got != want {
+				t.Fatalf("%s: node %s has %d stored generations, want %d unchanged", mode, node, got, want)
+			}
+		}
+	}
+	f.now = f.now.Add(time.Second)
+	f.freshObservation(held, heldInc, map[bool]uint64{true: 14, false: 1}[held == f.node])
+	out, err := f.compiler.RecompileBatch(t.Context(), batch)
+	if err != nil || len(out) != 2 {
+		t.Fatalf("batch after both nodes reported = %d compiled, %v; want 2", len(out), err)
+	}
 }

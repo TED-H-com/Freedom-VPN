@@ -7,6 +7,7 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -20,6 +21,32 @@ const RestoreObservationStatus = "pending fresh observation after restore"
 const RestoreObservationPrincipal = "system:restore-observation"
 
 const RestoreObservationField = "desired_state_restore_observation"
+
+// IsRestoreObservationHold reports whether err is the compiler's D-095 hold:
+// DEPENDENCY_UNAVAILABLE with RestoreObservationStatus, possibly wrapped. The
+// hold waits for the node's next observation, not for a repair, so the worker
+// does not count it against a job's attempts while the ledger is frozen or
+// reconciling (2b-3). A joined error counts only when every part is the hold:
+// a real failure beside it still uses up attempts.
+func IsRestoreObservationHold(err error) bool {
+	switch e := err.(type) {
+	case nil:
+		return false
+	case *apierr.Error:
+		return e.Code == apierr.DependencyUnavailable && e.Message == RestoreObservationStatus
+	case interface{ Unwrap() []error }:
+		parts := e.Unwrap()
+		for _, part := range parts {
+			if !IsRestoreObservationHold(part) {
+				return false
+			}
+		}
+		return len(parts) > 0
+	case interface{ Unwrap() error }:
+		return IsRestoreObservationHold(e.Unwrap())
+	}
+	return false
+}
 
 // holdDesiredStateAfterRestore runs while the ledger row is locked, before the
 // restored control/worker services start (§17.3, D-095). Lock nodes before their

@@ -143,11 +143,23 @@ func CompleteOutbox(ctx context.Context, pool *pgxpool.Pool, evt ClaimedEvent) e
 // RetryOutbox releases a current claim and sets a bounded caller-selected delay.
 // Backoff may incorporate a provider Retry-After; no external error body is saved.
 func RetryOutbox(ctx context.Context, pool *pgxpool.Pool, evt ClaimedEvent, backoff time.Duration) error {
+	return retryOutbox(ctx, pool, evt, backoff, 0)
+}
+
+// RetryOutboxHeld is RetryOutbox for a job that waits on an outside event, such
+// as a node's fresh observation after a restore (D-095). It gives back the
+// attempt that the claim counted, so the wait cannot use up the dead-letter
+// budget. The same lease fence applies, so a stale claim refunds nothing.
+func RetryOutboxHeld(ctx context.Context, pool *pgxpool.Pool, evt ClaimedEvent, backoff time.Duration) error {
+	return retryOutbox(ctx, pool, evt, backoff, 1)
+}
+
+func retryOutbox(ctx context.Context, pool *pgxpool.Pool, evt ClaimedEvent, backoff time.Duration, refund int) error {
 	if backoff < 0 || backoff > 24*time.Hour {
 		return errors.New("invalid outbox backoff")
 	}
-	tag, err := pool.Exec(ctx, `UPDATE outbox_events SET available_at=clock_timestamp()+$4::bigint*interval '1 millisecond',lease_owner=NULL,lease_token=NULL,lease_until=NULL
- WHERE id=$1 AND lease_owner=$2 AND lease_token=$3 AND lease_until>clock_timestamp() AND delivered_at IS NULL`, evt.ID, evt.Worker, evt.LeaseToken, backoff.Milliseconds())
+	tag, err := pool.Exec(ctx, `UPDATE outbox_events SET available_at=clock_timestamp()+$4::bigint*interval '1 millisecond',lease_owner=NULL,lease_token=NULL,lease_until=NULL,attempt=greatest(attempt-$5::int,0)
+ WHERE id=$1 AND lease_owner=$2 AND lease_token=$3 AND lease_until>clock_timestamp() AND delivered_at IS NULL`, evt.ID, evt.Worker, evt.LeaseToken, backoff.Milliseconds(), refund)
 	if err != nil {
 		return MapError(err)
 	}
