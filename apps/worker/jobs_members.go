@@ -334,6 +334,9 @@ func fencedMemberEvents(ctx context.Context, s *membersruntime.Services, member 
 type scheduledPage struct {
 	Run   uuid.UUID `json:"run_id"`
 	After uuid.UUID `json:"after"`
+	// Recovery tags the catch-up runs of one usage-ledger recovery. Omitted
+	// otherwise, so the payload and derived ids of ordinary runs are unchanged.
+	Recovery uuid.UUID `json:"recovery_id,omitzero"`
 }
 
 func enqueueMemberWork(ctx context.Context, s *membersruntime.Services, name string, p scheduledPage) error {
