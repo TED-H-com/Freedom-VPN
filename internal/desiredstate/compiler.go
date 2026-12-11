@@ -39,8 +39,6 @@ const (
 	EventNodePublicationChanged     = "node.publication_changed"
 	EventReleaseTargetChanged       = "release.target_changed"
 	EventNodeUpdated                = nodes.EventNodeUpdated
-	EventNodeRevoked                = nodes.EventNodeRevoked
-	EventNodeRetired                = nodes.EventNodeRetired
 )
 
 // Compiler compiles, signs, persists, and serves per-node desired-state envelopes (§5, §14.4, §14.7).
@@ -992,7 +990,7 @@ func (c *Compiler) RecompileBatch(ctx context.Context, events []db.ClaimedEvent)
 
 	for _, ev := range events {
 		switch ev.EventType {
-		case EventNodePublicationChanged, EventNodeUpdated, EventNodeRevoked, EventNodeRetired:
+		case EventNodePublicationChanged, EventNodeUpdated:
 			if ev.AggregateID != uuid.Nil {
 				noteAffected(affectedNodes, fupOnly, ev.AggregateID, false)
 			}
