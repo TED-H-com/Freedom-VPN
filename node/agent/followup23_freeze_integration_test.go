@@ -20,7 +20,6 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
 	"github.com/TED-H-com/Freedom-VPN/internal/enrollment"
 	"github.com/TED-H-com/Freedom-VPN/internal/httpapi"
-	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/httpwire"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/nodestest"
 	"github.com/TED-H-com/Freedom-VPN/internal/operations"
@@ -225,12 +224,11 @@ func TestD088_RealHTTPWireFreezeConsumer(t *testing.T) {
 			t.Fatal("report/key replay lost live freeze or durable receipt")
 		}
 	}
-	_, etag, err := runtime.Nodes.GetNode(ctx, enrolled.NodeId)
+	detail, _, err := runtime.Nodes.GetNode(ctx, enrolled.NodeId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = runtime.Nodes.RevokeNode(ctx, nodes.RevokeNodeParams{NodeID: enrolled.NodeId, Principal: "admin:" + uuid.NewString(), IdempotencyKey: uuid.New(), IfMatch: etag, Request: api.ReasonRequest{Reason: "TEST ONLY replace frozen incarnation"}})
-	if err != nil {
+	if _, err = runtime.Enrollment.RevokeNode(ctx, enrollment.Command{Principal: "admin:" + uuid.NewString(), Key: uuid.New()}, enrolled.NodeId, &detail.ResourceVersion, "TEST ONLY replace frozen incarnation"); err != nil {
 		t.Fatal(err)
 	}
 	replacement, replacementLeaf := enroll(&enrolled.NodeId)
