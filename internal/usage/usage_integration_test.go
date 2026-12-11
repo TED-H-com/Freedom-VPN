@@ -1472,13 +1472,16 @@ func TestMTR03_CheckpointInitRaceDeterministic(t *testing.T) {
 	}
 }
 
+// An ingest share-locks the ledger before its checkpoint work, so a freeze that
+// starts mid-ingest waits for the event to commit, and nothing is accepted once
+// the freeze has committed (§17.3 step 1).
 func Test17_3_FreezeFencesInFlightIngest(t *testing.T) {
 	env := setupTestEnv(t)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	meterEpoch := uuid.New()
 	base := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
-
-	ev := makeSignedEvent(t, env.identity1, 1, meterEpoch, base, base.Add(time.Minute), api.UsageQualityComplete, nil, []api.UsageRecord{
+	records := []api.UsageRecord{
 		{
 			MemberId:        env.memberA,
 			DeviceId:        env.deviceA,
@@ -1487,33 +1490,49 @@ func Test17_3_FreezeFencesInFlightIngest(t *testing.T) {
 			UploadBytes:     10,
 			DownloadBytes:   20,
 		},
-	})
+	}
+	ev1 := makeSignedEvent(t, env.identity1, 1, meterEpoch, base, base.Add(time.Minute), api.UsageQualityComplete, nil, records)
+	ev2 := makeSignedEvent(t, env.identity1, 2, meterEpoch, base.Add(time.Minute), base.Add(2*time.Minute), api.UsageQualityComplete, nil, records)
 
-	var freezeErr error
+	freezeErr := make(chan error, 1)
+	var freezeOnce sync.Once
 	traced := usage.WithCheckpointInitTrace(ctx, &usage.CheckpointInitTrace{
 		AfterInitialMiss: func() {
-			freezeErr = env.svc.FreezeIngest(ctx, "ops-admin", "fence in-flight ingest")
+			freezeOnce.Do(func() {
+				go func() { freezeErr <- env.svc.FreezeIngest(ctx, "ops-admin", "fence in-flight ingest") }()
+				if _, _, err := waitForLockWait(ctx, env.pool, 0, "usage_ledger_state"); err != nil {
+					t.Errorf("FreezeIngest did not wait for the in-flight ingest: %v", err)
+				}
+			})
 		},
 	})
 
-	_, err := env.svc.IngestBatch(traced, env.identity1, api.UsageBatchRequest{
+	res, err := env.svc.IngestBatch(traced, env.identity1, api.UsageBatchRequest{
 		NodeId:            env.node1,
 		NodeIncarnationId: env.inc1,
-		Events:            []api.UsageEvent{ev},
+		Events:            []api.UsageEvent{ev1},
 	})
-	if freezeErr != nil {
-		t.Fatalf("FreezeIngest during checkpoint init: %v", freezeErr)
+	if err != nil || res.Results[0].Status != api.UsageEventResultStatusAccepted {
+		t.Fatalf("in-flight ingest = %+v, %v; want accepted before the freeze", res.Results, err)
 	}
+	if err := <-freezeErr; err != nil {
+		t.Fatalf("FreezeIngest: %v", err)
+	}
+	_, err = env.svc.IngestBatch(ctx, env.identity1, api.UsageBatchRequest{
+		NodeId:            env.node1,
+		NodeIncarnationId: env.inc1,
+		Events:            []api.UsageEvent{ev2},
+	})
 	var ae *apierr.Error
 	if !errors.As(err, &ae) || ae.Code != apierr.DependencyUnavailable {
-		t.Fatalf("expected 503 DEPENDENCY_UNAVAILABLE when frozen mid-ingest, got %v", err)
+		t.Fatalf("expected 503 DEPENDENCY_UNAVAILABLE after the freeze, got %v", err)
 	}
 	var eventCount int
 	if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM usage_events WHERE node_id = $1`, env.node1).Scan(&eventCount); err != nil {
 		t.Fatalf("count usage_events: %v", err)
 	}
-	if eventCount != 0 {
-		t.Fatalf("expected 0 committed usage_events after mid-ingest freeze, got %d", eventCount)
+	if eventCount != 1 {
+		t.Fatalf("expected only the in-flight event committed, got %d usage_events", eventCount)
 	}
 }
 
