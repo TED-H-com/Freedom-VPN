@@ -249,7 +249,16 @@ The per-class API concurrency gate uses `limiter="concurrency"`. Login and sessi
 concurrency refusals on `/auth/*` use `limiter="address"`.
 `fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
 in Unix seconds, of the server chain both listeners serve (`server`) and of
-`agent_ca_file` (`agent_ca`), read at startup (#570).
+`agent_ca_file` (`agent_ca`), read at startup (#570). With the optional
+`public_origin_tls_check_seconds` set (300 to 86400; absent means off), control
+connects to the `public_origin` host at startup and then on that interval and
+verifies the chain the HTTPS front serves against the system trust store.
+`fvpn_control_public_origin_tls_not_after_seconds{host}` is the earliest expiry of
+the verified chain without its trust anchor, or of every certificate served when
+verification fails, and keeps its value from the last check that received a chain.
+`fvpn_control_public_origin_tls_check_success{host}` is 1 when the last handshake
+verified and 0 otherwise. A failed check logs a fixed `reason`, never the TLS
+error text (#602).
 `fvpn_fup_mode_override{engine,mode}` is 1 for the fair-use mode override
 each engine (`policies`, `usage`) loaded from the policies file, and 0 for the
 other values (#575). Startup

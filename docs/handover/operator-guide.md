@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -263,6 +263,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
      ```
 4. **Check Certificate & Signing Key Expiry Windows (`§6.4`, `§16.2`)**:
    - Run `fvpn-vault inspect -vault EXISTING_VAULT` against the service's vault and review each key's `state`, `not_before`, `not_after` and `window_status` for active keys within 14 days of `not_after`; follow [metadata inspection](../pki/inspect.md#metadata-inspection). Metadata inspection does not check private-key usability; use the documented `-check-keys` option when that check is needed. Node trust adoption is a separate check in [Node trust files](../node/install.md#node-trust-files).
+   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file`, read at startup (#570). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal). Control reads its own pair only at startup, so restart it after replacing that pair; the front check reads the front again on its next interval.
 
 ---
 
