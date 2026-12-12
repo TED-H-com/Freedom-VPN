@@ -1,0 +1,34 @@
+{
+  "source_commit": "7bd6dea8dffb608dfdff7c93dcdcdea421d0a77b",
+  "merged_prs": [
+    612,
+    613,
+    614
+  ],
+  "prs": [
+    {
+      "number": 612,
+      "title": "Handover cut 73: record #610 and #611, retire the data-only restore and tell members what closing an account keeps",
+      "merge_commit": "e7b88fc185e1648b02601a1871434130d4e2d08b",
+      "pre_merge_head": "09d362835d2072b6de1d77a164fc500487b1ede2",
+      "merged_at": "2026-12-12T18:26:22Z",
+      "roadmap_commit": "e7b88fc185e1648b02601a1871434130d4e2d08b"
+    },
+    {
+      "number": 613,
+      "title": "Test that closing an account withdraws NetBird access",
+      "merge_commit": "f69eb59c8e99512d6cee49882dd73d7c5b2eeed8",
+      "pre_merge_head": "e7b26a5e108744efc6906b85b08e7ee20ea402e4",
+      "merged_at": "2026-12-12T18:39:13Z",
+      "roadmap_commit": "f69eb59c8e99512d6cee49882dd73d7c5b2eeed8"
+    },
+    {
+      "number": 614,
+      "title": "Test closing an account the restore procedure suspended first",
+      "merge_commit": "7bd6dea8dffb608dfdff7c93dcdcdea421d0a77b",
+      "pre_merge_head": "ee5a0e0646c6f40aba7d1a16bc9d766127cea8cf",
+      "merged_at": "2026-12-12T18:57:00Z",
+      "roadmap_commit": "7bd6dea8dffb608dfdff7c93dcdcdea421d0a77b"
+    }
+  ]
+}

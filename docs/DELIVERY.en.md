@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 74](handover/follow-up-74.md) records #612 to #614 at `7bd6dea8`. Tests show that closing an account withdraws the member's NetBird access through the worker as a suspension does, keeping the NetBird user and peers (#613), and that an account closed after a restore point can be suspended at once and closed again once the billing catch-up records its cancellation (#614). The backup runbook's Step 7.1 and the restore drill's step 3.2 add that order for accounts closed after the restore point, and the drill's new step 6.2b closes them and runs the retention purge that clears personal fields a backup brought back. No dated passage changes. The close withdrawal that follow-up 72 carried as not rerun is withdrawn; other carried gaps remain as follow-up 73 recorded them.
+
 [Follow-up 73](handover/follow-up-73.md) records #610 and #611 at `16bd323e`. The database README and the restore drill no longer describe a data-only restore into a migrated schema: tests show it stops on the rows the migrations seed and on the keys between members and identity bindings, so a logical restore is the full restore into an empty database, followed by `fvpn-migrate up` and `fvpn-migrate grants` when the dump comes from an earlier release, which a new test restores from migration `00196` and compares with an in-place upgrade (#611). The restore drill's step 2.2 now reapplies the runtime grants after `fvpn-migrate up`. The member guide explains how an account is closed, what closing withdraws and which personal fields the daily purge clears, and what is kept (#609). No dated passage changes. The untested data-only restore that follow-up 71 carried is withdrawn; other carried gaps remain as follow-up 72 recorded them.
 
 [Follow-up 72](handover/follow-up-72.md) records #607 to #609 at `22f4b1d1`. The first deployment walkthrough builds, checksums and installs `fvpn-member-admin`, the deployment runbook's role table lists it under `fvpn_control`, and the operator guide gains §7.5 on closing a member account with it: `show` reads the account without its name, email or notes, and `close` refuses while a subscription can still be charged, then closes the account, its devices and its entitlement in one audited transaction (#609). A new handover test reads the documented configuration examples back with the real loaders (#608); no guide text changes for it. No dated passage changes. Carried gaps remain as follow-up 71 recorded them.
@@ -95,9 +97,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 73](handover/follow-up-73.md) preserves #610 and #611
-at `16bd323e`. The earlier [follow-up 72](handover/follow-up-72.md)
-retains #607 to #609 at `22f4b1d1`. Later results have their own acceptance records.
+[follow-up 74](handover/follow-up-74.md) preserves #612 to #614
+at `7bd6dea8`. The earlier [follow-up 73](handover/follow-up-73.md)
+retains #610 and #611 at `16bd323e`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

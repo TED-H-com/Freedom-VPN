@@ -1,0 +1,110 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 73](docs/handover/follow-up-73.md), #610 and #611 at 16bd323e.\n**Previous archived checkpoint:** [follow-up 72](docs/handover/follow-up-72.md), #607 to #609 at 22f4b1d1.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 74](docs/handover/follow-up-74.md), #612 to #614 at 7bd6dea8.\n**Previous archived checkpoint:** [follow-up 73](docs/handover/follow-up-73.md), #610 and #611 at 16bd323e.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 73](docs/handover/follow-up-73.md)，#610 與 #611，版本 16bd323e。\n**前次封存的交付切點：**[follow-up 72](docs/handover/follow-up-72.md)，#607 至 #609，版本 22f4b1d1。\n",
+    "after": "**最近封存的交付切點：**[follow-up 74](docs/handover/follow-up-74.md)，#612 至 #614，版本 7bd6dea8。\n**前次封存的交付切點：**[follow-up 73](docs/handover/follow-up-73.md)，#610 與 #611，版本 16bd323e。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 74](handover/follow-up-74.md) records #612 to #614 at `7bd6dea8`. Tests show that closing an account withdraws the member's NetBird access through the worker as a suspension does, keeping the NetBird user and peers (#613), and that an account closed after a restore point can be suspended at once and closed again once the billing catch-up records its cancellation (#614). The backup runbook's Step 7.1 and the restore drill's step 3.2 add that order for accounts closed after the restore point, and the drill's new step 6.2b closes them and runs the retention purge that clears personal fields a backup brought back. No dated passage changes. The close withdrawal that follow-up 72 carried as not rerun is withdrawn; other carried gaps remain as follow-up 73 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 23662,
+    "before": "[follow-up 73](handover/follow-up-73.md) preserves #610 and #611\nat `16bd323e`. The earlier [follow-up 72](handover/follow-up-72.md)\nretains #607 to #609 at `22f4b1d1`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 74](handover/follow-up-74.md) preserves #612 to #614\nat `7bd6dea8`. The earlier [follow-up 73](handover/follow-up-73.md)\nretains #610 and #611 at `16bd323e`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 74](handover/follow-up-74.md) 記錄 `7bd6dea8` 的 #612 至 #614。測試顯示關閉帳號會像停權一樣經由 worker 撤銷會員的 NetBird 存取，並保留 NetBird 使用者與節點（#613）；在還原點之後關閉的帳號可以先立即停權，待帳務補齊作業記錄取消後再次關閉（#614）。備份手冊步驟 7.1 與還原演練步驟 3.2 為還原點之後關閉的帳號加入這個順序，演練新增的步驟 6.2b 會關閉這些帳號，並執行保留清除作業，清除備份帶回的個人欄位。有日期的紀錄沒有變動。follow-up 72 列為未重新執行的關閉撤銷已撤回；其他既有缺口維持 follow-up 73 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 21650,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 73](handover/follow-up-73.md)\n保存 `16bd323e` 的 #610 與 #611 交付切點；較早的\n[follow-up 72](handover/follow-up-72.md) 保留 `22f4b1d1` 的 #607 至 #609。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 74](handover/follow-up-74.md)\n保存 `7bd6dea8` 的 #612 至 #614 交付切點；較早的\n[follow-up 73](handover/follow-up-73.md) 保留 `16bd323e` 的 #610 與 #611。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 74](follow-up-74.md), #612 to #614 at `7bd6dea8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 73](follow-up-73.md).\n",
+    "after": "**Current cut:** [follow-up 74](follow-up-74.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 74](follow-up-74.md), #612 to #614 at `7bd6dea8`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 74](follow-up-74.md), #612 to #614 at `7bd6dea8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 74](follow-up-74.md), #612 to #614 at `7bd6dea8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 74](follow-up-74.md), #612 to #614 at `7bd6dea8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 74](follow-up-74.md), #612 to #614 at `7bd6dea8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 35477,
+    "before": "  Before starting the worker or opening public traffic, re-apply recorded post-snapshot node/device revocations, administrative suspensions and grant withdrawals using [backup Step 7.1](../ops/backups.md#step-7-reconcile-entitlements-revocations-publication-intents--fleet-updates-174-secops-05). Node revocation commits lifecycle/publication intent and certificate/incarnation revocations (and persists the local identity fence before commit); device revocation commits revoked status. Suspension and grant withdrawal commit their intent and recomputed entitlement in the accepting transaction. The worker's first reconciliation therefore reads those committed changes. An accepted operation still does not prove remote withdrawal.\n",
+    "after": "  Before starting the worker or opening public traffic, re-apply recorded post-snapshot node/device revocations, administrative suspensions, account closures and grant withdrawals using [backup Step 7.1](../ops/backups.md#step-7-reconcile-entitlements-revocations-publication-intents--fleet-updates-174-secops-05). Suspend an account closed after the restore point now; step 6.2b closes it again once the billing catch-up has recorded its cancellation (#614). Node revocation commits lifecycle/publication intent and certificate/incarnation revocations (and persists the local identity fence before commit); device revocation commits revoked status. Suspension and grant withdrawal commit their intent and recomputed entitlement in the accepting transaction. The worker's first reconciliation therefore reads those committed changes. An accepted operation still does not prove remote withdrawal.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 51927,
+    "before": "",
+    "after": "- [ ] **6.2b Close Accounts Closed After the Restore Point and Re-Apply Retention (`§9.2`, `§16.4`, `#614`)** `[production only]`:\n  For each account that step 3.2 suspended because it was closed after `RESTORED_TO_UTC`, run `fvpn-member-admin show`. Once the subscription it prints is `canceled` or `incomplete_expired`, close the account again with `fvpn-member-admin close` and the `resource_version` that `show` printed (section 7.5 of the [operator guide](operator-guide.md)). A subscription still `active` means its cancellation event is missing: recover it as in [phase 4](#phase-4-reconcile-payments-and-member-entitlements-93-174) and keep the account suspended until then. Then run the retention purge once, as in [backup Step 8](../ops/backups.md#step-8-complete-ledger-recovery--resume-normal-operations-173-174-steps-56), so personal fields the snapshot brought back for members closed before the closed-member window are cleared again. Check that `systemctl is-enabled fvpn-retention-purge.timer` prints `enabled` on the restored host, so the daily purge keeps running.\n\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 73](../handover/follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 74](../handover/follow-up-74.md), #612 to #614 at `7bd6dea8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 73](../handover/follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 33260,
+    "before": "",
+    "after": "   - An account closed after `RESTORED_TO_UTC` comes back open with its devices, and its subscription may come back active, so `fvpn-member-admin close` refuses it until the billing catch-up in Step 7.2 records the cancellation. Re-apply an administrative suspension now, as above, with `\"suspension_reason\": \"Reapply recorded post-restore closure\"`, so its devices lose access before the worker starts. Once `fvpn-member-admin show` prints the subscription `canceled` or `incomplete_expired` after the catch-up, close the account again with `fvpn-member-admin close` and the `resource_version` that `show` printed ([operator guide §7.5](../handover/operator-guide.md#75-closing-a-member-account-fvpn-member-admin-92)); a test follows this order (#614).\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 73](../handover/follow-up-73.md), #610 and #611 at `16bd323e`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 74](../handover/follow-up-74.md), #612 to #614 at `7bd6dea8`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 73](../handover/follow-up-73.md), #610 and #611 at `16bd323e`; the registers below retain that cut's content.\n"
+  }
+]
