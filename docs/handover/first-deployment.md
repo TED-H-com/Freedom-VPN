@@ -183,7 +183,7 @@ chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-wor
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate up
 ```
 
-Then apply the least-privilege runtime grants, which give each role only what its service needs and replace the staging grant block in [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate) ([runtime grants](../../db/grants/README.md)). Run this again after every later `fvpn-migrate up`:
+Then apply the least-privilege runtime grants, which give each role only what its service needs ([migrations](deploy.md#33-running-forward-migrations-fvpn-migrate), [runtime grants](../../db/grants/README.md)). Run this again after every later `fvpn-migrate up`:
 
 ```sh
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate grants
