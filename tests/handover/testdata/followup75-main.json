@@ -1,0 +1,25 @@
+{
+  "source_commit": "5641e775db90fb0d78749d47fba4b994f02ce7ef",
+  "merged_prs": [
+    615,
+    616
+  ],
+  "prs": [
+    {
+      "number": 615,
+      "title": "Handover cut 74: record #612 to #614, re-close accounts closed after the restore point",
+      "merge_commit": "2400f33df43d80e113822b9236883ddd08306136",
+      "pre_merge_head": "b85160941d104c036d27090fb728830b18b2ec53",
+      "merged_at": "2026-12-12T19:11:11Z",
+      "roadmap_commit": "2400f33df43d80e113822b9236883ddd08306136"
+    },
+    {
+      "number": 616,
+      "title": "Control checks the NetBird management host's certificate",
+      "merge_commit": "5641e775db90fb0d78749d47fba4b994f02ce7ef",
+      "pre_merge_head": "194e1886c9dcd1a615f487d4a7a7b88c0a927207",
+      "merged_at": "2026-12-12T19:23:32Z",
+      "roadmap_commit": "5641e775db90fb0d78749d47fba4b994f02ce7ef"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+# Handover follow-up 75 — control checks the certificate members' NetBird apps are served
+
+This cut records **two merged pull requests, in merge order: #615 and #616**, through `5641e775db90fb0d78749d47fba4b994f02ce7ef`, which is the squash of #616. [Follow-up 74](follow-up-74.md) was itself merged as #615 and is therefore included here.
+
+The linked pull requests are the sources for these summaries. This cut does not re-verify them or claim a new run, measurement, deployment, restore or CI result.
+
+## Merged deliveries
+
+| PR | Merged title | Merge commit | Head commit | Effect and boundary |
+|---|---|---|---|---|
+| [#615](https://github.com/TED-H-com/Freedom-VPN/pull/615) | Handover cut 74: record #612 to #614, re-close accounts closed after the restore point | `2400f33df43d80e113822b9236883ddd08306136` | `b85160941d104c036d27090fb728830b18b2ec53` | Publishes follow-up 74. The backup runbook's Step 7.1 and the restore drill's step 3.2 suspend an account closed after the restore point before the worker starts, and the drill's new step 6.2b closes it again once the billing catch-up has recorded the cancellation, runs the retention purge once and checks that `fvpn-retention-purge.timer` is enabled on the restored host. Documentation and handover tests only. |
+| [#616](https://github.com/TED-H-com/Freedom-VPN/pull/616) | Control checks the NetBird management host's certificate | `5641e775db90fb0d78749d47fba4b994f02ce7ef` | `194e1886c9dcd1a615f487d4a7a7b88c0a927207` | With `public_origin_tls_check_seconds` set, control also makes the front check's TLS handshake to the host and port of `netbird_url` from the members configuration, where members' NetBird apps connect, on the same interval, and exports `fvpn_control_netbird_tls_not_after_seconds{host}` and `fvpn_control_netbird_tls_check_success{host}` with the meaning of the `public_origin` gauges; failures log `NetBird management TLS check failed` with a fixed reason. No second check runs when that host and port are `public_origin`'s, without a members configuration, or when `netbird_url` is not an HTTPS URL with a printable ASCII host. Unit tests only. |
+
+### The NetBird management host's certificate
+
+[Follow-up 70](follow-up-70.md#carried-gaps-and-verification-boundary) carried that control's certificate check covered only the `public_origin` host, while members' NetBird apps connect to the NetBird management host from `netbird_url`, where an expired certificate disconnects every member. #616 runs the same check against that host. `frontCheck` now takes its gauge names, help and log messages from a check target, so the `public_origin` gauges, help text, log messages and startup errors are unchanged. The members domain, which loads `netbird_url`, adds the check to control's runners, and a failed check never stops control. Host names are compared without case or a trailing dot, IP literals in their canonical form and ports as numbers, so another spelling of the `public_origin` endpoint does not start a second check. `apps/control/netbirdcheck_test.go` covers both checks exporting their own gauges, the skips, a failure on one target leaving the other's gauges alone, the log messages, and a run through `Servers` that scrapes both gauge pairs from the metrics listener.
+
+## Guide revisions at this cut
+
+[Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) describes the NetBird management host check, alerts on all four gauges and reads both pairs back; its central configuration summary and its list of what the product does not do name both certificates. The [control README](../control/README.md), the [deploy guide](deploy.md) and the [operator guide](operator-guide.md)'s certificate read-back add the new gauges and the log message. The delivery guides add this revision, and the indexes and guides carry the new cut line. No dated passage changes, so this cut records no errata. The [delivery guide](../DELIVERY.en.md#handover-guide-revisions) retains the earlier revisions.
+
+## Carried gaps and verification boundary
+
+Carried gaps remain as [follow-up 74 recorded them](follow-up-74.md#carried-gaps-and-verification-boundary), except that the gap [follow-up 70 carried](follow-up-70.md#carried-gaps-and-verification-boundary) for names other than `public_origin` on the front's certificate is narrowed: the NetBird management host from `netbird_url` is now checked, while any other name a front serves is not. The checks trust the central host's system store rather than a pinned CA, send no alerts themselves, and control still reads its own pair only at startup. The change has run only in unit tests, not against a real NetBird host. The walkthrough's operator procedures have not run end to end on real hosts. Real-device acceptance, production identity and MFA, live payments, real domains and production deployment remain outside this cut.

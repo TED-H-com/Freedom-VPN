@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 75](handover/follow-up-75.md) 記錄 `5641e775` 的 #615 與 #616。設定 `public_origin_tls_check_seconds` 後，control 也會檢查會員 NetBird App 連線的 `netbird_url` 主機所提供的憑證，並匯出 `fvpn_control_netbird_tls_not_after_seconds` 與 `fvpn_control_netbird_tls_check_success`；該主機與連接埠和 `public_origin` 相同時不會執行第二項檢查（#616）。部署演練步驟 7、control README、部署指南與維運指南的憑證讀回加入新的指標。有日期的紀錄沒有變動。follow-up 70 記錄只檢查 `public_origin` 的缺口縮小為前端憑證上的其他名稱；其他既有缺口維持 follow-up 74 的紀錄。
+
 [Follow-up 74](handover/follow-up-74.md) 記錄 `7bd6dea8` 的 #612 至 #614。測試顯示關閉帳號會像停權一樣經由 worker 撤銷會員的 NetBird 存取，並保留 NetBird 使用者與節點（#613）；在還原點之後關閉的帳號可以先立即停權，待帳務補齊作業記錄取消後再次關閉（#614）。備份手冊步驟 7.1 與還原演練步驟 3.2 為還原點之後關閉的帳號加入這個順序，演練新增的步驟 6.2b 會關閉這些帳號，並執行保留清除作業，清除備份帶回的個人欄位。有日期的紀錄沒有變動。follow-up 72 列為未重新執行的關閉撤銷已撤回；其他既有缺口維持 follow-up 73 的紀錄。
 
 [Follow-up 73](handover/follow-up-73.md) 記錄 `16bd323e` 的 #610 與 #611。資料庫 README 與還原演練不再描述對已遷移結構的僅資料還原：測試顯示它會因遷移預先寫入的資料列，以及會員與身分綁定之間的外鍵而停止，因此邏輯還原一律是還原到空資料庫的完整還原；若備份來自較早版本，接著執行 `fvpn-migrate up` 與 `fvpn-migrate grants`，新測試從遷移 `00196` 的備份還原並與原地升級的結果比對（#611）。還原演練步驟 2.2 在 `fvpn-migrate up` 之後重新套用執行期權限。會員指南說明如何關閉帳號、關閉會撤銷什麼、每日清除作業會清除哪些個人欄位，以及哪些資料會保留（#609）。有日期的紀錄沒有變動。follow-up 71 列為未測試的僅資料還原已撤回；其他既有缺口維持 follow-up 72 的紀錄。
@@ -85,9 +87,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 74](handover/follow-up-74.md)
-保存 `7bd6dea8` 的 #612 至 #614 交付切點；較早的
-[follow-up 73](handover/follow-up-73.md) 保留 `16bd323e` 的 #610 與 #611。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 75](handover/follow-up-75.md)
+保存 `5641e775` 的 #615 與 #616 交付切點；較早的
+[follow-up 74](handover/follow-up-74.md) 保留 `7bd6dea8` 的 #612 至 #614。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
