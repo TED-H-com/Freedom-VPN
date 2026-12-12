@@ -204,7 +204,16 @@ across replicas or add a shared limiter. A saturated limiter returns 429 with
 the environment; durations are integer seconds. `trusted_proxies` defaults to
 an empty list. `FVPN_TRUSTED_PROXIES` is a JSON array of CIDRs, for example
 `["203.0.113.0/24","2001:db8:1::/48"]`. The defaults and complete typed
-setting list are in `internal/config/config.go`. `docs/control/config.example.json`
+setting list are in `internal/config/config.go`. Every rate bucket's `per_second` must
+lie in `0.00001`–`100000` inclusive and its `burst` in `1`–`100000`. `Config.Validate`
+reports `invalid rate bucket: <json name>` for `ingress_rate`, `browser_rate`,
+`agent_rate`, `heartbeat_rate`, `lease_rate`, `usage_rate`, `anonymous_rate`,
+`read_rate` and `login_rate`, and `invalid rate bucket: login_subject_per_minute`
+when that window is outside `1`–`100000`. The usage-domain check
+`ValidateUsageCentralBounds` applies the same bounds to `usage_rate` and reports
+`usage_rate: invalid usage_rate bucket`. A limiter's token wait is capped at 100000
+seconds, the refill time of one token at the minimum rate; a non-positive or infinite
+rate also waits that cap. `docs/control/config.example.json`
 contains only deployment placeholders. Database DSN and optional OIDC client
 secret are read from files; TLS key material is loaded from its file. Effective
 configuration redacts file paths and OIDC settings and never includes contents.

@@ -217,7 +217,7 @@ their own safe error envelope; `errors.As` can still find the internal pgconn er
 `EnqueueOutbox` requires a nonzero aggregate UUID, nonblank aggregate/event types and already-validated object payloads. The audit table and
 outbox transaction test proves that aborting the domain change aborts both rows.
 `ClaimOutbox` atomically uses FOR UPDATE SKIP LOCKED and returns worker, token,
-expiry and attempt, ordered by (available_at, id). `CompleteOutbox` and `RetryOutbox` require the same unexpired
+expiry and attempt, ordered by (available_at, id). `ClaimOutboxByLedgerMode`, which the worker dispatcher uses, makes the same claim but, while no `usage_ledger_state` row has mode `normal`, considers only the given allowed types and the filtered type whose operation kind is allowed; other rows are not leased ([usage-ledger recovery mode](../control/WORKER.md#usage-ledger-recovery-mode)). `CompleteOutbox` and `RetryOutbox` require the same unexpired
 token; retry stores caller-selected backoff (0..24h) in available_at. A worker can
 still execute an external effect and crash before completion: delivery is at
 least once. Use external domain IDs and read-back to avoid duplicate effects.

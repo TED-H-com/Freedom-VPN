@@ -38,7 +38,7 @@ The following transitional 501 handlers are removed:
 | `updateNode`, `revokeNode`, `retireNode` | Strong If-Match under transaction locks; metadata 200 or pending operation 202; retirement retains history. |
 | `setNodePublication` | All three intents use `exits.Service.SetPublicationTx` inside the HTTP command transaction; 202 returns the pending publication operation. |
 | `getDesiredState` | Signed state from DB policy and D-030 entitlement readers, explicit release allowlist, authorized `NodeUpdateIntent`, whole-envelope ETag and 304. Published state includes eligible member policies. |
-| `renewServingLease` | Signed 24-hour default maximum (60 s D-067 cap for a published, registered node that is not provisioning-ready or whose mapping is frozen, and only when 60 seconds is shorter than the fleet maximum), bounded member grants, natural renewal-ID replay without restarting deadlines, and transactional `ObserveEndpointTx` cloned-identity check (D-072). |
+| `renewServingLease` | Signed 24-hour default maximum (60 s D-067 cap for a published, registered node that is not provisioning-ready, whose mapping is frozen, or while the usage ledger is `frozen` or `reconciling`, and only when 60 seconds is shorter than the fleet maximum), bounded member grants only while the ledger is `normal`, natural renewal-ID replay without restarting deadlines (refused with `usage ledger recovery in progress` while the ledger is not `normal` and the stored envelope has member grants), and transactional `ObserveEndpointTx` cloned-identity check (D-072). |
 | `submitObservation` | Immutable deduplicated receipt, transactional `ObserveEndpointTx` cloned-identity check (D-072), then `SubmitObservationTx` and `ObserveReportTx` in the same transaction, fleet lock before node lock. |
 | `listReleases`, `registerRelease` | Immutable signed manifests; runtime registration requests artifact verification and returns 202. |
 | `createUpdateBatch`, `getUpdateBatch`, `retryUpdateBatch` | Immutable all-nodes snapshot, original acceptance replay, cursor targets, new retry attempts. |
@@ -70,8 +70,11 @@ work without a key.
 | `submitUpdateResult` | `SubmitResultTx`, 202 receipt, node resource | Stored `update_results.ack`, authenticated node/incarnation + result ID |
 | `renewServingLease` | `RenewTx`, 200 envelope, node resource | `leases.ReadRenewal`, the original `serving_leases.envelope` |
 
-Receipts have no synthetic operation. Lease replay preserves the original lease
-ID, expiry and signature. `RenewTx` holds node/member/entitlement SHARE locks
+Receipts have no synthetic operation. When a lease replay is returned, it preserves
+the original lease ID, expiry and signature. While the usage ledger is `frozen` or
+`reconciling`, a replay whose stored envelope has member grants is refused with
+`DEPENDENCY_UNAVAILABLE` and `usage ledger recovery in progress`; an envelope with no
+members is still returned as stored. `RenewTx` holds node/member/entitlement SHARE locks
 until the HTTP command commits; any command failure rolls back the lease,
 member grants, audit and HTTP key together. The contract renewal route is
 `POST /api/v1/agent/lease-renewals`.
@@ -147,20 +150,21 @@ generation and node operation steps still require agent observations (§14.5).
 
 | Event | Durable evidence and external calls |
 |---|---|
-| `node.publication_changed` | Validates the operation/node and current claim, then runs the exits executor for publish/unpublish/disable/revoke/retire. Publication requires agent policy ACK, route/group/policy read-back and stored data-path probe evidence before `active`/`succeeded`. Withdrawal removes the route/access policy even offline; an absent agent ACK stays unconfirmed. Revoke/retire additionally require confirmed setup-key revocation and peer deletion in `netbird_identity_cleanup` before finalization. |
+| `node.publication_changed` | Validates the operation/node and current claim, then runs the exits executor for publish/unpublish/disable/revoke/retire. The executor first supersedes a `node.publish`, `node.unpublish` or `node.disable` that contradicts the exit's current `publication_intent`, in every ledger mode; a failed one moves to `running` and then `superseded`. While the usage ledger is not `normal`, the dispatcher claims this event only for a `node.unpublish`, `node.disable`, `node.revoke` or `node.retire` operation; a publish event waits unleased until the ledger is `normal` (#546). Publication requires agent policy ACK, route/group/policy read-back and stored data-path probe evidence before `active`/`succeeded`. Withdrawal removes the route/access policy even offline; an absent agent ACK stays unconfirmed. Revoke/retire additionally require confirmed setup-key revocation and peer deletion in `netbird_identity_cleanup` before finalization. |
 | `node.provision.requested` | `CreateNodeSetupKey(operation_id)` locates the stable name and saved ID before creation. The adapter ensures the shared staging group plus an empty per-enrollment correlation group (D-055), creates a one-off/usage_limit=1/non-ephemeral key with 86400-second external expiry, and GETs it to verify settings. Only then is bounded AES-GCM ciphertext stored and `netbird_setup` advanced; the same transaction seeds/coalesces `node.peer.discover`. |
 | `node.peer.observe` | Every deduplicated observation enqueues this job. A reported or previously bound ID goes through `EnsureNodePeer` read-back; an absent, unbound ID schedules/coalesces discovery. Baseline readiness and `node_policy` still depend on the latest report's safety and generation ACK. Frozen/revoked incarnations are acknowledged without external work. |
 | `node.peer.discover` | D-055 management-only correlation via `DiscoverNodePeer(operation_id, node/incarnation)`, under the deployment lock and claim/identity fence. Confirmed binding and temporary-group cleanup precede the central `peer_id`, audit evidence and `peer_readback` commit. No hostname, address or timing inference. |
 | `release.verify` | `VerifyRelease` with `HTTPSFetcher` streams both architecture artifacts with size/hash/origin checks. Fenced terminal verification persists success or failure evidence; failed verification never marks its step successful. |
 | `node.reconcile` | `ReconcileGenerationHolds`, then `fleetupdate.Reconcile`, then expired-bootstrap erasure, then a successor after the full `reconcile_seconds`. |
 | `node.resolver_documents.reconcile` | Reads the eligible document through the DNS publisher's reader, pages current signed states with differing references, and recompiles them under the claim/fleet/node locks. Issuance and the new signed state commit together. No external network calls. |
+| `node.netbird_routes.reconcile` | Calls `exits.Service.ReconcileNetBird` (#543): pages of 200 exits, one NetBird read per deployment per page, then one transaction per non-empty page under the fleet lock and the page's node locks in id order. Writes the exit's `external_bindings` `sync_state` (`synced`, `drifted` or `error`), `observed_hash`, `last_verified_at` and `last_error`, and replaces only the `netbird_route`, `netbird_route_config` and `netbird_route_evidence` elements of `nodes.drift`. Never changes `publication_intent`. Schedules a delayed successor under the claim and fleet lock; errors return for retry. |
 | `node.staleness.sweep` | Uses accepted central receipt age to sweep node status, with stale threshold `min(90s, online_seconds)` and offline threshold `online_seconds`. Its independent claimed chain schedules a delayed successor under the claim and fleet lock; errors return for retry, and scheduling can delay a transition. |
 | `fleet.update_created`, `fleet.first_sync_created`, `fleet.update_retry`, `fleet.release_support_changed`, `node.updated` | Reconcile persisted fleet state and seed/coalesce the periodic chain. Desired state is compiled when the authenticated node polls. |
 
-The supervised runner seeds all three chains immediately at startup
+The supervised runner seeds all four chains immediately at startup
 and checks for missing chains every `min(reconcile_seconds, 60)` seconds. Fleet
-reconciliation retains its configured successor delay; resolver-document delivery
-and the independent staleness sweep each use the bounded cadence. Fleet locking coalesces seeds from
+reconciliation retains its configured successor delay; resolver-document delivery,
+NetBird route reconciliation and the independent staleness sweep each use the bounded cadence. Fleet locking coalesces seeds from
 multiple processes and event-created successors. Runners only enqueue; the shared
 dispatcher claims and completes work. Enqueue failures return to the supervisor;
 cancellation stops the runner. Reconciliation never guesses success for
@@ -662,17 +666,19 @@ matching member/entitlement/device operations in `pending` with
 with a pending conntrack delete. The `"nodes"` step succeeds after the capture is finished and no captured target remains `pending`. One clean report cannot settle another fresh `pending` target. Success may include `unconfirmed` targets. A per-target `node.revoke_isolation_resolved` audit (`result = "succeeded"`) is written only when the reporting node's own target is acknowledged: after a previous isolation error on a clean report (`resolution = "conntrack_delete_succeeded"`), or on any report that is not clean (`resolution = "node_failed_closed"`); a clean report has central `safety_status = "passed"`, reported `provisioning_state = "ready"` and no isolation apply error. A report that is not clean acknowledges a target only when the report is closed (the fail-closed shape below, or a report that does not forward, has no isolation apply error and passes `internet_only`) and the subject is absent from that target's generation (`subject_present = false`). The fail-closed shape is `member_forwarding_enabled = false`, `safety_status = "failed"`, `forwarding_block_reasons` contains `"safety_check_failed"`, and the `ISOLATION_POLICY_INVALID` apply error still present in `errors`. With a verified baseline, `internet_only` is failed with `ISOLATION_POLICY_INVALID` and detail `"Conntrack delete exceeded the retry bound."` or `"Conntrack is not installed."`. Without a verified baseline the code is `ISOLATION_BASELINE_MISSING`, and `isFailClosedIsolationApplyError` rejects that report.
 
 For serving leases (`POST /api/v1/agent/lease-renewals`, `leases.Service.RenewTx`), member
-grants are included only when `lifecycle_state == 'registered'`,
+grants are included only when `usage_ledger_state.mode == 'normal'`, `lifecycle_state == 'registered'`,
 `publication_intent == 'published'`, `provisioning_state == 'ready'`, `!mapping_frozen`, and `len(groupIDs) > 0`.
-A published, registered node that is not provisioning-ready, or whose mapping is frozen, gets
+A published, registered node that is not provisioning-ready, whose mapping is frozen, or that renews while the
+usage ledger is `frozen` or `reconciling` (even when it is ready and unfrozen), gets
 `members: []` on `config_generation == desired_config_generation` and
 `expires_at = issued_at + min(max_offline_seconds, 60s)`
 (`leases.ProvisionalGrantlessLeaseSeconds = 60`, D-067 central backstop) when that cap is shorter
 than the fleet maximum, while `max_offline_seconds` stays copied from `fleet_config.max_offline_lease_seconds`.
-A ready unfrozen node keeps the configured `max_offline_lease_seconds` window, including when it has no groups (D-065).
+A ready unfrozen node keeps the configured `max_offline_lease_seconds` window while the ledger is `normal`, including when it has no groups (D-065).
+In `frozen` or `reconciling` mode `RenewTx` reads no entitlements; a missing ledger row, a failed read or an unknown mode fails the renewal with `DEPENDENCY_UNAVAILABLE` and `usage ledger state unavailable`.
 `includeMembers` can still yield an empty entitlement list. Once the node's first ready observation after
 restart is ingested by `nodes.Service.SubmitObservation` (the acknowledgement gate is `internal/nodes/observations.go:283` and the node update starts at `observations.go:294`; the ordinary `(*agent.Engine).Step` path is `node/agent/engine.go:682`, with `Decide` at `node/agent/decide.go:114`, `provisioningOf` at `decide.go:521`, `safetyOf` at `decide.go:480`, `observe` at `node/agent/observe.go:24`, and `flush` at `observe.go:304`), a later `RenewTx` carries member grants on the same
-`config_generation` only when publication, an unfrozen mapping, groups, and entitled members allow them. Once an incarnation has reached `provisioning_state = 'ready'`, at most
+`config_generation` only when the ledger mode is `normal` and publication, an unfrozen mapping, groups, and entitled members allow them. Once an incarnation has reached `provisioning_state = 'ready'`, at most
 one in-flight observation for an already-applied generation with `safety_status = 'passed'`
 preserves `provisioning_state = 'ready'` when central concurrently advances
 `desired_config_generation` (recorded via `stale_generation_grace` on `node.observation_applied`,

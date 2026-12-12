@@ -1,0 +1,151 @@
+{
+  "source_commit": "0cc63863fad81f78632b0e70c9fbda3f224c8973",
+  "merged_prs": [
+    539,
+    540,
+    541,
+    542,
+    543,
+    544,
+    545,
+    546,
+    547,
+    548,
+    549,
+    550,
+    551,
+    552,
+    553,
+    554
+  ],
+  "prs": [
+    {
+      "number": 539,
+      "title": "config, node: reject a seconds value that overflows a duration instead of letting it wrap into a short one",
+      "merge_commit": "70e24d30077e8aa64eba86cfbaa9c4c2a64ce380",
+      "pre_merge_head": "4fa72294e6bb6afdf638c6591738e3882a1312c9",
+      "merged_at": "2026-11-14T15:08:51Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 540,
+      "title": "Config, httpapi: bound rate-bucket refill rates and keep the limiter's wait representable",
+      "merge_commit": "e0bfcdf0b950097a4b4e907075b729091948e629",
+      "pre_merge_head": "0b805b831bc2d96abcfae9b3e4093fe5fed13bfc",
+      "merged_at": "2026-11-14T18:50:34Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 541,
+      "title": "Leases: issue no member grants while the usage ledger is frozen or reconciling",
+      "merge_commit": "3ba3989f056c324518c512ae1c0b85f4be44e0b3",
+      "pre_merge_head": "e655124f1a349e983d0401e3d296f6ec5b90837b",
+      "merged_at": "2026-11-14T23:58:07Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 542,
+      "title": "CI: cover every input of the nine path-filtered workflows, and check the filters with a guard test",
+      "merge_commit": "647979688be6c43b11c8dc5b5c63c402d41beb8d",
+      "pre_merge_head": "344deb5f73abe7fc90506663729f445850a37df1",
+      "merged_at": "2026-11-15T01:06:21Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 543,
+      "title": "Exits: reconcile NetBird route drift in bounded pages, on the worker's schedule",
+      "merge_commit": "60ec9f9fc84f05c80a21f3dc95fc26a44ea2ae4e",
+      "pre_merge_head": "a2e7368428639f024dca34f349fed07926191503",
+      "merged_at": "2026-11-15T04:11:43Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 544,
+      "title": "handover: follow-up 55 — cut #537 and #538, and correct the deployment, release-command, operator, operations, node and wiring documents against the code and the records",
+      "merge_commit": "f5f6cc6dbe3fa0668642413fec7e4ea988fecb97",
+      "pre_merge_head": "b32a55e1df8123da9a8230bc88a7703f47f61fb4",
+      "merged_at": "2026-11-15T04:42:11Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 545,
+      "title": "Node agent tests: drive the failed-handoff hold test from the rig clock, so a slow host cannot settle the sample early",
+      "merge_commit": "3a21b9143c38a717be18e9194518909ba9765961",
+      "pre_merge_head": "61e77fe5c2327ce17f60149b23a1e64289cc8adb",
+      "merged_at": "2026-11-15T05:17:20Z",
+      "roadmap_commit": "2d04cffc7add9e568dd7fe0ba2ad68ab69d7babf"
+    },
+    {
+      "number": 546,
+      "title": "Worker: while the usage ledger is frozen or reconciling, run only recovery work and exit withdrawals",
+      "merge_commit": "7f43ab4126ae3242cca69c12e7a37d930786e1b6",
+      "pre_merge_head": "befaf969d0ab06736f335e03cf3e5e97cd758dbb",
+      "merged_at": "2026-11-21T05:05:26Z",
+      "roadmap_commit": "01ae458e724700697efe99e8e27ddc0c9564b2d7"
+    },
+    {
+      "number": 547,
+      "title": "Agent: let each DNS resolver name its own admin credentials file",
+      "merge_commit": "4181fb2da53a65a832a86b1c7d256ac4719b9ae2",
+      "pre_merge_head": "2ed3ace4c5e697c446a458cc58410d4440c1420a",
+      "merged_at": "2026-12-11T21:36:04Z",
+      "roadmap_commit": "4181fb2da53a65a832a86b1c7d256ac4719b9ae2"
+    },
+    {
+      "number": 548,
+      "title": "Node agent tests: align signed fixture time with the attestation validation clock",
+      "merge_commit": "5580757b305d8926e6d975cb292a0f84c4ae4d23",
+      "pre_merge_head": "efe7bbc66e4928356d70986314eee2afd83e7011",
+      "merged_at": "2026-12-11T21:58:45Z",
+      "roadmap_commit": "5580757b305d8926e6d975cb292a0f84c4ae4d23"
+    },
+    {
+      "number": 549,
+      "title": "Usage ledger: take the ledger lock before the stream checkpoint, so ingest and recovery cannot wait on each other",
+      "merge_commit": "753da009c183ecd9ac76856061673cc3d3052101",
+      "pre_merge_head": "1c92893fa75b4e18b7fcc8030769a42d5e717b58",
+      "merged_at": "2026-12-11T22:17:11Z",
+      "roadmap_commit": "753da009c183ecd9ac76856061673cc3d3052101"
+    },
+    {
+      "number": 550,
+      "title": "Nodes: remove the unused revoke and retire path that queued events no job handles",
+      "merge_commit": "a0f4d9c9ff10fd4c5b0166e1ad9a52a9cee843a8",
+      "pre_merge_head": "a3ab8b687f30b3fb6db344411c4cb35d41c96e28",
+      "merged_at": "2026-12-11T22:31:48Z",
+      "roadmap_commit": "a0f4d9c9ff10fd4c5b0166e1ad9a52a9cee843a8"
+    },
+    {
+      "number": 551,
+      "title": "Usage ledger: refuse complete-recovery until the ledger is reconciling and replay has finished",
+      "merge_commit": "6b74dbd0055cfb3985aa41c5ec63fc55ef20320c",
+      "pre_merge_head": "ebc2268327793969a256af1e7875ac81cc7769b8",
+      "merged_at": "2026-12-11T22:45:18Z",
+      "roadmap_commit": "6b74dbd0055cfb3985aa41c5ec63fc55ef20320c"
+    },
+    {
+      "number": 552,
+      "title": "Worker: after a usage-ledger recovery begins, rerun billing and then the member sweep",
+      "merge_commit": "48c736009fb740bbacb4e047281be83f958435b1",
+      "pre_merge_head": "d0136626531c809c8c9c4fd14381f4fd0f775edf",
+      "merged_at": "2026-12-11T23:06:35Z",
+      "roadmap_commit": "48c736009fb740bbacb4e047281be83f958435b1"
+    },
+    {
+      "number": 553,
+      "title": "Usage ledger: complete-recovery waits for the worker's recovery catch-up",
+      "merge_commit": "c7abb292ce5b4a4fa3f1f1ecb1d57184daf05a00",
+      "pre_merge_head": "a5a764bfee50f74d2248e68c0a61def3d5465f7d",
+      "merged_at": "2026-12-11T23:21:39Z",
+      "roadmap_commit": "c7abb292ce5b4a4fa3f1f1ecb1d57184daf05a00"
+    },
+    {
+      "number": 554,
+      "title": "Worker: restore holds no longer use up job retries while the usage ledger recovers",
+      "merge_commit": "0cc63863fad81f78632b0e70c9fbda3f224c8973",
+      "pre_merge_head": "6e85ebd0956533c7758f19552dcb1122a990e6b2",
+      "merged_at": "2026-12-11T23:53:36Z",
+      "roadmap_commit": "0cc63863fad81f78632b0e70c9fbda3f224c8973"
+    }
+  ]
+}
