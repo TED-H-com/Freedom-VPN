@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.
 
 Historical follow-up 17 cutoff: [follow-up 17 operator evidence](follow-up-17.md). #313
 harness-proves the SECOPS-21 first-offer capture (2/0/0, delivery 4 > retained 3,

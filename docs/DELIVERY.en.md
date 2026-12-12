@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 69](handover/follow-up-69.md) records #599 and #600 at `fd07b883`. The database retention contract, the database index, the deployment runbook, the operator guide, the backup guide and the calibration guide add the fourth retention target: the daily `fvpn-retention-purge` run clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (optional, default 30, never below `retention_config.closed_member_days`), deletes their browser sessions and marks them cleared, while the member's id, status, closure date, identity and NetBird bindings and billing records stay (#600). No dated passage changes. Carried gaps remain as follow-up 68 recorded them.
+
 [Follow-up 68](handover/follow-up-68.md) records #597 and #598 at `da0bde79`. The backup guide, the restore drill, the usage restore runbook and the worker guide say that `fvpn-usage-admin freeze` now sets the worker hold in the same transaction when it moves the ledger out of `normal`, unless a hold is already set, so the freeze output's `worker_hold.held` reads `true` and a worker started on the restored database claims nothing until `release-worker`; the later `hold-worker` step only replaces the reason while that hold stands, and release stays an explicit step (#598). No dated passage changes. Follow-up 68 narrows the carried restricted recovery startup gap; other carried gaps remain as follow-up 67 recorded them.
 
 [Follow-up 67](handover/follow-up-67.md) records #594 through #596 at `857e3563`. The backup guide and the restore drill say that `fvpn-netbird-inventory` now withdraws what a fresh run marks `withdraw` when the operator names it: `-withdraw-peer` removes a peer from every paid group and `-disable-route` turns a route off, with `-actor` and `-reason`; the run is refused as a whole unless every named peer and route is still marked `withdraw`, each change is audited, and the command still never deletes a peer or a route (#595). They also say that `fvpn-billing-inventory -events` lists the Stripe events from 72 hours before the restore point that the restored inbox lacks or has not processed, and that `-replay` queues a `recovered:` reconciliation for each event that routes to a stored subscription; the restore drill's manual resend from the Stripe Dashboard is replaced by these two commands (#596). No dated passage changes. Follow-up 67 narrows two carried gaps, the withdrawal of peers and routes the restore point does not explain and the recovery of missed provider events; other carried gaps remain as follow-up 66 recorded them.
@@ -85,9 +87,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 68](handover/follow-up-68.md) preserves #597 and #598
-at `da0bde79`. The earlier [follow-up 67](handover/follow-up-67.md)
-retains #594 through #596 at `857e3563`. Later results have their own acceptance records.
+[follow-up 69](handover/follow-up-69.md) preserves #599 and #600
+at `fd07b883`. The earlier [follow-up 68](handover/follow-up-68.md)
+retains #597 and #598 at `da0bde79`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

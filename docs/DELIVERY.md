@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 69](handover/follow-up-69.md) 記錄 `fd07b883` 的 #599 與 #600。資料庫保留契約、資料庫索引、部署指南、營運指南、備份指南與校準指南加入第四個保留目標：每日的 `fvpn-retention-purge` 會清除關閉超過 `closed_member_retention_days`（選填，預設 30，不得低於 `retention_config.closed_member_days`）的會員之電子郵件、顯示名稱、管理備註、停權原因與裝置名稱，刪除其瀏覽器工作階段並標記為已清除；會員的 id、狀態、關閉日期、身分與 NetBird 綁定以及帳務紀錄保留不變（#600）。有日期的紀錄沒有變動。既有缺口維持 follow-up 68 的紀錄。
+
 [Follow-up 68](handover/follow-up-68.md) 記錄 `da0bde79` 的 #597 與 #598。備份指南、還原演練、用量還原手冊與 worker 指南說明：`fvpn-usage-admin freeze` 把帳本從 `normal` 切出時，現在會在同一個交易中設定 worker 暫停，除非暫停已經存在；因此 freeze 輸出的 `worker_hold.held` 為 `true`，在還原後資料庫上啟動的 worker 在 `release-worker` 之前不會領取任何工作。之後的 `hold-worker` 步驟在暫停仍存在時只會更換原因，解除暫停仍是明確的一步（#598）。有日期的紀錄沒有變動。Follow-up 68 縮小既有的受限復原啟動缺口；其餘既有缺口維持 follow-up 67 的紀錄。
 
 [Follow-up 67](handover/follow-up-67.md) 記錄 `857e3563` 的 #594 至 #596。備份指南與還原演練說明：操作人員指名 `fvpn-netbird-inventory` 新一輪執行標示為 `withdraw` 的項目時，命令現在會撤回它們：`-withdraw-peer` 把節點從所有付費群組移除，`-disable-route` 停用路由，兩者都需要 `-actor` 與 `-reason`；只要有任何被指名的節點或路由不再標示為 `withdraw`，整次執行就會被拒絕，每項變更都寫入稽核紀錄，而命令仍然不會刪除任何節點或路由（#595）。兩份指南也說明 `fvpn-billing-inventory -events` 會列出從還原點前 72 小時起、還原後的收件匣缺少或尚未處理的 Stripe 事件，`-replay` 則為每個對應到已儲存訂閱的事件排入一筆 `recovered:` 對帳；還原演練原本從 Stripe Dashboard 手動重送的步驟改由這兩個命令取代（#596）。有日期的紀錄沒有變動。Follow-up 67 縮小兩項既有缺口：撤回還原點無法解釋的節點與路由，以及找回遺漏的供應商事件；其餘既有缺口維持 follow-up 66 的紀錄。
@@ -73,9 +75,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 68](handover/follow-up-68.md)
-保存 `da0bde79` 的 #597 與 #598 交付切點；較早的
-[follow-up 67](handover/follow-up-67.md) 保留 `857e3563` 的 #594 至 #596。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 69](handover/follow-up-69.md)
+保存 `fd07b883` 的 #599 與 #600 交付切點；較早的
+[follow-up 68](handover/follow-up-68.md) 保留 `da0bde79` 的 #597 與 #598。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
