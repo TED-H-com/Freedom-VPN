@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.
 
 Historical follow-up 17 cutoff: [follow-up 17 operator evidence](follow-up-17.md). #313
 harness-proves the SECOPS-21 first-offer capture (2/0/0, delivery 4 > retained 3,
@@ -293,16 +293,23 @@ D-095 (#270), restore runbook Step 1: keep control and worker stopped, restore T
   2. `mode` is `"reconciling"`.
   3. `signed_record` carries a valid `ed25519` signature from the central `ledger-epoch` key.
 
-- [ ] **3.2 Start `fvpn-control` alone; keep `fvpn-worker` stopped** `[production only]`:
-    Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Stopping the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see and for the worker's billing and member catch-up; nothing checks that every node has replayed or that policy synchronization has finished, as spec §17.4 step 5 requires. The order here reduces exposure but does not establish that fail-closed recovery boundary.
+- [ ] **3.2 Start `fvpn-control` alone; keep `fvpn-worker` held** `[production only]`:
+    Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Holding the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see and for the worker's billing and member catch-up; nothing checks that every node has replayed or that policy synchronization has finished, as spec §17.4 step 5 requires. The order here reduces exposure but does not establish that fail-closed recovery boundary.
+
+  Set the worker hold first (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:
 
   ```bash
+  FVPN_DATABASE_URL_FILE="${RESTORED_RECOVERY_DSN_FILE:?supply the restored candidate recovery DSN file}" \
+    /usr/local/bin/fvpn-usage-admin --config /etc/fvpn/control.json \
+    hold-worker \
+    --actor "${ADMIN_ACTOR_UUID}" \
+    --reason "Restore from ${RESTORED_TO_UTC} snapshot: withdrawals not yet re-applied"
   systemctl start fvpn-control.service
   curl -fsS https://vpn.example.com:8443/readyz
   ```
   Before starting the worker or opening public traffic, re-apply recorded post-snapshot node/device revocations, administrative suspensions and grant withdrawals using [backup Step 7.1](../ops/backups.md#step-7-reconcile-entitlements-revocations-publication-intents--fleet-updates-174-secops-05). Node revocation commits lifecycle/publication intent and certificate/incarnation revocations (and persists the local identity fence before commit); device revocation commits revoked status. Suspension and grant withdrawal commit their intent and recomputed entitlement in the accepting transaction. The worker's first reconciliation therefore reads those committed changes. An accepted operation still does not prove remote withdrawal.
 
-  Once the recorded withdrawal intents are committed, start `fvpn-worker.service` as in backup Step 7.2. While the ledger is `reconciling`, it claims only the recovery types listed in [durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode) and unpublish, disable, revoke and retire operations; `devices.discover`, `node.reconcile`, the fleet update events and publish operations wait until step 6.2 returns the ledger to `normal`. Verify each accepted operation's terminal result and observed enforcement before opening public traffic; continue the checks below with that ordering.
+  Once the recorded withdrawal intents are committed and the inventory in step 5.2 has no `withdraw` line left unhandled, release the hold and start `fvpn-worker.service` as in backup Step 7.2. While the ledger is `reconciling`, it claims only the recovery types listed in [durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode) and unpublish, disable, revoke and retire operations; `devices.discover`, `node.reconcile`, the fleet update events and publish operations wait until step 6.2 returns the ledger to `normal`. Verify each accepted operation's terminal result and observed enforcement before opening public traffic; continue the checks below with that ordering.
 
 ### Phase 4: Reconcile Payments and Member Entitlements (`§9.3`, `§17.4`)
 
@@ -334,7 +341,7 @@ Central PostgreSQL is the source of truth for desired state; NetBird and AdGuard
   - The separate `devices.discover` sweep is not enqueued or claimed until the ledger is `normal`, after step 6.2. It skips userless and ephemeral peers. An unknown peer with an eligible verified member identity can enter `ObserveAndAuthorize`; absence from the restored device table does not imply deletion.
 
   - `node.staleness.sweep` independently classifies central receipt age and settles eligible capture targets through `SweepStaleNodes`; it does not reconcile peers/routes or change publication intent. See [scheduled status aging](operator-guide.md#11-daily-operator-tasks) and [capture outcomes](11-database-and-retention.md#operation-captures-and-evidence).
-  - Carried gap: inventory and revocation of peers authorized after the restore point, including peers absent from restored records. No complete procedure for that inventory/revocation is supplied here; these sweeps must not be treated as proof that every such peer, route or policy has been withdrawn.
+  - Carried gap, partly closed: `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point "${RESTORED_TO_UTC}"` (#580) lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). Run it in step 3.2 while the worker is held, and again here. It changes nothing: withdrawing a listed peer or route stays an operator action in NetBird or through the admin API, and these sweeps must not be treated as proof that every such peer, route or policy has been withdrawn.
   List failed and in-flight operations with SQL; investigate failures and operations that remain pending or running:
   ```sql
   SELECT id, kind, status, resource_type, resource_id, error_code, created_at

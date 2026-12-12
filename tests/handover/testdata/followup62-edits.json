@@ -1,0 +1,182 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 61](docs/handover/follow-up-61.md), #576 through #578 at 9ee27627.\n**Previous archived checkpoint:** [follow-up 60](docs/handover/follow-up-60.md), #573 through #575 at 189b8890.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 62](docs/handover/follow-up-62.md), #579 through #581 at 57ea66cd.\n**Previous archived checkpoint:** [follow-up 61](docs/handover/follow-up-61.md), #576 through #578 at 9ee27627.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 61](docs/handover/follow-up-61.md)，#576 至 #578，版本 9ee27627。\n**前次封存的交付切點：**[follow-up 60](docs/handover/follow-up-60.md)，#573 至 #575，版本 189b8890。\n",
+    "after": "**最近封存的交付切點：**[follow-up 62](docs/handover/follow-up-62.md)，#579 至 #581，版本 57ea66cd。\n**前次封存的交付切點：**[follow-up 61](docs/handover/follow-up-61.md)，#576 至 #578，版本 9ee27627。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 62](handover/follow-up-62.md) records #579 through #581 at `57ea66cd`. The backup guide's post-restore Steps 6 and 7 and restore drill step 3.2 set the worker hold before control starts and release it only after the recorded withdrawals are re-applied, so a worker that systemd starts at boot claims nothing in between. The backup guide's Step 7.3 and restore drill step 5.2 run `fvpn-netbird-inventory` to list the NetBird peers and routes that the restored records do not explain. The worker guide and the usage restore runbook describe the hold and its `fvpn_worker_held` metric, and the database guide lists migration 00197. No dated passage changes. Carried gaps remain as follow-up 61 recorded them, except that the hold partly closes restricted recovery startup and the inventory partly closes the inventory of peers authorized after the restore point; control still issues grant-less leases, and withdrawing a listed peer stays an operator action.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 12818,
+    "before": "[follow-up 61](handover/follow-up-61.md) preserves #576 through #578\nat `9ee27627`. The earlier [follow-up 60](handover/follow-up-60.md)\nretains #573 through #575 at `189b8890`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 62](handover/follow-up-62.md) preserves #579 through #581\nat `57ea66cd`. The earlier [follow-up 61](handover/follow-up-61.md)\nretains #576 through #578 at `9ee27627`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2889,
+    "before": "",
+    "after": "[Follow-up 62](handover/follow-up-62.md) 記錄 `57ea66cd` 的 #579 至 #581。備份指南的還原後步驟 6、7 與還原演練步驟 3.2 在啟動 control 之前設定 worker 暫停，並在重新套用已記錄的撤銷之後才解除，因此開機時由 systemd 啟動的 worker 在這段期間不會領取任何工作。備份指南的步驟 7.3 與還原演練步驟 5.2 執行 `fvpn-netbird-inventory`，列出還原後紀錄無法說明的 NetBird peer 與路由。worker 指南與用量還原手冊說明暫停機制及其 `fvpn_worker_held` 指標，資料庫指南列出遷移 00197。有日期的紀錄沒有變動。既有缺口維持 follow-up 61 的紀錄，唯暫停機制部分補上受限的復原啟動，盤點部分補上還原時間點之後授權的 peer 盤點；control 仍會發出不含授權的租約，撤除列出的 peer 仍由營運人員執行。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 11406,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 61](handover/follow-up-61.md)\n保存 `9ee27627` 的 #576 至 #578 交付切點；較早的\n[follow-up 60](handover/follow-up-60.md) 保留 `189b8890` 的 #573 至 #575。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 62](handover/follow-up-62.md)\n保存 `57ea66cd` 的 #579 至 #581 交付切點；較早的\n[follow-up 61](handover/follow-up-61.md) 保留 `9ee27627` 的 #576 至 #578。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 5660,
+    "before": "",
+    "after": "## Worker hold\n\n`fvpn-usage-admin hold-worker` sets the one row in `worker_hold` (migration\n`00197_worker_hold.sql`, #581). While it is set, both claim queries skip every\noutbox row in any ledger mode, so no event is leased, gains an attempt or reaches\na handler, until `release-worker` clears it. The hold lives in the database, so a\nworker that starts or restarts while it is set stays idle; control keeps serving\nrequests and the schedules keep queuing their coalesced rows. On an idle poll, and\non its first claim after it saw the hold, the dispatcher reads the row, exports\n`fvpn_worker_held` (1 while held) and logs each hold and release once. Both\ncommands append `worker.hold` or `worker.release` audit events. The restore\nprocedures set the hold before control starts and release it once the recorded\nwithdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)\ngives the commands and read-backs.\n\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 5896,
+    "before": "`fvpn_worker_job_seconds` and the persisted `fvpn_worker_dead_letters` count.\n",
+    "after": "`fvpn_worker_job_seconds`, the persisted `fvpn_worker_dead_letters` count and\n`fvpn_worker_held` (#581).\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 61](follow-up-61.md).\n",
+    "after": "**Current cut:** [follow-up 62](follow-up-62.md).\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 2981,
+    "before": "",
+    "after": "| `00197_worker_hold.sql` | §17.4 step 5 (#581): one `worker_hold` row with `held`, a reason that must be non-blank while held, `changed_by` and `updated_at`; a delete and truncate guard keeps the row. While it is held, both outbox claim queries skip every row in any ledger mode ([worker hold](../usage/WIRING.md#worker-hold)). Apply before the new worker, then rerun the grant block from [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate) so the worker can read it; a worker that cannot read it claims nothing. Down drops the table. |\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 30322,
+    "before": "- [ ] **3.2 Start `fvpn-control` alone; keep `fvpn-worker` stopped** `[production only]`:\n    Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Stopping the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see and for the worker's billing and member catch-up; nothing checks that every node has replayed or that policy synchronization has finished, as spec §17.4 step 5 requires. The order here reduces exposure but does not establish that fail-closed recovery boundary.\n",
+    "after": "- [ ] **3.2 Start `fvpn-control` alone; keep `fvpn-worker` held** `[production only]`:\n    Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Holding the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see and for the worker's billing and member catch-up; nothing checks that every node has replayed or that policy synchronization has finished, as spec §17.4 step 5 requires. The order here reduces exposure but does not establish that fail-closed recovery boundary.\n\n  Set the worker hold first (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 31537,
+    "before": "",
+    "after": "  FVPN_DATABASE_URL_FILE=\"${RESTORED_RECOVERY_DSN_FILE:?supply the restored candidate recovery DSN file}\" \\\n    /usr/local/bin/fvpn-usage-admin --config /etc/fvpn/control.json \\\n    hold-worker \\\n    --actor \"${ADMIN_ACTOR_UUID}\" \\\n    --reason \"Restore from ${RESTORED_TO_UTC} snapshot: withdrawals not yet re-applied\"\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 32364,
+    "before": "  Once the recorded withdrawal intents are committed, start `fvpn-worker.service` as in backup Step 7.2. While the ledger is `reconciling`, it claims only the recovery types listed in [durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode) and unpublish, disable, revoke and retire operations; `devices.discover`, `node.reconcile`, the fleet update events and publish operations wait until step 6.2 returns the ledger to `normal`. Verify each accepted operation's terminal result and observed enforcement before opening public traffic; continue the checks below with that ordering.\n",
+    "after": "  Once the recorded withdrawal intents are committed and the inventory in step 5.2 has no `withdraw` line left unhandled, release the hold and start `fvpn-worker.service` as in backup Step 7.2. While the ledger is `reconciling`, it claims only the recovery types listed in [durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode) and unpublish, disable, revoke and retire operations; `devices.discover`, `node.reconcile`, the fleet update events and publish operations wait until step 6.2 returns the ledger to `normal`. Verify each accepted operation's terminal result and observed enforcement before opening public traffic; continue the checks below with that ordering.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 38576,
+    "before": "  - Carried gap: inventory and revocation of peers authorized after the restore point, including peers absent from restored records. No complete procedure for that inventory/revocation is supplied here; these sweeps must not be treated as proof that every such peer, route or policy has been withdrawn.\n",
+    "after": "  - Carried gap, partly closed: `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` (#580) lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). Run it in step 3.2 while the worker is held, and again here. It changes nothing: withdrawing a listed peer or route stays an operator action in NetBird or through the admin API, and these sweeps must not be treated as proof that every such peer, route or policy has been withdrawn.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 27485,
+    "before": "   Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (`#541`). It still issues grant-less leases, capped at 60 seconds for a published, registered node when that is shorter than the fleet maximum. Keep the worker stopped through Step 7.1: its recovery list includes `device.authorized`, `members.reconcile` and `netbird.device_sync`, so a worker started before the recorded withdrawals are re-applied could act on restored authorization. D-076 is conditional, not a global recovery fence. `complete-recovery` in Step 8.1 waits for the replay gaps central can see and for the worker's billing and member catch-up, but nothing checks that every node has replayed or that policy sync has finished (spec §17.4 step 5); that judgment stays with the operator. See [restore step 3.2](../handover/restore-drill.md#phase-3-rotate-ledger_epoch-and-start-central-services-173-steps-26) for the exposure and ordering.\n",
+    "after": "   Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (`#541`). It still issues grant-less leases, capped at 60 seconds for a published, registered node when that is shorter than the fleet maximum. Set the worker hold before control starts and keep it through Step 7.1 (`#581`, [worker hold](../usage/WIRING.md#worker-hold)): the worker's recovery list includes `device.authorized`, `members.reconcile` and `netbird.device_sync`, so a worker that ran before the recorded withdrawals are re-applied could act on restored authorization. The hold is a row in the restored database, so a worker that systemd starts at boot claims nothing until Step 7.2 releases it, and `fvpn_worker_held` reads 1 on its metrics address. D-076 is conditional, not a global recovery fence. `complete-recovery` in Step 8.1 waits for the replay gaps central can see and for the worker's billing and member catch-up, but nothing checks that every node has replayed or that policy sync has finished (spec §17.4 step 5); that judgment stays with the operator. See [restore step 3.2](../handover/restore-drill.md#phase-3-rotate-ledger_epoch-and-start-central-services-173-steps-26) for the exposure and ordering.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 28546,
+    "before": "",
+    "after": "   FVPN_DATABASE_URL_FILE=\"${RESTORED_RECOVERY_DSN_FILE:?supply the restored candidate recovery DSN file}\" \\\n     /usr/local/bin/fvpn-usage-admin --config /etc/fvpn/control.json \\\n     hold-worker \\\n     --actor \"${ADMIN_ACTOR_UUID}\" \\\n     --reason \"PITR restore to ${RESTORED_TO_UTC}: withdrawals not yet re-applied\"\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 33401,
+    "before": "",
+    "after": "   Release the hold from Step 6 once Step 7.1's withdrawal intents are committed and the inventory in Step 7.3 has no `withdraw` line left unhandled, then start the worker; a worker that systemd already started claims work on its next poll and logs `worker hold released`:\n\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 33412,
+    "before": "",
+    "after": "   FVPN_DATABASE_URL_FILE=\"${RESTORED_RECOVERY_DSN_FILE:?supply the restored candidate recovery DSN file}\" \\\n     /usr/local/bin/fvpn-usage-admin --config /etc/fvpn/control.json \\\n     release-worker \\\n     --actor \"${ADMIN_ACTOR_UUID}\" \\\n     --reason \"Recorded withdrawals re-applied\"\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 35693,
+    "before": "   - Carried gap: inventory and revocation of peers authorized after the restore point, including peers absent from restored records. The sweeps are not proof that all such peers, routes or policies were withdrawn.\n",
+    "after": "   - Carried gap, partly closed: while the worker is still held, `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` (`#580`, [the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). It changes nothing. Withdrawing a listed peer or route stays an operator action in NetBird or through the admin API, and the sweeps are not proof that all such peers, routes or policies were withdrawn.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 14993,
+    "before": "All five operator recovery and drill-down workflows can be invoked from the CLI against the central configuration file:\n",
+    "after": "All seven operator recovery, worker-hold and drill-down workflows can be invoked from the CLI against the central configuration file:\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 15857,
+    "before": "",
+    "after": "go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason \"restored snapshot, withdrawals not yet re-applied\"\ngo run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json release-worker --actor <admin-uuid> --reason \"withdrawals re-applied\"\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 15861,
+    "before": "",
+    "after": "`hold-worker` keeps every worker from claiming outbox work, in any ledger mode, until `release-worker` (#581); both are audited, and the worker exports `fvpn_worker_held`. See [worker hold](WIRING.md#worker-hold).\n"
+  }
+]

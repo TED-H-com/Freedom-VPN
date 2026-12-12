@@ -87,10 +87,26 @@ alone, and a step whose runs all ended in a dead letter gets a fresh run.
 `fvpn-usage-admin complete-recovery` waits for both steps (#553); see the
 [usage restore runbook](../usage/restore-runbook.md#step-5-complete-recovery-completerecovery).
 
+## Worker hold
+
+`fvpn-usage-admin hold-worker` sets the one row in `worker_hold` (migration
+`00197_worker_hold.sql`, #581). While it is set, both claim queries skip every
+outbox row in any ledger mode, so no event is leased, gains an attempt or reaches
+a handler, until `release-worker` clears it. The hold lives in the database, so a
+worker that starts or restarts while it is set stays idle; control keeps serving
+requests and the schedules keep queuing their coalesced rows. On an idle poll, and
+on its first claim after it saw the hold, the dispatcher reads the row, exports
+`fvpn_worker_held` (1 while held) and logs each hold and release once. Both
+commands append `worker.hold` or `worker.release` audit events. The restore
+procedures set the hold before control starts and release it once the recorded
+withdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)
+gives the commands and read-backs.
+
 `fvpn-worker -config control.json` uses the same secret-file/configuration loader.
 Its separate metrics/health listener defaults to loopback; keep it private.
 Prometheus exports `fvpn_worker_events_total{result}`, `fvpn_worker_active`,
-`fvpn_worker_job_seconds` and the persisted `fvpn_worker_dead_letters` count.
+`fvpn_worker_job_seconds`, the persisted `fvpn_worker_dead_letters` count and
+`fvpn_worker_held` (#581).
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only
