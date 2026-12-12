@@ -46,6 +46,32 @@ stat -c '%n %U:%G %a' /etc/fvpn /etc/fvpn/secrets /etc/fvpn/certs /var/lib/fvpn 
 
 Expect `root:fvpn 750` for the three `/etc/fvpn` paths, `fvpn:fvpn 700` for `/var/lib/fvpn` and `root:root 755` for `/srv/fvpn-portal`.
 
+**Service logs.** The specification's recommended service log retention is 7 days, the value stored in `retention_config.service_log_days` (`db/migrations/00003_ledger_and_work.sql:168`). No product code reads that column, and the database purge does not cover logs. The units log to the systemd journal, so the journal's own retention applies. Write the shipped drop-in, `deploy/journald/50-fvpn-service-logs.conf`, and restart journald. It applies to every unit on the host:
+
+```sh
+install -d -m 0755 /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/50-fvpn-service-logs.conf <<'EOF'
+# /etc/systemd/journald.conf.d/50-fvpn-service-logs.conf
+# Keeps service logs for 7 days, the recommended service log retention
+# (spec §15.4, §16.4) stored in retention_config.service_log_days.
+# journald applies it to every unit on the host. MaxFileSec starts a new
+# journal file each day, so an entry is removed 7 to 8 days after it was
+# written.
+[Journal]
+MaxRetentionSec=7day
+MaxFileSec=1day
+EOF
+systemctl restart systemd-journald
+```
+
+Read-back:
+
+```sh
+systemd-analyze cat-config systemd/journald.conf | grep -E '^Max(Retention|File)Sec='
+```
+
+It prints `MaxRetentionSec=7day` and `MaxFileSec=1day`. journald starts a new journal file each day and removes a file once its newest entry is older than 7 days, so an entry stays 7 to 8 days. When `service_log_days` changes, change `MaxRetentionSec` to match on every host.
+
 ## Step 2. Build the binaries and install them where the units run them
 
 This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, and the retention purge that Step 12 schedules, and copy its units:
@@ -608,6 +634,8 @@ Apply it and reboot. Because `fvup0` exists before the installer runs, the insta
 The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:175`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
 
 The installer turns on IPv4 forwarding in Step 15. It writes `/etc/sysctl.d/60-fvpn-node.conf` and sets the running value (`packaging/installer/forwarding.go:25`), and `remove` undoes only what it changed ([what install changes](../node/install.md#what-install-changes-63)). Nothing is needed here.
+
+**Service logs.** Write the same journal drop-in on the exit host as in [Step 1](#step-1-create-the-service-account-and-directories), restart journald and read it back the same way. The agent, watchdog, updater and NetBird units then follow the same 7-day retention.
 
 Read-back, before Step 15:
 
