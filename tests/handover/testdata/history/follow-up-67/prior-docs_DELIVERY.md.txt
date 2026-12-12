@@ -1,0 +1,106 @@
+# Freedom VPN 交付導覽
+
+[English](DELIVERY.en.md) · **繁體中文** · [專案簡介](../README.zh-TW.md)
+
+Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節點與日常維運管理。
+這次收尾保留已建立的會員、計量、限速與更新功能，集中完成整合、必要修正和文件整理。
+
+**目前仍是開發與驗證版本，尚未達到正式營運條件。** 已有實作、已取得的驗證與待完成的
+實機／部署條件分列如下；功能存在不代表所有平台及故障場景均已驗收。
+
+## 現有功能與操作入口
+
+| 使用情境 | 現有實作範圍 | 詳細入口 |
+|---|---|---|
+| 會員使用服務 | 登入、訂閱入口、裝置管理、出口選擇、用量與公平使用狀態 | [會員指南](handover/member-guide.md) |
+| 管理會員與節點 | 會員資格、節點註冊與上架、撤權及非同步操作結果 | [營運指南](handover/operator-guide.md) |
+| 管理 VPN 流量 | NetBird 連線協調、出口隔離、用量計量、限速與 DNS 政策 | [產品規格](spec/PROJECT_SPEC.zh-TW.md) |
+| 維護服務 | 節點安裝、簽章更新、失敗回復、備份與還原 | [部署指南](handover/deploy.md)、[還原演練](handover/restore-drill.md) |
+| 管理中央簽章金鑰與發行信任 | 初始化金鑰庫（`fvpn-vault-init`）、檢查與匯出公開信任（`fvpn-vault inspect`、`fvpn-vault export-trust`）、輪替與撤銷中央金鑰（`fvpn-vault-keys rotate`、`fvpn-vault-keys revoke`），以及建立與驗證發行信任更新（`fvpn-release trust-update`、`fvpn-release trust-verify`）；更新依 [輪替操作手冊](pki/rotation.md#release-verification-trust) 所述於中央以 `fvpn-vault-keys apply-release-update` 套用 | [金鑰庫初始化](pki/initialize.md)、[金鑰庫檢查與匯出](pki/inspect.md)、[中央金鑰指令](pki/keys.md)、[金鑰輪替與還原](pki/rotation.md)、[發行流程](updates/release-process.md) |
+
+## 從哪裡開始
+
+1. **了解整套流程：**依 [開發環境啟停程序](e2e/README.md#bring-up) 使用隔離實驗環境。
+   測試身分、付款與政策設定僅供驗證，不能直接作為正式環境。
+2. **準備部署：**依 [部署指南](handover/deploy.md) 和 [參數校準表](handover/calibration.md)
+   確認身分服務、網域、付款、方案及節點設定。[首次部署逐步指南](handover/first-deployment.md)（英文）
+   依序列出一台中央主機與一個出口的部署步驟，每一步附確認方式。
+3. **日常操作：**管理員看 [營運指南](handover/operator-guide.md)，會員看
+   [會員指南](handover/member-guide.md)；備份與故障回復依 [還原演練](handover/restore-drill.md)。
+4. **維護程式：**先讀 [工程規範](../AGENTS.md)、[API 契約](contracts/README.md) 與相關元件文件。
+
+## 交接指南修訂
+
+[Follow-up 66](handover/follow-up-66.md) 記錄 `adf729ee` 的 #591 至 #593。備份指南、還原演練、用量還原手冊與操作指南說明：服務中的節點若在還原後尚未回報、尚未交回還原遺失的用量事件，或尚未套用最新的期望狀態（`waiting_for = nodes`），`complete-recovery` 現在會拒絕完成；操作人員可用 `--accept-waiting-node` 逐一指名此類節點並以 `--accept-waiting-reason` 說明原因，兩者都寫入稽核紀錄；`--wait` 也會等待節點。節點說明與用量上傳指南新增代理程式在五分鐘沒有上傳後讀取檢查點的行為，因此沒有會員連線的出口也能在沒有流量時採用新的帳本紀元（#592）。工作程序指南移除工作程序已不再處理的 `usage.retention_purge`；`usage.projection_rebuild` 現在由 `fvpn-usage-admin rebuild-projection` 排入（#593）。有日期的紀錄沒有變動。Follow-up 66 關閉「`complete-recovery` 不檢查節點重送與政策套用」的既有缺口；其餘既有缺口維持 follow-up 65 的紀錄。
+
+[Follow-up 65](handover/follow-up-65.md) 記錄 `d733c4a9` 的 #588 至 #590。工作程序指南新增排程的公平使用掃描：每隔 `fup_sweep_seconds`，為公平使用狀態已與現行版本、其模式或會員覆寫不符的有效會員排入重新評估，每次至多 `fup_batch_size` 位；用量帳本復原期間不排入任何評估。部署指南 §6.1 將工作程序的連線池列為 5 × `worker_concurrency` + 5，校準文件的公平使用掃描列說明 `fup_sweep_seconds` 與 `fup_batch_size` 現在控制的節奏。操作指南與該校準列移除方案啟用的已知缺口：每份權益都保留計算時的方案版本，因此啟用 `plan` 不會改變任何出口已簽署的期望狀態（#590）。有日期的紀錄沒有變動。其餘既有缺口維持 follow-up 64 的紀錄。
+
+[Follow-up 64](handover/follow-up-64.md) 記錄 `048b5dff` 的 #584 至 #587。備份指南與還原演練在工作程序暫停期間，與節點清查一併執行 `fvpn-billing-inventory`，列出還原點之後才開始的訂閱，並將可綁定者排入佇列；並在 `complete-recovery` 之前執行 `fvpn-usage-admin recovery-status`，讓營運人員看出哪些節點尚未回報、尚未交回還原所遺失的用量事件，或尚未套用最新的期望狀態。營運指南新增 §7.3，以 `fvpn-fup-admin` 為單一會員設定有期限的公平使用覆寫。部署指南 §3.3 顯示 #586 之後的授權數量，§3.2 列出使用各角色的指令；用量還原手冊指向就緒報告。有日期的紀錄沒有變動。既有缺口維持 follow-up 63 的紀錄，唯還原點之後缺漏的金流訂閱清查，以及確認每個節點都已重送並完成政策同步的檢查，現已部分補上：訂閱清查只會綁定還原後仍保留結帳意圖的訂閱，而 `complete-recovery` 不參考就緒報告。
+
+[Follow-up 63](handover/follow-up-63.md) 記錄 `2e4fd6df` 的 #582 與 #583。部署指南 §3.3 以 `fvpn-migrate grants` 取代範圍過大的 staging 授權區塊；這個指令在每次遷移之後套用 `db/grants/runtime.sql` 中經過測試的最小權限授權，§3.2 也說明六個角色現在依循該權限契約。資料庫 README 以授權檔取代原本的示意片段，資料庫指南的遷移 00197 列改為執行授權指令。有日期的紀錄沒有變動。既有缺口維持 follow-up 62 的紀錄，唯經過測試的授權集補上自 follow-up 51 以來記錄的正式環境最小權限授權缺口；這些授權由各服務程式可以執行到的程式碼推導，並以各角色逐一規劃每個服務陳述式來檢查，並未在真實主機上執行服務驗證。
+
+[Follow-up 62](handover/follow-up-62.md) 記錄 `57ea66cd` 的 #579 至 #581。備份指南的還原後步驟 6、7 與還原演練步驟 3.2 在啟動 control 之前設定 worker 暫停，並在重新套用已記錄的撤銷之後才解除，因此開機時由 systemd 啟動的 worker 在這段期間不會領取任何工作。備份指南的步驟 7.3 與還原演練步驟 5.2 執行 `fvpn-netbird-inventory`，列出還原後紀錄無法說明的 NetBird peer 與路由。worker 指南與用量還原手冊說明暫停機制及其 `fvpn_worker_held` 指標，資料庫指南列出遷移 00197。有日期的紀錄沒有變動。既有缺口維持 follow-up 61 的紀錄，唯暫停機制部分補上受限的復原啟動，盤點部分補上還原時間點之後授權的 peer 盤點；control 仍會發出不含授權的租約，撤除列出的 peer 仍由營運人員執行。
+
+[Follow-up 61](handover/follow-up-61.md) 記錄 `9ee27627` 的 #576 至 #578。部署指南把 `fvpn-retention-purge` 列為保留角色的呼叫者，加入它的 DSN 檔，並以設定規則取代兩處保留缺口。營運指南的每週保留工作、校準指南的保留列、備份指南與資料庫 README 說明 `fvpn-retention-purge.timer` 每天依 `usage.json` 的期間，對原始用量內容、彙總與稽核事件執行 `purge_retained`；短於資料庫下限的期間會在該目標回報，其他目標照常清除。營運指南與校準指南說明 journald 設定檔保留服務日誌 7 天，而非 30 天。用量還原手冊把彙總預設更正為 13 個月。有日期的紀錄沒有變動。既有缺口維持 follow-up 60 的紀錄，唯 #577 補上清除排程與 JSON 和資料庫保留設定的協調，#578 補上服務日誌保留。
+
+[Follow-up 60](handover/follow-up-60.md) 記錄 `189b8890` 的 #573 至 #575。部署指南、營運指南與節點 README 說明 `fvpn-node-install install --dns-config <file>` 會在 agent 本身的載入器接受後寫入 agent 的 `dns` 物件，未帶此旗標的重跑則保留已安裝的物件。校準指南從 shadow 切換到 enforce 的步驟改為讀取 `fvpn_fup_mode_override`，確認每個執行中的引擎載入的公平使用模式；部署指南的政策說明指向該步驟。control README 與 worker 說明列出這個新指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 59 的紀錄，唯 #574 補上安裝時的 DNS 輸入，#575 補上兩個執行中服務的有效公平使用模式讀取。
+
+[Follow-up 59](handover/follow-up-59.md) 記錄 `bcef6837` 的 #568 至 #572。部署指南與備份指南改為以逐步部署指南說明第一台主機的備份佈建，並說明 systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` 為 PostgreSQL 歸檔提供備份庫環境變數。部署指南也指向逐步部署指南中資料庫位於獨立主機時的程序與啟動警告，說明 `fvpn-netbird-bootstrap` 移除 NetBird 的 `Default` 政策並建立 DNS 存取，並列出憑證到期指標；control README 也記載該指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 58 的紀錄，唯 #569 補上將備份庫環境變數交給 PostgreSQL 歸檔，#572 為資料庫位於獨立主機時的 TLS 提供營運程序。
+
+[Follow-up 58](handover/follow-up-58.md) 記錄 `486b4de4` 的 #562 至 #567。部署指南與營運指南改為說明安裝程式的 `--enroll-url`（在公開 listener 註冊，節點在 agent listener 執行）、重新執行時保留手寫的 `dns` 物件，以及安裝程式在最後一步開啟的 IPv4 轉送；節點 README 連結重新執行的規則。有日期的紀錄沒有變動。既有缺口維持 follow-up 57 的紀錄，唯 #565 與 #566 補上兩項：兩個 listener 與安裝程式單一 control 來源之間的端點路由，以及重新執行會移除 `dns`。
+
+[Follow-up 57](handover/follow-up-57.md) 記錄 `73c42c80` 的 #555 至 #561。部署指南改為連結[首次部署逐步指南](handover/first-deployment.md)，並以 `fvpn-release evidence` 取代原本的發行證據缺口；發行指令參考列出此指令；兩份 README 連結逐步指南與入口網站畫面。有日期的紀錄沒有變動。既有缺口維持 follow-up 56 的紀錄，唯發行證據缺口已由 #561 補上。
+
+[Follow-up 56](handover/follow-up-56.md) 修訂 `0cc63863` 的指南敘述：用量帳本還原的順序、租約防護、worker 在復原期間的領取篩選與補跑、`complete-recovery` 的拒絕條件與選項、NetBird 路由對帳、每個 resolver 各自的憑證檔、速率桶與時間長度的界限，以及發行建置輸入，並記錄勘誤。有日期的紀錄保持不變。此切點不新增程序或部署證據；既有缺口維持 follow-up 55 的紀錄，復原相關缺口依切點所述縮小。
+
+[Follow-up 55](handover/follow-up-55.md) 修訂 `f57183f1` 的指南敘述，包括工程文件與發行指令參考，並記錄勘誤。有日期的紀錄保持不變。此切點不新增程序或部署證據；既有缺口維持 follow-up 54 的紀錄。
+
+[Follow-up 54](handover/follow-up-54.md) 修訂 `2f5159f3` 的部署、營運、會員、資料庫、維運與契約指南，以及節點與網路實驗工程文件：記錄 worker 連線池大小與連線容量規劃，並修正名稱、連結、目前的安全防護與租約行為。四段有日期的紀錄保持不變，切點另列勘誤。此切點不新增程序或部署證據；既有缺口維持 follow-up 53 的紀錄。
+
+[Follow-up 53](handover/follow-up-53.md) 修訂 `e055143e` 的部署、營運、參數校準、還原、會員、資料庫與備份敘述：中央收件時間的存活狀態與入口網站摘要、註冊驗證值的編碼、租約欄位與可設定的提前續租時間、重試限制與同世代修復、逐節點擷取的操作結果與遷移 00196、會員歷史驗收狀態的限定，以及隔離還原設定、加密輸入、識別名稱規則與演練／掃描器限制。五段有日期的紀錄保持不變，勘誤連至現行指南。此切點不新增程序或部署證據；既有缺口維持 follow-up 52 的紀錄。
+
+[Follow-up 52](handover/follow-up-52.md) 修正 `6972be03` 的部署、參數校準、還原、營運與備份敘述：註冊與發行政策欄位、兩台 resolver 的韌性建議（程式接受一台，但沒有備援）、公平使用確認與目前存活狀態的區別、政策事件流程、HTTP 函式名稱、重複的復原缺口提示、節點檢查與權杖檔案選擇、執行層名稱與預留的 conntrack 批次、撤銷步驟的條件與公開回應／稽核診斷、更新程式空間與次數界限及回滾健康狀態、會員用量讀回路由、設定預設值與有界 LRU 掃描、目前的 incarnation／探索／探測／schema 名稱、暫候 grant 的健康前提與中央到期條件、符合條件的續租嘗試，以及會員指南中連至暫候狀態回報與續租間隔的連結、保護性 fence 稽核欄位與分別追蹤的 peer／identity 拒絕及資源回退、拒收／接受更新結果的投影與省略／null 錯誤碼的收據差異、撤銷位址篩選、過期世代觀測的寬限、公開金鑰摘要的編碼、部署與營運指南中 baseline 嘗試與隔離確認的區別、Apply／相依項目失敗的世代確認條件、符合條件的同世代修復、隔離的前提、圍堵確認與 wrapper／Apply 證據及獨立的計量路徑失敗，以及 linux/amd64 備份遷移工具。有日期的還原紀錄保持不變；切點另記 `UploadOnce` / `Uploader.Once` 勘誤。此切點不新增程序或部署證據；既有缺口維持 follow-up 51 的紀錄。
+
+[Follow-up 51](handover/follow-up-51.md) 修正 `66de6a24` 的部署、參數校準、還原演練與備份說明，記錄測試部署的金鑰庫與授權、安裝程式／DNS 行為、實際設定及保留界限，以及有明確限制的復原／對帳。第二次審查補上先啟動 control、重建撤銷意圖後才啟動 worker 的順序與仍存在的授權風險、grant 撤回、明確的復原憑證、備份儲存庫環境缺口、更新程式空間計算及僅重新讀取憑證內容的 SIGHUP 行為。分類審查尋找憑證、重新載入、程序職責、名稱、自動清理及缺口提示的錯誤，並修正切點記錄的個案。第三次審查及腳本清單補上儲存庫環境與保留設定提示、節點回應欄位、conntrack 批次計數及 Go 名稱。這些是審查紀錄，不是已找出所有敘述或依賴的證明。儲存庫未提供的正式環境程序與產品支援仍列為後續工作；不宣稱新增部署或驗收證據。
+
+[Follow-up 50](handover/follow-up-50.md) 保留先前對營運指南金鑰檢查（§1.2）、中央輪替與撤銷（§8.1）、發行信任更新（§8.2），以及會員觀測模式（§5.3，中英兩版）的修訂紀錄。
+
+現行指南可以接受限定範圍的修正。各切點封存修訂前輸入並檢查其餘所有位元組；有日期的快照保留原有範圍。目前程序見 [金鑰庫初始化](pki/initialize.md)、[檢查與匯出](pki/inspect.md)、[中央金鑰指令](pki/keys.md)、[金鑰輪替與還原](pki/rotation.md)、[發行流程](updates/release-process.md)、[節點安裝](node/install.md)、[API 契約](../contracts/openapi.yaml) 與 [入口網站文件](portal/README.md)。
+
+## 驗證範圍與已知限制
+
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 66](handover/follow-up-66.md)
+保存 `adf729ee` 的 #591 至 #593 交付切點；較早的
+[follow-up 65](handover/follow-up-65.md) 保留 `d733c4a9` 的 #588 至 #590。後續成果以各項驗收紀錄為準。
+單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
+本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
+
+節點保留的驗證結果 `serving_read` 已完成節點回報、中央儲存與投影、管理介面顯示及
+診斷匯出（[#492](https://github.com/TED-H-com/Freedom-VPN/pull/492)、
+[#493](https://github.com/TED-H-com/Freedom-VPN/pull/493)、
+[#494](https://github.com/TED-H-com/Freedom-VPN/pull/494)）。它保留原始讀取時間與結果，
+不能單獨視為目前可轉送流量的許可；原有安全檢查與租約判定仍適用。
+
+| 事項 | 目前界線與驗收入口 |
+|---|---|
+| 官方 App | [NetBird 版本表](netbird/VERSIONS.md) 列出固定元件及候選 App；Windows、macOS、iOS、Android 的真機驗收仍待執行。 |
+| 出口與會員隔離 | [D164 驗收](e2e/at/isolation/d164-acceptance.md) 記錄 2026-11-06 的完整實驗環境與組合驗證：27 項通過、2 項待驗，並關閉 F17-01 缺口。IPv6 平台與完整故障轉換矩陣仍待驗；[歷史隔離紀錄](e2e/at/isolation/summary.md) 保留原有失敗判定。 |
+| 會員連線 | [會員驗收](e2e/at/members/README.md) 記錄上游連線與網路條件限制；伺服器端隔離不提供會員裝置的 OS kill switch。 |
+| 更新與硬體 | [更新驗收](e2e/at/updates/summary.md) 和 [安全維運驗收](e2e/at/secops/summary.md) 記錄實體 arm64、候選硬體容量與獨立時鐘 guest 等實測缺口；交叉編譯不能替代硬體實測。 |
+| 正式營運 | 正式 IdP／MFA、付款供應商、網域／TLS、DNS 清單與營運參數仍需設定及驗證；測試預設不代表正式政策。 |
+
+較早的收尾紀錄中，[隔離驗收修正](e2e/at/isolation/followup27-2026-11-05.md)
+保留失敗結果與證據；[網路實驗環境修正](poc/G2-followup37-2026-11-05.md)
+提供封包歸屬與阻擋判定的局部本機驗證。後者不改寫原始排程失敗，兩者也不代表
+整套系統已完成最終整合驗證。
+
+## 保留的延伸空間
+
+現有模組、API、資料與歷史證據持續保留。後續工作以具體需求或已證實的缺陷為依據，
+不因已有設計提案就自動追加實作。
+
+NetBird API 客戶端重用、其他架構調整及進階診斷留待後續評估，
+必要的完成性修正另依實際問題處理。
+
+[歷史交付與已知問題](handover/README.md) 保存完整脈絡，
+[開發路線與合併紀錄](ROADMAP.md) 保存逐項交付。各驗收入口標明的結果與限制為準。

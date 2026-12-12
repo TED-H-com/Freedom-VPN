@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 66](docs/handover/follow-up-66.md), #591 through #593 at adf729ee.\n**Previous archived checkpoint:** [follow-up 65](docs/handover/follow-up-65.md), #588 through #590 at d733c4a9.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 67](docs/handover/follow-up-67.md), #594 through #596 at 857e3563.\n**Previous archived checkpoint:** [follow-up 66](docs/handover/follow-up-66.md), #591 through #593 at adf729ee.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 66](docs/handover/follow-up-66.md)，#591 至 #593，版本 adf729ee。\n**前次封存的交付切點：**[follow-up 65](docs/handover/follow-up-65.md)，#588 至 #590，版本 d733c4a9。\n",
+    "after": "**最近封存的交付切點：**[follow-up 67](docs/handover/follow-up-67.md)，#594 至 #596，版本 857e3563。\n**前次封存的交付切點：**[follow-up 66](docs/handover/follow-up-66.md)，#591 至 #593，版本 adf729ee。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 67](handover/follow-up-67.md) records #594 through #596 at `857e3563`. The backup guide and the restore drill say that `fvpn-netbird-inventory` now withdraws what a fresh run marks `withdraw` when the operator names it: `-withdraw-peer` removes a peer from every paid group and `-disable-route` turns a route off, with `-actor` and `-reason`; the run is refused as a whole unless every named peer and route is still marked `withdraw`, each change is audited, and the command still never deletes a peer or a route (#595). They also say that `fvpn-billing-inventory -events` lists the Stripe events from 72 hours before the restore point that the restored inbox lacks or has not processed, and that `-replay` queues a `recovered:` reconciliation for each event that routes to a stored subscription; the restore drill's manual resend from the Stripe Dashboard is replaced by these two commands (#596). No dated passage changes. Follow-up 67 narrows two carried gaps, the withdrawal of peers and routes the restore point does not explain and the recovery of missed provider events; other carried gaps remain as follow-up 66 recorded them.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 17786,
+    "before": "[follow-up 66](handover/follow-up-66.md) preserves #591 through #593\nat `adf729ee`. The earlier [follow-up 65](handover/follow-up-65.md)\nretains #588 through #590 at `d733c4a9`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 67](handover/follow-up-67.md) preserves #594 through #596\nat `857e3563`. The earlier [follow-up 66](handover/follow-up-66.md)\nretains #591 through #593 at `adf729ee`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 67](handover/follow-up-67.md) 記錄 `857e3563` 的 #594 至 #596。備份指南與還原演練說明：操作人員指名 `fvpn-netbird-inventory` 新一輪執行標示為 `withdraw` 的項目時，命令現在會撤回它們：`-withdraw-peer` 把節點從所有付費群組移除，`-disable-route` 停用路由，兩者都需要 `-actor` 與 `-reason`；只要有任何被指名的節點或路由不再標示為 `withdraw`，整次執行就會被拒絕，每項變更都寫入稽核紀錄，而命令仍然不會刪除任何節點或路由（#595）。兩份指南也說明 `fvpn-billing-inventory -events` 會列出從還原點前 72 小時起、還原後的收件匣缺少或尚未處理的 Stripe 事件，`-replay` 則為每個對應到已儲存訂閱的事件排入一筆 `recovered:` 對帳；還原演練原本從 Stripe Dashboard 手動重送的步驟改由這兩個命令取代（#596）。有日期的紀錄沒有變動。Follow-up 67 縮小兩項既有缺口：撤回還原點無法解釋的節點與路由，以及找回遺漏的供應商事件；其餘既有缺口維持 follow-up 66 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 16043,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 66](handover/follow-up-66.md)\n保存 `adf729ee` 的 #591 至 #593 交付切點；較早的\n[follow-up 65](handover/follow-up-65.md) 保留 `d733c4a9` 的 #588 至 #590。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 67](handover/follow-up-67.md)\n保存 `857e3563` 的 #594 至 #596 交付切點；較早的\n[follow-up 66](handover/follow-up-66.md) 保留 `adf729ee` 的 #591 至 #593。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 66](follow-up-66.md).\n",
+    "after": "**Current cut:** [follow-up 67](follow-up-67.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 34623,
+    "before": "  Carried gap, partly closed: before step 3.2 releases the worker, `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` (#585) lists every Stripe subscription of the configured account and mode and marks each one `expected`, `replay`, `manual` or `review` against the restored rows; exit status 3 means at least one `replay` or `manual` ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)). With `-replay` it queues one billing event per `replay` line, which the worker binds through the stored checkout intent while the ledger is reconciling; rerun it without `-replay` afterwards and those lines read `expected`. A `manual` line stays an operator decision. Neither the inventory nor this sweep establishes complete recovery of missed provider events. For known provider events and stored subscriptions:\n  1. Replay unacknowledged webhook events from the Stripe Dashboard (`Developers -> Webhooks -> Send/Resend`) covering `[restored_to - 1h, now]`. Webhook handling deduplicates by `(source, external_event_id)` in `inbox_events` and never creates duplicate charges (`BILL01`).\n",
+    "after": "  Carried gap, partly closed: before step 3.2 releases the worker, `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` (#585) lists every Stripe subscription of the configured account and mode and marks each one `expected`, `replay`, `manual` or `review` against the restored rows; exit status 3 means at least one `replay` or `manual` ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)). With `-replay` it queues one billing event per `replay` line, which the worker binds through the stored checkout intent while the ledger is reconciling; rerun it without `-replay` afterwards and those lines read `expected`. A `manual` line stays an operator decision. For provider events and stored subscriptions:\n  1. Before step 3.2 releases the worker, run the same command with `-events` (#596). It lists the Stripe events of the types billing processing routes, created from 72 hours before `restored_to`, and marks each one against the restored `inbox_events`: `expected` once processed, `pending` while it is in the inbox but not yet processed, `replay` when the inbox lacks it and it names a stored subscription or a customer with one, and `review` otherwise; exit status 3 means at least one `replay` or `pending` ([provider events](../billing/README.md#provider-events-after-the-restore-point)). Run it again with `-events -replay` to queue one reconciliation per `replay` line under `recovered:` and the Stripe event ID; processing it reads each named subscription's current Stripe state, and a later delivery of the original event is still stored and processed as usual. The inbox deduplicates by `(source, external_event_id)` (`BILL01`), so a rerun queues nothing new. After step 3.2, rerun it without `-replay` until no line reads `pending`. A `review` line names a subscription the database lacks, or nothing stored, and the subscription inventory above covers it. Stripe lists events for 30 days only, so the command refuses a restore point older than that, and events outside the listed window are covered only by `billing.reconcile`; neither the inventories nor this sweep establishes complete recovery of missed provider events.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 39978,
+    "before": "  - Carried gap, partly closed: `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` (#580) lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). Run it in step 3.2 while the worker is held, and again here. It changes nothing: withdrawing a listed peer or route stays an operator action in NetBird or through the admin API, and these sweeps must not be treated as proof that every such peer, route or policy has been withdrawn.\n",
+    "after": "  - Carried gap, partly closed: `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` (#580) lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). Run it in step 3.2 while the worker is held, and again here. Without further flags it changes nothing. To withdraw what a fresh run marks `withdraw`, run it again with `-actor <admin-identity-uuid> -reason <text>` and `-withdraw-peer <peer-id>`, which removes that peer from every paid group, or `-disable-route <route-id>`, both repeatable (#595). The run is refused, changing nothing, unless each named peer is still marked `withdraw` and holds a paid group and each named route is marked `withdraw`; each change writes one audit row (`netbird_peer.withdraw_paid_groups` or `netbird_route.disable`), and the run ends with a fresh report. It never deletes a peer or a route: deleting one stays an operator action in NetBird or through the admin API, and these sweeps must not be treated as proof that every such peer, route or policy has been withdrawn.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 66](../handover/follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 65](../handover/follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](../handover/follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 35061,
+    "before": "   - Carried gap, partly closed: while the worker is still held, `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` lists every Stripe subscription of the configured account and mode and marks each one `expected`, `replay`, `manual` or `review` against the restored subscriptions, checkout intents and customers; exit status 3 means at least one `replay` or `manual` (`#585`, [the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)). Run it again with `-replay` to queue one billing event per `replay` line, which the worker binds through the stored checkout intent once Step 7.2 releases it, even while the ledger is reconciling. A `manual` line, such as a subscription whose checkout intent was created after the restore point, stays an operator decision, and neither command is proof that every missed provider event has been recovered.\n",
+    "after": "   - Carried gap, partly closed: while the worker is still held, `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` lists every Stripe subscription of the configured account and mode and marks each one `expected`, `replay`, `manual` or `review` against the restored subscriptions, checkout intents and customers; exit status 3 means at least one `replay` or `manual` (`#585`, [the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)). Run it again with `-replay` to queue one billing event per `replay` line, which the worker binds through the stored checkout intent once Step 7.2 releases it, even while the ledger is reconciling. A `manual` line, such as a subscription whose checkout intent was created after the restore point, stays an operator decision.\n   - Carried gap, partly closed: the same command with `-events` lists the Stripe events of the types billing processing routes, created from 72 hours before the restore point, and marks each one against the restored `inbox_events`: `expected` once processed, `pending` while it is in the inbox but not yet processed, `replay` when the inbox lacks it and it names a stored subscription or a customer with one, and `review` otherwise; exit status 3 means at least one `replay` or `pending` (`#596`, [provider events](../billing/README.md#provider-events-after-the-restore-point)). Run it again with `-events -replay` to queue one reconciliation per `replay` line under `recovered:` and the Stripe event ID, which reads each named subscription's current Stripe state when the worker processes it; a later delivery of the original event is still stored and processed as usual. After Step 7.2, rerun it without `-replay` until no line reads `pending`. Stripe lists events for 30 days only, so the command refuses a restore point older than that, and events outside the listed window are covered only by `billing.reconcile`; neither command is proof that every missed provider event has been recovered.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 37675,
+    "before": "   - Carried gap, partly closed: while the worker is still held, `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` (`#580`, [the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). It changes nothing. Withdrawing a listed peer or route stays an operator action in NetBird or through the admin API, and the sweeps are not proof that all such peers, routes or policies were withdrawn.\n",
+    "after": "   - Carried gap, partly closed: while the worker is still held, `runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point \"${RESTORED_TO_UTC}\"` lists every NetBird peer and route and marks each one `expected`, `review` or `withdraw` against the restored device and node incarnation records; exit status 3 means at least one `withdraw` (`#580`, [the inventory](../netbird/ADAPTER.md#operations-and-api-calls)). Without further flags it changes nothing. To withdraw what a fresh run marks `withdraw`, run it again with `-actor ADMIN_IDENTITY_UUID -reason <text>` and `-withdraw-peer PEER_ID`, which removes that peer from every paid group, or `-disable-route ROUTE_ID`, both repeatable (`#595`): the run is refused, changing nothing, unless each named peer is still marked `withdraw` and holds a paid group and each named route is marked `withdraw`; each change writes one audit row (`netbird_peer.withdraw_paid_groups` or `netbird_route.disable`), and the run ends with a fresh report. It never deletes a peer or a route; deleting one stays an operator action in NetBird or through the admin API, and the sweeps are not proof that all such peers, routes or policies were withdrawn.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 66](../handover/follow-up-66.md), #591 through #593 at `adf729ee`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 65](../handover/follow-up-65.md), #588 through #590 at `d733c4a9`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 66](../handover/follow-up-66.md), #591 through #593 at `adf729ee`; the registers below retain that cut's content.\n"
+  }
+]
