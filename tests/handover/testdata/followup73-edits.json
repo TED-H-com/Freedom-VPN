@@ -1,0 +1,164 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 72](docs/handover/follow-up-72.md), #607 to #609 at 22f4b1d1.\n**Previous archived checkpoint:** [follow-up 71](docs/handover/follow-up-71.md), #603 to #606 at 4a0642f4.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 73](docs/handover/follow-up-73.md), #610 and #611 at 16bd323e.\n**Previous archived checkpoint:** [follow-up 72](docs/handover/follow-up-72.md), #607 to #609 at 22f4b1d1.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 72](docs/handover/follow-up-72.md)，#607 至 #609，版本 22f4b1d1。\n**前次封存的交付切點：**[follow-up 71](docs/handover/follow-up-71.md)，#603 至 #606，版本 4a0642f4。\n",
+    "after": "**最近封存的交付切點：**[follow-up 73](docs/handover/follow-up-73.md)，#610 與 #611，版本 16bd323e。\n**前次封存的交付切點：**[follow-up 72](docs/handover/follow-up-72.md)，#607 至 #609，版本 22f4b1d1。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 73](handover/follow-up-73.md) records #610 and #611 at `16bd323e`. The database README and the restore drill no longer describe a data-only restore into a migrated schema: tests show it stops on the rows the migrations seed and on the keys between members and identity bindings, so a logical restore is the full restore into an empty database, followed by `fvpn-migrate up` and `fvpn-migrate grants` when the dump comes from an earlier release, which a new test restores from migration `00196` and compares with an in-place upgrade (#611). The restore drill's step 2.2 now reapplies the runtime grants after `fvpn-migrate up`. The member guide explains how an account is closed, what closing withdraws and which personal fields the daily purge clears, and what is kept (#609). No dated passage changes. The untested data-only restore that follow-up 71 carried is withdrawn; other carried gaps remain as follow-up 72 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 22719,
+    "before": "[follow-up 72](handover/follow-up-72.md) preserves #607 to #609\nat `22f4b1d1`. The earlier [follow-up 71](handover/follow-up-71.md)\nretains #603 to #606 at `4a0642f4`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 73](handover/follow-up-73.md) preserves #610 and #611\nat `16bd323e`. The earlier [follow-up 72](handover/follow-up-72.md)\nretains #607 to #609 at `22f4b1d1`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 73](handover/follow-up-73.md) 記錄 `16bd323e` 的 #610 與 #611。資料庫 README 與還原演練不再描述對已遷移結構的僅資料還原：測試顯示它會因遷移預先寫入的資料列，以及會員與身分綁定之間的外鍵而停止，因此邏輯還原一律是還原到空資料庫的完整還原；若備份來自較早版本，接著執行 `fvpn-migrate up` 與 `fvpn-migrate grants`，新測試從遷移 `00196` 的備份還原並與原地升級的結果比對（#611）。還原演練步驟 2.2 在 `fvpn-migrate up` 之後重新套用執行期權限。會員指南說明如何關閉帳號、關閉會撤銷什麼、每日清除作業會清除哪些個人欄位，以及哪些資料會保留（#609）。有日期的紀錄沒有變動。follow-up 71 列為未測試的僅資料還原已撤回；其他既有缺口維持 follow-up 72 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 20762,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 72](handover/follow-up-72.md)\n保存 `22f4b1d1` 的 #607 至 #609 交付切點；較早的\n[follow-up 71](handover/follow-up-71.md) 保留 `4a0642f4` 的 #603 至 #606。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 73](handover/follow-up-73.md)\n保存 `16bd323e` 的 #610 與 #611 交付切點；較早的\n[follow-up 72](handover/follow-up-72.md) 保留 `22f4b1d1` 的 #607 至 #609。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 33938,
+    "before": "15. Logical restore and future immutable backfills require their distinct owner-plus-SET LOCAL exemptions. The ordinary application role cannot activate them. Coordinate singleton and cyclic-pointer staging for data-only restore.\n",
+    "after": "15. Future immutable backfills would need an owner-plus-SET LOCAL exemption, which the ordinary application role cannot activate; the supported full logical restore uses none. A data-only restore into a migrated schema is not supported; see [restore of historical snapshots](#restore-of-historical-snapshots).\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 38042,
+    "before": "triggers. Logical data restore into a migrated schema replays historical\nsnapshot_xid values. With workers stopped, run the restore as the schema/function\nowner in a transaction with `SET LOCAL fvpn.restore = 'on'`. For a custom-format\ndump, generate SQL with `pg_restore --data-only --file=restore-data.sql`, and\nexecute the reviewed dependency-ordered data in that same transaction with\n`ON_ERROR_STOP`. Do not pass database credentials in command arguments. Keep all\nrows of each batch together until the deferred snapshot-count check runs.\n",
+    "after": "triggers. A logical restore is a full custom-format restore by the schema owner\ninto a new, empty database: PostgreSQL's pre-data/data/post-data ordering loads\nevery table before it installs the constraints and triggers, so restored rows\nkeep their historical snapshot_xid values and every invariant is in force\nafterwards. That restore is tested with the production roles ([logical dump and\nrestore](../../db/grants/README.md#logical-dump-and-restore), #606). A dump taken by an earlier\nrelease restores the same way and is then completed with `fvpn-migrate up` and\n`fvpn-migrate grants` as the schema owner; the test restores a dump taken at\nmigration `00196` and compares it with the same database upgraded in place\n([a dump from an earlier release](../../db/grants/README.md#a-dump-from-an-earlier-release), #611).\nRestore with workers stopped, into an isolated database, and validate all\nhistorical invariants before allowing writes. Do not pass database credentials\nin command arguments.\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 38587,
+    "before": "The exemption lets batch targets retain historical incarnations/lifecycle\n",
+    "after": "A data-only restore into a database that already ran `fvpn-migrate up` is not\nsupported ([no data-only restore](../../db/grants/README.md#no-data-only-restore-into-a-migrated-schema),\n#611). The migrations seed rows in `fleet_config`, `retention_config`,\n`usage_ledger_epochs`, `usage_ledger_state`, `usage_projection_generations` and\n`worker_hold`, and the archive's copy of each stops on a duplicate key. Members\nand identity bindings reference each other through foreign keys checked at once,\nso the load stops on one of them in either order. Four more pairs reference each\nother too: plans and plan revisions, policy definitions and revisions, nodes and\nnode incarnations, and usage ledger epochs and recovery records. Each failed load\nrolls back.\n\nThe `fvpn.restore` exemption remains in the schema, although no supported\nprocedure sets it. Set by the schema/function owner with\n`SET LOCAL fvpn.restore = 'on'`, it lets batch targets retain historical incarnations/lifecycle\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 39277,
+    "before": "",
+    "after": "This exemption is not a general FK/trigger disable switch.\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 39278,
+    "before": "Restore into an isolated database. For data-only restore, exclude goose metadata\nand merge the two already-seeded singleton rows via UPDATE (increment fleet\nresource_version); handle cyclic active pointers using a staged dependency order.\nThis exemption is not a general FK/trigger disable switch. For a full logical\nrestore, PostgreSQL's pre-data/data/post-data ordering installs constraints and\ntriggers after data; validate all historical invariants before allowing writes.\nA full custom-format restore as the schema owner into a prepared empty database is\ntested with the production roles ([logical dump and restore](../../db/grants/README.md#logical-dump-and-restore), #606).\n",
+    "after": ""
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 40039,
+    "before": "After COMMIT the GUC expires. Recompute checkpoints under a new authorized\nledger_epoch and perform the §17.3 reconciliation described below.\n",
+    "after": "After the restore, recompute checkpoints under a new authorized ledger_epoch and\nperform the §17.3 reconciliation described below.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 72](follow-up-72.md).\n",
+    "after": "**Current cut:** [follow-up 73](follow-up-73.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 40127,
+    "before": "",
+    "after": "- **關閉帳號與保留內容（`§9.2`、`§16.4`）**：\n  - 會員入口網站沒有關閉帳號的按鈕；請聯絡客服（第 7 節）代為關閉。請先在 `/member/billing` 點選 **開啟支付供應商帳單管理入口 (Billing Portal)** 取消訂閱，或請客服取消：支付供應商回報訂閱已取消後，客服才能關閉帳號。若您的取消在帳單週期結束時才生效，就要等到那天之後，除非客服立即取消訂閱。\n  - 關閉後所有裝置的資格都會撤銷，出口節點會像停權時一樣停止轉發您的流量，您也無法再登入或開始結帳。關閉無法復原。\n  - 帳號關閉滿部署設定的期限（預設 30 日，不會更短）後，每日的保留清除作業會清除您的電子郵件、顯示名稱、客服在帳號上的備註、停權原因、裝置名稱與瀏覽器工作階段。\n  - 仍會保留：帳號識別碼、登入提供者的身分與 NetBird 使用者連結，以及不含名稱的裝置紀錄；每台裝置每段期間的用量紀錄，以及您裝置 VPN 位址的歷史，沒有任何保留期會刪除它們；原始用量回報、用量彙總與稽核紀錄依服務營運者設定的保留期處理（規格訂為 35 日、13 個月與 180 日）；帳務紀錄，包括支付供應商通知的加密副本（其中可能含有您的電子郵件地址與姓名），以及支付供應商的客戶與訂閱識別碼，目前沒有設定保留期，會保留至支付紀錄保留期定案為止。關閉會將您裝置的 NetBird 項目移出存取群組，但不會刪除這些項目或您的 NetBird 使用者。資料庫備份在到期前仍保有較早的副本。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 79469,
+    "before": "",
+    "after": "- **Closing Your Account and What Is Kept (`§9.2`, `§16.4`)**:\n  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Open Hosted Billing Management Portal**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.\n  - Closing withdraws every device, so exits stop forwarding your traffic as they do for a suspension, and you can no longer sign in or start a checkout. Closing cannot be undone.\n  - Once the account has been closed for the deployment's closed-member period (30 days by default, never fewer), the daily retention purge clears your email address, display name, the notes support kept on the account, any suspension reason, your device names and your browser sessions.\n  - Kept: the account identifier, your sign-in provider identity and NetBird user link, your device records without their names, and the per-device usage records and the history of your devices' VPN addresses, which no retention period removes. Raw usage reports, usage totals and audit records follow the retention periods the service operator sets (the specification calls for 35 days, 13 months and 180 days). Billing records, including encrypted copies of the payment provider's notifications, which can hold your email address and name, and the provider's customer and subscription identifiers have no retention period yet and stay until the payment-record retention period is decided. Closing takes your devices' NetBird entries out of the access groups but does not delete them or your NetBird user. Database backups keep earlier copies until they expire.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 26353,
+    "before": "    Other triggers use `owner_setting('fvpn.restore')`, which requires both the setting to be `on` and `current_user` to own `public.owner_setting(text)`. It allows historical replay by skipping the node-table snapshot lock, target-insert transaction/eligibility checks, and comparison with the current eligible node population; the stored batch `target_count` must still match its restored targets. It also skips node-lease current-incarnation/offline-deadline checks, member-lease transaction/eligibility/deadline checks, the operation guard on historical `INSERT` (not `UPDATE`), and the billing service-interval check on authorized `member_devices` inserts/updates and `serving_lease_members` inserts. It is not a general constraint or trigger disable switch.\n",
+    "after": "    Other triggers use `owner_setting('fvpn.restore')`, which requires both the setting to be `on` and `current_user` to own `public.owner_setting(text)`. It allows historical replay by skipping the node-table snapshot lock, target-insert transaction/eligibility checks, and comparison with the current eligible node population; the stored batch `target_count` must still match its restored targets. It also skips node-lease current-incarnation/offline-deadline checks, member-lease transaction/eligibility/deadline checks, the operation guard on historical `INSERT` (not `UPDATE`), and the billing service-interval check on authorized `member_devices` inserts/updates and `serving_lease_members` inserts. It is not a general constraint or trigger disable switch, and no supported procedure sets it: the full restore below loads every table before PostgreSQL installs the triggers.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 27118,
+    "before": "    The [database restore contract](../db/README.md#restore-of-historical-snapshots) describes the replay prerequisites for a data-only restore into a migrated schema. A full restore goes into a new, empty database instead: the dump carries the whole schema, so a migrated database conflicts on its first object. Create it as the cluster administrator and hand it to the schema owner as [deployment §3.2](deploy.md#32-least-privilege-database-roles-docsdbreadmemd) does for `fvpn`; on a new cluster, first create the roles and `fvpn_backup`'s `pg_read_all_data` grant from that section. `pg_hba.conf` lines that name the database, such as the [walkthrough's socket lines](first-deployment.md#step-4-provision-postgresql-roles-and-migrations), need `fvpn_restore` added, and PostgreSQL reloaded, before the roles can connect to it. Then restore in one transaction as `fvpn_migrator`, so any error rolls everything back, and point the restored candidate DSNs at `fvpn_restore` for step 2.2:\n",
+    "after": "    A data-only restore into a migrated schema is not supported: the archive's copies of the rows the migrations seed stop on duplicate keys, and members and identity bindings stop on the keys between them in either order ([no data-only restore](../../db/grants/README.md#no-data-only-restore-into-a-migrated-schema), #611; [database restore contract](../db/README.md#restore-of-historical-snapshots)). A full restore goes into a new, empty database instead: the dump carries the whole schema, so a migrated database conflicts on its first object. Create it as the cluster administrator and hand it to the schema owner as [deployment §3.2](deploy.md#32-least-privilege-database-roles-docsdbreadmemd) does for `fvpn`; on a new cluster, first create the roles and `fvpn_backup`'s `pg_read_all_data` grant from that section. `pg_hba.conf` lines that name the database, such as the [walkthrough's socket lines](first-deployment.md#step-4-provision-postgresql-roles-and-migrations), need `fvpn_restore` added, and PostgreSQL reloaded, before the roles can connect to it. Then restore in one transaction as `fvpn_migrator`, so any error rolls everything back, and point the restored candidate DSNs at `fvpn_restore` for step 2.2:\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 29710,
+    "before": "",
+    "after": "  FVPN_DATABASE_URL=\"${RESTORED_MIGRATOR_DSN:?supply the restored candidate migrator DSN}\" /usr/local/bin/fvpn-migrate grants\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 29716,
+    "before": "  Supply the separate `fvpn_migrator` operator credential for the checked restored candidate, as in [deployment database roles](deploy.md#32-least-privilege-database-roles-docsdbreadmemd); do not use either runtime DSN. Confirm every file in the deployed release's `db/migrations/*.sql` is applied on that target and the final status reports no pending version, as described in §2.3.\n",
+    "after": "  Supply the separate `fvpn_migrator` operator credential for the checked restored candidate, as in [deployment database roles](deploy.md#32-least-privilege-database-roles-docsdbreadmemd); do not use either runtime DSN. Confirm every file in the deployed release's `db/migrations/*.sql` is applied on that target and the final status reports no pending version, as described in §2.3. A backup taken by an earlier release reports the later migrations pending at the first `status`, and `up` applies them to the restored rows; the [upgrade test](../../db/grants/README.md#a-dump-from-an-earlier-release) checks this for a logical dump taken at migration `00196` (#611). `grants` then reapplies the runtime grants, because a table that `up` creates gives no runtime role any privilege until then ([deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate)); with nothing pending it reapplies them unchanged.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](../handover/follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 73](../handover/follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 71](../handover/follow-up-71.md), #603 to #606 at `4a0642f4`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 73](../handover/follow-up-73.md), #610 and #611 at `16bd323e`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; the registers below retain that cut's content.\n"
+  }
+]

@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 73](follow-up-73.md), #610 and #611 at `16bd323e`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.
 
 **2026-10-31 服務通知（#351 截止）：** DNS 的 TTL 是快取最長有效時間，
 不保證期間內每次查詢答案相同；較早送出的上游請求若較晚完成，可能覆蓋較新的
@@ -254,6 +254,11 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 - **資料最小化與無完整查詢日誌（`SEC02`、`§12.7`、`§16.4`、`AT22`）**：
   - 受控 AdGuard Home 解析器在組態上關閉查詢日誌與統計功能（`querylog.enabled: false`、`querylog.file_enabled: false`、`statistics.enabled: false`），且一般服務日誌、指標（metrics）與中央資料庫**不記錄**您查詢過的完整網域名稱（qname）、造訪的完整網址（URL）或封包內容（`§12.7`）。
   - **誠實揭露（`§16.4`）**：本服務**不宣稱完全無日誌（not a complete no-log service）**——系統仍會保存必要的會員資格、裝置授權狀態、匿名化流量計量（`usage_events` / `usage_rollups`）與管理/安全稽核紀錄（`audit_events`）。
+- **關閉帳號與保留內容（`§9.2`、`§16.4`）**：
+  - 會員入口網站沒有關閉帳號的按鈕；請聯絡客服（第 7 節）代為關閉。請先在 `/member/billing` 點選 **開啟支付供應商帳單管理入口 (Billing Portal)** 取消訂閱，或請客服取消：支付供應商回報訂閱已取消後，客服才能關閉帳號。若您的取消在帳單週期結束時才生效，就要等到那天之後，除非客服立即取消訂閱。
+  - 關閉後所有裝置的資格都會撤銷，出口節點會像停權時一樣停止轉發您的流量，您也無法再登入或開始結帳。關閉無法復原。
+  - 帳號關閉滿部署設定的期限（預設 30 日，不會更短）後，每日的保留清除作業會清除您的電子郵件、顯示名稱、客服在帳號上的備註、停權原因、裝置名稱與瀏覽器工作階段。
+  - 仍會保留：帳號識別碼、登入提供者的身分與 NetBird 使用者連結，以及不含名稱的裝置紀錄；每台裝置每段期間的用量紀錄，以及您裝置 VPN 位址的歷史，沒有任何保留期會刪除它們；原始用量回報、用量彙總與稽核紀錄依服務營運者設定的保留期處理（規格訂為 35 日、13 個月與 180 日）；帳務紀錄，包括支付供應商通知的加密副本（其中可能含有您的電子郵件地址與姓名），以及支付供應商的客戶與訂閱識別碼，目前沒有設定保留期，會保留至支付紀錄保留期定案為止。關閉會將您裝置的 NetBird 項目移出存取群組，但不會刪除這些項目或您的 NetBird 使用者。資料庫備份在到期前仍保有較早的副本。
 
 ### 6.2 您必須了解的技術限制：DoT / DoQ 與 DoH 差異及防護邊界 (`§1.1`, `§12.1`, `§12.6`, `DNS04`, `AT21`)
 我們堅持如實揭露網域層級 DNS 防護的技術邊界：
@@ -484,6 +489,11 @@ The Member Portal's `/member/dns-protection` page explains filtering scope, limi
 - **Data Minimization and No Query History Logging (`SEC02`, `§12.7`, `§16.4`, `AT22`)**:
   - AdGuard Home query logs and statistics are disabled in the candidate configuration (`querylog.enabled: false`, `querylog.file_enabled: false`, `statistics.enabled: false`). Service logs, metrics, and the central database never record full queried domain names (qnames), full URLs, or packet payloads (`§12.7`).
   - **Honest Scope (`§16.4`)**: Freedom VPN **does not claim to be a complete no-log service**—the platform retains necessary entitlement records, device authorization state, anonymized usage accounting (`usage_events` / `usage_rollups`), and administrative/security audit trails (`audit_events`).
+- **Closing Your Account and What Is Kept (`§9.2`, `§16.4`)**:
+  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Open Hosted Billing Management Portal**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.
+  - Closing withdraws every device, so exits stop forwarding your traffic as they do for a suspension, and you can no longer sign in or start a checkout. Closing cannot be undone.
+  - Once the account has been closed for the deployment's closed-member period (30 days by default, never fewer), the daily retention purge clears your email address, display name, the notes support kept on the account, any suspension reason, your device names and your browser sessions.
+  - Kept: the account identifier, your sign-in provider identity and NetBird user link, your device records without their names, and the per-device usage records and the history of your devices' VPN addresses, which no retention period removes. Raw usage reports, usage totals and audit records follow the retention periods the service operator sets (the specification calls for 35 days, 13 months and 180 days). Billing records, including encrypted copies of the payment provider's notifications, which can hold your email address and name, and the provider's customer and subscription identifiers have no retention period yet and stay until the payment-record retention period is decided. Closing takes your devices' NetBird entries out of the access groups but does not delete them or your NetBird user. Database backups keep earlier copies until they expire.
 
 ### 6.2 Explicit Technical Limitations: DoT / DoQ vs. DoH and Filtering Boundaries (`§1.1`, `§12.1`, `§12.6`, `DNS04`, `AT21`)
 1. **Distinguishing DoT / DoQ (`853`) from DoH (`443`) and Policy/Platform Dependence (`§12.6`)**:

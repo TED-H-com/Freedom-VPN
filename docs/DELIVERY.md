@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 73](handover/follow-up-73.md) 記錄 `16bd323e` 的 #610 與 #611。資料庫 README 與還原演練不再描述對已遷移結構的僅資料還原：測試顯示它會因遷移預先寫入的資料列，以及會員與身分綁定之間的外鍵而停止，因此邏輯還原一律是還原到空資料庫的完整還原；若備份來自較早版本，接著執行 `fvpn-migrate up` 與 `fvpn-migrate grants`，新測試從遷移 `00196` 的備份還原並與原地升級的結果比對（#611）。還原演練步驟 2.2 在 `fvpn-migrate up` 之後重新套用執行期權限。會員指南說明如何關閉帳號、關閉會撤銷什麼、每日清除作業會清除哪些個人欄位，以及哪些資料會保留（#609）。有日期的紀錄沒有變動。follow-up 71 列為未測試的僅資料還原已撤回；其他既有缺口維持 follow-up 72 的紀錄。
+
 [Follow-up 72](handover/follow-up-72.md) 記錄 `22f4b1d1` 的 #607 至 #609。首次部署逐步指南會建置、核對雜湊並安裝 `fvpn-member-admin`，部署指南的角色表將它列在 `fvpn_control` 之下，營運指南新增 §7.5，說明如何用它關閉會員帳號：`show` 讀取帳號狀態但不顯示姓名、電子郵件或備註，`close` 在仍可能被收費的訂閱存在時拒絕執行，否則在單一經稽核的交易中關閉帳號、裝置與權益（#609）。新的交接測試以實際的載入程式讀回文件中的設定範例（#608），指南文字未因此變動。有日期的紀錄沒有變動。既有缺口維持 follow-up 71 的紀錄。
 
 [Follow-up 71](handover/follow-up-71.md) 記錄 `4a0642f4` 的 #603 至 #606。部署指南、首次部署逐步指南與備份指南改由叢集管理員一次性將 `pg_read_all_data` 授予 `fvpn_backup`，因為 `fvpn-migrate grants` 以 schema 擁有者身分執行，無法授予預先定義的角色；`fvpn-migrate grants` 現在會以 `fvpn_backup pg_read_all_data=true` 回讀該成員資格，結果為 false 時會發出警告（#604）。還原演練以新的邏輯還原測試所執行的程序取代原本未經驗證的邏輯還原範例：依 §3.2 準備空資料庫，以 `fvpn_migrator` 在單一交易中還原，再檢查 migration（#606）。資料庫 README 連結該測試。有日期的紀錄沒有變動。既有缺口維持 follow-up 70 的紀錄，但邏輯還原驗證已不再是缺口。
@@ -81,9 +83,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 72](handover/follow-up-72.md)
-保存 `22f4b1d1` 的 #607 至 #609 交付切點；較早的
-[follow-up 71](handover/follow-up-71.md) 保留 `4a0642f4` 的 #603 至 #606。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 73](handover/follow-up-73.md)
+保存 `16bd323e` 的 #610 與 #611 交付切點；較早的
+[follow-up 72](handover/follow-up-72.md) 保留 `22f4b1d1` 的 #607 至 #609。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

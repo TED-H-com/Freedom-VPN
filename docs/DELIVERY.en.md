@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 73](handover/follow-up-73.md) records #610 and #611 at `16bd323e`. The database README and the restore drill no longer describe a data-only restore into a migrated schema: tests show it stops on the rows the migrations seed and on the keys between members and identity bindings, so a logical restore is the full restore into an empty database, followed by `fvpn-migrate up` and `fvpn-migrate grants` when the dump comes from an earlier release, which a new test restores from migration `00196` and compares with an in-place upgrade (#611). The restore drill's step 2.2 now reapplies the runtime grants after `fvpn-migrate up`. The member guide explains how an account is closed, what closing withdraws and which personal fields the daily purge clears, and what is kept (#609). No dated passage changes. The untested data-only restore that follow-up 71 carried is withdrawn; other carried gaps remain as follow-up 72 recorded them.
+
 [Follow-up 72](handover/follow-up-72.md) records #607 to #609 at `22f4b1d1`. The first deployment walkthrough builds, checksums and installs `fvpn-member-admin`, the deployment runbook's role table lists it under `fvpn_control`, and the operator guide gains §7.5 on closing a member account with it: `show` reads the account without its name, email or notes, and `close` refuses while a subscription can still be charged, then closes the account, its devices and its entitlement in one audited transaction (#609). A new handover test reads the documented configuration examples back with the real loaders (#608); no guide text changes for it. No dated passage changes. Carried gaps remain as follow-up 71 recorded them.
 
 [Follow-up 71](handover/follow-up-71.md) records #603 to #606 at `4a0642f4`. The deployment runbook, the first deployment walkthrough and the backup guide have the cluster administrator grant `pg_read_all_data` to `fvpn_backup` once, because `fvpn-migrate grants` runs as the schema owner, which cannot grant a predefined role; `fvpn-migrate grants` now reads the membership back as `fvpn_backup pg_read_all_data=true` and warns when it is false (#604). The restore drill replaces its unverified logical restore example with the sequence the new logical restore test runs: prepare an empty database as §3.2 does, restore it in one transaction as `fvpn_migrator`, then check migrations (#606). The database README links that test. No dated passage changes. Carried gaps remain as follow-up 70 recorded them, less the logical restore validation.
@@ -93,9 +95,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 72](handover/follow-up-72.md) preserves #607 to #609
-at `22f4b1d1`. The earlier [follow-up 71](handover/follow-up-71.md)
-retains #603 to #606 at `4a0642f4`. Later results have their own acceptance records.
+[follow-up 73](handover/follow-up-73.md) preserves #610 and #611
+at `16bd323e`. The earlier [follow-up 72](handover/follow-up-72.md)
+retains #607 to #609 at `22f4b1d1`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
