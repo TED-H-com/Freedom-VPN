@@ -1,0 +1,275 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/billing"
+	"github.com/google/uuid"
+)
+
+// TEST ONLY synthetic identifiers.
+var (
+	checkoutA    = uuid.MustParse("0190c2a2-7a4e-7cc0-8000-00000000000a")
+	checkoutB    = uuid.MustParse("0190c2a2-7a4e-7cc0-8000-00000000000b")
+	restorePoint = time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
+	before       = restorePoint.Add(-time.Hour)
+	after        = restorePoint.Add(time.Hour)
+	now          = restorePoint.Add(48 * time.Hour)
+)
+
+func sub(id, status string, ref uuid.UUID) billing.ProviderSubscription {
+	p := billing.ProviderSubscription{ID: id, CustomerID: "TEST-cus-" + id, Status: status, PriceID: "TEST-price", Created: after, SingleItem: true}
+	if ref != uuid.Nil {
+		p.CheckoutRef = ref.String()
+	}
+	return p
+}
+
+func emptyRecords() records {
+	return records{Subscriptions: map[string]stored{}, Checkouts: map[uuid.UUID]checkout{}, Customers: map[string]string{}, MemberCustomers: map[string]string{}}
+}
+
+func withCheckout() records {
+	r := emptyRecords()
+	r.Checkouts[checkoutA] = checkout{MemberID: "TEST-member-a", PriceID: "TEST-price", MemberStatus: "pending_payment"}
+	return r
+}
+
+func TestClassifySubscriptions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		sub    billing.ProviderSubscription
+		recs   func() records
+		want   string
+		record string
+		member string
+		reason string
+	}{
+		{name: "stored subscription", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := emptyRecords()
+			r.Subscriptions["s"] = stored{SubscriptionID: "s", MemberID: "TEST-member-a", CustomerID: "TEST-cus-s", Status: "active"}
+			return r
+		}, want: actionExpected, record: "subscription", member: "TEST-member-a"},
+		{name: "stored with another customer", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := emptyRecords()
+			r.Subscriptions["s"] = stored{MemberID: "TEST-member-a", CustomerID: "TEST-cus-other", Status: "active"}
+			return r
+		}, want: actionReview, record: "subscription", reason: "another provider customer"},
+		{name: "absent with stored checkout", sub: sub("s", "active", checkoutA), recs: withCheckout, want: actionReplay, record: "none", member: "TEST-member-a"},
+		{name: "absent canceled with stored checkout", sub: sub("s", "canceled", checkoutA), recs: withCheckout, want: actionReplay, member: "TEST-member-a"},
+		{name: "absent and never paid", sub: sub("s", "incomplete_expired", checkoutA), recs: withCheckout, want: actionReview, reason: "never completed"},
+		{name: "absent without checkout metadata", sub: sub("s", "active", uuid.Nil), recs: withCheckout, want: actionManual, reason: "no fvpn_checkout_id"},
+		{name: "absent with malformed checkout metadata", sub: func() billing.ProviderSubscription {
+			p := sub("s", "active", uuid.Nil)
+			p.CheckoutRef = "TEST-not-a-uuid"
+			return p
+		}(), recs: withCheckout, want: actionManual, reason: "not a checkout ID"},
+		{name: "absent with checkout after the restore point", sub: sub("s", "active", checkoutB), recs: withCheckout, want: actionManual, reason: "not in the database"},
+		{name: "absent with another price", sub: func() billing.ProviderSubscription {
+			p := sub("s", "active", checkoutA)
+			p.PriceID = "TEST-price-other"
+			return p
+		}(), recs: withCheckout, want: actionManual, member: "TEST-member-a", reason: "price differs"},
+		{name: "absent with several items", sub: func() billing.ProviderSubscription {
+			p := sub("s", "active", checkoutA)
+			p.SingleItem = false
+			return p
+		}(), recs: withCheckout, want: actionManual, reason: "exactly one item"},
+		{name: "absent without customer", sub: func() billing.ProviderSubscription {
+			p := sub("s", "active", checkoutA)
+			p.CustomerID = ""
+			return p
+		}(), recs: withCheckout, want: actionManual, reason: "no provider customer"},
+		{name: "absent for a closed member", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := withCheckout()
+			c := r.Checkouts[checkoutA]
+			c.MemberStatus = "closed"
+			r.Checkouts[checkoutA] = c
+			return r
+		}, want: actionManual, member: "TEST-member-a", reason: "closed"},
+		{name: "absent with member mapped to another customer", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := withCheckout()
+			r.MemberCustomers["TEST-member-a"] = "TEST-cus-other"
+			r.Customers["TEST-cus-other"] = "TEST-member-a"
+			return r
+		}, want: actionManual, member: "TEST-member-a", reason: "another provider customer"},
+		{name: "absent with customer mapped to another member", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := withCheckout()
+			r.Customers["TEST-cus-s"] = "TEST-member-b"
+			r.MemberCustomers["TEST-member-b"] = "TEST-cus-s"
+			return r
+		}, want: actionManual, member: "TEST-member-a", reason: "mapped to another member"},
+		{name: "absent with customer mapped to the checkout's member", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := withCheckout()
+			r.Customers["TEST-cus-s"] = "TEST-member-a"
+			r.MemberCustomers["TEST-member-a"] = "TEST-cus-s"
+			return r
+		}, want: actionReplay, member: "TEST-member-a"},
+		{name: "manual names the customer's member", sub: sub("s", "active", uuid.Nil), recs: func() records {
+			r := emptyRecords()
+			r.Customers["TEST-cus-s"] = "TEST-member-c"
+			return r
+		}, want: actionManual, member: "TEST-member-c"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := classify([]billing.ProviderSubscription{tc.sub}, tc.recs(), time.Time{}, now)
+			if len(got.Subscriptions) != 1 {
+				t.Fatalf("results = %+v", got.Subscriptions)
+			}
+			r := got.Subscriptions[0]
+			if r.Action != tc.want {
+				t.Fatalf("action = %s (%s), want %s", r.Action, r.Reason, tc.want)
+			}
+			if tc.record != "" && r.Record != tc.record {
+				t.Fatalf("record = %s, want %s", r.Record, tc.record)
+			}
+			if tc.member != "" && r.MemberID != tc.member {
+				t.Fatalf("member = %q, want %q", r.MemberID, tc.member)
+			}
+			if !strings.Contains(r.Reason, tc.reason) {
+				t.Fatalf("reason %q does not contain %q", r.Reason, tc.reason)
+			}
+			if r.AfterRestorePoint != nil {
+				t.Fatal("restore point marked without -restore-point")
+			}
+		})
+	}
+}
+
+// TestClassifyStoredMissingAtProviderAndOrder checks the ordering, the restore
+// point mark, the stored rows Stripe does not list and the summary counts.
+func TestClassifyStoredMissingAtProviderAndOrder(t *testing.T) {
+	recs := withCheckout()
+	recs.Subscriptions["b-stored"] = stored{MemberID: "TEST-member-b", CustomerID: "TEST-cus-b-stored", Status: "active"}
+	recs.Subscriptions["z-gone"] = stored{MemberID: "TEST-member-z", CustomerID: "TEST-cus-z", Status: "canceled"}
+	recs.Subscriptions["y-gone"] = stored{MemberID: "TEST-member-y", CustomerID: "TEST-cus-y", Status: "active"}
+	old := sub("b-stored", "active", uuid.Nil)
+	old.Created = before
+	subs := []billing.ProviderSubscription{sub("c-manual", "active", uuid.Nil), sub("a-replay", "trialing", checkoutA), old}
+	got := classify(subs, recs, restorePoint, now)
+	var ids, acts []string
+	for _, r := range got.Subscriptions {
+		ids = append(ids, r.SubscriptionID)
+		acts = append(acts, r.Action)
+	}
+	if strings.Join(ids, ",") != "a-replay,b-stored,c-manual,y-gone,z-gone" {
+		t.Fatalf("order = %v", ids)
+	}
+	if strings.Join(acts, ",") != "replay,expected,manual,review,review" {
+		t.Fatalf("actions = %v", acts)
+	}
+	if a := got.Subscriptions[0].AfterRestorePoint; a == nil || !*a {
+		t.Fatal("subscription created after the restore point is not marked")
+	}
+	if a := got.Subscriptions[1].AfterRestorePoint; a == nil || *a {
+		t.Fatal("subscription created before the restore point is marked")
+	}
+	if r := got.Subscriptions[3]; r.Record != "subscription" || r.MemberID != "TEST-member-y" || !strings.Contains(r.Reason, "does not include it") {
+		t.Fatalf("stored row Stripe does not list: %+v", r)
+	}
+	want := summary{ObservedAt: "2027-01-17T03:00:00Z", Provider: 3, Stored: 3, Expected: 1, Review: 2, Replay: 1, Manual: 1}
+	if got.Summary != want {
+		t.Fatalf("summary = %+v, want %+v", got.Summary, want)
+	}
+}
+
+type fakeSource struct {
+	subs    []billing.ProviderSubscription
+	recs    records
+	subsErr error
+	recsErr error
+}
+
+func (f fakeSource) ListSubscriptions(context.Context) ([]billing.ProviderSubscription, error) {
+	return f.subs, f.subsErr
+}
+func (f fakeSource) Records(context.Context) (records, error) { return f.recs, f.recsErr }
+
+func openFake(f fakeSource, gotConfig *string) opener {
+	return func(_ context.Context, configFile string) (source, func(), error) {
+		*gotConfig = configFile
+		return f, func() {}, nil
+	}
+}
+
+func TestRunWritesLinesAndExitStatus(t *testing.T) {
+	var cfg string
+	var out bytes.Buffer
+	f := fakeSource{subs: []billing.ProviderSubscription{sub("a", "active", checkoutA), sub("b", "active", uuid.Nil)}, recs: withCheckout()}
+	err := run(context.Background(), []string{"-config", "/etc/fvpn/control.json", "-restore-point", "2027-01-15T03:00:00Z"}, &out, openFake(f, &cfg))
+	if !errors.Is(err, errFindings) {
+		t.Fatalf("err = %v, want findings", err)
+	}
+	if cfg != "/etc/fvpn/control.json" {
+		t.Fatalf("config = %q", cfg)
+	}
+	var lines []map[string]json.RawMessage
+	sc := bufio.NewScanner(&out)
+	for sc.Scan() {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			t.Fatalf("line %q: %v", sc.Text(), err)
+		}
+		lines = append(lines, m)
+	}
+	if len(lines) != 3 || lines[0]["subscription"] == nil || lines[1]["subscription"] == nil || lines[2]["summary"] == nil {
+		t.Fatalf("lines = %v", lines)
+	}
+	var first result
+	if err := json.Unmarshal(lines[0]["subscription"], &first); err != nil {
+		t.Fatal(err)
+	}
+	if first.SubscriptionID != "a" || first.Action != actionReplay || first.AfterRestorePoint == nil || !*first.AfterRestorePoint || first.CheckoutID != checkoutA.String() {
+		t.Fatalf("first line = %+v", first)
+	}
+	var s summary
+	if err := json.Unmarshal(lines[2]["summary"], &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Replay != 1 || s.Manual != 1 || s.Provider != 2 {
+		t.Fatalf("summary = %+v", s)
+	}
+}
+
+func TestRunCleanInventory(t *testing.T) {
+	var cfg string
+	var out bytes.Buffer
+	recs := emptyRecords()
+	recs.Subscriptions["a"] = stored{MemberID: "TEST-member-a", CustomerID: "TEST-cus-a", Status: "active"}
+	f := fakeSource{subs: []billing.ProviderSubscription{sub("a", "active", checkoutA), sub("b", "incomplete_expired", uuid.Nil)}, recs: recs}
+	if err := run(context.Background(), []string{"-config", "c.json"}, &out, openFake(f, &cfg)); err != nil {
+		t.Fatalf("err = %v, want nil for only expected and review lines\n%s", err, out.String())
+	}
+}
+
+func TestRunUsageAndErrors(t *testing.T) {
+	var cfg string
+	for _, args := range [][]string{nil, {"-config"}, {"-config", "c.json", "extra"}, {"-config", "c.json", "-restore-point", "yesterday"}, {"-nope"}} {
+		var u usageError
+		if err := run(context.Background(), args, &bytes.Buffer{}, openFake(fakeSource{}, &cfg)); !errors.As(err, &u) {
+			t.Fatalf("args %v: err = %v, want usage error", args, err)
+		}
+	}
+	boom := errors.New("TEST ONLY failure")
+	for _, f := range []fakeSource{{recsErr: boom, recs: emptyRecords()}, {subsErr: boom, recs: emptyRecords()}} {
+		var out bytes.Buffer
+		err := run(context.Background(), []string{"-config", "c.json"}, &out, openFake(f, &cfg))
+		if !errors.Is(err, boom) || errors.Is(err, errFindings) {
+			t.Fatalf("err = %v, want the source failure", err)
+		}
+		if out.Len() != 0 {
+			t.Fatalf("output written after a failure: %s", out.String())
+		}
+	}
+	openErr := func(context.Context, string) (source, func(), error) { return nil, nil, boom }
+	if err := run(context.Background(), []string{"-config", "c.json"}, &bytes.Buffer{}, openErr); !errors.Is(err, boom) {
+		t.Fatalf("open failure = %v", err)
+	}
+}

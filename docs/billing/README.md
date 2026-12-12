@@ -106,6 +106,36 @@ Ambiguous requests older than 23 hours are refused for operator reconciliation,
 so a provider-pruned key cannot create an accidental second session. API adapters
 must send `Cache-Control: no-store` for member/billing/secret-bearing responses.
 
+## Subscription inventory after a restore
+
+A point-in-time restore loses every subscription that started after the restore
+point, and `billing.reconcile` only reads subscriptions the restored database
+holds. `fvpn-billing-inventory` lists every Stripe subscription of the configured
+account and mode, in every status, and compares each with the restored
+`subscriptions`, `billing_sessions` and `billing_customers` rows. It reads the
+members configuration that `control.json` names, uses control's DSN, reads the
+database in one read-only, repeatable-read transaction and changes nothing at
+Stripe or in the database:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
+```
+
+It prints one JSON line per subscription and then a summary. Each line has an
+`action`:
+
+| Action | Meaning | What to do |
+|---|---|---|
+| `expected` | The database holds the subscription. | Nothing; `billing.reconcile` reads its current state. |
+| `replay` | The database lacks the subscription, but holds the checkout intent that its `fvpn_checkout_id` metadata names, with the same price, for a member that is not closed and has no other provider customer. | Resend one of its events from the Stripe Dashboard, as in restore drill step 4.1. Processing it binds the subscription to that member through the normal path. |
+| `manual` | The database lacks the subscription and cannot bind it: it has no checkout reference, its checkout intent was created after the restore point, its price or item shape differs, its member is closed, or its customer is mapped to another member. | Decide which member it belongs to. `member_id` names the checkout's member, or the member already mapped to its customer, when the database knows one. |
+| `review` | Nothing to grant: its first payment never completed (`incomplete_expired`), it is stored with another provider customer, or it is stored but Stripe's list for this key and mode does not include it. | Check the API key's account and mode, then the subscription itself. |
+
+`-restore-point` adds `created_after_restore_point` to each line. Exit status 3
+means at least one `replay` or `manual` line, 2 a usage error and 1 any other
+failure, including a subscription from the other mode in the list. A list longer
+than 100,000 subscriptions fails rather than being cut.
+
 ## Refund policy — 待決策
 
 `billing.Config.FullRefundPolicy` is required. `revoke_original_period` removes a

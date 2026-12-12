@@ -288,13 +288,19 @@ func (s *Stripe) FetchSubscription(ctx context.Context, id string) (Subscription
 	return out, nil
 }
 func stripeList[T any](ctx context.Context, s *Stripe, path string, values url.Values) ([]T, error) {
+	return stripeListPages[T](ctx, s, path, values, 100)
+}
+
+// stripeListPages reads at most pages pages of 100 objects and fails with
+// ErrAnomaly when the list is longer.
+func stripeListPages[T any](ctx context.Context, s *Stripe, path string, values url.Values, pages int) ([]T, error) {
 	if values == nil {
 		values = url.Values{}
 	}
 	values.Set("limit", "100")
 	var out []T
 	seen := map[string]bool{}
-	for range 100 {
+	for range pages {
 		var page struct {
 			Data    []json.RawMessage
 			HasMore bool `json:"has_more"`
