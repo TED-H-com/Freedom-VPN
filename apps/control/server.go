@@ -153,6 +153,13 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 	if e := registerCertificateExpiry(d.Metrics, certificate, ca); e != nil {
 		return nil, e
 	}
+	frontRunner, e := frontCheckRunner(c.PublicOrigin, c.PublicOriginTLSCheckSeconds, d.Metrics, d.Logger)
+	if e != nil {
+		return nil, e
+	}
+	if frontRunner != nil {
+		runners = append(runners, frontRunner)
+	}
 	authMux := http.NewServeMux()
 	d.Browser.Register(authMux)
 	authRoutes := httpapi.BrowserRoutesWithMetrics(c, authMux, rateLimited)

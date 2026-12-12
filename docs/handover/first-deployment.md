@@ -28,7 +28,7 @@ The operator decides everything below that spends money, creates provider accoun
 
 ## Step 1. Create the service account and directories
 
-This step creates the `fvpn` account that both central units run as (`User=fvpn` in [the units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd)), and the directories they read. Configuration files are owned by root and readable by the `fvpn` group, so the services can read them but cannot change them. Secret files that a service reads are owned by `fvpn` with mode `0600`, because the NetBird token reader refuses a file that has any group or other permission (`internal/netbird/client.go:61`). `config.ReadSecret`, which reads the other secrets, checks neither owner nor mode (`internal/config/config.go:219`), so for those files these modes are the operator's protection. The vault parent is owned by `fvpn`, because the vault is created as that account ([vault initialization](../pki/initialize.md#prepare-the-inputs)).
+This step creates the `fvpn` account that both central units run as (`User=fvpn` in [the units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd)), and the directories they read. Configuration files are owned by root and readable by the `fvpn` group, so the services can read them but cannot change them. Secret files that a service reads are owned by `fvpn` with mode `0600`, because the NetBird token reader refuses a file that has any group or other permission (`internal/netbird/client.go:61`). `config.ReadSecret`, which reads the other secrets, checks neither owner nor mode (`internal/config/config.go:234`), so for those files these modes are the operator's protection. The vault parent is owned by `fvpn`, because the vault is created as that account ([vault initialization](../pki/initialize.md#prepare-the-inputs)).
 
 ```sh
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin fvpn
@@ -395,7 +395,7 @@ Read-back: `fvpn-vault inspect -vault /var/lib/fvpn/staging-authority/vault -che
 
 ## Step 7. Issue TLS certificates and plan their renewal
 
-Control uses one certificate for both listeners. It loads the pair once, at startup (`apps/control/server.go:141`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:207`). The agent listener on `:9443` serves it too, and it requires a client certificate from `agent_ca_file` (`apps/control/server.go:364`). The listener defaults come from `internal/config/config.go:87`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
+Control uses one certificate for both listeners. It loads the pair once, at startup (`apps/control/server.go:141`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:214`). The agent listener on `:9443` serves it too, and it requires a client certificate from `agent_ca_file` (`apps/control/server.go:371`). The listener defaults come from `internal/config/config.go:99`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
 
 | Certificate | Covers | Issued by | Renewal |
 |---|---|---|---|
@@ -427,7 +427,28 @@ Read-back on the central host:
 curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_tls_certificate_not_after_seconds'
 ```
 
-Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. The product never sees the front certificate, so put its expiry on a calendar or in the front's own monitoring.
+Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above.
+
+Control can also check the certificate that members see. With `public_origin_tls_check_seconds` set in `control.json` (Step 10), control connects to the `public_origin` host at startup and then on that interval. It makes a TLS handshake the way a browser does, sends no request, and verifies the served chain against the central host's system trust store for that host name (`apps/control/frontcheck.go`). `fvpn_control_public_origin_tls_not_after_seconds{host="vpn.example.com"}` is the earliest expiry in the chain the front presented: the verified chain without its trust anchor, or every certificate served when verification fails, so an expired certificate still shows its date. It keeps its value from the last check that received a chain. `fvpn_control_public_origin_tls_check_success{host="vpn.example.com"}` is `1` when the last handshake verified, and `0` when it failed or could not connect. Each failure is logged as `public origin TLS check failed` with a fixed `reason` (`connect`, `timeout`, `expired`, `hostname`, `unknown_authority`, `verification` or `handshake`), never the TLS error text, and a failed check never stops control. Control reads the system trust store once, at startup, so restart it after changing that store. The check covers only the `public_origin` host. If `netbird.example.com` has a certificate of its own, put its expiry in the front's own monitoring. Alert on both:
+
+```text
+fvpn_control_public_origin_tls_not_after_seconds - time() < 21 * 86400
+fvpn_control_public_origin_tls_check_success == 0
+```
+
+Read-back on the central host, after Step 12 and with the front serving the Step 11 site:
+
+```sh
+curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_public_origin_tls_'
+```
+
+Both lines are present with `host="vpn.example.com"`, and the success line reads `1`. If the first check ran before the front or its DNS record was ready, the success line reads `0` until the next interval; restart control to check again at once. `date -u -d @<value>` of the expiry line matches the front's certificate, unless an intermediate in its chain expires sooner:
+
+```sh
+openssl s_client -connect vpn.example.com:443 -servername vpn.example.com </dev/null 2>/dev/null | openssl x509 -noout -enddate
+```
+
+The central host must resolve `vpn.example.com` to the front, and its system trust store must hold the front's CA, which a certificate from a public CA meets.
 
 ## Step 8. Install NetBird CE
 
@@ -462,11 +483,12 @@ Read-back, after Step 12:
 Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`, `/etc/fvpn/dns.json`, the policies file and `/etc/fvpn/usage.json` from [central configuration](deploy.md#6-central-configuration-files-d-026-d-045). Own them `root:fvpn` with mode `0640`. For this topology:
 
 - **`control.json`.**
-  - `public_origin` is `https://vpn.example.com`, an HTTPS origin with no path (`internal/config/config.go:206`).
+  - `public_origin` is `https://vpn.example.com`, an HTTPS origin with no path (`internal/config/config.go:221`).
   - `trusted_proxies` is `["127.0.0.1/32"]`, because the front connects from loopback. Prefixes shorter than `/8` for IPv4 are refused (`internal/config/proxies.go:13`).
   - `tls_certificate_file` and `tls_key_file` point at the Step 7 pair.
   - `agent_ca_file` points at the vault's `agent-ca.pem`.
   - `oidc_secret_file` points at its Step 3 file.
+  - `public_origin_tls_check_seconds` is `3600`, so control checks the front's certificate every hour (Step 7). It accepts 300 to 86400; leaving it out turns the check off (`internal/config/config.go:209`).
   - Leave `migrate_on_start` false.
 - **The policies file.** Launch with `"fup_mode": "shadow"`, so fair use is measured but no fair-use cap reaches members until the thresholds are calibrated ([calibration](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04)).
 - **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key.
@@ -478,7 +500,7 @@ Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. 
 
 ## Step 11. Serve the portal behind the HTTPS front
 
-Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:163`, `:168`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.
+Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:169`, `:168`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.
 
 **Operator procedure: front and SPA fallback.** Build the portal on the build workstation as in [building portal assets](deploy.md#71-building-central-binaries-and-portal-assets). `apps/portal/vite.config.ts` sets no output directory, so Vite writes to its default, `apps/portal/dist`. Copy that directory's contents to `/srv/fvpn-portal`. This nginx server block follows the lab front in `deploy/devstack/nginx.conf`. It proxies the control routes, gives every other path `index.html`, and logs no query strings:
 
@@ -545,7 +567,7 @@ curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override.* 1$'
 curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_fup_mode_override.* 1$'
 ```
 
-`/readyz` on control pings the database (`apps/control/server.go:171`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
+`/readyz` on control pings the database (`apps/control/server.go:178`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
 
 ```sh
 curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443/healthz; echo "exit=$?"
@@ -851,4 +873,4 @@ sysctl net.ipv4.ip_forward
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It does not watch the HTTPS front's certificate, and it sends no alerts itself. Control exports its own certificate expiry for the operator's monitoring (Step 7).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the front's certificate for the operator's monitoring (Step 7).
