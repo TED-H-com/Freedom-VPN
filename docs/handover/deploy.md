@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -150,7 +150,7 @@ Never run `fvpn-control` or `fvpn-worker` as `postgres` superuser. The six accou
 | `fvpn_worker` | `fvpn-worker` | Claims `outbox_events`, reconciles NetBird/Stripe, publishes DNS resolver documents and refreshes threat feeds in `dns_feed_contents` and `dns_feed_refresh_state`, updates `usage_rollups`. |
 | `fvpn_retention` | `fvpn-retention-purge` | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups`, and clears closed members' personal fields (`closed_members`, #600), while recording an audit row; `fvpn-retention-purge.timer` runs it daily (#577). It does not purge service logs, which the journald drop-in keeps for 7 days (#578). |
 | `fvpn_recovery` | `fvpn-usage-admin` | Executes usage ledger freeze, epoch rotation (`usage_recovery_records`, `usage_ledger_epochs`), and adjustments, and reads the recovery readiness report. |
-| `fvpn_backup` | `pg_dump` / read-only verification | Logical read-only role (`pg_read_all_data`). Physical pgBackRest uses the local `postgres` OS/cluster account over the Unix socket; see [backup roles](../ops/backups.md#23-least-privilege-database-roles-docshandoverdeploymd-32-docsdbreadmemd). |
+| `fvpn_backup` | `pg_dump` / read-only verification | Logical read-only role (`pg_read_all_data`, granted once below by the cluster administrator). Physical pgBackRest uses the local `postgres` OS/cluster account over the Unix socket; see [backup roles](../ops/backups.md#23-least-privilege-database-roles-docshandoverdeploymd-32-docsdbreadmemd). |
 
 Create the database and roles `[production only]`:
 
@@ -168,7 +168,10 @@ CREATE ROLE fvpn_backup   WITH LOGIN PASSWORD 'REPLACE_WITH_SCRAM_SECRET_6';
 
 GRANT ALL PRIVILEGES ON DATABASE fvpn TO fvpn_migrator;
 ALTER SCHEMA public OWNER TO fvpn_migrator;
+GRANT pg_read_all_data TO fvpn_backup;
 ```
+
+The last statement stays with the cluster administrator: only a role with `ADMIN` on the predefined role `pg_read_all_data` can grant it, so `fvpn-migrate grants`, which runs as the schema owner, cannot (#604, [runtime grants](../../db/grants/README.md#applying-it)).
 
 Provision separate runtime DSN files readable by the `fvpn` service user, each
 with mode `0600`: `/etc/fvpn/secrets/database-control.url` uses `fvpn_control`,
@@ -225,9 +228,12 @@ fvpn_control tables=86
 fvpn_worker tables=74
 fvpn_recovery tables=27
 fvpn_retention tables=0
+fvpn_backup pg_read_all_data=true
 ```
 
-`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` holds `pg_read_all_data`. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership or `CREATE` on the schema. A missing role, or any other error, rolls the whole file back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
+The last line reads back the §3.2 grant with `pg_has_role(..., 'USAGE')`. It reads `false` when the grant is missing or was made `WITH INHERIT FALSE`; the command then prints a warning naming the statement to run as the cluster administrator, and still exits 0, so read the line (#604).
+
+`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` reads through the `pg_read_all_data` membership from §3.2, which the file does not grant. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership, a role membership or `CREATE` on the schema, so the schema owner, which is not a superuser, can apply every statement; an integration test applies it that way (#604). A missing role, or any other error, rolls the whole file back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
 
 ---
 

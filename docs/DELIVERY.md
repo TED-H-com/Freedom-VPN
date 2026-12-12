@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 71](handover/follow-up-71.md) 記錄 `4a0642f4` 的 #603 至 #606。部署指南、首次部署逐步指南與備份指南改由叢集管理員一次性將 `pg_read_all_data` 授予 `fvpn_backup`，因為 `fvpn-migrate grants` 以 schema 擁有者身分執行，無法授予預先定義的角色；`fvpn-migrate grants` 現在會以 `fvpn_backup pg_read_all_data=true` 回讀該成員資格，結果為 false 時會發出警告（#604）。還原演練以新的邏輯還原測試所執行的程序取代原本未經驗證的邏輯還原範例：依 §3.2 準備空資料庫，以 `fvpn_migrator` 在單一交易中還原，再檢查 migration（#606）。資料庫 README 連結該測試。有日期的紀錄沒有變動。既有缺口維持 follow-up 70 的紀錄，但邏輯還原驗證已不再是缺口。
+
 [Follow-up 70](handover/follow-up-70.md) 記錄 `bdc8c2cb` 的 #601 與 #602。部署指南、營運指南與 control README 說明 control 對 `public_origin` 上 HTTPS 前端所提供憑證的選用檢查：設定 `public_origin_tls_check_seconds`（300 至 86400 秒）後，control 在啟動時及之後每個間隔連線到該主機，以中央主機的系統信任庫驗證憑證鏈，並在 metrics 監聽埠以 `fvpn_control_public_origin_tls_not_after_seconds` 輸出最早到期時間、以 `fvpn_control_public_origin_tls_check_success` 輸出檢查結果。未設定時不檢查（#602）。有日期的紀錄沒有變動。既有缺口維持 follow-up 69 的紀錄。
 
 [Follow-up 69](handover/follow-up-69.md) 記錄 `fd07b883` 的 #599 與 #600。資料庫保留契約、資料庫索引、部署指南、營運指南、備份指南與校準指南加入第四個保留目標：每日的 `fvpn-retention-purge` 會清除關閉超過 `closed_member_retention_days`（選填，預設 30，不得低於 `retention_config.closed_member_days`）的會員之電子郵件、顯示名稱、管理備註、停權原因與裝置名稱，刪除其瀏覽器工作階段並標記為已清除；會員的 id、狀態、關閉日期、身分與 NetBird 綁定以及帳務紀錄保留不變（#600）。有日期的紀錄沒有變動。既有缺口維持 follow-up 68 的紀錄。
@@ -77,9 +79,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 70](handover/follow-up-70.md)
-保存 `bdc8c2cb` 的 #601 與 #602 交付切點；較早的
-[follow-up 69](handover/follow-up-69.md) 保留 `fd07b883` 的 #599 與 #600。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 71](handover/follow-up-71.md)
+保存 `4a0642f4` 的 #603 至 #606 交付切點；較早的
+[follow-up 70](handover/follow-up-70.md) 保留 `bdc8c2cb` 的 #601 與 #602。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
