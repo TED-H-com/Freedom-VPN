@@ -25,6 +25,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/entitlement"
 	"github.com/TED-H-com/Freedom-VPN/internal/members"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 )
 
 var runtimeRole = regexp.MustCompile(`\bfvpn_(control|worker|recovery|retention|backup)\b`)
@@ -227,5 +228,112 @@ func TestCloseCommandAgainstSchema(t *testing.T) {
 	}
 	if again := show(); again.ResourceVersion != closed.ResourceVersion || !again.ClosedAt.Equal(*closed.ClosedAt) {
 		t.Fatalf("a second close changed the member: %s", stdout.String())
+	}
+}
+
+// TestCloseCommandAfterRestoredSuspension follows the restore procedure for an
+// account closed after the restore point. The snapshot brings the member back
+// active with an active subscription, so the operator first re-applies an
+// administrative suspension, which withdraws the entitlement before the worker
+// starts. close still refuses while the restored subscription is active; once
+// the billing catch-up records the cancellation, it closes the suspended
+// account, its device and its binding, and recomputes the entitlement to closed.
+func TestCloseCommandAfterRestoredSuspension(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	admin, member, plan, revision, group, device, sub := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", strings.Fields(sql)[0], err)
+		}
+	}
+	exec(`INSERT INTO admin_identities (id, issuer, client_scope, subject) VALUES ($1, 'https://idp.example.com', 'admin', 'TEST-admin')`, admin)
+	exec(`INSERT INTO members (id, email, display_name, status) VALUES ($1, 'member@example.com', 'TEST ONLY', 'active')`, member)
+	exec(`INSERT INTO plans (id, code) VALUES ($1, 'test')`, plan)
+	exec(`INSERT INTO plan_revisions (id, plan_id, revision, device_limit, exit_group_ids, schema_version, payload) VALUES ($1, $2, 1, 3, $3, 1, '{}')`, revision, plan, []uuid.UUID{group})
+	engine, err := entitlement.NewStore(entitlement.TestConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := members.Service{Pool: pool, Entitlements: engine}
+	actor := entitlement.Actor{ID: admin, Role: "admin", RequestID: uuid.New()}
+	if _, err := svc.Grant(ctx, entitlement.Command{Actor: actor, Key: uuid.New()}, member, api.GrantCreateRequest{
+		Source: api.GrantSourceAdminGrant, ValidUntil: time.Now().Add(30 * 24 * time.Hour), Reason: "TEST ONLY grant", PlanRevisionId: &revision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	exec(`INSERT INTO member_devices (id, member_id, deployment_id, peer_id, status, authorized_at) VALUES ($1, $2, 'nb-main', 'peer-test', 'authorized', $3)`, device, member, now.Add(-time.Hour))
+	exec(`INSERT INTO device_bindings (device_id, member_id, overlay_scope, overlay_ip, binding_revision, valid_from, valid_until, peer_ref)
+		VALUES ($1, $2, 'overlay-main', '100.64.0.42', 1, $3, $4, 'peer-test')`, device, member, now.Add(-time.Hour), now.Add(365*24*time.Hour))
+	exec(`INSERT INTO subscriptions (id, member_id, provider, external_subscription_id, external_customer_id, plan_revision_id, provider_status, is_active)
+		VALUES ($1, $2, 'stripe', 'sub_test', 'cus_test', $3, 'active', true)`, sub, member, revision)
+
+	s := newDBStore(controlPool(t, pool), engine)
+	open := func(context.Context, string) (store, func(), error) { return s, func() {}, nil }
+	var stdout, stderr bytes.Buffer
+	cmd := func(args ...string) error {
+		t.Helper()
+		stdout.Reset()
+		stderr.Reset()
+		return run(ctx, append([]string{"-config", "control.json"}, args...), &stdout, &stderr, open)
+	}
+	show := func() memberView {
+		t.Helper()
+		if err := cmd("show", "-member", member.String()); err != nil {
+			t.Fatal(err)
+		}
+		var v memberView
+		if err := json.Unmarshal(stdout.Bytes(), &v); err != nil {
+			t.Fatalf("show output %s: %v", stdout.String(), err)
+		}
+		return v
+	}
+	closeArgs := func(v decstr.U64) []string {
+		return []string{"close", "-member", member.String(), "-actor", admin.String(), "-version", v.String(), "-reason", "Reapply recorded post-restore closure"}
+	}
+
+	// Re-apply the suspension as PATCH /api/v1/admin/members/{id} does.
+	restored := show()
+	suspend, reason := true, "Reapply recorded post-restore closure"
+	change, err := svc.Patch(ctx, entitlement.Command{Actor: actor, Key: uuid.New()}, member, &restored.ResourceVersion, api.MemberPatch{AdminSuspended: &suspend, SuspensionReason: &reason})
+	if err != nil || change.OperationID == nil {
+		t.Fatalf("suspend: %+v %v", change, err)
+	}
+	suspended := show()
+	if suspended.Status != "suspended" || !suspended.AdminSuspended || suspended.Entitlement == nil || suspended.Entitlement.State != "suspended" {
+		t.Fatalf("show after suspension: %s", stdout.String())
+	}
+
+	if err := cmd(closeArgs(suspended.ResourceVersion)...); err == nil || !strings.Contains(err.Error(), sub.String()+" (stripe status active)") {
+		t.Fatalf("close of the suspended member with the restored subscription active: %v", err)
+	}
+	if again := show(); again.ResourceVersion != suspended.ResourceVersion || again.ClosedAt != nil {
+		t.Fatalf("a refused close changed the suspended member: %s", stdout.String())
+	}
+
+	// The billing catch-up records the cancellation made after the restore point.
+	exec(`UPDATE subscriptions SET provider_status = 'canceled', is_active = false, resource_version = resource_version + 1 WHERE id = $1`, sub)
+	if err := cmd(closeArgs(suspended.ResourceVersion)...); err != nil {
+		t.Fatalf("close of the suspended member: %v (stderr %s)", err, stderr.String())
+	}
+	closed := show()
+	if closed.Status != "closed" || closed.ClosedAt == nil || closed.AuthorizedDevices != 0 || closed.Entitlement == nil || closed.Entitlement.State != "closed" ||
+		closed.ResourceVersion <= suspended.ResourceVersion {
+		t.Fatalf("show after close: %s", stdout.String())
+	}
+	var deviceStatus string
+	var bindingOpen bool
+	if err := pool.QueryRow(ctx, `SELECT d.status, b.valid_until > clock_timestamp() FROM member_devices d JOIN device_bindings b ON b.device_id = d.id WHERE d.id = $1`, device).Scan(&deviceStatus, &bindingOpen); err != nil {
+		t.Fatal(err)
+	}
+	if deviceStatus != "closed" || bindingOpen {
+		t.Fatalf("device %s, binding still open %v", deviceStatus, bindingOpen)
+	}
+	var queued int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE event_type = 'member.entitlement_changed' AND aggregate_id = $1 AND aggregate_version = $2 AND payload->>'state' = 'closed'`,
+		member, closed.Entitlement.Revision.String()).Scan(&queued); err != nil || queued != 1 {
+		t.Fatalf("queued %d closed entitlement changes (%v), want 1", queued, err)
 	}
 }
