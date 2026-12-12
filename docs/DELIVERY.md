@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 72](handover/follow-up-72.md) 記錄 `22f4b1d1` 的 #607 至 #609。首次部署逐步指南會建置、核對雜湊並安裝 `fvpn-member-admin`，部署指南的角色表將它列在 `fvpn_control` 之下，營運指南新增 §7.5，說明如何用它關閉會員帳號：`show` 讀取帳號狀態但不顯示姓名、電子郵件或備註，`close` 在仍可能被收費的訂閱存在時拒絕執行，否則在單一經稽核的交易中關閉帳號、裝置與權益（#609）。新的交接測試以實際的載入程式讀回文件中的設定範例（#608），指南文字未因此變動。有日期的紀錄沒有變動。既有缺口維持 follow-up 71 的紀錄。
+
 [Follow-up 71](handover/follow-up-71.md) 記錄 `4a0642f4` 的 #603 至 #606。部署指南、首次部署逐步指南與備份指南改由叢集管理員一次性將 `pg_read_all_data` 授予 `fvpn_backup`，因為 `fvpn-migrate grants` 以 schema 擁有者身分執行，無法授予預先定義的角色；`fvpn-migrate grants` 現在會以 `fvpn_backup pg_read_all_data=true` 回讀該成員資格，結果為 false 時會發出警告（#604）。還原演練以新的邏輯還原測試所執行的程序取代原本未經驗證的邏輯還原範例：依 §3.2 準備空資料庫，以 `fvpn_migrator` 在單一交易中還原，再檢查 migration（#606）。資料庫 README 連結該測試。有日期的紀錄沒有變動。既有缺口維持 follow-up 70 的紀錄，但邏輯還原驗證已不再是缺口。
 
 [Follow-up 70](handover/follow-up-70.md) 記錄 `bdc8c2cb` 的 #601 與 #602。部署指南、營運指南與 control README 說明 control 對 `public_origin` 上 HTTPS 前端所提供憑證的選用檢查：設定 `public_origin_tls_check_seconds`（300 至 86400 秒）後，control 在啟動時及之後每個間隔連線到該主機，以中央主機的系統信任庫驗證憑證鏈，並在 metrics 監聽埠以 `fvpn_control_public_origin_tls_not_after_seconds` 輸出最早到期時間、以 `fvpn_control_public_origin_tls_check_success` 輸出檢查結果。未設定時不檢查（#602）。有日期的紀錄沒有變動。既有缺口維持 follow-up 69 的紀錄。
@@ -79,9 +81,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 71](handover/follow-up-71.md)
-保存 `4a0642f4` 的 #603 至 #606 交付切點；較早的
-[follow-up 70](handover/follow-up-70.md) 保留 `bdc8c2cb` 的 #601 與 #602。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 72](handover/follow-up-72.md)
+保存 `22f4b1d1` 的 #607 至 #609 交付切點；較早的
+[follow-up 71](handover/follow-up-71.md) 保留 `4a0642f4` 的 #603 至 #606。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

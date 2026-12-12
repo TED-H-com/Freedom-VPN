@@ -1,0 +1,134 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 71](docs/handover/follow-up-71.md), #603 to #606 at 4a0642f4.\n**Previous archived checkpoint:** [follow-up 70](docs/handover/follow-up-70.md), #601 and #602 at bdc8c2cb.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 72](docs/handover/follow-up-72.md), #607 to #609 at 22f4b1d1.\n**Previous archived checkpoint:** [follow-up 71](docs/handover/follow-up-71.md), #603 to #606 at 4a0642f4.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 71](docs/handover/follow-up-71.md)，#603 至 #606，版本 4a0642f4。\n**前次封存的交付切點：**[follow-up 70](docs/handover/follow-up-70.md)，#601 與 #602，版本 bdc8c2cb。\n",
+    "after": "**最近封存的交付切點：**[follow-up 72](docs/handover/follow-up-72.md)，#607 至 #609，版本 22f4b1d1。\n**前次封存的交付切點：**[follow-up 71](docs/handover/follow-up-71.md)，#603 至 #606，版本 4a0642f4。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 72](handover/follow-up-72.md) records #607 to #609 at `22f4b1d1`. The first deployment walkthrough builds, checksums and installs `fvpn-member-admin`, the deployment runbook's role table lists it under `fvpn_control`, and the operator guide gains §7.5 on closing a member account with it: `show` reads the account without its name, email or notes, and `close` refuses while a subscription can still be charged, then closes the account, its devices and its entitlement in one audited transaction (#609). A new handover test reads the documented configuration examples back with the real loaders (#608); no guide text changes for it. No dated passage changes. Carried gaps remain as follow-up 71 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 21997,
+    "before": "[follow-up 71](handover/follow-up-71.md) preserves #603 to #606\nat `4a0642f4`. The earlier [follow-up 70](handover/follow-up-70.md)\nretains #601 and #602 at `bdc8c2cb`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 72](handover/follow-up-72.md) preserves #607 to #609\nat `22f4b1d1`. The earlier [follow-up 71](handover/follow-up-71.md)\nretains #603 to #606 at `4a0642f4`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 72](handover/follow-up-72.md) 記錄 `22f4b1d1` 的 #607 至 #609。首次部署逐步指南會建置、核對雜湊並安裝 `fvpn-member-admin`，部署指南的角色表將它列在 `fvpn_control` 之下，營運指南新增 §7.5，說明如何用它關閉會員帳號：`show` 讀取帳號狀態但不顯示姓名、電子郵件或備註，`close` 在仍可能被收費的訂閱存在時拒絕執行，否則在單一經稽核的交易中關閉帳號、裝置與權益（#609）。新的交接測試以實際的載入程式讀回文件中的設定範例（#608），指南文字未因此變動。有日期的紀錄沒有變動。既有缺口維持 follow-up 71 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 20071,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 71](handover/follow-up-71.md)\n保存 `4a0642f4` 的 #603 至 #606 交付切點；較早的\n[follow-up 70](handover/follow-up-70.md) 保留 `bdc8c2cb` 的 #601 與 #602。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 72](handover/follow-up-72.md)\n保存 `22f4b1d1` 的 #607 至 #609 交付切點；較早的\n[follow-up 71](handover/follow-up-71.md) 保留 `4a0642f4` 的 #603 至 #606。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 71](follow-up-71.md).\n",
+    "after": "**Current cut:** [follow-up 72](follow-up-72.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 24572,
+    "before": "| `fvpn_control` | `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory` and `fvpn-fup-admin` with control's DSN | CRUD on operational tables; `INSERT` + `SELECT` on `audit_events` and `usage_events` (no `UPDATE`/`DELETE` on append-only tables, `F-02`–`F-04`). |\n",
+    "after": "| `fvpn_control` | `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory`, `fvpn-fup-admin` and `fvpn-member-admin` with control's DSN | CRUD on operational tables; `INSERT` + `SELECT` on `audit_events` and `usage_events` (no `UPDATE`/`DELETE` on append-only tables, `F-02`–`F-04`). |\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 6378,
+    "before": "This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, the NetBird peer and Stripe subscription inventories for use after a restore, and the retention purge that Step 12 schedules, and copy its units:\n",
+    "after": "This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, the NetBird peer and Stripe subscription inventories for use after a restore, the fair-use override and account close commands that the [operator guide](operator-guide.md#75-closing-a-member-account-fvpn-member-admin-92) describes, and the retention purge that Step 12 schedules, and copy its units:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 7737,
+    "before": "",
+    "after": "CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-member-admin ./internal/members/cmd/fvpn-member-admin\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 7991,
+    "before": "(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)\n",
+    "after": "(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-member-admin fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 8411,
+    "before": "install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-retention-purge /usr/local/bin/\n",
+    "after": "install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-member-admin fvpn-retention-purge /usr/local/bin/\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 8827,
+    "before": "sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-netbird-inventory /usr/local/bin/fvpn-billing-inventory /usr/local/bin/fvpn-fup-admin /usr/local/bin/fvpn-retention-purge\n",
+    "after": "sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-netbird-inventory /usr/local/bin/fvpn-billing-inventory /usr/local/bin/fvpn-fup-admin /usr/local/bin/fvpn-member-admin /usr/local/bin/fvpn-retention-purge\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 242213,
+    "before": "",
+    "after": "### 7.5 Closing a Member Account (`fvpn-member-admin`, `§9.2`)\n\n`fvpn-member-admin` (#609) shows a member account and closes it through the service's admin-only close. It reads control's configuration and runs as the `fvpn_control` role ([members README](../members/README.md#closing-an-account-fvpn-member-admin)):\n\n```bash\nrunuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json show -member \"${MEMBER_ID}\"\nrunuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json close \\\n  -member \"${MEMBER_ID}\" -actor \"${ADMIN_IDENTITY_ID}\" -version \"${RESOURCE_VERSION}\" \\\n  -reason \"Support ticket: member asked to close the account\"\n```\n\n`show` prints the account's status, `resource_version`, entitlement state and every subscription with the provider status its webhook recorded; it leaves out the name, email and notes, which the administrator console shows. Cancel any live subscription in the Stripe Dashboard first: `close` refuses while a subscription's provider status is anything but `canceled` or `incomplete_expired`. It also refuses an `-actor` that `admins` does not list and a `-version` other than the member's current `resource_version`, so a change made since `show` stops it. Closing sets the account and its devices to closed, ends the device bindings and recomputes the entitlement to `closed` in one transaction, with a `member.close` audit event naming the administrator; the queued entitlement change has the worker withdraw the devices from NetBird and recompile the affected nodes' policy, as for a suspension. A closed member cannot sign in or start a checkout, and closing cannot be undone. The reason is required but only a hash of it is stored, so keep it in the support ticket. The daily retention purge clears the account's personal fields once it has been closed for `closed_member_retention_days` ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)).\n\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 71](../handover/follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 70](../handover/follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 71](../handover/follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 71](../handover/follow-up-71.md), #603 to #606 at `4a0642f4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 70](../handover/follow-up-70.md), #601 and #602 at `bdc8c2cb`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 72](../handover/follow-up-72.md), #607 to #609 at `22f4b1d1`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 71](../handover/follow-up-71.md), #603 to #606 at `4a0642f4`; the registers below retain that cut's content.\n"
+  }
+]
