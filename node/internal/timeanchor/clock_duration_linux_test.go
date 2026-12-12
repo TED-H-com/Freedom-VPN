@@ -33,3 +33,19 @@ func TestAT13_MonotonicDurationIntegerBounds(t *testing.T) {
 		})
 	}
 }
+
+// CLOCK_BOOTTIME counts everything CLOCK_MONOTONIC counts plus time suspended,
+// so a reading taken after a monotonic one is never smaller.
+func TestBootIsNeverBehindMonotonic(t *testing.T) {
+	mono, err := Mono()
+	if err != nil {
+		t.Fatal(err)
+	}
+	boot, err := Boot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if boot <= 0 || boot < mono {
+		t.Fatalf("boot %s, monotonic %s: want boot at or after monotonic", boot, mono)
+	}
+}
