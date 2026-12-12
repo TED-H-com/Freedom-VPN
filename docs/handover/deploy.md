@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -366,7 +366,7 @@ Use the binary for the host architecture. The initializer creates six central ke
 Map the generated outputs explicitly, as described in [initialization](../pki/initialize.md#initialize-and-inspect):
 
 - The generated `vault/` directory becomes `nodes.json:provider_directory` and `usage.json:signing_config_file`, both pointing at the same current authority.
-- The generated `agent-ca.pem` becomes `nodes.json:ca_certificate_file` and `control.json:agent_ca_file`; use the receipt's `ca_key_id` as `nodes.json:ca_key_id`. This is the node client-certificate CA, not the server TLS certificate or the node's server trust file.
+- The generated `agent-ca.pem` becomes `nodes.json:ca_certificate_file` and `control.json:agent_ca_file`; use the receipt's `ca_key_id` as `nodes.json:ca_key_id`. This is the node client-certificate CA, not the server TLS certificate or the node's server trust file. A [node CA rollover](../pki/rotation.md#node-ca-rollover) needs the two settings in separate files, because `ca_certificate_file` holds exactly one certificate and the agent bundle holds the old and the new CA during the rollover; a separate copy for `ca_certificate_file` from the start saves a restart then (#624, #625).
 - Deliver `trust.json` or the fresh export through an authenticated channel as the agent's `trust_bundle`; the installer uses `--trust-bundle` and defaults `--desired-trust` to that bundle. Keep the offline release public root as the installer's `--trust` input. See [Node trust files](../node/install.md#node-trust-files).
 
 The initializer does not write the runtime JSON configurations or install services. Select runtime certificate and renewal windows separately. Its directories are mode `0700` and files mode `0600`, subject to the invoking umask; verify the intended service account can access the selected paths. A receipt, inspection or export proves local operations at its timestamp, not deployment or node adoption.

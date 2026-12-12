@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 79](handover/follow-up-79.md) records #623 to #626 at `4ef14d31`. Control and the worker take earlier node CA certificates in `nodes.json:retired_ca_certificate_files`, so node certificates from a retired node CA still authenticate and renew, while every renewal and enrollment is issued by the active CA (#624). `fvpn-vault-keys rotate -purpose node-ca` rotates the node CA key under the same conditions as the central keys, and `fvpn-vault-keys node-ca-certificate` writes the new key's CA certificate without changing the vault (#625). The key rotation runbook now gives the node CA rollover as a sequence of commands and configuration changes; the key command reference, the node wiring table, the deploy guide, the walkthrough's Step 7 and the operator guide's new §8.4 describe or point to it. No dated passage changes. Follow-up 77's gap that a fleet-wide node CA rollover needed Go API procedures is withdrawn, and other carried gaps remain as follow-up 78 recorded them.
+
 [Follow-up 78](handover/follow-up-78.md) records #621 and #622 at `edf14904`. A `db/grants` integration test runs the restore order for an account closed after the restore point across a full logical restore with the production roles: the account comes back open, is suspended, the billing catch-up records its cancellation, and it is closed again, which closes its device, ends its binding and queues a closed entitlement change (#622). The second close records a new `closed_at`, so the closed-member purge clears that account's personal fields once the window has passed from the second close, not from the original one; the restore checklist and the backup procedure now say so. No dated passage changes. Follow-up 74's gap that the restore order for closed accounts had not run as part of a full restore is withdrawn, and other carried gaps remain as follow-up 77 recorded them.
 
 [Follow-up 77](handover/follow-up-77.md) records #619 and #620 at `cd66066c`. Control rereads `agent_ca_file` every minute, so the node client CA bundle can take a new CA or drop an old one without a restart. It refuses a bundle it cannot read, one that is cut off or holds a block that does not decode, a certificate that cannot be parsed or is not a CA, or a bundle with no CA valid now; it keeps the working bundle, logs `control agent CA reload failed` with a fixed `reason`, and sets the `agent_ca` series of `fvpn_control_tls_certificate_not_after_seconds` when it takes a new bundle. A node whose CA was dropped is refused on new handshakes, on resumed sessions and on connections already open, and startup now also refuses a bundle with a certificate that is not a CA or a block that does not decode (#620). The walkthrough's Step 7, the control README, the deploy guide, the operator guide and the key rotation runbook say the bundle is reread and how to read back the reload. No dated passage changes. Follow-up 76's gap that `agent_ca_file` is read only at startup is withdrawn, and other carried gaps remain as follow-up 76 recorded them.
@@ -105,9 +107,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 78](handover/follow-up-78.md) preserves #621 and #622
-at `edf14904`. The earlier [follow-up 77](handover/follow-up-77.md)
-retains #619 and #620 at `cd66066c`. Later results have their own acceptance records.
+[follow-up 79](handover/follow-up-79.md) preserves #623 to #626
+at `4ef14d31`. The earlier [follow-up 78](handover/follow-up-78.md)
+retains #621 and #622 at `edf14904`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

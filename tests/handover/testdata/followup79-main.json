@@ -1,0 +1,43 @@
+{
+  "source_commit": "4ef14d318d8294e11f1ce0c78012d7bb13c01292",
+  "merged_prs": [
+    623,
+    624,
+    626,
+    625
+  ],
+  "prs": [
+    {
+      "number": 623,
+      "title": "Handover cut 78: an account closed after the backup closes again after a full restore",
+      "merge_commit": "1d4f7dcded8a205ffbad3999f529bff45f2acda9",
+      "pre_merge_head": "754ba44339fbbbfcca8d7f145bc50bc1e661fa2e",
+      "merged_at": "2026-12-12T21:19:15Z",
+      "roadmap_commit": "1d4f7dcded8a205ffbad3999f529bff45f2acda9"
+    },
+    {
+      "number": 624,
+      "title": "Node CA rollover: retired node CAs still authenticate while nodes renew onto the new CA",
+      "merge_commit": "bf789bb193fb610c85ebd6f03f3de3cfda1298ce",
+      "pre_merge_head": "ee7fcd746f43d63184a56c8807fb8302a8b3d25b",
+      "merged_at": "2026-12-12T21:50:46Z",
+      "roadmap_commit": "bf789bb193fb610c85ebd6f03f3de3cfda1298ce"
+    },
+    {
+      "number": 626,
+      "title": "The pool stall test recovers timed-out events until each is delivered",
+      "merge_commit": "04e131d30093cbc351cb4eecc3e25c16d84fb96d",
+      "pre_merge_head": "e105fbacc70a78b6b77063c953d63cea7011c8f6",
+      "merged_at": "2026-12-12T22:20:09Z",
+      "roadmap_commit": "04e131d30093cbc351cb4eecc3e25c16d84fb96d"
+    },
+    {
+      "number": 625,
+      "title": "fvpn-vault-keys rotates the node CA key and writes its CA certificate",
+      "merge_commit": "4ef14d318d8294e11f1ce0c78012d7bb13c01292",
+      "pre_merge_head": "9a31460d578e267c124972de48dfd0a3488e0107",
+      "merged_at": "2026-12-12T22:43:52Z",
+      "roadmap_commit": "4ef14d318d8294e11f1ce0c78012d7bb13c01292"
+    }
+  ]
+}

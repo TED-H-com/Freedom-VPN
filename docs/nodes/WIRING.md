@@ -301,7 +301,8 @@ is not a production HSM or independent anti-rollback appliance.
 
 | JSON key | Requirement |
 |---|---|
-| `provider_directory`, `ca_certificate_file`, `ca_key_id` | Existing vault, public CA PEM and provider-held key reference. Never initialize a new authority silently. |
+| `provider_directory`, `ca_certificate_file`, `ca_key_id` | Existing vault, public CA PEM and provider-held key reference. Never initialize a new authority silently. `ca_certificate_file` holds exactly one certificate. |
+| `retired_ca_certificate_files` | Optional, at most four earlier node CA certificate files, one PEM certificate each, with no file or certificate listed twice or repeating `ca_certificate_file`. Node certificates from a retired CA still authenticate and renew onto the active CA, which issues every renewal and enrollment; a retired CA never issues. Absent outside a [node CA rollover](../pki/rotation.md#node-ca-rollover) (#624). |
 | `certificate_seconds`, `renewal_overlap_seconds` | Explicit certificate lifetime and nonnegative overlap less than lifetime. |
 | `bootstrap_seconds` | Explicit local one-time delivery lifetime, independent of NetBird's external lifetime. |
 | `installer_seconds`, `preinstalled_seconds` | Defaults 900 and 604800; configurable. |

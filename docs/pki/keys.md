@@ -7,12 +7,13 @@ see the [rotation and restore procedure](rotation.md). Build with
 `bin/linux_amd64/fvpn-vault-keys` and `bin/linux_arm64/fvpn-vault-keys`.
 Run as the vault's service account on persistent storage.
 
-Exactly three subcommands are available:
+Exactly four subcommands are available:
 
 ```text
 fvpn-vault-keys rotate -vault EXISTING_VAULT -purpose PURPOSE -expect-revision N -expect-active-key KEY_ID|none -validity DURATION -overlap DURATION [-lock-timeout DURATION]
 fvpn-vault-keys revoke -vault EXISTING_VAULT -key-id KEY_ID -expect-purpose PURPOSE -expect-revision N [-revoke-active] [-lock-timeout DURATION]
 fvpn-vault-keys apply-release-update -vault EXISTING_VAULT -update FILE -expect-revision N [-allow-no-usable-root] [-lock-timeout DURATION]
+fvpn-vault-keys node-ca-certificate -vault EXISTING_VAULT -key-id KEY_ID -common-name NAME -validity DURATION -out NEW_FILE [-lock-timeout DURATION]
 ```
 
 Obtain the expected ledger revision and active key ID from
@@ -27,20 +28,23 @@ any node has adopted new trust.
 | Flag | Meaning |
 |---|---|
 | `-vault` | Required existing vault directory; no default or environment fallback. |
-| `-purpose` | Rotate only: required `desired-state`, `lease`, `recovery` or `ledger-epoch`. |
-| `-expect-purpose` | Revoke only: required purpose from the same four values; must match the named key. |
-| `-expect-revision` | Required canonical unsigned decimal string, `0` through `18446744073709551615`; no sign, whitespace or leading zeroes. |
+| `-purpose` | Rotate only: required `desired-state`, `lease`, `recovery`, `ledger-epoch` or `node-ca`. |
+| `-expect-purpose` | Revoke only: required `desired-state`, `lease`, `recovery` or `ledger-epoch`; must match the named key. `node-ca` cannot be revoked. |
+| `-expect-revision` | Rotate, revoke and apply-release-update: required canonical unsigned decimal string, `0` through `18446744073709551615`; no sign, whitespace or leading zeroes. |
 | `-expect-active-key` | Rotate only: required lowercase canonical UUID, or literal `none` to require no active record. An expired active record still counts as active. |
-| `-validity` | Rotate only: required positive Go duration. No default or recommended production value. |
+| `-validity` | Rotate and node-ca-certificate: required positive Go duration. No default or recommended production value. For node-ca-certificate, whole seconds. |
 | `-overlap` | Rotate only: required nonnegative Go duration. No default or recommended production value. |
-| `-key-id` | Revoke only: required lowercase canonical UUID. |
+| `-key-id` | Revoke and node-ca-certificate: required lowercase canonical UUID. |
+| `-common-name` | Node-ca-certificate only: required subject common name, 1 to 64 bytes of printable UTF-8 with no leading or trailing space. |
+| `-out` | Node-ca-certificate only: required path of a new file in an existing directory outside the vault, with no `..` element and no trailing separator. |
 | `-revoke-active` | Revoke only: explicit permission to revoke the active record. Default false; `-revoke-active=false` also means false. |
 | `-update` | Apply-release-update only: required regular file (at most `1 MiB` / `1048576` bytes, `canonjson.MaxBytes`) containing a signed release trust update envelope from `fvpn-release trust-update`. |
 | `-allow-no-usable-root` | Apply-release-update only: explicit permission to apply an update that leaves no release root usable at the decision instant. Default false; `-allow-no-usable-root=false` also means false. |
 | `-lock-timeout` | Optional positive Go duration; default `5s`. |
 
 Durations can be fractional (including nanoseconds), must fit Go's
-`time.Duration`, and use Go duration syntax; `0` is valid only for overlap.
+`time.Duration`, and use Go duration syntax; `0` is valid only for overlap, and
+node-ca-certificate takes whole seconds only.
 UUID syntax is checked, not UUID version bits. Missing, repeated or unknown
 flags, stray arguments, invalid values and forbidden purpose arguments are
 usage failures before any filesystem access. For `apply-release-update`, a
@@ -51,8 +55,9 @@ once read, the file is validated against `contracts/schemas/trust/release-update
 a schema failure returns `outcome: "rejected"` (`reason: "schema"`, exit `10`)
 without opening the vault. A key whose actual purpose is forbidden in `rotate`
 or `revoke` is refused under lock even if an allowed expected purpose was given.
-`node-ca` and `bootstrap-secret` cannot be changed with this tool; `release`
-records are changed only through `apply-release-update`.
+`bootstrap-secret` cannot be changed with this tool, and `node-ca` can be
+rotated but not revoked; `release` records are changed only through
+`apply-release-update`.
 
 A raw `-vault` value containing a complete `..` path element is a usage failure,
 before cleaning or access, including leading, trailing, repeated-separator and
@@ -73,7 +78,9 @@ expiry and `rotation_time + overlap`. If that value is not after its start,
 expiry becomes `not_before + 1ns`, preserving the existing provider rule. A
 retired window never grows; overlap cannot extend a key's original lifetime.
 An identical repeated rotation is refused and creates no second key. Concurrent
-commands with identical expectations permit only one ledger change.
+commands with identical expectations permit only one ledger change. A `node-ca`
+rotation makes a P-256 key; the retired key never issues again, whatever the
+overlap, because node certificates are issued only with the active key.
 
 Revocation checks, in order:
 
@@ -124,7 +131,9 @@ bundle reject signatures made with the new key or continue accepting an unrevoke
 copy. Export, authenticate delivery and confirm adoption manually as described in
 [rotation.md](rotation.md). Overlap covers documents signed by the previous key
 that nodes still hold; it does not teach nodes to trust the new key. Ledger-epoch
-keys are central-only and do not change the node bundle. Revocation takes effect
+and node-ca keys are central-only and do not change the node bundle; a node CA
+rotation needs a new CA certificate and a configuration change instead
+([node CA rollover](rotation.md#node-ca-rollover)). Revocation takes effect
 on node verification only when the node has the updated revocation information.
 
 ## Outcomes and next actions
@@ -145,7 +154,7 @@ stdout may contain a partial document, which is not a receipt.
 
 | Exit | `outcome` | Meaning and next action |
 |---|---|---|
-| `0` | `applied` (rotate) | New key active, ledger save completed. Preserve the result and perform the required trust rollout. Do not repeat the rotation. |
+| `0` | `applied` (rotate) | New key active, ledger save completed. Preserve the result and perform the required trust rollout. Do not repeat the rotation. For `node-ca`, write the new key's certificate with `node-ca-certificate` and finish the [node CA rollover](rotation.md#node-ca-rollover) straight away. |
 | `0` | `applied` (apply-release-update) | Release trust update applied, ledger save completed. Export the trust bundle (`fvpn-vault export-trust`), deliver it to nodes, and confirm adoption before the next step of a root handover. |
 | `0` | `revoked` (revoke) | Key revoked, ledger save completed. Distribute revocation urgently for node-held purposes. If the active key was revoked, the purpose has no signer until a fresh rotation. |
 | `0` | `already_revoked` (revoke only) | Successful no-op. Recorded revocation time is returned unchanged. Preserve current revocation records and confirm trust rollout as needed. |
@@ -179,8 +188,9 @@ prove power-loss durability.
 
 ## Result documents
 
-`kind` is `fvpn-file-vault-rotate-v1`, `fvpn-file-vault-revoke-v1` or
-`fvpn-file-vault-apply-release-update-v1`.
+`kind` is `fvpn-file-vault-rotate-v1`, `fvpn-file-vault-revoke-v1`,
+`fvpn-file-vault-apply-release-update-v1` or
+`fvpn-file-vault-node-ca-certificate-v1` ([node CA certificate](#node-ca-certificate)).
 All documents contain `kind`, `outcome` and a fixed `message`. An
 `apply-release-update` document includes `update_sha256` (the lowercase hex
 SHA-256 of the canonical envelope without trailing newline, matching
@@ -205,12 +215,13 @@ documents have `change`:
 | `previous_key` | `rotate` / `revoke` only: Rotate: previous key **after** retirement/window capping, or `null`. Revoke: record **before** revocation. Already-revoked: `null`; previous state is not inferred. |
 | `keys` | `apply-release-update` only: array of `{key, previous_key}` in update order. For `applied` and `durability_not_confirmed`, every release record the update adds or changes, `previous_key` being the stored record before the change or `null` for an added record; records restated exactly as stored are not listed, and an update that only advances `release_revision` lists none (`[]`). For `already_applied`, each record of the update as stored, with `previous_key` `null` because nothing changed. |
 | `usable_root_key_ids` | `apply-release-update` only: sorted array of release root key IDs usable at the decision instant after the update (`[]` when none remain under `-allow-no-usable-root`). |
-| `node_trust` | `nodes_require_new_bundle` for desired-state, lease, recovery and release; nodes need updated trust before accepting new-key signatures or enforcing new revocations. `node_bundle_unchanged` for ledger-epoch. |
+| `node_trust` | `nodes_require_new_bundle` for desired-state, lease, recovery and release; nodes need updated trust before accepting new-key signatures or enforcing new revocations. `node_bundle_unchanged` for ledger-epoch and node-ca. |
 | `purpose_has_no_signer` | `rotate` / `revoke` only: present as `true` only when this command revoked an active key. Otherwise omitted; absence makes no assertion about available signers. |
 
 Each public key object has `key_id`, `purpose`, `state`, `not_before`,
 `not_after`, `public_sha256`, and `revoked_at` when revoked. The fingerprint is
-lowercase SHA-256 of raw Ed25519 public bytes, matching inspect/initialize.
+lowercase SHA-256 of raw Ed25519 public bytes, or of the PKIX DER for `node-ca`,
+matching inspect/initialize.
 No raw public key is needed in the result; use authenticated trust export for
 public key distribution. A refusal or rejection has no `change` or vault key
 identifiers.
@@ -222,11 +233,48 @@ attempted change, not confirmed state. `durability_not_confirmed` has
 `read_back: "matched"` and the change details. No document says a node has
 adopted the result.
 
+## Node CA certificate
+
+`node-ca-certificate` writes a self-signed CA certificate for the active
+`node-ca` key and changes nothing in the vault. Control and the worker accept
+it as `nodes.json:ca_certificate_file` for that key. Under the vault lock it
+reads a snapshot and refuses (exit `5`, `precondition_refused`) unless the key
+is the active `node-ca` key within its validity and the certificate, which
+starts at the current second and lasts `-validity`, ends no later than the
+key's `not_after`. The certificate is P-256, a CA limited to path length zero,
+with certificate and CRL signing only and a random 128-bit serial. It is
+checked against the key's public record before anything is written. If the key
+is rotated or no longer usable between the snapshot and signing, the command
+refuses as above; a provider whose signer does not hold the key is
+`vault unavailable` (exit `3`). The [node CA rollover](rotation.md#node-ca-rollover)
+uses it after `rotate -purpose node-ca`.
+
+The output is a new file, mode `0644`, holding one PEM certificate. The command
+opens the output directory once and refuses a directory that is the vault or
+lies below it, through any symlink or bind mount, as a usage failure (exit
+`2`). It writes a temporary file there, links it to the name, so an existing
+file is never replaced, syncs the directory and reads the file back.
+
+| Exit | `outcome` | Meaning and next action |
+|---|---|---|
+| `0` | `written` | Certificate written and read back. Point `ca_key_id` and `ca_certificate_file` at it as the rollover describes. |
+| `5` | `precondition_refused` | Nothing written. Run `fvpn-vault inspect` and decide on a new action. |
+| `6` | `not_written` | Nothing written, for example because the file exists or its directory is missing. Name a new file in an existing directory outside the vault. |
+| `7` | `durability_not_confirmed` | The file was created but not confirmed as written (`read_back: "failed"`). Compare its SHA-256 with `certificate_sha256` before using it; do not write it again under the same name. |
+
+`written` and `durability_not_confirmed` documents have `certificate`:
+`key_id`, `common_name`, `not_before` and `not_after` (whole seconds, UTC),
+`certificate_sha256` (lowercase SHA-256 of the certificate DER, the `issuer`
+value control stores for node certificates from this CA) and `public_sha256`
+(as for key objects). Other documents have no `certificate` and no `change`.
+A lock deadline (exit `4`) and an unavailable vault (exit `3`) give no document,
+as for the other subcommands.
+
 ## Failures without a document
 
 | Exit | Fixed stderr message after `fvpn-vault-keys: ` | Next action |
 |---|---|---|
-| `2` | The usage line containing the three command syntaxes above, separated by ` \| `. | Correct arguments; the vault was not opened. |
+| `2` | The usage line containing the four command syntaxes above, separated by ` \| `. | Correct arguments; the vault was not opened. |
 | `3` | `vault unavailable` | Inspect storage/permissions and current authority. Nothing is created or repaired. |
 | `4` | `vault lock deadline exceeded` | Resolve contention and inspect before deciding whether to retry. This invocation changed nothing. |
 | `9` | `result output failed: OUTCOME; run fvpn-vault inspect; do not repeat blindly` | Run `fvpn-vault inspect` next. The change is not undone. |
