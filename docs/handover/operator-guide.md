@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -931,6 +931,12 @@ Use this sequence whenever central PostgreSQL is restored from backup or when in
 #    member catch-up has finished (waiting_for=catch_up). --wait retries every 5 s and prints
 #    each new reason on stderr; --skip-catch-up <reason> skips only the catch-up, audited.
 #    The JSON result lists catch_up and dead_lettered_since_recovery (#551, #552, #553).
+#    Since #592 it is also refused while a serving node has not reported, returned its lost
+#    usage events or applied its newest desired state (waiting_for=nodes, see recovery-status),
+#    and --wait waits for that too. For a node that is down or being replaced, name it with
+#    --accept-waiting-node <node-uuid> (repeatable) and --accept-waiting-reason <text>: it
+#    completes with that node still waiting, and the JSON result and the audit row list
+#    accepted_waiting_nodes and the reason.
 /usr/local/bin/fvpn-usage-admin --config /etc/fvpn/control.json \
   complete-recovery \
   --actor "${ADMIN_ACTOR_UUID}" \
