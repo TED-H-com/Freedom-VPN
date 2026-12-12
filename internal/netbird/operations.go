@@ -231,7 +231,7 @@ func (c *Client) paid(ctx context.Context, externalID string) (object, error) {
 	// Stable prefix is the adapter's reserved namespace. Do not accept All or an
 	// arbitrary user-created group as an entitlement distribution target.
 	name := stringField(o, "name")
-	if len(name) != len("fvpn-paid-")+24 || name[:len("fvpn-paid-")] != "fvpn-paid-" {
+	if !IsPaidGroupName(name) {
 		return nil, failure(Invalid)
 	}
 	_, known, err := c.store.FindExternal(ctx, c.deployment, "groups", externalID)
@@ -291,7 +291,7 @@ func (c *Client) authorize(ctx context.Context, peer string, wanted []string) er
 	for _, add := range []bool{false, true} {
 		for _, g := range all {
 			name := stringField(g, "name")
-			if len(name) != len("fvpn-paid-")+24 || name[:len("fvpn-paid-")] != "fvpn-paid-" {
+			if !IsPaidGroupName(name) {
 				continue
 			}
 			id := stringField(g, "id")
