@@ -42,7 +42,7 @@ func TestAPI01_ControlCertificateExpiryUsesEarliestCertificate(t *testing.T) {
 	bundle = append(bundle, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: oldCA})...)
 
 	registry := prometheus.NewRegistry()
-	if err := registerCertificateExpiry(registry, tls.Certificate{Certificate: [][]byte{leaf, intermediate}}, bundle); err != nil {
+	if _, err := registerCertificateExpiry(registry, tls.Certificate{Certificate: [][]byte{leaf, intermediate}}, bundle); err != nil {
 		t.Fatal(err)
 	}
 	got := certificateExpiryValues(t, registry)
@@ -50,7 +50,7 @@ func TestAPI01_ControlCertificateExpiryUsesEarliestCertificate(t *testing.T) {
 	if len(got) != len(want) || got["server"] != want["server"] || got["agent_ca"] != want["agent_ca"] {
 		t.Fatalf("expiry gauge = %v, want %v", got, want)
 	}
-	if err := registerCertificateExpiry(registry, tls.Certificate{Certificate: [][]byte{leaf}}, bundle); err == nil {
+	if _, err := registerCertificateExpiry(registry, tls.Certificate{Certificate: [][]byte{leaf}}, bundle); err == nil {
 		t.Fatal("registering the gauge twice must fail rather than replace it")
 	}
 }
@@ -69,7 +69,7 @@ func TestAPI01_ControlCertificateExpiryRefusesEmptyInputs(t *testing.T) {
 		"only unparsable CA": {served: tls.Certificate{Certificate: [][]byte{leaf}}, ca: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("TEST ONLY")}), want: "agent CA expiry"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := registerCertificateExpiry(prometheus.NewRegistry(), tc.served, tc.ca)
+			_, err := registerCertificateExpiry(prometheus.NewRegistry(), tc.served, tc.ca)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want one naming %q", err, tc.want)
 			}

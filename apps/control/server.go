@@ -138,10 +138,11 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 	if e != nil {
 		return nil, e
 	}
-	certificate, e := tls.LoadX509KeyPair(c.TLSCertificateFile, c.TLSKeyFile)
+	identity, e := loadServerIdentity(c.TLSCertificateFile, c.TLSKeyFile)
 	if e != nil {
-		return nil, errors.New("cannot load server TLS identity")
+		return nil, e
 	}
+	certificate := identity.certificate()
 	ca, e := os.ReadFile(c.AgentCAFile)
 	if e != nil {
 		return nil, errors.New("cannot read agent CA")
@@ -150,9 +151,12 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 	if !roots.AppendCertsFromPEM(ca) {
 		return nil, errors.New("invalid agent CA")
 	}
-	if e := registerCertificateExpiry(d.Metrics, certificate, ca); e != nil {
+	serverExpiry, e := registerCertificateExpiry(d.Metrics, certificate, ca)
+	if e != nil {
 		return nil, e
 	}
+	identity.expiry, identity.logger = serverExpiry, d.Logger
+	runners = append(runners, identity.run)
 	frontRunner, e := frontCheckRunner(c.PublicOrigin, c.PublicOriginTLSCheckSeconds, d.Metrics, d.Logger)
 	if e != nil {
 		return nil, e
@@ -211,8 +215,8 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 	makeServer := func(address string, h http.Handler, t *tls.Config) *http.Server {
 		return &http.Server{Addr: address, Handler: h, TLSConfig: t, ReadHeaderTimeout: time.Duration(c.ReadTimeoutSeconds) * time.Second, ReadTimeout: time.Duration(c.ReadTimeoutSeconds) * time.Second, WriteTimeout: time.Duration(c.WriteTimeoutSeconds) * time.Second, IdleTimeout: time.Duration(c.IdleTimeoutSeconds) * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: slog.NewLogLogger(slog.NewTextHandler(discardWriter{}, nil), slog.LevelError)}
 	}
-	public := makeServer(c.PublicAddress, httpapi.TransportWithMetrics(d.Logger, root(wrap(publicAPI), false), requests), &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}})
-	agent := makeServer(c.AgentAddress, httpapi.TransportWithMetrics(d.Logger, root(wrap(agentAPI), true), requests), AgentTLSConfig(certificate, roots))
+	public := makeServer(c.PublicAddress, httpapi.TransportWithMetrics(d.Logger, root(wrap(publicAPI), false), requests), &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: identity.getCertificate})
+	agent := makeServer(c.AgentAddress, httpapi.TransportWithMetrics(d.Logger, root(wrap(agentAPI), true), requests), agentTLSConfig(identity.getCertificate, roots))
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("GET /metrics", promhttp.HandlerFor(d.Metrics, promhttp.HandlerOpts{}))
 	metricsMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -368,5 +372,15 @@ func core() Domain {
 // AgentTLSConfig requires direct TLS verification; proxy identity headers do not
 // participate in the trust boundary. Runtime revocation remains the PKI hook.
 func AgentTLSConfig(certificate tls.Certificate, roots *x509.CertPool) *tls.Config {
-	return &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots}
+	c := agentTLSConfig(nil, roots)
+	c.Certificates = []tls.Certificate{certificate}
+	return c
+}
+
+// agentTLSConfig is AgentTLSConfig with the served pair chosen per handshake,
+// so the agent listener serves a reloaded pair as the public listener does.
+// It sets no Certificates: crypto/tls would serve those instead of asking
+// identity whenever a client sends no server name, as agents dialing an IP do.
+func agentTLSConfig(identity func(*tls.ClientHelloInfo) (*tls.Certificate, error), roots *x509.CertPool) *tls.Config {
+	return &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: identity, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots}
 }
