@@ -201,7 +201,7 @@ func TestSEC01_ConditionalRefusals(t *testing.T) {
 		validity, overlap time.Duration
 	}{
 		{DesiredState, 0, id, time.Hour, 0}, {DesiredState, 1, uuid.NewString(), time.Hour, 0}, {DesiredState, 1, "", time.Hour, 0}, {Lease, 1, id, time.Hour, 0},
-		{NodeCA, 1, "", time.Hour, 0}, {BootstrapSecret, 1, "", time.Hour, 0}, {Release, 1, "", time.Hour, 0}, {"unknown", 1, "", time.Hour, 0},
+		{NodeCA, 1, id, time.Hour, 0}, {BootstrapSecret, 1, "", time.Hour, 0}, {Release, 1, "", time.Hour, 0}, {"unknown", 1, "", time.Hour, 0},
 		{DesiredState, 1, id, 0, 0}, {DesiredState, 1, id, time.Hour, -1},
 	} {
 		r, err := p.RotateConditional(context.Background(), tc.purpose, tc.revision, tc.active, tc.validity, tc.overlap)

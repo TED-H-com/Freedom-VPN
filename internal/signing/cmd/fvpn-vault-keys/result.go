@@ -90,21 +90,30 @@ func (c changeDetails) MarshalJSON() ([]byte, error) {
 }
 
 type document struct {
-	Kind              string         `json:"kind"`
-	Outcome           string         `json:"outcome"`
-	Message           string         `json:"message"`
-	UpdateSHA256      string         `json:"update_sha256,omitempty"`
-	Reason            string         `json:"reason,omitempty"`
-	Change            *changeDetails `json:"change,omitempty"`
-	UnreferencedKeyID string         `json:"unreferenced_key_id,omitempty"`
-	AttemptedKeyID    string         `json:"attempted_key_id,omitempty"`
-	ReadBack          string         `json:"read_back,omitempty"`
+	Kind              string              `json:"kind"`
+	Outcome           string              `json:"outcome"`
+	Message           string              `json:"message"`
+	UpdateSHA256      string              `json:"update_sha256,omitempty"`
+	Reason            string              `json:"reason,omitempty"`
+	Change            *changeDetails      `json:"change,omitempty"`
+	Certificate       *certificateDetails `json:"certificate,omitempty"`
+	UnreferencedKeyID string              `json:"unreferenced_key_id,omitempty"`
+	AttemptedKeyID    string              `json:"attempted_key_id,omitempty"`
+	ReadBack          string              `json:"read_back,omitempty"`
 }
+
+// nodeCANext is what a node CA rotation leaves to do. The vault keeps no staged
+// key, so the previous key stops issuing at once, and control and the worker
+// cannot start again until they load the new key's certificate.
+const nodeCANext = "The previous key no longer issues node certificates, and control and the worker cannot restart on it. Write the new key's certificate with node-ca-certificate now, point the node configuration at it, then restart control and the worker."
 
 func base(o options) document { return document{Kind: "fvpn-file-vault-" + o.subcommand + "-v1"} }
 func confirmed(o options, r signing.ChangeResult, durability bool) (document, int) {
 	d := base(o)
 	d.Outcome, d.Message = "applied", "New key active."
+	if o.purpose == signing.NodeCA {
+		d.Message = "New node CA key active. " + nodeCANext
+	}
 	if o.subcommand == "revoke" {
 		d.Outcome, d.Message = "revoked", "Key revoked permanently."
 	}
@@ -116,12 +125,16 @@ func confirmed(o options, r signing.ChangeResult, durability bool) (document, in
 		d.Outcome, code, d.ReadBack = "durability_not_confirmed", exitDurability, "matched"
 		if o.subcommand == "rotate" {
 			d.Message = "New key observed active; durability not confirmed. Do not rotate again."
+			if o.purpose == signing.NodeCA {
+				d.Message += " " + nodeCANext
+			}
 		} else {
 			d.Message = "Key observed revoked; durability not confirmed. Do not revoke again."
 		}
 	}
 	trust := "nodes_require_new_bundle"
-	if o.purpose == signing.LedgerEpoch {
+	// Nodes never hold the node CA: control alone trusts and uses it.
+	if o.purpose == signing.LedgerEpoch || o.purpose == signing.NodeCA {
 		trust = "node_bundle_unchanged"
 	}
 	d.Change = &changeDetails{OldRevision: r.OldRevision, NewRevision: r.NewRevision, Key: public(r.Key), Previous: public(r.Previous), NodeTrust: trust}

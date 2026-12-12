@@ -772,14 +772,16 @@ func (p *FileProvider) checkConditionalLock(f *os.File) error {
 	return nil
 }
 
-// RotateConditional switches only the four central Ed25519 purposes (§16.2).
+// RotateConditional switches the four central Ed25519 purposes (§16.2) and the
+// P-256 node CA key. A node CA rotation stops the previous key from issuing at
+// once; nodes move to the new CA through retired_ca_certificate_files.
 // expectedActive == "" explicitly expects no active record (expiry alone does
 // not remove an active record). All preconditions precede key generation inside
 // the lock. Context cancellation only bounds acquiring the lock, never the save.
 func (p *FileProvider) RotateConditional(ctx context.Context, purpose Purpose, expectedRevision decstr.U64, expectedActive string, validity, overlap time.Duration) (out ChangeResult, err error) {
 	err = p.with(ctx, func(s *ledger) error {
 		out.Outcome = ChangeRefused
-		if s.Revision != expectedRevision || !central(purpose) || validity <= 0 || overlap < 0 {
+		if s.Revision != expectedRevision || (!central(purpose) && purpose != NodeCA) || validity <= 0 || overlap < 0 {
 			return nil
 		}
 		previous := -1
@@ -802,11 +804,7 @@ func (p *FileProvider) RotateConditional(ctx context.Context, purpose Purpose, e
 		if e != nil {
 			return nil
 		}
-		pub, key, e := ed25519.GenerateKey(rand.Reader)
-		if e != nil {
-			return nil
-		}
-		raw, e := x509.MarshalPKCS8PrivateKey(key)
+		pub, raw, e := conditionalKey(purpose)
 		if e != nil {
 			return nil
 		}
@@ -853,6 +851,28 @@ func (p *FileProvider) RotateConditional(ctx context.Context, purpose Purpose, e
 		return nil
 	}, p.checkConditionalLock)
 	return
+}
+
+// conditionalKey returns the public record and PKCS#8 private key bytes for a
+// new conditional key: P-256 for the node CA, Ed25519 for central signers.
+func conditionalKey(purpose Purpose) (public, raw []byte, err error) {
+	if purpose == NodeCA {
+		key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if e != nil {
+			return nil, nil, e
+		}
+		if public, err = x509.MarshalPKIXPublicKey(&key.PublicKey); err != nil {
+			return nil, nil, err
+		}
+		raw, err = x509.MarshalPKCS8PrivateKey(key)
+		return public, raw, err
+	}
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err = x509.MarshalPKCS8PrivateKey(key)
+	return pub, raw, err
 }
 
 // RevokeConditional preserves terminal revocation, including its timestamp

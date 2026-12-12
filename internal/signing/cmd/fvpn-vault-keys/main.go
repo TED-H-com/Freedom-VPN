@@ -1,8 +1,10 @@
-// fvpn-vault-keys conditionally rotates/revokes central FileProvider keys.
+// fvpn-vault-keys conditionally rotates/revokes central FileProvider keys,
+// rotates the node CA key and writes the node CA certificate for it.
 package main
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,10 +41,11 @@ const (
 	exitOutput      = 9
 	exitRejected    = 10
 )
-const usage = "usage: fvpn-vault-keys rotate -vault EXISTING_VAULT -purpose PURPOSE -expect-revision N -expect-active-key KEY_ID|none -validity DURATION -overlap DURATION [-lock-timeout DURATION] | fvpn-vault-keys revoke -vault EXISTING_VAULT -key-id KEY_ID -expect-purpose PURPOSE -expect-revision N [-revoke-active] [-lock-timeout DURATION] | fvpn-vault-keys apply-release-update -vault EXISTING_VAULT -update UPDATE_FILE -expect-revision N [-allow-no-usable-root] [-lock-timeout DURATION]"
+const usage = "usage: fvpn-vault-keys rotate -vault EXISTING_VAULT -purpose PURPOSE -expect-revision N -expect-active-key KEY_ID|none -validity DURATION -overlap DURATION [-lock-timeout DURATION] | fvpn-vault-keys revoke -vault EXISTING_VAULT -key-id KEY_ID -expect-purpose PURPOSE -expect-revision N [-revoke-active] [-lock-timeout DURATION] | fvpn-vault-keys apply-release-update -vault EXISTING_VAULT -update UPDATE_FILE -expect-revision N [-allow-no-usable-root] [-lock-timeout DURATION] | fvpn-vault-keys node-ca-certificate -vault EXISTING_VAULT -key-id KEY_ID -common-name NAME -validity DURATION -out NEW_FILE [-lock-timeout DURATION]"
 
 type options struct {
 	subcommand, vault, keyID, active, update string
+	commonName, out                          string
 	purpose                                  signing.Purpose
 	revision                                 decstr.U64
 	validity, overlap, timeout               time.Duration
@@ -70,7 +73,7 @@ func canonicalID(s string) bool {
 	return err == nil && id.String() == s
 }
 func parse(args []string) (o options, ok bool) {
-	if len(args) == 0 || (args[0] != "rotate" && args[0] != "revoke" && args[0] != "apply-release-update") {
+	if len(args) == 0 || (args[0] != "rotate" && args[0] != "revoke" && args[0] != "apply-release-update" && args[0] != "node-ca-certificate") {
 		return o, false
 	}
 	o.subcommand, o.timeout = args[0], defaultLockTimeout
@@ -85,7 +88,9 @@ func parse(args []string) (o options, ok bool) {
 		}
 	}
 	add("vault", false, true, func(s string) error { o.vault = s; return nil })
-	add("expect-revision", false, true, func(s string) (err error) { o.revision, err = decstr.Parse(s); return })
+	if o.subcommand != "node-ca-certificate" {
+		add("expect-revision", false, true, func(s string) (err error) { o.revision, err = decstr.Parse(s); return })
+	}
 	add("lock-timeout", false, false, func(s string) (err error) { o.timeout, err = time.ParseDuration(s); return })
 	purpose := func(s string) error { o.purpose = signing.Purpose(s); return nil }
 	switch o.subcommand {
@@ -101,6 +106,11 @@ func parse(args []string) (o options, ok bool) {
 	case "apply-release-update":
 		add("update", false, true, func(s string) error { o.update = s; return nil })
 		add("allow-no-usable-root", true, false, func(s string) (err error) { o.allowNoUsableRoot, err = strconv.ParseBool(s); return })
+	case "node-ca-certificate":
+		add("key-id", false, true, func(s string) error { o.keyID = s; return nil })
+		add("common-name", false, true, func(s string) error { o.commonName = s; return nil })
+		add("validity", false, true, func(s string) (err error) { o.validity, err = time.ParseDuration(s); return })
+		add("out", false, true, func(s string) error { o.out = s; return nil })
 	}
 	if fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
 		return o, false
@@ -115,7 +125,7 @@ func parse(args []string) (o options, ok bool) {
 	}
 	switch o.subcommand {
 	case "rotate":
-		if !central(o.purpose) || o.validity <= 0 || o.overlap < 0 || (o.active != "none" && !canonicalID(o.active)) {
+		if (!central(o.purpose) && o.purpose != signing.NodeCA) || o.validity <= 0 || o.overlap < 0 || (o.active != "none" && !canonicalID(o.active)) {
 			return o, false
 		}
 		if o.active == "none" {
@@ -129,6 +139,11 @@ func parse(args []string) (o options, ok bool) {
 		if o.update == "" {
 			return o, false
 		}
+	case "node-ca-certificate":
+		if !canonicalID(o.keyID) || !commonName(o.commonName) || o.validity < time.Second || o.validity%time.Second != 0 || !outsideVault(o.vault, o.out) {
+			return o, false
+		}
+		o.out = filepath.Clean(o.out)
 	}
 	o.vault = filepath.Clean(o.vault)
 	return o, true
@@ -180,6 +195,7 @@ type changeProvider interface {
 	RevokeConditional(context.Context, string, signing.Purpose, decstr.U64, bool) (signing.ChangeResult, error)
 	UpdateReleaseTrustConditional(context.Context, []byte, decstr.U64, bool) (signing.ReleaseUpdateResult, error)
 	Snapshot(context.Context) (signing.FileSnapshot, error)
+	CertificateSigner(context.Context, string) (crypto.Signer, error)
 }
 
 // Invocation-local dependencies let tests exercise failures without any runtime
@@ -241,6 +257,9 @@ func (c command) run(args []string, stdout, stderr io.Writer) int {
 	p, err := open(ctx, o.vault)
 	if err != nil {
 		return providerFailure(stderr, err)
+	}
+	if o.subcommand == "node-ca-certificate" {
+		return nodeCACertificate(ctx, p, o, time.Now, stdout, stderr)
 	}
 	if o.subcommand == "apply-release-update" {
 		result, err := p.UpdateReleaseTrustConditional(ctx, raw, o.revision, o.allowNoUsableRoot)
