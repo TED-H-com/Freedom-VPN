@@ -91,6 +91,8 @@ alone, and a step whose runs all ended in a dead letter gets a fresh run.
 Its separate metrics/health listener defaults to loopback; keep it private.
 Prometheus exports `fvpn_worker_events_total{result}`, `fvpn_worker_active`,
 `fvpn_worker_job_seconds` and the persisted `fvpn_worker_dead_letters` count.
+`fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
+override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only
 operator query (run with an appropriate database identity):
 

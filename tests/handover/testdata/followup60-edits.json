@@ -1,0 +1,140 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 59](docs/handover/follow-up-59.md), #568 through #572 at bcef6837.\n**Previous archived checkpoint:** [follow-up 58](docs/handover/follow-up-58.md), #562 through #567 at 486b4de4.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 60](docs/handover/follow-up-60.md), #573 through #575 at 189b8890.\n**Previous archived checkpoint:** [follow-up 59](docs/handover/follow-up-59.md), #568 through #572 at bcef6837.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 59](docs/handover/follow-up-59.md)，#568 至 #572，版本 bcef6837。\n**前次封存的交付切點：**[follow-up 58](docs/handover/follow-up-58.md)，#562 至 #567，版本 486b4de4。\n",
+    "after": "**最近封存的交付切點：**[follow-up 60](docs/handover/follow-up-60.md)，#573 至 #575，版本 189b8890。\n**前次封存的交付切點：**[follow-up 59](docs/handover/follow-up-59.md)，#568 至 #572，版本 bcef6837。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 60](handover/follow-up-60.md) records #573 through #575 at `189b8890`. The deployment runbook, the operator guide and the node README say that `fvpn-node-install install --dns-config <file>` writes the agent's `dns` object after the agent's own loader accepts it, and that re-runs without the flag keep the installed object. The calibration guide's shadow-to-enforce step reads back the fair-use mode each running engine loaded from `fvpn_fup_mode_override`, and the deployment runbook's policies note points to it. The control README and the worker notes list the new gauge. No dated passage changes. Carried gaps remain as follow-up 59 recorded them, except installer DNS input, which #574 closes, and the read-back of the effective fair-use mode in both running services, which #575 closes.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 10992,
+    "before": "[follow-up 59](handover/follow-up-59.md) preserves #568 through #572\nat `bcef6837`. The earlier [follow-up 58](handover/follow-up-58.md)\nretains #562 through #567 at `486b4de4`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 60](handover/follow-up-60.md) preserves #573 through #575\nat `189b8890`. The earlier [follow-up 59](handover/follow-up-59.md)\nretains #568 through #572 at `bcef6837`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2889,
+    "before": "",
+    "after": "[Follow-up 60](handover/follow-up-60.md) 記錄 `189b8890` 的 #573 至 #575。部署指南、營運指南與節點 README 說明 `fvpn-node-install install --dns-config <file>` 會在 agent 本身的載入器接受後寫入 agent 的 `dns` 物件，未帶此旗標的重跑則保留已安裝的物件。校準指南從 shadow 切換到 enforce 的步驟改為讀取 `fvpn_fup_mode_override`，確認每個執行中的引擎載入的公平使用模式；部署指南的政策說明指向該步驟。control README 與 worker 說明列出這個新指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 59 的紀錄，唯 #574 補上安裝時的 DNS 輸入，#575 補上兩個執行中服務的有效公平使用模式讀取。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 9793,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 59](handover/follow-up-59.md)\n保存 `bcef6837` 的 #568 至 #572 交付切點；較早的\n[follow-up 58](handover/follow-up-58.md) 保留 `486b4de4` 的 #562 至 #567。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 60](handover/follow-up-60.md)\n保存 `189b8890` 的 #573 至 #575 交付切點；較早的\n[follow-up 59](handover/follow-up-59.md) 保留 `bcef6837` 的 #568 至 #572。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 17221,
+    "before": "`agent_ca_file` (`agent_ca`), read at startup (#570). Startup\n",
+    "after": "`agent_ca_file` (`agent_ca`), read at startup (#570).\n`fvpn_fup_mode_override{engine,mode}` is 1 for the fair-use mode override\neach engine (`policies`, `usage`) loaded from the policies file, and 0 for the\nother values (#575). Startup\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 5974,
+    "before": "",
+    "after": "`fvpn_fup_mode_override{engine=\"policies\",mode}` is 1 for the fair-use mode\noverride the worker loaded from the policies file (#575).\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 59](follow-up-59.md).\n",
+    "after": "**Current cut:** [follow-up 60](follow-up-60.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/calibration.md",
+    "offset": 23570,
+    "before": "Carried gap: production resolver bootstrap/listener wiring and installer DNS input/preservation remain absent. Per-target credentials exist since `#547`: each resolver may name its own `credentials_file`. Follow [post-install DNS configuration and read-back](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo); tuning these values alone does not complete those dependencies.\n",
+    "after": "Carried gap: production resolver bootstrap/listener wiring remains absent. The installer takes the `dns` object with `--dns-config` (#574) and keeps it across re-runs (#566). Per-target credentials exist since `#547`: each resolver may name its own `credentials_file`. Follow [post-install DNS configuration and read-back](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo); tuning these values alone does not complete those dependencies.\n"
+  },
+  {
+    "path": "docs/handover/calibration.md",
+    "offset": 49503,
+    "before": "4. Carried gap: there is no documented read-back procedure confirming the effective mode in both running services after this restart; do not infer it from file contents or policy activation alone. Once `Ted` approves the production `threshold_bytes` and tier rates (`down_bps`, `up_bps`, `minimum_rate`), create and activate a new `fair_use` policy revision (`POST /api/v1/admin/policies` -> `POST /api/v1/admin/policies/{definition_id}/activate`) and switch `\"fup_mode\": \"enforce\"` in `/etc/fvpn/policies.json`. Restart both services with `systemctl restart fvpn-control.service fvpn-worker.service`: they copy this override into their engines at construction, so editing the file does not change a running engine. The override takes precedence over the active revision's mode, although a future `effective_at` still forces shadow mode. The existing [member/application status checks](../policies/README.md#4-shadow-vs-enforce-rollout-procedure-112-fup02) remain useful but do not establish both loaded overrides. Under `#222`, activating a `fair_use` revision (`policy.activated`) and any member tier change (`fup.member_generation_changed`) recompile desired state (`Compiler.RecompileBatch`) on every published exit carrying an affected member, and `fair_use.applying` reflects the ACK conditions in §1.3. In enforce mode with a positive generation, an unacknowledged carrying exit keeps it `true`; an acknowledged exit going offline or stale does not make it `true` again while the other ACK conditions still hold. The query uses the latest stored observation without checking its age or the node's current `control_status`. `applying: false` does not establish current liveness: check current node status, `last_observed_at` and `last_seen_at` — \"look at the node\", not \"look at the policy\". The `plan`-only rate-change gap in §1.3 remains.\n",
+    "after": "4. Once `Ted` approves the production `threshold_bytes` and tier rates (`down_bps`, `up_bps`, `minimum_rate`), create and activate a new `fair_use` policy revision (`POST /api/v1/admin/policies` -> `POST /api/v1/admin/policies/{definition_id}/activate`) and switch `\"fup_mode\": \"enforce\"` in `/etc/fvpn/policies.json`. Restart both services with `systemctl restart fvpn-control.service fvpn-worker.service`: they copy this override into their engines at construction, so editing the file does not change a running engine. The override takes precedence over the active revision's mode, although a future `effective_at` still forces shadow mode. Read back the override each running engine holds, not the file: `curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override'` on control and `curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_fup_mode_override'` on the worker (each service's `metrics_address`). Control reports its two engines, `engine=\"policies\"` and `engine=\"usage\"`, and the worker reports `engine=\"policies\"`; every engine must show `mode=\"enforce\"} 1`. `mode=\"none\"} 1` means no override is loaded and the active revision's mode governs (`internal/fup/metrics.go`, #575). Each engine also logs `fair-use mode override loaded` with `engine` and `fup_mode` at startup. The gauge shows the loaded override only: a revision whose `effective_at` is still in the future runs in shadow until then. The existing [member/application status checks](../policies/README.md#4-shadow-vs-enforce-rollout-procedure-112-fup02) remain useful for what members see. Under `#222`, activating a `fair_use` revision (`policy.activated`) and any member tier change (`fup.member_generation_changed`) recompile desired state (`Compiler.RecompileBatch`) on every published exit carrying an affected member, and `fair_use.applying` reflects the ACK conditions in §1.3. In enforce mode with a positive generation, an unacknowledged carrying exit keeps it `true`; an acknowledged exit going offline or stale does not make it `true` again while the other ACK conditions still hold. The query uses the latest stored observation without checking its age or the node's current `control_status`. `applying: false` does not establish current liveness: check current node status, `last_observed_at` and `last_seen_at` — \"look at the node\", not \"look at the policy\". The `plan`-only rate-change gap in §1.3 remains.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 53771,
+    "before": "> **Note (`§11.4`, `FUP04`)**: Start v1 production with `\"fup_mode\": \"shadow\"` until at least one full billing cycle of usage and tier transition logs is reviewed and calibrated (`calibration.md`).\n",
+    "after": "> **Note (`§11.4`, `FUP04`)**: Start v1 production with `\"fup_mode\": \"shadow\"` until at least one full billing cycle of usage and tier transition logs is reviewed and calibrated (`calibration.md`). Control and the worker copy `fup_mode` into their engines at startup; after a restart, read back the loaded value from `fvpn_fup_mode_override` on both metrics listeners ([calibration §2.2](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04), [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #575).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 73674,
+    "before": "The installer takes no DNS input, so the `dns` object is added by hand once. Installer re-runs, including one for a newer release, keep it, and refuse a `dns` object the agent would refuse before any host change ([installer re-runs](../node/install.md#re-run-63-at07), #566). A re-run that reports `already_current` does not restart the agent, so restart it after changing `dns`.\n",
+    "after": "`fvpn-node-install install --dns-config <file>` writes the `dns` object. The installer loads the result with the agent's own loader before any host change and refuses a file the agent would refuse with exit 64; a same-release re-run that changes the object reports `repaired`, stops the agent, writes `agent.json` and starts the agent again (#574, [walkthrough Step 16](first-deployment.md#step-16-wire-the-adguard-home-resolver)). Installer re-runs without the flag, including one for a newer release, keep the installed object, and refuse a `dns` object the agent would refuse before any host change ([installer re-runs](../node/install.md#re-run-63-at07), #566). After a hand edit to `dns`, restart the agent; a re-run that reports `already_current` does not restart it.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 52570,
+    "before": "  - `install` verifies the release and enrolls when identity is absent. With `--enroll-url` it enrolls at the public listener and runs at the `--control-url` agent listener (#565). It turns on IPv4 forwarding as its last host change (#567). A matching re-run returns `already_current` without restarting units or changing identity, `usage.db`, update journal, or last-good state; unit/mode drift, or IPv4 forwarding that was turned off, can return `repaired`. Re-runs keep a hand-written `dns` object in `agent.json` (#566).\n",
+    "after": "  - `install` verifies the release and enrolls when identity is absent. With `--enroll-url` it enrolls at the public listener and runs at the `--control-url` agent listener (#565). It turns on IPv4 forwarding as its last host change (#567). A matching re-run returns `already_current` without restarting units or changing identity, `usage.db`, update journal, or last-good state; unit/mode drift, or IPv4 forwarding that was turned off, can return `repaired`. `--dns-config <file>` writes `agent.json`'s `dns` object once the agent's own loader accepts it, and a same-release re-run that changes it returns `repaired` and restarts the agent (#574). Re-runs without the flag keep the installed `dns` object (#566).\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 65520,
+    "before": "`dns` is optional. Leave it out and a referenced resolver document still fails closed: outcome `not_run`, `DEPENDENCY_UNAVAILABLE`, detail \"Resolver policy did not run.\", and no AdGuard client. When `dns` is present, `resolvers` is required, and `resolver_credentials_file` is required when at least one resolver does not set its own `credentials_file`. A resolver with `credentials_file` uses that pair; the others use the shared file. An agent built before #547 rejects an `agent.json` whose resolver sets `credentials_file`, so upgrade the agent first. Credentials are never inline in `agent.json`. `fvpn-agent run` re-reads every credentials file the loaded configuration names on `SIGHUP` and does not stop; changing `dns.resolvers[]` or a path still needs a restart. A credential file must be regular mode `0600`, owned by uid/gid `0:0`, with exactly one hard link. The device and inode from `Lstat` and the opened file's `Stat` must match; a replacement or symlink is refused. The next referenced document then fails `dns_policy` with `FORBIDDEN` and the detail \"Resolver credentials are not usable.\" A desired state that does not name a document does not fail `dns_policy` for that file. `fvpn-agent step` and `enroll` load the files once at start. The installer takes no DNS input, so add `dns` by hand once; installer re-runs keep it ([installer re-runs](install.md#re-run-63-at07)).\n",
+    "after": "`dns` is optional. Leave it out and a referenced resolver document still fails closed: outcome `not_run`, `DEPENDENCY_UNAVAILABLE`, detail \"Resolver policy did not run.\", and no AdGuard client. When `dns` is present, `resolvers` is required, and `resolver_credentials_file` is required when at least one resolver does not set its own `credentials_file`. A resolver with `credentials_file` uses that pair; the others use the shared file. An agent built before #547 rejects an `agent.json` whose resolver sets `credentials_file`, so upgrade the agent first. Credentials are never inline in `agent.json`. `fvpn-agent run` re-reads every credentials file the loaded configuration names on `SIGHUP` and does not stop; changing `dns.resolvers[]` or a path still needs a restart. A credential file must be regular mode `0600`, owned by uid/gid `0:0`, with exactly one hard link. The device and inode from `Lstat` and the opened file's `Stat` must match; a replacement or symlink is refused. The next referenced document then fails `dns_policy` with `FORBIDDEN` and the detail \"Resolver credentials are not usable.\" A desired state that does not name a document does not fail `dns_policy` for that file. `fvpn-agent step` and `enroll` load the files once at start. `fvpn-node-install install --dns-config <file>` writes `dns` and restarts the agent when it changes (#574); installer re-runs without the flag keep it ([installer re-runs](install.md#re-run-63-at07)).\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; the registers below retain that cut's content.\n"
+  }
+]

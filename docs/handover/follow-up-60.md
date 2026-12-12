@@ -1,0 +1,27 @@
+# Handover follow-up 60 — installer DNS input and the fair-use mode read-back
+
+This cut records **three merged pull requests, in merge order: #573, #574 and #575**, through `189b8890d11748a43bb17a592289ff1068c6f510`, which is the squash of #575. [Follow-up 59](follow-up-59.md) was itself merged as #573 and is therefore included here.
+
+The linked pull requests are the sources for these summaries. This cut does not re-verify them or claim a new run, measurement, deployment, restore or CI result.
+
+## Merged deliveries
+
+| PR | Merged title | Merge commit | Head commit | Effect and boundary |
+|---|---|---|---|---|
+| [#573](https://github.com/TED-H-com/Freedom-VPN/pull/573) | Handover: cut 59 records #568 through #572 and points the guides to the new procedures | `1eba276f28a195e4331ac89c01d0bfc1e733cda2` | `9c082febcf8f624932ca08031f927a0eb29bfa6c` | Publishes follow-up 59. The deployment runbook, the backup guide and the control README point to the walkthrough for the archiver drop-in, first-host backup provisioning, database TLS on its own host, the NetBird bootstrap command and the certificate expiry metric. Its frozen inputs and bounded edits preserve earlier claims. |
+| [#574](https://github.com/TED-H-com/Freedom-VPN/pull/574) | Installer: take the agent's dns object at install time with --dns-config | `fa7ebae54f2bcae7f29a3e3807a93931cf2a3b8f` | `36a86becd5dd8dd85f889097a1b6404f520f8065` | `fvpn-node-install install --dns-config <file>` writes the agent's `dns` object. See the summary below. The [install guide](../node/install.md#re-run-63-at07) and [walkthrough Step 16](first-deployment.md#step-16-wire-the-adguard-home-resolver) use the flag, and the walkthrough no longer lists DNS input as a gap. |
+| [#575](https://github.com/TED-H-com/Freedom-VPN/pull/575) | Control and worker report the fair-use mode they loaded | `189b8890d11748a43bb17a592289ff1068c6f510` | `f892e3cc36a55faa68f1a527ff1e101873678886` | Each fair-use engine exports `fvpn_fup_mode_override{engine,mode}` and logs the mode it loaded at startup. See the summary below. [Walkthrough Step 10](first-deployment.md#step-10-write-the-central-configuration-files) launches in shadow and [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) reads the gauge back. |
+
+### Installer DNS input and the fair-use mode read-back
+
+`--dns-config` (#574) takes a regular file of at most 64 KiB holding one JSON `dns` object. The installer decodes it strictly, refusing unknown fields, `null`, a non-object and trailing data, and loads the rendered `agent.json` with the agent's own loader before any host change. A file the agent would refuse, such as a target that is not host-local or a resolver without credentials, exits 64 and leaves the host and `agent.json` as they were. When the release is unchanged but `agent.json` differs, install stops `fvpn-agent.service` before it writes the file and starts it again afterwards, so a changed `dns` object takes effect and rollback keeps its order. The same file again reports `already_current` and restarts nothing. Re-runs without the flag keep the installed object, as #566 made them.
+
+`fvpn_fup_mode_override{engine,mode}` (#575) is 1 for the override an engine loaded from the policies file (`none`, `shadow` or `enforce`) and 0 for the other values. It is read from the engine at each scrape. Control reports its `policies` and `usage` engines on its metrics listener, and the worker its `policies` engine on its own. `none` means the active `fair_use` revision's mode governs, and a revision whose `effective_at` is in the future still runs in shadow until then, which the gauge does not show.
+
+## Guide revisions at this cut
+
+The deployment runbook's [§9.1](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo) and the [operator guide](operator-guide.md) describe `--dns-config` next to the re-run rule, and the [node README](../node/README.md#config-example) says that the flag writes `dns`. The runbook's [§6.5](deploy.md#65-etcfvpnpoliciesjson-policies_config_file) note points to the read-back. The [calibration guide](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04) replaces its §2.2 read-back gap with the procedure and narrows its §1.5 gap to resolver wiring. The [control README](../control/README.md) and the [worker notes](../control/WORKER.md) list the gauge. The delivery guides add this revision, and the indexes and guides carry the new cut line. No dated passage changes, so this cut records no errata. The [delivery guide](../DELIVERY.en.md#handover-guide-revisions) retains the earlier revisions.
+
+## Carried gaps and verification boundary
+
+Carried gaps remain as [follow-up 59 recorded them](follow-up-59.md#carried-gaps-and-verification-boundary), with two closed. Installer DNS input, carried since [follow-up 51](follow-up-51.md#existing-procedures-linked-and-carried-gaps), is closed by `--dns-config`. The read-back confirming the effective fair-use mode in both running services, carried by the same list, is closed by the gauge. The relay that lets an exit reach an off-host resolver, the restricted recovery startup that holds the worker back, production key custody and the other items stay as recorded. The walkthrough's operator procedures have not run end to end on real hosts. Real-device acceptance, production identity and MFA, live payments, real domains and production deployment remain outside this cut.

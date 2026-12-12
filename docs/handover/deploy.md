@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -549,7 +549,7 @@ Carried gap: create the central configuration/secret directories and service acc
   "dns_upstream_profile": "prod-recursive-v1"
 }
 ```
-> **Note (`§11.4`, `FUP04`)**: Start v1 production with `"fup_mode": "shadow"` until at least one full billing cycle of usage and tier transition logs is reviewed and calibrated (`calibration.md`).
+> **Note (`§11.4`, `FUP04`)**: Start v1 production with `"fup_mode": "shadow"` until at least one full billing cycle of usage and tier transition logs is reviewed and calibrated (`calibration.md`). Control and the worker copy `fup_mode` into their engines at startup; after a restart, read back the loaded value from `fvpn_fup_mode_override` on both metrics listeners ([calibration §2.2](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04), [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #575).
 
 ### 6.6 `/etc/fvpn/usage.json` (`usage_config_file`)
 
@@ -769,7 +769,7 @@ Provide each referenced credentials JSON file, following the [node credential ru
 
 Read back `dns_policy_evidence` in the admin node detail as described in [operator DNS evidence](operator-guide.md#51-how-threat-feeds-and-resolver-documents-are-published-and-delivered) and the [resolver outcome table](../node/README.md#config-example): for the referenced document, require matching document ID, digest and generation, outcome `applied`, and a passed `dns_policy` check. Missing evidence or successful document delivery alone does not prove apply.
 
-The installer takes no DNS input, so the `dns` object is added by hand once. Installer re-runs, including one for a newer release, keep it, and refuse a `dns` object the agent would refuse before any host change ([installer re-runs](../node/install.md#re-run-63-at07), #566). A re-run that reports `already_current` does not restart the agent, so restart it after changing `dns`.
+`fvpn-node-install install --dns-config <file>` writes the `dns` object. The installer loads the result with the agent's own loader before any host change and refuses a file the agent would refuse with exit 64; a same-release re-run that changes the object reports `repaired`, stops the agent, writes `agent.json` and starts the agent again (#574, [walkthrough Step 16](first-deployment.md#step-16-wire-the-adguard-home-resolver)). Installer re-runs without the flag, including one for a newer release, keep the installed object, and refuse a `dns` object the agent would refuse before any host change ([installer re-runs](../node/install.md#re-run-63-at07), #566). After a hand edit to `dns`, restart the agent; a re-run that reports `already_current` does not restart it.
 
 The following `agent.json` fields illustrate configuration inputs; use the installer's generated configuration and [control endpoint guidance](../node/install.md#authenticated-updater-reporting-f10-02-136-13103) for the selected origin. The installer also generates `updater.json`; this example alone is not a manual installation procedure.
 
