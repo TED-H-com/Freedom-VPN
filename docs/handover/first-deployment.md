@@ -504,6 +504,8 @@ ip -d link show fvmb0
 
 The node also appears in the admin node list.
 
+**Later nodes and the fleet default.** Until you create the first update batch, the fleet default is empty and a new node keeps the release it was installed with. After that, a node that authenticates with no job bound to it gets a one-node first-sync batch for the fleet default (`internal/fleetupdate/intent.go:99`, `:118`), as the spec requires for nodes added after a batch (UPD-A02). Central jobs are ordered by update generation, and only the installer's `upgrade` staging compares release sequences ([node updater](../updates/node-updater.md)). So a node installed from a newer bundle than the fleet default is moved back to the fleet default release. Install later nodes from the fleet default's bundle, or create an update batch for the newer release before you enroll them ([batch lifecycle](../updates/central-lifecycle.md#batch-lifecycle)).
+
 ## Step 16. Wire the AdGuard Home resolver
 
 **What the code allows.** Four facts decide where the resolver can sit:

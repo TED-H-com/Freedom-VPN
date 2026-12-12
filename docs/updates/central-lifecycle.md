@@ -102,6 +102,14 @@ also get the fleet default in a separate one-node system batch with
 system snapshot; they are non-null. This never enlarges an earlier admin batch
 or changes the fleet default/generation.
 
+First sync targets the fleet default even when the node already runs a release
+with a higher sequence, because UPD-A02 makes nodes added after a batch inherit
+the fleet default. The updater applies central jobs by generation, so such a
+node moves to the fleet default release. After a restore (§17.4), an agent
+whose generation is ahead of central's gets no automatic first sync and needs an
+explicit new batch. With no fleet default (before the first batch) no first sync
+is created.
+
 Internally, system batches use `scope='first_sync'`, a reserved system actor and
 `first_sync_node_id`. A database CHECK requires exactly one target, that actor
 and reason; a deferred guard requires exactly the named eligible node with its
