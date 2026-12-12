@@ -62,17 +62,19 @@ func Apply(ctx context.Context, pool *pgxpool.Pool) error {
 	return ApplySQL(ctx, pool, RuntimeSQL)
 }
 
-// BackupReadsAllData reports whether fvpn_backup is a member of pg_read_all_data.
-// The cluster administrator grants that membership with the roles
+// BackupReadsAllData reports whether fvpn_backup can use pg_read_all_data's
+// privileges. The cluster administrator grants that membership with the roles
 // (docs/handover/deploy.md §3.2); RuntimeSQL does not, because the schema owner
-// cannot grant a predefined role.
+// cannot grant a predefined role. It checks USAGE, not MEMBER: a membership
+// granted WITH INHERIT FALSE, or held by a NOINHERIT role, is a member that
+// pg_dump still cannot read through.
 func BackupReadsAllData(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 	return roleReadsAllData(ctx, pool, "fvpn_backup")
 }
 
 func roleReadsAllData(ctx context.Context, pool *pgxpool.Pool, role string) (bool, error) {
 	var ok bool
-	err := pool.QueryRow(ctx, `SELECT pg_has_role($1, 'pg_read_all_data', 'MEMBER')`, role).Scan(&ok)
+	err := pool.QueryRow(ctx, `SELECT pg_has_role($1, 'pg_read_all_data', 'USAGE')`, role).Scan(&ok)
 	return ok, err
 }
 

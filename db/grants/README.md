@@ -39,10 +39,12 @@ fvpn_retention tables=0
 fvpn_backup pg_read_all_data=true
 ```
 
-The last line reads the membership above back. `false` means the cluster
-administrator has not granted it yet; the command then also prints the statement
-to run, and logical exports as `fvpn_backup` cannot read the tables until it is in
-place.
+The last line reads the membership above back: whether `fvpn_backup` can use the
+privileges of `pg_read_all_data`. `false` means the cluster administrator has not
+granted it yet, or granted it `WITH INHERIT FALSE`; the command then also prints the
+statement to run on standard error, and logical exports as `fvpn_backup` cannot read
+the tables until it is in place. The runtime grants themselves were applied, so the
+command still exits 0; read that line rather than the exit status.
 
 A missing role, or any other error, rolls the whole file back and is printed with
 its SQLSTATE, for example `runtime grants failed (SQLSTATE 42704): role
@@ -108,7 +110,9 @@ schema to a stand-in for `fvpn_migrator` that is not a superuser, and through
 sessions that start as that role runs every migration and then `runtime.sql` twice.
 Each step must succeed, the stand-in must own every object and the extension, and
 the resulting privileges must equal those the other tests apply as the test
-superuser. It also shows that the schema owner cannot grant `pg_read_all_data`.
+superuser. It also checks the read-back, including that a membership without
+inheritance reads as `false`, and shows that the schema owner cannot grant
+`pg_read_all_data`.
 
 `EXPLAIN` does not fire triggers, so the trigger tables come from the derivation
 above rather than from this test.

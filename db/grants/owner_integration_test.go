@@ -150,9 +150,9 @@ func (g grantDB) runtimePrivileges(t *testing.T, owner string) []string {
 	return out
 }
 
-// TestGrants_SchemaOwnerAppliesRuntimeSQL runs the documented production sequence:
-// the migrator, which is not a superuser and holds only what deploy.md §3.2 gives
-// it, runs fvpn-migrate up and then fvpn-migrate grants twice. Each step must
+// TestGrants_SchemaOwnerAppliesRuntimeSQL runs what fvpn-migrate up and
+// fvpn-migrate grants run (db.Migrate, then runtime.sql twice), as the migrator,
+// which is not a superuser and holds only what deploy.md §3.2 gives it. Each step must
 // succeed, and the migrator must own every object and extension; the members of
 // the trusted btree_gist extension belong to the bootstrap superuser, as
 // PostgreSQL arranges for trusted extensions. The resulting privileges must
@@ -180,6 +180,14 @@ func TestGrants_SchemaOwnerAppliesRuntimeSQL(t *testing.T) {
 		if foreign != 0 {
 			t.Errorf("%d objects in public are not owned by the schema owner: %s", foreign, q)
 		}
+	}
+	var gist bool
+	if err := o.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+		WHERE e.extname = 'btree_gist' AND n.nspname = 'public' AND e.extowner = $1::regrole)`, o.migrator()).Scan(&gist); err != nil {
+		t.Fatal(err)
+	}
+	if !gist {
+		t.Error("btree_gist is not installed in public by the schema owner, so the extension check above proved nothing")
 	}
 	var want []string
 	for pass := 1; pass <= 2; pass++ {
@@ -214,6 +222,14 @@ func TestGrants_SchemaOwnerAppliesRuntimeSQL(t *testing.T) {
 	if ok, err := roleReadsAllData(ctx, o.owner, o.role("fvpn_backup")); err != nil || !ok {
 		t.Errorf("backup stand-in reads all data = %v, %v; want true", ok, err)
 	}
+	// A membership without INHERIT is still a membership, but pg_dump cannot read
+	// through it, so the read-back must say false.
+	if _, err := o.pool.Exec(ctx, "GRANT pg_read_all_data TO "+pgx.Identifier{o.role("fvpn_control")}.Sanitize()+" WITH INHERIT FALSE"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := roleReadsAllData(ctx, o.owner, o.role("fvpn_control")); err != nil || ok {
+		t.Errorf("a membership granted WITH INHERIT FALSE reads all data = %v, %v; want false", ok, err)
+	}
 }
 
 // TestGrants_SchemaOwnerCannotGrantPredefinedRoles pins why runtime.sql leaves
@@ -226,8 +242,5 @@ func TestGrants_SchemaOwnerCannotGrantPredefinedRoles(t *testing.T) {
 	_, err := o.owner.Exec(ctx, "GRANT pg_read_all_data TO "+pgx.Identifier{o.role("fvpn_control")}.Sanitize())
 	if sqlState(err) != "42501" {
 		t.Fatalf("schema owner granting pg_read_all_data: got %v, want permission denied (42501)", err)
-	}
-	if strings.Contains(strings.ToLower(RuntimeSQL), "pg_read_all_data to") {
-		t.Fatal("runtime.sql grants pg_read_all_data, which the schema owner cannot do")
 	}
 }
