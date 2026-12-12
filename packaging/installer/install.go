@@ -129,7 +129,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return nil, errf(ExitFailed, "DOWNGRADE", "refusing to replace release %s with %s", cur.ReleaseID, id)
 	}
 	same := has && cur.ReleaseID == id && cur.ManifestSHA256 == verified.SHA
-	if same && unitsMatch(l, id) && modesMatch(l) && agentConfigMatch(l, req, verified) {
+	if same && unitsMatch(l, id) && modesMatch(l) && agentConfigMatch(l, req, verified) && forwardingOn(l) {
 		if err := repairUpdaterReporting(ctx, env, req); err != nil {
 			return nil, err
 		}
@@ -271,6 +271,12 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return fail(err)
 	}
 	if err := j.WriteFile(l.installedFile(), raw, 0o644); err != nil {
+		return fail(err)
+	}
+	if err := enableForwarding(j, l); err != nil {
+		return fail(err)
+	}
+	if err := writeOwned(env, j); err != nil {
 		return fail(err)
 	}
 	if err := j.Seal(); err != nil {

@@ -524,6 +524,12 @@ func TestInstallLifecycle(t *testing.T) {
 	if strings.Contains(updaterConfig, `"boot_id"`) {
 		t.Fatal("generated config should omit boot_id")
 	}
+	if fwd := strings.TrimSpace(mustExec(t, name, "cat", "/proc/sys/net/ipv4/ip_forward")); fwd != "1" {
+		t.Fatalf("install left IPv4 forwarding at %q", fwd)
+	}
+	if _, code := dexec(t, name, "test", "-f", "/etc/sysctl.d/60-fvpn-node.conf"); code != 0 {
+		t.Fatal("install did not write the forwarding drop-in")
+	}
 	noWork := mustExec(t, name, "/opt/vpn-node/current/fvpn-updater", "run", "--config", "/etc/vpn-node/updater.json")
 	if !strings.Contains(noWork, "desired-state file is absent") {
 		t.Fatalf("fresh run: %s", noWork)
@@ -600,6 +606,9 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 	if _, code := dexec(t, name, "test", "-e", "/etc/systemd/system/fvpn-agent.service"); code == 0 {
 		t.Fatal("remove left the unit file")
+	}
+	if _, code := dexec(t, name, "test", "-e", "/etc/sysctl.d/60-fvpn-node.conf"); code == 0 {
+		t.Fatal("remove left the forwarding drop-in")
 	}
 	assertMarkerRemoved(t, name)
 	assertForeign(t, name, defRoute, resolv)

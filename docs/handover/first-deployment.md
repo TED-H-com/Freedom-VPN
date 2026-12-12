@@ -430,7 +430,7 @@ Apply it and reboot. Because `fvup0` exists before the installer runs, the insta
 
 The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:175`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
 
-The product does not set IP forwarding. This repository does not show whether NetBird enables it when the exit serves its route. Check it, and if it reads `0`, set it with a file in `/etc/sysctl.d/`. That is an operator procedure.
+The installer turns on IPv4 forwarding in Step 15. It writes `/etc/sysctl.d/60-fvpn-node.conf` and sets the running value (`packaging/installer/forwarding.go:25`), and `remove` undoes only what it changed ([what install changes](../node/install.md#what-install-changes-63)). Nothing is needed here.
 
 Read-back, before Step 15:
 
@@ -589,6 +589,5 @@ sysctl net.ipv4.ip_forward
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It does not deliver the repository environment to the PostgreSQL archiver (Step 5).
-  - It does not set IP forwarding (Step 14).
   - It has no database TLS procedure for a separate database host (Step 4).
   - It does not warn before certificates expire (Step 7).

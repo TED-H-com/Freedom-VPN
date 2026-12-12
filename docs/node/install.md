@@ -61,8 +61,9 @@ Order:
 7. Create the directories below, extract the archive to `/opt/vpn-node/releases/<release_id>`, point `current` at `releases/<release_id>`, install the units, and write config.
 8. Create `inet fvpn_install` with exactly one empty regular chain `owner` (comment `managed-by=fvpn-node-install`, no hook). The agent/watchdog alone render `inet fvpn`, including its fail-closed baseline (AT13). Create an empty netns named `fvpn`. Create dummy links `fvmb0` and `fvup0` only when those names are absent. No addresses and no routes are added.
 9. Run `fvpn-agent enroll` when `/var/lib/vpn-node/identity/node.json` is absent.
-10. Release the lock, then start units in this order: `fvpn-updater-recover`, `fvpn-watchdog`, `fvpn-agent`, `fvpn-netbird`, `fvpn-node-netbird-up`, `fvpn-updater.timer`.
-11. Probe the installed release's `fvpn-updater seed --help` and record its exit code and stderr. When available, run `seed --config /etc/vpn-node/updater.json --manifest <retained envelope> --tree <current release tree>`; the updater re-verifies the baseline and records the verified current baseline itself; seed alone does not advance last-good or prove health.
+10. Enable IPv4 forwarding last, as §6.3 asks: write `/etc/sysctl.d/60-fvpn-node.conf` (`net.ipv4.ip_forward = 1`) for later boots and set `/proc/sys/net/ipv4/ip_forward` to `1` now (`packaging/installer/forwarding.go:25`). Both changes are journaled first, so a failure before the units start restores the previous file and value. A value other than `0` or `1` stops the install. What crosses the node is still decided by the agent's `inet fvpn` forward rules and its fail-closed baseline.
+11. Release the lock, then start units in this order: `fvpn-updater-recover`, `fvpn-watchdog`, `fvpn-agent`, `fvpn-netbird`, `fvpn-node-netbird-up`, `fvpn-updater.timer`.
+12. Probe the installed release's `fvpn-updater seed --help` and record its exit code and stderr. When available, run `seed --config /etc/vpn-node/updater.json --manifest <retained envelope> --tree <current release tree>`; the updater re-verifies the baseline and records the verified current baseline itself; seed alone does not advance last-good or prove health.
 
 `host_reserve_bps` is required and has no default (待實測, §8). `--snat` is a non-loopback IPv4 address. Member and uplink names must match `^fv[a-z0-9_-]{1,13}$` and must differ. Defaults are `fvmb0` and `fvup0`.
 
@@ -205,7 +206,7 @@ records the actual generated-config mTLS delivery test and external acceptance.
 
 A second `install` of the same `release_id` and the same manifest digest, with matching units, directory modes, and `agent.json`, prints `already_current` and exits 0. It does not restart units or change identity or `usage.db`. It reconciles the hookless installer marker and removes the legacy empty `inet fvpn owner` chain, then repeats the baseline probe/seed; the updater must treat the same verified baseline as idempotent and refuse a journal with different content.
 
-The same `release_id` with a different manifest digest is `IMMUTABLE` (exit 1). An equal or lower `release_sequence` with a different id is `DOWNGRADE` (exit 1). A higher sequence replaces binaries and units, moves `current`, and does not enroll again. A same-release run that finds a missing unit or a drifted directory mode prints `repaired`, restores those files and modes, and leaves identity bytes in place.
+The same `release_id` with a different manifest digest is `IMMUTABLE` (exit 1). An equal or lower `release_sequence` with a different id is `DOWNGRADE` (exit 1). A higher sequence replaces binaries and units, moves `current`, and does not enroll again. A same-release run that finds a missing unit or a drifted directory mode prints `repaired`, restores those files and modes, and leaves identity bytes in place. Forwarding that reads `0`, or a missing or changed `60-fvpn-node.conf`, also prints `repaired`: the rerun rewrites the file and turns forwarding back on.
 
 Install takes no DNS input, so the operator adds the `dns` object to `/etc/vpn-node/agent.json` by hand ([node DNS configuration](README.md#config-example)). Every rerun, including a newer release, carries that object into the `agent.json` it renders (`packaging/installer/agentdns.go:20`). The fast path compares the decoded configuration, so a hand edit that only adds `dns` or changes formatting still reports `already_current` and leaves the file untouched. Before any host change, the rerun loads the rendered file with the agent's own loader. A `dns` object the agent would refuse, such as an unknown field, a target that is not host-local, or a resolver without credentials, stops the rerun with exit 1 and leaves `agent.json` as it was. Fix or remove the object and run install again. Changing `dns` still needs an agent restart; a rerun that takes the fast path does not restart the agent.
 
@@ -229,7 +230,7 @@ It reports OS and arch, the current `release_id` and its manifest digest when av
 
 `check` exposes the terminal `updater.state` and `recovery_required` in JSON and text. A sealed failed attempt can leave the current installation consistent, so layout `healthy` alone does not mean the update succeeded. Read `fvpn-updater status` for the terminal state/stage and health; `apply` stderr includes the failed outcome and error code.
 
-A management disconnect is reported and is not, by itself, drift. The updater oneshot is inactive between timer fires; `failed` is drift. `fvpn-node-firstboot` is not required to be active after enrollment.
+IPv4 forwarding that reads `0`, or a missing or changed `/etc/sysctl.d/60-fvpn-node.conf`, is the drift `ip_forward`. A management disconnect is reported and is not, by itself, drift. The updater oneshot is inactive between timer fires; `failed` is drift. `fvpn-node-firstboot` is not required to be active after enrollment.
 
 ## upgrade
 
@@ -275,6 +276,8 @@ Both packaged updater oneshots accept exits 0 and 2 as systemd success (`Success
 
 `remove` stops and disables the units, deletes the unit files, removes the exact hookless `inet fvpn_install` marker after read-back validation, and deletes the netns and dummy links listed in `/var/lib/vpn-node/install/owned.json`. Both remove and purge leave `inet fvpn` to the agent; neither deletes its table or chains. Legacy `created_table` ownership records do not authorize deleting the agent's table. Unexpected contents in `fvpn_install` cause refusal instead of deletion.
 
+`remove` deletes `/etc/sysctl.d/60-fvpn-node.conf` only when the installer created it and the file still holds the installer's text, and sets IPv4 forwarding back to `0` only when the installer was the one that turned it on (`created_sysctl_file` and `enabled_ip_forward` in `owned.json`). A host that already forwarded before install keeps forwarding.
+
 Without `--purge`, identity, `usage.db`, and `/var/lib/vpn-node/update-journal` stay. The message says they were kept. `--purge` deletes those trees and says `purge:`. Retired identity under `identity.retired/` is removed only with `--purge`.
 
 ## reenroll (§6.2, AT07)
@@ -302,6 +305,7 @@ Member units are disabled so a clone does not start `fvpn-node-netbird-up` befor
 
 | Path | Mode | Role |
 |---|---|---|
+| `/etc/sysctl.d/60-fvpn-node.conf` | 0644 | IPv4 forwarding for later boots; deleted by `remove` when the installer created it |
 | `/etc/vpn-node` | 0755 | `agent.json`, `updater.json`, CA, trust bundles, `installed.json`, `firstboot.json` (token path and `enroll_url`; no secret) |
 | `/var/lib/vpn-node` | 0700 | durable node state |
 | `/var/lib/vpn-node/identity` | 0700 | key, certificate, `node.json`, `setup.key` |

@@ -209,6 +209,11 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 	case "netns":
 		_ = j.env.run(ctx, "ip", "netns", "delete", rec.Data)
 		return nil
+	case "sysctl":
+		if rec.Path != j.env.layout().ProcIPForward || rec.Prev != "0" {
+			return errf(ExitFailed, "failed", "rollback refused an unknown kernel parameter")
+		}
+		return os.WriteFile(rec.Path, []byte(rec.Prev+"\n"), 0o644)
 	case "link":
 		_ = j.env.run(ctx, "ip", "link", "delete", rec.Data)
 		return nil

@@ -454,6 +454,12 @@ func baseEnv(t *testing.T, root string) *Env {
 	if err := os.WriteFile(l.ProcBootID, []byte("11111111-1111-4111-8111-111111111111\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Dir(l.ProcIPForward), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(l.ProcIPForward, []byte("0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	calls := &[]string{}
 	markerPresent := false
 	env := &Env{
