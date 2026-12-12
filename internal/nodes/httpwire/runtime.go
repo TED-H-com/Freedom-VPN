@@ -3,8 +3,10 @@ package httpwire
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -67,17 +69,28 @@ func Open(ctx context.Context, pool *pgxpool.Pool, c config.Nodes, log *slog.Log
 	if e != nil {
 		return nil, e
 	}
-	raw, e := os.ReadFile(c.CACertificateFile)
+	der, e := readCertificatePEM(c.CACertificateFile, "invalid node CA PEM")
 	if e != nil {
 		return nil, e
 	}
-	block, rest := pem.Decode(raw)
-	if block == nil || block.Type != "CERTIFICATE" || len(rest) != 0 {
-		return nil, errors.New("invalid node CA PEM")
-	}
-	ca, e := pki.NewCA(ctx, provider, c.CAKeyID, block.Bytes, time.Duration(c.CertificateSeconds)*time.Second)
+	ca, e := pki.NewCA(ctx, provider, c.CAKeyID, der, time.Duration(c.CertificateSeconds)*time.Second)
 	if e != nil {
 		return nil, e
+	}
+	now := time.Now()
+	for _, f := range c.RetiredCACertificateFiles {
+		rder, re := readCertificatePEM(f, "invalid retired node CA PEM")
+		if re == nil {
+			ca, re = ca.WithRetired(rder)
+		}
+		if re != nil {
+			return nil, fmt.Errorf("retired node CA certificate %s: %w", f, re)
+		}
+		// WithRetired parsed it; one outside its validity authenticates
+		// nothing, so keep serving and say so once.
+		if r, pe := x509.ParseCertificate(rder); pe == nil && log != nil && (now.Before(r.NotBefore) || now.After(r.NotAfter)) {
+			log.Warn("retired node CA certificate is not valid now", "file", f, "not_before", r.NotBefore.UTC().Format(time.RFC3339), "not_after", r.NotAfter.UTC().Format(time.RFC3339))
+		}
 	}
 	identity, e := pki.NewService(pool, ca, provider, time.Duration(c.RenewalOverlapSeconds)*time.Second)
 	if e != nil {
@@ -118,4 +131,17 @@ func Open(ctx context.Context, pool *pgxpool.Pool, c config.Nodes, log *slog.Log
 		opt(r)
 	}
 	return r, nil
+}
+
+// readCertificatePEM reads a file holding exactly one PEM certificate block.
+func readCertificatePEM(path, invalid string) ([]byte, error) {
+	raw, e := os.ReadFile(path)
+	if e != nil {
+		return nil, e
+	}
+	block, rest := pem.Decode(raw)
+	if block == nil || block.Type != "CERTIFICATE" || len(rest) != 0 {
+		return nil, errors.New(invalid)
+	}
+	return block.Bytes, nil
 }
