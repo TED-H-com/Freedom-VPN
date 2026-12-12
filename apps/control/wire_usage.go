@@ -74,6 +74,9 @@ func NewUsageDomain(uCfg *config.UsageConfig, pCfg *config.PoliciesConfig, signe
 			if err != nil {
 				return Built{}, err
 			}
+			if err := exportFUPMode(d, h.fupEngine, "usage"); err != nil {
+				return Built{}, err
+			}
 			return Built{
 				Handlers: []any{h},
 				Runners:  []func(context.Context) error{h.RunCleanup},

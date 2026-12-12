@@ -359,6 +359,18 @@ func (e *Engine) SetModeOverride(mode string) {
 	}
 }
 
+// ModeOverride returns the override the engine holds: "shadow", "enforce", or
+// "" when the active fair_use revision's mode governs. A future effective_at
+// still forces shadow mode for that revision (Compute).
+func (e *Engine) ModeOverride() string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.modeOverride == nil {
+		return ""
+	}
+	return string(*e.modeOverride)
+}
+
 func stateKey(memberID uuid.UUID, periodID string) string {
 	return memberID.String() + ":" + periodID
 }
