@@ -30,7 +30,7 @@ append-only billing records retain invoices/refunds and the grace reason.
 
 1. Route by event type and schema version. Do not have an area worker claim and
    discard unrelated global outbox rows. The central dispatcher owns claims via
-   `db.ClaimOutbox`, lease renewal/retry orchestration and completion.
+   `db.ClaimOutboxByLedgerMode`, lease renewal/retry orchestration and completion.
 2. Compile desired node policy from **current** database state while checking
    the aggregate version. Do not replay an old authorization payload after
    revocation. A member event invalidates every device of that member.
@@ -88,6 +88,13 @@ Standalone `ProcessOne` remains available to library callers, but the registered
 jobs do not drain unrelated queues. Periodic `billing.reconcile`,
 `members.reconcile` and `devices.discover` intents are enqueued by
 `worker.RunMemberSchedule`; pages and scheduler slots have stable dedupe IDs.
+`devices.discover` is enqueued only while a `usage_ledger_state` row has mode
+`normal`; `billing.reconcile` and `members.reconcile` are also enqueued while the
+ledger is `frozen` or `reconciling`. While the ledger is `reconciling` under an
+open recovery record, the schedule also queues the recovery catch-up: one full
+`billing.reconcile` run and then one full `members.reconcile` run, whose pages
+carry `recovery_id` and `run_id` and which `complete-recovery` waits for
+(see [durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode)).
 
 Operation and audit resource names use the binding contract
 (`member_device`, `checkout_session`, `entitlement_grant`). Internal outbox

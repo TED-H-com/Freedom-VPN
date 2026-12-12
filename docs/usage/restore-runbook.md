@@ -19,19 +19,19 @@ If PostgreSQL is restored from a backup or point-in-time snapshot taken at $T_{\
 ## 2. Step-by-Step Restore & Replay Procedure (`§17.3`, `AT30`)
 
 ### Step 1: Freeze Ingest (`FreezeIngest`)
-Keep control and worker services stopped while restoring PostgreSQL. Run **freeze-ingest on the restored database before starting either service** (the operator CLI subcommand is `freeze`). Verify that the command succeeds, then start control/worker and proceed to Step 2. D-095 requires this ordering: the restore marker must exist before any compiler can offer a generation based only on restored observations. Frozen usage ingestion returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`), preventing nodes from advancing watermarks or pruning local spools:
+Keep control and worker services stopped while restoring PostgreSQL. Run **freeze-ingest on the restored database before starting either service** (the operator CLI subcommand is `freeze`). Verify that the command succeeds, then proceed to Step 2 with both services still stopped. Control starts alone after `begin-recovery`, and the worker starts only after the recorded withdrawals are re-applied, as the [ordered post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) says (Steps 5 to 7.2). D-095 requires the freeze to come first: the restore marker must exist before any compiler can offer a generation based only on restored observations. Frozen usage ingestion returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`), preventing nodes from advancing watermarks or pruning local spools. Ingest share-locks `usage_ledger_state` before the stream checkpoint (#549): a freeze that starts while an event is being written waits for that event to commit, nothing is accepted after the freeze commits, and a batch that waited on a freeze is refused with `503 DEPENDENCY_UNAVAILABLE`. A steady stream of ingests can keep the freeze waiting until `lock_timeout`; it can then be run again. With control stopped no ingest arrives, which is one more reason to freeze first:
 ```go
 err := usageSvc.FreezeIngest(ctx, actorUUID, "planned snapshot restore")
 ```
 - Sets `usage_ledger_state.mode = 'frozen'` and appends a `usage_ledger.freeze` audit event on `fleet_config:00000000-0000-0000-0000-000000000001` with `usage_ledger_id = "00000000-0000-0000-0000-000000000130"` in `changes.after` (Decision D-051).
 - Atomically records per-node freeze cutoffs and pending `fresh_observation` steps in `node.update` operations with principal `system:restore-observation` (D-095). These operations retain the boundary after recovery completes; audit retention cannot release an unreported node. Repeating `freeze` while already frozen preserves the original cutoff.
 
-**What operators see (D-095):** `GET /api/v1/admin/nodes/{node_id}` includes a `drift` entry with field `desired_state_restore_observation` and observed status **`pending fresh observation after restore`**; the corresponding operation's `fresh_observation` step has the same message. Compilation returns retryable `503 DEPENDENCY_UNAVAILABLE` with this status and node/incarnation IDs, leaving the last issued envelope and generation unchanged. The hold clears on the next successful compile after central receives an observation from the node's current incarnation strictly after the freeze time. `complete-recovery` alone does not clear it, including for a node never compiled during recovery. Receipt time, not the node's `observed_at`, determines freshness; replaying a deduplicated old report cannot release the hold. A completed `fresh_observation` step confirms receipt only, not policy application.
+**What operators see (D-095):** `GET /api/v1/admin/nodes/{node_id}` includes a `drift` entry with field `desired_state_restore_observation` and observed status **`pending fresh observation after restore`**; the corresponding operation's `fresh_observation` step has the same message. Compilation returns retryable `503 DEPENDENCY_UNAVAILABLE` with this status and node/incarnation IDs, leaving the last issued envelope and generation unchanged. The hold clears on the next successful compile after central receives an observation from the node's current incarnation strictly after the freeze time. `complete-recovery` alone does not clear it, including for a node never compiled during recovery. Receipt time, not the node's `observed_at`, determines freshness; replaying a deduplicated old report cannot release the hold. A completed `fresh_observation` step confirms receipt only, not policy application. While the ledger is `frozen` or `reconciling`, a worker job that fails only on this hold is retried without using up an attempt, after 30 seconds clamped to the worker's backoff range and jittered to between half and all of it (15 to 30 seconds with the default backoff), and is counted as `fvpn_worker_events_total{result="restore_hold"}` (#554); in `normal` mode it uses the ordinary attempt budget ([durable worker jobs](../control/WORKER.md)).
 
 ### Step 2: Enter Recovery Mode & Rotate `ledger_epoch` (`BeginRecovery`)
-Invoke `BeginRecovery` with the operator reason and actor ID:
+Invoke `BeginRecovery` with the operator reason and actor ID (the CLI is `begin-recovery`, below):
 ```go
-rec, err := usageSvc.BeginRecovery(ctx, "Restored PostgreSQL from 02:00Z snapshot", "admin:ops-oncall")
+rec, err := usageSvc.BeginRecovery(ctx, usage.RecoveryRequest{Reason: "Restored PostgreSQL from 02:00Z snapshot", Actor: "admin:ops-oncall"})
 ```
 `BeginRecovery` executes a single atomic transaction (`fvpn.recovery_recompute = 'on'`) that:
 1. Allocates `new_epoch = current_epoch + 1` in `usage_ledger_epochs`.
@@ -84,12 +84,22 @@ The node verifies the `recovery` signature against its local trust store before 
    - Marks `gap = TRUE` on all `usage_rollups` for the node's members in `affected_months` (updating or creating 0-byte gap rollup markers if needed, and **never** overwriting the ledger with monthly summary totals).
 
 ### Step 5: Complete Recovery (`CompleteRecovery`)
-Once all active nodes have synchronized to the new `ledger_epoch` and replayed their retained events:
+Once all active nodes have synchronized to the new `ledger_epoch` and replayed their retained events (the CLI is `complete-recovery`, below):
 ```go
-err := usageSvc.CompleteRecovery(ctx, actorUUID)
+report, err := usageSvc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{Actor: actorUUID})
 ```
-- Clears `reconciliation_in_progress = FALSE` on `usage_rollups` while preserving `gap = TRUE` on any periods affected by `replay_unavailable` or event gaps.
-- Sets `usage_ledger_state.mode = 'normal'`, records `completed_at` on `usage_ledger_epochs`, and appends a `usage_ledger.complete_recovery` audit event on `fleet_config:00000000-0000-0000-0000-000000000001` with `usage_ledger_id = "00000000-0000-0000-0000-000000000130"` and `recovery_id` in `changes.after` (Decision D-051).
+`CompleteRecovery(ctx, actor)` is the same call without a skip reason. Under the `usage_ledger_state` lock it refuses with `409 STATE_CONFLICT`, changing nothing, in these cases (#551, #553):
+- The ledger is not `reconciling` under an open recovery record: `usage ledger is <mode>, not reconciling: complete-recovery runs only after begin-recovery` (detail `mode`). Run `begin-recovery` first.
+- A stream of an incarnation that is not revoked still has `highest_contiguous_seq` below `max_seen_seq` in the current epoch: `usage replay has not finished: ...` (details `waiting_for = replay`, `open_stream_count`, and up to 50 `open_streams`). Wait for the node to replay, or for it to report the range `replay_unavailable`. This check sees only gaps below the highest sequence central has received in the new epoch; a node that has not yet uploaded its retained events does not hold it back, so confirm node replay before completing.
+- The worker's recovery catch-up has not finished: `recovery catch-up has not finished: ...` (details `waiting_for = catch_up` and `catch_up`). While the ledger is `reconciling`, the worker's member schedule queues one full `billing.reconcile` run and, after every page of it is delivered, one full `members.reconcile` run, each tagged with the recovery id (#552, [durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode)). The message names each step that is not done: running with its pending rows, not queued yet (for billing, check that the worker is running), or every run ended in a dead letter (the worker queues a new run on its next member schedule tick). A non-blank skip reason (`--skip-catch-up <reason>`) completes without the catch-up, marks the unfinished steps `skipped` and audits the reason; it never skips the replay check.
+
+When it succeeds, it:
+- Marks the `usage_recovery_records` row `completed` with `completed_at` and `completed_by`. If that record is no longer open, it refuses with `recovery record <id> is not open; run begin-recovery again`.
+- Clears `reconciliation_in_progress = FALSE` on the active projection generation's `usage_rollups` while preserving `gap = TRUE` on any periods affected by `replay_unavailable` or event gaps.
+- Sets `usage_ledger_state.mode = 'normal'` with `mode_reason = 'recovery_completed'`, and appends a `usage_ledger.complete_recovery` audit event on `fleet_config:00000000-0000-0000-0000-000000000001` with `usage_ledger_id = "00000000-0000-0000-0000-000000000130"`, `mode`, `ledger_epoch`, `actor`, `recovery_id`, `catch_up`, `dead_lettered_since_recovery` and, when skipped, `catch_up_skipped_reason` in `changes.after` (Decision D-051).
+- Returns `recovery_id`, `ledger_epoch`, `catch_up` (each step's `event_type`, `status`, and `run_id`, `finished_at` or `pending_rows` where they apply), `catch_up_skipped_reason` when skipped, and `dead_lettered_since_recovery`: outbox dead letters since `begin-recovery`, counted by event type. Dead letters are reported, not waited for; review them before relying on the result.
+
+Once the ledger is `normal`, the worker claims every due event type again, including `devices.discover`, `node.reconcile`, the fleet update events and publish operations held during recovery.
 
 ### Step 6: Review devices fenced during the restore (D-076 / D-077)
 
@@ -106,10 +116,11 @@ All five operator recovery and drill-down workflows can be invoked from the CLI 
 ```bash
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json freeze --actor <admin-uuid> --reason "planned snapshot restore"
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json begin-recovery --actor <admin-uuid> --reason "restored snapshot"
-go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json complete-recovery --actor <admin-uuid>
+go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json complete-recovery --actor <admin-uuid> --wait 30m
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json adjust --member-id <uuid> --period 2026-10 --upload-bytes -1024 --download-bytes -2048 --actor <admin-uuid> --reason "correction"
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json drill-down --member-id <uuid> --period 2026-10
 ```
+`complete-recovery --wait <duration>` (default `0`, one attempt; negative is rejected) retries every 5 seconds while the refusal is only `waiting_for = replay` or `catch_up`, and prints `complete-recovery: waiting: <reason>` on stderr each time the reason changes. Any other refusal returns at once; when the time runs out it fails with `still refused after waiting <duration>: <refusal>`. `--skip-catch-up <reason>` needs a non-blank reason. On success the command prints JSON with `status` `normal`, `actor` and the fields listed in Step 5; on failure it prints `fvpn-usage-admin: <error>` on stderr and exits 1.
 
 ---
 

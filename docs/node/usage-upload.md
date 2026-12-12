@@ -14,7 +14,7 @@ Each event in the batch is the stored canonical payload, embedded unchanged. The
 
 ## Results
 
-A 200 applies `ApplyACK`: contiguous `accepted` and `duplicate` results move into the archive, `blocked_seq` and `conflict` or `rejected` stop the prefix, and a later sequence is not archived while an earlier one is unconfirmed. A 503, including a frozen ledger, does not move the ACK. A 429 waits at least `Retry-After` (delta-seconds or HTTP-date) and does not move the ACK. A 422 or 403 keeps the events.
+A 200 applies `ApplyACK`: contiguous `accepted` and `duplicate` results move into the archive, `blocked_seq` and `conflict` or `rejected` stop the prefix, and a later sequence is not archived while an earlier one is unconfirmed. A 503, including a frozen ledger, does not move the ACK. A 429 waits at least `Retry-After` (delta-seconds or HTTP-date) and does not move the ACK. A delta-seconds value that is negative or does not fit in a `time.Duration` is parsed as 0. A 422 or 403 keeps the events.
 
 For the current stream, a 409 `LEDGER_EPOCH_MISMATCH`, or a 200 whose `ledger_epoch` is not the verified one, fetches the checkpoint and does not apply that batch's ACK. Retired streams follow the hand-off rules below. A 409 `USAGE_EVENT_CONFLICT` sets `blocked_seq` to the first sequence in the batch and keeps the payload. The contract path for a hash conflict is the per-event `conflict` status on 200 (`USAGE_EVENT_CONFLICT`). Fake control's default is that 200 form. `SetUsageConflict` keeps the whole-request 409 path for the regression test. The uploader accepts both.
 
@@ -70,7 +70,7 @@ mismatches retain the payload and use capped exponential backoff. Each failed
 retired attempt allows a current-stream attempt before retrying the origin,
 so a recovery problem cannot starve live uploads. There is no arbitrary attempt
 count that silently discards usage. The uploader bounds delay (default 1 second
-to 5 minutes), respects `Retry-After`, and stops retrying final receipts.
+to 5 minutes), respects `Retry-After` (a negative or unrepresentable delta-seconds value counts as 0), and stops retrying final receipts.
 
 ### Retained recovery gaps
 

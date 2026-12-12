@@ -3,8 +3,9 @@
 Add one domain constructor line to `Domains()` in `apps/worker/jobs.go`.
 The domain build returns its job registry, immutable context values and any
 background runners through the [composition seam](COMPOSITION.md). The registry is copied at dispatcher construction and is
-immutable during execution. Unknown event types retry and eventually dead-letter;
-they are never silently acknowledged.
+immutable during execution. Unknown event types retry and eventually dead-letter
+while the usage ledger is `normal`; during a ledger recovery they are not claimed
+(see below). They are never silently acknowledged.
 
 ```go
 func handler(ctx context.Context, event db.ClaimedEvent) (string, error) {
@@ -18,8 +19,8 @@ func handler(ctx context.Context, event db.ClaimedEvent) (string, error) {
 }
 ```
 
-Workers use `ClaimOutbox` with SKIP LOCKED leases, a unique process name and fencing
-token. Only a current unexpired claim can finish, retry or dead-letter. Successful
+Workers claim with `ClaimOutboxByLedgerMode` (SKIP LOCKED leases, a unique process
+name and fencing token), which applies the usage-ledger recovery filter below. Only a current unexpired claim can finish, retry or dead-letter. Successful
 completion atomically records its evidence receipt and delivery time. Handlers
 must honor context cancellation and return before the configured job timeout,
 which is shorter than the lease. A crashed worker's expired lease makes the same
@@ -50,6 +51,41 @@ recovery a batch that touches a held node compiles none of its nodes, so the
 nodes that already reported do not get a new generation on every retry; they
 still pick up the current state through their own desired-state requests. In
 `normal` mode a held job uses the ordinary attempt budget.
+
+## Usage-ledger recovery mode
+
+While no `usage_ledger_state` row has mode `normal` (the ledger is `frozen` or
+`reconciling`, or the row is missing), the dispatcher claims a due event only when
+its type is on the recovery list in `apps/worker/recovery_mode.go`, or when it is a
+`node.publication_changed` event whose operation is a withdrawal (`node.unpublish`,
+`node.disable`, `node.revoke` or `node.retire`). Every other due event stays
+unleased, keeps its attempts and runs once the ledger is `normal` again (#546).
+
+- Claimed during recovery: `member.entitlement_changed`, `member.grant_revoked`,
+  `member.suspended`, `device.authorized`, `device.revoked`, `netbird.device_sync`,
+  `members.reconcile`, `billing.reconcile`, `billing.inbox_received`,
+  `node.staleness.sweep`, `node.generation_hold.check`, `node.peer.observe`,
+  `node.resolver_documents.reconcile`, `node.netbird_routes.reconcile`,
+  `dns.publish` and `dns.feed.refresh`.
+- Waiting until `normal`: `devices.discover`, `node.reconcile`,
+  `fleet.update_created`, `fleet.first_sync_created`, `fleet.update_retry`,
+  `fleet.release_support_changed`, `node.updated`, `node.provision.requested`,
+  `node.peer.discover`, `release.verify`, `policy.activated`, `fup.evaluate`,
+  `fup.member_generation_changed`, `usage.projection_rebuild`,
+  `usage.retention_purge`, publish operations, and any type on neither list.
+
+The member schedule does not enqueue a waiting type (`devices.discover`) until the
+ledger is `normal`. The node schedule still seeds `node.reconcile`, coalesced to one
+undelivered row, and that row waits unleased.
+
+While the ledger is `reconciling` under an open recovery record, the member
+schedule also queues the recovery catch-up (#552): one full `billing.reconcile`
+run, then, after every page of that run is delivered, one full `members.reconcile`
+run. Each page carries `recovery_id` and `run_id`. The schedule checks at its start
+and on each `device_sync_seconds` tick; a step with a page still waiting is left
+alone, and a step whose runs all ended in a dead letter gets a fresh run.
+`fvpn-usage-admin complete-recovery` waits for both steps (#553); see the
+[usage restore runbook](../usage/restore-runbook.md#step-5-complete-recovery-completerecovery).
 
 `fvpn-worker -config control.json` uses the same secret-file/configuration loader.
 Its separate metrics/health listener defaults to loopback; keep it private.

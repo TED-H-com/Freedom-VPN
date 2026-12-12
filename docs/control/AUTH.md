@@ -83,7 +83,12 @@ session actions through `db.AppendAudit` because the audit HTTP reader imports a
 
 Browser authentication applies two complementary token-bucket limiters that can
 be raised in a lab via `internal/config` (`docs/control/config.example.json`)
-and can never be disabled (startup validation rejects zero burst or zero refill):
+and can never be disabled (startup validation rejects zero burst or zero refill).
+Every bucket `per_second` must lie in `0.00001`–`100000` inclusive and every `burst`
+in `1`–`100000`; an out-of-range bucket fails startup with `invalid rate bucket: <name>`,
+for example `invalid rate bucket: login_rate`. `login_subject_per_minute` must lie in
+`1`–`100000`, and a value outside that range fails with
+`invalid rate bucket: login_subject_per_minute`:
 
 1. **Per-source-address limiter (`login_rate`, default `burst: 40`, `per_second: 1` / 60 per minute):**
    Enforced in `httpapi.BrowserRoutesWithMetrics` before handler execution.

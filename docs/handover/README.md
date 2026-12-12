@@ -1,7 +1,7 @@
 # Wave 4 Hand-Over Documentation (`docs/handover/`)
 
-**Archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; consolidated deliveries and guide revisions.
-**Earlier archived cut:** [follow-up 54](follow-up-54.md), #533, #534, #535 and #536 at `2f5159f3`; the registers below retain that cut's content.
+**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; consolidated deliveries and guide revisions.
+**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; the registers below retain that cut's content.
 
 This directory contains the production deployment, backup/restore, parameter calibration, operator, and bilingual member guides for Freedom VPN v1 (`§16`–`§22`, Work Package `WP12`). Lab and acceptance evidence across the repository is recorded as dated JSON and Markdown pairs under `docs/e2e/runs/<utc-date>/<id>.json` and `<id>.md` sharing a `run_id` and `source_commit` (`docs/e2e/README.md`).
 
