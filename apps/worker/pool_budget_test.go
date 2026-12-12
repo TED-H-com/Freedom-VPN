@@ -15,7 +15,7 @@ func TestAPI01_PoolBudgetBound(t *testing.T) {
 	for _, tc := range []struct {
 		concurrency int
 		want        int32
-	}{{1, 9}, {4, 24}, {11, 59}} {
+	}{{1, 10}, {4, 25}, {11, 60}} {
 		size, err := PoolSize(tc.concurrency)
 		if err != nil || size != tc.want {
 			t.Fatalf("concurrency=%d size=%d want=%d err=%v", tc.concurrency, size, tc.want, err)

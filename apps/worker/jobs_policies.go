@@ -14,11 +14,13 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/desiredstate"
 	"github.com/TED-H-com/Freedom-VPN/internal/fup"
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	"github.com/TED-H-com/Freedom-VPN/internal/operations"
 	usagepkg "github.com/TED-H-com/Freedom-VPN/internal/usage"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 )
 
@@ -131,8 +133,10 @@ func policies() Domain {
 // loaded from Dependencies.Config.PoliciesConfigFile via config.LoadPolicies.
 func NewPoliciesDomain(cfg *config.PoliciesConfig, compiler membersruntime.Compiler) Domain {
 	return Domain{
-		Name:     "policies",
-		Describe: func() registration { return registration{Jobs: policyJobs()} },
+		Name: "policies",
+		Describe: func() registration {
+			return registration{Jobs: policyJobs(), Runners: []Runner{policiesRunner(nil, nil)}}
+		},
 		Build: func(_ context.Context, d Dependencies) (Built, error) {
 			if err := config.ValidatePoliciesCentralBounds(d.Config); err != nil {
 				return Built{}, err
@@ -166,7 +170,7 @@ func NewPoliciesDomain(cfg *config.PoliciesConfig, compiler membersruntime.Compi
 				logger = slog.Default()
 			}
 			logger.Info("fair-use mode override loaded", "engine", "policies", "fup_mode", fup.ModeOverrideLabel(s.FUPEngine))
-			return Built{
+			return (Built{
 				Jobs: PolicyJobs(),
 				Context: func(ctx context.Context) context.Context {
 					ctx = WithPolicies(ctx, s)
@@ -176,7 +180,7 @@ func NewPoliciesDomain(cfg *config.PoliciesConfig, compiler membersruntime.Compi
 					}
 					return ctx
 				},
-			}, nil
+			}).withRunners(policiesRunner(s, logger)), nil
 		},
 	}
 }
@@ -355,6 +359,14 @@ func handleFUPEvaluate(ctx context.Context, s *PoliciesServices, event db.Claime
 		periodID = fup.CurrentUTCMonthPeriodID(time.Now().UTC())
 	}
 
+	// The shadow branch of Engine.Compute keeps the member's generation, so a
+	// state that leaves enforce emits no fup.member_generation_changed. Read the
+	// stored mode first; a move to shadow then recompiles the carrying exits here.
+	var prevMode string
+	if err := s.Pool.QueryRow(ctx, `SELECT mode FROM fup_member_states WHERE member_id = $1 AND period_id = $2`, memberID, periodID).Scan(&prevMode); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("fup worker: read stored fair-use mode: %w", err)
+	}
+
 	if payload.AllowRelaxation {
 		s.FUPWorker.NotifyLedgerCorrection(memberID, periodID, payload.RelaxationReason)
 	} else {
@@ -364,10 +376,39 @@ func handleFUPEvaluate(ctx context.Context, s *PoliciesServices, event db.Claime
 	if err != nil {
 		return "", fmt.Errorf("fup worker: flush evaluation: %w", err)
 	}
+	for _, res := range results {
+		if res == nil || res.MemberID != memberID || res.PeriodID != periodID {
+			continue
+		}
+		if prevMode == string(api.FairUsePayloadModeEnforce) && res.Mode == api.FairUsePayloadModeShadow && !res.GenerationIncremented && !res.LatePeriodEvent {
+			if err := recompileMemberRates(ctx, s, memberID); err != nil {
+				return "", err
+			}
+		}
+		break
+	}
 	if len(results) == 0 {
 		return "member:" + memberID.String(), nil
 	}
 	return "fup_evaluation:" + results[0].EvaluationID.String(), nil
+}
+
+// recompileMemberRates recompiles the exits carrying one member, as a
+// fup.member_generation_changed event would. The compiler's replay check
+// compares the member's mode as well as its generation, so a mode change alone
+// produces a new envelope.
+func recompileMemberRates(ctx context.Context, s *PoliciesServices, memberID uuid.UUID) error {
+	payload, err := canonjson.Marshal(map[string]any{"member_id": memberID.String()})
+	if err != nil {
+		return err
+	}
+	return recompilePolicyEvent(ctx, s, db.ClaimedEvent{OutboxEvent: db.OutboxEvent{
+		AggregateID:   memberID,
+		AggregateType: "member",
+		EventType:     desiredstate.EventFUPMemberGenerationChanged,
+		SchemaVersion: 1,
+		Payload:       payload,
+	}})
 }
 
 func handleFUPMemberGenerationChanged(ctx context.Context, s *PoliciesServices, event db.ClaimedEvent) (string, error) {

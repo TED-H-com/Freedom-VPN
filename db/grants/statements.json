@@ -2024,6 +2024,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT dead_lettered_at IS NOT NULL FROM outbox_events WHERE id=$1",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT definition_id, type, payload FROM policy_revisions WHERE id = $1",
    "roles": [
     "fvpn_worker"
@@ -3326,6 +3334,14 @@
   },
   {
    "sql": "SELECT member_id=$4 AND subscription_id=$5 AND amount_minor=$6 AND currency=$7 AND service_start=$8 AND service_end=$9 AND original_invoice_ref=$10 FROM billing_records WHERE provider=$1 AND record_type=$2 AND external_reference=$3",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT mode FROM fup_member_states WHERE member_id = $1 AND period_id = $2",
    "roles": [
     "fvpn_worker"
    ],
@@ -6121,6 +6137,14 @@
    "sql": "WITH acknowledged AS MATERIALIZED ( SELECT node_id,subject_type,subject_id FROM node_subject_removals WHERE node_id=$1 AND generation<=$2::numeric AND compiled_at<=$3 AND EXISTS(SELECT 1 FROM desired_states WHERE node_id=$1 AND incarnation_id=$4 AND generation=$2::numeric) ORDER BY node_id,subject_type,subject_id FOR UPDATE) DELETE FROM node_subject_removals r USING acknowledged a WHERE r.node_id=a.node_id AND r.subject_type=a.subject_type AND r.subject_id=a.subject_id",
    "roles": [
     "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "WITH active AS ( SELECT pr.id, CASE WHEN $2 < (pr.payload->>'effective_at')::timestamptz THEN 'shadow' ELSE COALESCE(NULLIF($5::text, ''), pr.payload->>'mode') END AS mode FROM policy_definitions pd JOIN policy_revisions pr ON pr.id = pd.active_revision_id WHERE pd.type = 'fair_use' ORDER BY pd.updated_at DESC LIMIT 1 ), pending AS ( SELECT DISTINCT payload->>'member_id' AS member_id FROM outbox_events WHERE event_type = 'fup.evaluate' AND delivered_at IS NULL AND dead_lettered_at IS NULL AND payload->>'period_id' = $1 ) SELECT m.id, s.last_computed_at, a.id FROM active a CROSS JOIN members m LEFT JOIN fup_member_states s ON s.member_id = m.id AND s.period_id = $1 WHERE m.status = 'active' AND m.id > $3 AND NOT EXISTS (SELECT 1 FROM pending p WHERE p.member_id = m.id::text) AND CASE WHEN s.id IS NULL THEN EXISTS ( SELECT 1 FROM fup_member_overrides o WHERE o.member_id = m.id AND o.revoked_at IS NULL AND o.valid_from <= $2 AND o.valid_until > $2 ) ELSE ( s.policy_revision_id <> a.id OR s.mode IS DISTINCT FROM a.mode OR s.override_valid_until <= $2 OR EXISTS (SELECT 1 FROM fup_member_overrides o WHERE o.id = s.override_id AND o.revoked_at IS NOT NULL) OR EXISTS ( SELECT 1 FROM fup_member_overrides o WHERE o.member_id = m.id AND o.revoked_at IS NULL AND o.valid_from > s.last_computed_at AND o.valid_from <= $2 AND o.valid_until > $2 ) ) END ORDER BY m.id LIMIT $4",
+   "roles": [
+    "fvpn_worker"
    ],
    "source": "literal",
    "plan": true
