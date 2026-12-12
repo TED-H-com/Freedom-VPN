@@ -110,7 +110,7 @@ func TestAT30_D095_HTTPRestoreCacheProbe(t *testing.T) {
 			}
 			if tc.completeBeforeObservation {
 				usagetest.CompleteRecoveryCatchUp(t, r.Pool)
-				if err = ledger.CompleteRecovery(t.Context(), nodes.SystemActorUUID.String()); err != nil {
+				if _, err = usagetest.CompleteRecoveryAcceptingNodes(t, ledger, nodes.SystemActorUUID.String()); err != nil {
 					t.Fatal(err)
 				}
 			}

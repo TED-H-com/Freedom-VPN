@@ -182,9 +182,22 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		fs.SetOutput(io.Discard)
 		actor := fs.String("actor", "", "actor UUID or identifier")
 		skip := fs.String("skip-catch-up", "", "reason to complete without waiting for the recovery catch-up runs (audited)")
-		wait := fs.Duration("wait", 0, "keep retrying for up to this long while replay or catch-up has not finished")
+		wait := fs.Duration("wait", 0, "keep retrying for up to this long while replay, catch-up or a node has not finished")
+		var acceptNodes []uuid.UUID
+		fs.Func("accept-waiting-node", "node ID to complete with while it still waits; repeat for each node (audited)", func(v string) error {
+			id, err := uuid.Parse(strings.TrimSpace(v))
+			if err != nil {
+				return fmt.Errorf("invalid node ID %q: %w", v, err)
+			}
+			acceptNodes = append(acceptNodes, id)
+			return nil
+		})
+		acceptReason := fs.String("accept-waiting-reason", "", "reason for completing with the --accept-waiting-node nodes still waiting (audited)")
 		if err := fs.Parse(rest); err != nil {
 			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("complete-recovery: unexpected argument %q", fs.Arg(0))
 		}
 		if *wait < 0 {
 			return errors.New("--wait must not be negative")
@@ -192,7 +205,15 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		if flagSet(fs, "skip-catch-up") && strings.TrimSpace(*skip) == "" {
 			return errors.New("--skip-catch-up needs a non-blank reason")
 		}
-		report, err := completeRecoveryWaiting(ctx, svc, usage.CompleteRecoveryRequest{Actor: *actor, SkipCatchUpReason: *skip}, *wait)
+		if len(acceptNodes) > 0 && strings.TrimSpace(*acceptReason) == "" {
+			return errors.New("--accept-waiting-node needs --accept-waiting-reason with a non-blank reason")
+		}
+		if flagSet(fs, "accept-waiting-reason") && len(acceptNodes) == 0 {
+			return errors.New("--accept-waiting-reason needs at least one --accept-waiting-node")
+		}
+		report, err := completeRecoveryWaiting(ctx, svc, usage.CompleteRecoveryRequest{
+			Actor: *actor, SkipCatchUpReason: *skip, AcceptWaitingNodes: acceptNodes, AcceptWaitingReason: *acceptReason,
+		}, *wait)
 		if err != nil {
 			return err
 		}
@@ -292,8 +313,9 @@ var completeRecoveryPoll = 5 * time.Second
 var completeRecoveryProgress io.Writer = os.Stderr
 
 // completeRecoveryWaiting retries complete-recovery for up to wait while it is
-// refused only because replay or the recovery catch-up has not finished. Any
-// other refusal, and the last refusal when wait runs out, is returned as is.
+// refused only because replay, the recovery catch-up or a serving node it was
+// not told to accept has not finished. Any other refusal, and the last refusal
+// when wait runs out, is returned as is.
 func completeRecoveryWaiting(ctx context.Context, svc *usage.Service, req usage.CompleteRecoveryRequest, wait time.Duration) (usage.RecoveryCompletion, error) {
 	deadline := time.Now().Add(wait)
 	var last string
@@ -342,14 +364,14 @@ func (e *notReadyError) Error() string {
 }
 
 // waitingForRecovery reports whether complete-recovery was refused because
-// replay or the recovery catch-up has not finished yet.
+// replay, the recovery catch-up or a serving node has not finished yet.
 func waitingForRecovery(err error) bool {
 	var ae *apierr.Error
 	if !errors.As(err, &ae) || ae.Code != apierr.StateConflict {
 		return false
 	}
 	switch ae.Details["waiting_for"] {
-	case "replay", "catch_up":
+	case "replay", "catch_up", "nodes":
 		return true
 	}
 	return false

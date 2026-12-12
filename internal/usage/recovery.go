@@ -337,6 +337,14 @@ type CompleteRecoveryRequest struct {
 	// recovery catch-up runs; the reason is recorded in the audit row. It never
 	// skips the replay check.
 	SkipCatchUpReason string
+	// AcceptWaitingNodes names nodes the operator accepts as still waiting
+	// (observation, usage or policy, as RecoveryReadiness reports them), such
+	// as a node being replaced. AcceptWaitingReason must be non-blank with it;
+	// the accepted nodes, what each still waits for, and the reason are
+	// recorded in the audit row. A waiting node it does not name still refuses
+	// completion, and it never skips the replay or catch-up checks.
+	AcceptWaitingNodes  []uuid.UUID
+	AcceptWaitingReason string
 }
 
 // RecoveryCompletion reports what complete-recovery found when it succeeded.
@@ -345,10 +353,13 @@ type RecoveryCompletion struct {
 	LedgerEpoch               uuid.UUID      `json:"ledger_epoch"`
 	CatchUp                   []CatchUpStep  `json:"catch_up"`
 	CatchUpSkippedReason      string         `json:"catch_up_skipped_reason,omitempty"`
+	AcceptedWaitingNodes      []WaitingNode  `json:"accepted_waiting_nodes"`
+	AcceptedWaitingReason     string         `json:"accepted_waiting_reason,omitempty"`
 	DeadLetteredSinceRecovery map[string]int `json:"dead_lettered_since_recovery"`
 }
 
-// CompleteRecovery is CompleteRecoveryWithReport without a skip reason.
+// CompleteRecovery is CompleteRecoveryWithReport with no skip reason and no
+// accepted waiting node, so it refuses while any serving node still waits.
 func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 	_, err := s.CompleteRecoveryWithReport(ctx, CompleteRecoveryRequest{Actor: actor})
 	return err
@@ -362,7 +373,11 @@ func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 //     replay_unavailable first); details carry waiting_for = "replay";
 //   - while the recovery catch-up runs (RecoveryCatchUpSteps) have not all been
 //     delivered, unless SkipCatchUpReason is given; details carry
-//     waiting_for = "catch_up".
+//     waiting_for = "catch_up";
+//   - while a serving node has not reported since its restore cutoff, has not
+//     returned the usage events the restore lost, or has not applied its newest
+//     desired state (RecoveryReadiness's observation, usage and policy), unless
+//     AcceptWaitingNodes names it; details carry waiting_for = "nodes".
 //
 // Dead letters since the recovery began are reported, not waited for.
 func (s *Service) CompleteRecoveryWithReport(ctx context.Context, req CompleteRecoveryRequest) (RecoveryCompletion, error) {
@@ -371,6 +386,19 @@ func (s *Service) CompleteRecoveryWithReport(ctx context.Context, req CompleteRe
 		return RecoveryCompletion{}, apierr.Validation("actor is required", apierr.FieldError{Field: "/actor", Reason: "required"})
 	}
 	skipReason := strings.TrimSpace(req.SkipCatchUpReason)
+	acceptReason := strings.TrimSpace(req.AcceptWaitingReason)
+	if len(req.AcceptWaitingNodes) > 0 && acceptReason == "" {
+		return RecoveryCompletion{}, apierr.Validation("a reason is required to accept waiting nodes",
+			apierr.FieldError{Field: "/accept_waiting_reason", Reason: "required"})
+	}
+	if len(req.AcceptWaitingNodes) == 0 && acceptReason != "" {
+		return RecoveryCompletion{}, apierr.Validation("name the waiting nodes the reason accepts",
+			apierr.FieldError{Field: "/accept_waiting_nodes", Reason: "required"})
+	}
+	accept := make(map[uuid.UUID]bool, len(req.AcceptWaitingNodes))
+	for _, id := range req.AcceptWaitingNodes {
+		accept[id] = true
+	}
 	now := s.now()
 	var result RecoveryCompletion
 	err := db.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
@@ -409,6 +437,14 @@ func (s *Service) CompleteRecoveryWithReport(ctx context.Context, req CompleteRe
 		var recoveryBegan time.Time
 		if err := tx.QueryRow(ctx, `SELECT created_at FROM usage_recovery_records WHERE id = $1`, *state.ActiveRecoveryID).Scan(&recoveryBegan); err != nil {
 			return fmt.Errorf("usage: read recovery record: %w", err)
+		}
+		nodeRows, err := nodeReadinessRowsInTx(ctx, tx, state.LedgerEpoch, recoveryBegan)
+		if err != nil {
+			return err
+		}
+		refused, accepted := splitWaitingNodes(nodeRows, accept)
+		if len(refused) > 0 {
+			return nodesNotCaughtUpError(refused)
 		}
 		deadLetters, err := deadLettersSinceInTx(ctx, tx, recoveryBegan)
 		if err != nil {
@@ -458,6 +494,10 @@ func (s *Service) CompleteRecoveryWithReport(ctx context.Context, req CompleteRe
 		if !caughtUp {
 			afterMap["catch_up_skipped_reason"] = skipReason
 		}
+		afterMap["accepted_waiting_nodes"] = accepted
+		if len(accepted) > 0 {
+			afterMap["accepted_waiting_reason"] = acceptReason
+		}
 		afterBytes, err := json.Marshal(afterMap)
 		if err != nil {
 			return fmt.Errorf("usage: encode complete_recovery audit: %w", err)
@@ -478,10 +518,14 @@ func (s *Service) CompleteRecoveryWithReport(ctx context.Context, req CompleteRe
 			RecoveryID:                *state.ActiveRecoveryID,
 			LedgerEpoch:               state.LedgerEpoch,
 			CatchUp:                   steps,
+			AcceptedWaitingNodes:      accepted,
 			DeadLetteredSinceRecovery: deadLetters,
 		}
 		if !caughtUp {
 			result.CatchUpSkippedReason = skipReason
+		}
+		if len(accepted) > 0 {
+			result.AcceptedWaitingReason = acceptReason
 		}
 		return nil
 	})

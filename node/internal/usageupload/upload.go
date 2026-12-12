@@ -28,6 +28,12 @@ const (
 	// does not set these numbers. The contract maximum is 1000 events.
 	DefaultMaxEvents = 100
 	DefaultMaxBytes  = 512_000
+	// DefaultCheckpointRefresh is how long an idle uploader waits before it
+	// reads the checkpoint again. An upload learns a new ledger epoch from
+	// its response; a node with nothing to send learns it here, so its
+	// archive replays after a restore without member traffic. The spec does
+	// not set this number.
+	DefaultCheckpointRefresh = 5 * time.Minute
 
 	defaultBackoffBase   = time.Second
 	defaultBackoffCap    = 5 * time.Minute
@@ -73,6 +79,9 @@ type Config struct {
 	BackoffBase   time.Duration
 	BackoffCap    time.Duration
 	BackoffFactor int
+	// CheckpointRefresh overrides DefaultCheckpointRefresh. Zero keeps the
+	// default.
+	CheckpointRefresh time.Duration
 }
 
 // Uploader drains the outbox. Upload continues while member forwarding is
@@ -89,16 +98,18 @@ type Uploader struct {
 	log      *slog.Logger
 	hook     Hook
 
-	base   time.Duration
-	cap    time.Duration
-	factor int
+	base    time.Duration
+	cap     time.Duration
+	factor  int
+	refresh time.Duration
 
 	bo         time.Duration
 	lastSend   time.Time
 	tryCurrent bool // one live-stream turn after a failed retired attempt
 
-	mu    sync.Mutex
-	needs bool
+	mu        sync.Mutex
+	needs     bool
+	lastCheck time.Time // last checkpoint request, by Restore or the idle refresh
 }
 
 // NeedsRestore reports that a checkpoint fetch is still required. The agent
@@ -133,6 +144,7 @@ func New(cfg Config) (*Uploader, error) {
 		interval: cfg.Interval, maxEv: cfg.MaxEvents, maxBytes: cfg.MaxBytes,
 		now: cfg.Now, sleep: cfg.Sleep, rand: cfg.Rand, log: cfg.Logger, hook: cfg.Hook,
 		base: cfg.BackoffBase, cap: cfg.BackoffCap, factor: cfg.BackoffFactor,
+		refresh: cfg.CheckpointRefresh,
 	}
 	if u.interval <= 0 {
 		u.interval = DefaultInterval
@@ -176,6 +188,12 @@ func New(cfg Config) (*Uploader, error) {
 	if u.factor < 2 {
 		u.factor = defaultBackoffFactor
 	}
+	if u.refresh <= 0 {
+		u.refresh = DefaultCheckpointRefresh
+	}
+	// The agent calls Restore at startup, so the first idle refresh waits a
+	// full period.
+	u.lastCheck = u.now()
 	return u, nil
 }
 
@@ -497,26 +515,60 @@ func (u *Uploader) block(ctx context.Context, seq uint64) error {
 }
 
 func (u *Uploader) fetchCheckpoint(ctx context.Context) error {
+	return u.readCheckpoint(ctx, true)
+}
+
+// readCheckpoint fetches and applies the checkpoint. A success or 404 clears
+// NeedsRestore. A failure sets it only when markFailed is true; the idle
+// refresh leaves it alone and tries again after the next period, so a
+// fault it finds does not turn into a fetch on every agent step.
+func (u *Uploader) readCheckpoint(ctx context.Context, markFailed bool) error {
+	u.mu.Lock()
+	u.lastCheck = u.now()
+	u.mu.Unlock()
+	fail := func(err error) error {
+		if markFailed {
+			u.noteRestore(true)
+		}
+		return err
+	}
 	status, body, err := u.tr.GetUsageCheckpoint(ctx)
 	if err != nil {
-		u.noteRestore(true)
-		return err
+		return fail(err)
 	}
 	if status == http.StatusNotFound {
 		u.noteRestore(false)
 		return nil
 	}
 	if status != http.StatusOK {
-		u.noteRestore(true)
-		return fmt.Errorf("usageupload: checkpoint status %d", status)
+		return fail(fmt.Errorf("usageupload: checkpoint status %d", status))
+	}
+	before, err := u.store.Head(ctx)
+	if err != nil {
+		return fail(err)
 	}
 	if err := u.store.ApplyCheckpoint(ctx, body, u.now()); err != nil {
-		u.noteRestore(true)
-		return err
+		return fail(err)
 	}
 	u.noteRestore(false)
-	u.log.Info("usage checkpoint applied")
+	if markFailed {
+		u.log.Info("usage checkpoint applied")
+	} else if after, err := u.store.Head(ctx); err == nil && after.LedgerEpoch != before.LedgerEpoch {
+		u.log.Info("usage checkpoint applied", "reason", "idle refresh")
+	}
 	return nil
+}
+
+// refreshDue reports that nothing has reached the usage API for a whole
+// refresh period: no upload and no checkpoint request.
+func (u *Uploader) refreshDue() bool {
+	u.mu.Lock()
+	last := u.lastCheck
+	u.mu.Unlock()
+	if u.lastSend.After(last) {
+		last = u.lastSend
+	}
+	return u.now().Sub(last) >= u.refresh
 }
 
 func (u *Uploader) hookStep(step string) error {
@@ -539,6 +591,8 @@ func errorCode(resp []byte) string {
 
 // Run uploads until ctx is cancelled. A full outbox sends before the 60s
 // period. Failures wait with bounded exponential backoff and ±20% jitter.
+// When nothing has been sent or fetched for a refresh period, Run reads the
+// checkpoint, which is how an idle node adopts a new ledger epoch.
 func (u *Uploader) Run(ctx context.Context) error {
 	for {
 		if err := ctx.Err(); err != nil {
@@ -547,6 +601,14 @@ func (u *Uploader) Run(ctx context.Context) error {
 		due, err := u.due(ctx)
 		if err != nil {
 			return err
+		}
+		if !due && u.refreshDue() {
+			if err := u.readCheckpoint(ctx, false); err != nil && ctx.Err() == nil {
+				u.log.Warn("usage checkpoint refresh", "err", err.Error())
+			}
+			if due, err = u.due(ctx); err != nil {
+				return err
+			}
 		}
 		if due {
 			err = u.Once(ctx)

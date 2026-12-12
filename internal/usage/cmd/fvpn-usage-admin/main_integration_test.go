@@ -277,6 +277,68 @@ func TestCLI_CompleteRecoveryWaitAndSkip(t *testing.T) {
 	}
 }
 
+// TestCLI_CompleteRecoveryWaitsForNodes proves --wait keeps waiting while a
+// serving node has not reported since the restore, and --accept-waiting-node
+// with --accept-waiting-reason completes with that node and audits it.
+func TestCLI_CompleteRecoveryWaitsForNodes(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := newCLIService(t)
+	progress := &lockedBuffer{}
+	setCompleteRecoveryWait(t, 10*time.Millisecond, progress)
+	node, inc := uuid.New(), uuid.New()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO nodes(id, lifecycle_state, provisioning_state) VALUES ($1, 'registered', 'ready')`, []any{node}},
+		{`INSERT INTO node_incarnations(id, node_id, public_key_fingerprint, os, arch)
+			VALUES ($1, $2, decode(repeat('55', 32), 'hex'), 'ubuntu', 'amd64')`, []any{inc, node}},
+		{`UPDATE nodes SET current_incarnation_id = $2, resource_version = resource_version + 1 WHERE id = $1`, []any{node, inc}},
+	} {
+		if _, err := pool.Exec(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("seed node: %v", err)
+		}
+	}
+	var out bytes.Buffer
+	if err := Run(ctx, svc, []string{"begin-recovery", "--actor", "ops-admin", "--reason", "restore snapshot"}, &out); err != nil {
+		t.Fatalf("Run begin-recovery: %v", err)
+	}
+	usagetest.CompleteRecoveryCatchUp(t, pool)
+
+	out.Reset()
+	err := Run(ctx, svc, []string{"complete-recovery", "--actor", "ops-admin", "--wait", "50ms"}, &out)
+	if !waitingForRecovery(err) || !strings.Contains(err.Error(), "still refused after waiting 50ms") ||
+		!strings.Contains(err.Error(), "node "+node.String()+" waits for observation, usage, policy") || out.Len() != 0 {
+		t.Fatalf("complete-recovery --wait 50ms with a node waiting: err %v output %q", err, out.String())
+	}
+	if !strings.Contains(progress.String(), "complete-recovery: waiting: STATE_CONFLICT: 1 serving node has not caught up") {
+		t.Fatalf("progress = %q", progress.String())
+	}
+
+	err = Run(ctx, svc, []string{"complete-recovery", "--actor", "ops-admin",
+		"--accept-waiting-node", node.String(), "--accept-waiting-reason", "exit replaced"}, &out)
+	if err != nil {
+		t.Fatalf("complete-recovery --accept-waiting-node: %v", err)
+	}
+	var completed struct {
+		Status string              `json:"status"`
+		Nodes  []usage.WaitingNode `json:"accepted_waiting_nodes"`
+		Reason string              `json:"accepted_waiting_reason"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &completed); err != nil {
+		t.Fatalf("unmarshal complete-recovery output %q: %v", out.String(), err)
+	}
+	if completed.Status != "normal" || completed.Reason != "exit replaced" || len(completed.Nodes) != 1 ||
+		completed.Nodes[0].NodeID != node || completed.Nodes[0].NodeIncarnationID != inc {
+		t.Fatalf("complete-recovery --accept-waiting-node output = %s", out.String())
+	}
+	var audited string
+	if err := pool.QueryRow(ctx, `SELECT after_diff->'accepted_waiting_nodes'->0->>'node_id' FROM audit_events
+		WHERE action = 'usage_ledger.complete_recovery' AND after_diff->>'accepted_waiting_reason' = 'exit replaced'`).Scan(&audited); err != nil || audited != node.String() {
+		t.Fatalf("audit accepted node = %q, %v", audited, err)
+	}
+}
+
 // TestCLI_HoldAndReleaseWorker proves hold-worker sets the hold with its
 // reason and audits it, holding again replaces the reason, release-worker
 // clears it and audits once, and a second release changes nothing.

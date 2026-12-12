@@ -17,8 +17,9 @@ func TestRun_ValidationErrors(t *testing.T) {
 	}
 }
 
-// TestRun_CompleteRecoveryFlagErrors rejects a negative --wait and a blank
-// --skip-catch-up reason before touching the ledger.
+// TestRun_CompleteRecoveryFlagErrors rejects a negative --wait, a blank
+// --skip-catch-up reason, an accepted node that is not an ID or has no reason,
+// a reason with no node, and stray arguments, before touching the ledger.
 func TestRun_CompleteRecoveryFlagErrors(t *testing.T) {
 	var buf bytes.Buffer
 	for _, tc := range []struct {
@@ -28,6 +29,14 @@ func TestRun_CompleteRecoveryFlagErrors(t *testing.T) {
 		{[]string{"complete-recovery", "--actor", "ops-admin", "--wait", "-1s"}, "--wait must not be negative"},
 		{[]string{"complete-recovery", "--actor", "ops-admin", "--skip-catch-up", " "}, "--skip-catch-up needs a non-blank reason"},
 		{[]string{"complete-recovery", "--actor", "ops-admin", "--skip-catch-up="}, "--skip-catch-up needs a non-blank reason"},
+		{[]string{"complete-recovery", "--actor", "ops-admin", "--accept-waiting-node", "exit-2"}, "invalid node ID"},
+		{[]string{"complete-recovery", "--actor", "ops-admin", "--accept-waiting-node", "6f0f3b2e-8d1c-4b7a-9e55-0c6a2b9d4e11"},
+			"--accept-waiting-node needs --accept-waiting-reason"},
+		{[]string{"complete-recovery", "--actor", "ops-admin", "--accept-waiting-node", "6f0f3b2e-8d1c-4b7a-9e55-0c6a2b9d4e11",
+			"--accept-waiting-reason", " "}, "--accept-waiting-node needs --accept-waiting-reason"},
+		{[]string{"complete-recovery", "--actor", "ops-admin", "--accept-waiting-reason", "node replaced"},
+			"--accept-waiting-reason needs at least one --accept-waiting-node"},
+		{[]string{"complete-recovery", "--actor", "ops-admin", "now"}, "unexpected argument"},
 	} {
 		if err := Run(context.Background(), nil, tc.args, &buf); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("Run %q: error %v, want %q", tc.args, err, tc.want)

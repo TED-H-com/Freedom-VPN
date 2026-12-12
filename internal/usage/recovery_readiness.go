@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,9 +16,9 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 )
 
-// Readiness reasons, in the order the report lists them. The first two are the
-// checks complete-recovery makes; the last three are left to the operator by
-// complete-recovery (§17.4 step 5) and are what this report adds.
+// Readiness reasons, in the order the report lists them. complete-recovery
+// waits for all five (§17.4 step 5): the replay gaps and catch-up runs for the
+// whole fleet, and observation, usage and policy for each serving node.
 const (
 	ReadinessReplay      = "replay"
 	ReadinessCatchUp     = "catch_up"
@@ -52,7 +53,9 @@ const (
 )
 
 // RecoveryReadiness reports what still stands between a reconciling ledger and
-// a safe complete-recovery. It changes nothing.
+// a safe complete-recovery. It changes nothing. CompleteRecoveryOK equals
+// Ready, since complete-recovery makes every check this report does; it stays
+// for readers of the earlier report.
 type RecoveryReadiness struct {
 	ReadAt                time.Time          `json:"read_at"`
 	Mode                  LedgerMode         `json:"mode"`
@@ -270,9 +273,68 @@ func buildRecoveryReadiness(state LedgerState, recoveryID uuid.UUID, began time.
 			r.WaitingFor = append(r.WaitingFor, reason)
 		}
 	}
-	r.CompleteRecoveryOK = !waiting[ReadinessReplay] && !waiting[ReadinessCatchUp]
 	r.Ready = len(r.WaitingFor) == 0
+	r.CompleteRecoveryOK = r.Ready
 	return r
+}
+
+// WaitingNode is a serving node that complete-recovery found still waiting,
+// with what it waits for (observation, usage, policy).
+type WaitingNode struct {
+	NodeID            uuid.UUID `json:"node_id"`
+	NodeIncarnationID uuid.UUID `json:"node_incarnation_id"`
+	WaitingFor        []string  `json:"waiting_for"`
+}
+
+// splitWaitingNodes returns the waiting nodes accept does not name, and those
+// it does. Both are non-nil and in node order.
+func splitWaitingNodes(rows []nodeReadinessRow, accept map[uuid.UUID]bool) (refused, accepted []WaitingNode) {
+	refused, accepted = []WaitingNode{}, []WaitingNode{}
+	for _, row := range rows {
+		n := nodeReadiness(row)
+		if len(n.WaitingFor) == 0 {
+			continue
+		}
+		w := WaitingNode{NodeID: n.NodeID, NodeIncarnationID: n.NodeIncarnationID, WaitingFor: n.WaitingFor}
+		if accept[n.NodeID] {
+			accepted = append(accepted, w)
+		} else {
+			refused = append(refused, w)
+		}
+	}
+	return refused, accepted
+}
+
+// nodesNotCaughtUpError is complete-recovery's refusal while nodes it was not
+// told to accept still wait.
+func nodesNotCaughtUpError(waiting []WaitingNode) error {
+	noun := "nodes have"
+	if len(waiting) == 1 {
+		noun = "node has"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d serving %s not caught up since the restore (", len(waiting), noun)
+	for i, w := range waiting {
+		if i == maxStreamsInMessage {
+			fmt.Fprintf(&b, "; and %d more", len(waiting)-maxStreamsInMessage)
+			break
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		fmt.Fprintf(&b, "node %s waits for %s", w.NodeID, strings.Join(w.WaitingFor, ", "))
+	}
+	b.WriteString("). recovery-status shows each node's state. Wait for the nodes to report (an idle node reads its " +
+		"checkpoint after five minutes without upload), revoke a node that will not return, or accept each waiting " +
+		"node by its ID with a reason; the nodes and the reason are audited")
+	reported := waiting
+	if len(reported) > maxReportedOpenStreams {
+		reported = reported[:maxReportedOpenStreams]
+	}
+	return apierr.New(apierr.StateConflict, b.String()).
+		WithDetail("waiting_for", "nodes").
+		WithDetail("waiting_node_count", len(waiting)).
+		WithDetail("waiting_nodes", reported)
 }
 
 func nodeReadiness(row nodeReadinessRow) NodeReadiness {
