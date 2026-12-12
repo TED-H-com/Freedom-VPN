@@ -42,13 +42,17 @@ type InstallRequest struct {
 	Uplink               string
 	SNAT                 string
 	NetbirdManagementURL string
+	// DNSConfigFile names a file holding agent.json's dns object, the host-
+	// local resolver targets (D-061). It replaces the installed dns object.
+	// Empty keeps the installed one.
+	DNSConfigFile string
 	// AllowLoopback is TEST ONLY, for an HTTPS control on loopback.
 	AllowLoopback bool
 	// FaultAfter is TEST ONLY. The only accepted value is "directories".
 	FaultAfter string
 
-	// dns is the installed agent.json's dns object, carried into the
-	// rendered agent.json. Install sets it; callers leave it nil.
+	// dns is the dns object rendered into agent.json: the --dns-config file,
+	// or the installed agent.json's. Install sets it; callers leave it nil.
 	dns *agent.DNSConfig
 }
 

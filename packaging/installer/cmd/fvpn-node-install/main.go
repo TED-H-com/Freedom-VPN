@@ -101,6 +101,7 @@ func cmdInstall(args []string, stdout, stderr io.Writer) int {
 	uplink := fs.String("datapath-uplink", "fvup0", "uplink interface")
 	snat := fs.String("snat", "", "SNAT IPv4 address")
 	nb := fs.String("netbird-management-url", "", "https NetBird management URL")
+	dnsConfig := fs.String("dns-config", "", "file holding agent.json's dns object (replaces the installed one; default: keep it)")
 	fault := fs.String("fault-after", "", "TEST ONLY: directories")
 	asJSON := fs.Bool("json", false, "write JSON")
 	if err := fs.Parse(args); err != nil {
@@ -112,7 +113,7 @@ func cmdInstall(args []string, stdout, stderr io.Writer) int {
 		DesiredTrustPath: *desired, TokenFile: *token, ControlURL: *control, EnrollURL: *enroll,
 		ServerCA: *ca, TrustBundle: *bundle, HostReserveBPS: *reserve,
 		MemberIngress: *member, Uplink: *uplink, SNAT: *snat,
-		NetbirdManagementURL: *nb, FaultAfter: *fault,
+		NetbirdManagementURL: *nb, DNSConfigFile: *dnsConfig, FaultAfter: *fault,
 		AllowLoopback: *loopback,
 	})
 	if res != nil {

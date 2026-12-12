@@ -683,10 +683,10 @@ It uses the paid groups that the worker created in Step 13 (`internal/netbird/pa
 - it protects admin traffic in transit;
 - the central host admits it only from the exit's public address.
 
-Without a `dns` object, a referenced resolver document reports `not_run` / `DEPENDENCY_UNAVAILABLE`. With a `dns` object whose target does not answer, the outcome is `failed`. Neither outcome passes `dns_policy` (`node/agent/resolver.go:107`, `:205`, [node DNS configuration](../node/README.md#config-example)). Once the relay works, add its local end to `/etc/vpn-node/agent.json` with a credential file for each resolver:
+Without a `dns` object, a referenced resolver document reports `not_run` / `DEPENDENCY_UNAVAILABLE`. With a `dns` object whose target does not answer, the outcome is `failed`. Neither outcome passes `dns_policy` (`node/agent/resolver.go:107`, `:205`, [node DNS configuration](../node/README.md#config-example)). Once the relay works, write its local end into a file such as `/root/fvpn-dns.json`, with a credential file for each resolver, and give it to the installer:
 
 ```json
-"dns": {
+{
   "resolvers": [
     {
       "id": "central",
@@ -698,10 +698,12 @@ Without a `dns` object, a referenced resolver document reports `not_run` / `DEPE
 }
 ```
 
+Run the Step 15 install command again with the same flags, `--enroll-url` included, leave out `--token-file` because the node already has its identity, and add `--dns-config /root/fvpn-dns.json`. Install checks the object with the agent's own loader before it changes the host, writes it as `agent.json`'s `dns` object, and restarts the agent; the run prints `repaired`. A refused file exits 64 and changes nothing ([installer reruns](../node/install.md#re-run-63-at07)). On a new node, the same flag can go on the first install in Step 15 instead.
+
 - **Per-resolver credentials.** `credentials_file` is optional for each resolver. The shared `resolver_credentials_file` is needed only when some resolver has no file of its own (`node/agent/dnsconfig.go:57`, `:74`). Each file must be a regular `{"username","password"}` file of at most 4096 bytes, owned `0:0` with mode `0600` and exactly one hard link. Write it with `umask 077` and the no-echo method from Step 3.
 - **Upgrade agents first.** An agent built before `credentials_file` existed rejects this `agent.json`, because it decodes strictly (`node/agent/config.go:87`). On an existing fleet, upgrade every agent before giving any of them a configuration that uses the field. A first deployment from this release has no older agents.
-- **When changes apply.** Restart the agent after any change to `dns` (`systemctl restart fvpn-agent.service`). `SIGHUP` reloads only the credential files.
-- **Installer reruns.** An installer rerun, including one for a newer release, keeps the `dns` object (`packaging/installer/agentdns.go:20`). It refuses, before changing the host, a `dns` object that the agent would refuse, and leaves `agent.json` as it was ([installer reruns](../node/install.md#re-run-63-at07)).
+- **When changes apply.** An install run whose `--dns-config` changes the object restarts the agent itself. After a hand edit to `dns`, restart the agent (`systemctl restart fvpn-agent.service`). `SIGHUP` reloads only the credential files.
+- **Installer reruns.** A rerun without `--dns-config`, including one for a newer release, keeps the installed `dns` object (`packaging/installer/agentdns.go:21`). It refuses, before changing the host, a `dns` object that the agent would refuse, and leaves `agent.json` as it was ([installer reruns](../node/install.md#re-run-63-at07)).
 
 Read-back:
 
@@ -732,7 +734,6 @@ sysctl net.ipv4.ip_forward
 - **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172).
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no restricted startup that holds the worker back (Step 12).
-  - It does not take DNS input during install, so the `dns` object is written by hand once (Step 16). Reruns keep it.
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It does not watch the HTTPS front's certificate, and it sends no alerts itself. Control exports its own certificate expiry for the operator's monitoring (Step 7).
