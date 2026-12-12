@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 79](docs/handover/follow-up-79.md), #623 to #626 at 4ef14d31.\n**Previous archived checkpoint:** [follow-up 78](docs/handover/follow-up-78.md), #621 and #622 at edf14904.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 80](docs/handover/follow-up-80.md), #627 to #630 at bdf6cfc4.\n**Previous archived checkpoint:** [follow-up 79](docs/handover/follow-up-79.md), #623 to #626 at 4ef14d31.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 79](docs/handover/follow-up-79.md)，#623 至 #626，版本 4ef14d31。\n**前次封存的交付切點：**[follow-up 78](docs/handover/follow-up-78.md)，#621 與 #622，版本 edf14904。\n",
+    "after": "**最近封存的交付切點：**[follow-up 80](docs/handover/follow-up-80.md)，#627 至 #630，版本 bdf6cfc4。\n**前次封存的交付切點：**[follow-up 79](docs/handover/follow-up-79.md)，#623 至 #626，版本 4ef14d31。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 80](handover/follow-up-80.md) records #627 to #630 at `bdf6cfc4`. The node agent renews its certificate once a third of the certificate's lifetime is left, never later than five minutes before it expires, in place of a fixed five-minute TEST ONLY lead; it reads the lifetime from the certificate it holds (#628). After a renewal it holds further renewals for half of the new certificate's lifetime less its lead, timed by a clock that keeps counting through a suspend, so a node whose clock runs fast cannot renew at every check, and enrollment and renewal reject a response whose serial does not name its certificate (#630). The worker's node staleness tests print why a sweep was not delivered (#629, test only). The key rotation runbook's rollover step, the walkthrough's certificate table, the deploy guide's agent example and the calibration table now say the certificate lead follows the certificate and that `agent.json:renew_lead_seconds` is the serving lease's renewal lead. No dated passage changes. Follow-up 79's gap that the agent's renewal lead was a TEST ONLY value is withdrawn, and other carried gaps remain as follow-up 79 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 29114,
+    "before": "[follow-up 79](handover/follow-up-79.md) preserves #623 to #626\nat `4ef14d31`. The earlier [follow-up 78](handover/follow-up-78.md)\nretains #621 and #622 at `edf14904`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 80](handover/follow-up-80.md) preserves #627 to #630\nat `bdf6cfc4`. The earlier [follow-up 79](handover/follow-up-79.md)\nretains #623 to #626 at `4ef14d31`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 80](handover/follow-up-80.md) 記錄 `bdf6cfc4` 的 #627 至 #630。節點代理程式改為在憑證剩下三分之一效期時續期，且最晚在到期前五分鐘，取代固定五分鐘的 TEST ONLY 提前量；效期取自它持有的憑證（#628）。續期後，代理程式會依包含休眠時間的開機時鐘暫緩下一次續期，時間為新憑證效期扣除提前量後的一半，因此時鐘偏快的節點不會每次檢查都續期；註冊與續期也會拒絕序號與憑證不符的回應（#630）。worker 的節點逾時測試會說明掃描為何沒有送達（#629，僅測試）。金鑰輪替手冊的輪替步驟、部署流程的憑證表、部署指南的代理程式範例與校準表現在說明憑證提前量依憑證而定，而 `agent.json:renew_lead_seconds` 是服務租約的續期提前量。有日期的紀錄沒有變動。follow-up 79 記錄的代理程式續期提前量仍為 TEST ONLY 值的缺口已撤除，其他既有缺口維持 follow-up 79 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 26860,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 79](handover/follow-up-79.md)\n保存 `4ef14d31` 的 #623 至 #626 交付切點；較早的\n[follow-up 78](handover/follow-up-78.md) 保留 `edf14904` 的 #621 與 #622。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 80](handover/follow-up-80.md)\n保存 `bdf6cfc4` 的 #627 至 #630 交付切點；較早的\n[follow-up 79](handover/follow-up-79.md) 保留 `4ef14d31` 的 #623 至 #626。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 79](follow-up-79.md).\n",
+    "after": "**Current cut:** [follow-up 80](follow-up-80.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/calibration.md",
+    "offset": 17387,
+    "before": "| **Node mTLS Certificate Lifetime & Renewal Overlap (`certificate_seconds`, `renewal_overlap_seconds`)** | `nodes.json:certificate_seconds`, `nodes.json:renewal_overlap_seconds`, `agent.json:renew_lead_seconds` | `none` (`86400` / `300` in `nodestest`; `120` in `agent.json`) | `certificate_seconds`: `1..31536000` (recommended `604800` = 7 days). `renewal_overlap_seconds`: `0 .. certificate_seconds-1` (recommended `86400` = 24h). | `§6.4`, `§21` (`待決策`) | `core team` |\n",
+    "after": "| **Node mTLS Certificate Lifetime & Renewal Overlap (`certificate_seconds`, `renewal_overlap_seconds`)** | `nodes.json:certificate_seconds`, `nodes.json:renewal_overlap_seconds` | `none` (`86400` / `300` in `nodestest`) | `certificate_seconds`: `1..31536000` (recommended `604800` = 7 days). `renewal_overlap_seconds`: `0 .. certificate_seconds-1` (recommended `86400` = 24h). The agent renews its certificate once a third of its lifetime is left, never later than five minutes before expiry (`certRenewLead` in `node/agent/engine.go`, #628), so a 7-day certificate renews about 56 hours ahead. `agent.json:renew_lead_seconds` (default `120`) is the serving lease's renewal lead; see the Serving Lease Ceiling row. | `§6.4`, `§21` (`待決策`) | `core team` |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 81601,
+    "before": "",
+    "after": "> - `renew_lead_seconds` is how early the agent renews its serving lease, clamped to half the lease window, so the example's `86400` renews each lease halfway through. It does not set the node certificate's renewal: the agent renews its certificate by itself once a third of the certificate's lifetime is left, never later than five minutes before expiry (#628).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 31474,
+    "before": "| Node client | One node incarnation | Vault `node-ca` | Automatic. The node agent renews over mTLS (`POST /agent/certificates/renew`, `contracts/openapi.yaml`), `renew_lead_seconds` before expiry (default 120, `node/agent/config.go:133`). Lifetimes come from `certificate_seconds` and `renewal_overlap_seconds` ([`nodes.json`](deploy.md#63-etcfvpnnodesjson-nodes_config_file)) |\n",
+    "after": "| Node client | One node incarnation | Vault `node-ca` | Automatic. The node agent renews over mTLS (`POST /agent/certificates/renew`, `contracts/openapi.yaml`) once a third of the certificate's lifetime is left, never later than five minutes before expiry (`certRenewLead` in `node/agent/engine.go`, #628). `renew_lead_seconds` in `agent.json` is the serving lease's renewal lead, not this one. Lifetimes come from `certificate_seconds` and `renewal_overlap_seconds` ([`nodes.json`](deploy.md#63-etcfvpnnodesjson-nodes_config_file)) |\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/pki/rotation.md",
+    "offset": 16569,
+    "before": "6. **Wait for the nodes to renew.** An agent renews its certificate shortly\n   before it expires (five minutes before, a TEST ONLY lead), so every node\n   that stays online renews onto the new CA within `certificate_seconds` of the\n   restart. This read-only query counts unexpired certificates from the old CA,\n",
+    "after": "6. **Wait for the nodes to renew.** An agent renews its certificate once a\n   third of the certificate's lifetime is left, and never later than five\n   minutes before it expires (#628). Every node that stays online therefore\n   renews onto the new CA within two thirds of `certificate_seconds` of the\n   restart; a node already in that last third when the key was rotated renews\n   as soon as control restarts. This read-only query counts unexpired certificates from the old CA,\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; the registers below retain that cut's content.\n"
+  }
+]

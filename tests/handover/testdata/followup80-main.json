@@ -1,0 +1,43 @@
+{
+  "source_commit": "bdf6cfc476137e84e75bf5ab3dcfb3598c5acfe9",
+  "merged_prs": [
+    627,
+    628,
+    629,
+    630
+  ],
+  "prs": [
+    {
+      "number": 627,
+      "title": "Handover cut 79: follow-up 79 records #623 to #626 and the node CA rollover procedure",
+      "merge_commit": "f18beab973c63dfb06fad9b788ecee61451954b9",
+      "pre_merge_head": "e086dc6c38e03ce5d70d3d05973e5394eff148cb",
+      "merged_at": "2026-12-12T23:01:33Z",
+      "roadmap_commit": "f18beab973c63dfb06fad9b788ecee61451954b9"
+    },
+    {
+      "number": 628,
+      "title": "The node agent renews its certificate with a third of its lifetime left",
+      "merge_commit": "ae876283a3488e03e0c76d7345c360855ca22c82",
+      "pre_merge_head": "d4c72fd28c84e15f4da30914658eff82324628c3",
+      "merged_at": "2026-12-12T23:16:20Z",
+      "roadmap_commit": "ae876283a3488e03e0c76d7345c360855ca22c82"
+    },
+    {
+      "number": 629,
+      "title": "The staleness tests say why a sweep was not delivered, and the lead test checks a mismatch",
+      "merge_commit": "4872680111884eb4fa0e2df0f22cbdae790b0508",
+      "pre_merge_head": "78389c3df73e3f5f91d22fad4288fbe8ab42e220",
+      "merged_at": "2026-12-12T23:36:20Z",
+      "roadmap_commit": "4872680111884eb4fa0e2df0f22cbdae790b0508"
+    },
+    {
+      "number": 630,
+      "title": "The node agent holds repeat renewals and checks the certificate serial",
+      "merge_commit": "bdf6cfc476137e84e75bf5ab3dcfb3598c5acfe9",
+      "pre_merge_head": "92f1f67daa02b571b38c3fc31c401813cb97f5fc",
+      "merged_at": "2026-12-12T23:55:23Z",
+      "roadmap_commit": ""
+    }
+  ]
+}
