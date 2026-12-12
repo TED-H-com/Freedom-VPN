@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 70](handover/follow-up-70.md) records #601 and #602 at `bdc8c2cb`. The deployment runbook, the operator guide and the control README describe control's optional check of the certificate the HTTPS front serves at `public_origin`: with `public_origin_tls_check_seconds` set (300 to 86400 seconds), control connects to that host at startup and then on that interval, verifies the chain against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success` on its metrics listener. Without the setting the check is off (#602). No dated passage changes. Carried gaps remain as follow-up 69 recorded them.
+
 [Follow-up 69](handover/follow-up-69.md) records #599 and #600 at `fd07b883`. The database retention contract, the database index, the deployment runbook, the operator guide, the backup guide and the calibration guide add the fourth retention target: the daily `fvpn-retention-purge` run clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (optional, default 30, never below `retention_config.closed_member_days`), deletes their browser sessions and marks them cleared, while the member's id, status, closure date, identity and NetBird bindings and billing records stay (#600). No dated passage changes. Carried gaps remain as follow-up 68 recorded them.
 
 [Follow-up 68](handover/follow-up-68.md) records #597 and #598 at `da0bde79`. The backup guide, the restore drill, the usage restore runbook and the worker guide say that `fvpn-usage-admin freeze` now sets the worker hold in the same transaction when it moves the ledger out of `normal`, unless a hold is already set, so the freeze output's `worker_hold.held` reads `true` and a worker started on the restored database claims nothing until `release-worker`; the later `hold-worker` step only replaces the reason while that hold stands, and release stays an explicit step (#598). No dated passage changes. Follow-up 68 narrows the carried restricted recovery startup gap; other carried gaps remain as follow-up 67 recorded them.
@@ -87,9 +89,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 69](handover/follow-up-69.md) preserves #599 and #600
-at `fd07b883`. The earlier [follow-up 68](handover/follow-up-68.md)
-retains #597 and #598 at `da0bde79`. Later results have their own acceptance records.
+[follow-up 70](handover/follow-up-70.md) preserves #601 and #602
+at `bdc8c2cb`. The earlier [follow-up 69](handover/follow-up-69.md)
+retains #599 and #600 at `fd07b883`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

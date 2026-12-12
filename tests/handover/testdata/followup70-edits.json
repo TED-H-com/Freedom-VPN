@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 69](docs/handover/follow-up-69.md), #599 and #600 at fd07b883.\n**Previous archived checkpoint:** [follow-up 68](docs/handover/follow-up-68.md), #597 and #598 at da0bde79.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 70](docs/handover/follow-up-70.md), #601 and #602 at bdc8c2cb.\n**Previous archived checkpoint:** [follow-up 69](docs/handover/follow-up-69.md), #599 and #600 at fd07b883.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 69](docs/handover/follow-up-69.md)，#599 與 #600，版本 fd07b883。\n**前次封存的交付切點：**[follow-up 68](docs/handover/follow-up-68.md)，#597 與 #598，版本 da0bde79。\n",
+    "after": "**最近封存的交付切點：**[follow-up 70](docs/handover/follow-up-70.md)，#601 與 #602，版本 bdc8c2cb。\n**前次封存的交付切點：**[follow-up 69](docs/handover/follow-up-69.md)，#599 與 #600，版本 fd07b883。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 70](handover/follow-up-70.md) records #601 and #602 at `bdc8c2cb`. The deployment runbook, the operator guide and the control README describe control's optional check of the certificate the HTTPS front serves at `public_origin`: with `public_origin_tls_check_seconds` set (300 to 86400 seconds), control connects to that host at startup and then on that interval, verifies the chain against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success` on its metrics listener. Without the setting the check is off (#602). No dated passage changes. Carried gaps remain as follow-up 69 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 20411,
+    "before": "[follow-up 69](handover/follow-up-69.md) preserves #599 and #600\nat `fd07b883`. The earlier [follow-up 68](handover/follow-up-68.md)\nretains #597 and #598 at `da0bde79`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 70](handover/follow-up-70.md) preserves #601 and #602\nat `bdc8c2cb`. The earlier [follow-up 69](handover/follow-up-69.md)\nretains #599 and #600 at `fd07b883`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 70](handover/follow-up-70.md) 記錄 `bdc8c2cb` 的 #601 與 #602。部署指南、營運指南與 control README 說明 control 對 `public_origin` 上 HTTPS 前端所提供憑證的選用檢查：設定 `public_origin_tls_check_seconds`（300 至 86400 秒）後，control 在啟動時及之後每個間隔連線到該主機，以中央主機的系統信任庫驗證憑證鏈，並在 metrics 監聽埠以 `fvpn_control_public_origin_tls_not_after_seconds` 輸出最早到期時間、以 `fvpn_control_public_origin_tls_check_success` 輸出檢查結果。未設定時不檢查（#602）。有日期的紀錄沒有變動。既有缺口維持 follow-up 69 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 18567,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 69](handover/follow-up-69.md)\n保存 `fd07b883` 的 #599 與 #600 交付切點；較早的\n[follow-up 68](handover/follow-up-68.md) 保留 `da0bde79` 的 #597 與 #598。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 70](handover/follow-up-70.md)\n保存 `bdc8c2cb` 的 #601 與 #602 交付切點；較早的\n[follow-up 69](handover/follow-up-69.md) 保留 `fd07b883` 的 #599 與 #600。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 17221,
+    "before": "`agent_ca_file` (`agent_ca`), read at startup (#570).\n",
+    "after": "`agent_ca_file` (`agent_ca`), read at startup (#570). With the optional\n`public_origin_tls_check_seconds` set (300 to 86400; absent means off), control\nconnects to the `public_origin` host at startup and then on that interval and\nverifies the chain the HTTPS front serves against the system trust store.\n`fvpn_control_public_origin_tls_not_after_seconds{host}` is the earliest expiry of\nthe verified chain without its trust anchor, or of every certificate served when\nverification fails, and keeps its value from the last check that received a chain.\n`fvpn_control_public_origin_tls_check_success{host}` is 1 when the last handshake\nverified and 0 otherwise. A failed check logs a fixed `reason`, never the TLS\nerror text (#602).\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 69](follow-up-69.md).\n",
+    "after": "**Current cut:** [follow-up 70](follow-up-70.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 44977,
+    "before": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener, read at startup (#570).\n",
+    "after": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener, read at startup (#570). With `public_origin_tls_check_seconds` set, control also connects to the `public_origin` host at startup and then on that interval, verifies the certificate the HTTPS front serves against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success`. The setting accepts 300 to 86400 seconds, and the check is off when it is absent ([walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal), #602).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 46078,
+    "before": "",
+    "after": "  \"public_origin_tls_check_seconds\": 3600,\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 23323,
+    "before": "",
+    "after": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file`, read at startup (#570). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal). Control reads its own pair only at startup, so restart it after replacing that pair; the front check reads the front again on its next interval.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 69](../handover/follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 70](../handover/follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 69](../handover/follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 69](../handover/follow-up-69.md), #599 and #600 at `fd07b883`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 70](../handover/follow-up-70.md), #601 and #602 at `bdc8c2cb`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 69](../handover/follow-up-69.md), #599 and #600 at `fd07b883`; the registers below retain that cut's content.\n"
+  }
+]

@@ -1,0 +1,25 @@
+{
+  "source_commit": "bdc8c2cb9caf61de9697f80af85d00ffa6ba180a",
+  "merged_prs": [
+    601,
+    602
+  ],
+  "prs": [
+    {
+      "number": 601,
+      "title": "Handover cut 69: record #599 and #600, add the closed-member purge to the pinned guides",
+      "merge_commit": "101513658b53144e459a85d08d0f0b385db58df1",
+      "pre_merge_head": "589214d05f05c3a1853422985372a03a2b31c6ee",
+      "merged_at": "2026-12-12T14:49:26Z",
+      "roadmap_commit": "101513658b53144e459a85d08d0f0b385db58df1"
+    },
+    {
+      "number": 602,
+      "title": "Control checks the certificate the HTTPS front serves at public_origin",
+      "merge_commit": "bdc8c2cb9caf61de9697f80af85d00ffa6ba180a",
+      "pre_merge_head": "f61c666971cbfae206f42fdcca8b3c8526e82d19",
+      "merged_at": "2026-12-12T15:14:38Z",
+      "roadmap_commit": "bdc8c2cb9caf61de9697f80af85d00ffa6ba180a"
+    }
+  ]
+}
