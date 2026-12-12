@@ -1,11 +1,15 @@
 package installer
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/node/agent"
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 )
@@ -25,6 +29,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := validateDesiredTrust(req, env.now()); err != nil {
 		return nil, err
 	}
+	dns, err := carriedDNS(env.layout())
+	if err != nil {
+		return nil, err
+	}
+	req.dns = dns
 	p, err := Identify(env)
 	if err != nil {
 		return nil, err
@@ -75,6 +84,15 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	verified, err := VerifyArchive(req.ManifestPath, req.ArtifactPath, req.TrustPath, p.Arch, env.now())
 	if err != nil {
 		return nil, err
+	}
+	if req.dns != nil {
+		rendered, err := renderAgent(l, req, verified.Manifest)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkCarriedDNS(rendered); err != nil {
+			return nil, err
+		}
 	}
 	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
 		out, verr := env.output(ctx, "netbird", "version")
@@ -343,7 +361,23 @@ func agentConfigMatch(l Layout, req InstallRequest, v Verified) bool {
 	if err != nil {
 		return false
 	}
-	return string(got) == string(want)
+	if string(got) == string(want) {
+		return true
+	}
+	// An operator who adds the dns object by hand rarely keeps the
+	// installer's formatting. Compare the decoded config, so that layout
+	// alone does not send a rerun down the reinstall path.
+	dec := json.NewDecoder(bytes.NewReader(got))
+	dec.DisallowUnknownFields()
+	var cfg agent.Config
+	if dec.Decode(&cfg) != nil {
+		return false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return false
+	}
+	canon, err := marshalIndent(cfg)
+	return err == nil && string(canon) == string(want)
 }
 
 func seqCmp(current, next string) int {

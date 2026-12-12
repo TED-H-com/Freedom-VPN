@@ -241,7 +241,7 @@ Control uses one certificate for both listeners. It loads the pair once, at star
 
 Install the control pair readable by the service: `install -o root -g fvpn -m 0640 <issued.crt> /etc/fvpn/certs/control.crt` and `install -o root -g fvpn -m 0640 <issued.key> /etc/fvpn/certs/control.key`. Install the issuing CA as `/etc/fvpn/certs/server-ca.pem`, mode `0644`. The front uses it to verify control, and nodes receive it as `--server-ca`.
 
-Keep the control certificate's issuer stable. Nodes pin `/etc/vpn-node/ca.pem` from `--server-ca`. To change the issuer, first deliver a bundle that holds both the old and the new CA by running the installer again with that bundle and the other Step 15 flags, `--enroll-url` included. A same-release rerun rewrites the server CA ([installer reporting inputs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). The rerun also drops the node's `dns` object, so repeat Step 16's node part afterwards. Only then switch the control certificate. Node CA rotation is covered in [key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook).
+Keep the control certificate's issuer stable. Nodes pin `/etc/vpn-node/ca.pem` from `--server-ca`. To change the issuer, first deliver a bundle that holds both the old and the new CA by running the installer again with that bundle and the other Step 15 flags, `--enroll-url` included. A same-release rerun rewrites the server CA ([installer reporting inputs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). The rerun keeps the node's `dns` object from Step 16. Only then switch the control certificate. Node CA rotation is covered in [key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook).
 
 Read-back, after Step 12:
 
@@ -553,7 +553,7 @@ Without a `dns` object, a referenced resolver document reports `not_run` / `DEPE
 - **Per-resolver credentials.** `credentials_file` is optional for each resolver. The shared `resolver_credentials_file` is needed only when some resolver has no file of its own (`node/agent/dnsconfig.go:57`, `:74`). Each file must be a regular `{"username","password"}` file of at most 4096 bytes, owned `0:0` with mode `0600` and exactly one hard link. Write it with `umask 077` and the no-echo method from Step 3.
 - **Upgrade agents first.** An agent built before `credentials_file` existed rejects this `agent.json`, because it decodes strictly (`node/agent/config.go:87`). On an existing fleet, upgrade every agent before giving any of them a configuration that uses the field. A first deployment from this release has no older agents.
 - **When changes apply.** Restart the agent after any change to `dns` (`systemctl restart fvpn-agent.service`). `SIGHUP` reloads only the credential files.
-- **Installer reruns.** Any installer rerun rewrites `agent.json` without `dns` ([node host prerequisites](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo)). Repeat this part after every rerun.
+- **Installer reruns.** An installer rerun, including one for a newer release, keeps the `dns` object (`packaging/installer/agentdns.go:20`). It refuses, before changing the host, a `dns` object that the agent would refuse, and leaves `agent.json` as it was ([installer reruns](../node/install.md#re-run-63-at07)).
 
 Read-back:
 
@@ -585,7 +585,7 @@ sysctl net.ipv4.ip_forward
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no restricted startup that holds the worker back (Step 12).
   - It does not create the NetBird default-policy removal, the DNS policies or the nameserver group (Steps 8 and 16).
-  - It does not take DNS input during install, and a rerun drops `dns` (Step 16).
+  - It does not take DNS input during install, so the `dns` object is written by hand once (Step 16). Reruns keep it.
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It does not deliver the repository environment to the PostgreSQL archiver (Step 5).

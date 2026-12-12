@@ -46,6 +46,10 @@ type InstallRequest struct {
 	AllowLoopback bool
 	// FaultAfter is TEST ONLY. The only accepted value is "directories".
 	FaultAfter string
+
+	// dns is the installed agent.json's dns object, carried into the
+	// rendered agent.json. Install sets it; callers leave it nil.
+	dns *agent.DNSConfig
 }
 
 // Result is the machine-readable outcome. Status already_current is exit 0.
@@ -252,6 +256,7 @@ func renderAgent(l Layout, req InstallRequest, manifest api.ReleaseManifest) ([]
 		UpdaterConfig:  l.updaterConfig(),
 		UpdaterJournal: l.UpdateJournal + "/journal.db",
 		BootIDFile:     l.ProcBootID,
+		DNS:            req.dns,
 	}
 	return marshalIndent(cfg)
 }
