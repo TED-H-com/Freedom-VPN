@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 64](handover/follow-up-64.md) records #584 through #587 at `048b5dff`. The backup guide and the restore drill run `fvpn-billing-inventory` beside the peer inventory while the worker is held, so subscriptions that started after the restore point are listed and the bindable ones queued, and run `fvpn-usage-admin recovery-status` before `complete-recovery`, so the operator sees which nodes have not reported, have not handed back the usage events the restore lost, or have not applied the newest desired state. The operator guide's new §7.3 gives one member a time-limited fair-use override with `fvpn-fup-admin`. The deployment runbook's §3.3 shows the grant counts after #586 and §3.2 names the commands that use each role; the usage restore runbook points to the readiness report. No dated passage changes. Carried gaps remain as follow-up 63 recorded them, except that the inventory of provider subscriptions absent from the restore point and the check that every node has replayed and synchronized policy are now partly closed: the subscription inventory binds only subscriptions whose checkout intent the restore kept, and `complete-recovery` does not consult the readiness report.
+
 [Follow-up 63](handover/follow-up-63.md) records #582 and #583 at `2e4fd6df`. The deployment runbook's §3.3 replaces the broad staging grant block with `fvpn-migrate grants`, which applies the tested least-privilege grant set in `db/grants/runtime.sql` after every migration run, and §3.2 says the six roles now follow that contract. The database README points to the grant file in place of its illustrative snippets, and the database guide's migration 00197 row runs the grants command. No dated passage changes. Carried gaps remain as follow-up 62 recorded them, except that the tested grant set closes the production least-privilege grant gap carried since follow-up 51; the grants come from the code each service binary can reach and are checked by planning every service statement under its role, not by running the services on real hosts.
 
 [Follow-up 62](handover/follow-up-62.md) records #579 through #581 at `57ea66cd`. The backup guide's post-restore Steps 6 and 7 and restore drill step 3.2 set the worker hold before control starts and release it only after the recorded withdrawals are re-applied, so a worker that systemd starts at boot claims nothing in between. The backup guide's Step 7.3 and restore drill step 5.2 run `fvpn-netbird-inventory` to list the NetBird peers and routes that the restored records do not explain. The worker guide and the usage restore runbook describe the hold and its `fvpn_worker_held` metric, and the database guide lists migration 00197. No dated passage changes. Carried gaps remain as follow-up 61 recorded them, except that the hold partly closes restricted recovery startup and the inventory partly closes the inventory of peers authorized after the restore point; control still issues grant-less leases, and withdrawing a listed peer stays an operator action.
@@ -75,9 +77,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 63](handover/follow-up-63.md) preserves #582 and #583
-at `2e4fd6df`. The earlier [follow-up 62](handover/follow-up-62.md)
-retains #579 through #581 at `57ea66cd`. Later results have their own acceptance records.
+[follow-up 64](handover/follow-up-64.md) preserves #584 through #587
+at `048b5dff`. The earlier [follow-up 63](handover/follow-up-63.md)
+retains #582 and #583 at `2e4fd6df`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

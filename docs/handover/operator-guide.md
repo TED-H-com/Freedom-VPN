@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -1101,6 +1101,18 @@ Current limiter calibration (#252, D-083 / D-078): browser `10/s`, burst `30` **
     - **Historical live `AT30` (`#242`, run `42396951-2d9a-49f4-95c3-45f33d9519d5`, 2026-10-30 EDT): passed.** Isolated restore `7.17 s` with `6/6` checklist sections; `120.12 s` fail-safe negative without epoch rotation; retained replay `3/3` hashes with zero loss/duplicates/gaps; pre-replay DB RPO `90.301 s`, service RPO `0 s` / `0 B`, protocol RTO `112.35 s`, total outage RTO `121.88 s`. D-076 fenced the T0..T1 revoked device, an old idempotency replay kept the fence, fresh re-grant restored counted forwarding, and both the centrally revoked and newly enrolled negatives behaved correctly (SECOPS-18). During the hold, `node_observations.report_payload.usage` and `fvpn-agent usage snapshot` showed three unacked events / `2352` payload bytes, then zero after replay (SECOPS-19). The run predates the admin HTTP route and `NodeDetail.usage_outbox`; it exercised service-level re-authorization. See [restore drill §2.6](restore-drill.md#historical-follow-up-9-242) and [follow-up 9 AT30](../e2e/at/secops/history/follow-up-9/AT30.md) for the `#242` evidence and [follow-up 8 AT30](../e2e/at/secops/history/follow-up-8/AT30.md) for the historical `#221` values.
     - **`AT31`:** subset passed, case blocked on forced-relay control and candidate hardware (`60/60` counted peers, `5,960/5,960` HTTP `200` device reads with `0` wrong-member responses, `82` node telemetry samples at `5 s` cadence with `0` errors, and two-exit traffic passed in `capacity.json` and `node-telemetry.json`).
     - **`AT32`:** subset passed, case blocked on bulk final per-stream attribution in `w3-devstack-e2e` follow-up 12 and physical origins/platforms (`SECOPS-16` ordinary log scan and protected artifact lifecycle under `D-066`, plus `scope-review.json`, passed).
+
+### 7.3 Giving a Member a Time-Limited Fair-Use Override (`fvpn-fup-admin`, `§11.1`, `FUP04`)
+
+Besides overrides carried in a `fair_use` policy revision, `fvpn-fup-admin` (#587) gives one member a time-limited rate override, ends it early, lists the member's overrides and recomputes the member. It reads control's configuration and runs as the `fvpn_control` role ([policies §5.1](../policies/README.md#51-operator-command-fvpn-fup-admin)):
+
+```bash
+runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json set \
+  -member "${MEMBER_ID}" -actor "${ADMIN_IDENTITY_ID}" \
+  -down-bps 20000000 -up-bps 5000000 -priority 1 -for 72h -reason "Support ticket: travel week"
+```
+
+`-actor` is an id that the `admins` command lists. Each change writes an audit event with that administrator as the actor and recomputes the member at once. The override ends by itself at its `valid_until`, and `revoke` ends it early. If the recompute fails after the change is recorded, the command exits non-zero with the change in place; run `recompute` for the member once the cause is fixed. In `shadow` mode the override is recorded and audited, but nodes do not shape by it.
 
 ---
 

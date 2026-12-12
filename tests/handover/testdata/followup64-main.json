@@ -1,0 +1,43 @@
+{
+  "source_commit": "048b5dfffb3caea9320839c69ba89b52f5504c5d",
+  "merged_prs": [
+    584,
+    585,
+    586,
+    587
+  ],
+  "prs": [
+    {
+      "number": 584,
+      "title": "Handover cut 63: record #582 and #583 and replace the staging grant block with fvpn-migrate grants",
+      "merge_commit": "5112299272a8cc578497377f2436b2d76715fbc8",
+      "pre_merge_head": "84a7551fb5cc15bd1273ea6fec8ed434ff5844fe",
+      "merged_at": "2026-12-12T08:30:09Z",
+      "roadmap_commit": "5112299272a8cc578497377f2436b2d76715fbc8"
+    },
+    {
+      "number": 585,
+      "title": "Billing: fvpn-billing-inventory lists Stripe subscriptions a restored database lacks and can queue their binding",
+      "merge_commit": "5f0b5d0257caf0c5f7611f00fab12dda34d7b9aa",
+      "pre_merge_head": "4ae933f925580c3da6c575f02fd8cfad8ab79cf3",
+      "merged_at": "2026-12-12T08:46:29Z",
+      "roadmap_commit": "5f0b5d0257caf0c5f7611f00fab12dda34d7b9aa"
+    },
+    {
+      "number": 586,
+      "title": "Usage: fvpn-usage-admin recovery-status reports what still waits before complete-recovery",
+      "merge_commit": "2e4ca0a65374d1f74479184c5369a8fb2f4aaecd",
+      "pre_merge_head": "0d94c2abc54e2212781b509cc4a903ed0aeae1fa",
+      "merged_at": "2026-12-12T09:20:42Z",
+      "roadmap_commit": "2e4ca0a65374d1f74479184c5369a8fb2f4aaecd"
+    },
+    {
+      "number": 587,
+      "title": "FUP: fvpn-fup-admin sets, revokes and lists a member's fair-use override",
+      "merge_commit": "048b5dfffb3caea9320839c69ba89b52f5504c5d",
+      "pre_merge_head": "14951c07f2502c7f1fe7b4ac350b440ab76d67bf",
+      "merged_at": "2026-12-12T09:46:19Z",
+      "roadmap_commit": "048b5dfffb3caea9320839c69ba89b52f5504c5d"
+    }
+  ]
+}

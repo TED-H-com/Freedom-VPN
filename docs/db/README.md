@@ -400,7 +400,8 @@ These roles are not created by migrations. [`db/grants/runtime.sql`](../../db/gr
 is the tested grant set for them: run `fvpn-migrate grants` as the schema owner
 after every `fvpn-migrate up` ([runtime grants](../../db/grants/README.md),
 [deployment §3.3](../handover/deploy.md#33-running-forward-migrations-fvpn-migrate)).
-It gives control the `usage_checkpoints` sequence columns that ingest advances,
+It gives control the `usage_checkpoints` sequence columns that ingest advances
+and only the revocation columns of `fup_member_overrides`,
 gives only `fvpn_recovery` the epoch columns, and gives the worker no write on
 `usage_checkpoints`. Its integration tests plan every service statement under
 its roles and check the rules below.
