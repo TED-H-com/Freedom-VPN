@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 58](handover/follow-up-58.md) 記錄 `486b4de4` 的 #562 至 #567。部署指南與營運指南改為說明安裝程式的 `--enroll-url`（在公開 listener 註冊，節點在 agent listener 執行）、重新執行時保留手寫的 `dns` 物件，以及安裝程式在最後一步開啟的 IPv4 轉送；節點 README 連結重新執行的規則。有日期的紀錄沒有變動。既有缺口維持 follow-up 57 的紀錄，唯 #565 與 #566 補上兩項：兩個 listener 與安裝程式單一 control 來源之間的端點路由，以及重新執行會移除 `dns`。
+
 [Follow-up 57](handover/follow-up-57.md) 記錄 `73c42c80` 的 #555 至 #561。部署指南改為連結[首次部署逐步指南](handover/first-deployment.md)，並以 `fvpn-release evidence` 取代原本的發行證據缺口；發行指令參考列出此指令；兩份 README 連結逐步指南與入口網站畫面。有日期的紀錄沒有變動。既有缺口維持 follow-up 56 的紀錄，唯發行證據缺口已由 #561 補上。
 
 [Follow-up 56](handover/follow-up-56.md) 修訂 `0cc63863` 的指南敘述：用量帳本還原的順序、租約防護、worker 在復原期間的領取篩選與補跑、`complete-recovery` 的拒絕條件與選項、NetBird 路由對帳、每個 resolver 各自的憑證檔、速率桶與時間長度的界限，以及發行建置輸入，並記錄勘誤。有日期的紀錄保持不變。此切點不新增程序或部署證據；既有缺口維持 follow-up 55 的紀錄，復原相關缺口依切點所述縮小。
@@ -51,9 +53,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 57](handover/follow-up-57.md)
-保存 `73c42c80` 的 #555 至 #561 交付切點；較早的
-[follow-up 56](handover/follow-up-56.md) 保留 `0cc63863` 的 #539 至 #554。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 58](handover/follow-up-58.md)
+保存 `486b4de4` 的 #562 至 #567 交付切點；較早的
+[follow-up 57](handover/follow-up-57.md) 保留 `73c42c80` 的 #555 至 #561。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

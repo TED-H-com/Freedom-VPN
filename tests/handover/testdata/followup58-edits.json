@@ -1,0 +1,152 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 57](docs/handover/follow-up-57.md), #555 through #561 at 73c42c80.\n**Previous archived checkpoint:** [follow-up 56](docs/handover/follow-up-56.md), #539 through #554 at 0cc63863.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 58](docs/handover/follow-up-58.md), #562 through #567 at 486b4de4.\n**Previous archived checkpoint:** [follow-up 57](docs/handover/follow-up-57.md), #555 through #561 at 73c42c80.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 57](docs/handover/follow-up-57.md)，#555 至 #561，版本 73c42c80。\n**前次封存的交付切點：**[follow-up 56](docs/handover/follow-up-56.md)，#539 至 #554，版本 0cc63863。\n",
+    "after": "**最近封存的交付切點：**[follow-up 58](docs/handover/follow-up-58.md)，#562 至 #567，版本 486b4de4。\n**前次封存的交付切點：**[follow-up 57](docs/handover/follow-up-57.md)，#555 至 #561，版本 73c42c80。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 58](handover/follow-up-58.md) records #562 through #567 at `486b4de4`. The deployment and operator guides now describe the installer's `--enroll-url`, which enrolls at the public listener while the node runs at the agent listener; installer re-runs that keep the hand-written `dns` object; and IPv4 forwarding, which the installer turns on as its last host change. The node README links the re-run rule. No dated passage changes. Carried gaps remain as follow-up 57 recorded them, except two that #565 and #566 close: endpoint routing between the two listeners and the installer's one control origin, and re-runs dropping `dns`.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 9476,
+    "before": "[follow-up 57](handover/follow-up-57.md) preserves #555 through #561\nat `73c42c80`. The earlier [follow-up 56](handover/follow-up-56.md)\nretains #539 through #554 at `0cc63863`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 58](handover/follow-up-58.md) preserves #562 through #567\nat `486b4de4`. The earlier [follow-up 57](handover/follow-up-57.md)\nretains #555 through #561 at `73c42c80`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2889,
+    "before": "",
+    "after": "[Follow-up 58](handover/follow-up-58.md) 記錄 `486b4de4` 的 #562 至 #567。部署指南與營運指南改為說明安裝程式的 `--enroll-url`（在公開 listener 註冊，節點在 agent listener 執行）、重新執行時保留手寫的 `dns` 物件，以及安裝程式在最後一步開啟的 IPv4 轉送；節點 README 連結重新執行的規則。有日期的紀錄沒有變動。既有缺口維持 follow-up 57 的紀錄，唯 #565 與 #566 補上兩項：兩個 listener 與安裝程式單一 control 來源之間的端點路由，以及重新執行會移除 `dns`。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 8437,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 57](handover/follow-up-57.md)\n保存 `73c42c80` 的 #555 至 #561 交付切點；較早的\n[follow-up 56](handover/follow-up-56.md) 保留 `0cc63863` 的 #539 至 #554。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 58](handover/follow-up-58.md)\n保存 `486b4de4` 的 #562 至 #567 交付切點；較早的\n[follow-up 57](handover/follow-up-57.md) 保留 `73c42c80` 的 #555 至 #561。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 57](follow-up-57.md).\n",
+    "after": "**Current cut:** [follow-up 58](follow-up-58.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 4012,
+    "before": "Carried gap: production Portal static hosting/SPA routing and endpoint routing between the public/agent listeners and the installer's single control origin have no complete procedure here. Resolve both before using these endpoint examples. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "Carried gap: production Portal static hosting/SPA routing has no complete procedure here. Resolve it before using these endpoint examples. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). The installer reaches both listeners: it enrolls at the public listener given as `--enroll-url` and runs at the agent listener given as `--control-url` ([authenticated updater reporting](../node/install.md#authenticated-updater-reporting-f10-02-136-13103), #565).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 42518,
+    "before": "Carried gap: the public/agent listener and single-origin routing procedure carried in §1 is needed for these endpoint settings to serve the complete installer/browser flow.\n",
+    "after": "Carried gap: the Portal hosting procedure carried in §1 is needed for these endpoint settings to serve the complete browser flow. The installer takes the public listener as `--enroll-url` and the agent listener as `--control-url` (#565).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 72139,
+    "before": "Carried gap: the installer takes no DNS input. A successful re-run, even for the same release, replaces a hand-edited `agent.json` because the fast path requires exact equality with its rendering; the rewritten file drops `dns`. After any such re-run, repeat the configuration, restart and read-back steps above before treating DNS as applied.\n",
+    "after": "The installer takes no DNS input, so the `dns` object is added by hand once. Installer re-runs, including one for a newer release, keep it, and refuse a `dns` object the agent would refuse before any host change ([installer re-runs](../node/install.md#re-run-63-at07), #566). A re-run that reports `already_current` does not restart the agent, so restart it after changing `dns`.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 72826,
+    "before": "Carried gap: complete the single-origin public/agent routing and authenticated server trust distribution carried in §§1 and 6.1 before using the agent endpoint and `server_ca_file` below.\n",
+    "after": "Carried gap: complete the authenticated server trust distribution carried in §6.1 before using `server_ca_file` below. The `control_url` below is the agent listener; enrollment goes to the public listener given as `--enroll-url`.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 83262,
+    "before": "Carried gap: the public/agent listener split still needs endpoint routing compatible with the installer's single authenticated control origin; do not treat the separate example hostnames as that routing procedure. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "Give the installer the public listener as `--enroll-url` and the agent listener as `--control-url`. Enrollment then runs at the public listener and every later agent route at the agent listener, and `reenroll` and first boot enroll at the recorded `enroll_url` ([authenticated updater reporting](../node/install.md#authenticated-updater-reporting-f10-02-136-13103), #565). The server CA must authenticate both listeners.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 86681,
+    "before": "For unit installation and startup, use `fvpn-node-install` as described in [what install changes](../node/install.md#what-install-changes-63), including the pinned NetBird client, its connection unit and the updater timer; installable archives carry units under `lib/systemd`.\n",
+    "after": "For unit installation and startup, use `fvpn-node-install` as described in [what install changes](../node/install.md#what-install-changes-63), including the pinned NetBird client, its connection unit and the updater timer; installable archives carry units under `lib/systemd`. Install turns on IPv4 forwarding as its last host change, and `remove` undoes only what it changed ([what install changes](../node/install.md#what-install-changes-63), #567).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 86959,
+    "before": "Carried gap: complete the real node network, resolver provisioning and single-origin endpoint routing before enrollment/publication verification; the installer does not supply those production procedures. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "Carried gap: complete the real node network and resolver provisioning before enrollment/publication verification; the installer does not supply those production procedures. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 52570,
+    "before": "  - `install` verifies the release and enrolls when identity is absent. A matching re-run returns `already_current` without restarting units or changing identity, `usage.db`, update journal, or last-good state; unit/mode drift can return `repaired`.\n",
+    "after": "  - `install` verifies the release and enrolls when identity is absent. With `--enroll-url` it enrolls at the public listener and runs at the `--control-url` agent listener (#565). It turns on IPv4 forwarding as its last host change (#567). A matching re-run returns `already_current` without restarting units or changing identity, `usage.db`, update journal, or last-good state; unit/mode drift, or IPv4 forwarding that was turned off, can return `repaired`. Re-runs keep a hand-written `dns` object in `agent.json` (#566).\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 53250,
+    "before": "  - `remove` deletes only installer-recorded owned resources. Identity, `usage.db`, and update journal survive unless `--purge` is supplied. It never runs `nft flush ruleset`.\n",
+    "after": "  - `remove` deletes only installer-recorded owned resources. Identity, `usage.db`, and update journal survive unless `--purge` is supplied. It never runs `nft flush ruleset`. It deletes the forwarding drop-in only if the installer created it, and sets IPv4 forwarding back to `0` only if the installer turned it on.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 65520,
+    "before": "`dns` is optional. Leave it out and a referenced resolver document still fails closed: outcome `not_run`, `DEPENDENCY_UNAVAILABLE`, detail \"Resolver policy did not run.\", and no AdGuard client. When `dns` is present, `resolvers` is required, and `resolver_credentials_file` is required when at least one resolver does not set its own `credentials_file`. A resolver with `credentials_file` uses that pair; the others use the shared file. An agent built before #547 rejects an `agent.json` whose resolver sets `credentials_file`, so upgrade the agent first. Credentials are never inline in `agent.json`. `fvpn-agent run` re-reads every credentials file the loaded configuration names on `SIGHUP` and does not stop; changing `dns.resolvers[]` or a path still needs a restart. A credential file must be regular mode `0600`, owned by uid/gid `0:0`, with exactly one hard link. The device and inode from `Lstat` and the opened file's `Stat` must match; a replacement or symlink is refused. The next referenced document then fails `dns_policy` with `FORBIDDEN` and the detail \"Resolver credentials are not usable.\" A desired state that does not name a document does not fail `dns_policy` for that file. `fvpn-agent step` and `enroll` load the files once at start.\n",
+    "after": "`dns` is optional. Leave it out and a referenced resolver document still fails closed: outcome `not_run`, `DEPENDENCY_UNAVAILABLE`, detail \"Resolver policy did not run.\", and no AdGuard client. When `dns` is present, `resolvers` is required, and `resolver_credentials_file` is required when at least one resolver does not set its own `credentials_file`. A resolver with `credentials_file` uses that pair; the others use the shared file. An agent built before #547 rejects an `agent.json` whose resolver sets `credentials_file`, so upgrade the agent first. Credentials are never inline in `agent.json`. `fvpn-agent run` re-reads every credentials file the loaded configuration names on `SIGHUP` and does not stop; changing `dns.resolvers[]` or a path still needs a restart. A credential file must be regular mode `0600`, owned by uid/gid `0:0`, with exactly one hard link. The device and inode from `Lstat` and the opened file's `Stat` must match; a replacement or symlink is refused. The next referenced document then fails `dns_policy` with `FORBIDDEN` and the detail \"Resolver credentials are not usable.\" A desired state that does not name a document does not fail `dns_policy` for that file. `fvpn-agent step` and `enroll` load the files once at start. The installer takes no DNS input, so add `dns` by hand once; installer re-runs keep it ([installer re-runs](install.md#re-run-63-at07)).\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](../handover/follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 56](../handover/follow-up-56.md), #539 through #554 at `0cc63863`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; the registers below retain that cut's content.\n"
+  }
+]

@@ -1,0 +1,61 @@
+{
+  "source_commit": "486b4de4285c61099bc8ffde0d650ad451be35ba",
+  "merged_prs": [
+    562,
+    563,
+    564,
+    565,
+    566,
+    567
+  ],
+  "prs": [
+    {
+      "number": 562,
+      "title": "Handover: cut 57 records #555 through #561 and links the walkthrough",
+      "merge_commit": "7ba7f11ba310cbe541f0e9d681b16ce73a92c365",
+      "pre_merge_head": "5b3caf66c176141ea70150af3025215657c37ccc",
+      "merged_at": "2026-12-12T02:34:01Z",
+      "roadmap_commit": "7ba7f11ba310cbe541f0e9d681b16ce73a92c365"
+    },
+    {
+      "number": 563,
+      "title": "Docs: explain that a new node's first sync installs the fleet default",
+      "merge_commit": "1d516f3b4a01a18098c28047e44d25c72f8b05a8",
+      "pre_merge_head": "0db5a928e1555c5a4cf74fa90a5cee324e0c19ad",
+      "merged_at": "2026-12-12T02:43:34Z",
+      "roadmap_commit": "1d516f3b4a01a18098c28047e44d25c72f8b05a8"
+    },
+    {
+      "number": 564,
+      "title": "Docs: check the database connection budget in the first deployment walkthrough",
+      "merge_commit": "85889c2d91f9cd372b676efab8230a7de5062507",
+      "pre_merge_head": "3b536e835e0b45aec7fa034f5cf92728a1649951",
+      "merged_at": "2026-12-12T03:02:02Z",
+      "roadmap_commit": "85889c2d91f9cd372b676efab8230a7de5062507"
+    },
+    {
+      "number": 565,
+      "title": "Installer: enroll at the public listener and run at the agent listener in one command",
+      "merge_commit": "cd9f48719d5041fab9febe607226451c05539db4",
+      "pre_merge_head": "7d7bbaba844a656a13119a88b87a3f6e54a9e382",
+      "merged_at": "2026-12-12T03:13:21Z",
+      "roadmap_commit": "cd9f48719d5041fab9febe607226451c05539db4"
+    },
+    {
+      "number": 566,
+      "title": "Installer: keep the hand-written dns object in agent.json across reruns",
+      "merge_commit": "59f17491c1a4a89828c3f940409c1c3434a28875",
+      "pre_merge_head": "055905e07966fce9f2c4761a03dd2d508a790595",
+      "merged_at": "2026-12-12T03:23:10Z",
+      "roadmap_commit": "59f17491c1a4a89828c3f940409c1c3434a28875"
+    },
+    {
+      "number": 567,
+      "title": "Installer: turn on IPv4 forwarding for the exit, last, and undo it on remove",
+      "merge_commit": "486b4de4285c61099bc8ffde0d650ad451be35ba",
+      "pre_merge_head": "214ad466b1ffab4bf2f716794f8f5d0a116fb768",
+      "merged_at": "2026-12-12T03:34:35Z",
+      "roadmap_commit": "486b4de4285c61099bc8ffde0d650ad451be35ba"
+    }
+  ]
+}
