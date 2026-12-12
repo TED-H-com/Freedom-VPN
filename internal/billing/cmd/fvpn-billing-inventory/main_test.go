@@ -188,6 +188,13 @@ type fakeSource struct {
 	queueErr error
 	queued   *[]string
 	seen     map[string]bool // subscriptions queued before, reported as duplicates
+
+	events      []billing.ProviderEvent
+	eventsErr   error
+	since       *time.Time // the time ListEvents was asked for
+	received    map[string]string
+	receivedErr error
+	asked       *[]string // inbox IDs Received was asked about
 }
 
 func (f fakeSource) ListSubscriptions(context.Context) ([]billing.ProviderSubscription, error) {
@@ -202,6 +209,28 @@ func (f fakeSource) QueueReplay(_ context.Context, id string) (billing.IngestRes
 		return billing.IngestResult{}, f.queueErr
 	}
 	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(id)), Duplicate: f.seen[id]}, nil
+}
+
+func (f fakeSource) ListEvents(_ context.Context, since time.Time) ([]billing.ProviderEvent, error) {
+	if f.since != nil {
+		*f.since = since
+	}
+	return f.events, f.eventsErr
+}
+func (f fakeSource) Received(_ context.Context, ids []string) (map[string]string, error) {
+	if f.asked != nil {
+		*f.asked = append(*f.asked, ids...)
+	}
+	return f.received, f.receivedErr
+}
+func (f fakeSource) QueueEvent(_ context.Context, e billing.ProviderEvent) (billing.IngestResult, error) {
+	if f.queued != nil {
+		*f.queued = append(*f.queued, e.ID)
+	}
+	if f.queueErr != nil {
+		return billing.IngestResult{}, f.queueErr
+	}
+	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(e.ID)), Duplicate: f.seen[e.ID]}, nil
 }
 
 func openFake(f fakeSource, gotConfig *string) opener {

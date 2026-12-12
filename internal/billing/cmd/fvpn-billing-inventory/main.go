@@ -24,6 +24,19 @@
 // binds it, so rerun the command once the worker has run to see those lines
 // turn expected. Exit status 3 means at least one subscription is marked
 // replay or manual.
+//
+// With -events and a -restore-point, it checks Stripe's events instead: every
+// event of a routed type created from three days before the restore point,
+// when Stripe could still have been retrying a delivery, compared with the
+// restored inbox. Each event is marked expected (in the inbox and processed),
+// pending (in the inbox, not processed yet), replay (absent, and its
+// subscription or customer is stored, so processing it reads the stored
+// subscriptions' current state) or review (absent, but processing it would
+// bind or grant nothing; the subscription inventory covers subscriptions the
+// database does not hold). -replay queues one synthetic billing event per
+// replay line through the same inbox, under an ID of its own, so Stripe's own
+// late delivery of the event is still accepted. Exit status 3 then means at
+// least one event is marked replay or pending.
 package main
 
 import (
@@ -47,7 +60,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const usage = `usage: fvpn-billing-inventory -config FILE [-restore-point RFC3339] [-replay]`
+const usage = `usage: fvpn-billing-inventory -config FILE [-restore-point RFC3339] [-replay]
+       fvpn-billing-inventory -config FILE -restore-point RFC3339 -events [-replay]`
 
 // Actions, in increasing order of concern.
 const (
@@ -82,6 +96,14 @@ type source interface {
 	// QueueReplay queues a synthetic billing event for one subscription. Only
 	// a source opened for replay supports it.
 	QueueReplay(context.Context, string) (billing.IngestResult, error)
+	// ListEvents reads the provider's routed events created at or after a time.
+	ListEvents(context.Context, time.Time) ([]billing.ProviderEvent, error)
+	// Received maps each of the given inbox event IDs the inbox holds to its
+	// processing status.
+	Received(context.Context, []string) (map[string]string, error)
+	// QueueEvent queues a synthetic billing event for one provider event. Only
+	// a source opened for replay supports it.
+	QueueEvent(context.Context, billing.ProviderEvent) (billing.IngestResult, error)
 }
 
 type opener func(ctx context.Context, configFile string, replay bool) (source, func(), error)
@@ -90,7 +112,13 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
-var errFindings = errors.New("at least one subscription is marked replay or manual")
+var (
+	errFindings      = errors.New("at least one subscription is marked replay or manual")
+	errEventFindings = errors.New("at least one provider event is marked replay or pending")
+)
+
+// clock is the current time; tests replace it.
+var clock = func() time.Time { return time.Now().UTC() }
 
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -105,7 +133,7 @@ func main() {
 	case errors.As(err, &u):
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
-	case errors.Is(err, errFindings):
+	case errors.Is(err, errFindings), errors.Is(err, errEventFindings):
 		os.Exit(3)
 	default:
 		os.Exit(1)
@@ -117,7 +145,8 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	fs.SetOutput(io.Discard)
 	configFile := fs.String("config", "", "control configuration file")
 	restorePoint := fs.String("restore-point", "", "restore point, RFC 3339")
-	replay := fs.Bool("replay", false, "queue a billing event for each replay subscription")
+	replay := fs.Bool("replay", false, "queue a billing event for each replay subscription or event")
+	events := fs.Bool("events", false, "check provider events after the restore point against the inbox")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err.Error()}
 	}
@@ -135,11 +164,26 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		}
 		point = t.UTC()
 	}
+	now := clock()
+	if *events {
+		if point.IsZero() {
+			return usageError{"-events needs -restore-point"}
+		}
+		if point.After(now) {
+			return usageError{"-restore-point is in the future"}
+		}
+		if now.Sub(point) > billing.EventRetention {
+			return fmt.Errorf("the restore point %s is more than 30 days ago and Stripe lists events for 30 days only; rely on the subscription inventory and billing.reconcile instead", stamp(point))
+		}
+	}
 	src, closeSource, err := open(ctx, *configFile, *replay)
 	if err != nil {
 		return err
 	}
 	defer closeSource()
+	if *events {
+		return runEvents(ctx, src, point, now, *replay, stdout)
+	}
 	recs, err := src.Records(ctx)
 	if err != nil {
 		return fmt.Errorf("read database records: %w", err)
@@ -148,7 +192,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	if err != nil {
 		return fmt.Errorf("read Stripe subscriptions: %w", err)
 	}
-	report := classify(subs, recs, point, time.Now().UTC())
+	report := classify(subs, recs, point, now)
 	if *replay {
 		// Queue every replay line before printing, so a failure prints nothing;
 		// queuing is idempotent, so a rerun picks up where this one stopped.
@@ -347,6 +391,21 @@ func (s dbSource) QueueReplay(ctx context.Context, id string) (billing.IngestRes
 		return billing.IngestResult{}, errors.New("source not opened for replay")
 	}
 	return s.billing.QueueSubscriptionReplay(ctx, id)
+}
+
+func (s dbSource) ListEvents(ctx context.Context, since time.Time) ([]billing.ProviderEvent, error) {
+	return s.stripe.ListEvents(ctx, since)
+}
+
+func (s dbSource) Received(ctx context.Context, ids []string) (map[string]string, error) {
+	return readReceived(ctx, s.pool, s.stripe.Name(), ids)
+}
+
+func (s dbSource) QueueEvent(ctx context.Context, e billing.ProviderEvent) (billing.IngestResult, error) {
+	if s.billing == nil {
+		return billing.IngestResult{}, errors.New("source not opened for replay")
+	}
+	return s.billing.QueueEventRecovery(ctx, e)
 }
 
 // readRecords reads subscriptions, checkout intents and customer mappings of

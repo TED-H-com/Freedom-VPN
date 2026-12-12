@@ -2322,6 +2322,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT external_event_id, processing_status FROM inbox_events WHERE source = $1 AND external_event_id = ANY($2)",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT external_id FROM external_bindings WHERE resource_type = 'exit' AND resource_id = $1 AND provider = $2 AND deployment_id = $3",
    "roles": [
     "fvpn_worker"
