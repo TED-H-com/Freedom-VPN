@@ -365,10 +365,25 @@ func TestAT02_MemberPoolStallSchedule(t *testing.T) {
 			}
 			// The 10-connection case is observational. Recover any retries sequentially
 			// to record the persisted attempts, without assuming that it must stall.
+			// Recovery is not what this test measures, so it claims one event at a
+			// time with a longer job timeout and claims again until every event is
+			// delivered: a slow runner can otherwise turn one recovery claim into
+			// another timed-out attempt whose backoff outlasts a fixed number of claims.
 			if retries > 0 {
-				f.sql(`UPDATE outbox_events SET available_at=clock_timestamp() WHERE id=ANY($1) AND delivered_at IS NULL`, ids)
-				for range retries {
-					if _, err := d.Once(ctx); err != nil {
+				recovery, err := New(f.pool, jobs, Config{Concurrency: 1, Attempts: 6, Lease: time.Minute, JobTimeout: 20 * time.Second, Poll: time.Millisecond, Backoff: time.Millisecond, MaxBackoff: time.Second}, nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for claims := 0; ; claims++ {
+					var pending int
+					if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE id=ANY($1) AND delivered_at IS NULL AND dead_lettered_at IS NULL`, ids).Scan(&pending); err != nil {
+						t.Fatal(err)
+					}
+					if pending == 0 || claims == 4*len(ids) {
+						break
+					}
+					f.sql(`UPDATE outbox_events SET available_at=clock_timestamp() WHERE id=ANY($1) AND delivered_at IS NULL`, ids)
+					if _, err := recovery.Once(ctx); err != nil {
 						t.Fatal(err)
 					}
 				}
