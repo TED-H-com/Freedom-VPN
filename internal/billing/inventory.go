@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/url"
 	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 )
 
 // ProviderSubscription is one subscription in the provider's full list, with
@@ -67,4 +69,27 @@ func (s *Stripe) ListSubscriptions(ctx context.Context) ([]ProviderSubscription,
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// replayPrefix starts the ID of a synthetic event that QueueSubscriptionReplay
+// queues; the subscription ID follows it.
+const replayPrefix = "inventory:"
+
+// QueueSubscriptionReplay durably queues one synthetic billing event for a
+// provider subscription, for a subscription that a restored database does not
+// hold. Processing it fetches the subscription's current state and binds it
+// through the stored checkout intent its metadata names, exactly as a webhook
+// for it would; without that proof processing records an anomaly and binds
+// nothing. The event ID is stable per subscription, so queuing the same
+// subscription again returns the existing inbox row with Duplicate set.
+func (s *Service) QueueSubscriptionReplay(ctx context.Context, subscriptionID string) (IngestResult, error) {
+	event := Event{ID: replayPrefix + subscriptionID, Type: "reconciliation", SubscriptionID: subscriptionID}
+	if !validExternal(subscriptionID) || !validExternal(event.ID) {
+		return IngestResult{}, ErrPayload
+	}
+	raw, err := canonjson.Marshal(event)
+	if err != nil {
+		return IngestResult{}, err
+	}
+	return s.insertInbox(ctx, event, raw, raw)
 }

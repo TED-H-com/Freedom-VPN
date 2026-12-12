@@ -18,8 +18,12 @@
 //
 // It reads Stripe settings from the members configuration that control.json
 // names, and reads the database in one read-only transaction. It changes
-// nothing at Stripe or in the database. Exit status 3 means at least one
-// subscription is marked replay or manual.
+// nothing at Stripe. Without -replay it changes nothing in the database
+// either. With -replay it queues one synthetic billing event for each replay
+// subscription, through the same inbox a webhook uses; the worker's processing
+// binds it, so rerun the command once the worker has run to see those lines
+// turn expected. Exit status 3 means at least one subscription is marked
+// replay or manual.
 package main
 
 import (
@@ -37,11 +41,13 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/billing"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/entitlement"
+	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
-const usage = `usage: fvpn-billing-inventory -config FILE [-restore-point RFC3339]`
+const usage = `usage: fvpn-billing-inventory -config FILE [-restore-point RFC3339] [-replay]`
 
 // Actions, in increasing order of concern.
 const (
@@ -73,9 +79,12 @@ type records struct {
 type source interface {
 	ListSubscriptions(context.Context) ([]billing.ProviderSubscription, error)
 	Records(context.Context) (records, error)
+	// QueueReplay queues a synthetic billing event for one subscription. Only
+	// a source opened for replay supports it.
+	QueueReplay(context.Context, string) (billing.IngestResult, error)
 }
 
-type opener func(ctx context.Context, configFile string) (source, func(), error)
+type opener func(ctx context.Context, configFile string, replay bool) (source, func(), error)
 
 type usageError struct{ msg string }
 
@@ -108,6 +117,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	fs.SetOutput(io.Discard)
 	configFile := fs.String("config", "", "control configuration file")
 	restorePoint := fs.String("restore-point", "", "restore point, RFC 3339")
+	replay := fs.Bool("replay", false, "queue a billing event for each replay subscription")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err.Error()}
 	}
@@ -125,7 +135,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		}
 		point = t.UTC()
 	}
-	src, closeSource, err := open(ctx, *configFile)
+	src, closeSource, err := open(ctx, *configFile, *replay)
 	if err != nil {
 		return err
 	}
@@ -139,6 +149,21 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		return fmt.Errorf("read Stripe subscriptions: %w", err)
 	}
 	report := classify(subs, recs, point, time.Now().UTC())
+	if *replay {
+		// Queue every replay line before printing, so a failure prints nothing;
+		// queuing is idempotent, so a rerun picks up where this one stopped.
+		for i, r := range report.Subscriptions {
+			if r.Action != actionReplay {
+				continue
+			}
+			res, err := src.QueueReplay(ctx, r.SubscriptionID)
+			if err != nil {
+				return fmt.Errorf("queue replay for %s: %w", r.SubscriptionID, err)
+			}
+			report.Subscriptions[i].Queued, report.Subscriptions[i].InboxID, report.Subscriptions[i].AlreadyQueued = true, res.ID.String(), res.Duplicate
+			report.Summary.Queued++
+		}
+	}
 	enc := json.NewEncoder(stdout)
 	for _, s := range report.Subscriptions {
 		if err := enc.Encode(map[string]result{"subscription": s}); err != nil {
@@ -167,6 +192,9 @@ type result struct {
 	MemberID          string `json:"member_id,omitempty"`
 	Action            string `json:"action"`
 	Reason            string `json:"reason"`
+	Queued            bool   `json:"queued,omitempty"`
+	AlreadyQueued     bool   `json:"already_queued,omitempty"`
+	InboxID           string `json:"inbox_id,omitempty"`
 }
 
 type summary struct {
@@ -177,6 +205,7 @@ type summary struct {
 	Review     int    `json:"review"`
 	Replay     int    `json:"replay"`
 	Manual     int    `json:"manual"`
+	Queued     int    `json:"queued,omitempty"`
 }
 
 type report struct {
@@ -295,8 +324,9 @@ func classify(subs []billing.ProviderSubscription, recs records, point, now time
 }
 
 type dbSource struct {
-	stripe *billing.Stripe
-	pool   queryer
+	stripe  *billing.Stripe
+	pool    queryer
+	billing *billing.Service // nil unless opened for replay
 }
 
 // queryer is the part of a pgx pool Records needs.
@@ -310,6 +340,13 @@ func (s dbSource) ListSubscriptions(ctx context.Context) ([]billing.ProviderSubs
 
 func (s dbSource) Records(ctx context.Context) (records, error) {
 	return readRecords(ctx, s.pool, s.stripe.Name())
+}
+
+func (s dbSource) QueueReplay(ctx context.Context, id string) (billing.IngestResult, error) {
+	if s.billing == nil {
+		return billing.IngestResult{}, errors.New("source not opened for replay")
+	}
+	return s.billing.QueueSubscriptionReplay(ctx, id)
 }
 
 // readRecords reads subscriptions, checkout intents and customer mappings of
@@ -377,8 +414,9 @@ func readRecords(ctx context.Context, pool queryer, provider string) (records, e
 
 // openSource builds the Stripe client from the members configuration that
 // control.json names, and the database pool from control's DSN, as
-// fvpn-netbird-inventory does.
-func openSource(ctx context.Context, configFile string) (source, func(), error) {
+// fvpn-netbird-inventory does. For replay it also builds the billing service,
+// which needs the members configuration's vault keys.
+func openSource(ctx context.Context, configFile string, replay bool) (source, func(), error) {
 	c, err := config.Load(configFile)
 	if err != nil {
 		return nil, nil, err
@@ -406,5 +444,26 @@ func openSource(ctx context.Context, configFile string) (source, func(), error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	return dbSource{stripe: stripe, pool: pool}, pool.Close, nil
+	src := dbSource{stripe: stripe, pool: pool}
+	if replay {
+		if err := m.Validate(); err != nil {
+			pool.Close()
+			return nil, nil, err
+		}
+		ec, err := m.Entitlements()
+		if err != nil {
+			pool.Close()
+			return nil, nil, err
+		}
+		engine, err := entitlement.NewStore(ec)
+		if err != nil {
+			pool.Close()
+			return nil, nil, err
+		}
+		if src.billing, err = membersruntime.NewBilling(pool, m, engine); err != nil {
+			pool.Close()
+			return nil, nil, errors.New("cannot build the billing service from the members configuration")
+		}
+	}
+	return src, pool.Close, nil
 }

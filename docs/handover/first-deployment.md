@@ -823,7 +823,7 @@ sysctl net.ipv4.ip_forward
   runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
   ```
 
-  `fvpn-billing-inventory` does the same for payments: it lists every Stripe subscription that the restored database does not hold, such as one started after the restore point. A `replay` line can be bound by resending one of its events from the Stripe Dashboard; a `manual` line needs an operator decision; exit status 3 means at least one of either ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)):
+  `fvpn-billing-inventory` does the same for payments: it lists every Stripe subscription that the restored database does not hold, such as one started after the restore point. Rerun it with `-replay` to queue a billing event that binds each `replay` line once the worker runs; a `manual` line needs an operator decision; exit status 3 means at least one of either ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)):
 
   ```sh
   runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z

@@ -181,20 +181,35 @@ func TestClassifyStoredMissingAtProviderAndOrder(t *testing.T) {
 }
 
 type fakeSource struct {
-	subs    []billing.ProviderSubscription
-	recs    records
-	subsErr error
-	recsErr error
+	subs     []billing.ProviderSubscription
+	recs     records
+	subsErr  error
+	recsErr  error
+	queueErr error
+	queued   *[]string
+	seen     map[string]bool // subscriptions queued before, reported as duplicates
 }
 
 func (f fakeSource) ListSubscriptions(context.Context) ([]billing.ProviderSubscription, error) {
 	return f.subs, f.subsErr
 }
 func (f fakeSource) Records(context.Context) (records, error) { return f.recs, f.recsErr }
+func (f fakeSource) QueueReplay(_ context.Context, id string) (billing.IngestResult, error) {
+	if f.queued != nil {
+		*f.queued = append(*f.queued, id)
+	}
+	if f.queueErr != nil {
+		return billing.IngestResult{}, f.queueErr
+	}
+	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(id)), Duplicate: f.seen[id]}, nil
+}
 
 func openFake(f fakeSource, gotConfig *string) opener {
-	return func(_ context.Context, configFile string) (source, func(), error) {
+	return func(_ context.Context, configFile string, replay bool) (source, func(), error) {
 		*gotConfig = configFile
+		if replay {
+			*gotConfig += " replay"
+		}
 		return f, func() {}, nil
 	}
 }
@@ -268,8 +283,96 @@ func TestRunUsageAndErrors(t *testing.T) {
 			t.Fatalf("output written after a failure: %s", out.String())
 		}
 	}
-	openErr := func(context.Context, string) (source, func(), error) { return nil, nil, boom }
+	openErr := func(context.Context, string, bool) (source, func(), error) { return nil, nil, boom }
 	if err := run(context.Background(), []string{"-config", "c.json"}, &bytes.Buffer{}, openErr); !errors.Is(err, boom) {
 		t.Fatalf("open failure = %v", err)
+	}
+}
+
+// TestRunReplayQueuesOnlyReplayLines checks that -replay opens the source for
+// replay, queues exactly the replay lines, reports each queue and a duplicate,
+// and still exits 3 because nothing is bound until the worker runs.
+func TestRunReplayQueuesOnlyReplayLines(t *testing.T) {
+	recs := withCheckout()
+	recs.Checkouts[checkoutB] = checkout{MemberID: "TEST-member-b", PriceID: "TEST-price", MemberStatus: "active"}
+	recs.Subscriptions["d-stored"] = stored{MemberID: "TEST-member-d", CustomerID: "TEST-cus-d-stored", Status: "active"}
+	var queued []string
+	f := fakeSource{recs: recs, queued: &queued, seen: map[string]bool{"b-replay": true}, subs: []billing.ProviderSubscription{
+		sub("a-replay", "active", checkoutA), sub("b-replay", "past_due", checkoutB), sub("c-manual", "active", uuid.Nil), sub("d-stored", "active", uuid.Nil),
+	}}
+	var cfg string
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"-config", "c.json", "-replay"}, &out, openFake(f, &cfg))
+	if !errors.Is(err, errFindings) {
+		t.Fatalf("err = %v, want findings while replays are only queued", err)
+	}
+	if cfg != "c.json replay" {
+		t.Fatalf("source opened as %q, want replay", cfg)
+	}
+	if strings.Join(queued, ",") != "a-replay,b-replay" {
+		t.Fatalf("queued = %v", queued)
+	}
+	results := map[string]result{}
+	var s summary
+	sc := bufio.NewScanner(&out)
+	for sc.Scan() {
+		var line struct {
+			Subscription *result  `json:"subscription"`
+			Summary      *summary `json:"summary"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &line); err != nil {
+			t.Fatal(err)
+		}
+		if line.Subscription != nil {
+			results[line.Subscription.SubscriptionID] = *line.Subscription
+		}
+		if line.Summary != nil {
+			s = *line.Summary
+		}
+	}
+	if r := results["a-replay"]; !r.Queued || r.AlreadyQueued || r.InboxID == "" {
+		t.Fatalf("a-replay = %+v", r)
+	}
+	if r := results["b-replay"]; !r.Queued || !r.AlreadyQueued {
+		t.Fatalf("b-replay = %+v, want a duplicate queue", r)
+	}
+	if r := results["c-manual"]; r.Queued || r.InboxID != "" {
+		t.Fatalf("manual line queued: %+v", r)
+	}
+	if r := results["d-stored"]; r.Queued {
+		t.Fatalf("stored line queued: %+v", r)
+	}
+	if s.Queued != 2 || s.Replay != 2 || s.Manual != 1 || s.Expected != 1 {
+		t.Fatalf("summary = %+v", s)
+	}
+}
+
+// TestRunWithoutReplayQueuesNothing checks that the default run never queues.
+func TestRunWithoutReplayQueuesNothing(t *testing.T) {
+	var queued []string
+	var cfg string
+	f := fakeSource{recs: withCheckout(), queued: &queued, subs: []billing.ProviderSubscription{sub("a", "active", checkoutA)}}
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"-config", "c.json"}, &out, openFake(f, &cfg)); !errors.Is(err, errFindings) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(queued) != 0 || cfg != "c.json" || strings.Contains(out.String(), "queued") {
+		t.Fatalf("queued %v, opened %q, output %s", queued, cfg, out.String())
+	}
+}
+
+// TestRunReplayFailurePrintsNothing checks that a queue failure stops the run
+// before any line is printed.
+func TestRunReplayFailurePrintsNothing(t *testing.T) {
+	boom := errors.New("TEST ONLY queue failure")
+	var cfg string
+	f := fakeSource{recs: withCheckout(), queueErr: boom, subs: []billing.ProviderSubscription{sub("a", "active", checkoutA)}}
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"-config", "c.json", "-replay"}, &out, openFake(f, &cfg))
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "queue replay for a") {
+		t.Fatalf("err = %v", err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("output after a queue failure: %s", out.String())
 	}
 }

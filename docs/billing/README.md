@@ -115,7 +115,7 @@ account and mode, in every status, and compares each with the restored
 `subscriptions`, `billing_sessions` and `billing_customers` rows. It reads the
 members configuration that `control.json` names, uses control's DSN, reads the
 database in one read-only, repeatable-read transaction and changes nothing at
-Stripe or in the database:
+Stripe. Without `-replay` it changes nothing in the database either:
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
@@ -127,9 +127,22 @@ It prints one JSON line per subscription and then a summary. Each line has an
 | Action | Meaning | What to do |
 |---|---|---|
 | `expected` | The database holds the subscription. | Nothing; `billing.reconcile` reads its current state. |
-| `replay` | The database lacks the subscription, but holds the checkout intent that its `fvpn_checkout_id` metadata names, with the same price, for a member that is not closed and has no other provider customer. | Resend one of its events from the Stripe Dashboard, as in restore drill step 4.1. Processing it binds the subscription to that member through the normal path. |
+| `replay` | The database lacks the subscription, but holds the checkout intent that its `fvpn_checkout_id` metadata names, with the same price, for a member that is not closed and has no other provider customer. | Run it again with `-replay`, below. Processing the queued event binds the subscription to that member through the normal path. |
 | `manual` | The database lacks the subscription and cannot bind it: it has no checkout reference, its checkout intent was created after the restore point, its price or item shape differs, its member is closed, or its customer is mapped to another member. | Decide which member it belongs to. `member_id` names the checkout's member, or the member already mapped to its customer, when the database knows one. |
 | `review` | Nothing to grant: its first payment never completed (`incomplete_expired`), it is stored with another provider customer, or it is stored but Stripe's list for this key and mode does not include it. | Check the API key's account and mode, then the subscription itself. |
+
+With `-replay`, the command also queues one synthetic billing event for each
+`replay` line, through the inbox and `billing.inbox_received` dispatch that a
+webhook uses, and marks the line `queued` with its `inbox_id`. The event is keyed
+by the subscription ID, so a rerun queues nothing new and marks the line
+`already_queued`. When the worker processes it, it fetches the subscription's
+current state from Stripe and binds it through the stored checkout intent, as a
+webhook for it would; Stripe's own event history is not needed, however old the
+subscription is. `billing.inbox_received` is a recovery type, so this happens
+while the ledger is still reconciling. `-replay` also needs the vault keys that
+`members.json` names, which control already reads. Run the command again without
+`-replay` once the worker has processed the queue; those lines then read
+`expected`. Nothing queues `manual` lines.
 
 `-restore-point` adds `created_after_restore_point` to each line. Exit status 3
 means at least one `replay` or `manual` line, 2 a usage error and 1 any other
