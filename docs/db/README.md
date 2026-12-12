@@ -294,7 +294,7 @@ rewritten. Certificate renewal and grant correction create new evidence rows.
 12. Billing subscription references must belong to the billing member. Subscription member/provider/external subscription/customer identity, certificate contents, grant source/interval/reason/creator, webhook source/body/hash and node observation evidence are immutable.
 13. Non-null revocation/closure/retirement timestamps, `members.personal_data_cleared_at` and grant revocation reason cannot be cleared or changed; a check constraint keeps a cleared member closed with `email`, `display_name`, `notes` and `suspension_reason` empty. Historical subscriptions, grants, certificates, observations, inbox events, exits, bindings and incarnations reject DELETE/TRUNCATE. retention_config cannot be removed.
 14. Outbox enqueue rejects zero aggregate UUID or blank aggregate/event types; audit append requires nonblank actor/type/action/resource/result. Grants require nonblank reason/creator/revocation reason; grace periods require nonblank reason. Claims are returned ordered by availability and ID.
-15. Logical restore and future immutable backfills require their distinct owner-plus-SET LOCAL exemptions. The ordinary application role cannot activate them. Coordinate singleton and cyclic-pointer staging for data-only restore.
+15. Future immutable backfills would need an owner-plus-SET LOCAL exemption, which the ordinary application role cannot activate; the supported full logical restore uses none. A data-only restore into a migrated schema is not supported; see [restore of historical snapshots](#restore-of-historical-snapshots).
 16. Every migration above **00188** must have a `-- +goose Down` section with SQL that reverses its Up cleanly: `Up`, `DownTo(188)`, then `Up` must succeed. The base set at or below 00188 is exempt from this rule. The floor moves only together with `internal/nodes.TestSECOPS19_D077_NodeDetailUsageOutboxProjectionAndMigration`. Evidence tables created by these migrations are dropped on Down; an unreleased migration's Down may drop its own table. `db-lint` checks for a nonempty Down and the db integration test proves the round trip on one isolated database; both run in db CI.
 
 ## Migrations and compatibility
@@ -354,15 +354,34 @@ must never use that identity.
 ### Restore of historical snapshots
 
 Physical DB/WAL restore preserves transaction history and does not fire INSERT
-triggers. Logical data restore into a migrated schema replays historical
-snapshot_xid values. With workers stopped, run the restore as the schema/function
-owner in a transaction with `SET LOCAL fvpn.restore = 'on'`. For a custom-format
-dump, generate SQL with `pg_restore --data-only --file=restore-data.sql`, and
-execute the reviewed dependency-ordered data in that same transaction with
-`ON_ERROR_STOP`. Do not pass database credentials in command arguments. Keep all
-rows of each batch together until the deferred snapshot-count check runs.
+triggers. A logical restore is a full custom-format restore by the schema owner
+into a new, empty database: PostgreSQL's pre-data/data/post-data ordering loads
+every table before it installs the constraints and triggers, so restored rows
+keep their historical snapshot_xid values and every invariant is in force
+afterwards. That restore is tested with the production roles ([logical dump and
+restore](../../db/grants/README.md#logical-dump-and-restore), #606). A dump taken by an earlier
+release restores the same way and is then completed with `fvpn-migrate up` and
+`fvpn-migrate grants` as the schema owner; the test restores a dump taken at
+migration `00196` and compares it with the same database upgraded in place
+([a dump from an earlier release](../../db/grants/README.md#a-dump-from-an-earlier-release), #611).
+Restore with workers stopped, into an isolated database, and validate all
+historical invariants before allowing writes. Do not pass database credentials
+in command arguments.
 
-The exemption lets batch targets retain historical incarnations/lifecycle
+A data-only restore into a database that already ran `fvpn-migrate up` is not
+supported ([no data-only restore](../../db/grants/README.md#no-data-only-restore-into-a-migrated-schema),
+#611). The migrations seed rows in `fleet_config`, `retention_config`,
+`usage_ledger_epochs`, `usage_ledger_state`, `usage_projection_generations` and
+`worker_hold`, and the archive's copy of each stops on a duplicate key. Members
+and identity bindings reference each other through foreign keys checked at once,
+so the load stops on one of them in either order. Four more pairs reference each
+other too: plans and plan revisions, policy definitions and revisions, nodes and
+node incarnations, and usage ledger epochs and recovery records. Each failed load
+rolls back.
+
+The `fvpn.restore` exemption remains in the schema, although no supported
+procedure sets it. Set by the schema/function owner with
+`SET LOCAL fvpn.restore = 'on'`, it lets batch targets retain historical incarnations/lifecycle
 membership and lease members retain historical eligibility/deadlines rather than
 being judged against today's nodes and entitlements. It bypasses the persisted
 transaction seals and issuance checks in guard_snapshot_insert(),
@@ -371,18 +390,11 @@ and check_member_lease(). Terminal operations can be inserted during restore.
 The actual batch target_count must still match restored targets; FKs, finite
 interval checks and append-only protections remain enabled. Both the owner
 identity and GUC are required; setting the GUC as an ordinary role has no effect.
+This exemption is not a general FK/trigger disable switch.
 
-Restore into an isolated database. For data-only restore, exclude goose metadata
-and merge the two already-seeded singleton rows via UPDATE (increment fleet
-resource_version); handle cyclic active pointers using a staged dependency order.
-This exemption is not a general FK/trigger disable switch. For a full logical
-restore, PostgreSQL's pre-data/data/post-data ordering installs constraints and
-triggers after data; validate all historical invariants before allowing writes.
-A full custom-format restore as the schema owner into a prepared empty database is
-tested with the production roles ([logical dump and restore](../../db/grants/README.md#logical-dump-and-restore), #606).
 Do not rewrite snapshot_xid to the restore transaction or broaden an old batch.
-After COMMIT the GUC expires. Recompute checkpoints under a new authorized
-ledger_epoch and perform the §17.3 reconciliation described below.
+After the restore, recompute checkpoints under a new authorized ledger_epoch and
+perform the §17.3 reconciliation described below.
 
 ## Roles, grants and retention
 
