@@ -47,6 +47,38 @@ confirmed by read-back. It refuses to run before the worker has created any
 paid group, so the DNS rules never start out empty. The walkthrough runs it in
 Steps 12 and 16 (`docs/handover/first-deployment.md`).
 
+After a database restore, `fvpn-netbird-inventory`
+(`internal/netbird/cmd/fvpn-netbird-inventory`) lists every NetBird peer and
+route and says which ones the restored records do not explain. The worker's
+sweeps only reconcile peers the database knows, so a device enrolled or
+authorized after the restore point would otherwise keep what NetBird gave it.
+The command reads the peers and routes with two GETs (`ReadInventory`, which
+takes no adapter lock) and reads `member_devices`, `device_authorization_fences`,
+`node_incarnations` and `nodes` for the configured deployment in one read-only,
+repeatable-read transaction. It changes nothing in NetBird or the database. It
+prints one JSON line per peer and per route, then a summary line, and marks
+each one:
+
+- `expected`: an authorized device, a pending device without a paid group, or
+  the current, unrevoked incarnation of an enrolling or registered node, with
+  any route it serves.
+- `review`: the records do not explain the peer, but it holds no paid group and
+  serves no route, for example a peer absent from the restored records that
+  device discovery may still adopt, or a revoked device whose peer remains.
+- `withdraw`: the peer holds a paid group (`fvpn-paid-` and the 24-character
+  suffix) or serves an enabled route that the records do not grant. That covers
+  a peer absent from the records, a pending, revoked or closed device, a fenced
+  authorization, a member device serving a route, a node peer in a paid group,
+  and a revoked or superseded node incarnation. An enabled route whose peer is
+  not a current node incarnation, or that is served through peer groups, is
+  also `withdraw`.
+
+`-restore-point RFC3339` adds `created_after_restore_point` to each peer whose
+NetBird creation time is known. Exit status 3 means at least one `withdraw`
+line, 2 a usage error and 1 any other failure. The command only reports;
+removing a peer from a group or deleting it stays an operator decision taken in
+NetBird or through the admin API.
+
 ## Identity and persistence boundaries
 
 The caller supplies `MemberDevice` only after verifying a `netbird_user_bindings`

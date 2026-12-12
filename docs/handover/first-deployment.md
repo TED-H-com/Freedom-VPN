@@ -74,14 +74,15 @@ It prints `MaxRetentionSec=7day` and `MaxFileSec=1day`. journald starts a new jo
 
 ## Step 2. Build the binaries and install them where the units run them
 
-This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, and the retention purge that Step 12 schedules, and copy its units:
+This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, the NetBird peer inventory for use after a restore, and the retention purge that Step 12 schedules, and copy its units:
 
 ```sh
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-migrate ./internal/db/cmd/fvpn-migrate
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-bootstrap ./internal/netbird/cmd/fvpn-netbird-bootstrap
+CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-inventory ./internal/netbird/cmd/fvpn-netbird-inventory
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-retention-purge ./internal/db/cmd/fvpn-retention-purge
 cp deploy/central/systemd/fvpn-retention-purge.service deploy/central/systemd/fvpn-retention-purge.timer dist/
-(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)
+(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)
 ```
 
 Copy `dist/` to the central host over an authenticated channel, then install the binaries there:
@@ -89,7 +90,7 @@ Copy `dist/` to the central host over an authenticated channel, then install the
 ```sh
 cd <copied-dist-directory>
 sha256sum -c central.sha256
-install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-retention-purge /usr/local/bin/
+install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-retention-purge /usr/local/bin/
 ```
 
 Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initialization](../pki/initialize.md#prepare-the-inputs). Copy the binaries for the host architecture the same way.
@@ -97,7 +98,7 @@ Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initializati
 Read-back:
 
 ```sh
-sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-retention-purge
+sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-netbird-inventory /usr/local/bin/fvpn-retention-purge
 ```
 
 Each hash must equal its line in `central.sha256`. Keep the copied directory until Step 12, which installs the two retention units from it.
@@ -795,7 +796,11 @@ sysctl net.ipv4.ip_forward
 - **Real-device acceptance.** This walkthrough does not certify member devices or the acceptance runs. The read-backs above show that each component started. They are not acceptance evidence.
 - **Production key custody and anti-rollback.** The vault in Step 6 is staging FileProvider custody. The product cannot detect a rollback of the whole directory, and it has no production custody ([key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook), and the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps)).
 - **Live payments and real users.** Switching to `live_mode: true`, publishing real DNS records and opening the service to members are operator decisions. This walkthrough does not make them.
-- **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172).
+- **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172). After a restore, and before the worker starts, `fvpn-netbird-inventory` lists the NetBird peers and routes that the restored records do not explain, such as a device enrolled after the restore point. It changes nothing; exit status 3 means at least one line says `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)):
+
+  ```sh
+  runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
+  ```
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no restricted startup that holds the worker back (Step 12).
   - It has no relay to an off-host resolver (Step 16).
