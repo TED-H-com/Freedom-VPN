@@ -185,3 +185,69 @@ func TestAT06_ReadRateConfiguration(t *testing.T) {
 		}
 	}
 }
+
+// The front certificate check stays off unless the setting is present, and a
+// present value must stay inside its bounds from the file or the environment.
+func TestPublicOriginTLSCheckSecondsSetting(t *testing.T) {
+	base := Defaults()
+	base.DatabaseURLFile = "secrets/database"
+	if base.PublicOriginTLSCheckSeconds != nil || base.Validate() != nil {
+		t.Fatal("the check must default to off and validate", base.PublicOriginTLSCheckSeconds)
+	}
+	if value, present := base.Effective()["public_origin_tls_check_seconds"]; !present || value != nil {
+		t.Fatal("the effective configuration must show an unset check as null", value, present)
+	}
+	for value, ok := range map[int]bool{0: false, 299: false, 300: true, 3600: true, 86400: true, 86401: false, -1: false} {
+		c := base
+		n := value
+		c.PublicOriginTLSCheckSeconds = &n
+		if err := c.Validate(); (err == nil) != ok {
+			t.Fatalf("public_origin_tls_check_seconds=%d: error %v, want accepted=%v", value, err, ok)
+		}
+		if !ok && !strings.Contains(c.Validate().Error(), "public_origin_tls_check_seconds") {
+			t.Fatalf("error %q does not name the setting", c.Validate())
+		}
+	}
+	p := filepath.Join(t.TempDir(), "config.json")
+	for body, want := range map[string]int{
+		`{"database_url_file":"database","public_origin_tls_check_seconds":3600}`: 3600,
+		`{"database_url_file":"database","public_origin_tls_check_seconds":null}`: 0,
+		`{"database_url_file":"database"}`:                                        0,
+	} {
+		if err := os.WriteFile(p, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Load(p)
+		if err != nil {
+			t.Fatal(body, err)
+		}
+		got := 0
+		if c.PublicOriginTLSCheckSeconds != nil {
+			got = *c.PublicOriginTLSCheckSeconds
+		}
+		if got != want || (want == 0) != (c.PublicOriginTLSCheckSeconds == nil) {
+			t.Fatalf("%s loaded %v, want %d", body, c.PublicOriginTLSCheckSeconds, want)
+		}
+	}
+	if err := os.WriteFile(p, []byte(`{"database_url_file":"database","public_origin_tls_check_seconds":60}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p); err == nil {
+		t.Fatal("a check every 60 seconds was accepted from the file")
+	}
+	if err := os.WriteFile(p, []byte(`{"database_url_file":"database"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FVPN_PUBLIC_ORIGIN_TLS_CHECK_SECONDS", "900")
+	c, err := Load(p)
+	if err != nil || c.PublicOriginTLSCheckSeconds == nil || *c.PublicOriginTLSCheckSeconds != 900 {
+		t.Fatal("environment override", c.PublicOriginTLSCheckSeconds, err)
+	}
+	if c.Effective()["public_origin_tls_check_seconds"] != float64(900) {
+		t.Fatal("the effective configuration must show the check interval", c.Effective()["public_origin_tls_check_seconds"])
+	}
+	t.Setenv("FVPN_PUBLIC_ORIGIN_TLS_CHECK_SECONDS", "10")
+	if _, err := Load(p); err == nil {
+		t.Fatal("a check every 10 seconds was accepted from the environment")
+	}
+}

@@ -80,7 +80,19 @@ type Config struct {
 	NodesConfigFile         string   `json:"nodes_config_file"`
 	PoliciesConfigFile      string   `json:"policies_config_file"`
 	UsageConfigFile         string   `json:"usage_config_file"`
+	// PublicOriginTLSCheckSeconds turns on control's check of the certificate
+	// that the HTTPS front serves at public_origin. Absent or null leaves the
+	// check off; a pointer keeps it out of the positive-bound check below.
+	PublicOriginTLSCheckSeconds *int `json:"public_origin_tls_check_seconds"`
 }
+
+// MinPublicOriginTLSCheckSeconds and MaxPublicOriginTLSCheckSeconds bound how
+// often control checks the front's certificate: often enough to notice a bad
+// renewal the same day, never more than once every five minutes.
+const (
+	MinPublicOriginTLSCheckSeconds = 300
+	MaxPublicOriginTLSCheckSeconds = 86400
+)
 
 func Defaults() Config {
 	return Config{
@@ -193,6 +205,9 @@ func (c Config) Validate() error {
 	}
 	if err := c.validateTrustedProxies(); err != nil {
 		return err
+	}
+	if n := c.PublicOriginTLSCheckSeconds; n != nil && (*n < MinPublicOriginTLSCheckSeconds || *n > MaxPublicOriginTLSCheckSeconds) {
+		return fmt.Errorf("public_origin_tls_check_seconds must be between %d and %d", MinPublicOriginTLSCheckSeconds, MaxPublicOriginTLSCheckSeconds)
 	}
 	if c.WorkerJobSeconds >= c.WorkerLeaseSeconds || c.WorkerLeaseSeconds > 86400 || c.WorkerBackoffSeconds > c.WorkerBackoffMaxSeconds || c.WorkerBackoffMaxSeconds > 86400 || c.WorkerConcurrency > 1000 || c.SessionIdleSeconds > c.SessionAbsoluteSeconds {
 		return errors.New("inconsistent timeout or worker bounds")

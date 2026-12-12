@@ -167,6 +167,9 @@ func TestAPI01_ControlMetricsListenerLifecycle(t *testing.T) {
 			t.Fatalf("missing metric %q in %s", sample, body)
 		}
 	}
+	if strings.Contains(string(body), "fvpn_control_public_origin_tls") {
+		t.Fatalf("the front check ran without public_origin_tls_check_seconds: %s", body)
+	}
 	stop()
 	for name, address := range addresses {
 		conn, err := net.DialTimeout("tcp", address, time.Second)
