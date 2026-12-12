@@ -332,8 +332,12 @@ func (h *PoliciesHandler) EvaluateAndBuildMemberRatePolicy(
 // exportFUPMode registers the fup_mode override an engine holds and logs it,
 // so an operator can read it back after a restart (calibration §2.2).
 func exportFUPMode(d Dependencies, engine *fup.Engine, name string) error {
-	if err := fup.RegisterModeOverride(d.Metrics, engine, name); err != nil {
-		return err
+	// Servers always supplies a registry; a Build called directly without one
+	// (composition tests in other packages) still logs the mode.
+	if d.Metrics != nil {
+		if err := fup.RegisterModeOverride(d.Metrics, engine, name); err != nil {
+			return err
+		}
 	}
 	logger := d.Logger
 	if logger == nil {

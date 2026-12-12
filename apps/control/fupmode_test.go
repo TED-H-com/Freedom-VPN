@@ -78,3 +78,15 @@ func TestControlExportsTheLoadedFUPModeForBothEngines(t *testing.T) {
 		})
 	}
 }
+
+func TestControlFUPModeBuildWithoutRegistry(t *testing.T) {
+	pCfg := policiestest.New(t).Policies
+	pCfg.FUPMode = "shadow"
+	uCfg := config.UsageConfig{SigningConfigFile: "TEST ONLY unused", RawUsageRetentionDays: 90, RollupRetentionMonths: 24, AuditRetentionDays: 365, ProjectionBatchSize: 256}
+	d := Dependencies{Config: config.Defaults(), Logger: slog.New(slog.DiscardHandler)}
+	for _, domain := range []Domain{NewPoliciesDomain(&pCfg), NewUsageDomain(&uCfg, &pCfg, unusedSigner{})} {
+		if _, err := domain.Build(context.Background(), d); err != nil {
+			t.Fatalf("%s: %v", domain.Name, err)
+		}
+	}
+}

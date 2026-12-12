@@ -53,3 +53,11 @@ func TestWorkerExportsTheLoadedFUPMode(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkerFUPModeBuildWithoutRegistry(t *testing.T) {
+	pCfg := policiestest.New(t).Policies
+	pCfg.FUPMode = "shadow"
+	if _, err := NewPoliciesDomain(&pCfg, nil).Build(context.Background(), Dependencies{Config: config.Defaults(), Logger: slog.New(slog.DiscardHandler)}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -154,8 +154,12 @@ func NewPoliciesDomain(cfg *config.PoliciesConfig, compiler membersruntime.Compi
 			if err != nil {
 				return Built{}, err
 			}
-			if err := fup.RegisterModeOverride(d.Metrics, s.FUPEngine, "policies"); err != nil {
-				return Built{}, err
+			// Open always supplies a registry; a Build called directly without
+			// one (composition tests in other packages) still logs the mode.
+			if d.Metrics != nil {
+				if err := fup.RegisterModeOverride(d.Metrics, s.FUPEngine, "policies"); err != nil {
+					return Built{}, err
+				}
 			}
 			logger := d.Logger
 			if logger == nil {
