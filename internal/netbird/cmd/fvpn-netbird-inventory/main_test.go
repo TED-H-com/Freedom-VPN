@@ -192,7 +192,10 @@ func (f fakeSource) ReadInventory(context.Context) (netbird.Inventory, error) {
 func (f fakeSource) Records(context.Context) (records, error) { return f.recs, f.recsErr }
 
 func openFake(f fakeSource) opener {
-	return func(_ context.Context, configFile string) (source, func(), error) {
+	return func(_ context.Context, configFile string, write bool) (source, func(), error) {
+		if write {
+			return nil, nil, errors.New("read-only fake opened for writing")
+		}
 		if configFile != "control.json" {
 			return nil, nil, errors.New("unexpected config " + configFile)
 		}

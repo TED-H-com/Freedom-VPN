@@ -21,6 +21,8 @@ stable managed name. Duplicate matches or a renamed bound resource fail with
 | `PublishExit(Exit)` | Verify node and paid groups. Reconcile a one-node destination group and minimal ICMP policy with `/groups` and `/policies`; then `GET /routes`, `POST /routes` or `PUT /routes/{id}`, and `GET /routes/{id}`. Fixed single-peer IPv4 default route, enabled, metric 9999, no masquerade, no automatic application. |
 | `WithdrawExit(exitID)` | Locate and `DELETE /routes/{id}`, confirm GET 404; then delete/read back the exit-specific policy. Keep the empty/reusable destination group. Retry is safe, including a previously lost DELETE response. |
 | `ApplyDeviceAuthorization(device, paidGroupIDs)` | Reverify member identity for grants; revocation of a known immutable device binding remains possible even if its upstream user was blocked/deleted. Read all groups; replace only this peer's memberships in the reserved `fvpn-paid-*` namespace, using `PUT /groups/{id}` and GET. Remove obsolete memberships before adding new ones. Preserve all other peers. Empty desired set revokes paid exit and DNS distribution. |
+| `WithdrawPaidGroups(peerID)` | Post-restore withdrawal. Under the deployment lock, `GET /groups`; record the `fvpn-paid-*` groups that hold the peer, then remove it from each with the same `PUT /groups/{id}` and GET as a revocation, refreshing the group's binding when it has one. Never adds a membership, touches no other group and keeps the peer. A peer in no paid group writes nothing. |
+| `DisableRoute(routeID)` | Post-restore withdrawal. Under the deployment lock, `GET /routes/{id}`; if enabled, `PUT /routes/{id}` with every request field unchanged except `enabled=false` (an empty `peer`, `network`, `peer_groups` or `domains` is left out), then GET and compare. Never deletes the route and keeps its binding, so `PublishExit` turns a republished exit back on. An already disabled route writes nothing. |
 | `DeletePeer(bindingKey)` | Read binding, `GET /routes` to reject deleting a published routing peer (direct or via peer groups); `DELETE /peers/{id}`, then GET 404. Remove mapping only after confirmed absence. Withdraw before delete. |
 | `ReadObservedState()` | Fresh `GET /peers`, `/groups`, `/routes`, `/policies`, `/dns/nameservers`; return those observations plus UTC observation time. Never substitute desired state or the binding cache. This is a sequential snapshot, not an upstream transaction. |
 | `CreateNodeSetupKey(enrollmentID)` | Reconcile the shared `fvpn-unpublished-nodes` and the initially empty `stableName("enroll-peer", enrollmentID)` correlation group; `GET /setup-keys` and known ID; `POST /setup-keys` only if absent, then GET. `type=one-off`, `usage_limit=1`, `expires_in=86400`, `ephemeral=false`, no extra DNS labels, exactly those two auto-groups. The correlation group grants no access and must never be referenced by a policy or route. |
@@ -75,9 +77,30 @@ each one:
 
 `-restore-point RFC3339` adds `created_after_restore_point` to each peer whose
 NetBird creation time is known. Exit status 3 means at least one `withdraw`
-line, 2 a usage error and 1 any other failure. The command only reports;
-removing a peer from a group or deleting it stays an operator decision taken in
-NetBird or through the admin API.
+line, 2 a usage error and 1 any other failure. Without the flags below the
+command only reports.
+
+The operator withdraws what a fresh run marks `withdraw` by naming it:
+`-withdraw-peer PEER_ID` removes that peer from every paid group
+(`WithdrawPaidGroups`), and `-disable-route ROUTE_ID` turns that route off
+(`DisableRoute`). Both repeat, and both need `-actor`, an administrator
+identity that `fvpn-fup-admin admins` lists, and a non-blank `-reason` of at
+most 500 bytes. The command first reads everything and refuses the whole run,
+changing nothing, unless each named peer is marked `withdraw` and holds a paid
+group and each named route is marked `withdraw`. A peer marked `withdraw` only
+for the routes it serves holds nothing to remove; its routes are named instead.
+It then withdraws the peers and disables the routes in ID order, and writes one
+`audit_events` row per change after NetBird confirms or refuses it: action
+`netbird_peer.withdraw_paid_groups` or `netbird_route.disable`, the
+administrator as actor, the device or node the database records for the peer
+(or the `fleet_config` singleton for a peer it has no record of), and the
+groups or the enabled flag before and after, with the reason. Each change
+prints a `{"withdrawn":…}` or `{"disabled":…}` line. The first failure, or a
+failed audit write, stops the run; changes printed before it are done. Last, it
+reads NetBird and the database again and prints the report as they now stand.
+A withdrawal run uses two database connections: the adapter lock holds one
+while the bindings use the other. It never deletes a peer or a route; deleting
+one stays an operator decision taken in NetBird or through the admin API.
 
 ## Identity and persistence boundaries
 

@@ -12,9 +12,19 @@
 //     revoked device or a node incarnation that is no longer current.
 //
 // It reads NetBird settings from the nodes configuration that control.json
-// names, and reads the database in one read-only transaction. It changes
-// nothing in NetBird or the database. Exit status 3 means at least one peer or
-// route is marked withdraw.
+// names, and reads the database in one read-only transaction. Without
+// -withdraw-peer or -disable-route it changes nothing in NetBird or the
+// database.
+//
+// -withdraw-peer ID removes that peer from every paid group, and
+// -disable-route ID turns that route off; both repeat, and both need -actor, an
+// administrator identity, and -reason. The command first refuses the whole run
+// unless every named peer is marked withdraw and holds a paid group, and every
+// named route is marked withdraw. It then makes each change under the adapter
+// lock, confirms it by a GET, writes one audit event per change, prints one
+// line per change, and reads everything again to print the report after the
+// changes. It never deletes a peer or a route and never adds anything. Exit
+// status 3 means at least one peer or route is still marked withdraw.
 package main
 
 import (
@@ -29,14 +39,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/internal/audit"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/devices"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const usage = `usage: fvpn-netbird-inventory -config FILE [-restore-point RFC3339]`
+const usage = `usage: fvpn-netbird-inventory -config FILE [-restore-point RFC3339]
+       fvpn-netbird-inventory -config FILE [-restore-point RFC3339] -actor UUID -reason TEXT
+           [-withdraw-peer PEER_ID]... [-disable-route ROUTE_ID]...`
+
+// maxReason is the longest -reason accepted, the same bound fvpn-fup-admin uses.
+const maxReason = 500
 
 // Actions, in increasing order of concern.
 const (
@@ -69,7 +87,18 @@ type source interface {
 	Records(context.Context) (records, error)
 }
 
-type opener func(ctx context.Context, configFile string) (source, func(), error)
+// changer is what a withdrawal run needs beyond the reads: the administrator
+// check, the two NetBird changes and the audit write.
+type changer interface {
+	IsAdmin(context.Context, uuid.UUID) (bool, error)
+	WithdrawPaidGroups(ctx context.Context, peer string) ([]string, error)
+	DisableRoute(ctx context.Context, route string) (bool, error)
+	Audit(context.Context, audit.Entry) error
+}
+
+// opener opens the source; write is set for a withdrawal run, whose source
+// must also be a changer.
+type opener func(ctx context.Context, configFile string, write bool) (source, func(), error)
 
 type usageError struct{ msg string }
 
@@ -97,11 +126,28 @@ func main() {
 	}
 }
 
+// listFlag collects a repeatable flag's values.
+type listFlag []string
+
+func (l *listFlag) String() string { return strings.Join(*l, ",") }
+func (l *listFlag) Set(v string) error {
+	if v == "" {
+		return errors.New("must not be empty")
+	}
+	*l = append(*l, v)
+	return nil
+}
+
 func run(ctx context.Context, args []string, stdout io.Writer, open opener) error {
 	fs := flag.NewFlagSet("fvpn-netbird-inventory", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	configFile := fs.String("config", "", "control configuration file")
 	restorePoint := fs.String("restore-point", "", "restore point, RFC 3339")
+	var peers, routes listFlag
+	fs.Var(&peers, "withdraw-peer", "remove this peer from every paid group (repeatable)")
+	fs.Var(&routes, "disable-route", "turn this route off (repeatable)")
+	actor := fs.String("actor", "", "administrator identity UUID, for a withdrawal")
+	reason := fs.String("reason", "", "why, for a withdrawal")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err.Error()}
 	}
@@ -119,38 +165,75 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		}
 		point = t.UTC()
 	}
-	src, closeSource, err := open(ctx, *configFile)
+	w, err := parseWithdrawal(peers, routes, *actor, *reason)
+	if err != nil {
+		return err
+	}
+	src, closeSource, err := open(ctx, *configFile, w != nil)
 	if err != nil {
 		return err
 	}
 	defer closeSource()
-	recs, err := src.Records(ctx)
-	if err != nil {
-		return fmt.Errorf("read database records: %w", err)
+	var ch changer
+	if w != nil {
+		var ok bool
+		if ch, ok = src.(changer); !ok {
+			return errors.New("the source cannot make changes")
+		}
+		admin, err := ch.IsAdmin(ctx, w.actor)
+		if err != nil {
+			return fmt.Errorf("read administrator identity: %w", err)
+		}
+		if !admin {
+			return fmt.Errorf("actor %s is not an administrator identity; fvpn-fup-admin admins lists them", w.actor)
+		}
 	}
-	inv, err := src.ReadInventory(ctx)
+	rep, err := inventory(ctx, src, point)
 	if err != nil {
-		return fmt.Errorf("read NetBird peers and routes: %w", err)
+		return err
 	}
-	report := classify(inv, recs, point)
 	enc := json.NewEncoder(stdout)
-	for _, p := range report.Peers {
+	if w != nil {
+		if err := w.check(rep); err != nil {
+			return err
+		}
+		if err := w.apply(ctx, ch, rep, enc); err != nil {
+			return err
+		}
+		if rep, err = inventory(ctx, src, point); err != nil {
+			return fmt.Errorf("after the changes: %w", err)
+		}
+	}
+	for _, p := range rep.Peers {
 		if err := enc.Encode(map[string]peerResult{"peer": p}); err != nil {
 			return err
 		}
 	}
-	for _, r := range report.Routes {
+	for _, r := range rep.Routes {
 		if err := enc.Encode(map[string]routeResult{"route": r}); err != nil {
 			return err
 		}
 	}
-	if err := enc.Encode(map[string]summary{"summary": report.Summary}); err != nil {
+	if err := enc.Encode(map[string]summary{"summary": rep.Summary}); err != nil {
 		return err
 	}
-	if report.Summary.Withdraw > 0 {
+	if rep.Summary.Withdraw > 0 {
 		return errFindings
 	}
 	return nil
+}
+
+// inventory reads the database records, then NetBird, and classifies them.
+func inventory(ctx context.Context, src source, point time.Time) (report, error) {
+	recs, err := src.Records(ctx)
+	if err != nil {
+		return report{}, fmt.Errorf("read database records: %w", err)
+	}
+	inv, err := src.ReadInventory(ctx)
+	if err != nil {
+		return report{}, fmt.Errorf("read NetBird peers and routes: %w", err)
+	}
+	return classify(inv, recs, point), nil
 }
 
 type peerResult struct {
@@ -355,6 +438,8 @@ type dbSource struct {
 	client     *netbird.Client
 	pool       queryer
 	deployment string
+	// writer is the pool's write side, set only for a withdrawal run.
+	writer *pgxpool.Pool
 }
 
 // queryer is the part of a pgx pool Records needs.
@@ -368,6 +453,34 @@ func (s dbSource) ReadInventory(ctx context.Context) (netbird.Inventory, error) 
 
 func (s dbSource) Records(ctx context.Context) (records, error) {
 	return readRecords(ctx, s.pool, s.deployment)
+}
+
+func (s dbSource) IsAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
+	if s.writer == nil {
+		return false, errors.New("source opened read-only")
+	}
+	var ok bool
+	err := s.writer.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM admin_identities WHERE id = $1)`, id).Scan(&ok)
+	return ok, err
+}
+
+func (s dbSource) WithdrawPaidGroups(ctx context.Context, peer string) ([]string, error) {
+	return s.client.WithdrawPaidGroups(ctx, peer)
+}
+
+func (s dbSource) DisableRoute(ctx context.Context, route string) (bool, error) {
+	return s.client.DisableRoute(ctx, route)
+}
+
+func (s dbSource) Audit(ctx context.Context, e audit.Entry) error {
+	if s.writer == nil {
+		return errors.New("source opened read-only")
+	}
+	ev, err := audit.NewEvent(e)
+	if err != nil {
+		return err
+	}
+	return db.InTx(ctx, s.writer, db.TxOptions{}, func(tx pgx.Tx) error { return audit.AppendEvent(ctx, tx, ev) })
 }
 
 // readRecords reads member devices and node incarnations of one deployment in
@@ -421,8 +534,10 @@ func readRecords(ctx context.Context, pool queryer, deployment string) (records,
 }
 
 // openSource builds the NetBird client and database pool from control.json,
-// as fvpn-netbird-bootstrap does.
-func openSource(ctx context.Context, configFile string) (source, func(), error) {
+// as fvpn-netbird-bootstrap does. A withdrawal run gets a second connection:
+// the adapter lock holds one for the whole change, and the bindings it
+// refreshes need another.
+func openSource(ctx context.Context, configFile string, write bool) (source, func(), error) {
 	c, err := config.Load(configFile)
 	if err != nil {
 		return nil, nil, err
@@ -442,17 +557,25 @@ func openSource(ctx context.Context, configFile string) (source, func(), error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 1})
+	conns := int32(1)
+	if write {
+		conns = 2
+	}
+	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: conns})
 	if err != nil {
 		return nil, nil, err
 	}
-	// The inventory only reads, so it takes no adapter lock; the bindings are
-	// there because the client requires them.
+	// A read-only run takes no adapter lock; the bindings are there because the
+	// client requires them. A withdrawal run locks and refreshes them.
 	client, err := netbird.New(netbird.Config{BaseURL: nodes.NetBirdURL, DeploymentID: nodes.NetBirdDeployment, Token: token,
 		Bindings: devices.NetBirdBindings{Pool: pool}, Timeout: 30 * time.Second})
 	if err != nil {
 		pool.Close()
 		return nil, nil, err
 	}
-	return dbSource{client: client, pool: pool, deployment: nodes.NetBirdDeployment}, pool.Close, nil
+	src := dbSource{client: client, pool: pool, deployment: nodes.NetBirdDeployment}
+	if write {
+		src.writer = pool
+	}
+	return src, pool.Close, nil
 }
