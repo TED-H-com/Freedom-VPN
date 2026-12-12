@@ -1,0 +1,76 @@
+// Package grants carries the least-privilege runtime grants for the database roles
+// (Project Spec §15.3, §17.3) and the statements they were derived from. README.md
+// in this directory explains both files.
+package grants
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// RuntimeSQL revokes the runtime roles' privileges in the public schema and grants
+// each one only what its service needs. It names the roles fvpn_control,
+// fvpn_worker, fvpn_recovery, fvpn_retention and fvpn_backup.
+//
+//go:embed runtime.sql
+var RuntimeSQL string
+
+//go:embed statements.json
+var statementsJSON []byte
+
+// Roles are the runtime roles RuntimeSQL grants table or function privileges to.
+// fvpn_backup only receives pg_read_all_data.
+var Roles = []string{"fvpn_control", "fvpn_worker", "fvpn_recovery", "fvpn_retention"}
+
+// Statement is one SQL statement a service can issue and the roles it runs under.
+type Statement struct {
+	SQL string `json:"sql"`
+	// Roles is empty when no service binary reaches the code that holds the statement.
+	Roles []string `json:"roles"`
+	// Source is "literal" (a string literal in service code), "folded" (literals the
+	// compiler joins into one statement), "versioned" (db.UpdateWithVersion's statement
+	// for one table) or "observed" (assembled at run time and seen in the integration
+	// suites).
+	Source string `json:"source"`
+	// Plan is false for a fragment that is not a whole statement.
+	Plan bool `json:"plan"`
+}
+
+type statementsFile struct {
+	Roles      []string    `json:"roles"`
+	Statements []Statement `json:"statements"`
+}
+
+// Statements returns the statement inventory in statements.json.
+func Statements() ([]Statement, error) {
+	var f statementsFile
+	if err := json.Unmarshal(statementsJSON, &f); err != nil {
+		return nil, fmt.Errorf("parse statements.json: %w", err)
+	}
+	return f.Statements, nil
+}
+
+// Apply runs RuntimeSQL in one transaction. The caller must own the schema and the
+// tables (fvpn_migrator) and the roles must exist; any error rolls everything back.
+func Apply(ctx context.Context, pool *pgxpool.Pool) error {
+	return ApplySQL(ctx, pool, RuntimeSQL)
+}
+
+// ApplySQL runs a grant script, such as RuntimeSQL with substituted role names, in
+// one transaction.
+func ApplySQL(ctx context.Context, pool *pgxpool.Pool, script string) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, script, pgx.QueryExecModeSimpleProtocol); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
