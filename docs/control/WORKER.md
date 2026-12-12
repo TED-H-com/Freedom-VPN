@@ -86,8 +86,9 @@ unleased, keeps its attempts and runs once the ledger is `normal` again (#546).
   `fleet.update_created`, `fleet.first_sync_created`, `fleet.update_retry`,
   `fleet.release_support_changed`, `node.updated`, `node.provision.requested`,
   `node.peer.discover`, `release.verify`, `policy.activated`, `fup.evaluate`,
-  `fup.member_generation_changed`, `usage.projection_rebuild`,
-  `usage.retention_purge`, publish operations, and any type on neither list.
+  `fup.member_generation_changed`, `usage.projection_rebuild` (queued by
+  `fvpn-usage-admin rebuild-projection`, #593), publish operations, and any type
+  on neither list.
 
 The member schedule does not enqueue a waiting type (`devices.discover`) until the
 ledger is `normal`, and the policies schedule queues no `fup.evaluate` until then. The node schedule still seeds `node.reconcile`, coalesced to one

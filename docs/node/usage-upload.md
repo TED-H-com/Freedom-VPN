@@ -26,6 +26,8 @@ Restore applies to the current incarnation. The checkpoint body is the raw recov
 
 `Restore` is that fetch plus `ApplyCheckpoint`. The agent calls it at startup and again whenever `NeedsRestore` is true. `NeedsRestore` is set when the fetch fails or the body is not applied, and it is cleared after a successful apply or HTTP 404. A 404 means the center has not published a checkpoint; the ledger epoch stays null and forwarding is not failed for that reason. `Once` still fetches the checkpoint itself when a batch returns `LEDGER_EPOCH_MISMATCH` or the store reports that the batch epoch is not the verified one. The agent does not reimplement the signature check.
 
+A node with nothing to send never posts a batch, so it would not see that 409. `Run` therefore reads the checkpoint again when five minutes have passed with no upload and no checkpoint request (`DefaultCheckpointRefresh`, `Config.CheckpointRefresh`; an engineering default the spec does not set). A new signed epoch is adopted as above, its events return to the outbox and the next batch replays them, so an idle exit catches up after a restore without member traffic. The same epoch changes nothing. A failed refresh is logged as `usage checkpoint refresh` and tried again one period later; it does not set `NeedsRestore`, so it does not turn into a fetch on every agent step.
+
 ## Fault injection
 
 `Config.Hook` may fail at `upload.build` (body is built, not yet remembered), `upload.post` (before the request) and `upload.apply` (before the ACK or the conflict block is written).

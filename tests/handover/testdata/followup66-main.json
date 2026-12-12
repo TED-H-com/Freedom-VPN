@@ -1,0 +1,34 @@
+{
+  "source_commit": "adf729ee65fcaac14d70dd1ce95604fb63f06625",
+  "merged_prs": [
+    591,
+    592,
+    593
+  ],
+  "prs": [
+    {
+      "number": 591,
+      "title": "Handover cut 65: record #588 to #590, add the fair-use sweep and drop the plan-activation gap",
+      "merge_commit": "1cbc3d28aa6eb698e88a04016888675ee542ec19",
+      "pre_merge_head": "ae5388ae8b5b388eedc308fa536dd76ec6434168",
+      "merged_at": "2026-12-12T11:25:27Z",
+      "roadmap_commit": "1cbc3d28aa6eb698e88a04016888675ee542ec19"
+    },
+    {
+      "number": 592,
+      "title": "Usage: complete-recovery waits for every serving node",
+      "merge_commit": "c27e7375764b275beb403d1ddfe1a7f2ed5f0622",
+      "pre_merge_head": "5e2453f4426d7b03ca580a8828d14c775171595d",
+      "merged_at": "2026-12-12T12:05:43Z",
+      "roadmap_commit": "c27e7375764b275beb403d1ddfe1a7f2ed5f0622"
+    },
+    {
+      "number": 593,
+      "title": "Usage: queue projection rebuilds from fvpn-usage-admin; drop the worker's retention handler",
+      "merge_commit": "adf729ee65fcaac14d70dd1ce95604fb63f06625",
+      "pre_merge_head": "009413ee9f39e607790aa7a4e13f517489f69a84",
+      "merged_at": "2026-12-12T12:29:13Z",
+      "roadmap_commit": "adf729ee65fcaac14d70dd1ce95604fb63f06625"
+    }
+  ]
+}
