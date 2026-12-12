@@ -34,9 +34,23 @@ import (
 	"github.com/google/uuid"
 )
 
-// certRenewLead is how early a certificate is renewed. Five minutes is a
-// TEST ONLY overlap until an operator chooses the production window (§6.4).
-const certRenewLead = 5 * time.Minute
+// certRenewFloor is the shortest certificate renewal lead: whatever its
+// lifetime, a node certificate is renewed at least five minutes before it
+// expires.
+const certRenewFloor = 5 * time.Minute
+
+// certRenewLead is how early a node certificate is renewed: a third of its own
+// lifetime, so the node starts renewing with two thirds of the certificate used
+// and keeps retrying through a control outage of up to a third of
+// certificate_seconds (§6.4). The lifetime is control's choice; the agent
+// follows whatever certificate it was issued. A missing or unreadable
+// certificate, or a lifetime under fifteen minutes, gets certRenewFloor.
+func certRenewLead(cert *x509.Certificate) time.Duration {
+	if cert == nil || !cert.NotAfter.After(cert.NotBefore) {
+		return certRenewFloor
+	}
+	return max(certRenewFloor, cert.NotAfter.Sub(cert.NotBefore)/3)
+}
 
 // Options builds an Engine. Nil dependencies take the production defaults.
 type Options struct {
@@ -149,6 +163,8 @@ type Engine struct {
 	anchorOK             bool
 	baselineOK           bool
 	storageOK            bool
+	certLeadSerial       string        // serial certLead was read for
+	certLead             time.Duration // certificate renewal lead for certLeadSerial
 	serving              bool
 	appliedModel         *enforce.Model
 	appliedAssignments   map[uuid.UUID]uint16
