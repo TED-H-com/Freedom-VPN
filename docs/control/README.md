@@ -259,6 +259,12 @@ verification fails, and keeps its value from the last check that received a chai
 `fvpn_control_public_origin_tls_check_success{host}` is 1 when the last handshake
 verified and 0 otherwise. A failed check logs a fixed `reason`, never the TLS
 error text (#602).
+With the same setting, control checks the NetBird management host from
+`netbird_url` in the members configuration the same way, on the same interval, and
+exports `fvpn_control_netbird_tls_not_after_seconds{host}` and
+`fvpn_control_netbird_tls_check_success{host}` with the same meaning; a failure logs
+`NetBird management TLS check failed`. No second check runs when that host and port
+are `public_origin`'s (#616).
 `fvpn_fup_mode_override{engine,mode}` is 1 for the fair-use mode override
 each engine (`policies`, `usage`) loaded from the policies file, and 0 for the
 other values (#575). Startup
