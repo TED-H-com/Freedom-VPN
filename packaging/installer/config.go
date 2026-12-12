@@ -25,12 +25,16 @@ var ifNameRE = regexp.MustCompile(`^fv[a-z0-9_-]{1,13}$`)
 
 // InstallRequest is one install or re-run (§6.3, PKG01).
 type InstallRequest struct {
-	ManifestPath         string
-	ArtifactPath         string
-	TrustPath            string
-	DesiredTrustPath     string
-	TokenFile            string
-	ControlURL           string
+	ManifestPath     string
+	ArtifactPath     string
+	TrustPath        string
+	DesiredTrustPath string
+	TokenFile        string
+	ControlURL       string
+	// EnrollURL is the HTTPS origin of control's public listener. When it
+	// differs from ControlURL, enrollment posts there and every later agent
+	// call uses ControlURL, the agent mTLS listener. Empty means ControlURL.
+	EnrollURL            string
 	ServerCA             string
 	TrustBundle          string
 	HostReserveBPS       uint64
@@ -79,6 +83,9 @@ type netbirdConfig struct {
 
 type firstbootConfig struct {
 	TokenFile string `json:"token_file"`
+	// EnrollURL is the enrollment origin recorded by install. reenroll and
+	// first boot enroll there. Absent means agent.json's control_url.
+	EnrollURL string `json:"enroll_url,omitempty"`
 }
 
 func (r *Result) Text() string {
@@ -161,6 +168,13 @@ func validateInstall(req *InstallRequest) error {
 		return err
 	}
 	req.ControlURL = origin
+	if req.EnrollURL != "" {
+		enroll, err := enrollOrigin(req.EnrollURL, req.AllowLoopback)
+		if err != nil {
+			return err
+		}
+		req.EnrollURL = enroll
+	}
 	ca, err := os.ReadFile(req.ServerCA)
 	if err != nil || !x509.NewCertPool().AppendCertsFromPEM(ca) {
 		return errf(ExitUsage, "usage", "server CA must be a readable PEM certificate bundle")

@@ -28,7 +28,15 @@ var stateNamesBound = []string{"agent.db", "agent.db-wal", "agent.db-shm", "desi
 
 // Reenroll stops serving, retires the local identity, and enrolls a new
 // incarnation with fvpn-agent (§6.2, AT07). The usage store is not moved.
+// It enrolls at the origin that install recorded.
 func Reenroll(ctx context.Context, env *Env, tokenFile string) (*Result, error) {
+	return ReenrollAt(ctx, env, tokenFile, "")
+}
+
+// ReenrollAt is Reenroll with an explicit enrollment origin. A non-empty
+// enrollURL replaces the recorded origin for this and later enrollments;
+// empty uses the recorded one.
+func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Result, error) {
 	if env == nil {
 		env = &Env{}
 	}
@@ -41,6 +49,18 @@ func Reenroll(ctx context.Context, env *Env, tokenFile string) (*Result, error) 
 	l := env.layout()
 	if !identityPresent(l) {
 		return nil, errf(ExitFailed, "failed", "no enrolled identity to retire")
+	}
+	recorded, err := readFirstboot(l)
+	if err != nil {
+		return nil, err
+	}
+	target := recorded.EnrollURL
+	if enrollURL != "" {
+		cfg, loadErr := updater.LoadConfig(l.updaterConfig())
+		target, err = enrollOrigin(enrollURL, loadErr == nil && cfg.AllowLoopback)
+		if err != nil {
+			return nil, err
+		}
 	}
 	lk, err := tryLock(ctx, l)
 	if err != nil {
@@ -105,11 +125,16 @@ func Reenroll(ctx context.Context, env *Env, tokenFile string) (*Result, error) 
 		restore(moved)
 		return nil, err
 	}
-	if err := env.run(ctx, l.agentBin(), "enroll", "-config", l.agentConfig(), "-token-file", tokenFile); err != nil {
+	if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
 		restore(moved)
 		return nil, errf(ExitFailed, "failed", "enrollment failed")
 	}
 	_ = shredFile(tokenFile)
+	if enrollURL != "" {
+		if err := recordEnrollURL(l, target); err != nil {
+			return nil, err
+		}
+	}
 	if err := refreshUpdaterIdentity(l); err != nil {
 		return nil, err
 	}

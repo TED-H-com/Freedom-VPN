@@ -145,6 +145,26 @@ The CA must be a readable PEM certificate bundle. Enrollment authenticates that
 server with this CA before the installer writes the node's updater config.
 No production hostname or separate reporting host is invented.
 
+`--enroll-url` is optional. Control serves enrollment on its public listener
+and every later agent route on the agent mTLS listener, and each listener
+refuses the other's routes. Give the agent listener as `--control-url` and the
+public listener as `--enroll-url`, for example
+`--enroll-url https://control.example.com:8443 --control-url https://control.example.com:9443`.
+The enroll URL follows the same origin rules, and a refused value exits 64
+before host changes. When it differs from the control URL, the installer runs
+`fvpn-agent enroll` with a copy of `agent.json` whose `control_url` is the
+enroll origin (`packaging/installer/enroll.go:30`). The copy holds no secret,
+sits in a new private temporary directory and is removed when enrollment
+returns. `agent.json` and `updater.json` keep the control URL. The server CA
+must authenticate both listeners. Without `--enroll-url`, enrollment uses
+`agent.json` as before.
+
+The installer records the enroll origin as `enroll_url` in
+`/etc/vpn-node/firstboot.json`, so `reenroll` and first boot enroll at the same
+place. A rerun records the `--enroll-url` it is given and clears the record
+when the flag is absent, so pass the same value on every rerun. A damaged
+`firstboot.json` stops `reenroll` and first boot before they change anything.
+
 The generated `/etc/vpn-node/updater.json` contains:
 
 | Field | Authenticated/configured source |
@@ -261,7 +281,10 @@ Without `--purge`, identity, `usage.db`, and `/var/lib/vpn-node/update-journal` 
 fvpn-node-install reenroll --json --token-file /run/fvpn-token
 ```
 
-`--token-file` is required. The command stops the units, moves the identity files and the agent store (`agent.db`, its WAL and SHM, and `desired-state.json`) to `/var/lib/vpn-node/identity.retired/<utc>/`, sets that directory to mode 0700, and does not delete it. `fvpn-agent enroll` is a no-op while `agent.db` still records an identity, so those files have to move with the certificate. `usage.db` is not moved.
+`--token-file` is required. Enrollment goes to the `enroll_url` that install
+recorded, or to `agent.json`'s control URL when none is recorded.
+`--enroll-url <https-origin>` overrides it; it is checked before anything moves,
+and after a successful enrollment it replaces the recorded value. The command stops the units, moves the identity files and the agent store (`agent.db`, its WAL and SHM, and `desired-state.json`) to `/var/lib/vpn-node/identity.retired/<utc>/`, sets that directory to mode 0700, and does not delete it. `fvpn-agent enroll` is a no-op while `agent.db` still records an identity, so those files have to move with the certificate. `usage.db` is not moved.
 
 It then enrolls with the new token, shreds the token file, refreshes `updater.json` with the new node id and incarnation, starts the units again, and probes/seeds the current release baseline through its own updater binary.
 
@@ -271,13 +294,13 @@ It then enrolls with the new token, shreds the token file, refreshes `updater.js
 
 `image-prepare` refuses while `node.json` or `key.pem` exists unless `--i-am-building-an-image` is set (`identity_present`, exit 1). With the flag it deletes generated secrets: agent key, certificate, CSR, CA, setup key, and `node.json`; `agent.db` and `desired-state.json`; `usage.db` and its WAL; NetBird state under `/var/lib/netbird` and `/etc/netbird`; SSH host keys `ssh_host_*`. It truncates `/etc/machine-id` (and `/var/lib/dbus/machine-id` when that path is a regular file) so the id is regenerated on first boot. It does not delete binaries, unit files, retained signed artifacts or the updater seed evidence. The journal is preserved; image preparation does not reset updater transactions or claim a new baseline.
 
-Member units are disabled so a clone does not start `fvpn-node-netbird-up` before a setup key exists. `fvpn-node-firstboot.service` stays enabled. It runs when `/var/lib/vpn-node/firstboot.token` exists and `node.json` does not. Place that token, mode 0600, before the first boot. The unit calls `fvpn-node-install firstboot`, which enrolls, enables the member units, and starts them. The token is not stored in the image. Firstboot refreshes the updater identity while retaining the original verified baseline. Its systemd oneshot starts the member units synchronously after enrollment, so it has no `Before=fvpn-agent` ordering that could deadlock those start jobs. Clones must receive distinct enrollment credentials and obtain distinct incarnations; seed evidence is release evidence, not node identity.
+Member units are disabled so a clone does not start `fvpn-node-netbird-up` before a setup key exists. `fvpn-node-firstboot.service` stays enabled. It runs when `/var/lib/vpn-node/firstboot.token` exists and `node.json` does not. Place that token, mode 0600, before the first boot. The unit calls `fvpn-node-install firstboot`, which enrolls at the recorded `enroll_url` (or `agent.json`'s control URL when none is recorded), enables the member units, and starts them. `image-prepare` keeps the recorded `enroll_url`. The token is not stored in the image. Firstboot refreshes the updater identity while retaining the original verified baseline. Its systemd oneshot starts the member units synchronously after enrollment, so it has no `Before=fvpn-agent` ordering that could deadlock those start jobs. Clones must receive distinct enrollment credentials and obtain distinct incarnations; seed evidence is release evidence, not node identity.
 
 ## Directories
 
 | Path | Mode | Role |
 |---|---|---|
-| `/etc/vpn-node` | 0755 | `agent.json`, `updater.json`, CA, trust bundles, `installed.json` |
+| `/etc/vpn-node` | 0755 | `agent.json`, `updater.json`, CA, trust bundles, `installed.json`, `firstboot.json` (token path and `enroll_url`; no secret) |
 | `/var/lib/vpn-node` | 0700 | durable node state |
 | `/var/lib/vpn-node/identity` | 0700 | key, certificate, `node.json`, `setup.key` |
 | `/var/lib/vpn-node/identity.retired/<utc>` | 0700 | previous identity after `reenroll` |
