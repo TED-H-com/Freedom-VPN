@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -371,6 +372,14 @@ func (e *Engine) acceptLease(ctx context.Context, raw []byte, monoSent time.Dura
 	return nil
 }
 
+// certSerialMatches reports whether serial, the hexadecimal serial control
+// sent with a certificate, names cert. Control and the test control write
+// serials in different hexadecimal forms, so they are compared as numbers.
+func certSerialMatches(cert *x509.Certificate, serial string) bool {
+	want, ok := new(big.Int).SetString(serial, 16)
+	return ok && cert != nil && cert.SerialNumber != nil && cert.SerialNumber.Cmp(want) == 0
+}
+
 // certRenewLead reads the stored certificate's lifetime once per serial. Until
 // the certificate file can be read and holds the certificate the store names
 // (a renewal writes the file before the store), every check uses
@@ -379,20 +388,47 @@ func (e *Engine) certRenewLead(serial string) time.Duration {
 	if serial != "" && serial == e.certLeadSerial {
 		return e.certLead
 	}
-	want, ok := new(big.Int).SetString(serial, 16)
-	if !ok {
-		return certRenewFloor
-	}
 	raw, err := os.ReadFile(e.cfg.certPath())
 	if err != nil {
 		return certRenewFloor
 	}
 	cert, err := certFromPEM(raw)
-	if err != nil || cert.SerialNumber == nil || cert.SerialNumber.Cmp(want) != 0 {
+	if err != nil || !certSerialMatches(cert, serial) {
 		return certRenewFloor
 	}
 	e.certLeadSerial, e.certLead = serial, certRenewLead(cert)
 	return e.certLead
+}
+
+// noteCertRenewed starts the hold after a renewal. A renewed certificate is
+// due again only once its lifetime less its lead has passed, so the hold lasts
+// half of that by the monotonic clock. Without a monotonic reading there is no
+// hold.
+func (e *Engine) noteCertRenewed(cert *x509.Certificate) {
+	e.certRenewedAt, e.certRenewGap, e.certRenewHoldLogged = e.clock.Mono(), 0, false
+	if e.certRenewedAt > 0 {
+		e.certRenewGap = (cert.NotAfter.Sub(cert.NotBefore) - certRenewLead(cert)) / 2
+	}
+}
+
+// certRenewHeld reports whether a renewal that looks due is held because the
+// node renewed less than the hold ago. Expiry is judged by the wall clock when
+// the time anchor cannot be verified, so a clock that runs fast makes every
+// new certificate look due at once; renewing again would only mint another
+// certificate that looks just as due.
+func (e *Engine) certRenewHeld() bool {
+	if e.certRenewGap <= 0 {
+		return false
+	}
+	mono := e.clock.Mono()
+	if mono <= 0 || mono < e.certRenewedAt || mono-e.certRenewedAt >= e.certRenewGap {
+		return false
+	}
+	if !e.certRenewHoldLogged {
+		e.certRenewHoldLogged = true
+		e.log.Warn("certificate renewal held: the node renewed recently, so check the system clock", "held_for", (e.certRenewGap - (mono - e.certRenewedAt)).Round(time.Second).String())
+	}
+	return true
 }
 
 func (e *Engine) syncCert(ctx context.Context) error {
@@ -404,7 +440,7 @@ func (e *Engine) syncCert(ctx context.Context) error {
 	if !good {
 		now = e.clock.Wall()
 	}
-	if id.NotAfter.Sub(now) > e.certRenewLead(id.Serial) {
+	if id.NotAfter.Sub(now) > e.certRenewLead(id.Serial) || e.certRenewHeld() {
 		return nil
 	}
 	key, err := loadOrCreateKey(e.cfg.keyPath())
@@ -427,7 +463,7 @@ func (e *Engine) syncCert(ctx context.Context) error {
 		return nil
 	}
 	cert, err := certFromPEM([]byte(resp.CertificatePem))
-	if err != nil || !keyMatches(cert, key) || resp.CertificateSerial == "" {
+	if err != nil || !keyMatches(cert, key) || !certSerialMatches(cert, resp.CertificateSerial) {
 		e.log.Warn("certificate renewal rejected")
 		return nil
 	}
@@ -455,6 +491,7 @@ func (e *Engine) syncCert(ctx context.Context) error {
 	}
 	_ = os.Remove(e.cfg.renewCSRPath())
 	_ = e.store.SetMeta(ctx, "renewal_request_id", "")
+	e.noteCertRenewed(cert)
 	return e.loadCert()
 }
 

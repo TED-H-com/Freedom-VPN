@@ -165,6 +165,9 @@ type Engine struct {
 	storageOK            bool
 	certLeadSerial       string        // serial certLead was read for
 	certLead             time.Duration // certificate renewal lead for certLeadSerial
+	certRenewedAt        time.Duration // monotonic reading at the last renewal, 0 when unknown
+	certRenewGap         time.Duration // how long after certRenewedAt a renewal is held
+	certRenewHoldLogged  bool          // the hold since certRenewedAt has been logged
 	serving              bool
 	appliedModel         *enforce.Model
 	appliedAssignments   map[uuid.UUID]uint16

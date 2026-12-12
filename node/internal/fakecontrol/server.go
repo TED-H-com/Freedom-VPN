@@ -127,6 +127,7 @@ type Server struct {
 	serviceFor         time.Duration
 	maxOffline         int
 	certTTL            time.Duration
+	wrongSerial        bool
 	bump               uint64
 	serial             int64
 	renewed            map[string]api.CertificateRenewResponse
@@ -393,6 +394,14 @@ func (s *Server) CertificateRenewals() int {
 func (s *Server) SetCertTTL(d time.Duration) {
 	s.mu.Lock()
 	s.certTTL = d
+	s.mu.Unlock()
+}
+
+// SetWrongSerial makes certificates issued from now on come with a serial one
+// higher than the certificate's own (TEST ONLY).
+func (s *Server) SetWrongSerial(on bool) {
+	s.mu.Lock()
+	s.wrongSerial = on
 	s.mu.Unlock()
 }
 
@@ -753,11 +762,15 @@ func (s *Server) issue(pub *ecdsa.PublicKey, node, inc uuid.UUID) (api.EnrollRes
 		return api.EnrollResponse{}, err
 	}
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	sent := serial
+	if s.wrongSerial {
+		sent = new(big.Int).Add(serial, big.NewInt(1))
+	}
 	return api.EnrollResponse{
 		CaChainPem:          string(s.caPEM),
 		CertificateNotAfter: na.UTC(),
 		CertificatePem:      string(certPEM),
-		CertificateSerial:   hex.EncodeToString(serial.Bytes()),
+		CertificateSerial:   hex.EncodeToString(sent.Bytes()),
 		LifecycleState:      api.LifecycleStateRegistered,
 		Next:                api.EnrollResponseNextApiv1agentdesiredState,
 		NodeId:              node,

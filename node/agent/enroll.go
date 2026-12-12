@@ -240,6 +240,9 @@ func (e *Engine) finishEnroll(ctx context.Context, key *ecdsa.PrivateKey, row ag
 	if !keyMatches(cert, key) {
 		return errors.New("agent: certificate does not match the identity key")
 	}
+	if !certSerialMatches(cert, resp.CertificateSerial) {
+		return errors.New("agent: certificate serial does not match the enrollment response")
+	}
 	if err := writeAtomic(e.cfg.certPath(), []byte(resp.CertificatePem), 0o644); err != nil {
 		return err
 	}
