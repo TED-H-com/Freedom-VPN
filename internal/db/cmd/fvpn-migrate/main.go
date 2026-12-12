@@ -1,21 +1,27 @@
 // fvpn-migrate uses FVPN_DATABASE_URL and never prints connection credentials.
+// `up` applies forward migrations, `status` lists them, and `grants` applies the
+// least-privilege runtime grants in db/grants/runtime.sql after `up`.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/db/grants"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() { os.Exit(run()) }
 func run() int {
-	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status") {
-		fmt.Fprintln(os.Stderr, "usage: fvpn-migrate up|status (FVPN_DATABASE_URL required)")
+	if len(os.Args) != 2 || (os.Args[1] != "up" && os.Args[1] != "status" && os.Args[1] != "grants") {
+		fmt.Fprintln(os.Stderr, "usage: fvpn-migrate up|status|grants (FVPN_DATABASE_URL required)")
 		return 2
 	}
 	dsn := os.Getenv("FVPN_DATABASE_URL")
@@ -47,6 +53,9 @@ func run() int {
 		fmt.Println("migrations applied")
 		return 0
 	}
+	if os.Args[1] == "grants" {
+		return applyGrants(ctx, pool)
+	}
 	status, err := db.MigrationStatus(ctx, pool)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "migration status failed")
@@ -54,6 +63,34 @@ func run() int {
 	}
 	for _, s := range status {
 		fmt.Printf("%05d %s\n", s.Source.Version, s.State)
+	}
+	return 0
+}
+
+// applyGrants runs the runtime grant file in one transaction and prints how many
+// tables each runtime role can now reach. A PostgreSQL error is printed by SQLSTATE
+// and message, such as a missing role, which never contain connection credentials.
+func applyGrants(ctx context.Context, pool *pgxpool.Pool) int {
+	if err := grants.Apply(ctx, pool); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			fmt.Fprintf(os.Stderr, "runtime grants failed (SQLSTATE %s): %s; nothing was changed\n", pgErr.Code, pgErr.Message)
+		} else {
+			fmt.Fprintln(os.Stderr, "runtime grants failed; nothing was changed")
+		}
+		return 1
+	}
+	fmt.Println("runtime grants applied")
+	for _, role := range grants.Roles {
+		var tables int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = 'public' AND c.relkind = 'r'
+			AND (has_table_privilege($1, c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+				OR has_any_column_privilege($1, c.oid, 'SELECT,INSERT,UPDATE'))`, role).Scan(&tables); err != nil {
+			fmt.Fprintln(os.Stderr, "runtime grant read-back failed")
+			return 1
+		}
+		fmt.Printf("%s tables=%d\n", role, tables)
 	}
 	return 0
 }

@@ -183,7 +183,13 @@ chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-wor
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate up
 ```
 
-`fvpn-migrate` takes only `up` or `status`, and it reads `FVPN_DATABASE_URL` (`internal/db/cmd/fvpn-migrate/main.go:17`, `:21`). Then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate).
+Then apply the least-privilege runtime grants, which give each role only what its service needs and replace the staging grant block in [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate) ([runtime grants](../../db/grants/README.md)). Run this again after every later `fvpn-migrate up`:
+
+```sh
+runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate grants
+```
+
+`fvpn-migrate` takes `up`, `status` or `grants`, and it reads `FVPN_DATABASE_URL` (`internal/db/cmd/fvpn-migrate/main.go:23`, `:27`). `grants` runs `db/grants/runtime.sql` in one transaction and prints the number of tables each runtime role can reach; a missing role rolls it back and is named in the error (`internal/db/cmd/fvpn-migrate/main.go:73`).
 
 **Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 4 connections: 24 at the default of 4, and 59 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control, `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`), and `fvpn-retention-purge` opens 1. At the default concurrency that is about 65 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5.
 
@@ -196,7 +202,7 @@ runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_ret
 runuser -u postgres -- psql -Atc "select current_setting('max_connections')::int >= 100"
 ```
 
-Every migration is `applied`, the second command prints `fvpn_control`, the third prints `fvpn_retention|t` once the grant block has run, and the fourth prints `t`.
+Every migration is `applied`, the second command prints `fvpn_control`, the third prints `fvpn_retention|t` once the runtime grants have run, and the fourth prints `t`.
 
 **Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. The product passes the DSN to `pgx` unchanged (`internal/db/db.go:27`). Control and the worker log a warning at startup when their DSN could leave the host without that check: a host other than a Unix socket or loopback, with any `sslmode` below `verify-full` (`internal/db/transport.go:18`, `apps/control/cmd/fvpn-control/main.go:51`, `apps/worker/cmd/fvpn-worker/main.go:50`).
 
@@ -269,10 +275,11 @@ ssh root@db.internal.example.com 'rm -rf /run/fvpn-db'
 rm -f /root/fvpn-generated/db-fvpn_*
 ```
 
-Run migrations from the central host, then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate):
+Run migrations and the runtime grants from the central host:
 
 ```sh
 FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate up
+FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate grants
 ```
 
 Read-back:
