@@ -824,6 +824,13 @@ sysctl net.ipv4.ip_forward
   runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
   ```
 
+  To withdraw what it marks `withdraw`, run it again naming each peer and route, with an administrator identity from `fvpn-fup-admin admins` and a reason. It removes each named peer from every paid group and turns each named route off, audits each change, and prints the report again; it refuses the whole run, changing nothing, if anything named is not marked `withdraw`. The IDs below are placeholders for the `peer_id` and `route_id` of the lines it printed:
+
+  ```sh
+  runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z \
+    -actor ADMIN_IDENTITY_UUID -reason "post-restore withdrawal" -withdraw-peer PEER_ID -disable-route ROUTE_ID
+  ```
+
   `fvpn-billing-inventory` does the same for payments: it lists every Stripe subscription that the restored database does not hold, such as one started after the restore point. Rerun it with `-replay` to queue a billing event that binds each `replay` line once the worker runs; a `manual` line needs an operator decision; exit status 3 means at least one of either ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)):
 
   ```sh
