@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -143,20 +142,18 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 		return nil, e
 	}
 	certificate := identity.certificate()
-	ca, e := os.ReadFile(c.AgentCAFile)
-	if e != nil {
-		return nil, errors.New("cannot read agent CA")
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(ca) {
-		return nil, errors.New("invalid agent CA")
-	}
-	serverExpiry, e := registerCertificateExpiry(d.Metrics, certificate, ca)
+	trust, ca, e := loadAgentTrust(c.AgentCAFile, identity.getCertificate)
 	if e != nil {
 		return nil, e
 	}
+	serverExpiry, agentExpiry, e := registerCertificateExpiry(d.Metrics, certificate, ca)
+	if e != nil {
+		return nil, e
+	}
+	agentExpiry.Set(float64(trust.notAfter.Unix()))
 	identity.expiry, identity.logger = serverExpiry, d.Logger
-	runners = append(runners, identity.run)
+	trust.expiry, trust.logger = agentExpiry, d.Logger
+	runners = append(runners, identity.run, trust.run)
 	frontRunner, e := frontCheckRunner(c.PublicOrigin, c.PublicOriginTLSCheckSeconds, d.Metrics, d.Logger)
 	if e != nil {
 		return nil, e
@@ -216,7 +213,7 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 		return &http.Server{Addr: address, Handler: h, TLSConfig: t, ReadHeaderTimeout: time.Duration(c.ReadTimeoutSeconds) * time.Second, ReadTimeout: time.Duration(c.ReadTimeoutSeconds) * time.Second, WriteTimeout: time.Duration(c.WriteTimeoutSeconds) * time.Second, IdleTimeout: time.Duration(c.IdleTimeoutSeconds) * time.Second, MaxHeaderBytes: 32 << 10, ErrorLog: slog.NewLogLogger(slog.NewTextHandler(discardWriter{}, nil), slog.LevelError)}
 	}
 	public := makeServer(c.PublicAddress, httpapi.TransportWithMetrics(d.Logger, root(wrap(publicAPI), false), requests), &tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: identity.getCertificate})
-	agent := makeServer(c.AgentAddress, httpapi.TransportWithMetrics(d.Logger, root(wrap(agentAPI), true), requests), agentTLSConfig(identity.getCertificate, roots))
+	agent := makeServer(c.AgentAddress, httpapi.TransportWithMetrics(d.Logger, root(trust.requireTrustedChain(wrap(agentAPI)), true), requests), trust.listenerConfig())
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("GET /metrics", promhttp.HandlerFor(d.Metrics, promhttp.HandlerOpts{}))
 	metricsMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
