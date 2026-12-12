@@ -1,6 +1,8 @@
 // Command fvpn-usage-admin provides operator CLI commands for usage ledger recovery
-// (freeze, begin-recovery, complete-recovery), operational adjustments, and member
-// drill-down (§15.4, §17.3). Every mutating command records an append-only audit row.
+// (freeze, begin-recovery, recovery-status, complete-recovery), operational
+// adjustments, and member drill-down (§15.4, §17.3). Every mutating command records
+// an append-only audit row. recovery-status exits with status 3 when the recovery
+// is not ready yet; other failures exit with status 1.
 package main
 
 import (
@@ -27,6 +29,10 @@ func main() {
 	ctx := context.Background()
 	if err := runMain(ctx, os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "fvpn-usage-admin: %v\n", err)
+		var notReady *notReadyError
+		if errors.As(err, &notReady) {
+			os.Exit(3)
+		}
 		os.Exit(1)
 	}
 }
@@ -86,7 +92,7 @@ func runMain(ctx context.Context, args []string, stdout io.Writer) error {
 // Run executes an operator subcommand against the given usage.Service and writes JSON to stdout.
 func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("subcommand required: freeze | begin-recovery | complete-recovery | hold-worker | release-worker | adjust | drill-down")
+		return errors.New("subcommand required: freeze | begin-recovery | recovery-status | complete-recovery | hold-worker | release-worker | adjust | drill-down")
 	}
 	sub := args[0]
 	rest := args[1:]
@@ -149,6 +155,27 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 			return err
 		}
 		return writeJSON(stdout, state)
+
+	case "recovery-status":
+		fs := flag.NewFlagSet("recovery-status", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("recovery-status: unexpected argument %q", fs.Arg(0))
+		}
+		report, err := svc.RecoveryReadiness(ctx)
+		if err != nil {
+			return err
+		}
+		if err := writeJSON(stdout, report); err != nil {
+			return err
+		}
+		if !report.Ready {
+			return &notReadyError{waitingFor: report.WaitingFor, nodes: report.NodesWaiting}
+		}
+		return nil
 
 	case "complete-recovery":
 		fs := flag.NewFlagSet("complete-recovery", flag.ContinueOnError)
@@ -294,6 +321,24 @@ func completeRecoveryWaiting(ctx context.Context, svc *usage.Service, req usage.
 		case <-timer.C:
 		}
 	}
+}
+
+// notReadyError is recovery-status's result when something still waits; the
+// report has already been written to stdout.
+type notReadyError struct {
+	waitingFor []string
+	nodes      int
+}
+
+func (e *notReadyError) Error() string {
+	msg := "recovery is not ready: waiting for " + strings.Join(e.waitingFor, ", ")
+	if e.nodes == 1 {
+		return msg + " (1 node waiting)"
+	}
+	if e.nodes > 1 {
+		return fmt.Sprintf("%s (%d nodes waiting)", msg, e.nodes)
+	}
+	return msg
 }
 
 // waitingForRecovery reports whether complete-recovery was refused because

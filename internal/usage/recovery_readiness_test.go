@@ -1,0 +1,134 @@
+package usage
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+)
+
+func outbox(t *testing.T, raw string) *api.UsageOutboxStatus {
+	t.Helper()
+	var u api.UsageOutboxStatus
+	if err := json.Unmarshal([]byte(raw), &u); err != nil {
+		t.Fatalf("decode outbox %s: %v", raw, err)
+	}
+	return &u
+}
+
+func TestNodeReadinessStates(t *testing.T) {
+	cutoff := time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
+	before, after := cutoff.Add(-time.Minute), cutoff.Add(time.Minute)
+	gen := func(v uint64) *uint64 { return &v }
+	caughtUp := `{"last_durable_event_seq":"40","central_acked_through":"40","unacked_event_count":0,"blocked_seq":null}`
+	ready := nodeReadinessRow{
+		cutoff: cutoff, observedAt: &after, applied: gen(7), desired: 7,
+		usageOutbox: outbox(t, caughtUp), usageAt: &after, contiguous: 40, maxSeen: 40,
+	}
+	with := func(f func(*nodeReadinessRow)) nodeReadinessRow {
+		r := ready
+		f(&r)
+		return r
+	}
+	cases := []struct {
+		name                       string
+		row                        nodeReadinessRow
+		observation, usage, policy string
+		waiting                    []string
+	}{
+		{"ready", ready, ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
+		{"never observed", with(func(r *nodeReadinessRow) { r.observedAt, r.applied, r.usageOutbox, r.usageAt = nil, nil, nil, nil }),
+			ObservationPending, UsageNoReport, PolicyUnknown, []string{ReadinessObservation, ReadinessUsage, ReadinessPolicy}},
+		{"observed only before the cutoff", with(func(r *nodeReadinessRow) { r.observedAt, r.usageAt = &before, &before }),
+			ObservationPending, UsageNoReport, PolicyUnknown, []string{ReadinessObservation, ReadinessUsage, ReadinessPolicy}},
+		{"observed at the cutoff", with(func(r *nodeReadinessRow) { r.observedAt, r.usageAt = &cutoff, &cutoff }),
+			ObservationPending, UsageNoReport, PolicyUnknown, []string{ReadinessObservation, ReadinessUsage, ReadinessPolicy}},
+		{"fresh observation without a usage block", with(func(r *nodeReadinessRow) { r.usageOutbox, r.usageAt = nil, nil }),
+			ObservationFresh, UsageNoReport, PolicyApplied, []string{ReadinessUsage}},
+		{"usage block older than the cutoff", with(func(r *nodeReadinessRow) { r.usageAt = &before }),
+			ObservationFresh, UsageNoReport, PolicyApplied, []string{ReadinessUsage}},
+		{"node holds events central lacks", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 25, 25 }),
+			ObservationFresh, UsageBehind, PolicyApplied, []string{ReadinessUsage}},
+		{"central has a gap", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 25, 40 }),
+			ObservationFresh, UsageGap, PolicyApplied, []string{ReadinessUsage}},
+		{"blocked sequence", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"40","blocked_seq":"38","unacked_event_count":3}`)
+		}), ObservationFresh, UsageBlocked, PolicyApplied, []string{ReadinessUsage}},
+		{"central ahead of the report", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 45, 45 }),
+			ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
+		{"no events on either side", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"0","unacked_event_count":0}`)
+			r.contiguous, r.maxSeen = 0, 0
+		}), ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
+		{"policy behind", with(func(r *nodeReadinessRow) { r.applied = gen(6) }),
+			ObservationFresh, UsageCaughtUp, PolicyBehind, []string{ReadinessPolicy}},
+		{"policy ahead of every stored generation", with(func(r *nodeReadinessRow) { r.applied = gen(9) }),
+			ObservationFresh, UsageCaughtUp, PolicyAhead, []string{ReadinessPolicy}},
+		{"open generation hold", with(func(r *nodeReadinessRow) { r.generationHold = true }),
+			ObservationFresh, UsageCaughtUp, PolicyGenerationHold, []string{ReadinessPolicy}},
+		{"no desired state stored and nothing applied", with(func(r *nodeReadinessRow) { r.applied, r.desired = gen(0), 0 }),
+			ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n := nodeReadiness(tc.row)
+			if n.Observation != tc.observation || n.Usage != tc.usage || n.Policy != tc.policy {
+				t.Fatalf("states = %s/%s/%s, want %s/%s/%s", n.Observation, n.Usage, n.Policy, tc.observation, tc.usage, tc.policy)
+			}
+			if !reflect.DeepEqual(n.WaitingFor, tc.waiting) {
+				t.Fatalf("waiting_for = %v, want %v", n.WaitingFor, tc.waiting)
+			}
+		})
+	}
+}
+
+func TestBuildRecoveryReadinessSummary(t *testing.T) {
+	cutoff := time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
+	after := cutoff.Add(time.Minute)
+	seven := uint64(7)
+	readyRow := nodeReadinessRow{
+		nodeID: uuid.New(), incarnationID: uuid.New(), lifecycle: "registered", cutoff: cutoff,
+		observedAt: &after, applied: &seven, desired: 7, usageAt: &after,
+		usageOutbox: outbox(t, `{"last_durable_event_seq":"3","unacked_event_count":0}`), contiguous: 3, maxSeen: 3,
+	}
+	pending := nodeReadinessRow{nodeID: uuid.New(), incarnationID: uuid.New(), lifecycle: "registered", cutoff: cutoff, desired: 4}
+	state := LedgerState{Mode: LedgerModeReconciling, LedgerEpoch: uuid.New()}
+	recovery := uuid.New()
+	done := []CatchUpStep{{EventType: "billing.reconcile", Status: CatchUpDone}, {EventType: "members.reconcile", Status: CatchUpDone}}
+
+	r := buildRecoveryReadiness(state, recovery, cutoff, nil, done, true, []nodeReadinessRow{readyRow})
+	if !r.Ready || !r.CompleteRecoveryOK || len(r.WaitingFor) != 0 || r.NodesWaiting != 0 || r.OpenReplayStreams == nil {
+		t.Fatalf("all ready = %+v", r)
+	}
+	if r.Nodes[0].DesiredGeneration != "7" || r.Nodes[0].AppliedGeneration != "7" || r.Nodes[0].NodeDurableSeq != "3" {
+		t.Fatalf("node values = %+v", r.Nodes[0])
+	}
+
+	open := []openReplayStream{{NodeID: uuid.New(), HighestContiguousSeq: "1", MaxSeenSeq: "3"}}
+	r = buildRecoveryReadiness(state, recovery, cutoff, open, done[:1], false, []nodeReadinessRow{readyRow, pending})
+	want := []string{ReadinessReplay, ReadinessCatchUp, ReadinessObservation, ReadinessUsage, ReadinessPolicy}
+	if r.Ready || r.CompleteRecoveryOK || !reflect.DeepEqual(r.WaitingFor, want) || r.NodesWaiting != 1 || r.OpenReplayStreamCount != 1 {
+		t.Fatalf("waiting = %+v", r)
+	}
+
+	// complete-recovery's own checks pass while a node is still pending.
+	r = buildRecoveryReadiness(state, recovery, cutoff, nil, done, true, []nodeReadinessRow{pending})
+	if r.Ready || !r.CompleteRecoveryOK || r.NodesWaiting != 1 {
+		t.Fatalf("node pending = %+v", r)
+	}
+
+	many := make([]openReplayStream, maxReportedOpenStreams+3)
+	r = buildRecoveryReadiness(state, recovery, cutoff, many, done, true, nil)
+	if len(r.OpenReplayStreams) != maxReportedOpenStreams || r.OpenReplayStreamCount != len(many) {
+		t.Fatalf("open streams listed %d of %d", len(r.OpenReplayStreams), r.OpenReplayStreamCount)
+	}
+	raw, err := json.Marshal(r)
+	if err != nil || !strings.Contains(string(raw), `"nodes":[]`) || !strings.Contains(string(raw), `"waiting_for":["replay"]`) {
+		t.Fatalf("JSON = %s, %v", raw, err)
+	}
+}

@@ -828,6 +828,12 @@ sysctl net.ipv4.ip_forward
   ```sh
   runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
   ```
+
+  Before `complete-recovery`, `fvpn-usage-admin recovery-status` reports what `complete-recovery` checks and what it does not: whether each node has reported since the restore, whether central holds every usage event the node reported, and whether the node applied the newest desired state. It changes nothing; exit status 3 means something still waits ([recovery readiness](../usage/WIRING.md#recovery-readiness)):
+
+  ```sh
+  runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json recovery-status
+  ```
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).

@@ -140,7 +140,8 @@ GRANT UPDATE (updated_at) ON policy_definitions TO fvpn_worker;
 
 -- fvpn_recovery: `fvpn-usage-admin`.
 GRANT SELECT ON
-  members, node_certificates, node_enrollments, node_incarnations, nodes, outbox_events,
+  desired_states, members, node_certificates, node_enrollments, node_generation_holds,
+  node_incarnations, node_observations, nodes, operations, outbox_events,
   policy_definitions, policy_revisions, update_batches, update_jobs, update_targets,
   usage_adjustments, usage_checkpoints, usage_events, usage_ledger_epochs,
   usage_ledger_gaps, usage_ledger_state, usage_projection_generations,
