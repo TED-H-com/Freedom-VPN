@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -23,9 +26,49 @@ const (
 	frontCheckTimeout      = 10 * time.Second
 )
 
-// frontCheck makes a TLS handshake to the public origin, the way a member's
-// browser does, and records what it was served. It sends no request.
+// Members' NetBird apps connect to the NetBird management host, the host of
+// netbird_url, rather than to public_origin. These gauges tell monitoring what
+// those apps are served there.
+const (
+	netbirdCertificateMetric = "fvpn_control_netbird_tls_not_after_seconds"
+	netbirdCheckMetric       = "fvpn_control_netbird_tls_check_success"
+)
+
+// checkTarget names what one frontCheck watches: its gauges and their help,
+// and the fixed messages it logs.
+type checkTarget struct {
+	name                       string
+	notAfterName, notAfterHelp string
+	successName, successHelp   string
+	failed, passed             string
+}
+
+var (
+	publicOriginTarget = checkTarget{
+		name:         "public origin",
+		notAfterName: frontCertificateMetric,
+		notAfterHelp: "Earliest NotAfter, in Unix seconds, of the chain the HTTPS front at public_origin presented at the last check that received one: the verified chain without its trust anchor, or every certificate served when verification failed.",
+		successName:  frontCheckMetric,
+		successHelp:  "1 when the last TLS handshake to public_origin verified against the system roots for its host name, 0 when it failed or did not connect.",
+		failed:       "public origin TLS check failed",
+		passed:       "public origin TLS check passed",
+	}
+	netbirdTarget = checkTarget{
+		name:         "NetBird management",
+		notAfterName: netbirdCertificateMetric,
+		notAfterHelp: "Earliest NotAfter, in Unix seconds, of the chain the NetBird management host from netbird_url presented at the last check that received one: the verified chain without its trust anchor, or every certificate served when verification failed.",
+		successName:  netbirdCheckMetric,
+		successHelp:  "1 when the last TLS handshake to the NetBird management host from netbird_url verified against the system roots for its host name, 0 when it failed or did not connect.",
+		failed:       "NetBird management TLS check failed",
+		passed:       "NetBird management TLS check passed",
+	}
+)
+
+// frontCheck makes a TLS handshake to the public origin, or to the NetBird
+// management host, the way a member's browser or NetBird app does, and records
+// what it was served. It sends no request.
 type frontCheck struct {
+	target        checkTarget
 	host, address string
 	interval      time.Duration
 	// roots and now replace the system trust store and clock in tests; nil
@@ -53,35 +96,127 @@ func frontCheckRunner(origin string, seconds *int, registry *prometheus.Registry
 }
 
 func newFrontCheck(origin string, interval time.Duration, registry *prometheus.Registry, logger *slog.Logger) (*frontCheck, error) {
-	u, err := url.Parse(origin)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+	host, address, err := checkAddress(origin)
+	switch {
+	case errors.Is(err, errCheckHostNotASCII):
+		return nil, errors.New("public_origin host must be printable ASCII; write an internationalized name in punycode")
+	case err != nil:
 		return nil, errors.New("public_origin must be an HTTPS origin")
 	}
-	// The host becomes a metric label and the TLS server name. A label must be
-	// valid UTF-8 or the first sample panics, so accept printable ASCII only;
-	// an internationalized name goes in its punycode form.
+	return newCheck(publicOriginTarget, host, address, interval, registry, logger)
+}
+
+// netbirdCheckRunner returns the runner that checks the certificate the NetBird
+// management host from netbird_url serves, on the same interval as the front
+// check, or nil when public_origin_tls_check_seconds is not set or
+// newNetBirdCheck starts no check.
+func netbirdCheckRunner(publicOrigin, netbirdURL string, seconds *int, registry *prometheus.Registry, logger *slog.Logger) (func(context.Context) error, error) {
+	if seconds == nil {
+		return nil, nil
+	}
+	check, err := newNetBirdCheck(publicOrigin, netbirdURL, time.Duration(*seconds)*time.Second, registry, logger)
+	if check == nil || err != nil {
+		return nil, err
+	}
+	return check.run, nil
+}
+
+// newNetBirdCheck returns nil, registering nothing, when there is no
+// netbird_url, which is how control runs without a members configuration; when
+// netbird_url is not an HTTPS URL whose host is printable ASCII, which members
+// configuration validation already rules out for the scheme; and when its host
+// and port are public_origin's, which the front check already covers.
+func newNetBirdCheck(publicOrigin, netbirdURL string, interval time.Duration, registry *prometheus.Registry, logger *slog.Logger) (*frontCheck, error) {
+	if netbirdURL == "" {
+		return nil, nil
+	}
+	host, address, err := checkAddress(netbirdURL)
+	if err != nil {
+		// Never log the host: it may be the reason the check did not start.
+		reason := "not_https_url"
+		if errors.Is(err, errCheckHostNotASCII) {
+			reason = "host_not_ascii"
+		}
+		if logger != nil {
+			logger.Warn("NetBird management TLS check not started", "reason", reason)
+		}
+		return nil, nil
+	}
+	if _, front, err := checkAddress(publicOrigin); err == nil && sameEndpoint(front, address) {
+		return nil, nil
+	}
+	return newCheck(netbirdTarget, host, address, interval, registry, logger)
+}
+
+// sameEndpoint reports whether two host:port addresses from checkAddress name
+// the same endpoint: host names compare without case or a trailing dot, IP
+// literals in their canonical form, and ports as numbers.
+func sameEndpoint(a, b string) bool {
+	aHost, aPort, aErr := net.SplitHostPort(a)
+	bHost, bPort, bErr := net.SplitHostPort(b)
+	if aErr != nil || bErr != nil {
+		return strings.EqualFold(a, b)
+	}
+	return endpointHost(aHost) == endpointHost(bHost) && endpointPort(aPort) == endpointPort(bPort)
+}
+
+func endpointHost(host string) string {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Unmap().String()
+	}
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
+func endpointPort(port string) string {
+	if n, err := strconv.ParseUint(port, 10, 16); err == nil {
+		return strconv.FormatUint(n, 10)
+	}
+	return port
+}
+
+var (
+	errCheckURL          = errors.New("not an HTTPS URL with a host")
+	errCheckHostNotASCII = errors.New("host is not printable ASCII")
+)
+
+// checkAddress returns the host a check verifies and the host and port it
+// dials, 443 when raw names no port. The host becomes a metric label and the
+// TLS server name. A label must be valid UTF-8 or the first sample panics, so
+// accept printable ASCII only; an internationalized name goes in its punycode
+// form.
+func checkAddress(raw string) (host, address string, err error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return "", "", errCheckURL
+	}
 	for _, b := range []byte(u.Hostname()) {
 		if b <= ' ' || b > '~' {
-			return nil, errors.New("public_origin host must be printable ASCII; write an internationalized name in punycode")
+			return "", "", errCheckHostNotASCII
 		}
-	}
-	if interval <= 0 {
-		return nil, errors.New("public origin TLS check interval must be positive")
 	}
 	port := u.Port()
 	if port == "" {
 		port = "443"
 	}
+	return u.Hostname(), net.JoinHostPort(u.Hostname(), port), nil
+}
+
+// newCheck registers target's gauges and returns its check of host at address.
+func newCheck(target checkTarget, host, address string, interval time.Duration, registry *prometheus.Registry, logger *slog.Logger) (*frontCheck, error) {
+	if interval <= 0 {
+		return nil, fmt.Errorf("%s TLS check interval must be positive", target.name)
+	}
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(discardWriter{}, nil))
 	}
 	check := &frontCheck{
-		host:     u.Hostname(),
-		address:  net.JoinHostPort(u.Hostname(), port),
+		target:   target,
+		host:     host,
+		address:  address,
 		interval: interval,
 		dial:     (&net.Dialer{}).DialContext,
-		notAfter: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: frontCertificateMetric, Help: "Earliest NotAfter, in Unix seconds, of the chain the HTTPS front at public_origin presented at the last check that received one: the verified chain without its trust anchor, or every certificate served when verification failed."}, []string{"host"}),
-		success:  prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: frontCheckMetric, Help: "1 when the last TLS handshake to public_origin verified against the system roots for its host name, 0 when it failed or did not connect."}, []string{"host"}),
+		notAfter: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: target.notAfterName, Help: target.notAfterHelp}, []string{"host"}),
+		success:  prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: target.successName, Help: target.successHelp}, []string{"host"}),
 		logger:   logger,
 	}
 	if err := registry.Register(check.notAfter); err != nil {
@@ -171,9 +306,9 @@ func (f *frontCheck) run(ctx context.Context) error {
 // subjects from whatever certificate answered, so it logs a fixed reason.
 func (f *frontCheck) log(ctx context.Context, err error) {
 	if err != nil {
-		f.logger.WarnContext(ctx, "public origin TLS check failed", "host", f.host, "reason", frontFailureReason(err))
+		f.logger.WarnContext(ctx, f.target.failed, "host", f.host, "reason", frontFailureReason(err))
 	} else if f.healthy == nil || !*f.healthy {
-		f.logger.InfoContext(ctx, "public origin TLS check passed", "host", f.host)
+		f.logger.InfoContext(ctx, f.target.passed, "host", f.host)
 	}
 	healthy := err == nil
 	f.healthy = &healthy
