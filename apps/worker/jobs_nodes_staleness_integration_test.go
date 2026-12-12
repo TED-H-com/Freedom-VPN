@@ -18,6 +18,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/pki/pkitest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -28,6 +29,9 @@ type d169Fixture struct {
 	r      *httpwire.Runtime
 	now    time.Time
 	report api.ObservationReport
+	// sweeps records each sweep handler outcome, so a sweep the dispatcher
+	// retried instead of delivering says why.
+	sweeps []string
 }
 
 func newD169(t *testing.T) *d169Fixture {
@@ -112,8 +116,16 @@ func (f *d169Fixture) seed() {
 func (f *d169Fixture) jobs() Registry {
 	f.t.Helper()
 	jobs := NodeJobs(f.r, nil, nil, 3)
-	if jobs[d169Sweep] == nil {
+	sweep := jobs[d169Sweep]
+	if sweep == nil {
 		f.t.Fatal("node.staleness.sweep handler is not registered")
+	}
+	// The dispatcher retries a failed handler without returning its error, so
+	// the fixture keeps each outcome for the failure message.
+	jobs[d169Sweep] = func(ctx context.Context, event db.ClaimedEvent) (string, error) {
+		receipt, err := sweep(ctx, event)
+		f.sweeps = append(f.sweeps, fmt.Sprintf("attempt %d: receipt=%q err=%v ctx=%v", event.Attempt, receipt, err, ctx.Err()))
+		return receipt, err
 	}
 	return jobs
 }
@@ -155,10 +167,16 @@ func (f *d169Fixture) counts(eventType string, wantDelivered, wantPending int) {
 
 func (f *d169Fixture) sweep(d *Dispatcher) {
 	f.t.Helper()
+	f.sweeps = nil
 	f.dispatch(d, d169Sweep)
 	var delivered int
 	if err := f.r.Pool.QueryRow(f.t.Context(), `SELECT count(*) FROM outbox_events WHERE event_type=$1 AND delivered_at IS NOT NULL AND delivery_receipt IS NOT NULL`, d169Sweep).Scan(&delivered); err != nil || delivered == 0 {
-		f.t.Fatalf("sweep was not delivered: count=%d err=%v", delivered, err)
+		var pending []string
+		rows, qerr := f.r.Pool.Query(f.t.Context(), `SELECT format('attempt=%s dead=%s error=%s', attempt, dead_lettered_at IS NOT NULL, coalesce(last_error_code,'-')) FROM outbox_events WHERE event_type=$1 AND delivered_at IS NULL ORDER BY created_at`, d169Sweep)
+		if qerr == nil {
+			pending, qerr = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
+		f.t.Fatalf("sweep was not delivered: count=%d err=%v; handler outcomes %q; undelivered sweeps %q (read err %v)", delivered, err, f.sweeps, pending, qerr)
 	}
 }
 

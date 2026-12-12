@@ -2,7 +2,11 @@ package agent
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
+	"encoding/pem"
 	"math/big"
 	"os"
 	"testing"
@@ -130,7 +134,8 @@ func TestCertRenewLead_UnreadableCertificateUsesTheFloor(t *testing.T) {
 
 // A certificate file that holds another certificate than the one the store
 // names, as after a renewal that wrote the file but not the store, gets the
-// floor and is not remembered for that serial.
+// floor and is not remembered for that serial: once the file holds the stored
+// certificate again, the lead follows its lifetime.
 func TestCertRenewLead_MismatchedCertificateUsesTheFloor(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t)
@@ -143,14 +148,45 @@ func TestCertRenewLead_MismatchedCertificateUsesTheFloor(t *testing.T) {
 		t.Fatalf("identity: ok=%t err=%v", ok, err)
 	}
 	cert := readStoredCert(t, r.eng)
-	other := new(big.Int).Add(cert.SerialNumber, big.NewInt(1)).Text(16)
-	if got := r.eng.certRenewLead(other); got != certRenewFloor {
+	want := cert.NotAfter.Sub(cert.NotBefore) / 3
+	other := new(big.Int).Add(cert.SerialNumber, big.NewInt(1))
+	if got := r.eng.certRenewLead(other.Text(16)); got != certRenewFloor {
 		t.Fatalf("lead for a serial the file does not hold = %s, want %s", got, certRenewFloor)
 	}
 	if got := r.eng.certRenewLead("not hex"); got != certRenewFloor {
 		t.Fatalf("lead for an unparseable serial = %s, want %s", got, certRenewFloor)
 	}
-	if got, want := r.eng.certRenewLead(id.Serial), cert.NotAfter.Sub(cert.NotBefore)/3; got != want {
-		t.Fatalf("lead for the stored serial = %s, want %s", got, want)
+	raw, err := os.ReadFile(r.eng.cfg.certPath())
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err := os.WriteFile(r.eng.cfg.certPath(), selfSignedPEM(t, other, 24*time.Hour), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.eng.certRenewLead(id.Serial); got != certRenewFloor {
+		t.Fatalf("lead while the file holds another certificate = %s, want %s", got, certRenewFloor)
+	}
+	if err := os.WriteFile(r.eng.cfg.certPath(), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.eng.certRenewLead(id.Serial); got != want {
+		t.Fatalf("lead once the file holds the stored certificate again = %s, want %s", got, want)
+	}
+}
+
+// selfSignedPEM returns a throwaway certificate with the given serial and
+// lifetime, PEM encoded.
+func selfSignedPEM(t *testing.T, serial *big.Int, life time.Duration) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{SerialNumber: serial, NotBefore: now, NotAfter: now.Add(life)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
