@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 70](follow-up-70.md), #601 and #602 at `bdc8c2cb`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 72](follow-up-72.md), #607 to #609 at `22f4b1d1`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 71](follow-up-71.md), #603 to #606 at `4a0642f4`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -1120,6 +1120,19 @@ runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json 
 ```
 
 `-actor` is an id that the `admins` command lists. Each change writes an audit event with that administrator as the actor and recomputes the member at once. The override ends by itself at its `valid_until`, and `revoke` ends it early. If the recompute fails after the change is recorded, the command exits non-zero with the change in place; run `recompute` for the member once the cause is fixed. In `shadow` mode the override is recorded and audited, but nodes do not shape by it.
+
+### 7.5 Closing a Member Account (`fvpn-member-admin`, `§9.2`)
+
+`fvpn-member-admin` (#609) shows a member account and closes it through the service's admin-only close. It reads control's configuration and runs as the `fvpn_control` role ([members README](../members/README.md#closing-an-account-fvpn-member-admin)):
+
+```bash
+runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json show -member "${MEMBER_ID}"
+runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json close \
+  -member "${MEMBER_ID}" -actor "${ADMIN_IDENTITY_ID}" -version "${RESOURCE_VERSION}" \
+  -reason "Support ticket: member asked to close the account"
+```
+
+`show` prints the account's status, `resource_version`, entitlement state and every subscription with the provider status its webhook recorded; it leaves out the name, email and notes, which the administrator console shows. Cancel any live subscription in the Stripe Dashboard first: `close` refuses while a subscription's provider status is anything but `canceled` or `incomplete_expired`. It also refuses an `-actor` that `admins` does not list and a `-version` other than the member's current `resource_version`, so a change made since `show` stops it. Closing sets the account and its devices to closed, ends the device bindings and recomputes the entitlement to `closed` in one transaction, with a `member.close` audit event naming the administrator; the queued entitlement change has the worker withdraw the devices from NetBird and recompile the affected nodes' policy, as for a suspension. A closed member cannot sign in or start a checkout, and closing cannot be undone. The reason is required but only a hash of it is stored, so keep it in the support ticket. The daily retention purge clears the account's personal fields once it has been closed for `closed_member_retention_days` ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)).
 
 ---
 

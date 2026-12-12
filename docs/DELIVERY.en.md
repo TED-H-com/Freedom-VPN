@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 72](handover/follow-up-72.md) records #607 to #609 at `22f4b1d1`. The first deployment walkthrough builds, checksums and installs `fvpn-member-admin`, the deployment runbook's role table lists it under `fvpn_control`, and the operator guide gains §7.5 on closing a member account with it: `show` reads the account without its name, email or notes, and `close` refuses while a subscription can still be charged, then closes the account, its devices and its entitlement in one audited transaction (#609). A new handover test reads the documented configuration examples back with the real loaders (#608); no guide text changes for it. No dated passage changes. Carried gaps remain as follow-up 71 recorded them.
+
 [Follow-up 71](handover/follow-up-71.md) records #603 to #606 at `4a0642f4`. The deployment runbook, the first deployment walkthrough and the backup guide have the cluster administrator grant `pg_read_all_data` to `fvpn_backup` once, because `fvpn-migrate grants` runs as the schema owner, which cannot grant a predefined role; `fvpn-migrate grants` now reads the membership back as `fvpn_backup pg_read_all_data=true` and warns when it is false (#604). The restore drill replaces its unverified logical restore example with the sequence the new logical restore test runs: prepare an empty database as §3.2 does, restore it in one transaction as `fvpn_migrator`, then check migrations (#606). The database README links that test. No dated passage changes. Carried gaps remain as follow-up 70 recorded them, less the logical restore validation.
 
 [Follow-up 70](handover/follow-up-70.md) records #601 and #602 at `bdc8c2cb`. The deployment runbook, the operator guide and the control README describe control's optional check of the certificate the HTTPS front serves at `public_origin`: with `public_origin_tls_check_seconds` set (300 to 86400 seconds), control connects to that host at startup and then on that interval, verifies the chain against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success` on its metrics listener. Without the setting the check is off (#602). No dated passage changes. Carried gaps remain as follow-up 69 recorded them.
@@ -91,9 +93,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 71](handover/follow-up-71.md) preserves #603 to #606
-at `4a0642f4`. The earlier [follow-up 70](handover/follow-up-70.md)
-retains #601 and #602 at `bdc8c2cb`. Later results have their own acceptance records.
+[follow-up 72](handover/follow-up-72.md) preserves #607 to #609
+at `22f4b1d1`. The earlier [follow-up 71](handover/follow-up-71.md)
+retains #603 to #606 at `4a0642f4`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
