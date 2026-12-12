@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 58](handover/follow-up-58.md) records #562 through #567 at `486b4de4`. The deployment and operator guides now describe the installer's `--enroll-url`, which enrolls at the public listener while the node runs at the agent listener; installer re-runs that keep the hand-written `dns` object; and IPv4 forwarding, which the installer turns on as its last host change. The node README links the re-run rule. No dated passage changes. Carried gaps remain as follow-up 57 recorded them, except two that #565 and #566 close: endpoint routing between the two listeners and the installer's one control origin, and re-runs dropping `dns`.
+
 [Follow-up 57](handover/follow-up-57.md) records #555 through #561 at `73c42c80`. The deployment guide now points to the [first deployment walkthrough](handover/first-deployment.md) and replaces its release-evidence gap with `fvpn-release evidence`; the release command reference lists the command; the READMEs link the walkthrough and the portal screenshots. No dated passage changes. Carried gaps remain as follow-up 56 recorded them, except the release-evidence gap, which #561 closes.
 
 [Follow-up 56](handover/follow-up-56.md) revises the guide statements at `0cc63863`: the usage-ledger restore order, the lease fence, the worker's recovery claim filter and catch-up, the `complete-recovery` refusals and options, NetBird route reconciliation, per-resolver credentials files, rate-bucket and duration bounds, and the release build input. It records the errata. Dated passages stay unchanged. This cut adds no procedure or deployment evidence; carried gaps remain as follow-up 55 recorded them, with the recovery gaps narrowed as the cut states.
@@ -63,9 +65,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 57](handover/follow-up-57.md) preserves #555 through #561
-at `73c42c80`. The earlier [follow-up 56](handover/follow-up-56.md)
-retains #539 through #554 at `0cc63863`. Later results have their own acceptance records.
+[follow-up 58](handover/follow-up-58.md) preserves #562 through #567
+at `486b4de4`. The earlier [follow-up 57](handover/follow-up-57.md)
+retains #555 through #561 at `73c42c80`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
