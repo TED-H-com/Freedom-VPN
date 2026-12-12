@@ -1,0 +1,25 @@
+{
+  "source_commit": "edf14904cb84615d531dac35748513301a157c83",
+  "merged_prs": [
+    621,
+    622
+  ],
+  "prs": [
+    {
+      "number": 621,
+      "title": "Handover cut 77: control takes a changed node CA bundle without a restart",
+      "merge_commit": "eb54119d3237acebc2a4c8825cef4eab02f6326e",
+      "pre_merge_head": "bc15841b12ca76df2a81dd5f441e3eb4fabe3adc",
+      "merged_at": "2026-12-12T20:43:55Z",
+      "roadmap_commit": "eb54119d3237acebc2a4c8825cef4eab02f6326e"
+    },
+    {
+      "number": 622,
+      "title": "Test that an account closed after the backup closes again after a real restore",
+      "merge_commit": "edf14904cb84615d531dac35748513301a157c83",
+      "pre_merge_head": "2c09fb800d3d12875e4f72c62cf177f4cbc89044",
+      "merged_at": "2026-12-12T21:02:26Z",
+      "roadmap_commit": "edf14904cb84615d531dac35748513301a157c83"
+    }
+  ]
+}

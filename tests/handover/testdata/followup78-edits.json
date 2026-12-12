@@ -1,0 +1,104 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 77](docs/handover/follow-up-77.md), #619 and #620 at cd66066c.\n**Previous archived checkpoint:** [follow-up 76](docs/handover/follow-up-76.md), #617 and #618 at 8b0886bc.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 78](docs/handover/follow-up-78.md), #621 and #622 at edf14904.\n**Previous archived checkpoint:** [follow-up 77](docs/handover/follow-up-77.md), #619 and #620 at cd66066c.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 77](docs/handover/follow-up-77.md)，#619 與 #620，版本 cd66066c。\n**前次封存的交付切點：**[follow-up 76](docs/handover/follow-up-76.md)，#617 與 #618，版本 8b0886bc。\n",
+    "after": "**最近封存的交付切點：**[follow-up 78](docs/handover/follow-up-78.md)，#621 與 #622，版本 edf14904。\n**前次封存的交付切點：**[follow-up 77](docs/handover/follow-up-77.md)，#619 與 #620，版本 cd66066c。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 78](handover/follow-up-78.md) records #621 and #622 at `edf14904`. A `db/grants` integration test runs the restore order for an account closed after the restore point across a full logical restore with the production roles: the account comes back open, is suspended, the billing catch-up records its cancellation, and it is closed again, which closes its device, ends its binding and queues a closed entitlement change (#622). The second close records a new `closed_at`, so the closed-member purge clears that account's personal fields once the window has passed from the second close, not from the original one; the restore checklist and the backup procedure now say so. No dated passage changes. Follow-up 74's gap that the restore order for closed accounts had not run as part of a full restore is withdrawn, and other carried gaps remain as follow-up 77 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 27236,
+    "before": "[follow-up 77](handover/follow-up-77.md) preserves #619 and #620\nat `cd66066c`. The earlier [follow-up 76](handover/follow-up-76.md)\nretains #617 and #618 at `8b0886bc`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 78](handover/follow-up-78.md) preserves #621 and #622\nat `edf14904`. The earlier [follow-up 77](handover/follow-up-77.md)\nretains #619 and #620 at `cd66066c`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 78](handover/follow-up-78.md) 記錄 `edf14904` 的 #621 與 #622。`db/grants` 的整合測試以正式環境的角色，在完整的邏輯還原上執行還原點之後才關閉之帳號的還原順序：帳號還原後恢復為開啟狀態，先停權，帳務補登記錄其取消後再次關閉，裝置隨之關閉、綁定結束，並排入關閉狀態的權益變更（#622）。第二次關閉會記錄新的 `closed_at`，因此已關閉會員的清除作業會在第二次關閉後經過保留期間才清除該帳號的個人資料，而不是從原本的關閉時間起算；還原檢查清單與備份程序已加入這項說明。有日期的紀錄沒有變動。follow-up 74 記錄的關閉帳號還原順序尚未在完整還原中執行的缺口已撤除，其他既有缺口維持 follow-up 77 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 25097,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 77](handover/follow-up-77.md)\n保存 `cd66066c` 的 #619 與 #620 交付切點；較早的\n[follow-up 76](handover/follow-up-76.md) 保留 `8b0886bc` 的 #617 與 #618。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 78](handover/follow-up-78.md)\n保存 `edf14904` 的 #621 與 #622 交付切點；較早的\n[follow-up 77](handover/follow-up-77.md) 保留 `cd66066c` 的 #619 與 #620。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 77](follow-up-77.md).\n",
+    "after": "**Current cut:** [follow-up 78](follow-up-78.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 52224,
+    "before": "  For each account that step 3.2 suspended because it was closed after `RESTORED_TO_UTC`, run `fvpn-member-admin show`. Once the subscription it prints is `canceled` or `incomplete_expired`, close the account again with `fvpn-member-admin close` and the `resource_version` that `show` printed (section 7.5 of the [operator guide](operator-guide.md)). A subscription still `active` means its cancellation event is missing: recover it as in [phase 4](#phase-4-reconcile-payments-and-member-entitlements-93-174) and keep the account suspended until then. Then run the retention purge once, as in [backup Step 8](../ops/backups.md#step-8-complete-ledger-recovery--resume-normal-operations-173-174-steps-56), so personal fields the snapshot brought back for members closed before the closed-member window are cleared again. Check that `systemctl is-enabled fvpn-retention-purge.timer` prints `enabled` on the restored host, so the daily purge keeps running.\n",
+    "after": "  For each account that step 3.2 suspended because it was closed after `RESTORED_TO_UTC`, run `fvpn-member-admin show`. Once the subscription it prints is `canceled` or `incomplete_expired`, close the account again with `fvpn-member-admin close` and the `resource_version` that `show` printed (section 7.5 of the [operator guide](operator-guide.md)). A subscription still `active` means its cancellation event is missing: recover it as in [phase 4](#phase-4-reconcile-payments-and-member-entitlements-93-174) and keep the account suspended until then. Then run the retention purge once, as in [backup Step 8](../ops/backups.md#step-8-complete-ledger-recovery--resume-normal-operations-173-174-steps-56), so personal fields the snapshot brought back for members closed before the closed-member window are cleared again. An account closed again here records the new closure time, so the purge clears its personal fields only once the closed-member window has passed from this close, not from the original one. This order is tested across a full restore with the production roles ([an account closed after the backup](../../db/grants/README.md#an-account-closed-after-the-backup), #622); it has not run on a production host. Check that `systemctl is-enabled fvpn-retention-purge.timer` prints `enabled` on the restored host, so the daily purge keeps running.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](../handover/follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 11922,
+    "before": "  Restoring an earlier backup can re-introduce raw usage payloads, rollups, or audit rows whose retention cutoff has already passed, or personal metadata (`email`, `display_name`) for accounts closed during the recovery window. Before returning the restored cluster to normal service, run the authorized retention purge (`SELECT purge_retained(...)` as `fvpn_retention` after projection reconciliation completes) and re-apply account closure/anonymization actions recorded after the restore point. The purge's `closed_members` target clears restored members that were closed before its cutoff (#600). A member closed after the restore point comes back open, so close it again; the purge clears it once its window passes.\n",
+    "after": "  Restoring an earlier backup can re-introduce raw usage payloads, rollups, or audit rows whose retention cutoff has already passed, or personal metadata (`email`, `display_name`) for accounts closed during the recovery window. Before returning the restored cluster to normal service, run the authorized retention purge (`SELECT purge_retained(...)` as `fvpn_retention` after projection reconciliation completes) and re-apply account closure/anonymization actions recorded after the restore point. The purge's `closed_members` target clears restored members that were closed before its cutoff (#600). A member closed after the restore point comes back open, so close it again; that close records a new `closed_at`, so the purge clears it once the closed-member window has passed from the second close (#622).\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 76](../handover/follow-up-76.md), #617 and #618 at `8b0886bc`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; the registers below retain that cut's content.\n"
+  }
+]
