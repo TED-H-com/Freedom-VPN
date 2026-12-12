@@ -23,8 +23,18 @@ func members() Domain {
 		if e != nil {
 			return Built{}, &config.SettingError{Name: "members_config_file", Err: e}
 		}
+		// With public_origin_tls_check_seconds set, control also checks the
+		// certificate members' NetBird apps are served at netbird_url's host.
+		var runners []func(context.Context) error
+		netbirdRunner, e := netbirdCheckRunner(d.Config.PublicOrigin, cfg.NetBirdURL, d.Config.PublicOriginTLSCheckSeconds, d.Metrics, d.Logger)
+		if e != nil {
+			return Built{}, e
+		}
+		if netbirdRunner != nil {
+			runners = append(runners, netbirdRunner)
+		}
 		// Handlers owns listAdminDevices, authorizeMemberDevice and revokeMemberGrant.
 		// Composition binds the methods; there is no separate route table.
-		return Built{Handlers: []any{httpadapter.Handlers{Pool: d.Pool, Services: &services.HTTP}}, Middleware: httpadapter.RequestContext}, nil
+		return Built{Handlers: []any{httpadapter.Handlers{Pool: d.Pool, Services: &services.HTTP}}, Middleware: httpadapter.RequestContext, Runners: runners}, nil
 	}}
 }
