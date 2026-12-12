@@ -12,4 +12,12 @@
 // ManifestArtifact.format allows. Compression uses klauspost/compress, a
 // pure-Go zstd implementation, with a fixed encoder configuration so two
 // builds of the same tree produce the same bytes.
+//
+// The evidence a manifest points at (§13.3) comes from BuildEvidence and
+// SourceArchive, which the fvpn-release evidence command runs over the two
+// packaged artifacts. The SBOM and notices are read from the Go build
+// information inside the shipped binaries, so they list exactly what was
+// compiled in. A licence the classifier cannot name stops the run until a
+// person records it, with a reason, in license-review.json, keyed by module
+// version so that an upgrade is reviewed again.
 package release
