@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.
 
 Historical follow-up 17 cutoff: [follow-up 17 operator evidence](follow-up-17.md). #313
 harness-proves the SECOPS-21 first-offer capture (2/0/0, delivery 4 > retained 3,
@@ -294,7 +294,7 @@ D-095 (#270), restore runbook Step 1: keep control and worker stopped, restore T
   3. `signed_record` carries a valid `ed25519` signature from the central `ledger-epoch` key.
 
 - [ ] **3.2 Start `fvpn-control` alone; keep `fvpn-worker` held** `[production only]`:
-    Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Holding the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see and for the worker's billing and member catch-up; nothing checks that every node has replayed or that policy synchronization has finished, as spec §17.4 step 5 requires. The order here reduces exposure but does not establish that fail-closed recovery boundary.
+    Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Holding the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see and for the worker's billing and member catch-up; it does not check that every node has replayed or that policy synchronization has finished, as spec §17.4 step 5 requires. `fvpn-usage-admin recovery-status` reports both for each node in step 6.1 (#586), but the decision stays with the operator. The order here reduces exposure but does not establish that fail-closed recovery boundary.
 
   Set the worker hold first (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:
 
@@ -317,7 +317,7 @@ A point-in-time database restore may roll back webhook receipts (`inbox_events`)
 
 - [ ] **4.1 Verify Automatic Billing Reconciliation (`billing.reconcile`)**:
   After step 3.2's withdrawal-intent ordering, `fvpn-worker` runs `billing.reconcile` every `members.json:reconcile_seconds` (`900s` in the example). It schedules reconciliation for subscriptions already stored in the restored database, including canceled ones; processing reads current provider subscription, invoice and refund state. While the ledger is `reconciling`, the worker also queues the recovery catch-up (#552): one full `billing.reconcile` run tagged with the recovery id and, after every page of it is delivered, one full `members.reconcile` run. Step 6.2 waits for both.
-  Carried gap: inventory and reconstruction of provider subscriptions absent from the restored rows. This sweep does not establish complete recovery of missed provider events. For known provider events and stored subscriptions:
+  Carried gap, partly closed: before step 3.2 releases the worker, `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point "${RESTORED_TO_UTC}"` (#585) lists every Stripe subscription of the configured account and mode and marks each one `expected`, `replay`, `manual` or `review` against the restored rows; exit status 3 means at least one `replay` or `manual` ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)). With `-replay` it queues one billing event per `replay` line, which the worker binds through the stored checkout intent while the ledger is reconciling; rerun it without `-replay` afterwards and those lines read `expected`. A `manual` line stays an operator decision. Neither the inventory nor this sweep establishes complete recovery of missed provider events. For known provider events and stored subscriptions:
   1. Replay unacknowledged webhook events from the Stripe Dashboard (`Developers -> Webhooks -> Send/Resend`) covering `[restored_to - 1h, now]`. Webhook handling deduplicates by `(source, external_event_id)` in `inbox_events` and never creates duplicate charges (`BILL01`).
   2. Inspect `subscriptions`, `entitlements`, and `members` for any subscription updated during the RPO window:
      ```sql
@@ -371,6 +371,12 @@ Portal follow-up 16 (#255) supplies `/admin/devices` with authorization-unconfir
   1. Calls `GET /api/v1/agent/usage-checkpoint` and verifies the `ed25519` signature using its `recovery` trust bundle.
   2. Replays all locally retained events with `event_seq > highest_contiguous_seq` (plus any `missing_ranges`) under the new `ledger_epoch`. Events already present in the restored snapshot return `status: "duplicate"` and are never double-counted.
   3. Reports any purged sequence ranges in `replay_unavailable` (accepted only while `mode = 'reconciling'`, `D-027`), which inserts zero-byte tombstones and sets `gap = TRUE` on affected member rollups.
+  Read the recovery readiness report (#586, [recovery readiness](../usage/WIRING.md#recovery-readiness)). It changes nothing, and exit status 3 means something still waits. For each enrolling or registered node it says whether the node has reported since the restore (`observation`), whether central again holds every usage event the restore lost from it (`usage`), and whether it applied the newest desired state (`policy`):
+  ```bash
+  FVPN_DATABASE_URL_FILE="${RESTORED_RECOVERY_DSN_FILE:?supply the restored candidate recovery DSN file}" \
+    /usr/local/bin/fvpn-usage-admin --config /etc/fvpn/control.json \
+    recovery-status
+  ```
   Check stream convergence in PostgreSQL:
   ```sql
   SELECT node_id, incarnation_id, ledger_epoch, highest_contiguous_seq, max_seen_seq, updated_at
