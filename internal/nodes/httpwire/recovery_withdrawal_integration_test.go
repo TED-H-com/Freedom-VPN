@@ -78,6 +78,14 @@ func TestRecoveryModeT8_RevocationWithdrawal(t *testing.T) {
 			}
 			revoke := f.revocationCommand(enrolled.NodeId, false)
 			withdrawals := adapter.WithdrawCalls()
+			// The freeze held the worker (#598): nothing is claimed until the
+			// operator releases it after re-applying the recorded withdrawals.
+			if worked, err := dispatcher.Once(t.Context()); err != nil || worked || adapter.WithdrawCalls() != withdrawals {
+				t.Fatalf("dispatch while held: worked=%v err=%v withdrawals=%d, want nothing claimed", worked, err, adapter.WithdrawCalls()-withdrawals)
+			}
+			if _, err := ledger.ReleaseWorker(t.Context(), actor, "TEST ONLY withdrawals re-applied"); err != nil {
+				t.Fatal(err)
+			}
 			drained := false
 			for i := 0; i < 100; i++ {
 				worked, err := dispatcher.Once(t.Context())

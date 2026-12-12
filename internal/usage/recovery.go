@@ -55,6 +55,8 @@ type RecoveryState struct {
 
 // FreezeIngest freezes central usage ingestion (§17.3 step 1).
 // While frozen, IngestBatch returns 503 DEPENDENCY_UNAVAILABLE and never ACKs.
+// Moving the ledger into frozen also sets the worker hold, in the same
+// transaction, unless it is already set; ReleaseWorker clears it.
 func (s *Service) FreezeIngest(ctx context.Context, actor, reason string) error {
 	if strings.TrimSpace(actor) == "" {
 		return apierr.Validation("actor is required", apierr.FieldError{Field: "/actor", Reason: "required"})
@@ -71,6 +73,9 @@ func (s *Service) FreezeIngest(ctx context.Context, actor, reason string) error 
 		if state.Mode != LedgerModeFrozen {
 			if err := holdDesiredStateAfterRestore(ctx, tx, now); err != nil {
 				return fmt.Errorf("usage: hold desired state after restore: %w", err)
+			}
+			if err := holdWorkerForRecoveryInTx(ctx, tx, actor, reason, "usage_ledger.freeze"); err != nil {
+				return err
 			}
 		}
 		tag, err := tx.Exec(ctx, `
@@ -161,11 +166,16 @@ func (s *Service) BeginRecovery(ctx context.Context, req RecoveryRequest) (Recov
 		if newEpoch == prevEpoch {
 			return apierr.Validation("new_ledger_epoch must differ from current ledger_epoch", apierr.FieldError{Field: "/new_ledger_epoch", Reason: "conflict"})
 		}
-		// Direct BeginRecovery must install the same D-095 hold as FreezeIngest.
-		// The normal freeze -> begin sequence retains the original freeze cutoff.
+		// Direct BeginRecovery must install the same D-095 hold and worker hold
+		// as FreezeIngest. The normal freeze -> begin sequence retains the
+		// original freeze cutoff, and a worker hold released since is not set
+		// again.
 		if state.Mode != LedgerModeFrozen {
 			if err := holdDesiredStateAfterRestore(ctx, tx, now); err != nil {
 				return fmt.Errorf("usage: hold desired state after restore: %w", err)
+			}
+			if err := holdWorkerForRecoveryInTx(ctx, tx, req.Actor, req.Reason, "usage_ledger.begin_recovery"); err != nil {
+				return err
 			}
 		}
 

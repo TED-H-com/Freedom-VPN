@@ -1,7 +1,9 @@
 // Command fvpn-usage-admin provides operator CLI commands for usage ledger recovery
 // (freeze, begin-recovery, recovery-status, complete-recovery), operational
 // adjustments, projection rebuilds and member drill-down (§15.4, §17.3). Every
-// mutating command records an append-only audit row. recovery-status exits with
+// mutating command records an append-only audit row. freeze also sets the worker
+// hold (unless it is already set), so a worker started with the restored
+// database claims nothing until release-worker. recovery-status exits with
 // status 3 when the recovery is not ready yet, and rebuild-projection with --wait
 // and projection-rebuild-status exit with status 3 while the rebuild is pending;
 // other failures exit with status 1.
@@ -112,10 +114,15 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		if err := svc.FreezeIngest(ctx, *actor, *reason); err != nil {
 			return err
 		}
+		hold, err := svc.WorkerHold(ctx)
+		if err != nil {
+			return fmt.Errorf("freeze: ledger frozen, but reading the worker hold failed: %w", err)
+		}
 		return writeJSON(stdout, map[string]any{
-			"status": "frozen",
-			"actor":  *actor,
-			"reason": *reason,
+			"status":      "frozen",
+			"actor":       *actor,
+			"reason":      *reason,
+			"worker_hold": hold,
 		})
 
 	case "begin-recovery":

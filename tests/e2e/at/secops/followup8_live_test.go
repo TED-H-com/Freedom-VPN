@@ -1153,6 +1153,9 @@ func (p *liveProbe) runProductRestoreProtocol(image string, t0Time time.Time, no
 	if err := exec.CommandContext(ctx, "docker", "start", livePrefix+"control", livePrefix+"worker").Run(); err != nil {
 		p.t.Fatal("restore protocol: start control/worker:", err)
 	}
+	// freeze set the worker hold (#598); this drill re-applies no withdrawals, so
+	// release it for the recovery catch-up.
+	p.runUsageAdmin(cfgPath, "release-worker", "--actor", actor, "--reason", "TEST ONLY AT30 no withdrawals to re-apply")
 	if !p.waitControlReady(30 * time.Second) {
 		p.t.Fatal("restore protocol: control did not become ready")
 	}
