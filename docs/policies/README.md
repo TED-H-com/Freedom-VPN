@@ -224,24 +224,30 @@ If the fresh report's node wall clock is older than the last projected observati
 # Administrator identities; -actor must be one of these ids.
 runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json admins
 
-# Give the member 20 Mbit/s down and 5 Mbit/s up for three days, starting now.
+# Give the member 20 Mbit/s down and 5 Mbit/s up in traffic class 1 for three days, starting now.
 runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json set \
   -member <member-uuid> -actor <admin-identity-uuid> \
-  -down-bps 20000000 -up-bps 5000000 -for 72h -reason "Support ticket: travel week"
+  -down-bps 20000000 -up-bps 5000000 -priority 1 -for 72h -reason "Support ticket: travel week"
 
-# The member's overrides, newest first, each with state active, scheduled, expired or revoked.
+# The member's overrides, newest first, each marked active, superseded, scheduled, expired or revoked.
 runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json list -member <member-uuid>
 
 # End an override early.
 runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json revoke \
   -member <member-uuid> -override <override-uuid> -actor <admin-identity-uuid> -reason "Ticket closed"
+
+# Recompute the member's fair-use state, as set and revoke do.
+runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json recompute \
+  -member <member-uuid> -actor <admin-identity-uuid>
 ```
 
-- `set` takes the end as `-for DURATION` or `-until RFC3339`, which must be in the future. `-priority` is the traffic class `0..7` (default `0`, the normal class). Rates are bits per second, `0..2^53-1`, and the reason is at most 500 bytes.
+- `set` takes the end as `-for DURATION` or `-until RFC3339`, which must be in the future. Rates are bits per second from `1` to `2^53-1`: the desired-state compiler reads a fair-use rate of `0` as no fair-use cap, so the command refuses it. To lift the fair-use cap, give a rate at or above the member's plan rate; the effective rate is still the lowest of the plan rate, the override rate and the node cap (§3.2).
+- `-priority` is required. It is the traffic class `0..7`, and a lower number is favored. The active `fair_use` policy's tiers show the classes in use, so give the class of the tier whose treatment the member should get.
 - `set` and `revoke` call `Engine.SetOverride` and `Engine.RevokeOverride`, so they write the `fup.override.set` or `fup.override.revoked` audit event with the administrator as the actor, recompute the member at once, and print the new evaluation. When the member's enforced rate changes, the recompute queues `fup.member_generation_changed`, and the worker sends the member's nodes a new rate policy whose end is the override's `valid_until`.
-- If the recompute fails after `set` recorded the override, the command prints the override and exits non-zero. The override stands; the next recompute of that member applies it.
-- In `shadow` mode the command says so on stderr: the override is recorded and audited, but nodes do not shape by fair-use state until the mode is `enforce` (§4).
-- The command refuses an `-actor` that is not an administrator identity, a member that does not exist, and a `revoke` of an override that is already revoked or belongs to another member. Usage errors exit `2`; other failures exit `1`.
+- If the recompute fails after the change is recorded, for example while no `fair_use` policy is active, `set` prints the override and `revoke` prints the revocation, and both exit non-zero. The change stands. Run `recompute` for the member once the cause is fixed; otherwise it waits for the member's next usage or policy recompute.
+- When a member has more than one override in force, the newest applies and `list` marks the others `superseded`. `set` says on stderr which override the new one supersedes, and `revoke` says which older override is in force again, if one is.
+- In `shadow` mode `set` says so on stderr: the override is recorded and audited, but nodes do not shape by fair-use state until the mode is `enforce` (§4).
+- The commands refuse an `-actor` that is not an administrator identity, a member that does not exist, and a `revoke` of an override that is already revoked or belongs to another member. Usage errors exit `2`; other failures exit `1`.
 
 ---
 

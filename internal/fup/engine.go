@@ -28,6 +28,10 @@ var (
 	ErrMemberStateNotFound = errors.New("fup: member fair-use state not found")
 	// ErrInvalidOverride is returned when an admin override has invalid parameters.
 	ErrInvalidOverride = errors.New("fup: invalid admin override parameters")
+	// ErrRecomputeFailed wraps the error of the recompute that SetOverride and
+	// RevokeOverride run after they commit. The override or its revocation and its
+	// audit event are already recorded; only the member's new evaluation is missing.
+	ErrRecomputeFailed = errors.New("fup: override change recorded, but recomputing the member's fair-use state failed")
 )
 
 // EnforcedState describes the internal state stored in `fup_member_states.enforced_state`.
@@ -657,7 +661,8 @@ func (e *Engine) Compute(ctx context.Context, in ComputeInput) (*EvaluationResul
 }
 
 // SetOverride records a time-limited, audited admin override for a member and immediately
-// recomputes the member's fair-use state (§11.1, FUP04).
+// recomputes the member's fair-use state (§11.1, FUP04). If that recompute fails, it returns
+// the recorded override and an error wrapping ErrRecomputeFailed.
 func (e *Engine) SetOverride(ctx context.Context, in SetOverrideInput) (*MemberOverride, *EvaluationResult, error) {
 	if in.MemberID == uuid.Nil {
 		return nil, nil, fmt.Errorf("%w: member_id is required", ErrInvalidOverride)
@@ -754,12 +759,13 @@ func (e *Engine) SetOverride(ctx context.Context, in SetOverrideInput) (*MemberO
 		Now:      now,
 	})
 	if err != nil {
-		return ov, nil, err
+		return ov, nil, fmt.Errorf("%w: %w", ErrRecomputeFailed, err)
 	}
 	return ov, eval, nil
 }
 
 // RevokeOverride revokes an active admin override early and recomputes the member's fair-use state.
+// If that recompute fails, the revocation stands and the error wraps ErrRecomputeFailed.
 func (e *Engine) RevokeOverride(ctx context.Context, in RevokeOverrideInput) (*EvaluationResult, error) {
 	now := in.Now.UTC()
 	if in.Now.IsZero() {
@@ -828,11 +834,15 @@ func (e *Engine) RevokeOverride(ctx context.Context, in RevokeOverrideInput) (*E
 		}
 	}
 
-	return e.Compute(ctx, ComputeInput{
+	eval, err := e.Compute(ctx, ComputeInput{
 		MemberID: in.MemberID,
 		Actor:    in.ActorID.String(),
 		Now:      now,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecomputeFailed, err)
+	}
+	return eval, nil
 }
 
 // GetMemberStatus returns the member-visible `api.FairUseStatus` for `(memberID, periodID)` (§11.2, §11.6, FUP03).

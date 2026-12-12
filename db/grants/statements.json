@@ -2777,7 +2777,7 @@
    "plan": true
   },
   {
-   "sql": "SELECT id, issuer, subject, created_at FROM admin_identities ORDER BY created_at, id",
+   "sql": "SELECT id, issuer, client_scope, subject, created_at FROM admin_identities ORDER BY created_at, id",
    "roles": [
     "fvpn_control"
    ],

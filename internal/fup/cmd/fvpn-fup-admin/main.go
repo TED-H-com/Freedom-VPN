@@ -13,7 +13,10 @@
 // on the wire until the mode is enforce.
 //
 // The override starts when it is set. -actor must be an administrator identity,
-// which `admins` lists, so the audit trail names a real administrator.
+// which `admins` lists, so the audit trail names a real administrator. When a
+// member has more than one override in force, the newest applies; list marks the
+// others superseded, and revoking the newest puts the next one back in force.
+// If a recompute fails after the change is recorded, `recompute` retries it.
 package main
 
 import (
@@ -46,13 +49,17 @@ commands:
       list administrator identities, for -actor
   list -member UUID
       list the member's overrides, newest first
-  set -member UUID -actor UUID -down-bps N -up-bps N [-priority 0-7]
+  set -member UUID -actor UUID -down-bps N -up-bps N -priority 0-7
       (-for DURATION | -until RFC3339) -reason TEXT
       give the member an override that starts now
   revoke -member UUID -override UUID -actor UUID -reason TEXT
-      end an override early`
+      end an override early
+  recompute -member UUID -actor UUID
+      recompute the member's fair-use state, as set and revoke do`
 
-// maxBps is the largest rate the API contract accepts (2^53 - 1).
+// maxBps is the largest rate the API contract accepts (2^53 - 1). The smallest
+// is 1: the desired-state compiler reads a fair-use rate of 0 as no fair-use cap,
+// which would give the member the plan rate rather than a low one.
 const maxBps = 9007199254740991
 
 // maxReason is the longest reason the database accepts.
@@ -64,13 +71,16 @@ const (
 	stateScheduled = "scheduled"
 	stateExpired   = "expired"
 	stateRevoked   = "revoked"
+	// stateSuperseded is an override inside its window that a newer one replaces.
+	stateSuperseded = "superseded"
 )
 
 type adminIdentity struct {
-	ID        uuid.UUID `json:"id"`
-	Issuer    string    `json:"issuer"`
-	Subject   string    `json:"subject"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          uuid.UUID `json:"id"`
+	Issuer      string    `json:"issuer"`
+	ClientScope string    `json:"client_scope"`
+	Subject     string    `json:"subject"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // store is what the commands need from the database and the fair-use engine.
@@ -81,6 +91,7 @@ type store interface {
 	Overrides(context.Context, uuid.UUID) ([]fup.MemberOverride, error)
 	Set(context.Context, fup.SetOverrideInput) (*fup.MemberOverride, *fup.EvaluationResult, error)
 	Revoke(context.Context, fup.RevokeOverrideInput) (*fup.EvaluationResult, error)
+	Recompute(ctx context.Context, member, actor uuid.UUID, now time.Time) (*fup.EvaluationResult, error)
 }
 
 type opener func(ctx context.Context, configFile string) (store, func(), error)
@@ -116,7 +127,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, open open
 		return usageError{"-config is required"}
 	}
 	if fs.NArg() == 0 {
-		return usageError{"a command is required: admins, list, set or revoke"}
+		return usageError{"a command is required: admins, list, set, revoke or recompute"}
 	}
 	sub, rest := fs.Arg(0), fs.Args()[1:]
 	var cmd func(context.Context, store) error
@@ -129,7 +140,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, open open
 	case "set":
 		cmd, err = parseSet(rest, stdout, stderr, clock)
 	case "revoke":
-		cmd, err = parseRevoke(rest, stdout, clock)
+		cmd, err = parseRevoke(rest, stdout, stderr, clock)
+	case "recompute":
+		cmd, err = parseRecompute(rest, stdout, clock)
 	default:
 		return usageError{fmt.Sprintf("unknown command %q", sub)}
 	}
@@ -186,8 +199,8 @@ func parseBps(cmd, name, value string) (int64, error) {
 		return 0, usageError{fmt.Sprintf("%s: -%s is required", cmd, name)}
 	}
 	n, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || n < 0 || n > maxBps {
-		return 0, usageError{fmt.Sprintf("%s: -%s must be a whole number of bits per second from 0 to %d", cmd, name, int64(maxBps))}
+	if err != nil || n < 1 || n > maxBps {
+		return 0, usageError{fmt.Sprintf("%s: -%s must be a whole number of bits per second from 1 to %d", cmd, name, int64(maxBps))}
 	}
 	return n, nil
 }
@@ -224,6 +237,48 @@ func view(ov fup.MemberOverride, now time.Time) overrideView {
 	return overrideView{MemberOverride: ov, State: state}
 }
 
+// views gives each override its state. ovs is newest first, as the store reads
+// them, and the newest override in its window is the one the engine applies, so
+// any older override in its window is superseded.
+func views(ovs []fup.MemberOverride, now time.Time) []overrideView {
+	out := make([]overrideView, 0, len(ovs))
+	inForce := false
+	for _, ov := range ovs {
+		v := view(ov, now)
+		if v.State == stateActive {
+			if inForce {
+				v.State = stateSuperseded
+			}
+			inForce = true
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// inForce is the override the engine applies now, if any.
+func inForce(ovs []fup.MemberOverride, now time.Time) *fup.MemberOverride {
+	for _, v := range views(ovs, now) {
+		if v.State == stateActive {
+			ov := v.MemberOverride
+			return &ov
+		}
+	}
+	return nil
+}
+
+// recomputeCause is the recompute's own error inside an ErrRecomputeFailed.
+func recomputeCause(err error) error {
+	if w, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, e := range w.Unwrap() {
+			if !errors.Is(e, fup.ErrRecomputeFailed) {
+				return e
+			}
+		}
+	}
+	return err
+}
+
 func parseList(args []string, stdout io.Writer, clock func() time.Time) (func(context.Context, store) error, error) {
 	fs := newFlags("list")
 	member := fs.String("member", "", "member UUID")
@@ -243,11 +298,7 @@ func parseList(args []string, stdout io.Writer, clock func() time.Time) (func(co
 			return err
 		}
 		now := clock().UTC()
-		views := make([]overrideView, 0, len(ovs))
-		for _, ov := range ovs {
-			views = append(views, view(ov, now))
-		}
-		return writeJSON(stdout, map[string]any{"member_id": memberID, "read_at": now, "overrides": views})
+		return writeJSON(stdout, map[string]any{"member_id": memberID, "read_at": now, "overrides": views(ovs, now)})
 	}, nil
 }
 
@@ -257,14 +308,14 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 	actor := fs.String("actor", "", "administrator identity UUID")
 	down := fs.String("down-bps", "", "download rate in bits per second")
 	up := fs.String("up-bps", "", "upload rate in bits per second")
-	priority := fs.Int("priority", 0, "traffic class 0 to 7; 0 is the normal class and tiers raise it as they tighten")
+	priority := fs.String("priority", "", "traffic class 0 to 7; a lower number is favored, as in the policy's tiers")
 	duration := fs.Duration("for", 0, "how long the override lasts, for example 72h")
 	until := fs.String("until", "", "when the override ends, RFC 3339")
 	reason := fs.String("reason", "", "why the member gets the override")
 	if err := parseFlags(fs, args); err != nil {
 		return nil, err
 	}
-	in := fup.SetOverrideInput{Priority: *priority}
+	var in fup.SetOverrideInput
 	var err error
 	if in.MemberID, err = parseID("set", "member", *member); err != nil {
 		return nil, err
@@ -278,7 +329,10 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 	if in.UpBps, err = parseBps("set", "up-bps", *up); err != nil {
 		return nil, err
 	}
-	if in.Priority < 0 || in.Priority > 7 {
+	if *priority == "" {
+		return nil, usageError{"set: -priority is required; the active fair_use policy's tiers show the classes in use"}
+	}
+	if in.Priority, err = strconv.Atoi(*priority); err != nil || in.Priority < 0 || in.Priority > 7 {
 		return nil, usageError{"set: -priority must be from 0 to 7"}
 	}
 	if in.Reason, err = parseReason("set", *reason); err != nil {
@@ -297,12 +351,6 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 		}
 	}
 	return func(ctx context.Context, s store) error {
-		if err := requireAdmin(ctx, s, in.ActorID); err != nil {
-			return err
-		}
-		if err := requireMember(ctx, s, in.MemberID); err != nil {
-			return err
-		}
 		now := clock().UTC()
 		in.Now, in.ValidFrom = now, now
 		in.ValidUntil = end.UTC()
@@ -312,6 +360,17 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 		if !in.ValidUntil.After(now) {
 			return usageError{"set: the override must end in the future"}
 		}
+		if err := requireAdmin(ctx, s, in.ActorID); err != nil {
+			return err
+		}
+		if err := requireMember(ctx, s, in.MemberID); err != nil {
+			return err
+		}
+		before, err := s.Overrides(ctx, in.MemberID)
+		if err != nil {
+			return err
+		}
+		replaced := inForce(before, now)
 		ov, eval, err := s.Set(ctx, in)
 		if ov == nil {
 			if err == nil {
@@ -326,9 +385,13 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 		if werr := writeJSON(stdout, out); werr != nil {
 			return werr
 		}
+		if replaced != nil {
+			fmt.Fprintf(stderr, "override %s supersedes override %s, which ends %s; revoking the new one puts it back in force\n",
+				ov.ID, replaced.ID, replaced.ValidUntil.UTC().Format(time.RFC3339))
+		}
 		if err != nil {
 			return fmt.Errorf("override %s is recorded, but recomputing the member's fair-use state failed: %w; "+
-				"the member's next fair-use evaluation applies it, or revoke it", ov.ID, err)
+				"run recompute for this member to apply it", ov.ID, recomputeCause(err))
 		}
 		if eval != nil && eval.Mode != api.FairUsePayloadModeEnforce {
 			fmt.Fprintf(stderr, "fair-use mode is %s: the override is recorded and audited, but nodes do not shape by it until the mode is enforce\n", eval.Mode)
@@ -337,7 +400,7 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 	}, nil
 }
 
-func parseRevoke(args []string, stdout io.Writer, clock func() time.Time) (func(context.Context, store) error, error) {
+func parseRevoke(args []string, stdout, stderr io.Writer, clock func() time.Time) (func(context.Context, store) error, error) {
 	fs := newFlags("revoke")
 	member := fs.String("member", "", "member UUID")
 	override := fs.String("override", "", "override UUID, as list shows it")
@@ -369,13 +432,56 @@ func parseRevoke(args []string, stdout io.Writer, clock func() time.Time) (func(
 		}
 		in.Now = clock().UTC()
 		eval, err := s.Revoke(ctx, in)
+		if errors.Is(err, fup.ErrRecomputeFailed) {
+			if werr := writeJSON(stdout, map[string]any{"override_id": in.OverrideID, "revoked_at": in.Now}); werr != nil {
+				return werr
+			}
+			return fmt.Errorf("override %s is revoked, but recomputing the member's fair-use state failed: %w; "+
+				"run recompute for this member to apply the revocation", in.OverrideID, recomputeCause(err))
+		}
 		if errors.Is(err, fup.ErrMemberStateNotFound) {
 			return fmt.Errorf("member %s has no unrevoked override %s", in.MemberID, in.OverrideID)
 		}
 		if err != nil {
 			return err
 		}
-		return writeJSON(stdout, map[string]any{"override_id": in.OverrideID, "revoked_at": in.Now, "evaluation": eval})
+		if err := writeJSON(stdout, map[string]any{"override_id": in.OverrideID, "revoked_at": in.Now, "evaluation": eval}); err != nil {
+			return err
+		}
+		if eval != nil && eval.OverrideID != nil && *eval.OverrideID != in.OverrideID {
+			fmt.Fprintf(stderr, "override %s is in force for the member now\n", *eval.OverrideID)
+		}
+		return nil
+	}, nil
+}
+
+func parseRecompute(args []string, stdout io.Writer, clock func() time.Time) (func(context.Context, store) error, error) {
+	fs := newFlags("recompute")
+	member := fs.String("member", "", "member UUID")
+	actor := fs.String("actor", "", "administrator identity UUID")
+	if err := parseFlags(fs, args); err != nil {
+		return nil, err
+	}
+	memberID, err := parseID("recompute", "member", *member)
+	if err != nil {
+		return nil, err
+	}
+	actorID, err := parseID("recompute", "actor", *actor)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, s store) error {
+		if err := requireAdmin(ctx, s, actorID); err != nil {
+			return err
+		}
+		if err := requireMember(ctx, s, memberID); err != nil {
+			return err
+		}
+		eval, err := s.Recompute(ctx, memberID, actorID, clock().UTC())
+		if err != nil {
+			return err
+		}
+		return writeJSON(stdout, map[string]any{"evaluation": eval})
 	}, nil
 }
 
@@ -456,13 +562,13 @@ func newDBStore(pool *pgxpool.Pool, mode string) (*dbStore, error) {
 }
 
 func (s *dbStore) Admins(ctx context.Context) ([]adminIdentity, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, issuer, subject, created_at FROM admin_identities ORDER BY created_at, id`)
+	rows, err := s.pool.Query(ctx, `SELECT id, issuer, client_scope, subject, created_at FROM admin_identities ORDER BY created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("read administrator identities: %w", err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (adminIdentity, error) {
 		var a adminIdentity
-		err := row.Scan(&a.ID, &a.Issuer, &a.Subject, &a.CreatedAt)
+		err := row.Scan(&a.ID, &a.Issuer, &a.ClientScope, &a.Subject, &a.CreatedAt)
 		a.CreatedAt = a.CreatedAt.UTC()
 		return a, err
 	})
@@ -524,4 +630,8 @@ func (s *dbStore) Set(ctx context.Context, in fup.SetOverrideInput) (*fup.Member
 
 func (s *dbStore) Revoke(ctx context.Context, in fup.RevokeOverrideInput) (*fup.EvaluationResult, error) {
 	return s.engine.RevokeOverride(ctx, in)
+}
+
+func (s *dbStore) Recompute(ctx context.Context, member, actor uuid.UUID, now time.Time) (*fup.EvaluationResult, error) {
+	return s.engine.Compute(ctx, fup.ComputeInput{MemberID: member, Actor: actor.String(), Now: now})
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -26,13 +27,21 @@ type fakeStore struct {
 	setErr    error
 	evalErr   error
 	revokeErr error
-	mode      api.FairUsePayloadMode
+	// revokeInForce is the override the recompute after a revoke finds in force.
+	revokeInForce *uuid.UUID
+	recomputeIn   []uuid.UUID
+	recomputeErr  error
+	mode          api.FairUsePayloadMode
 }
+
+// recomputeFailed is the error the engine returns when the recompute after a
+// committed change fails.
+func recomputeFailed(cause error) error { return fmt.Errorf("%w: %w", fup.ErrRecomputeFailed, cause) }
 
 func (f *fakeStore) Admins(context.Context) ([]adminIdentity, error) {
 	out := []adminIdentity{}
 	for id := range f.admins {
-		out = append(out, adminIdentity{ID: id, Issuer: "https://idp.example.com", Subject: "admin-1", CreatedAt: testNow})
+		out = append(out, adminIdentity{ID: id, Issuer: "https://idp.example.com", ClientScope: "admin", Subject: "admin-1", CreatedAt: testNow})
 	}
 	return out, nil
 }
@@ -60,7 +69,14 @@ func (f *fakeStore) Revoke(_ context.Context, in fup.RevokeOverrideInput) (*fup.
 	if f.revokeErr != nil {
 		return nil, f.revokeErr
 	}
-	return &fup.EvaluationResult{MemberID: in.MemberID, Mode: f.mode, EnforcedState: fup.EnforcedStateNormal}, nil
+	return &fup.EvaluationResult{MemberID: in.MemberID, Mode: f.mode, EnforcedState: fup.EnforcedStateNormal, OverrideID: f.revokeInForce}, nil
+}
+func (f *fakeStore) Recompute(_ context.Context, member, actor uuid.UUID, now time.Time) (*fup.EvaluationResult, error) {
+	f.recomputeIn = []uuid.UUID{member, actor}
+	if f.recomputeErr != nil {
+		return nil, f.recomputeErr
+	}
+	return &fup.EvaluationResult{MemberID: member, Mode: f.mode, EnforcedState: fup.EnforcedStateNormal, ComputedAt: now}, nil
 }
 
 type harness struct {
@@ -93,7 +109,7 @@ func TestRunUsageErrors(t *testing.T) {
 	h := newHarness()
 	m, a := h.member.String(), h.admin.String()
 	set := func(extra ...string) []string {
-		return append([]string{"set", "-member", m, "-actor", a, "-down-bps", "50000000", "-up-bps", "20000000", "-reason", "support case"}, extra...)
+		return append([]string{"set", "-member", m, "-actor", a, "-down-bps", "50000000", "-up-bps", "20000000", "-priority", "1", "-reason", "support case"}, extra...)
 	}
 	cases := []struct {
 		name string
@@ -112,12 +128,17 @@ func TestRunUsageErrors(t *testing.T) {
 		{"set bad until", set("-until", "tomorrow"), "-until must be an RFC 3339 time"},
 		{"set without rate", []string{"set", "-member", m, "-actor", a, "-up-bps", "1", "-for", "1h", "-reason", "x"}, "-down-bps is required"},
 		{"set negative rate", set("-for", "1h", "-down-bps", "-5"), "-down-bps must be a whole number"},
+		{"set zero rate", set("-for", "1h", "-up-bps", "0"), "-up-bps must be a whole number of bits per second from 1"},
+		{"set without priority", []string{"set", "-member", m, "-actor", a, "-down-bps", "1", "-up-bps", "1", "-for", "1h", "-reason", "x"}, "-priority is required"},
+		{"set priority not a number", set("-for", "1h", "-priority", "high"), "-priority must be from 0 to 7"},
 		{"set rate above the contract", set("-for", "1h", "-up-bps", "9007199254740992"), "-up-bps must be a whole number"},
 		{"set priority", set("-for", "1h", "-priority", "8"), "-priority must be from 0 to 7"},
-		{"set blank reason", []string{"set", "-member", m, "-actor", a, "-down-bps", "1", "-up-bps", "1", "-for", "1h", "-reason", "  "}, "-reason is required"},
+		{"set blank reason", []string{"set", "-member", m, "-actor", a, "-down-bps", "1", "-up-bps", "1", "-priority", "0", "-for", "1h", "-reason", "  "}, "-reason is required"},
 		{"set long reason", set("-for", "1h", "-reason", strings.Repeat("r", 501)), "-reason is longer than 500 bytes"},
 		{"set nil actor", []string{"set", "-member", m, "-actor", uuid.Nil.String()}, "-actor must be a UUID"},
 		{"revoke without override", []string{"revoke", "-member", m, "-actor", a, "-reason", "done"}, "revoke: -override is required"},
+		{"recompute without actor", []string{"recompute", "-member", m}, "recompute: -actor is required"},
+		{"recompute argument", []string{"recompute", "-member", m, "-actor", a, "now"}, `unexpected argument "now"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,8 +191,8 @@ func TestRunSet(t *testing.T) {
 
 	// -until is taken as given; shadow mode says the override does not shape.
 	h.store.mode = api.FairUsePayloadModeShadow
-	if err := h.run("set", "-member", h.member.String(), "-actor", h.admin.String(), "-down-bps", "0", "-up-bps", "0",
-		"-until", "2027-01-16T05:00:00+02:00", "-reason", "trial"); err != nil {
+	if err := h.run("set", "-member", h.member.String(), "-actor", h.admin.String(), "-down-bps", "1000000", "-up-bps", "1000000",
+		"-priority", "0", "-until", "2027-01-16T05:00:00+02:00", "-reason", "trial"); err != nil {
 		t.Fatal(err)
 	}
 	if want := time.Date(2027, 1, 16, 3, 0, 0, 0, time.UTC); !h.store.setIn.ValidUntil.Equal(want) || h.store.setIn.ValidUntil.Location() != time.UTC {
@@ -185,7 +206,7 @@ func TestRunSet(t *testing.T) {
 func TestRunSetRefusals(t *testing.T) {
 	h := newHarness()
 	base := func(actor, member string, extra ...string) []string {
-		return append([]string{"set", "-member", member, "-actor", actor, "-down-bps", "1", "-up-bps", "1", "-reason", "case"}, extra...)
+		return append([]string{"set", "-member", member, "-actor", actor, "-down-bps", "1", "-up-bps", "1", "-priority", "2", "-reason", "case"}, extra...)
 	}
 	stranger := uuid.NewString()
 	if err := h.run(base(stranger, h.member.String(), "-for", "1h")...); err == nil || !strings.Contains(err.Error(), "is not an administrator identity") {
@@ -206,10 +227,12 @@ func TestRunSetRefusals(t *testing.T) {
 		t.Fatalf("store refusal err = %v, stdout = %q", err, h.stdout.String())
 	}
 
-	// The override is stored but the recompute fails: print it, then fail.
-	h.store.setErr, h.store.evalErr = nil, errors.New("read usage snapshot: connection reset")
+	// The override is stored but the recompute fails: print it, then fail and
+	// point at recompute, naming the recompute's own error once.
+	h.store.setErr, h.store.evalErr = nil, recomputeFailed(errors.New("read usage snapshot: connection reset"))
 	err := h.run(base(h.admin.String(), h.member.String(), "-for", "1h")...)
-	if err == nil || !strings.Contains(err.Error(), "is recorded, but recomputing the member's fair-use state failed") {
+	if err == nil || !strings.Contains(err.Error(), "is recorded, but recomputing the member's fair-use state failed: read usage snapshot: connection reset; run recompute") ||
+		strings.Count(err.Error(), "recomputing") != 1 {
 		t.Fatalf("recompute failure err = %v", err)
 	}
 	if !strings.Contains(h.stdout.String(), `"override"`) || strings.Contains(h.stdout.String(), `"evaluation"`) {
@@ -230,9 +253,63 @@ func TestRunRevoke(t *testing.T) {
 	if !strings.Contains(h.stdout.String(), `"override_id": "`+ov.String()+`"`) {
 		t.Fatalf("stdout = %s", h.stdout.String())
 	}
+	if h.stderr.Len() != 0 {
+		t.Fatalf("stderr = %q with no other override in force", h.stderr.String())
+	}
+
+	// An older override comes back into force: say so.
+	older := uuid.New()
+	h.store.revokeInForce = &older
+	if err := h.run(args...); err != nil || !strings.Contains(h.stderr.String(), "override "+older.String()+" is in force") {
+		t.Fatalf("err = %v, stderr = %q", err, h.stderr.String())
+	}
+
 	h.store.revokeErr = fup.ErrMemberStateNotFound
 	if err := h.run(args...); err == nil || !strings.Contains(err.Error(), "has no unrevoked override "+ov.String()) {
 		t.Fatalf("not found err = %v", err)
+	}
+
+	// The revocation is stored but the recompute fails, here with the engine's
+	// state-not-found error: report the revocation, not a missing override.
+	h.store.revokeErr = recomputeFailed(fup.ErrMemberStateNotFound)
+	err := h.run(args...)
+	if err == nil || !strings.Contains(err.Error(), "override "+ov.String()+" is revoked, but recomputing") || !strings.Contains(err.Error(), "run recompute") {
+		t.Fatalf("recompute failure err = %v", err)
+	}
+	if !strings.Contains(h.stdout.String(), `"revoked_at"`) || strings.Contains(h.stdout.String(), `"evaluation"`) {
+		t.Fatalf("stdout = %s", h.stdout.String())
+	}
+}
+
+func TestRunSetNamesTheOverrideItSupersedes(t *testing.T) {
+	h := newHarness()
+	current := uuid.New()
+	h.store.overrides = []fup.MemberOverride{
+		{ID: current, ValidFrom: testNow.Add(-time.Hour), ValidUntil: testNow.Add(time.Hour)},
+	}
+	if err := h.run("set", "-member", h.member.String(), "-actor", h.admin.String(), "-down-bps", "1", "-up-bps", "1",
+		"-priority", "1", "-for", "2h", "-reason", "case"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.stderr.String(), "supersedes override "+current.String()) {
+		t.Fatalf("stderr = %q", h.stderr.String())
+	}
+}
+
+func TestRunRecompute(t *testing.T) {
+	h := newHarness()
+	if err := h.run("recompute", "-member", h.member.String(), "-actor", h.admin.String()); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.store.recomputeIn; len(got) != 2 || got[0] != h.member || got[1] != h.admin || !strings.Contains(h.stdout.String(), `"evaluation"`) {
+		t.Fatalf("recompute input = %v, stdout = %s", got, h.stdout.String())
+	}
+	if err := h.run("recompute", "-member", h.member.String(), "-actor", uuid.NewString()); err == nil || !strings.Contains(err.Error(), "not an administrator") {
+		t.Fatalf("unknown actor err = %v", err)
+	}
+	h.store.recomputeErr = errors.New("no active fair_use policy")
+	if err := h.run("recompute", "-member", h.member.String(), "-actor", h.admin.String()); err == nil || !strings.Contains(err.Error(), "no active fair_use policy") {
+		t.Fatalf("recompute err = %v", err)
 	}
 }
 
@@ -244,6 +321,7 @@ func TestRunListStates(t *testing.T) {
 		{ID: uuid.New(), ValidFrom: testNow.Add(-time.Hour), ValidUntil: testNow.Add(time.Hour)},
 		{ID: uuid.New(), ValidFrom: testNow.Add(-2 * time.Hour), ValidUntil: testNow},
 		{ID: uuid.New(), ValidFrom: testNow.Add(-2 * time.Hour), ValidUntil: testNow.Add(time.Hour), RevokedAt: &revoked},
+		{ID: uuid.New(), ValidFrom: testNow.Add(-3 * time.Hour), ValidUntil: testNow.Add(3 * time.Hour)},
 	}
 	if err := h.run("list", "-member", h.member.String()); err != nil {
 		t.Fatal(err)
@@ -258,13 +336,13 @@ func TestRunListStates(t *testing.T) {
 	for _, v := range out.Overrides {
 		got = append(got, v.State)
 	}
-	if strings.Join(got, ",") != "scheduled,active,expired,revoked" {
+	if strings.Join(got, ",") != "scheduled,active,expired,revoked,superseded" {
 		t.Fatalf("states = %v", got)
 	}
 	if err := h.run("list", "-member", uuid.NewString()); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("unknown member err = %v", err)
 	}
-	if err := h.run("admins"); err != nil || !strings.Contains(h.stdout.String(), h.admin.String()) {
+	if err := h.run("admins"); err != nil || !strings.Contains(h.stdout.String(), h.admin.String()) || !strings.Contains(h.stdout.String(), `"client_scope": "admin"`) {
 		t.Fatalf("admins err = %v, stdout = %s", err, h.stdout.String())
 	}
 }
