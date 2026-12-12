@@ -102,16 +102,22 @@ func (o ownerDB) prepare(t *testing.T, admin *pgxpool.Pool) {
 	}
 }
 
-// ownerPool opens dsn with every session started as the migrator stand-in. The
-// role is a startup parameter, so it survives RESET ALL.
+// ownerPool opens dsn with every session started as the migrator stand-in.
 func (o ownerDB) ownerPool(t *testing.T, dsn string) *pgxpool.Pool {
+	t.Helper()
+	return rolePool(t, dsn, o.migrator())
+}
+
+// rolePool opens dsn with every session started as role, which must not be a
+// superuser. The role is a startup parameter, so it survives RESET ALL.
+func rolePool(t *testing.T, dsn, role string) *pgxpool.Pool {
 	t.Helper()
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal("invalid test database config")
 	}
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
-	cfg.ConnConfig.RuntimeParams["role"] = o.migrator()
+	cfg.ConnConfig.RuntimeParams["role"] = role
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "60000"
 	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "10000"
@@ -121,7 +127,7 @@ func (o ownerDB) ownerPool(t *testing.T, dsn string) *pgxpool.Pool {
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		t.Fatal("open owner pool failed")
+		t.Fatalf("open pool as %s failed", role)
 	}
 	t.Cleanup(pool.Close)
 	var who string
@@ -129,8 +135,8 @@ func (o ownerDB) ownerPool(t *testing.T, dsn string) *pgxpool.Pool {
 	if err := pool.QueryRow(ctx, `SELECT current_user, rolsuper FROM pg_roles WHERE rolname = current_user`).Scan(&who, &super); err != nil {
 		t.Fatal(err)
 	}
-	if who != o.migrator() || super {
-		t.Fatalf("owner sessions run as %s (superuser %v), want the non-superuser %s", who, super, o.migrator())
+	if who != role || super {
+		t.Fatalf("sessions run as %s (superuser %v), want the non-superuser %s", who, super, role)
 	}
 	return pool
 }
