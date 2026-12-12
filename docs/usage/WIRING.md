@@ -78,7 +78,7 @@ Each prints `{"worker_hold":{"held":...,"reason":...,"changed_by":...,"updated_a
 runuser -u postgres -- psql -d fvpn -Atc "select held, reason, changed_by, updated_at from worker_hold"
 ```
 
-Apply migration 00197, and the grant block that follows migrations, before the new worker starts. A worker that cannot read `worker_hold` claims nothing and logs `outbox dispatch failed` on each poll; an older worker ignores the hold.
+Apply migration 00197 and then `fvpn-migrate grants` ([runtime grants](../../db/grants/README.md)) before the new worker starts. A worker that cannot read `worker_hold` claims nothing and logs `outbox dispatch failed` on each poll; an older worker ignores the hold.
 
 ---
 

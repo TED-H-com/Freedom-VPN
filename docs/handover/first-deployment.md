@@ -275,10 +275,11 @@ ssh root@db.internal.example.com 'rm -rf /run/fvpn-db'
 rm -f /root/fvpn-generated/db-fvpn_*
 ```
 
-Run migrations from the central host, then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate):
+Run migrations and the runtime grants from the central host:
 
 ```sh
 FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate up
+FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate grants
 ```
 
 Read-back:
