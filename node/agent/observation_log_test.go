@@ -82,6 +82,11 @@ func TestF52_ObservationSubmissionRecords(t *testing.T) {
 				t.Fatalf("pending=%d", len(items))
 			}
 			id := items[0].ReportID.String()
+			// controlBudget, when set, bounds only the control request, as Step's
+			// control-pass budget does. Local store reads and writes keep the test
+			// context, so a slow runner cannot turn the pre-send steps into a flush
+			// error before the request starts.
+			var controlBudget time.Duration
 			switch tc.name {
 			case "5xx":
 				r.srv.FailNext(1)
@@ -92,14 +97,17 @@ func TestF52_ObservationSubmissionRecords(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "timeout":
-				r.srv.SetDelay(time.Second)
+				// The server answers well after the request's budget runs out,
+				// and soon enough that its shutdown does not have to wait long.
+				r.srv.SetDelay(2 * time.Second)
+				controlBudget = 500 * time.Millisecond
 			}
 			flush := func() {
 				ctx := t.Context()
-				if tc.name == "timeout" {
-					var cancel context.CancelFunc
-					ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
+				if controlBudget > 0 {
+					budget, cancel := context.WithTimeout(ctx, controlBudget)
 					defer cancel()
+					ctx = context.WithValue(ctx, controlBudgetKey{}, budget)
 				}
 				if err := r.eng.flush(ctx); err != nil {
 					t.Fatal(err)
@@ -158,6 +166,7 @@ func TestF52_ObservationSubmissionRecords(t *testing.T) {
 			}
 			if tc.name != "accepted" {
 				r.srv.SetDelay(0)
+				controlBudget = 0
 				r.clock.Advance(r.eng.observationRetryAt - r.clock.Mono())
 				flush()
 				rows := f52Records(t, buf, observationSubmission)
