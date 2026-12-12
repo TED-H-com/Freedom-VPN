@@ -165,7 +165,7 @@ numeric/hash/JSON checks.
 | outbox_events | Aggregate/version/event type; positive schema/object payload; nonnegative attempt; partial pending available_at/id index; owner/token/expiry all absent or all present; finite lease; claims fenced by token and expiry. | §14.5; §15.4 L1665 |
 | idempotency_requests | `idempotency_requests_scope_key`: U(principal,method,route,key_hash); hash sizes; state allowlist; HTTP status range; finite expiry after creation; every committed state requires a replay reference and status via a deferred trigger; expiry index. No response-body or plaintext-key column. | §14.5; §15.4 L1666 |
 | audit_events | Object diffs with positive schema; optional operation FK; resource/time and actor/time indexes; append-only and database occurred_at default. | §15.4 L1667 |
-| retention_config | Fixed UUID ending 0002; positive configurable raw_usage_days=35, rollup_months=13, service_log_days=7, audit_days=180. The singleton cannot be deleted. Financial retention has no invented default or enabled purge path. | §16.4 |
+| retention_config | Fixed UUID ending 0002; positive configurable raw_usage_days=35, rollup_months=13, service_log_days=7, audit_days=180, closed_member_days=30. The singleton cannot be deleted. Financial retention has no invented default or enabled purge path. | §16.4 |
 
 The corresponding business uniqueness tests check SQLSTATE 23505 and the actual
 constraint name. Interval exclusions report 23P01. Guard/immutability violations
@@ -292,7 +292,7 @@ rewritten. Certificate renewal and grant correction create new evidence rows.
 10. usage_rollups DELETE/TRUNCATE is rejected outside authorized retention. Raw payload purge no longer removes mixed-generation, reconciling or gap-covered events. Projection UPDATE still works.
 11. Device/assignment intervals reject infinities; device binding end cannot exclude an already-committed usage sample. Sample writes and endpoint shortening serialize on the binding.
 12. Billing subscription references must belong to the billing member. Subscription member/provider/external subscription/customer identity, certificate contents, grant source/interval/reason/creator, webhook source/body/hash and node observation evidence are immutable.
-13. Non-null revocation/closure/retirement timestamps and grant revocation reason cannot be cleared or changed. Historical subscriptions, grants, certificates, observations, inbox events, exits, bindings and incarnations reject DELETE/TRUNCATE. retention_config cannot be removed.
+13. Non-null revocation/closure/retirement timestamps, `members.personal_data_cleared_at` and grant revocation reason cannot be cleared or changed; a check constraint keeps a cleared member closed with `email`, `display_name`, `notes` and `suspension_reason` empty. Historical subscriptions, grants, certificates, observations, inbox events, exits, bindings and incarnations reject DELETE/TRUNCATE. retention_config cannot be removed.
 14. Outbox enqueue rejects zero aggregate UUID or blank aggregate/event types; audit append requires nonblank actor/type/action/resource/result. Grants require nonblank reason/creator/revocation reason; grace periods require nonblank reason. Claims are returned ordered by availability and ID.
 15. Logical restore and future immutable backfills require their distinct owner-plus-SET LOCAL exemptions. The ordinary application role cannot activate them. Coordinate singleton and cyclic-pointer staging for data-only restore.
 16. Every migration above **00188** must have a `-- +goose Down` section with SQL that reverses its Up cleanly: `Up`, `DownTo(188)`, then `Up` must succeed. The base set at or below 00188 is exempt from this rule. The floor moves only together with `internal/nodes.TestSECOPS19_D077_NodeDetailUsageOutboxProjectionAndMigration`. Evidence tables created by these migrations are dropped on Down; an unreleased migration's Down may drop its own table. `db-lint` checks for a nonempty Down and the db integration test proves the round trip on one isolated database; both run in db CI.
@@ -414,8 +414,9 @@ triggers and are outside this privilege boundary.
 
 `purge_retained(target, cutoff, reason)` is SECURITY DEFINER with a fixed trusted
 search_path. EXECUTE is revoked from PUBLIC. It allows only audit_events,
-usage_event_payloads and usage_rollups, checks a finite cutoff against the
-configured minimum age, deletes eligible rows and appends an audit event with
+usage_event_payloads, usage_rollups and closed_members (`00198`, #600), checks a
+finite cutoff against the configured minimum age, deletes eligible rows (for
+closed_members, clears personal fields as described below) and appends an audit event with
 system actor, typed resource, target, configuration snapshot, cutoff, count and
 reason **in the same transaction**. After D-035 (`00006`), `actor_type` is
 `system` and `actor` is the nil UUID `00000000-0000-0000-0000-000000000000`.
@@ -440,8 +441,8 @@ An ordinary role cannot bypass append-only protection by setting this GUC. The i
 `fvpn-retention-purge` (`internal/db/cmd/fvpn-retention-purge`, #577) is the scheduled
 caller. Its systemd timer runs it daily as `fvpn_retention`. It calls the function once
 per target, each in its own transaction with a 30-minute statement timeout, with a cutoff
-at the UTC midnight `raw_usage_retention_days`, `rollup_retention_months` or
-`audit_retention_days` before the run. A refused target (`22023` for a cutoff newer than
+at the UTC midnight `raw_usage_retention_days`, `rollup_retention_months`,
+`audit_retention_days` or `closed_member_retention_days` (optional, default 30) before the run. A refused target (`22023` for a cutoff newer than
 `retention_config`, `42501` for a role without EXECUTE) is reported with the setting or
 role to fix and does not stop the other targets. Service logs stay outside this function;
 the journald drop-in in `deploy/journald` keeps them for 7 days, the `service_log_days`
@@ -466,12 +467,21 @@ Service-log retention (seven days) is consumed by deployment log tooling, not a
 PostgreSQL log collector. No DNS query history, destination list or packet body
 belongs in these tables.
 
-Raw retention defaults to 35 days; audit to 180; rollups to 13 months. These are
-configurable positive values in retention_config. No automated scheduler runs
-as a side effect of migration. Close accounts and revoke devices first; clear
-email/display_name and other personal metadata according to the approved policy,
-retaining anonymous stable links. Reapply deletion/anonymization policies after
-restoring backups (§16.4).
+Raw retention defaults to 35 days; audit to 180; rollups to 13 months; closed
+members' personal fields to 30 days. These are configurable positive values in
+retention_config. No automated scheduler runs as a side effect of migration;
+`fvpn-retention-purge` is the scheduled caller. The `closed_members` target
+(`00198`, #600) keys on `members.closed_at`. For each member closed before the
+cutoff that has no authorized device, it clears `email`, `display_name`, `notes`,
+`suspension_reason` and the member's device names, deletes the member's browser
+sessions and sets `personal_data_cleared_at`, advancing each row's
+`resource_version`. The member UUID, status, `closed_at`, identity and NetBird
+bindings, billing records, device rows and overlay history remain as anonymous
+stable links, and a member with an authorized device is skipped. Its audit row's
+`deleted_rows` counts the members cleared. Billing records, provider identifiers
+and stored webhook bodies are not cleared: their retention waits on the legal
+decision above. Reapply deletion/anonymization policies after restoring backups
+(§16.4); the next run clears restored members closed before its cutoff.
 
 ## Usage projection, partitioning and recovery
 

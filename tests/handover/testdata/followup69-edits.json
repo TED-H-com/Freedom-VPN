@@ -1,0 +1,182 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 68](docs/handover/follow-up-68.md), #597 and #598 at da0bde79.\n**Previous archived checkpoint:** [follow-up 67](docs/handover/follow-up-67.md), #594 through #596 at 857e3563.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 69](docs/handover/follow-up-69.md), #599 and #600 at fd07b883.\n**Previous archived checkpoint:** [follow-up 68](docs/handover/follow-up-68.md), #597 and #598 at da0bde79.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 68](docs/handover/follow-up-68.md)，#597 與 #598，版本 da0bde79。\n**前次封存的交付切點：**[follow-up 67](docs/handover/follow-up-67.md)，#594 至 #596，版本 857e3563。\n",
+    "after": "**最近封存的交付切點：**[follow-up 69](docs/handover/follow-up-69.md)，#599 與 #600，版本 fd07b883。\n**前次封存的交付切點：**[follow-up 68](docs/handover/follow-up-68.md)，#597 與 #598，版本 da0bde79。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 69](handover/follow-up-69.md) records #599 and #600 at `fd07b883`. The database retention contract, the database index, the deployment runbook, the operator guide, the backup guide and the calibration guide add the fourth retention target: the daily `fvpn-retention-purge` run clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (optional, default 30, never below `retention_config.closed_member_days`), deletes their browser sessions and marks them cleared, while the member's id, status, closure date, identity and NetBird bindings and billing records stay (#600). No dated passage changes. Carried gaps remain as follow-up 68 recorded them.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 19662,
+    "before": "[follow-up 68](handover/follow-up-68.md) preserves #597 and #598\nat `da0bde79`. The earlier [follow-up 67](handover/follow-up-67.md)\nretains #594 through #596 at `857e3563`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 69](handover/follow-up-69.md) preserves #599 and #600\nat `fd07b883`. The earlier [follow-up 68](handover/follow-up-68.md)\nretains #597 and #598 at `da0bde79`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 69](handover/follow-up-69.md) 記錄 `fd07b883` 的 #599 與 #600。資料庫保留契約、資料庫索引、部署指南、營運指南、備份指南與校準指南加入第四個保留目標：每日的 `fvpn-retention-purge` 會清除關閉超過 `closed_member_retention_days`（選填，預設 30，不得低於 `retention_config.closed_member_days`）的會員之電子郵件、顯示名稱、管理備註、停權原因與裝置名稱，刪除其瀏覽器工作階段並標記為已清除；會員的 id、狀態、關閉日期、身分與 NetBird 綁定以及帳務紀錄保留不變（#600）。有日期的紀錄沒有變動。既有缺口維持 follow-up 68 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 17871,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 68](handover/follow-up-68.md)\n保存 `da0bde79` 的 #597 與 #598 交付切點；較早的\n[follow-up 67](handover/follow-up-67.md) 保留 `857e3563` 的 #594 至 #596。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 69](handover/follow-up-69.md)\n保存 `fd07b883` 的 #599 與 #600 交付切點；較早的\n[follow-up 68](handover/follow-up-68.md) 保留 `da0bde79` 的 #597 與 #598。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 20723,
+    "before": "| retention_config | Fixed UUID ending 0002; positive configurable raw_usage_days=35, rollup_months=13, service_log_days=7, audit_days=180. The singleton cannot be deleted. Financial retention has no invented default or enabled purge path. | §16.4 |\n",
+    "after": "| retention_config | Fixed UUID ending 0002; positive configurable raw_usage_days=35, rollup_months=13, service_log_days=7, audit_days=180, closed_member_days=30. The singleton cannot be deleted. Financial retention has no invented default or enabled purge path. | §16.4 |\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 33186,
+    "before": "13. Non-null revocation/closure/retirement timestamps and grant revocation reason cannot be cleared or changed. Historical subscriptions, grants, certificates, observations, inbox events, exits, bindings and incarnations reject DELETE/TRUNCATE. retention_config cannot be removed.\n",
+    "after": "13. Non-null revocation/closure/retirement timestamps, `members.personal_data_cleared_at` and grant revocation reason cannot be cleared or changed; a check constraint keeps a cleared member closed with `email`, `display_name`, `notes` and `suspension_reason` empty. Historical subscriptions, grants, certificates, observations, inbox events, exits, bindings and incarnations reject DELETE/TRUNCATE. retention_config cannot be removed.\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 42236,
+    "before": "usage_event_payloads and usage_rollups, checks a finite cutoff against the\nconfigured minimum age, deletes eligible rows and appends an audit event with\n",
+    "after": "usage_event_payloads, usage_rollups and closed_members (`00198`, #600), checks a\nfinite cutoff against the configured minimum age, deletes eligible rows (for\nclosed_members, clears personal fields as described below) and appends an audit event with\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 44216,
+    "before": "at the UTC midnight `raw_usage_retention_days`, `rollup_retention_months` or\n`audit_retention_days` before the run. A refused target (`22023` for a cutoff newer than\n",
+    "after": "at the UTC midnight `raw_usage_retention_days`, `rollup_retention_months`,\n`audit_retention_days` or `closed_member_retention_days` (optional, default 30) before the run. A refused target (`22023` for a cutoff newer than\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 45950,
+    "before": "Raw retention defaults to 35 days; audit to 180; rollups to 13 months. These are\nconfigurable positive values in retention_config. No automated scheduler runs\nas a side effect of migration. Close accounts and revoke devices first; clear\nemail/display_name and other personal metadata according to the approved policy,\nretaining anonymous stable links. Reapply deletion/anonymization policies after\nrestoring backups (§16.4).\n",
+    "after": "Raw retention defaults to 35 days; audit to 180; rollups to 13 months; closed\nmembers' personal fields to 30 days. These are configurable positive values in\nretention_config. No automated scheduler runs as a side effect of migration;\n`fvpn-retention-purge` is the scheduled caller. The `closed_members` target\n(`00198`, #600) keys on `members.closed_at`. For each member closed before the\ncutoff that has no authorized device, it clears `email`, `display_name`, `notes`,\n`suspension_reason` and the member's device names, deletes the member's browser\nsessions and sets `personal_data_cleared_at`, advancing each row's\n`resource_version`. The member UUID, status, `closed_at`, identity and NetBird\nbindings, billing records, device rows and overlay history remain as anonymous\nstable links, and a member with an authorized device is skipped. Its audit row's\n`deleted_rows` counts the members cleared. Billing records, provider identifiers\nand stored webhook bodies are not cleared: their retention waits on the legal\ndecision above. Reapply deletion/anonymization policies after restoring backups\n(§16.4); the next run clears restored members closed before its cutoff.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 68](follow-up-68.md).\n",
+    "after": "**Current cut:** [follow-up 69](follow-up-69.md).\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 3545,
+    "before": "",
+    "after": "| `00198_closed_member_personal_data.sql` | §16.4 (#600): adds `retention_config.closed_member_days` (default 30) and `members.personal_data_cleared_at`, with a check constraint that keeps a cleared member closed with `email`, `display_name`, `notes` and `suspension_reason` empty and a trigger that keeps the mark, and replaces the `purge_retained` body with a fourth target, `closed_members`, keyed on `closed_at` ([retention contract](../db/README.md#roles-grants-and-retention)). The function keeps its owner, grants and SECURITY DEFINER settings, so the grant set is unchanged. Apply before the new `fvpn-retention-purge`; the earlier binary calls only the other three targets. Down restores the `00006` body and drops the trigger, constraint, column and setting. |\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/calibration.md",
+    "offset": 32298,
+    "before": "| **Service Log Retention (`service_log_days`)** | DB `retention_config.service_log_days` (`00000000-0000-0000-0000-000000000002`) | `proposed` | Stored default **`7` days**, with database `CHECK > 0`. No runtime Go or SQL path reads this column to retain or purge service logs. `purge_retained` accepts only `usage_event_payloads`, `audit_events` and `usage_rollups`; `service_logs` is rejected with `22023`. [Walkthrough Step 1](first-deployment.md#step-1-create-the-service-account-and-directories) and [Step 14](first-deployment.md#step-14-prepare-the-exit-hosts-real-datapath) install `deploy/journald/50-fvpn-service-logs.conf`, whose `MaxRetentionSec=7day` and `MaxFileSec=1day` remove journal entries 7 to 8 days after they are written; `tests/handover/journald_test.go` keeps it equal to this default (#578). Changing the column does not change journald, so change both together. | `§15.4`, `§16.4` (`建議預設`) | `core team` |\n",
+    "after": "| **Closed Member Personal Data (`closed_member_retention_days` / `closed_member_days`)** | `usage.json:closed_member_retention_days` (optional) + DB `retention_config.closed_member_days` | `proposed` | `usage.json` accepts `30..3650` days and uses **`30`** when the setting is omitted. DB `retention_config.closed_member_days` defaults to **`30` days** and checks only `> 0`; no runtime code copies the JSON value there. `fvpn-retention-purge.timer` calls `purge_retained('closed_members', ...)` daily with a cutoff that many days before the run's UTC midnight (#600). For each member closed before it with no authorized device, the function clears the email, display name, admin notes, suspension reason and device names, deletes browser sessions and marks the member cleared; the member's id, status, closure date, identity and NetBird bindings and billing records stay. Keep the JSON value at or above `closed_member_days`. See the [retention contract](../db/README.md#roles-grants-and-retention). | `§16.4` | `Ted` |\n| **Service Log Retention (`service_log_days`)** | DB `retention_config.service_log_days` (`00000000-0000-0000-0000-000000000002`) | `proposed` | Stored default **`7` days**, with database `CHECK > 0`. No runtime Go or SQL path reads this column to retain or purge service logs. `purge_retained` accepts only `usage_event_payloads`, `audit_events`, `usage_rollups` and `closed_members`; `service_logs` is rejected with `22023`. [Walkthrough Step 1](first-deployment.md#step-1-create-the-service-account-and-directories) and [Step 14](first-deployment.md#step-14-prepare-the-exit-hosts-real-datapath) install `deploy/journald/50-fvpn-service-logs.conf`, whose `MaxRetentionSec=7day` and `MaxFileSec=1day` remove journal entries 7 to 8 days after they are written; `tests/handover/journald_test.go` keeps it equal to this default (#578). Changing the column does not change journald, so change both together. | `§15.4`, `§16.4` (`建議預設`) | `core team` |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 25110,
+    "before": "| `fvpn_retention` | `fvpn-retention-purge` | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups` while recording an audit row; `fvpn-retention-purge.timer` runs it daily (#577). It does not purge service logs, which the journald drop-in keeps for 7 days (#578). |\n",
+    "after": "| `fvpn_retention` | `fvpn-retention-purge` | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups`, and clears closed members' personal fields (`closed_members`, #600), while recording an audit row; `fvpn-retention-purge.timer` runs it daily (#577). It does not purge service logs, which the journald drop-in keeps for 7 days (#578). |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 55684,
+    "before": "`fvpn-retention-purge` reads the three retention periods below once a day and purges each target up to the UTC midnight that period before the run ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577).\n",
+    "after": "`fvpn-retention-purge` reads the retention periods below once a day and purges each target up to the UTC midnight that period before the run ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577). `closed_member_retention_days` is optional and defaults to 30: members closed longer ago than that lose their email, display name, admin notes, suspension reason and device names, and their browser sessions are deleted (#600, [usage configuration](../usage/WIRING.md#5-configuration-internalconfigusagego-decision-d-045)).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 56111,
+    "before": "",
+    "after": "  \"closed_member_retention_days\": 30,\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 56149,
+    "before": "The database independently checks `retention_config` and refuses a cutoff newer than its minimum age (`raw_usage_days` 35 days, `rollup_months` 13 months and `audit_days` 180 days by default). `fvpn-retention-purge` then reports that target with the setting to raise, still purges the others and exits 1, so keep each period at or above its database minimum. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) before changing these retention values.\n",
+    "after": "The database independently checks `retention_config` and refuses a cutoff newer than its minimum age (`raw_usage_days` 35 days, `rollup_months` 13 months, `audit_days` 180 days and `closed_member_days` 30 days by default). `fvpn-retention-purge` then reports that target with the setting to raise, still purges the others and exits 1, so keep each period at or above its database minimum. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) before changing these retention values.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 20935,
+    "before": "   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, and a line with `error` names the setting to raise.\n",
+    "after": "   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. It also clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (default 30; `retention_config.closed_member_days` enforces `>= 30` days), deletes their browser sessions and keeps their id, status and billing records (#600). Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, or `cleared_members` for `closed_members`, and a line with `error` names the setting to raise.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 69](follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 69](../handover/follow-up-69.md), #599 and #600 at `fd07b883`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 10552,
+    "before": "`fvpn-retention-purge.timer` runs `purge_retained` daily as `fvpn_retention` for raw usage payloads, usage rollups and audit events, and reports a `usage.json` period shorter than its `retention_config` minimum for that target ([walkthrough Step 12](../handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577). The journald drop-in keeps service logs for 7 days (#578). See [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) for the settings.\n",
+    "after": "`fvpn-retention-purge.timer` runs `purge_retained` daily as `fvpn_retention` for raw usage payloads, usage rollups, audit events and closed members' personal fields (#600), and reports a `usage.json` period shorter than its `retention_config` minimum for that target ([walkthrough Step 12](../handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577). The journald drop-in keeps service logs for 7 days (#578). See [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) for the settings.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 11727,
+    "before": "  Restoring an earlier backup can re-introduce raw usage payloads, rollups, or audit rows whose retention cutoff has already passed, or personal metadata (`email`, `display_name`) for accounts closed during the recovery window. Before returning the restored cluster to normal service, run the authorized retention purge (`SELECT purge_retained(...)` as `fvpn_retention` after projection reconciliation completes) and re-apply account closure/anonymization actions recorded after the restore point.\n",
+    "after": "  Restoring an earlier backup can re-introduce raw usage payloads, rollups, or audit rows whose retention cutoff has already passed, or personal metadata (`email`, `display_name`) for accounts closed during the recovery window. Before returning the restored cluster to normal service, run the authorized retention purge (`SELECT purge_retained(...)` as `fvpn_retention` after projection reconciliation completes) and re-apply account closure/anonymization actions recorded after the restore point. The purge's `closed_members` target clears restored members that were closed before its cutoff (#600). A member closed after the restore point comes back open, so close it again; the purge clears it once its window passes.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 44750,
+    "before": "2. The daily `fvpn-retention-purge.timer` also removes rows the snapshot reintroduced once they are older than the configured periods (#577). To remove them before its next run, read the cutoffs with `runuser -u fvpn -- /usr/local/bin/fvpn-retention-purge -config /etc/fvpn/control.json -dry-run`, then run `systemctl start fvpn-retention-purge.service`. Raw payloads still need clean projection coverage, so payloads under rollups that are reconciling or marked `gap` stay. Review [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) before minimizing rows reintroduced by the snapshot (`§16.4`).\n",
+    "after": "2. The daily `fvpn-retention-purge.timer` also removes rows the snapshot reintroduced once they are older than the configured periods (#577), and clears personal fields it brought back for members closed before the closed-member window (#600). To remove them before its next run, read the cutoffs with `runuser -u fvpn -- /usr/local/bin/fvpn-retention-purge -config /etc/fvpn/control.json -dry-run`, then run `systemctl start fvpn-retention-purge.service`. Raw payloads still need clean projection coverage, so payloads under rollups that are reconciling or marked `gap` stay. Review [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) before minimizing rows reintroduced by the snapshot (`§16.4`).\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 69](../handover/follow-up-69.md), #599 and #600 at `fd07b883`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; the registers below retain that cut's content.\n"
+  }
+]
