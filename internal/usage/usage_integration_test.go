@@ -988,7 +988,7 @@ func TestAT30_RestoreSnapshotRecoveryReplayAndReplayUnavailable(t *testing.T) {
 
 	// Step 7: CompleteRecovery clears reconciliation_in_progress while keeping gap=true and never inventing bytes for 4..5.
 	usagetest.CompleteRecoveryCatchUp(t, envRestored.pool)
-	if err := envRestored.svc.CompleteRecovery(ctx, "ops-admin"); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, envRestored.svc, "ops-admin"); err != nil {
 		t.Fatalf("CompleteRecovery: %v", err)
 	}
 
@@ -1314,7 +1314,7 @@ func TestF04_ReplayUnavailableTombstonesAndRetentionPurge(t *testing.T) {
 		t.Fatalf("expected 1 recomputed stream, got %d", recState.RecomputedStreams)
 	}
 	usagetest.CompleteRecoveryCatchUp(t, env.pool)
-	if err := env.svc.CompleteRecovery(ctx, "ops-admin"); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, env.svc, "ops-admin"); err != nil {
 		t.Fatalf("CompleteRecovery: %v", err)
 	}
 

@@ -123,7 +123,7 @@ func TestAT30_IsolatedRestoreReplayer(t *testing.T) {
 		t.Fatalf("replay counts accepted=%d duplicate=%d repeat=%d ack=%s", accepted, duplicate, repeat, again.HighestContiguousSeq)
 	}
 	usagetest.CompleteRecoveryCatchUp(t, pool)
-	if svc.CompleteRecovery(ctx, actor) != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, svc, actor); err != nil {
 		t.Fatal("complete recovery")
 	}
 	// The ten retained one-second events can occupy two UTC months.

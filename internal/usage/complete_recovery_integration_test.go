@@ -4,7 +4,9 @@ package usage_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +90,7 @@ func TestCompleteRecovery_RequiresReconcilingMode(t *testing.T) {
 		t.Fatalf("BeginRecovery: %v", err)
 	}
 	usagetest.CompleteRecoveryCatchUp(t, env.pool)
-	if err := env.svc.CompleteRecovery(ctx, "ops-admin"); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, env.svc, "ops-admin"); err != nil {
 		t.Fatalf("CompleteRecovery with nothing to replay: %v", err)
 	}
 	if err := env.svc.FreezeIngest(ctx, "ops-admin", "second restore drill"); err != nil {
@@ -187,7 +189,7 @@ func TestCompleteRecovery_WaitsForUnresolvedReplay(t *testing.T) {
 
 	// node2's incarnation is revoked: it can no longer replay, so it no longer blocks.
 	mustExec(t, env.pool, `UPDATE node_incarnations SET revoked_at = now() WHERE id = $1`, env.inc2)
-	if err := env.svc.CompleteRecovery(ctx, "ops-admin"); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, env.svc, "ops-admin"); err != nil {
 		t.Fatalf("CompleteRecovery after replay finished: %v", err)
 	}
 	want := completeRecoveryView{Mode: "normal", RecordStatus: "completed", CompleteAuditRows: 1, CompletedRecordRows: 1}
@@ -200,5 +202,85 @@ func TestCompleteRecovery_WaitsForUnresolvedReplay(t *testing.T) {
 	requireStateConflict(t, err, "normal")
 	if got := readCompleteRecoveryView(t, env); got != want {
 		t.Fatalf("after second complete: %+v, want %+v", got, want)
+	}
+}
+
+// TestCompleteRecovery_AcceptsNamedWaitingNodes proves complete-recovery
+// refuses while serving nodes have not reported since the restore, completes
+// only when every waiting node is named with a reason, and records the nodes,
+// what each still waited for and the reason in its result and audit row.
+func TestCompleteRecovery_AcceptsNamedWaitingNodes(t *testing.T) {
+	env := setupTestEnv(t)
+	ctx := context.Background()
+	if err := env.svc.FreezeIngest(ctx, "ops-admin", "restore drill"); err != nil {
+		t.Fatalf("FreezeIngest: %v", err)
+	}
+	if _, err := env.svc.BeginRecovery(ctx, usage.RecoveryRequest{Reason: "restore drill", Actor: "ops-admin"}); err != nil {
+		t.Fatalf("BeginRecovery: %v", err)
+	}
+	usagetest.CompleteRecoveryCatchUp(t, env.pool)
+	before := readCompleteRecoveryView(t, env)
+	first, second := env.node1, env.node2
+	if second.String() < first.String() {
+		first, second = second, first
+	}
+
+	// A reason with no node, and a node with a blank reason, are refused before
+	// the ledger is read.
+	for _, req := range []usage.CompleteRecoveryRequest{
+		{Actor: "ops-admin", AcceptWaitingReason: "exit replaced"},
+		{Actor: "ops-admin", AcceptWaitingNodes: []uuid.UUID{env.node1}, AcceptWaitingReason: " \t"},
+	} {
+		_, err := env.svc.CompleteRecoveryWithReport(ctx, req)
+		var ae *apierr.Error
+		if !errors.As(err, &ae) || ae.Code != apierr.ValidationFailed {
+			t.Fatalf("CompleteRecovery %+v: %v, want %s", req, err, apierr.ValidationFailed)
+		}
+	}
+
+	// Naming one of the two waiting nodes still refuses, listing only the other.
+	for _, accept := range [][]uuid.UUID{nil, {first}} {
+		req := usage.CompleteRecoveryRequest{Actor: "ops-admin", AcceptWaitingNodes: accept}
+		if accept != nil {
+			req.AcceptWaitingReason = "exit replaced"
+		}
+		_, err := env.svc.CompleteRecoveryWithReport(ctx, req)
+		ae := requireStateConflict(t, err, "not caught up since the restore", "node "+second.String()+" waits for observation, usage, policy")
+		nodes, _ := ae.Details["waiting_nodes"].([]usage.WaitingNode)
+		want := 2 - len(accept)
+		if ae.Details["waiting_for"] != "nodes" || ae.Details["waiting_node_count"] != want || len(nodes) != want || nodes[want-1].NodeID != second {
+			t.Fatalf("accepting %v: details = %v", accept, ae.Details)
+		}
+		if got := readCompleteRecoveryView(t, env); got != before {
+			t.Fatalf("refused complete-recovery changed state: %+v, want %+v", got, before)
+		}
+	}
+
+	// Naming both completes; a node that is not serving changes nothing.
+	report, err := env.svc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{
+		Actor: "ops-admin", AcceptWaitingNodes: []uuid.UUID{second, uuid.New(), first}, AcceptWaitingReason: "  exit replaced ",
+	})
+	if err != nil {
+		t.Fatalf("CompleteRecovery accepting both nodes: %v", err)
+	}
+	if got, want := readCompleteRecoveryView(t, env), (completeRecoveryView{Mode: "normal", RecordStatus: "completed", CompleteAuditRows: 1, CompletedRecordRows: 1}); got != want {
+		t.Fatalf("after complete: %+v, want %+v", got, want)
+	}
+	pending := []string{usage.ReadinessObservation, usage.ReadinessUsage, usage.ReadinessPolicy}
+	if report.AcceptedWaitingReason != "exit replaced" || len(report.AcceptedWaitingNodes) != 2 ||
+		report.AcceptedWaitingNodes[0].NodeID != first || report.AcceptedWaitingNodes[1].NodeID != second ||
+		!reflect.DeepEqual(report.AcceptedWaitingNodes[0].WaitingFor, pending) {
+		t.Fatalf("report = %+v", report)
+	}
+	var raw []byte
+	if err := env.pool.QueryRow(ctx, `SELECT after_diff FROM audit_events WHERE action = 'usage_ledger.complete_recovery'`).Scan(&raw); err != nil {
+		t.Fatalf("read complete_recovery audit: %v", err)
+	}
+	var after struct {
+		Nodes  []usage.WaitingNode `json:"accepted_waiting_nodes"`
+		Reason string              `json:"accepted_waiting_reason"`
+	}
+	if err := json.Unmarshal(raw, &after); err != nil || after.Reason != "exit replaced" || !reflect.DeepEqual(after.Nodes, report.AcceptedWaitingNodes) {
+		t.Fatalf("audit = %s, %v", raw, err)
 	}
 }

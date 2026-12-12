@@ -20,11 +20,12 @@ import (
 // TestRecoveryReadiness_FollowsNodesAfterRestore walks one restore: the report
 // refuses outside reconciling, then follows each node from no report, through
 // a fresh observation and a usage outbox showing events the restore lost, to
-// replayed and applied, while complete-recovery's own checks already pass. A
-// node's live upload backlog never holds it back, an unreadable usage store
-// does, and a node with no restore-observation operation takes the recovery
-// record's time as its cutoff. It leaves out a node whose current incarnation
-// is revoked and changes nothing.
+// replayed and applied. complete-recovery refuses, naming the node, while any
+// node waits, and completes once none does. A node's live upload backlog never
+// holds it back, an unreadable usage store does, and a node with no
+// restore-observation operation takes the recovery record's time as its
+// cutoff. It leaves out a node whose current incarnation is revoked and changes
+// nothing.
 func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 	env := setupTestEnv(t)
 	ctx := context.Background()
@@ -160,15 +161,32 @@ func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 	// The catch-up finishes. node1 reads its store again and has three events
 	// made since the cutoff waiting for the next upload. node2 reports that the
 	// old central acknowledged through seq 3, but the restored ledger holds only
-	// seq 1. complete-recovery would now succeed; the report still waits for node2.
+	// seq 1, so the report and complete-recovery both wait for node2.
 	usagetest.CompleteRecoveryCatchUp(t, env.pool)
 	stamp := func(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
 	observe(env.node1, env.inc1, began.Add(time.Minute), 3,
 		`{"last_durable_event_seq":"5","central_acked_through":"2","unacked_event_count":3,"oldest_unacked_at":"`+stamp(began.Add(40*time.Second))+`","blocked_seq":null}`)
 	observe(env.node2, env.inc2, began.Add(time.Minute), 2, `{"last_durable_event_seq":"3","central_acked_through":"3","unacked_event_count":0,"blocked_seq":null}`)
 	r = report()
-	if r.Ready || !r.CompleteRecoveryOK || r.NodesWaiting != 1 || !reflect.DeepEqual(r.WaitingFor, []string{usage.ReadinessUsage}) {
+	if r.Ready || r.CompleteRecoveryOK || r.NodesWaiting != 1 || !reflect.DeepEqual(r.WaitingFor, []string{usage.ReadinessUsage}) {
 		t.Fatalf("node2 behind = %+v", r)
+	}
+	refused := readCompleteRecoveryView(t, env)
+	for _, accept := range [][]uuid.UUID{nil, {env.node1, node4}} {
+		req := usage.CompleteRecoveryRequest{Actor: "ops-admin", AcceptWaitingNodes: accept}
+		if accept != nil {
+			req.AcceptWaitingReason = "nodes that are ready need no acceptance"
+		}
+		_, err := env.svc.CompleteRecoveryWithReport(ctx, req)
+		ae := requireStateConflict(t, err, "1 serving node has not caught up", "node "+env.node2.String()+" waits for usage")
+		nodes, _ := ae.Details["waiting_nodes"].([]usage.WaitingNode)
+		if ae.Details["waiting_for"] != "nodes" || ae.Details["waiting_node_count"] != 1 || len(nodes) != 1 ||
+			nodes[0].NodeID != env.node2 || nodes[0].NodeIncarnationID != env.inc2 || !reflect.DeepEqual(nodes[0].WaitingFor, []string{usage.ReadinessUsage}) {
+			t.Fatalf("accepting %v: details = %v", accept, ae.Details)
+		}
+		if got := readCompleteRecoveryView(t, env); got != refused {
+			t.Fatalf("refused complete-recovery changed state: %+v, want %+v", got, refused)
+		}
 	}
 	want[env.node1], want[env.node2] = "fresh/caught_up/applied", "fresh/behind/applied"
 	if got := states(r); !reflect.DeepEqual(got, want) {
@@ -211,8 +229,12 @@ func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 		t.Fatalf("report changed state: %+v, want %+v", got, before)
 	}
 
-	if err := env.svc.CompleteRecovery(ctx, "ops-admin"); err != nil {
+	done, err := env.svc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{Actor: "ops-admin"})
+	if err != nil {
 		t.Fatalf("CompleteRecovery: %v", err)
+	}
+	if done.AcceptedWaitingNodes == nil || len(done.AcceptedWaitingNodes) != 0 || done.AcceptedWaitingReason != "" {
+		t.Fatalf("completion with every node ready = %+v", done)
 	}
 	if _, err := env.svc.RecoveryReadiness(ctx); err == nil {
 		t.Fatal("RecoveryReadiness after complete-recovery succeeded")

@@ -2,6 +2,8 @@ package usage
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 )
 
 func outbox(t *testing.T, raw string) *api.UsageOutboxStatus {
@@ -153,9 +156,9 @@ func TestBuildRecoveryReadinessSummary(t *testing.T) {
 		t.Fatalf("waiting = %+v", r)
 	}
 
-	// complete-recovery's own checks pass while a node is still pending.
+	// complete-recovery waits for a pending node too.
 	r = buildRecoveryReadiness(state, recovery, cutoff, nil, done, true, []nodeReadinessRow{pending})
-	if r.Ready || !r.CompleteRecoveryOK || r.NodesWaiting != 1 {
+	if r.Ready || r.CompleteRecoveryOK || r.NodesWaiting != 1 {
 		t.Fatalf("node pending = %+v", r)
 	}
 
@@ -167,5 +170,70 @@ func TestBuildRecoveryReadinessSummary(t *testing.T) {
 	raw, err := json.Marshal(r)
 	if err != nil || !strings.Contains(string(raw), `"nodes":[]`) || !strings.Contains(string(raw), `"waiting_for":["replay"]`) {
 		t.Fatalf("JSON = %s, %v", raw, err)
+	}
+}
+
+// TestSplitWaitingNodes keeps ready nodes out of both lists, and puts each
+// waiting node in the accepted list only when the operator named it.
+func TestSplitWaitingNodes(t *testing.T) {
+	cutoff := time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
+	after := cutoff.Add(time.Minute)
+	seven := uint64(7)
+	ready := nodeReadinessRow{
+		nodeID: uuid.New(), incarnationID: uuid.New(), lifecycle: "registered", cutoff: cutoff,
+		observedAt: &after, applied: &seven, desired: 7, usageAt: &after,
+		usageOutbox: outbox(t, `{"last_durable_event_seq":"3","unacked_event_count":0}`), contiguous: 3, maxSeen: 3,
+	}
+	behind := ready
+	behind.nodeID, behind.incarnationID, behind.desired = uuid.New(), uuid.New(), 8
+	pending := nodeReadinessRow{nodeID: uuid.New(), incarnationID: uuid.New(), lifecycle: "registered", cutoff: cutoff, desired: 4}
+	rows := []nodeReadinessRow{ready, behind, pending}
+
+	refused, accepted := splitWaitingNodes(rows, nil)
+	want := []WaitingNode{
+		{NodeID: behind.nodeID, NodeIncarnationID: behind.incarnationID, WaitingFor: []string{ReadinessPolicy}},
+		{NodeID: pending.nodeID, NodeIncarnationID: pending.incarnationID, WaitingFor: []string{ReadinessObservation, ReadinessUsage, ReadinessPolicy}},
+	}
+	if !reflect.DeepEqual(refused, want) || accepted == nil || len(accepted) != 0 {
+		t.Fatalf("nothing accepted: refused %+v, accepted %+v", refused, accepted)
+	}
+
+	// Naming a ready node accepts nothing; naming a waiting one moves it.
+	refused, accepted = splitWaitingNodes(rows, map[uuid.UUID]bool{ready.nodeID: true, pending.nodeID: true})
+	if !reflect.DeepEqual(refused, want[:1]) || !reflect.DeepEqual(accepted, want[1:]) {
+		t.Fatalf("pending accepted: refused %+v, accepted %+v", refused, accepted)
+	}
+	refused, accepted = splitWaitingNodes(rows, map[uuid.UUID]bool{behind.nodeID: true, pending.nodeID: true})
+	if refused == nil || len(refused) != 0 || !reflect.DeepEqual(accepted, want) {
+		t.Fatalf("all accepted: refused %+v, accepted %+v", refused, accepted)
+	}
+}
+
+// TestNodesNotCaughtUpError names the first nodes in its message, lists at
+// most maxReportedOpenStreams in its details, and counts them all.
+func TestNodesNotCaughtUpError(t *testing.T) {
+	waiting := make([]WaitingNode, maxReportedOpenStreams+2)
+	for i := range waiting {
+		waiting[i] = WaitingNode{NodeID: uuid.New(), NodeIncarnationID: uuid.New(), WaitingFor: []string{ReadinessUsage}}
+	}
+	err := nodesNotCaughtUpError(waiting)
+	var ae *apierr.Error
+	if !errors.As(err, &ae) || ae.Code != apierr.StateConflict {
+		t.Fatalf("error = %v, want STATE_CONFLICT", err)
+	}
+	listed, _ := ae.Details["waiting_nodes"].([]WaitingNode)
+	if ae.Details["waiting_for"] != "nodes" || ae.Details["waiting_node_count"] != len(waiting) || len(listed) != maxReportedOpenStreams {
+		t.Fatalf("details = %v", ae.Details)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, fmt.Sprintf("%d serving nodes have not caught up", len(waiting))) ||
+		!strings.Contains(msg, "node "+waiting[0].NodeID.String()+" waits for usage") ||
+		strings.Contains(msg, waiting[maxStreamsInMessage].NodeID.String()) ||
+		!strings.Contains(msg, fmt.Sprintf("and %d more", len(waiting)-maxStreamsInMessage)) {
+		t.Fatalf("message = %s", msg)
+	}
+	one := nodesNotCaughtUpError(waiting[:1]).Error()
+	if !strings.Contains(one, "1 serving node has not caught up") || strings.Contains(one, "more") {
+		t.Fatalf("one node message = %s", one)
 	}
 }

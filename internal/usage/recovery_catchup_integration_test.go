@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/usage"
+	"github.com/TED-H-com/Freedom-VPN/internal/usage/usagetest"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
 )
@@ -169,7 +170,7 @@ func TestCompleteRecovery_WaitsForCatchUp(t *testing.T) {
 	deadLetterRow(t, env, catchUpRow(t, env, "netbird.device_sync", uuid.New(), uuid.Nil, 8, -1))
 
 	deliverRow(t, env, last)
-	report, err := env.svc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{Actor: "ops-admin"})
+	report, err := env.svc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{Actor: "ops-admin", AcceptWaitingNodes: []uuid.UUID{env.node1, env.node2}, AcceptWaitingReason: usagetest.AcceptWaitingNodesReason})
 	if err != nil {
 		t.Fatalf("CompleteRecovery after catch-up: %v", err)
 	}
@@ -251,7 +252,8 @@ func TestCompleteRecovery_SkipCatchUp(t *testing.T) {
 
 	// Billing finished, the member sweep did not: the skip marks only the unfinished step.
 	catchUpRow(t, env, "billing.reconcile", uuid.New(), rec.RecoveryID, 10, 9)
-	report, err := env.svc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{Actor: "ops-admin", SkipCatchUpReason: "  worker down during drill "})
+	report, err := env.svc.CompleteRecoveryWithReport(ctx, usage.CompleteRecoveryRequest{Actor: "ops-admin", SkipCatchUpReason: "  worker down during drill ",
+		AcceptWaitingNodes: []uuid.UUID{env.node1, env.node2}, AcceptWaitingReason: usagetest.AcceptWaitingNodesReason})
 	if err != nil {
 		t.Fatalf("CompleteRecovery with skip: %v", err)
 	}

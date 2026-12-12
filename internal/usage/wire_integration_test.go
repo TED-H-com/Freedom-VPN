@@ -692,7 +692,7 @@ func TestAT30_HTTPRecoveryFreezeEpochRotationReplayAndAuditPagination(t *testing
 
 	// Complete recovery and verify GET /api/v1/member/usage shows total=10000 (no double counting) and gap=true.
 	usagetest.CompleteRecoveryCatchUp(t, st.pool)
-	if err := st.svc.CompleteRecovery(ctx, st.adminP.ID.String()); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, st.svc, st.adminP.ID.String()); err != nil {
 		t.Fatalf("CompleteRecovery: %v", err)
 	}
 	wMem := st.doMember(t, http.MethodGet, "/api/v1/member/usage?period_id=2026-10")

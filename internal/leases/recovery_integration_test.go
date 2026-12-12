@@ -166,7 +166,7 @@ func TestAT29_RecoveryLeaseFence(t *testing.T) {
 	}
 	f.lease.entitlements = reader
 	usagetest.CompleteRecoveryCatchUp(t, f.pool)
-	if err := f.usage.CompleteRecovery(t.Context(), "TEST ONLY actor"); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, f.usage, "TEST ONLY actor"); err != nil {
 		t.Fatalf("complete recovery: %v", err)
 	}
 	assertRecoveryLease(t, f, f.renew(t, leaseRequest(f.node, f.inc)), 1, f.maxOffline)

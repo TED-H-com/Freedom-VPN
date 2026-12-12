@@ -588,7 +588,7 @@ func TestAT30_D105FreezeRecoveryAndOriginalReplayUnavailable(t *testing.T) {
 		t.Fatal("recovery hand-off changed current stream")
 	}
 	usagetest.CompleteRecoveryCatchUp(t, f.pool)
-	if err := f.svc.CompleteRecovery(t.Context(), actor); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, f.svc, actor); err != nil {
 		t.Fatal(err)
 	}
 }

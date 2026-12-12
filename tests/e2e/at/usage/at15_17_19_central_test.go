@@ -466,7 +466,7 @@ func RunAT15Mechanisms(t *testing.T, pool *pgxpool.Pool) ([]MechanismCheck, map[
 		t.Fatalf("AT15 expected HCS=7 after replay_unavailable tombstone for seq 6, got %s", resReconcile.HighestContiguousSeq)
 	}
 	usagetest.CompleteRecoveryCatchUp(t, pool)
-	if err := svc.CompleteRecovery(ctx, "00000000-0000-0000-0000-000000000003"); err != nil {
+	if _, err := usagetest.CompleteRecoveryAcceptingNodes(t, svc, "00000000-0000-0000-0000-000000000003"); err != nil {
 		t.Fatalf("AT15 CompleteRecovery: %v", err)
 	}
 

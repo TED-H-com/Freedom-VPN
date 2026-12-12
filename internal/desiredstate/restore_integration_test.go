@@ -115,13 +115,17 @@ func (f *restoreFixture) begin() {
 	}
 }
 
-func (f *restoreFixture) complete() {
+// complete runs complete-recovery, accepting the fixture's node while it still
+// waits, as an operator completing without a node's report would.
+func (f *restoreFixture) complete() usage.RecoveryCompletion {
 	f.t.Helper()
 	f.now = f.now.Add(time.Minute)
 	usagetest.CompleteRecoveryCatchUp(f.t, f.pool)
-	if err := f.usage.CompleteRecovery(f.t.Context(), nodes.SystemActorUUID.String()); err != nil {
+	done, err := usagetest.CompleteRecoveryAcceptingNodes(f.t, f.usage, nodes.SystemActorUUID.String())
+	if err != nil {
 		f.t.Fatal(err)
 	}
+	return done
 }
 
 func (f *restoreFixture) assertHeld() {
@@ -234,7 +238,11 @@ func TestAT30_D095_CompleteRecoveryDoesNotReleaseUnreportedNode(t *testing.T) {
 			if visited {
 				f.assertHeld()
 			}
-			f.complete()
+			done := f.complete()
+			if ids := usagetest.AcceptedNodeIDs(done); len(ids) != 1 || ids[0] != f.node ||
+				done.AcceptedWaitingNodes[0].WaitingFor[0] != usage.ReadinessObservation {
+				t.Fatalf("complete-recovery accepted %+v, want the unreported node waiting for its observation", done.AcceptedWaitingNodes)
+			}
 			f.assertHeld()
 			f.now = f.now.Add(time.Second)
 			f.submit(f.report(14))
