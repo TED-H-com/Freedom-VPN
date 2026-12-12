@@ -396,21 +396,14 @@ not created by migration or integration code. Suggested separation:
 | fvpn_recovery | Separately controlled recovery identity; may change ledger_epoch after signed recovery authorization. Not available to normal workers. |
 | fvpn_backup | Read/replication privileges needed by the selected encrypted base-backup/WAL tooling; no application mutation. |
 
-These are intended roles, not migration-created roles. Apply grants per table and
-column when deploying domain services. Illustrative snippets (after separately
-provisioning identities):
-
-```sql
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO fvpn_control, fvpn_worker, fvpn_retention;
-GRANT INSERT ON audit_events, outbox_events TO fvpn_control;
-GRANT SELECT, UPDATE ON outbox_events TO fvpn_worker;
-GRANT SELECT, INSERT ON usage_events, usage_samples, projection_receipts TO fvpn_worker;
-GRANT UPDATE (highest_contiguous_seq, max_seen_seq, prefix_proof, updated_at)
-  ON usage_checkpoints TO fvpn_worker;
-GRANT UPDATE (ledger_epoch) ON usage_checkpoints TO fvpn_recovery;
-GRANT EXECUTE ON FUNCTION purge_retained(TEXT,TIMESTAMPTZ,TEXT) TO fvpn_retention;
-```
+These roles are not created by migrations. [`db/grants/runtime.sql`](../../db/grants/runtime.sql)
+is the tested grant set for them: run `fvpn-migrate grants` as the schema owner
+after every `fvpn-migrate up` ([runtime grants](../../db/grants/README.md),
+[deployment §3.3](../handover/deploy.md#33-running-forward-migrations-fvpn-migrate)).
+It gives control the `usage_checkpoints` sequence columns that ingest advances,
+gives only `fvpn_recovery` the epoch columns, and gives the worker no write on
+`usage_checkpoints`. Its integration tests plan every service statement under
+its roles and check the rules below.
 
 Do not grant broad UPDATE on usage_checkpoints to normal workers: a new epoch is
 an authorized recovery action. INSERT of a new checkpoint also requires the

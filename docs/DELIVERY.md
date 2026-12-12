@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 63](handover/follow-up-63.md) 記錄 `2e4fd6df` 的 #582 與 #583。部署指南 §3.3 以 `fvpn-migrate grants` 取代範圍過大的 staging 授權區塊；這個指令在每次遷移之後套用 `db/grants/runtime.sql` 中經過測試的最小權限授權，§3.2 也說明六個角色現在依循該權限契約。資料庫 README 以授權檔取代原本的示意片段，資料庫指南的遷移 00197 列改為執行授權指令。有日期的紀錄沒有變動。既有缺口維持 follow-up 62 的紀錄，唯經過測試的授權集補上自 follow-up 51 以來記錄的正式環境最小權限授權缺口；這些授權由各服務程式可以執行到的程式碼推導，並以各角色逐一規劃每個服務陳述式來檢查，並未在真實主機上執行服務驗證。
+
 [Follow-up 62](handover/follow-up-62.md) 記錄 `57ea66cd` 的 #579 至 #581。備份指南的還原後步驟 6、7 與還原演練步驟 3.2 在啟動 control 之前設定 worker 暫停，並在重新套用已記錄的撤銷之後才解除，因此開機時由 systemd 啟動的 worker 在這段期間不會領取任何工作。備份指南的步驟 7.3 與還原演練步驟 5.2 執行 `fvpn-netbird-inventory`，列出還原後紀錄無法說明的 NetBird peer 與路由。worker 指南與用量還原手冊說明暫停機制及其 `fvpn_worker_held` 指標，資料庫指南列出遷移 00197。有日期的紀錄沒有變動。既有缺口維持 follow-up 61 的紀錄，唯暫停機制部分補上受限的復原啟動，盤點部分補上還原時間點之後授權的 peer 盤點；control 仍會發出不含授權的租約，撤除列出的 peer 仍由營運人員執行。
 
 [Follow-up 61](handover/follow-up-61.md) 記錄 `9ee27627` 的 #576 至 #578。部署指南把 `fvpn-retention-purge` 列為保留角色的呼叫者，加入它的 DSN 檔，並以設定規則取代兩處保留缺口。營運指南的每週保留工作、校準指南的保留列、備份指南與資料庫 README 說明 `fvpn-retention-purge.timer` 每天依 `usage.json` 的期間，對原始用量內容、彙總與稽核事件執行 `purge_retained`；短於資料庫下限的期間會在該目標回報，其他目標照常清除。營運指南與校準指南說明 journald 設定檔保留服務日誌 7 天，而非 30 天。用量還原手冊把彙總預設更正為 13 個月。有日期的紀錄沒有變動。既有缺口維持 follow-up 60 的紀錄，唯 #577 補上清除排程與 JSON 和資料庫保留設定的協調，#578 補上服務日誌保留。
@@ -61,9 +63,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 62](handover/follow-up-62.md)
-保存 `57ea66cd` 的 #579 至 #581 交付切點；較早的
-[follow-up 61](handover/follow-up-61.md) 保留 `9ee27627` 的 #576 至 #578。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 63](handover/follow-up-63.md)
+保存 `2e4fd6df` 的 #582 與 #583 交付切點；較早的
+[follow-up 62](handover/follow-up-62.md) 保留 `57ea66cd` 的 #579 至 #581。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

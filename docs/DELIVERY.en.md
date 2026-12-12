@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 63](handover/follow-up-63.md) records #582 and #583 at `2e4fd6df`. The deployment runbook's §3.3 replaces the broad staging grant block with `fvpn-migrate grants`, which applies the tested least-privilege grant set in `db/grants/runtime.sql` after every migration run, and §3.2 says the six roles now follow that contract. The database README points to the grant file in place of its illustrative snippets, and the database guide's migration 00197 row runs the grants command. No dated passage changes. Carried gaps remain as follow-up 62 recorded them, except that the tested grant set closes the production least-privilege grant gap carried since follow-up 51; the grants come from the code each service binary can reach and are checked by planning every service statement under its role, not by running the services on real hosts.
+
 [Follow-up 62](handover/follow-up-62.md) records #579 through #581 at `57ea66cd`. The backup guide's post-restore Steps 6 and 7 and restore drill step 3.2 set the worker hold before control starts and release it only after the recorded withdrawals are re-applied, so a worker that systemd starts at boot claims nothing in between. The backup guide's Step 7.3 and restore drill step 5.2 run `fvpn-netbird-inventory` to list the NetBird peers and routes that the restored records do not explain. The worker guide and the usage restore runbook describe the hold and its `fvpn_worker_held` metric, and the database guide lists migration 00197. No dated passage changes. Carried gaps remain as follow-up 61 recorded them, except that the hold partly closes restricted recovery startup and the inventory partly closes the inventory of peers authorized after the restore point; control still issues grant-less leases, and withdrawing a listed peer stays an operator action.
 
 [Follow-up 61](handover/follow-up-61.md) records #576 through #578 at `9ee27627`. The deployment runbook names `fvpn-retention-purge` as the retention role's caller, adds its DSN file and replaces its two retention gaps with the settings rule. The operator guide's weekly retention task, the calibration guide's retention rows, the backup guide and the database README say that `fvpn-retention-purge.timer` runs `purge_retained` daily for raw usage payloads, rollups and audit events from the `usage.json` periods, and that a period shorter than the database minimum is reported for that target while the others are purged. The operator guide and the calibration guide say that the journald drop-in keeps service logs for 7 days, not 30. The usage restore runbook corrects the rollup default to 13 months. No dated passage changes. Carried gaps remain as follow-up 60 recorded them, except purge scheduling with JSON and database retention coordination, which #577 closes, and service log retention, which #578 closes.
@@ -73,9 +75,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 62](handover/follow-up-62.md) preserves #579 through #581
-at `57ea66cd`. The earlier [follow-up 61](handover/follow-up-61.md)
-retains #576 through #578 at `9ee27627`. Later results have their own acceptance records.
+[follow-up 63](handover/follow-up-63.md) preserves #582 and #583
+at `2e4fd6df`. The earlier [follow-up 62](handover/follow-up-62.md)
+retains #579 through #581 at `57ea66cd`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 63](../handover/follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.
 
 ## Follow-up 49 acceptance snapshot (2026-11-05 EST)
 

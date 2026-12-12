@@ -1,0 +1,134 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 62](docs/handover/follow-up-62.md), #579 through #581 at 57ea66cd.\n**Previous archived checkpoint:** [follow-up 61](docs/handover/follow-up-61.md), #576 through #578 at 9ee27627.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 63](docs/handover/follow-up-63.md), #582 and #583 at 2e4fd6df.\n**Previous archived checkpoint:** [follow-up 62](docs/handover/follow-up-62.md), #579 through #581 at 57ea66cd.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 62](docs/handover/follow-up-62.md)，#579 至 #581，版本 57ea66cd。\n**前次封存的交付切點：**[follow-up 61](docs/handover/follow-up-61.md)，#576 至 #578，版本 9ee27627。\n",
+    "after": "**最近封存的交付切點：**[follow-up 63](docs/handover/follow-up-63.md)，#582 與 #583，版本 2e4fd6df。\n**前次封存的交付切點：**[follow-up 62](docs/handover/follow-up-62.md)，#579 至 #581，版本 57ea66cd。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 63](handover/follow-up-63.md) records #582 and #583 at `2e4fd6df`. The deployment runbook's §3.3 replaces the broad staging grant block with `fvpn-migrate grants`, which applies the tested least-privilege grant set in `db/grants/runtime.sql` after every migration run, and §3.2 says the six roles now follow that contract. The database README points to the grant file in place of its illustrative snippets, and the database guide's migration 00197 row runs the grants command. No dated passage changes. Carried gaps remain as follow-up 62 recorded them, except that the tested grant set closes the production least-privilege grant gap carried since follow-up 51; the grants come from the code each service binary can reach and are checked by planning every service statement under its role, not by running the services on real hosts.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 13786,
+    "before": "[follow-up 62](handover/follow-up-62.md) preserves #579 through #581\nat `57ea66cd`. The earlier [follow-up 61](handover/follow-up-61.md)\nretains #576 through #578 at `9ee27627`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 63](handover/follow-up-63.md) preserves #582 and #583\nat `2e4fd6df`. The earlier [follow-up 62](handover/follow-up-62.md)\nretains #579 through #581 at `57ea66cd`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2889,
+    "before": "",
+    "after": "[Follow-up 63](handover/follow-up-63.md) 記錄 `2e4fd6df` 的 #582 與 #583。部署指南 §3.3 以 `fvpn-migrate grants` 取代範圍過大的 staging 授權區塊；這個指令在每次遷移之後套用 `db/grants/runtime.sql` 中經過測試的最小權限授權，§3.2 也說明六個角色現在依循該權限契約。資料庫 README 以授權檔取代原本的示意片段，資料庫指南的遷移 00197 列改為執行授權指令。有日期的紀錄沒有變動。既有缺口維持 follow-up 62 的紀錄，唯經過測試的授權集補上自 follow-up 51 以來記錄的正式環境最小權限授權缺口；這些授權由各服務程式可以執行到的程式碼推導，並以各角色逐一規劃每個服務陳述式來檢查，並未在真實主機上執行服務驗證。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 12291,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 62](handover/follow-up-62.md)\n保存 `57ea66cd` 的 #579 至 #581 交付切點；較早的\n[follow-up 61](handover/follow-up-61.md) 保留 `9ee27627` 的 #576 至 #578。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 63](handover/follow-up-63.md)\n保存 `2e4fd6df` 的 #582 與 #583 交付切點；較早的\n[follow-up 62](handover/follow-up-62.md) 保留 `57ea66cd` 的 #579 至 #581。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 41042,
+    "before": "These are intended roles, not migration-created roles. Apply grants per table and\ncolumn when deploying domain services. Illustrative snippets (after separately\nprovisioning identities):\n\n```sql\nREVOKE CREATE ON SCHEMA public FROM PUBLIC;\nGRANT USAGE ON SCHEMA public TO fvpn_control, fvpn_worker, fvpn_retention;\nGRANT INSERT ON audit_events, outbox_events TO fvpn_control;\nGRANT SELECT, UPDATE ON outbox_events TO fvpn_worker;\nGRANT SELECT, INSERT ON usage_events, usage_samples, projection_receipts TO fvpn_worker;\nGRANT UPDATE (highest_contiguous_seq, max_seen_seq, prefix_proof, updated_at)\n  ON usage_checkpoints TO fvpn_worker;\nGRANT UPDATE (ledger_epoch) ON usage_checkpoints TO fvpn_recovery;\nGRANT EXECUTE ON FUNCTION purge_retained(TEXT,TIMESTAMPTZ,TEXT) TO fvpn_retention;\n```\n",
+    "after": "These roles are not created by migrations. [`db/grants/runtime.sql`](../../db/grants/runtime.sql)\nis the tested grant set for them: run `fvpn-migrate grants` as the schema owner\nafter every `fvpn-migrate up` ([runtime grants](../../db/grants/README.md),\n[deployment §3.3](../handover/deploy.md#33-running-forward-migrations-fvpn-migrate)).\nIt gives control the `usage_checkpoints` sequence columns that ingest advances,\ngives only `fvpn_recovery` the epoch columns, and gives the worker no write on\n`usage_checkpoints`. Its integration tests plan every service statement under\nits roles and check the rules below.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 62](follow-up-62.md).\n",
+    "after": "**Current cut:** [follow-up 63](follow-up-63.md).\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 2981,
+    "before": "| `00197_worker_hold.sql` | §17.4 step 5 (#581): one `worker_hold` row with `held`, a reason that must be non-blank while held, `changed_by` and `updated_at`; a delete and truncate guard keeps the row. While it is held, both outbox claim queries skip every row in any ledger mode ([worker hold](../usage/WIRING.md#worker-hold)). Apply before the new worker, then rerun the grant block from [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate) so the worker can read it; a worker that cannot read it claims nothing. Down drops the table. |\n",
+    "after": "| `00197_worker_hold.sql` | §17.4 step 5 (#581): one `worker_hold` row with `held`, a reason that must be non-blank while held, `changed_by` and `updated_at`; a delete and truncate guard keeps the row. While it is held, both outbox claim queries skip every row in any ledger mode ([worker hold](../usage/WIRING.md#worker-hold)). Apply before the new worker, then run `fvpn-migrate grants` from [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate) so the worker can read it; a worker that cannot read it claims nothing. Down drops the table. |\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 24089,
+    "before": "Never run `fvpn-control` or `fvpn-worker` as `postgres` superuser. The six accounts below describe the intended role contract (`§15.3`, `§17.3`); the broad staging grants in §3.3 do not implement that least-privilege boundary.\n",
+    "after": "Never run `fvpn-control` or `fvpn-worker` as `postgres` superuser. The six accounts below describe the role contract (`§15.3`, `§17.3`); `fvpn-migrate grants` in §3.3 applies the tested grant set that implements it (#583, [runtime grants](../../db/grants/README.md)).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 24363,
+    "before": "| `fvpn_migrator` | `fvpn-migrate up` | Schema owner; creates tables, functions, and base triggers (`db/migrations/*.sql`, one goose version per file). |\n",
+    "after": "| `fvpn_migrator` | `fvpn-migrate up`, `fvpn-migrate grants` | Schema owner; creates tables, functions, and base triggers (`db/migrations/*.sql`, one goose version per file). |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 28870,
+    "before": "After migrations complete, the following **broad staging grant block** keeps staging deployable; it is not a production least-privilege grant set. It grants all-table `SELECT`, `INSERT`, `UPDATE` and `DELETE` to control, worker and recovery, including runtime writes to `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch`/`mode`. The [database privilege contract](../db/README.md#roles-grants-and-retention) reserves epoch changes for the separately controlled recovery role and forbids broad worker `UPDATE` on `usage_checkpoints`. The checkpoint and ledger-state triggers check data consistency, not the caller's recovery authority. Carried gap: the repository has only partial grant illustrations, not a complete tested contract-conformant production set. Production must not adopt this block as least privilege:\n",
+    "after": "After migrations complete, apply the runtime grants as the schema owner. Run this again after every later `fvpn-migrate up`, because a new table gives no runtime role any privilege until then:\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 29707,
+    "before": "```sql\n-- [mechanical-check: cluster-role-ddl]\nGRANT USAGE ON SCHEMA public TO fvpn_control, fvpn_worker, fvpn_retention, fvpn_recovery, fvpn_backup;\nGRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fvpn_control, fvpn_worker, fvpn_recovery;\nGRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO fvpn_control, fvpn_worker, fvpn_recovery;\nGRANT EXECUTE ON FUNCTION purge_retained(text, timestamptz, text) TO fvpn_retention, fvpn_worker;\nGRANT pg_read_all_data TO fvpn_backup;\n-- Base triggers in 00004_guards.sql (F-02, F-03, F-04) guard UPDATE/DELETE/TRUNCATE\n-- on audit_events, usage_events and usage_samples regardless of table GRANTs.\n-- usage_checkpoints permit validated INSERT/UPDATE; usage_rollups guard DELETE/TRUNCATE.\n-- The append-only guard permits only authorized retention deletes on its listed targets;\n-- fvpn.restore does not bypass that guard.\n",
+    "after": "```bash\nFVPN_DATABASE_URL=\"postgres://fvpn_migrator:PASSWORD@198.51.100.10:5432/fvpn?sslmode=verify-full&sslrootcert=/etc/fvpn/certs/db-ca.pem\" \\\n  /usr/local/bin/fvpn-migrate grants\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 30598,
+    "before": "",
+    "after": "\nExpected output (the table counts follow the migrations at #583):\n\n```text\ncurrent_database=\"fvpn\"\nruntime grants applied\nfvpn_control tables=86\nfvpn_worker tables=74\nfvpn_recovery tables=24\nfvpn_retention tables=0\n```\n\n`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` holds `pg_read_all_data`. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership or `CREATE` on the schema. A missing role, or any other error, rolls the whole file back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 62](follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 63](../handover/follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 63](../handover/follow-up-63.md), #582 and #583 at `2e4fd6df`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 62](../handover/follow-up-62.md), #579 through #581 at `57ea66cd`; the registers below retain that cut's content.\n"
+  }
+]

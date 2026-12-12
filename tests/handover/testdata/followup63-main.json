@@ -1,0 +1,25 @@
+{
+  "source_commit": "2e4fd6df2cbde432469eed4700ed9092abaf76cb",
+  "merged_prs": [
+    582,
+    583
+  ],
+  "prs": [
+    {
+      "number": 582,
+      "title": "Handover cut 62: record #579 to #581 and add the worker hold and peer inventory to the pinned guides",
+      "merge_commit": "1d21cecd20c799d18bf7e8e17757612b466e41fd",
+      "pre_merge_head": "5858f482cecde9e89fce8e9fb15a2cf7741acf7f",
+      "merged_at": "2026-12-12T07:31:46Z",
+      "roadmap_commit": "1d21cecd20c799d18bf7e8e17757612b466e41fd"
+    },
+    {
+      "number": 583,
+      "title": "Database: tested least-privilege grants for each runtime role and fvpn-migrate grants",
+      "merge_commit": "2e4fd6df2cbde432469eed4700ed9092abaf76cb",
+      "pre_merge_head": "2dc812175bfd6a637b5599a2b1b9ca309b6d849c",
+      "merged_at": "2026-12-12T08:09:11Z",
+      "roadmap_commit": "2e4fd6df2cbde432469eed4700ed9092abaf76cb"
+    }
+  ]
+}
