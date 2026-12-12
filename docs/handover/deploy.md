@@ -4,8 +4,10 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.
+
+For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
 Installer 7 reporting inputs are required: a validated HTTPS control origin
 (`--control-url`) and its readable server CA bundle (`--server-ca`). Generated
@@ -692,7 +694,22 @@ done
 
 For the `build-input.json` fields, see the [release command inputs](../updates/release-process.md#commands).
 
-Carried gap: creation of `sbom.spdx.json`, `NOTICES.txt` and `source.tar.zst` remains undocumented. `build-manifest` consumes supplied evidence metadata and an SBOM file/hash; it does not produce those artifacts. Create and check that evidence before building the manifest or uploading the files below. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+Write the release evidence from the two packaged artifacts, in the same clean checkout and with the same toolchain and module cache. `build-manifest` consumes evidence metadata and an SBOM file or hash; `fvpn-release evidence` produces `sbom.spdx.json`, `NOTICES.txt` and `source.tar.zst`, and refuses binaries that were not built from a clean checkout and module licences that `packaging/release/license-review.json` does not cover ([walkthrough Step 13](first-deployment.md#step-13-produce-release-evidence-then-build-and-register-the-first-release)):
+
+`[Verified on dev/test stack]`
+```bash
+/usr/local/bin/fvpn-release evidence \
+  -artifact amd64=dist/node-ubuntu2404-amd64.tar.zst \
+  -artifact arm64=dist/node-ubuntu2404-arm64.tar.zst \
+  -repo . -modcache "$(go env GOMODCACHE)" -goroot "$(go env GOROOT)" \
+  -base-url https://releases.example.com/<release_id>/ \
+  -created "$(git log -1 --format=%ct)" \
+  -include deploy/node/systemd \
+  -license-review packaging/release/license-review.json \
+  -out-dir dist/evidence
+```
+
+It prints `source_commit=` for `build-input.json`, the sha256 of each file and the licence of every component. Point `sbom_path` at `dist/evidence/sbom.spdx.json`. `make -f mk/release.mk release-dryrun` runs the same path with a test key.
 
 Build, sign, and verify the release manifest envelope (`manifest.envelope.json`):
 

@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 

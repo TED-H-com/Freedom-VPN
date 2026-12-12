@@ -1,0 +1,70 @@
+{
+  "source_commit": "73c42c80aec113d497d07cca2f6806da642331b9",
+  "merged_prs": [
+    555,
+    556,
+    558,
+    559,
+    557,
+    560,
+    561
+  ],
+  "prs": [
+    {
+      "number": 555,
+      "title": "Portal: update the dev dependencies behind the open security alerts",
+      "merge_commit": "c2970ae404b03b84476dafeefecc1ab2d6f9d870",
+      "pre_merge_head": "12c2f2614ae7d76299b23eeef4ed1036f9cf7b80",
+      "merged_at": "2026-12-12T00:25:00Z",
+      "roadmap_commit": "c2970ae404b03b84476dafeefecc1ab2d6f9d870"
+    },
+    {
+      "number": 556,
+      "title": "Node agent tests: the observation timeout case no longer fails on slow runners",
+      "merge_commit": "3e8b05e67e9f875cf8839a11985818770cd774e9",
+      "pre_merge_head": "9b7914dd5d172e2b5b4e8be19db06a695d610b5e",
+      "merged_at": "2026-12-12T00:39:29Z",
+      "roadmap_commit": "3e8b05e67e9f875cf8839a11985818770cd774e9"
+    },
+    {
+      "number": 558,
+      "title": "Worker tests: the restore hold timing check no longer fails on slow runners",
+      "merge_commit": "33e34ba61f02ad20a60645354edcf6d5372e5c3d",
+      "pre_merge_head": "e0eeef6a1230986318c4c605972249abf7da7ad1",
+      "merged_at": "2026-12-12T01:10:20Z",
+      "roadmap_commit": "33e34ba61f02ad20a60645354edcf6d5372e5c3d"
+    },
+    {
+      "number": 559,
+      "title": "Handover: cut 56 records #539 through #554 and brings the guides up to date",
+      "merge_commit": "1e5c3eb178323fb6526ce45bc19bfc577618b37b",
+      "pre_merge_head": "adae75200c84fc0e71f1638700f67f65434053b6",
+      "merged_at": "2026-12-12T01:32:32Z",
+      "roadmap_commit": "1e5c3eb178323fb6526ce45bc19bfc577618b37b"
+    },
+    {
+      "number": 557,
+      "title": "Exits tests: fix the last staticcheck warning",
+      "merge_commit": "9dea0148090c84172c9e314fe67cd0a3764c11c4",
+      "pre_merge_head": "1193140adc89d06f0a473ea1d6bad95681748d7f",
+      "merged_at": "2026-12-12T01:44:07Z",
+      "roadmap_commit": "9dea0148090c84172c9e314fe67cd0a3764c11c4"
+    },
+    {
+      "number": 560,
+      "title": "Handover: a first deployment walkthrough for one central host and one exit",
+      "merge_commit": "e9cfa5bec47da3863a21d3ee7996e5550b5b3687",
+      "pre_merge_head": "b37f77f496987394f1e610eba4f728d8070a384b",
+      "merged_at": "2026-12-12T01:45:20Z",
+      "roadmap_commit": "e9cfa5bec47da3863a21d3ee7996e5550b5b3687"
+    },
+    {
+      "number": 561,
+      "title": "Release: write the SBOM, notices and source archive, and dry-run the release in CI",
+      "merge_commit": "73c42c80aec113d497d07cca2f6806da642331b9",
+      "pre_merge_head": "ca303efdb77853e46fe0fffd529e1aa1016ab4aa",
+      "merged_at": "2026-12-12T02:00:45Z",
+      "roadmap_commit": "73c42c80aec113d497d07cca2f6806da642331b9"
+    }
+  ]
+}

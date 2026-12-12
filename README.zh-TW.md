@@ -27,6 +27,17 @@ NetBird 提供覆疊網路與連線協調；Freedom VPN 在此基礎上加入會
 | DNS 與網域政策 | 經由服務的 DNS 解析器，管理網域封鎖、允許清單與惡意網域防護 |
 | 更新與復原 | 指定目標版本、追蹤簽章更新與健康檢查，並依版本回退及還原指南處理更新失敗 |
 
+## 畫面
+
+| 管理後台總覽 | 會員服務 |
+|---|---|
+| ![管理後台總覽：可服務出口、節點連線、更新結果與有效會員](apps/portal/docs/screenshots/admin-overview.png) | ![會員服務頁：服務資格、方案、服務到期日與公平使用重置時間](apps/portal/docs/screenshots/member-service.png) |
+| 節點列表 | 用量與公平使用 |
+| ![節點列表：各出口的控制連線、資料路徑、政策隔離與更新狀態](apps/portal/docs/screenshots/admin-nodes.png) | ![會員用量頁：已記錄的用量與生效中的公平使用調速](apps/portal/docs/screenshots/member-usage-throttled.png) |
+
+入口網站提供繁體中文與英文介面。以上畫面取自入口網站的模擬模式與測試資料；頁首的身分切換只存在於該模式。
+更多畫面見 [`apps/portal/docs/screenshots`](apps/portal/docs/screenshots)。
+
 ## 使用官方 App 連線
 
 服務設定完成後，營運人員會提供會員入口與 NetBird 管理伺服器網址。
@@ -70,6 +81,8 @@ Node Agent 與 Updater，並透過 nftables 和流量控制執行政策。
 | 認識服務與目前範圍 | [交付導覽](docs/DELIVERY.md) · [Delivery guide](docs/DELIVERY.en.md) |
 | 啟動隔離開發環境 | [開發環境啟停程序](docs/e2e/README.md#bring-up)（英文） |
 | 準備部署 | [部署指南](docs/handover/deploy.md)與[參數校準表](docs/handover/calibration.md)（英文） |
+| 逐步部署一台中央主機與一個出口 | [首次部署逐步指南](docs/handover/first-deployment.md)（英文） |
+| 建置、簽章與發布節點版本 | [發行流程](docs/updates/release-process.md)（英文） |
 | 管理會員與節點 | [營運指南](docs/handover/operator-guide.md)（英文） |
 | 連線會員裝置 | [會員指南](docs/handover/member-guide.md)（繁體中文與英文） |
 | 備份與故障復原 | [還原演練](docs/handover/restore-drill.md)（英文） |
@@ -132,8 +145,8 @@ Ubuntu 24.04 LTS 的 amd64 與 arm64。
 <details>
 <summary>工程交付紀錄</summary>
 
-**最近封存的交付切點：**[follow-up 56](docs/handover/follow-up-56.md)，#539 至 #554，版本 0cc63863。
-**前次封存的交付切點：**[follow-up 55](docs/handover/follow-up-55.md)，#537 與 #538，版本 f57183f1。
+**最近封存的交付切點：**[follow-up 57](docs/handover/follow-up-57.md)，#555 至 #561，版本 73c42c80。
+**前次封存的交付切點：**[follow-up 56](docs/handover/follow-up-56.md)，#539 至 #554，版本 0cc63863。
 
 </details>
 
@@ -141,3 +154,5 @@ Ubuntu 24.04 LTS 的 amd64 與 arm64。
 
 本專案採用 Apache License 2.0，詳見 [LICENSE](LICENSE)。NetBird 等第三方元件
 各自保留原有授權，主要元件資訊列於[版本表](docs/netbird/VERSIONS.md)（英文）。
+每個節點版本的簽章清單都指向 SPDX SBOM、節點程式所編譯 Go 模組的授權聲明與對應原始碼封存，
+由 `fvpn-release evidence` 產生（[發行證據](docs/handover/first-deployment.md#step-13-produce-release-evidence-then-build-and-register-the-first-release)，英文）。

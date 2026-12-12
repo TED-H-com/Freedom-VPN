@@ -23,12 +23,15 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 1. **了解整套流程：**依 [開發環境啟停程序](e2e/README.md#bring-up) 使用隔離實驗環境。
    測試身分、付款與政策設定僅供驗證，不能直接作為正式環境。
 2. **準備部署：**依 [部署指南](handover/deploy.md) 和 [參數校準表](handover/calibration.md)
-   確認身分服務、網域、付款、方案及節點設定。
+   確認身分服務、網域、付款、方案及節點設定。[首次部署逐步指南](handover/first-deployment.md)（英文）
+   依序列出一台中央主機與一個出口的部署步驟，每一步附確認方式。
 3. **日常操作：**管理員看 [營運指南](handover/operator-guide.md)，會員看
    [會員指南](handover/member-guide.md)；備份與故障回復依 [還原演練](handover/restore-drill.md)。
 4. **維護程式：**先讀 [工程規範](../AGENTS.md)、[API 契約](contracts/README.md) 與相關元件文件。
 
 ## 交接指南修訂
+
+[Follow-up 57](handover/follow-up-57.md) 記錄 `73c42c80` 的 #555 至 #561。部署指南改為連結[首次部署逐步指南](handover/first-deployment.md)，並以 `fvpn-release evidence` 取代原本的發行證據缺口；發行指令參考列出此指令；兩份 README 連結逐步指南與入口網站畫面。有日期的紀錄沒有變動。既有缺口維持 follow-up 56 的紀錄，唯發行證據缺口已由 #561 補上。
 
 [Follow-up 56](handover/follow-up-56.md) 修訂 `0cc63863` 的指南敘述：用量帳本還原的順序、租約防護、worker 在復原期間的領取篩選與補跑、`complete-recovery` 的拒絕條件與選項、NetBird 路由對帳、每個 resolver 各自的憑證檔、速率桶與時間長度的界限，以及發行建置輸入，並記錄勘誤。有日期的紀錄保持不變。此切點不新增程序或部署證據；既有缺口維持 follow-up 55 的紀錄，復原相關缺口依切點所述縮小。
 
@@ -48,9 +51,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 56](handover/follow-up-56.md)
-保存 `0cc63863` 的 #539 至 #554 交付切點；較早的
-[follow-up 55](handover/follow-up-55.md) 保留 `f57183f1` 的 #537 與 #538。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 57](handover/follow-up-57.md)
+保存 `73c42c80` 的 #555 至 #561 交付切點；較早的
+[follow-up 56](handover/follow-up-56.md) 保留 `0cc63863` 的 #539 至 #554。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
