@@ -55,9 +55,30 @@ Because backup restore/recovery (`FreezeIngest`, `BeginRecovery`, `CompleteRecov
 | `freeze --actor <uuid> --reason <text>` | `svc.FreezeIngest` | `usage_ledger.freeze` on `fleet_config:00000000-0000-0000-0000-000000000001` (metadata `usage_ledger_id = 00000000-0000-0000-0000-000000000130`, D-051) | Freezes central usage ingestion (`503 DEPENDENCY_UNAVAILABLE` on `POST /agent/usage-batches`). |
 | `begin-recovery --actor <uuid> --reason <text> [--restored-to RFC3339] [--affected-since RFC3339]` | `svc.BeginRecovery` | `usage_ledger.begin_recovery` on `fleet_config:00000000-0000-0000-0000-000000000001` (metadata `usage_ledger_id = 00000000-0000-0000-0000-000000000130`, `recovery_id`, D-051) | Rotates `ledger_epoch`, signs the recovery record with `envelope.PurposeLedgerEpoch` via `Config.LedgerEpochSigner`, recomputes watermarks from committed rows, and marks affected rollups `reconciliation_in_progress = true`. |
 | `complete-recovery --actor <uuid> [--wait <duration>] [--skip-catch-up <reason>]` | `svc.CompleteRecoveryWithReport` | `usage_ledger.complete_recovery` on `fleet_config:00000000-0000-0000-0000-000000000001` (metadata `usage_ledger_id = 00000000-0000-0000-0000-000000000130`, `recovery_id`, `catch_up`, `dead_lettered_since_recovery`, and `catch_up_skipped_reason` when skipped, D-051) | Clears `reconciliation_in_progress` and returns the ledger to `normal` mode. Refuses with `STATE_CONFLICT`, changing nothing, unless the ledger is `reconciling`, every current stream has replayed or reported its gaps `replay_unavailable` (details `waiting_for = replay`), and the worker's recovery catch-up has finished (details `waiting_for = catch_up`): a full `billing.reconcile` run and then a `members.reconcile` sweep queued after it, both tagged with the recovery id. `--wait` retries every 5 seconds while only replay or catch-up is pending and prints each new reason on stderr. `--skip-catch-up` completes without the catch-up and audits the reason; it never skips the replay check. The JSON result lists each catch-up step and the outbox dead letters since `begin-recovery`, by event type. |
+| `hold-worker --actor <uuid> --reason <text>` | `svc.HoldWorker` | `worker.hold` on `fleet_config:00000000-0000-0000-0000-000000000001` (metadata `worker_hold_id = 00000000-0000-0000-0000-000000000197`, `held`, `reason`, `actor`) | Sets the `worker_hold` row; while it is set no worker claims outbox work in any ledger mode, and workers export `fvpn_worker_held 1` ([worker hold](#worker-hold)). Holding again replaces the reason. |
+| `release-worker --actor <uuid> [--reason <text>]` | `svc.ReleaseWorker` | `worker.release` on `fleet_config:00000000-0000-0000-0000-000000000001` (same metadata) | Clears the hold; workers claim again on their next poll. On a worker that is not held it changes nothing and writes no audit event. |
 | `adjust --member-id <uuid> --period YYYY-MM --upload-bytes <int64> --download-bytes <int64> --actor <uuid> --reason <text>` | `svc.CreateAdjustment` | `usage.adjustment.create` on `member:<member_id>` | Appends an immutable row in `usage_adjustments`, updates rollups, and (when net bytes `< 0`) enqueues `fup.evaluate` with `allow_relaxation = true`. |
 | `drill-down --member-id <uuid> --period YYYY-MM` | `svc.GetMemberDrillDown` | Read-only | Outputs JSON breakdown by node, device, `(node, device)`, and adjustments. |
 | `rebuild-projection` | `svc.RebuildProjection` | Read/projection switch | Rebuilds `member_usage` rollups into `active_projection_generation + 1`. |
+
+### Worker hold
+
+`hold-worker` and `release-worker` set and clear the one row in `worker_hold` (migration `00197_worker_hold.sql`, §17.4 step 5). While it is set, both claim queries in `internal/db/outbox.go` skip every outbox row in any ledger mode, so no event is leased, gains an attempt or reaches a handler. The hold lives in the database, so it survives restarts and reboots: a worker that systemd starts at boot stays idle until release. Control keeps serving requests, and the worker's schedules keep queuing their coalesced rows, which run after release. The commands connect to the database directly, so they work before control or the worker runs, for example right after a restore:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json \
+  hold-worker --actor <admin-uuid> --reason "restored database, checking NetBird"
+runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json \
+  release-worker --actor <admin-uuid> --reason "checks passed"
+```
+
+Each prints `{"worker_hold":{"held":...,"reason":...,"changed_by":...,"updated_at":...}}`. A running worker sees a change on its next poll. When it finds no work it reads the hold, exports `fvpn_worker_held` (1 while held, 0 otherwise) and logs `worker held: claiming no outbox work until release-worker` once, with the reason. After release, its first claim or idle poll logs `worker hold released` (`apps/worker/worker.go`). To read the hold from the database host:
+
+```sh
+runuser -u postgres -- psql -d fvpn -Atc "select held, reason, changed_by, updated_at from worker_hold"
+```
+
+Apply migration 00197, and the grant block that follows migrations, before the new worker starts. A worker that cannot read `worker_hold` claims nothing and logs `outbox dispatch failed` on each poll; an older worker ignores the hold.
 
 ---
 

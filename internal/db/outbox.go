@@ -53,6 +53,7 @@ type ClaimedEvent struct {
 
 // ClaimOutbox commits claims before returning. SKIP LOCKED gives disjoint claims
 // to concurrent workers, and expired leases become eligible for redelivery.
+// While the operator worker hold is set, it claims nothing.
 func ClaimOutbox(ctx context.Context, pool *pgxpool.Pool, worker string, n int, leaseFor time.Duration) ([]ClaimedEvent, error) {
 	if worker == "" || n < 1 || n > 1000 || leaseFor < time.Millisecond || leaseFor > 24*time.Hour {
 		return nil, errors.New("invalid outbox claim")
@@ -63,7 +64,8 @@ func ClaimOutbox(ctx context.Context, pool *pgxpool.Pool, worker string, n int, 
 	}
 	rows, err := pool.Query(ctx, `WITH candidates AS (
  SELECT id FROM outbox_events WHERE delivered_at IS NULL AND available_at<=clock_timestamp()
- AND (lease_until IS NULL OR lease_until<=clock_timestamp()) ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $1
+ AND (lease_until IS NULL OR lease_until<=clock_timestamp())
+ AND NOT EXISTS (SELECT 1 FROM worker_hold WHERE held) ORDER BY available_at,id FOR UPDATE SKIP LOCKED LIMIT $1
  ), claimed AS (UPDATE outbox_events e SET lease_owner=$2,lease_token=$3,lease_until=clock_timestamp()+$4::bigint*interval '1 millisecond',attempt=attempt+1
  FROM candidates c WHERE e.id=c.id
  RETURNING e.id,e.aggregate_id,e.aggregate_type,e.aggregate_version::text,e.event_type,e.schema_version,e.payload,e.available_at,e.lease_until,e.attempt) SELECT * FROM claimed ORDER BY available_at,id`, n, worker, token, leaseFor.Milliseconds())
@@ -86,7 +88,8 @@ func ClaimOutbox(ctx context.Context, pool *pgxpool.Pool, worker string, n int, 
 }
 
 // ClaimOutboxByLedgerMode limits claims during ledger recovery without leasing
-// rows that must wait. A missing ledger state is treated as restricted.
+// rows that must wait. A missing ledger state is treated as restricted. While
+// the operator worker hold is set, it claims nothing in any ledger mode.
 func ClaimOutboxByLedgerMode(ctx context.Context, pool *pgxpool.Pool, worker string, n int, leaseFor time.Duration, allowedTypes []string, filteredType string, allowedKinds []string) ([]ClaimedEvent, error) {
 	if worker == "" || n < 1 || n > 1000 || leaseFor < time.Millisecond || leaseFor > 24*time.Hour {
 		return nil, errors.New("invalid outbox claim")
@@ -98,6 +101,7 @@ func ClaimOutboxByLedgerMode(ctx context.Context, pool *pgxpool.Pool, worker str
 	rows, err := pool.Query(ctx, `WITH candidates AS (
  SELECT id FROM outbox_events WHERE delivered_at IS NULL AND available_at<=clock_timestamp()
  AND (lease_until IS NULL OR lease_until<=clock_timestamp())
+ AND NOT EXISTS (SELECT 1 FROM worker_hold WHERE held)
  AND (EXISTS (SELECT 1 FROM usage_ledger_state WHERE mode='normal')
       OR event_type=ANY($5::text[])
       OR (event_type=$6 AND EXISTS (SELECT 1 FROM operations WHERE id=CASE

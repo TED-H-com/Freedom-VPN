@@ -544,7 +544,20 @@ curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443
 
 Expect a TLS handshake failure and a non-zero exit. Both units show `active`, and readiness through the front works as in Step 11.
 
-The product has no restricted startup mode that holds the worker back while an operator checks the system. Once `fvpn-worker` starts, it begins processing queued work. Starting control first and checking it before the worker is the only ordering the units give. A host firewall that keeps the public ports closed until these read-backs pass is an **operator procedure**, not a product feature. The same applies after a restore ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
+**Worker hold.** To keep the worker from processing queued work while you check the system, hold it before `systemctl enable --now fvpn-worker.service` above. The hold lives in the database, so a worker that starts or restarts while it is set claims nothing until you release it ([worker hold](../usage/WIRING.md#worker-hold)). Set it first:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason "first start, checking read-backs"
+```
+
+Once the worker runs, `curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 1$'` prints the line, and the worker journal shows `worker held` once. When the read-backs pass, release it:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json release-worker --actor <admin-uuid> --reason "read-backs passed"
+curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 0$'
+```
+
+Each command prints the hold as JSON and writes an audit event. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
 
 **Retention purge.** `fvpn-retention-purge` calls the database's `purge_retained` once for each of its three targets: raw usage payloads, usage rollups and audit events (`internal/db/cmd/fvpn-retention-purge/main.go`). It takes each period from the usage configuration that `control.json` names and cuts at the UTC midnight at or before that age. The database refuses a cutoff newer than its own `retention_config` minimum, which is 35 days, 13 months and 180 days by default. It deletes only payloads that clean rollups cover, and it records one `retention.purge` audit row for each target. So each period in `usage.json` must be at least the matching database value. Service logs are not purged. First print the cutoffs without connecting to the database:
 
@@ -802,7 +815,6 @@ sysctl net.ipv4.ip_forward
   runuser -u fvpn -- /usr/local/bin/fvpn-netbird-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
   ```
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
-  - It has no restricted startup that holds the worker back (Step 12).
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It does not watch the HTTPS front's certificate, and it sends no alerts itself. Control exports its own certificate expiry for the operator's monitoring (Step 7).
