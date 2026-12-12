@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 68](handover/follow-up-68.md) 記錄 `da0bde79` 的 #597 與 #598。備份指南、還原演練、用量還原手冊與 worker 指南說明：`fvpn-usage-admin freeze` 把帳本從 `normal` 切出時，現在會在同一個交易中設定 worker 暫停，除非暫停已經存在；因此 freeze 輸出的 `worker_hold.held` 為 `true`，在還原後資料庫上啟動的 worker 在 `release-worker` 之前不會領取任何工作。之後的 `hold-worker` 步驟在暫停仍存在時只會更換原因，解除暫停仍是明確的一步（#598）。有日期的紀錄沒有變動。Follow-up 68 縮小既有的受限復原啟動缺口；其餘既有缺口維持 follow-up 67 的紀錄。
+
 [Follow-up 67](handover/follow-up-67.md) 記錄 `857e3563` 的 #594 至 #596。備份指南與還原演練說明：操作人員指名 `fvpn-netbird-inventory` 新一輪執行標示為 `withdraw` 的項目時，命令現在會撤回它們：`-withdraw-peer` 把節點從所有付費群組移除，`-disable-route` 停用路由，兩者都需要 `-actor` 與 `-reason`；只要有任何被指名的節點或路由不再標示為 `withdraw`，整次執行就會被拒絕，每項變更都寫入稽核紀錄，而命令仍然不會刪除任何節點或路由（#595）。兩份指南也說明 `fvpn-billing-inventory -events` 會列出從還原點前 72 小時起、還原後的收件匣缺少或尚未處理的 Stripe 事件，`-replay` 則為每個對應到已儲存訂閱的事件排入一筆 `recovered:` 對帳；還原演練原本從 Stripe Dashboard 手動重送的步驟改由這兩個命令取代（#596）。有日期的紀錄沒有變動。Follow-up 67 縮小兩項既有缺口：撤回還原點無法解釋的節點與路由，以及找回遺漏的供應商事件；其餘既有缺口維持 follow-up 66 的紀錄。
 
 [Follow-up 66](handover/follow-up-66.md) 記錄 `adf729ee` 的 #591 至 #593。備份指南、還原演練、用量還原手冊與操作指南說明：服務中的節點若在還原後尚未回報、尚未交回還原遺失的用量事件，或尚未套用最新的期望狀態（`waiting_for = nodes`），`complete-recovery` 現在會拒絕完成；操作人員可用 `--accept-waiting-node` 逐一指名此類節點並以 `--accept-waiting-reason` 說明原因，兩者都寫入稽核紀錄；`--wait` 也會等待節點。節點說明與用量上傳指南新增代理程式在五分鐘沒有上傳後讀取檢查點的行為，因此沒有會員連線的出口也能在沒有流量時採用新的帳本紀元（#592）。工作程序指南移除工作程序已不再處理的 `usage.retention_purge`；`usage.projection_rebuild` 現在由 `fvpn-usage-admin rebuild-projection` 排入（#593）。有日期的紀錄沒有變動。Follow-up 66 關閉「`complete-recovery` 不檢查節點重送與政策套用」的既有缺口；其餘既有缺口維持 follow-up 65 的紀錄。
@@ -71,9 +73,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 67](handover/follow-up-67.md)
-保存 `857e3563` 的 #594 至 #596 交付切點；較早的
-[follow-up 66](handover/follow-up-66.md) 保留 `adf729ee` 的 #591 至 #593。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 68](handover/follow-up-68.md)
+保存 `da0bde79` 的 #597 與 #598 交付切點；較早的
+[follow-up 67](handover/follow-up-67.md) 保留 `857e3563` 的 #594 至 #596。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

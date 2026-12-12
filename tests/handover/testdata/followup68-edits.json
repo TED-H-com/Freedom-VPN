@@ -1,0 +1,134 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 67](docs/handover/follow-up-67.md), #594 through #596 at 857e3563.\n**Previous archived checkpoint:** [follow-up 66](docs/handover/follow-up-66.md), #591 through #593 at adf729ee.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 68](docs/handover/follow-up-68.md), #597 and #598 at da0bde79.\n**Previous archived checkpoint:** [follow-up 67](docs/handover/follow-up-67.md), #594 through #596 at 857e3563.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 67](docs/handover/follow-up-67.md)，#594 至 #596，版本 857e3563。\n**前次封存的交付切點：**[follow-up 66](docs/handover/follow-up-66.md)，#591 至 #593，版本 adf729ee。\n",
+    "after": "**最近封存的交付切點：**[follow-up 68](docs/handover/follow-up-68.md)，#597 與 #598，版本 da0bde79。\n**前次封存的交付切點：**[follow-up 67](docs/handover/follow-up-67.md)，#594 至 #596，版本 857e3563。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 68](handover/follow-up-68.md) records #597 and #598 at `da0bde79`. The backup guide, the restore drill, the usage restore runbook and the worker guide say that `fvpn-usage-admin freeze` now sets the worker hold in the same transaction when it moves the ledger out of `normal`, unless a hold is already set, so the freeze output's `worker_hold.held` reads `true` and a worker started on the restored database claims nothing until `release-worker`; the later `hold-worker` step only replaces the reason while that hold stands, and release stays an explicit step (#598). No dated passage changes. Follow-up 68 narrows the carried restricted recovery startup gap; other carried gaps remain as follow-up 67 recorded them.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 18933,
+    "before": "[follow-up 67](handover/follow-up-67.md) preserves #594 through #596\nat `857e3563`. The earlier [follow-up 66](handover/follow-up-66.md)\nretains #591 through #593 at `adf729ee`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 68](handover/follow-up-68.md) preserves #597 and #598\nat `da0bde79`. The earlier [follow-up 67](handover/follow-up-67.md)\nretains #594 through #596 at `857e3563`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 68](handover/follow-up-68.md) 記錄 `da0bde79` 的 #597 與 #598。備份指南、還原演練、用量還原手冊與 worker 指南說明：`fvpn-usage-admin freeze` 把帳本從 `normal` 切出時，現在會在同一個交易中設定 worker 暫停，除非暫停已經存在；因此 freeze 輸出的 `worker_hold.held` 為 `true`，在還原後資料庫上啟動的 worker 在 `release-worker` 之前不會領取任何工作。之後的 `hold-worker` 步驟在暫停仍存在時只會更換原因，解除暫停仍是明確的一步（#598）。有日期的紀錄沒有變動。Follow-up 68 縮小既有的受限復原啟動缺口；其餘既有缺口維持 follow-up 67 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 17169,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 67](handover/follow-up-67.md)\n保存 `857e3563` 的 #594 至 #596 交付切點；較早的\n[follow-up 66](handover/follow-up-66.md) 保留 `adf729ee` 的 #591 至 #593。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 68](handover/follow-up-68.md)\n保存 `da0bde79` 的 #597 與 #598 交付切點；較早的\n[follow-up 67](handover/follow-up-67.md) 保留 `857e3563` 的 #594 至 #596。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 7340,
+    "before": "commands append `worker.hold` or `worker.release` audit events. The restore\nprocedures set the hold before control starts and release it once the recorded\nwithdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)\n",
+    "after": "commands append `worker.hold` or `worker.release` audit events. `fvpn-usage-admin\nfreeze`, and a `begin-recovery` run straight from `normal`, set the hold in the\nsame transaction unless it is already set (#598), so a worker started on a\nrestored database stays idle without a separate step. The restore procedures\nrelease it once the recorded withdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 67](follow-up-67.md).\n",
+    "after": "**Current cut:** [follow-up 68](follow-up-68.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 29114,
+    "before": "  While `mode = 'frozen'`, `POST /api/v1/agent/usage-batches` returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`) and never ACKs events against stale watermarks. Ingest share-locks the ledger before the stream checkpoint (#549), so a freeze waits for an event that is being written and nothing is accepted after the freeze commits. Keep `fvpn-control` and `fvpn-worker` stopped until step 3.2.\n",
+    "after": "  While `mode = 'frozen'`, `POST /api/v1/agent/usage-batches` returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`) and never ACKs events against stale watermarks. Ingest share-locks the ledger before the stream checkpoint (#549), so a freeze waits for an event that is being written and nothing is accepted after the freeze commits. Keep `fvpn-control` and `fvpn-worker` stopped until step 3.2. Moving the ledger out of `normal` also sets the worker hold in the same transaction unless one is already set (#598, [worker hold](../usage/WIRING.md#worker-hold)), so the output's `worker_hold.held` reads `true` and a worker that starts on this database claims nothing until step 3.2 releases it.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 31626,
+    "before": "  Set the worker hold first (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:\n",
+    "after": "  Step 2.3's freeze already set the worker hold (#598); the `hold-worker` command below replaces its reason with this restore's, and sets the hold again if anyone released it since (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 66](../handover/follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 25740,
+    "before": "1. **Freeze usage ingestion** so `POST /api/v1/agent/usage-batches` returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`) and cannot ACK batches against pre-recovery watermarks:\n",
+    "after": "1. **Freeze usage ingestion** so `POST /api/v1/agent/usage-batches` returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`) and cannot ACK batches against pre-recovery watermarks. Moving the ledger out of `normal` also sets the worker hold in the same transaction unless one is already set (`#598`, [worker hold](../usage/WIRING.md#worker-hold)), so check that the output's `worker_hold.held` is `true`:\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 27485,
+    "before": "   Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (`#541`). It still issues grant-less leases, capped at 60 seconds for a published, registered node when that is shorter than the fleet maximum. Set the worker hold before control starts and keep it through Step 7.1 (`#581`, [worker hold](../usage/WIRING.md#worker-hold)): the worker's recovery list includes `device.authorized`, `members.reconcile` and `netbird.device_sync`, so a worker that ran before the recorded withdrawals are re-applied could act on restored authorization. The hold is a row in the restored database, so a worker that systemd starts at boot claims nothing until Step 7.2 releases it, and `fvpn_worker_held` reads 1 on its metrics address. D-076 is conditional, not a global recovery fence. `complete-recovery` in Step 8.1 waits for the replay gaps central can see, for the worker's billing and member catch-up, and for every serving node to report, return the usage events the restore lost and apply its newest desired state (spec §17.4 step 5, #592). `fvpn-usage-admin recovery-status` reports each node before Step 8.1 (#586). See [restore step 3.2](../handover/restore-drill.md#phase-3-rotate-ledger_epoch-and-start-central-services-173-steps-26) for the exposure and ordering.\n",
+    "after": "   Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (`#541`). It still issues grant-less leases, capped at 60 seconds for a published, registered node when that is shorter than the fleet maximum. Step 5.1's freeze already set the worker hold (`#598`); keep it through Step 7.1 (`#581`, [worker hold](../usage/WIRING.md#worker-hold)). The `hold-worker` command below replaces its reason with this restore's, and sets the hold again if anyone released it since: the worker's recovery list includes `device.authorized`, `members.reconcile` and `netbird.device_sync`, so a worker that ran before the recorded withdrawals are re-applied could act on restored authorization. The hold is a row in the restored database, so a worker that systemd starts at boot claims nothing until Step 7.2 releases it, and `fvpn_worker_held` reads 1 on its metrics address. D-076 is conditional, not a global recovery fence. `complete-recovery` in Step 8.1 waits for the replay gaps central can see, for the worker's billing and member catch-up, and for every serving node to report, return the usage events the restore lost and apply its newest desired state (spec §17.4 step 5, #592). `fvpn-usage-admin recovery-status` reports each node before Step 8.1 (#586). See [restore step 3.2](../handover/restore-drill.md#phase-3-rotate-ledger_epoch-and-start-central-services-173-steps-26) for the exposure and ordering.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 66](../handover/follow-up-66.md), #591 through #593 at `adf729ee`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 68](../handover/follow-up-68.md), #597 and #598 at `da0bde79`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 67](../handover/follow-up-67.md), #594 through #596 at `857e3563`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 1852,
+    "before": "Keep control and worker services stopped while restoring PostgreSQL. Run **freeze-ingest on the restored database before starting either service** (the operator CLI subcommand is `freeze`). Verify that the command succeeds, then proceed to Step 2 with both services still stopped. Control starts alone after `begin-recovery`, and the worker starts only after the recorded withdrawals are re-applied, as the [ordered post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) says (Steps 5 to 7.2). D-095 requires the freeze to come first: the restore marker must exist before any compiler can offer a generation based only on restored observations. Frozen usage ingestion returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`), preventing nodes from advancing watermarks or pruning local spools. Ingest share-locks `usage_ledger_state` before the stream checkpoint (#549): a freeze that starts while an event is being written waits for that event to commit, nothing is accepted after the freeze commits, and a batch that waited on a freeze is refused with `503 DEPENDENCY_UNAVAILABLE`. A steady stream of ingests can keep the freeze waiting until `lock_timeout`; it can then be run again. With control stopped no ingest arrives, which is one more reason to freeze first:\n",
+    "after": "Keep control and worker services stopped while restoring PostgreSQL. Run **freeze-ingest on the restored database before starting either service** (the operator CLI subcommand is `freeze`). Verify that the command succeeds and that its output shows `worker_hold.held` as `true`: the freeze sets the worker hold in the same transaction unless one is already set (#598), so the worker stays idle when it starts later. Then proceed to Step 2 with both services still stopped. Control starts alone after `begin-recovery`, and the worker starts only after the recorded withdrawals are re-applied, as the [ordered post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) says (Steps 5 to 7.2). D-095 requires the freeze to come first: the restore marker must exist before any compiler can offer a generation based only on restored observations. Frozen usage ingestion returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`), preventing nodes from advancing watermarks or pruning local spools. Ingest share-locks `usage_ledger_state` before the stream checkpoint (#549): a freeze that starts while an event is being written waits for that event to commit, nothing is accepted after the freeze commits, and a batch that waited on a freeze is refused with `503 DEPENDENCY_UNAVAILABLE`. A steady stream of ingests can keep the freeze waiting until `lock_timeout`; it can then be run again. With control stopped no ingest arrives, which is one more reason to freeze first:\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 17447,
+    "before": "`hold-worker` keeps every worker from claiming outbox work, in any ledger mode, until `release-worker` (#581); both are audited, and the worker exports `fvpn_worker_held`. See [worker hold](WIRING.md#worker-hold).\n",
+    "after": "`hold-worker` keeps every worker from claiming outbox work, in any ledger mode, until `release-worker` (#581); both are audited, and the worker exports `fvpn_worker_held`. `freeze` already sets the hold when it moves the ledger out of `normal` (#598), so after a restore `hold-worker` only replaces the reason while that hold stands. See [worker hold](WIRING.md#worker-hold).\n"
+  }
+]
