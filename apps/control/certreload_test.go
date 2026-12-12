@@ -124,7 +124,7 @@ func TestAPI01_ControlReloadsServerIdentityFromDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry := prometheus.NewRegistry()
-	identity.expiry, err = registerCertificateExpiry(registry, identity.certificate(), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.certificate.Raw}))
+	identity.expiry, _, err = registerCertificateExpiry(registry, identity.certificate(), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.certificate.Raw}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,8 @@ func TestAPI01_ControlListenersServeReloadedIdentity(t *testing.T) {
 	identity.interval = 10 * time.Millisecond
 
 	// The listeners are built as Servers builds them, without httptest, which
-	// would add its own certificate and so bypass GetCertificate.
+	// would add its own certificate and so bypass GetCertificate: the agent
+	// listener takes its configuration from agentTrust.
 	listen := func(config *tls.Config) string {
 		t.Helper()
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -250,7 +251,13 @@ func TestAPI01_ControlListenersServeReloadedIdentity(t *testing.T) {
 		return "https://" + listener.Addr().String()
 	}
 	publicURL := listen(&tls.Config{MinVersion: tls.VersionTLS13, GetCertificate: identity.getCertificate})
-	agentURL := listen(agentTLSConfig(identity.getCertificate, ca.pool))
+	agentCAFile := filepath.Join(dir, "agent-ca.pem")
+	writeReloadFile(t, agentCAFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.certificate.Raw}))
+	trust, _, err := loadAgentTrust(agentCAFile, identity.getCertificate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentURL := listen(trust.listenerConfig())
 	clientPair := ca.issue(31, now.Add(time.Hour), true)
 	client, err := tls.X509KeyPair(clientPair.certificate, clientPair.key)
 	if err != nil {
