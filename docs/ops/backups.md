@@ -23,11 +23,11 @@ This runbook specifies the production and lab backup architecture, continuous WA
 
 For normal primary/lab startup, installed at `/etc/postgresql/conf.d/50-fvpn-archiving.conf` (included via `include_dir = '/etc/postgresql/conf.d'` in `postgresql.conf`):
 
-Carried gap: the PostgreSQL server/archiver must receive the repository passphrase and object-store credentials for encrypted `archive-push`. Only the three backup services load `/etc/fvpn/secrets/pgbackrest-repo.env`; their `EnvironmentFile` does not configure PostgreSQL. The repository has no production procedure to deliver this environment to PostgreSQL.
+The PostgreSQL server/archiver must receive the repository passphrase and object-store credentials for encrypted `archive-push`. The backup services' `EnvironmentFile` does not configure PostgreSQL. `deploy/backup/systemd/postgresql-archiver-env.conf` is a systemd drop-in that loads the same `/etc/fvpn/secrets/pgbackrest-repo.env` into the unit that runs the server; [walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) installs it and reads it back (#569).
 - **Lab / CI Override (`TEST ONLY`)**: Containerized lab and drill environments may set `FVPN_PG_ARCHIVE_TIMEOUT=10s` on `deploy/backup/postgres/Dockerfile` to bound idle archive lag during automated tests.
 - **Isolated Verification Containers**: `restore-pitr.sh` uses `--network none`, a read-only backup repository and `FVPN_PG_ISOLATED_RESTORE=1`. The entrypoint creates independent PostgreSQL configuration, HBA and ident outside PGDATA, ignoring primary includes, preloads and hooks. The helper retains only this restore’s validated pgBackRest recovery block; command-line settings pin `archive_mode=off`, so promotion cannot archive WAL back to the primary repository. This verifies the isolated copy, not a production-configuration restart.
 
-Carried gap: provision the repository and stanza, including an initial recoverable base backup, before relying on this archiver configuration. The first-host provisioning procedure remains absent; §3.1 carries the same prerequisite for scheduled backups.
+Provision the repository and stanza, including an initial recoverable base backup, before relying on this archiver configuration. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives the first-host procedure; §3.1 has the same prerequisite for scheduled backups.
 
 ```ini
 wal_level = replica
@@ -70,7 +70,7 @@ Install the systemd service and timer units from [`deploy/backup/systemd/`](../.
 
 Enable the timers in production:
 
-Carried gap: first-host repository/stanza creation and the initial base-backup procedure are not supplied here. This includes provisioning the units' required writable directories `/var/log/pgbackrest`, `/var/spool/pgbackrest` and `/var/lib/pgbackrest` before enabling the timers. The configuration and timers alone do not establish a recoverable repository. See the [carried list](../handover/follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+First-host repository/stanza creation, the initial base backup and the units' required writable directories `/var/log/pgbackrest`, `/var/spool/pgbackrest` and `/var/lib/pgbackrest` must exist before enabling the timers. The configuration and timers alone do not establish a recoverable repository. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives that procedure and enables the timers only after an isolated verification passes.
 Before enabling these timers, provide the restricted `/etc/fvpn/secrets/pgbackrest-repo.env` file described in [§4](#4-encryption--key-separation-contract-162-172). All three services load it; the verify service requires a nonempty repository passphrase.
 
 ```bash
@@ -100,7 +100,7 @@ Carried gap: authorized audit-event and usage-rollup purge scheduling and coordi
 
 ## 4. Encryption & Key Separation Contract (`§16.2`, `§17.2`)
 
-Carried gap: the repository environment must also reach PostgreSQL archiving and native restore processes, as noted in §§2.1 and 6.2; creating the secret file alone only supplies the backup services that explicitly load it.
+Carried gap: the repository environment must also reach native restore processes, as noted in §6.2. The secret file supplies the backup services that load it and, through the drop-in in §2.1, PostgreSQL archiving (#569).
 
 1. **Repository Encryption at Rest**:
    All pgBackRest base backups and WAL archives are encrypted client-side using `repo1-cipher-type=aes-256-cbc` before leaving the database host.
@@ -135,7 +135,7 @@ FROM pg_stat_archiver;
 
 ### 5.2 Last Successful Base Backup Age (`pgbackrest info`)
 
-Carried gap: manual `backup.sh info` and `verify.sh` invocations also need the repository environment inherited by the calling process; only the installed backup services load the environment file automatically. The production process-environment procedure remains absent.
+Carried gap: manual `backup.sh info` and `verify.sh` invocations also need the repository environment inherited by the calling process; only the installed backup services load the environment file automatically. The production process-environment procedure remains absent. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) runs `backup.sh` under `systemd-run -p EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env`, as the units load it.
 
 Inspect the repository metadata JSON via `deploy/backup/backup.sh info`:
 ```bash

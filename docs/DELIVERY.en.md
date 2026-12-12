@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 59](handover/follow-up-59.md) records #568 through #572 at `bcef6837`. The deployment runbook and the backup guide point to the walkthrough for first-host backup provisioning, and say that the systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` gives PostgreSQL archiving its repository environment. The runbook points to the walkthrough's procedure for a database on its own host and its startup warning, says that `fvpn-netbird-bootstrap` removes NetBird's `Default` policy and creates the DNS access, and names the certificate expiry metric, which the control README also documents. No dated passage changes. Carried gaps remain as follow-up 58 recorded them, except delivery of the repository environment to PostgreSQL archiving, which #569 closes, and database TLS for a database on its own host, which #572 gives an operator procedure for.
+
 [Follow-up 58](handover/follow-up-58.md) records #562 through #567 at `486b4de4`. The deployment and operator guides now describe the installer's `--enroll-url`, which enrolls at the public listener while the node runs at the agent listener; installer re-runs that keep the hand-written `dns` object; and IPv4 forwarding, which the installer turns on as its last host change. The node README links the re-run rule. No dated passage changes. Carried gaps remain as follow-up 57 recorded them, except two that #565 and #566 close: endpoint routing between the two listeners and the installer's one control origin, and re-runs dropping `dns`.
 
 [Follow-up 57](handover/follow-up-57.md) records #555 through #561 at `73c42c80`. The deployment guide now points to the [first deployment walkthrough](handover/first-deployment.md) and replaces its release-evidence gap with `fvpn-release evidence`; the release command reference lists the command; the READMEs link the walkthrough and the portal screenshots. No dated passage changes. Carried gaps remain as follow-up 56 recorded them, except the release-evidence gap, which #561 closes.
@@ -65,9 +67,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 58](handover/follow-up-58.md) preserves #562 through #567
-at `486b4de4`. The earlier [follow-up 57](handover/follow-up-57.md)
-retains #555 through #561 at `73c42c80`. Later results have their own acceptance records.
+[follow-up 59](handover/follow-up-59.md) preserves #568 through #572
+at `bcef6837`. The earlier [follow-up 58](handover/follow-up-58.md)
+retains #562 through #567 at `486b4de4`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

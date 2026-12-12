@@ -1,0 +1,164 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 58](docs/handover/follow-up-58.md), #562 through #567 at 486b4de4.\n**Previous archived checkpoint:** [follow-up 57](docs/handover/follow-up-57.md), #555 through #561 at 73c42c80.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 59](docs/handover/follow-up-59.md), #568 through #572 at bcef6837.\n**Previous archived checkpoint:** [follow-up 58](docs/handover/follow-up-58.md), #562 through #567 at 486b4de4.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 58](docs/handover/follow-up-58.md)，#562 至 #567，版本 486b4de4。\n**前次封存的交付切點：**[follow-up 57](docs/handover/follow-up-57.md)，#555 至 #561，版本 73c42c80。\n",
+    "after": "**最近封存的交付切點：**[follow-up 59](docs/handover/follow-up-59.md)，#568 至 #572，版本 bcef6837。\n**前次封存的交付切點：**[follow-up 58](docs/handover/follow-up-58.md)，#562 至 #567，版本 486b4de4。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 59](handover/follow-up-59.md) records #568 through #572 at `bcef6837`. The deployment runbook and the backup guide point to the walkthrough for first-host backup provisioning, and say that the systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` gives PostgreSQL archiving its repository environment. The runbook points to the walkthrough's procedure for a database on its own host and its startup warning, says that `fvpn-netbird-bootstrap` removes NetBird's `Default` policy and creates the DNS access, and names the certificate expiry metric, which the control README also documents. No dated passage changes. Carried gaps remain as follow-up 58 recorded them, except delivery of the repository environment to PostgreSQL archiving, which #569 closes, and database TLS for a database on its own host, which #572 gives an operator procedure for.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 10117,
+    "before": "[follow-up 58](handover/follow-up-58.md) preserves #562 through #567\nat `486b4de4`. The earlier [follow-up 57](handover/follow-up-57.md)\nretains #555 through #561 at `73c42c80`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 59](handover/follow-up-59.md) preserves #568 through #572\nat `bcef6837`. The earlier [follow-up 58](handover/follow-up-58.md)\nretains #562 through #567 at `486b4de4`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2889,
+    "before": "",
+    "after": "[Follow-up 59](handover/follow-up-59.md) 記錄 `bcef6837` 的 #568 至 #572。部署指南與備份指南改為以逐步部署指南說明第一台主機的備份佈建，並說明 systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` 為 PostgreSQL 歸檔提供備份庫環境變數。部署指南也指向逐步部署指南中資料庫位於獨立主機時的程序與啟動警告，說明 `fvpn-netbird-bootstrap` 移除 NetBird 的 `Default` 政策並建立 DNS 存取，並列出憑證到期指標；control README 也記載該指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 58 的紀錄，唯 #569 補上將備份庫環境變數交給 PostgreSQL 歸檔，#572 為資料庫位於獨立主機時的 TLS 提供營運程序。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 9024,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 58](handover/follow-up-58.md)\n保存 `486b4de4` 的 #562 至 #567 交付切點；較早的\n[follow-up 57](handover/follow-up-57.md) 保留 `73c42c80` 的 #555 至 #561。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 59](handover/follow-up-59.md)\n保存 `bcef6837` 的 #568 至 #572 交付切點；較早的\n[follow-up 58](handover/follow-up-58.md) 保留 `486b4de4` 的 #562 至 #567。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 17000,
+    "before": "concurrency refusals on `/auth/*` use `limiter=\"address\"`. Startup\n",
+    "after": "concurrency refusals on `/auth/*` use `limiter=\"address\"`.\n`fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,\nin Unix seconds, of the server chain both listeners serve (`server`) and of\n`agent_ca_file` (`agent_ca`), read at startup (#570). Startup\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 58](follow-up-58.md).\n",
+    "after": "**Current cut:** [follow-up 59](follow-up-59.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 16716,
+    "before": "Carried gap: first-host pgBackRest provisioning, initial stanza/base backup, and delivery of repository credentials to PostgreSQL archiving are not completed by the fragment below. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "The fragment below does not provision the repository by itself. [Walkthrough Step 5](first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives first-host pgBackRest provisioning, the initial stanza and base backup, and an isolated verification before the timers. PostgreSQL archiving receives the repository credentials from the systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf`, which loads `/etc/fvpn/secrets/pgbackrest-repo.env` into the unit that runs the server (#569).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 17026,
+    "before": "Carried gap: database TLS certificate/key installation and client CA distribution (including `/etc/fvpn/certs/db-ca.pem` in the migration DSN) have no production procedure in this repository. Provision and verify them before using these TLS examples. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples. Control and worker log a warning at startup when their DSN can leave the host without verified TLS (#572).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 27004,
+    "before": "Carried gap: provision database TLS and distribute the client CA before using the migrator DSN below; [§3.1](#31-postgresql-17-server--wal-archiving-configuration) records the missing production procedure.\n",
+    "after": "Provision database TLS and distribute the client CA before using the migrator DSN below, as in [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations); [§3.1](#31-postgresql-17-server--wal-archiving-configuration) gives the server settings.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 35095,
+    "before": "   - Delete or disable NetBird's built-in `Default` (`All-to-All`) access control policy immediately (`internal/netbird.Client.RemoveDefaultPolicy` / `BootstrapAccess`). Member-to-member traffic must be blocked at both the NetBird control plane and the exit-node `inet fvpn` nftables data plane.\n",
+    "after": "   - Delete NetBird's built-in `Default` (`All-to-All`) access control policy before any member peer joins. `fvpn-netbird-bootstrap remove-default-policy` calls `internal/netbird.Client.RemoveDefaultPolicy`, and `fvpn-netbird-bootstrap access` calls `BootstrapAccess` to create the DNS access policies and nameserver group ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) and [Step 16](first-deployment.md#step-16-wire-the-adguard-home-resolver), #571). Member-to-member traffic must be blocked at both the NetBird control plane and the exit-node `inet fvpn` nftables data plane.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 43114,
+    "before": "Carried gap: server TLS issuance, installation, renewal and trust-chain distribution are not provided. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener, read at startup (#570).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 56386,
+    "before": "Carried gap: production startup also depends on the server/database TLS and OIDC/billing-secret provisioning carried in §§3.1, 4.1 and 6.1–6.2. The staging FileProvider and broad database grants do not implement production custody/anti-rollback or the intended least-privilege grant set. Satisfy those prerequisites before treating these units as a production deployment.\n",
+    "after": "Carried gap: production startup also depends on the server TLS and OIDC/billing-secret provisioning carried in §§4.1 and 6.1–6.2, and on the database TLS that §3.1 describes for a database on its own host. The staging FileProvider and broad database grants do not implement production custody/anti-rollback or the intended least-privilege grant set. Satisfy those prerequisites before treating these units as a production deployment.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 3052,
+    "before": "Carried gap: the PostgreSQL server/archiver must receive the repository passphrase and object-store credentials for encrypted `archive-push`. Only the three backup services load `/etc/fvpn/secrets/pgbackrest-repo.env`; their `EnvironmentFile` does not configure PostgreSQL. The repository has no production procedure to deliver this environment to PostgreSQL.\n",
+    "after": "The PostgreSQL server/archiver must receive the repository passphrase and object-store credentials for encrypted `archive-push`. The backup services' `EnvironmentFile` does not configure PostgreSQL. `deploy/backup/systemd/postgresql-archiver-env.conf` is a systemd drop-in that loads the same `/etc/fvpn/secrets/pgbackrest-repo.env` into the unit that runs the server; [walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) installs it and reads it back (#569).\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 4164,
+    "before": "Carried gap: provision the repository and stanza, including an initial recoverable base backup, before relying on this archiver configuration. The first-host provisioning procedure remains absent; §3.1 carries the same prerequisite for scheduled backups.\n",
+    "after": "Provision the repository and stanza, including an initial recoverable base backup, before relying on this archiver configuration. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives the first-host procedure; §3.1 has the same prerequisite for scheduled backups.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 7667,
+    "before": "Carried gap: first-host repository/stanza creation and the initial base-backup procedure are not supplied here. This includes provisioning the units' required writable directories `/var/log/pgbackrest`, `/var/spool/pgbackrest` and `/var/lib/pgbackrest` before enabling the timers. The configuration and timers alone do not establish a recoverable repository. See the [carried list](../handover/follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "First-host repository/stanza creation, the initial base backup and the units' required writable directories `/var/log/pgbackrest`, `/var/spool/pgbackrest` and `/var/lib/pgbackrest` must exist before enabling the timers. The configuration and timers alone do not establish a recoverable repository. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives that procedure and enables the timers only after an isolated verification passes.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 11865,
+    "before": "Carried gap: the repository environment must also reach PostgreSQL archiving and native restore processes, as noted in §§2.1 and 6.2; creating the secret file alone only supplies the backup services that explicitly load it.\n",
+    "after": "Carried gap: the repository environment must also reach native restore processes, as noted in §6.2. The secret file supplies the backup services that load it and, through the drop-in in §2.1, PostgreSQL archiving (#569).\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 14375,
+    "before": "Carried gap: manual `backup.sh info` and `verify.sh` invocations also need the repository environment inherited by the calling process; only the installed backup services load the environment file automatically. The production process-environment procedure remains absent.\n",
+    "after": "Carried gap: manual `backup.sh info` and `verify.sh` invocations also need the repository environment inherited by the calling process; only the installed backup services load the environment file automatically. The production process-environment procedure remains absent. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) runs `backup.sh` under `systemd-run -p EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env`, as the units load it.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 58](../handover/follow-up-58.md), #562 through #567 at `486b4de4`; the registers below retain that cut's content.\n"
+  }
+]
