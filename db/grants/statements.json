@@ -2901,6 +2901,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT id, provider, provider_status, is_primary, is_active, cancel_at_period_end, paid_through FROM subscriptions WHERE member_id = $1 ORDER BY created_at, id",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT id, publication_intent FROM exits WHERE node_id = $1",
    "roles": [
     "fvpn_control",
@@ -3274,6 +3282,14 @@
     "fvpn_control"
    ],
    "source": "observed",
+   "plan": true
+  },
+  {
+   "sql": "SELECT m.status, m.resource_version::text, m.created_at, m.closed_at, m.admin_suspended, (SELECT count(*) FROM member_devices d WHERE d.member_id = m.id AND d.status = 'authorized') FROM members m WHERE m.id = $1",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
    "plan": true
   },
   {
@@ -4391,6 +4407,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT state, revision::text, computed_at FROM entitlements WHERE member_id = $1",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT state,operation_id FROM release_verifications WHERE release_id=$1",
    "roles": [
     "fvpn_control"
@@ -4830,7 +4854,9 @@
   },
   {
    "sql": "UPDATE device_bindings SET valid_until=greatest(valid_from+interval '1 microsecond',$2) WHERE member_id=$1 AND valid_until>$2",
-   "roles": [],
+   "roles": [
+    "fvpn_control"
+   ],
    "source": "literal",
    "plan": true
   },
@@ -5163,7 +5189,9 @@
   },
   {
    "sql": "UPDATE member_devices SET status='closed',closed_at=$2,resource_version=resource_version+1 WHERE member_id=$1 AND status<>'closed'",
-   "roles": [],
+   "roles": [
+    "fvpn_control"
+   ],
    "source": "literal",
    "plan": true
   },
@@ -5228,7 +5256,9 @@
   },
   {
    "sql": "UPDATE members SET status='closed',closed_at=coalesce(closed_at,$2),resource_version=resource_version+1 WHERE id=$1",
-   "roles": [],
+   "roles": [
+    "fvpn_control"
+   ],
    "source": "literal",
    "plan": true
   },

@@ -20,7 +20,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM fvpn_control, fvpn_worker, fvp
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM fvpn_control, fvpn_worker, fvpn_recovery, fvpn_retention, fvpn_backup;
 GRANT USAGE ON SCHEMA public TO fvpn_control, fvpn_worker, fvpn_recovery, fvpn_retention, fvpn_backup;
 
--- fvpn_control: `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory` and `fvpn-fup-admin`, which read the same control configuration.
+-- fvpn_control: `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory`, `fvpn-fup-admin` and `fvpn-member-admin`, which read the same control configuration.
 GRANT SELECT ON
   admin_identities, admin_sessions, audit_events, billing_customers, billing_sessions,
   browser_sessions, desired_state_envelopes, desired_states, device_authorization_fences,
