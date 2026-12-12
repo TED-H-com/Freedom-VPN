@@ -52,6 +52,11 @@ type Dispatcher struct {
 	active   prometheus.Gauge
 	duration prometheus.Histogram
 	dead     prometheus.Gauge
+	held     prometheus.Gauge
+	// wasHeld is the last hold state this dispatcher logged, so a hold or a
+	// release is logged once and not on every poll.
+	holdMu  sync.Mutex
+	wasHeld bool
 }
 
 func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer, log *slog.Logger) (*Dispatcher, error) {
@@ -69,9 +74,10 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 		results:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "fvpn_worker_events_total", Help: "Outbox dispatch outcomes."}, []string{"result"}),
 		active:   prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_active", Help: "Active dispatch jobs."}),
 		duration: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "fvpn_worker_job_seconds", Help: "Dispatch time including read-back."}),
-		dead:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_dead_letters", Help: "Persisted dead-letter count."})}
+		dead:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_dead_letters", Help: "Persisted dead-letter count."}),
+		held:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_held", Help: "1 while the operator worker hold keeps this worker from claiming outbox work."})}
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -115,9 +121,22 @@ func (d *Dispatcher) Once(ctx context.Context) (bool, error) {
 		if e = d.pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE dead_lettered_at IS NOT NULL`).Scan(&n); e == nil {
 			d.dead.Set(float64(n))
 		}
+		if e == nil {
+			e = d.observeHold(ctx)
+		}
 		return false, e
 	}
 	event := events[0]
+	// A claim succeeds only while the hold is clear, so a dispatcher that last
+	// saw the hold set reads it again now and reports the release before work.
+	d.holdMu.Lock()
+	wasHeld := d.wasHeld
+	d.holdMu.Unlock()
+	if wasHeld {
+		if err := d.observeHold(ctx); err != nil && d.log != nil {
+			d.log.Warn("worker hold read failed after a claim", "error", err)
+		}
+	}
 	d.active.Inc()
 	defer d.active.Dec()
 	start := time.Now()
@@ -170,6 +189,32 @@ func (d *Dispatcher) Once(ctx context.Context) (bool, error) {
 		d.results.WithLabelValues("retry").Inc()
 	}
 	return true, e
+}
+
+// observeHold exports the operator worker hold and logs when it changes. The
+// claim query itself enforces the hold; this only makes it visible.
+func (d *Dispatcher) observeHold(ctx context.Context) error {
+	h, err := db.ReadWorkerHold(ctx, d.pool)
+	if err != nil {
+		return err
+	}
+	if h.Held {
+		d.held.Set(1)
+	} else {
+		d.held.Set(0)
+	}
+	d.holdMu.Lock()
+	changed := h.Held != d.wasHeld
+	d.wasHeld = h.Held
+	d.holdMu.Unlock()
+	if changed && d.log != nil {
+		if h.Held {
+			d.log.Warn("worker held: claiming no outbox work until release-worker", "changed_by", h.ChangedBy, "reason", h.Reason)
+		} else {
+			d.log.Info("worker hold released: claiming outbox work", "changed_by", h.ChangedBy)
+		}
+	}
+	return nil
 }
 
 // restoreHoldPoll is how often held work looks again for a node's fresh

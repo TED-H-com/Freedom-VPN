@@ -37,3 +37,28 @@ func TestRun_CompleteRecoveryFlagErrors(t *testing.T) {
 		t.Fatalf("flag errors wrote output: %q", buf.String())
 	}
 }
+
+// TestRun_WorkerHoldFlagErrors rejects a hold without an actor or reason, a
+// release without an actor, and stray arguments, before touching the database.
+func TestRun_WorkerHoldFlagErrors(t *testing.T) {
+	var buf bytes.Buffer
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"hold-worker", "--reason", "restore"}, "actor is required"},
+		{[]string{"hold-worker", "--actor", "ops-admin"}, "reason is required"},
+		{[]string{"hold-worker", "--actor", "ops-admin", "--reason", " "}, "reason is required"},
+		{[]string{"hold-worker", "--actor", "ops-admin", "--reason", "restore", "extra"}, "unexpected argument"},
+		{[]string{"release-worker"}, "actor is required"},
+		{[]string{"release-worker", "--actor", "ops-admin", "now"}, "unexpected argument"},
+		{[]string{"hold-worker", "--nope"}, "flag provided but not defined"},
+	} {
+		if err := Run(context.Background(), nil, tc.args, &buf); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("Run %q: error %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("flag errors wrote output: %q", buf.String())
+	}
+}

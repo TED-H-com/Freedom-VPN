@@ -276,3 +276,96 @@ func TestCLI_CompleteRecoveryWaitAndSkip(t *testing.T) {
 		t.Fatalf("audit catch_up_skipped_reason = %q, %v", reason, err)
 	}
 }
+
+// TestCLI_HoldAndReleaseWorker proves hold-worker sets the hold with its
+// reason and audits it, holding again replaces the reason, release-worker
+// clears it and audits once, and a second release changes nothing.
+func TestCLI_HoldAndReleaseWorker(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := newCLIService(t)
+	actor := uuid.New().String()
+	run := func(args ...string) map[string]any {
+		t.Helper()
+		var out bytes.Buffer
+		if err := Run(ctx, svc, args, &out); err != nil {
+			t.Fatalf("Run %v: %v", args, err)
+		}
+		var got struct {
+			WorkerHold map[string]any `json:"worker_hold"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.WorkerHold == nil {
+			t.Fatalf("Run %v output %q: %v", args, out.String(), err)
+		}
+		return got.WorkerHold
+	}
+	actions := func() []string {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT action FROM audit_events WHERE action LIKE 'worker.%' ORDER BY occurred_at, id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var a string
+			if err := rows.Scan(&a); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, a)
+		}
+		return out
+	}
+
+	if h := run("hold-worker", "--actor", actor, "--reason", "restore drill"); h["held"] != true || h["reason"] != "restore drill" || h["changed_by"] != actor {
+		t.Fatalf("hold-worker = %v", h)
+	}
+	if h := run("hold-worker", "--actor", actor, "--reason", "withdrawals not yet applied"); h["held"] != true || h["reason"] != "withdrawals not yet applied" {
+		t.Fatalf("second hold-worker = %v", h)
+	}
+	var held bool
+	if err := pool.QueryRow(ctx, `SELECT held FROM worker_hold`).Scan(&held); err != nil || !held {
+		t.Fatalf("worker_hold.held = %v, %v", held, err)
+	}
+	if h := run("release-worker", "--actor", actor, "--reason", "drill finished"); h["held"] != false || h["reason"] != "" {
+		t.Fatalf("release-worker = %v", h)
+	}
+	if h := run("release-worker", "--actor", actor); h["held"] != false {
+		t.Fatalf("second release-worker = %v", h)
+	}
+	if got := strings.Join(actions(), ","); got != "worker.hold,worker.hold,worker.release" {
+		t.Fatalf("audit actions = %s", got)
+	}
+
+	auditStore := &audit.Store{Pool: pool}
+	page, err := auditStore.List(ctx, api.ListAuditEventsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auditStore.AnomalyCount() != 0 {
+		t.Fatalf("audit anomalies = %d", auditStore.AnomalyCount())
+	}
+	seen := 0
+	for _, item := range page.Items {
+		if !strings.HasPrefix(item.Action, "worker.") {
+			continue
+		}
+		seen++
+		if item.Resource.Type != api.ResourceTypeFleetConfig || uuid.UUID(item.Resource.Id).String() != "00000000-0000-0000-0000-000000000001" {
+			t.Fatalf("%s resource = %+v", item.Action, item.Resource)
+		}
+		after, err := item.Changes.After.Get()
+		if err != nil || after["worker_hold_id"] != "00000000-0000-0000-0000-000000000197" {
+			t.Fatalf("%s changes.after = %v, %v", item.Action, after, err)
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("listed %d worker audit events, want 3", seen)
+	}
+
+	var out bytes.Buffer
+	err = Run(ctx, svc, []string{"hold-worker", "--actor", actor, "--reason", "  "}, &out)
+	var apiErr *apierr.Error
+	if !errors.As(err, &apiErr) || out.Len() != 0 {
+		t.Fatalf("blank reason = %v, output %q", err, out.String())
+	}
+}

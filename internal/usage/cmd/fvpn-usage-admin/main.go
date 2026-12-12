@@ -86,7 +86,7 @@ func runMain(ctx context.Context, args []string, stdout io.Writer) error {
 // Run executes an operator subcommand against the given usage.Service and writes JSON to stdout.
 func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("subcommand required: freeze | begin-recovery | complete-recovery | adjust | drill-down")
+		return errors.New("subcommand required: freeze | begin-recovery | complete-recovery | hold-worker | release-worker | adjust | drill-down")
 	}
 	sub := args[0]
 	rest := args[1:]
@@ -171,6 +171,27 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		}
 		return writeJSON(stdout, completeRecoveryOutput{Status: "normal", Actor: *actor, RecoveryCompletion: report})
 
+	case "hold-worker", "release-worker":
+		fs := flag.NewFlagSet(sub, flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		actor := fs.String("actor", "", "actor UUID or identifier")
+		reason := fs.String("reason", "", "reason; required to hold")
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("%s: unexpected argument %q", sub, fs.Arg(0))
+		}
+		hold := svc.HoldWorker
+		if sub == "release-worker" {
+			hold = svc.ReleaseWorker
+		}
+		state, err := hold(ctx, *actor, *reason)
+		if err != nil {
+			return err
+		}
+		return writeJSON(stdout, map[string]any{"worker_hold": state})
+
 	case "adjust":
 		fs := flag.NewFlagSet("adjust", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
@@ -219,7 +240,7 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		return writeJSON(stdout, dd)
 
 	default:
-		return fmt.Errorf("unknown subcommand %q (expected freeze | begin-recovery | complete-recovery | adjust | drill-down)", sub)
+		return fmt.Errorf("unknown subcommand %q (expected freeze | begin-recovery | complete-recovery | hold-worker | release-worker | adjust | drill-down)", sub)
 	}
 }
 
