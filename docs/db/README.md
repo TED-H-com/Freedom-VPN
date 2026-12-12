@@ -378,6 +378,8 @@ resource_version); handle cyclic active pointers using a staged dependency order
 This exemption is not a general FK/trigger disable switch. For a full logical
 restore, PostgreSQL's pre-data/data/post-data ordering installs constraints and
 triggers after data; validate all historical invariants before allowing writes.
+A full custom-format restore as the schema owner into a prepared empty database is
+tested with the production roles ([logical dump and restore](../../db/grants/README.md#logical-dump-and-restore), #606).
 Do not rewrite snapshot_xid to the restore transaction or broaden an old batch.
 After COMMIT the GUC expires. Recompute checkpoints under a new authorized
 ledger_epoch and perform the §17.3 reconciliation described below.

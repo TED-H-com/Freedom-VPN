@@ -160,8 +160,8 @@ and [acceptance records](docs/e2e/README.md) retain the engineering history.
 <details>
 <summary>Recorded engineering checkpoints</summary>
 
-**Latest archived checkpoint:** [follow-up 70](docs/handover/follow-up-70.md), #601 and #602 at bdc8c2cb.
-**Previous archived checkpoint:** [follow-up 69](docs/handover/follow-up-69.md), #599 and #600 at fd07b883.
+**Latest archived checkpoint:** [follow-up 71](docs/handover/follow-up-71.md), #603 to #606 at 4a0642f4.
+**Previous archived checkpoint:** [follow-up 70](docs/handover/follow-up-70.md), #601 and #602 at bdc8c2cb.
 
 </details>
 

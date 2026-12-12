@@ -1,0 +1,43 @@
+{
+  "source_commit": "4a0642f44b5c6adcfcaaf9cc5c7ab291c48c10eb",
+  "merged_prs": [
+    603,
+    605,
+    604,
+    606
+  ],
+  "prs": [
+    {
+      "number": 603,
+      "title": "Handover cut 70: record #601 and #602, add the front certificate check to the pinned guides",
+      "merge_commit": "29c393bea7903de5bd3943632235b065661c5cc4",
+      "pre_merge_head": "b6270910962eef0437a5508b6fa0ea65c0cb3502",
+      "merged_at": "2026-12-12T15:29:21Z",
+      "roadmap_commit": "29c393bea7903de5bd3943632235b065661c5cc4"
+    },
+    {
+      "number": 605,
+      "title": "node/agent: wait for the recovery child before counting its calls",
+      "merge_commit": "76c1cfff8e0cad967f2d91cb9f9083eb18c31f5b",
+      "pre_merge_head": "7fd8eacdd5e221938c00a0554970d95f2faaae66",
+      "merged_at": "2026-12-12T16:20:03Z",
+      "roadmap_commit": "76c1cfff8e0cad967f2d91cb9f9083eb18c31f5b"
+    },
+    {
+      "number": 604,
+      "title": "Runtime grants apply as the non-superuser schema owner",
+      "merge_commit": "b0fd9fa3e2ae13eef376f3d30b3c13680b46ea0b",
+      "pre_merge_head": "145a512a2dad33660dded9dd4cecf231aaace225",
+      "merged_at": "2026-12-12T16:31:37Z",
+      "roadmap_commit": "b0fd9fa3e2ae13eef376f3d30b3c13680b46ea0b"
+    },
+    {
+      "number": 606,
+      "title": "Test the logical dump and restore path with the production roles",
+      "merge_commit": "4a0642f44b5c6adcfcaaf9cc5c7ab291c48c10eb",
+      "pre_merge_head": "4fa0b9875d36247aad57971450b54d89a9798f71",
+      "merged_at": "2026-12-12T16:44:17Z",
+      "roadmap_commit": "4a0642f44b5c6adcfcaaf9cc5c7ab291c48c10eb"
+    }
+  ]
+}

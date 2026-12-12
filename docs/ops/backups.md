@@ -49,7 +49,7 @@ Production installs Profile A from `deploy/backup/pgbackrest.conf.example` as `/
 
 ### 2.3 Least-Privilege Database Roles (`docs/handover/deploy.md §3.2`, `docs/db/README.md`)
 
-- `fvpn_backup`: Logical read-only role for backup verification and `pg_dump` exports (`GRANT pg_read_all_data TO fvpn_backup`); holds no mutation privileges on application tables and is not the physical backup account. Physical pgBackRest backups run as the local `postgres` OS/cluster account over the Unix domain socket (`/var/run/postgresql`).
+- `fvpn_backup`: Logical read-only role for backup verification and `pg_dump` exports (`GRANT pg_read_all_data TO fvpn_backup`, run once by the cluster administrator with the roles in deploy.md §3.2, because `fvpn-migrate grants` runs as the schema owner and cannot grant it; #604); holds no mutation privileges on application tables and is not the physical backup account. Physical pgBackRest backups run as the local `postgres` OS/cluster account over the Unix domain socket (`/var/run/postgresql`).
 - `fvpn_migrator`: Schema-owner operator credential for migration status/apply and the checked restored candidate's checklist in Steps 3–4; it is not a control/worker runtime credential.
 - `fvpn_recovery`: Controlled recovery role used by `fvpn-usage-admin` (`internal/usage/cmd/fvpn-usage-admin`) to freeze usage ingestion, rotate `ledger_epoch` (`usage_recovery_records`, `usage_ledger_epochs`, `usage_checkpoints`), and complete recovery (`§17.3`).
 
