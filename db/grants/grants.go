@@ -24,7 +24,8 @@ var RuntimeSQL string
 var statementsJSON []byte
 
 // Roles are the runtime roles RuntimeSQL grants table or function privileges to.
-// fvpn_backup only receives pg_read_all_data.
+// RuntimeSQL gives fvpn_backup only USAGE on the schema; its pg_read_all_data
+// membership is cluster role DDL that BackupReadsAllData reports.
 var Roles = []string{"fvpn_control", "fvpn_worker", "fvpn_recovery", "fvpn_retention"}
 
 // Statement is one SQL statement a service can issue and the roles it runs under.
@@ -59,6 +60,20 @@ func Statements() ([]Statement, error) {
 // tables (fvpn_migrator) and the roles must exist; any error rolls everything back.
 func Apply(ctx context.Context, pool *pgxpool.Pool) error {
 	return ApplySQL(ctx, pool, RuntimeSQL)
+}
+
+// BackupReadsAllData reports whether fvpn_backup is a member of pg_read_all_data.
+// The cluster administrator grants that membership with the roles
+// (docs/handover/deploy.md §3.2); RuntimeSQL does not, because the schema owner
+// cannot grant a predefined role.
+func BackupReadsAllData(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	return roleReadsAllData(ctx, pool, "fvpn_backup")
+}
+
+func roleReadsAllData(ctx context.Context, pool *pgxpool.Pool, role string) (bool, error) {
+	var ok bool
+	err := pool.QueryRow(ctx, `SELECT pg_has_role($1, 'pg_read_all_data', 'MEMBER')`, role).Scan(&ok)
+	return ok, err
 }
 
 // ApplySQL runs a grant script, such as RuntimeSQL with substituted role names, in
