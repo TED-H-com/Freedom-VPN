@@ -34,11 +34,12 @@ const (
 
 // Node usage states.
 const (
-	UsageCaughtUp = "caught_up"
-	UsageNoReport = "no_report"
-	UsageBlocked  = "blocked"
-	UsageGap      = "gap"
-	UsageBehind   = "behind"
+	UsageCaughtUp   = "caught_up"
+	UsageNoReport   = "no_report"
+	UsageUnreadable = "unreadable"
+	UsageBlocked    = "blocked"
+	UsageGap        = "gap"
+	UsageBehind     = "behind"
 )
 
 // Node policy states.
@@ -79,6 +80,9 @@ type NodeReadiness struct {
 	Usage             string     `json:"usage"`
 	UsageReportedAt   *time.Time `json:"usage_reported_at"`
 	NodeDurableSeq    string     `json:"node_last_durable_event_seq,omitempty"`
+	NodeAckedThrough  string     `json:"node_central_acked_through,omitempty"`
+	NodeUnacked       *int       `json:"node_unacked_event_count,omitempty"`
+	NodeOldestUnacked *time.Time `json:"node_oldest_unacked_at,omitempty"`
 	CentralContiguous string     `json:"central_highest_contiguous_seq"`
 	CentralMaxSeen    string     `json:"central_max_seen_seq"`
 	Policy            string     `json:"policy"`
@@ -108,8 +112,9 @@ type nodeReadinessRow struct {
 //   - reported to central since its restore cutoff (the same cutoff the
 //     desired-state compiler uses: the node's restore-observation operation, or
 //     the recovery record when the node has none);
-//   - reported a usage outbox since then whose last durable event central now
-//     holds contiguously, with no blocked sequence and no gap;
+//   - reported a usage outbox since then showing that central again holds
+//     every event the restore lost from its stream, with no blocked sequence
+//     and no gap (see usageState);
 //   - applied the newest desired state stored for that incarnation, with no
 //     open generation hold. A node ahead of every stored generation runs a
 //     configuration this database lost, and waits for a newer compile.
@@ -293,10 +298,18 @@ func nodeReadiness(row nodeReadinessRow) NodeReadiness {
 		n.Policy = policyState(*row.applied, row.desired, row.generationHold)
 	}
 
-	if row.usageOutbox != nil && row.usageAt != nil && row.usageAt.After(row.cutoff) {
+	if u := row.usageOutbox; u != nil && row.usageAt != nil && row.usageAt.After(row.cutoff) {
 		n.UsageReportedAt = utcPtr(row.usageAt)
-		n.NodeDurableSeq = row.usageOutbox.LastDurableEventSeq.String()
-		n.Usage = usageState(*row.usageOutbox, row.contiguous, row.maxSeen)
+		n.Usage = usageState(*u, row.contiguous, row.maxSeen, row.cutoff)
+		if n.Usage != UsageUnreadable {
+			n.NodeDurableSeq = u.LastDurableEventSeq.String()
+			n.NodeAckedThrough = u.CentralAckedThrough.String()
+			unacked := u.UnackedEventCount
+			n.NodeUnacked = &unacked
+			if at, err := u.OldestUnackedAt.Get(); err == nil {
+				n.NodeOldestUnacked = utcPtr(&at)
+			}
+		}
 	}
 
 	if n.Observation != ObservationFresh {
@@ -311,23 +324,61 @@ func nodeReadiness(row nodeReadinessRow) NodeReadiness {
 	return n
 }
 
-// usageState compares the node's last reported outbox with central's
-// checkpoint for the stream. The node's events are durable through
-// last_durable_event_seq; central has replayed them only when its contiguous
-// watermark reaches that sequence. A node whose events are all acknowledged in
-// an older epoch uploads nothing until it has a new event, so "behind" can
-// last until the node sees traffic.
-func usageState(u api.UsageOutboxStatus, contiguous, maxSeen uint64) string {
+// usageState decides whether central again holds every event the restore
+// lost from this stream. It measures that loss, not the live upload backlog,
+// so a node carrying traffic is not held back by events it has yet to send:
+//   - central_acked_through is the highest sequence a central acknowledged to
+//     the node. Central holding less than that means the restore dropped
+//     events the node had already handed over. The node keeps the value after
+//     it purges its archive, and lowers it to central's restored watermark
+//     only when it adopts the new epoch's checkpoint.
+//   - adopting that checkpoint returns the lost events to the node's outbox
+//     with their original times, and events made while ingest was frozen wait
+//     there too. An unacknowledged event made at or before the cutoff is one
+//     central still has to receive. Newer unacknowledged events are ordinary
+//     backlog and do not count.
+//
+// A node uploads only when it has unacknowledged events, so a node whose lost
+// events were all acknowledged before the restore stays behind until it sees
+// traffic again.
+//
+// The agent sends an outbox with every count zero and every epoch null when
+// its usage store cannot be read. Central then knows nothing about the node's
+// events, so the report counts as unreadable unless central holds nothing for
+// the stream either: an empty store and an unreadable one look the same, and
+// with nothing on either side there is nothing to replay.
+func usageState(u api.UsageOutboxStatus, contiguous, maxSeen uint64, cutoff time.Time) string {
+	if placeholderOutbox(u) && (contiguous > 0 || maxSeen > 0) {
+		return UsageUnreadable
+	}
 	if _, err := u.BlockedSeq.Get(); err == nil {
 		return UsageBlocked
 	}
 	if contiguous < maxSeen {
 		return UsageGap
 	}
-	if decstr.U64(contiguous) < u.LastDurableEventSeq {
+	if decstr.U64(contiguous) < u.CentralAckedThrough {
 		return UsageBehind
 	}
+	if u.UnackedEventCount > 0 {
+		at, err := u.OldestUnackedAt.Get()
+		if err != nil || !at.After(cutoff) {
+			return UsageBehind
+		}
+	}
 	return UsageCaughtUp
+}
+
+// placeholderOutbox reports whether u is the zero shape the agent sends before
+// its usage store is open or when a read fails.
+func placeholderOutbox(u api.UsageOutboxStatus) bool {
+	_, blockedErr := u.BlockedSeq.Get()
+	_, ledgerErr := u.LedgerEpoch.Get()
+	_, meterErr := u.MeterEpochId.Get()
+	_, oldestErr := u.OldestUnackedAt.Get()
+	return blockedErr != nil && ledgerErr != nil && meterErr != nil && oldestErr != nil &&
+		u.AckedArchiveBytes == 0 && u.CentralAckedThrough == 0 && u.LastDurableEventSeq == 0 &&
+		u.UnackedEventCount == 0 && u.UnackedPayloadBytes == 0
 }
 
 func policyState(applied, desired uint64, hold bool) string {

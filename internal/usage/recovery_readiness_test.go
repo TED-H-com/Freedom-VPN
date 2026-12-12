@@ -21,6 +21,10 @@ func outbox(t *testing.T, raw string) *api.UsageOutboxStatus {
 	return &u
 }
 
+// placeholder is the outbox the agent sends when its usage store cannot be read.
+const placeholder = `{"acked_archive_bytes":"0","blocked_seq":null,"central_acked_through":"0","last_durable_event_seq":"0",` +
+	`"ledger_epoch":null,"meter_epoch_id":null,"oldest_unacked_at":null,"unacked_event_count":0,"unacked_payload_bytes":"0"}`
+
 func TestNodeReadinessStates(t *testing.T) {
 	cutoff := time.Date(2027, 1, 15, 3, 0, 0, 0, time.UTC)
 	before, after := cutoff.Add(-time.Minute), cutoff.Add(time.Minute)
@@ -52,8 +56,37 @@ func TestNodeReadinessStates(t *testing.T) {
 			ObservationFresh, UsageNoReport, PolicyApplied, []string{ReadinessUsage}},
 		{"usage block older than the cutoff", with(func(r *nodeReadinessRow) { r.usageAt = &before }),
 			ObservationFresh, UsageNoReport, PolicyApplied, []string{ReadinessUsage}},
-		{"node holds events central lacks", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 25, 25 }),
+		{"restore lost events the node had handed over", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 25, 25 }),
 			ObservationFresh, UsageBehind, PolicyApplied, []string{ReadinessUsage}},
+		{"node purged its archive of events the restore lost", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"0","central_acked_through":"40","unacked_event_count":0,"meter_epoch_id":null}`)
+			r.contiguous, r.maxSeen = 25, 25
+		}), ObservationFresh, UsageBehind, PolicyApplied, []string{ReadinessUsage}},
+		{"purged archive central still holds", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"0","central_acked_through":"40","unacked_event_count":0}`)
+		}), ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
+		{"live backlog newer than the cutoff", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"48","central_acked_through":"40","unacked_event_count":8,"oldest_unacked_at":"`+
+				after.Format(time.RFC3339Nano)+`"}`)
+		}), ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
+		{"adopted checkpoint returned lost events to the outbox", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"40","central_acked_through":"25","unacked_event_count":15,"oldest_unacked_at":"`+
+				before.Format(time.RFC3339Nano)+`"}`)
+			r.contiguous, r.maxSeen = 25, 25
+		}), ObservationFresh, UsageBehind, PolicyApplied, []string{ReadinessUsage}},
+		{"unacknowledged event made at the cutoff", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"41","central_acked_through":"40","unacked_event_count":1,"oldest_unacked_at":"`+
+				cutoff.Format(time.RFC3339Nano)+`"}`)
+		}), ObservationFresh, UsageBehind, PolicyApplied, []string{ReadinessUsage}},
+		{"unacknowledged events without a time", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"41","central_acked_through":"40","unacked_event_count":1,"oldest_unacked_at":null}`)
+		}), ObservationFresh, UsageBehind, PolicyApplied, []string{ReadinessUsage}},
+		{"unreadable usage store", with(func(r *nodeReadinessRow) { r.usageOutbox = outbox(t, placeholder) }),
+			ObservationFresh, UsageUnreadable, PolicyApplied, []string{ReadinessUsage}},
+		{"unreadable usage store and a stream central never saw", with(func(r *nodeReadinessRow) {
+			r.usageOutbox = outbox(t, placeholder)
+			r.contiguous, r.maxSeen = 0, 0
+		}), ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
 		{"central has a gap", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 25, 40 }),
 			ObservationFresh, UsageGap, PolicyApplied, []string{ReadinessUsage}},
 		{"blocked sequence", with(func(r *nodeReadinessRow) {
@@ -61,7 +94,7 @@ func TestNodeReadinessStates(t *testing.T) {
 		}), ObservationFresh, UsageBlocked, PolicyApplied, []string{ReadinessUsage}},
 		{"central ahead of the report", with(func(r *nodeReadinessRow) { r.contiguous, r.maxSeen = 45, 45 }),
 			ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
-		{"no events on either side", with(func(r *nodeReadinessRow) {
+		{"empty store and an empty stream", with(func(r *nodeReadinessRow) {
 			r.usageOutbox = outbox(t, `{"last_durable_event_seq":"0","unacked_event_count":0}`)
 			r.contiguous, r.maxSeen = 0, 0
 		}), ObservationFresh, UsageCaughtUp, PolicyApplied, []string{}},
@@ -77,6 +110,9 @@ func TestNodeReadinessStates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			n := nodeReadiness(tc.row)
+			if n.Usage == UsageUnreadable && (n.NodeDurableSeq != "" || n.NodeAckedThrough != "" || n.NodeUnacked != nil) {
+				t.Fatalf("unreadable report shows node values %+v", n)
+			}
 			if n.Observation != tc.observation || n.Usage != tc.usage || n.Policy != tc.policy {
 				t.Fatalf("states = %s/%s/%s, want %s/%s/%s", n.Observation, n.Usage, n.Policy, tc.observation, tc.usage, tc.policy)
 			}
@@ -105,7 +141,8 @@ func TestBuildRecoveryReadinessSummary(t *testing.T) {
 	if !r.Ready || !r.CompleteRecoveryOK || len(r.WaitingFor) != 0 || r.NodesWaiting != 0 || r.OpenReplayStreams == nil {
 		t.Fatalf("all ready = %+v", r)
 	}
-	if r.Nodes[0].DesiredGeneration != "7" || r.Nodes[0].AppliedGeneration != "7" || r.Nodes[0].NodeDurableSeq != "3" {
+	if n := r.Nodes[0]; n.DesiredGeneration != "7" || n.AppliedGeneration != "7" || n.NodeDurableSeq != "3" ||
+		n.NodeAckedThrough != "0" || n.NodeUnacked == nil || *n.NodeUnacked != 0 || n.NodeOldestUnacked != nil {
 		t.Fatalf("node values = %+v", r.Nodes[0])
 	}
 

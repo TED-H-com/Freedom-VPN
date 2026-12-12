@@ -19,9 +19,12 @@ import (
 
 // TestRecoveryReadiness_FollowsNodesAfterRestore walks one restore: the report
 // refuses outside reconciling, then follows each node from no report, through
-// a fresh observation and a usage outbox that holds events central lacks, to
-// replayed and applied, while complete-recovery's own checks already pass. It
-// leaves out a node whose current incarnation is revoked and changes nothing.
+// a fresh observation and a usage outbox showing events the restore lost, to
+// replayed and applied, while complete-recovery's own checks already pass. A
+// node's live upload backlog never holds it back, an unreadable usage store
+// does, and a node with no restore-observation operation takes the recovery
+// record's time as its cutoff. It leaves out a node whose current incarnation
+// is revoked and changes nothing.
 func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 	env := setupTestEnv(t)
 	ctx := context.Background()
@@ -92,6 +95,13 @@ func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 	if err := env.svc.FreezeIngest(ctx, "ops-admin", "restore drill"); err != nil {
 		t.Fatalf("FreezeIngest: %v", err)
 	}
+	// node4 registers after the freeze, so it has no restore-observation
+	// operation and its stream holds nothing.
+	node4, inc4 := uuid.New(), uuid.New()
+	mustExec(t, env.pool, `INSERT INTO nodes(id, lifecycle_state, provisioning_state) VALUES ($1, 'registered', 'ready')`, node4)
+	mustExec(t, env.pool, `INSERT INTO node_incarnations(id, node_id, public_key_fingerprint, os, arch)
+		VALUES ($1, $2, decode(repeat('44', 32), 'hex'), 'ubuntu', 'amd64')`, inc4, node4)
+	mustExec(t, env.pool, `UPDATE nodes SET current_incarnation_id = $2, resource_version = resource_version + 1 WHERE id = $1`, node4, inc4)
 	if _, err := env.svc.RecoveryReadiness(ctx); err == nil {
 		t.Fatal("RecoveryReadiness while frozen succeeded")
 	} else {
@@ -112,34 +122,70 @@ func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 		t.Fatalf("BeginRecovery: %v", err)
 	}
 
+	began := env.now
 	r := report()
-	if r.Ready || r.CompleteRecoveryOK || r.RecoveryID != rec.RecoveryID || r.LedgerEpoch != rec.NewLedgerEpoch || len(r.Nodes) != 2 {
+	if r.Ready || r.CompleteRecoveryOK || r.RecoveryID != rec.RecoveryID || r.LedgerEpoch != rec.NewLedgerEpoch || len(r.Nodes) != 3 {
 		t.Fatalf("after begin-recovery = %+v", r)
 	}
 	if want := []string{usage.ReadinessCatchUp, usage.ReadinessObservation, usage.ReadinessUsage, usage.ReadinessPolicy}; !reflect.DeepEqual(r.WaitingFor, want) {
 		t.Fatalf("waiting_for = %v, want %v", r.WaitingFor, want)
 	}
-	want := map[uuid.UUID]string{env.node1: "fresh/caught_up/applied", env.node2: "pending/no_report/unknown"}
+	want := map[uuid.UUID]string{env.node1: "fresh/caught_up/applied", env.node2: "pending/no_report/unknown", node4: "pending/no_report/unknown"}
 	if got := states(r); !reflect.DeepEqual(got, want) {
 		t.Fatalf("node states = %v, want %v", got, want)
 	}
 	for _, n := range r.Nodes {
-		if !n.RestoreCutoff.Equal(frozenAt) {
-			t.Fatalf("node %s cutoff = %v, want the freeze time %v", n.NodeID, n.RestoreCutoff, frozenAt)
+		cutoff := frozenAt
+		if n.NodeID == node4 {
+			cutoff = began
+		}
+		if !n.RestoreCutoff.Equal(cutoff) {
+			t.Fatalf("node %s cutoff = %v, want %v", n.NodeID, n.RestoreCutoff, cutoff)
 		}
 	}
 
-	// The catch-up finishes and node2 reports, holding seq 3 central never saw.
-	// complete-recovery would now succeed; the report still waits for node2.
+	// node1's usage store cannot be read, so its agent sends the zero outbox.
+	// Central holds node1's events, so that report says nothing about them.
+	// node4 sends the same shape, but central holds nothing for it either.
+	const placeholder = `{"acked_archive_bytes":"0","blocked_seq":null,"central_acked_through":"0","last_durable_event_seq":"0",` +
+		`"ledger_epoch":null,"meter_epoch_id":null,"oldest_unacked_at":null,"unacked_event_count":0,"unacked_payload_bytes":"0"}`
+	observe(env.node1, env.inc1, began.Add(30*time.Second), 3, placeholder)
+	observe(node4, inc4, began.Add(30*time.Second), 0, placeholder)
+	r = report()
+	want[env.node1], want[node4] = "fresh/unreadable/applied", "fresh/caught_up/applied"
+	if got := states(r); !reflect.DeepEqual(got, want) {
+		t.Fatalf("unreadable store: node states = %v, want %v", got, want)
+	}
+
+	// The catch-up finishes. node1 reads its store again and has three events
+	// made since the cutoff waiting for the next upload. node2 reports that the
+	// old central acknowledged through seq 3, but the restored ledger holds only
+	// seq 1. complete-recovery would now succeed; the report still waits for node2.
 	usagetest.CompleteRecoveryCatchUp(t, env.pool)
-	observe(env.node2, env.inc2, env.now.Add(time.Minute), 2, `{"last_durable_event_seq":"3","central_acked_through":"3","unacked_event_count":0,"blocked_seq":null}`)
+	stamp := func(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
+	observe(env.node1, env.inc1, began.Add(time.Minute), 3,
+		`{"last_durable_event_seq":"5","central_acked_through":"2","unacked_event_count":3,"oldest_unacked_at":"`+stamp(began.Add(40*time.Second))+`","blocked_seq":null}`)
+	observe(env.node2, env.inc2, began.Add(time.Minute), 2, `{"last_durable_event_seq":"3","central_acked_through":"3","unacked_event_count":0,"blocked_seq":null}`)
 	r = report()
 	if r.Ready || !r.CompleteRecoveryOK || r.NodesWaiting != 1 || !reflect.DeepEqual(r.WaitingFor, []string{usage.ReadinessUsage}) {
 		t.Fatalf("node2 behind = %+v", r)
 	}
-	want[env.node2] = "fresh/behind/applied"
+	want[env.node1], want[env.node2] = "fresh/caught_up/applied", "fresh/behind/applied"
 	if got := states(r); !reflect.DeepEqual(got, want) {
 		t.Fatalf("node states = %v, want %v", got, want)
+	}
+	for _, n := range r.Nodes {
+		if n.NodeID == env.node1 && (n.NodeDurableSeq != "5" || n.NodeUnacked == nil || *n.NodeUnacked != 3 || n.CentralContiguous != "2") {
+			t.Fatalf("node1 values = %+v", n)
+		}
+	}
+
+	// node2 adopts the new epoch's checkpoint: its acknowledgement falls to the
+	// restored seq 1, and seq 2 and 3 return to its outbox with their old times.
+	observe(env.node2, env.inc2, began.Add(90*time.Second), 2, `{"last_durable_event_seq":"3","central_acked_through":"1","unacked_event_count":2,"oldest_unacked_at":"`+
+		stamp(frozenAt.Add(-2*time.Minute))+`","ledger_epoch":"`+rec.NewLedgerEpoch.String()+`","blocked_seq":null}`)
+	if got := states(report()); got[env.node2] != "fresh/behind/applied" {
+		t.Fatalf("node2 after adopting the checkpoint = %s", got[env.node2])
 	}
 
 	// A newer desired state for node1 makes its policy wait.
@@ -150,9 +196,12 @@ func TestRecoveryReadiness_FollowsNodesAfterRestore(t *testing.T) {
 		t.Fatalf("node1 behind: states = %v, waiting_for = %v", got, r.WaitingFor)
 	}
 
-	// node2 replays seq 2 and 3 in the new epoch, and node1 applies generation 4.
+	// node2 replays seq 2 and 3 in the new epoch and has one new event waiting,
+	// and node1 applies generation 4 with its backlog still waiting.
 	ingest(env.identity2, presence.NewNullableWithValue(rec.NewLedgerEpoch), env.memberB, env.deviceB, 2, 3)
-	observe(env.node1, env.inc1, env.now.Add(2*time.Minute), 4, "")
+	observe(env.node2, env.inc2, began.Add(2*time.Minute), 2, `{"last_durable_event_seq":"4","central_acked_through":"3","unacked_event_count":1,"oldest_unacked_at":"`+
+		stamp(began.Add(110*time.Second))+`","ledger_epoch":"`+rec.NewLedgerEpoch.String()+`","blocked_seq":null}`)
+	observe(env.node1, env.inc1, began.Add(2*time.Minute), 4, "")
 	before := readCompleteRecoveryView(t, env)
 	r = report()
 	if !r.Ready || !r.CompleteRecoveryOK || len(r.WaitingFor) != 0 || r.NodesWaiting != 0 {

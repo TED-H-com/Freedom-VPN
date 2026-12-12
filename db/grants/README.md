@@ -21,7 +21,7 @@ current_database="fvpn"
 runtime grants applied
 fvpn_control tables=86
 fvpn_worker tables=74
-fvpn_recovery tables=28
+fvpn_recovery tables=27
 fvpn_retention tables=0
 ```
 
