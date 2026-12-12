@@ -314,6 +314,7 @@ func TestSECOPS05_StaticAssetsAndChecklistContract(t *testing.T) {
 		"deploy/backup/systemd/fvpn-backup-diff.timer",
 		"deploy/backup/systemd/fvpn-backup-verify.service",
 		"deploy/backup/systemd/fvpn-backup-verify.timer",
+		"deploy/backup/systemd/postgresql-archiver-env.conf",
 	}
 	for _, rel := range requiredFiles {
 		p := filepath.Join(repoRoot, rel)
