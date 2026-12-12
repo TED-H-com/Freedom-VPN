@@ -112,14 +112,17 @@ After `complete-recovery`, review the affected devices using the revision 12 API
 3. Where re-authorization is appropriate, submit `POST /api/v1/admin/members/{member_id}/devices/{device_id}/authorize` (`authorizeMemberDevice`) with an admin session, CSRF token and `Idempotency-Key`; no request body is required. It returns `202` with an operation of kind `member.device_authorize`. This is acceptance only: verify operation completion and device read-back before treating the peer as granted. A revoked device returns `409 STATE_CONFLICT`; reaching the member's device limit returns `409 DEVICE_LIMIT_REACHED` (D-081).
 
 ### Operator CLI (`fvpn-usage-admin`)
-All five operator recovery and drill-down workflows can be invoked from the CLI against the central configuration file:
+All seven operator recovery, worker-hold and drill-down workflows can be invoked from the CLI against the central configuration file:
 ```bash
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json freeze --actor <admin-uuid> --reason "planned snapshot restore"
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json begin-recovery --actor <admin-uuid> --reason "restored snapshot"
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json complete-recovery --actor <admin-uuid> --wait 30m
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json adjust --member-id <uuid> --period 2026-10 --upload-bytes -1024 --download-bytes -2048 --actor <admin-uuid> --reason "correction"
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json drill-down --member-id <uuid> --period 2026-10
+go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason "restored snapshot, withdrawals not yet re-applied"
+go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json release-worker --actor <admin-uuid> --reason "withdrawals re-applied"
 ```
+`hold-worker` keeps every worker from claiming outbox work, in any ledger mode, until `release-worker` (#581); both are audited, and the worker exports `fvpn_worker_held`. See [worker hold](WIRING.md#worker-hold).
 `complete-recovery --wait <duration>` (default `0`, one attempt; negative is rejected) retries every 5 seconds while the refusal is only `waiting_for = replay` or `catch_up`, and prints `complete-recovery: waiting: <reason>` on stderr each time the reason changes. Any other refusal returns at once; when the time runs out it fails with `still refused after waiting <duration>: <refusal>`. `--skip-catch-up <reason>` needs a non-blank reason. On success the command prints JSON with `status` `normal`, `actor` and the fields listed in Step 5; on failure it prints `fvpn-usage-admin: <error>` on stderr and exits 1.
 
 ---

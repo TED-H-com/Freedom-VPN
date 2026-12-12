@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 62](handover/follow-up-62.md) records #579 through #581 at `57ea66cd`. The backup guide's post-restore Steps 6 and 7 and restore drill step 3.2 set the worker hold before control starts and release it only after the recorded withdrawals are re-applied, so a worker that systemd starts at boot claims nothing in between. The backup guide's Step 7.3 and restore drill step 5.2 run `fvpn-netbird-inventory` to list the NetBird peers and routes that the restored records do not explain. The worker guide and the usage restore runbook describe the hold and its `fvpn_worker_held` metric, and the database guide lists migration 00197. No dated passage changes. Carried gaps remain as follow-up 61 recorded them, except that the hold partly closes restricted recovery startup and the inventory partly closes the inventory of peers authorized after the restore point; control still issues grant-less leases, and withdrawing a listed peer stays an operator action.
+
 [Follow-up 61](handover/follow-up-61.md) records #576 through #578 at `9ee27627`. The deployment runbook names `fvpn-retention-purge` as the retention role's caller, adds its DSN file and replaces its two retention gaps with the settings rule. The operator guide's weekly retention task, the calibration guide's retention rows, the backup guide and the database README say that `fvpn-retention-purge.timer` runs `purge_retained` daily for raw usage payloads, rollups and audit events from the `usage.json` periods, and that a period shorter than the database minimum is reported for that target while the others are purged. The operator guide and the calibration guide say that the journald drop-in keeps service logs for 7 days, not 30. The usage restore runbook corrects the rollup default to 13 months. No dated passage changes. Carried gaps remain as follow-up 60 recorded them, except purge scheduling with JSON and database retention coordination, which #577 closes, and service log retention, which #578 closes.
 
 [Follow-up 60](handover/follow-up-60.md) records #573 through #575 at `189b8890`. The deployment runbook, the operator guide and the node README say that `fvpn-node-install install --dns-config <file>` writes the agent's `dns` object after the agent's own loader accepts it, and that re-runs without the flag keep the installed object. The calibration guide's shadow-to-enforce step reads back the fair-use mode each running engine loaded from `fvpn_fup_mode_override`, and the deployment runbook's policies note points to it. The control README and the worker notes list the new gauge. No dated passage changes. Carried gaps remain as follow-up 59 recorded them, except installer DNS input, which #574 closes, and the read-back of the effective fair-use mode in both running services, which #575 closes.
@@ -71,9 +73,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 61](handover/follow-up-61.md) preserves #576 through #578
-at `9ee27627`. The earlier [follow-up 60](handover/follow-up-60.md)
-retains #573 through #575 at `189b8890`. Later results have their own acceptance records.
+[follow-up 62](handover/follow-up-62.md) preserves #579 through #581
+at `57ea66cd`. The earlier [follow-up 61](handover/follow-up-61.md)
+retains #576 through #578 at `9ee27627`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

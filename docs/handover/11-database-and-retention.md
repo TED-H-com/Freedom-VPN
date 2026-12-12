@@ -1,6 +1,6 @@
 # Database and retention index
 
-**Current cut:** [follow-up 61](follow-up-61.md).
+**Current cut:** [follow-up 62](follow-up-62.md).
 
 **[Follow-up 18](follow-up-18.md) (2026-10-31 EDT):** Deploy migration 00192 before the new control binary; installer corrections require the new evidence key and bound.
 
@@ -15,6 +15,7 @@ The complete forward inventory is `db/migrations/*.sql`, embedded by the migrato
 | `00191_installer_update_results.sql` | D-089 / D-097 (#273): append-only installer receipts, exact ACK replay and current-incarnation installer summary. Includes Down; apply before the new control binary. |
 | `00192_installer_outcome_corrections.sql` | D-127 (#322): payload-derived UUID result_id key plus unique outcome_sequence bounded to 1..2 per node/job. First receipt and stored ACKs remain immutable. Apply before control; Down refuses once corrections exist. |
 | `00196_node_operation_targets.sql` | Apply before the new worker and control binaries, through [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate). Adds operation captures, per-node targets and coalesced outstanding subject removals, with node/subject indexes. Removals have a UUID primary key and a unique node/subject key; both generation columns are positive uint64-bounded numerics. All three tables have spec comments. Eligible ACKs delete outstanding removals; revocation retains them, permanent retirement removes them in the sweep. Down drops all three tables; the wildcard embedded migration round-trip includes 00196 and `DownTo(188)`, without a run/pass claim here. Evidence history remains subject to retention guards. |
+| `00197_worker_hold.sql` | §17.4 step 5 (#581): one `worker_hold` row with `held`, a reason that must be non-blank while held, `changed_by` and `updated_at`; a delete and truncate guard keeps the row. While it is held, both outbox claim queries skip every row in any ledger mode ([worker hold](../usage/WIRING.md#worker-hold)). Apply before the new worker, then rerun the grant block from [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate) so the worker can read it; a worker that cannot read it claims nothing. Down drops the table. |
 
 The outbox summary is informational and independent of audit retention; it does not alter readiness, leases, or publication. See [operator guide §2.3](operator-guide.md) and [database retention policy](../db/README.md). Historical usage remains attributed to its original node incarnation after reinstall; do not move its ledger to a replacement identity.
 
