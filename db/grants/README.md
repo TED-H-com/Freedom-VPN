@@ -7,6 +7,19 @@
 ## Applying it
 
 Create the six roles first ([deploy.md §3.2](../../docs/handover/deploy.md#32-least-privilege-database-roles-docsdbreadmemd)).
+In the same step, the cluster administrator grants `fvpn_backup` its one cluster
+role, once:
+
+```sql
+GRANT pg_read_all_data TO fvpn_backup;
+```
+
+`runtime.sql` does not do this. Only a role with `ADMIN` on `pg_read_all_data`, such
+as the `postgres` superuser, may grant it, and the schema owner `fvpn_migrator` has
+none, so the grant inside the file would fail with SQLSTATE 42501 and roll the whole
+file back. The membership is cluster-wide and survives migrations, so it is not
+repeated.
+
 Then, as the schema owner, after every `fvpn-migrate up`:
 
 ```sh
@@ -23,7 +36,15 @@ fvpn_control tables=86
 fvpn_worker tables=74
 fvpn_recovery tables=27
 fvpn_retention tables=0
+fvpn_backup pg_read_all_data=true
 ```
+
+The last line reads the membership above back: whether `fvpn_backup` can use the
+privileges of `pg_read_all_data`. `false` means the cluster administrator has not
+granted it yet, or granted it `WITH INHERIT FALSE`; the command then also prints the
+statement to run on standard error, and logical exports as `fvpn_backup` cannot read
+the tables until it is in place. The runtime grants themselves were applied, so the
+command still exits 0; read that line rather than the exit status.
 
 A missing role, or any other error, rolls the whole file back and is printed with
 its SQLSTATE, for example `runtime grants failed (SQLSTATE 42704): role
@@ -42,7 +63,7 @@ privilege until then. `psql "$MIGRATOR_DSN" --single-transaction -v ON_ERROR_STO
 | `fvpn_worker` | `fvpn-worker` | Table privileges for the SQL the worker can run. It cannot write `usage_checkpoints` and only reads `worker_hold`. |
 | `fvpn_recovery` | `fvpn-usage-admin` | Epoch rotation, ledger freeze, adjustments, setting or clearing the worker hold, queueing a usage projection rebuild and reading its status, and the read-only recovery readiness report. |
 | `fvpn_retention` | `fvpn-retention-purge` | `EXECUTE` on `purge_retained` only; no table privilege. |
-| `fvpn_backup` | `pg_dump` and read-only checks | `pg_read_all_data` only. |
+| `fvpn_backup` | `pg_dump` and read-only checks | `USAGE` on the schema here; `pg_read_all_data` comes from the cluster administrator's grant above. |
 | `fvpn_migrator` | `fvpn-migrate` | Owns the schema; nothing is granted to it here. |
 
 No role gets `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership or `CREATE` on the
@@ -74,13 +95,24 @@ missing from `statements.json`, or when `statements.json` lists one that is gone
 and it keeps `runtime.sql` to plain grants for the known roles.
 
 `grants_integration_test.go` runs in the PostgreSQL workflow. It creates
-cluster-unique stand-ins for the roles, applies `runtime.sql` to a freshly migrated
-database, and plans every whole statement with `EXPLAIN (GENERIC_PLAN)` under each
+cluster-unique stand-ins for the roles, grants the backup stand-in
+`pg_read_all_data` as the cluster administrator does, applies `runtime.sql` to a
+freshly migrated database, and plans every whole statement with `EXPLAIN (GENERIC_PLAN)` under each
 of its roles, which runs PostgreSQL's table, column and row-lock permission checks
 without executing anything. It also checks the role contract above, that every
 table is either granted or listed as unused, that statements outside a role's
 grants fail, and that applying the file over the staging block leaves exactly the
 runtime set.
+
+`owner_integration_test.go` runs the production sequence with the same privileges
+production has. It prepares an empty database as deploy.md §3.2 does, gives the
+schema to a stand-in for `fvpn_migrator` that is not a superuser, and through
+sessions that start as that role runs every migration and then `runtime.sql` twice.
+Each step must succeed, the stand-in must own every object and the extension, and
+the resulting privileges must equal those the other tests apply as the test
+superuser. It also checks the read-back, including that a membership without
+inheritance reads as `false`, and shows that the schema owner cannot grant
+`pg_read_all_data`.
 
 `EXPLAIN` does not fire triggers, so the trigger tables come from the derivation
 above rather than from this test.

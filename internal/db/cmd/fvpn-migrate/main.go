@@ -67,9 +67,9 @@ func run() int {
 	return 0
 }
 
-// applyGrants runs the runtime grant file in one transaction and prints how many
-// tables each runtime role can now reach. A PostgreSQL error is printed by SQLSTATE
-// and message, such as a missing role, which never contain connection credentials.
+// applyGrants runs the runtime grant file in one transaction, then prints how many
+// tables each runtime role reaches and whether fvpn_backup reads all data. An error
+// prints its SQLSTATE and message, such as a missing role, never credentials.
 func applyGrants(ctx context.Context, pool *pgxpool.Pool) int {
 	if err := grants.Apply(ctx, pool); err != nil {
 		var pgErr *pgconn.PgError
@@ -91,6 +91,15 @@ func applyGrants(ctx context.Context, pool *pgxpool.Pool) int {
 			return 1
 		}
 		fmt.Printf("%s tables=%d\n", role, tables)
+	}
+	reads, err := grants.BackupReadsAllData(ctx, pool)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "runtime grant read-back failed")
+		return 1
+	}
+	fmt.Printf("fvpn_backup pg_read_all_data=%t\n", reads)
+	if !reads {
+		fmt.Fprintln(os.Stderr, "fvpn_backup is not a member of pg_read_all_data; the cluster administrator grants it once: GRANT pg_read_all_data TO fvpn_backup;")
 	}
 	return 0
 }

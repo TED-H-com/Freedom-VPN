@@ -36,8 +36,10 @@ func (g grantDB) role(name string) string { return name + "_" + g.suffix }
 
 func (g grantDB) script(sql string) string { return roleName.ReplaceAllString(sql, "${0}_"+g.suffix) }
 
-// newGrantDB migrates an isolated database, creates NOLOGIN stand-ins for the six
-// roles with a random suffix, and applies runtime.sql to them. Roles are cluster-wide,
+// newGrantDB migrates an isolated database, creates NOLOGIN stand-ins for the
+// runtime roles and fvpn_backup with a random suffix, grants the backup stand-in
+// pg_read_all_data as deploy.md §3.2 does, and applies runtime.sql to them as the
+// test superuser. owner_integration_test.go applies it as a schema owner instead. Roles are cluster-wide,
 // so cleanup drops them before dbtest drops the database.
 func newGrantDB(t *testing.T) grantDB {
 	t.Helper()
@@ -75,6 +77,10 @@ func newGrantDB(t *testing.T) grantDB {
 		if _, err := pool.Exec(ctx, "CREATE ROLE "+n+" NOLOGIN"); err != nil {
 			t.Fatalf("create role: %v", err)
 		}
+	}
+	// The cluster administrator grants this with the roles (deploy.md §3.2).
+	if _, err := pool.Exec(ctx, "GRANT pg_read_all_data TO "+pgx.Identifier{g.role("fvpn_backup")}.Sanitize()); err != nil {
+		t.Fatalf("grant pg_read_all_data: %v", err)
 	}
 	if err := ApplySQL(ctx, pool, g.script(RuntimeSQL)); err != nil {
 		t.Fatalf("apply runtime.sql: %v", err)

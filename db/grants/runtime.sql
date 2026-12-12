@@ -9,7 +9,8 @@
 -- db/grants/runtime.sql does the same). It first revokes every table, sequence and
 -- function privilege the roles hold in the public schema, including the broad staging
 -- grants, and then grants only what each service's SQL and the trigger functions that
--- SQL fires need. TRUNCATE, ownership and DDL are never granted. db/grants/README.md
+-- SQL fires need. TRUNCATE, ownership, DDL and role memberships are never granted, so
+-- the schema owner, which is not a superuser, can apply every statement. db/grants/README.md
 -- explains how the grants were derived and how to change them; the integration test
 -- in db/grants plans every statement in statements.json under its service's role.
 
@@ -164,5 +165,8 @@ GRANT UPDATE (id) ON node_incarnations TO fvpn_recovery;
 -- only path to retention deletes, raw usage payloads included.
 GRANT EXECUTE ON FUNCTION purge_retained(text, timestamptz, text) TO fvpn_retention;
 
--- fvpn_backup: logical read-only verification (docs/ops/backups.md §2.3).
-GRANT pg_read_all_data TO fvpn_backup;
+-- fvpn_backup: logical read-only verification (docs/ops/backups.md §2.3). It holds
+-- only USAGE on the schema here. Its pg_read_all_data membership is cluster role DDL:
+-- the cluster administrator grants it once with the roles (docs/handover/deploy.md
+-- §3.2), because only a role with ADMIN on pg_read_all_data may grant it and the
+-- schema owner has none. `fvpn-migrate grants` reports whether it is in place.
