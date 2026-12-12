@@ -48,12 +48,14 @@ Expect `root:fvpn 750` for the three `/etc/fvpn` paths, `fvpn:fvpn 700` for `/va
 
 ## Step 2. Build the binaries and install them where the units run them
 
-This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, and the NetBird bootstrap tool that Steps 12 and 16 run:
+This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, and the retention purge that Step 12 schedules, and copy its units:
 
 ```sh
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-migrate ./internal/db/cmd/fvpn-migrate
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-bootstrap ./internal/netbird/cmd/fvpn-netbird-bootstrap
-sha256sum dist/fvpn-control dist/fvpn-worker dist/fvpn-usage-admin dist/fvpn-migrate dist/fvpn-netbird-bootstrap > dist/central.sha256
+CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-retention-purge ./internal/db/cmd/fvpn-retention-purge
+cp deploy/central/systemd/fvpn-retention-purge.service deploy/central/systemd/fvpn-retention-purge.timer dist/
+(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)
 ```
 
 Copy `dist/` to the central host over an authenticated channel, then install the binaries there:
@@ -61,7 +63,7 @@ Copy `dist/` to the central host over an authenticated channel, then install the
 ```sh
 cd <copied-dist-directory>
 sha256sum -c central.sha256
-install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap /usr/local/bin/
+install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-retention-purge /usr/local/bin/
 ```
 
 Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initialization](../pki/initialize.md#prepare-the-inputs). Copy the binaries for the host architecture the same way.
@@ -69,10 +71,10 @@ Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initializati
 Read-back:
 
 ```sh
-sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap
+sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-retention-purge
 ```
 
-Each hash must equal its line in `central.sha256`.
+Each hash must equal its line in `central.sha256`. Keep the copied directory until Step 12, which installs the two retention units from it.
 
 ## Step 3. Generate random keys and write secret files
 
@@ -135,11 +137,12 @@ Follow [PostgreSQL provisioning](deploy.md#31-postgresql-17-server--wal-archivin
 # pg_ident.conf
 fvpn      fvpn       fvpn_control
 fvpn      fvpn       fvpn_worker
+fvpn      fvpn       fvpn_retention
 fvpnmig   postgres   fvpn_migrator
 
 # pg_hba.conf (above the default local lines)
-local  fvpn  fvpn_control,fvpn_worker  peer map=fvpn
-local  fvpn  fvpn_migrator             peer map=fvpnmig
+local  fvpn  fvpn_control,fvpn_worker,fvpn_retention  peer map=fvpn
+local  fvpn  fvpn_migrator                           peer map=fvpnmig
 ```
 
 Write the runtime DSN files. They hold no secret, but keep them in the secrets directory with the same modes:
@@ -147,24 +150,26 @@ Write the runtime DSN files. They hold no secret, but keep them in the secrets d
 ```sh
 printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' > /etc/fvpn/secrets/database-control.url
 printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_worker'  > /etc/fvpn/secrets/database-worker.url
-chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
-chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_retention' > /etc/fvpn/secrets/database-retention.url
+chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url /etc/fvpn/secrets/database-retention.url
+chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url /etc/fvpn/secrets/database-retention.url
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate up
 ```
 
 `fvpn-migrate` takes only `up` or `status`, and it reads `FVPN_DATABASE_URL` (`internal/db/cmd/fvpn-migrate/main.go:17`, `:21`). Then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate).
 
-**Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 4 connections: 24 at the default of 4, and 59 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control, `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`). At the default concurrency that is about 64 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5.
+**Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 4 connections: 24 at the default of 4, and 59 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control, `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`), and `fvpn-retention-purge` opens 1. At the default concurrency that is about 65 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5.
 
 Read-back:
 
 ```sh
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate status
 runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' -Atc 'select current_user'
+runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_retention' -Atc "select current_user, has_function_privilege('purge_retained(text,timestamptz,text)', 'execute')"
 runuser -u postgres -- psql -Atc "select current_setting('max_connections')::int >= 100"
 ```
 
-Every migration is `applied`, the second command prints `fvpn_control`, and the third prints `t`.
+Every migration is `applied`, the second command prints `fvpn_control`, the third prints `fvpn_retention|t` once the grant block has run, and the fourth prints `t`.
 
 **Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. The product passes the DSN to `pgx` unchanged (`internal/db/db.go:27`). Control and the worker log a warning at startup when their DSN could leave the host without that check: a host other than a Unix socket or loopback, with any `sslmode` below `verify-full` (`internal/db/transport.go:18`, `apps/control/cmd/fvpn-control/main.go:51`, `apps/worker/cmd/fvpn-worker/main.go:50`).
 
@@ -188,11 +193,11 @@ On the database host:
    password_encryption = 'scram-sha-256'
    ```
 
-3. Add these lines above the default lines in `pg_hba.conf`, with the central host's private address. The first admits the three roles only over TLS. The second refuses the central host without TLS. Every other network address has no matching line, so PostgreSQL refuses it:
+3. Add these lines above the default lines in `pg_hba.conf`, with the central host's private address. The first admits the four roles only over TLS. The second refuses the central host without TLS. Every other network address has no matching line, so PostgreSQL refuses it:
 
    ```text
-   hostssl    fvpn  fvpn_control,fvpn_worker,fvpn_migrator  <central-host-ip>/32  scram-sha-256
-   hostnossl  all   all                                     <central-host-ip>/32  reject
+   hostssl    fvpn  fvpn_control,fvpn_worker,fvpn_retention,fvpn_migrator  <central-host-ip>/32  scram-sha-256
+   hostnossl  all   all                                                    <central-host-ip>/32  reject
    ```
 
 4. Restart PostgreSQL (`systemctl restart postgresql@17-main`), and let only the central host reach port `5432` in the host or provider firewall.
@@ -203,22 +208,22 @@ On the central host, install the CA that issued the database certificate as `/et
 ```sh
 umask 077
 install -d -m 0700 /root/fvpn-generated
-for role in fvpn_control fvpn_worker fvpn_migrator; do openssl rand -hex 32 > /root/fvpn-generated/db-$role; done
+for role in fvpn_control fvpn_worker fvpn_retention fvpn_migrator; do openssl rand -hex 32 > /root/fvpn-generated/db-$role; done
 ```
 
 Write the DSN files from them. `printf` is a shell builtin, so no password appears in a process list. Use the host name that the certificate names. A DSN with the address fails `verify-full` unless the certificate lists that address too:
 
 ```sh
 umask 077
-for role in fvpn_control fvpn_worker fvpn_migrator; do
+for role in fvpn_control fvpn_worker fvpn_retention fvpn_migrator; do
   printf 'postgres://%s:%s@db.internal.example.com:5432/fvpn?sslmode=verify-full&sslrootcert=/etc/fvpn/certs/db-ca.pem\n' \
     "$role" "$(cat /root/fvpn-generated/db-$role)" > /etc/fvpn/secrets/database-${role#fvpn_}.url
 done
-chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
-chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url /etc/fvpn/secrets/database-retention.url
+chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url /etc/fvpn/secrets/database-retention.url
 ```
 
-`database-migrator.url` stays `root:root 0600`, because only an operator runs migrations. Once the runbook's roles exist, copy the three password files to the database host over SSH into a directory only `postgres` can read, and set the passwords there. psql reads each file itself, so no password appears in a command line or the shell history. PostgreSQL stores only the SCRAM hash. Keep `log_statement` at its default of `none` while this runs, so the statements are not logged:
+`database-migrator.url` stays `root:root 0600`, because only an operator runs migrations. Once the runbook's roles exist, copy the four password files to the database host over SSH into a directory only `postgres` can read, and set the passwords there. psql reads each file itself, so no password appears in a command line or the shell history. PostgreSQL stores only the SCRAM hash. Keep `log_statement` at its default of `none` while this runs, so the statements are not logged:
 
 ```sh
 ssh root@db.internal.example.com 'install -d -o postgres -g postgres -m 0700 /run/fvpn-db'
@@ -228,6 +233,8 @@ ssh root@db.internal.example.com 'chown postgres:postgres /run/fvpn-db/db-fvpn_*
 ALTER ROLE fvpn_control PASSWORD :'pw';
 \set pw `cat /run/fvpn-db/db-fvpn_worker`
 ALTER ROLE fvpn_worker PASSWORD :'pw';
+\set pw `cat /run/fvpn-db/db-fvpn_retention`
+ALTER ROLE fvpn_retention PASSWORD :'pw';
 \set pw `cat /run/fvpn-db/db-fvpn_migrator`
 ALTER ROLE fvpn_migrator PASSWORD :'pw';
 SQL
@@ -511,6 +518,32 @@ curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443
 Expect a TLS handshake failure and a non-zero exit. Both units show `active`, and readiness through the front works as in Step 11.
 
 The product has no restricted startup mode that holds the worker back while an operator checks the system. Once `fvpn-worker` starts, it begins processing queued work. Starting control first and checking it before the worker is the only ordering the units give. A host firewall that keeps the public ports closed until these read-backs pass is an **operator procedure**, not a product feature. The same applies after a restore ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
+
+**Retention purge.** `fvpn-retention-purge` calls the database's `purge_retained` once for each of its three targets: raw usage payloads, usage rollups and audit events (`internal/db/cmd/fvpn-retention-purge/main.go`). It takes each period from the usage configuration that `control.json` names and cuts at the UTC midnight at or before that age. The database refuses a cutoff newer than its own `retention_config` minimum, which is 35 days, 13 months and 180 days by default. It deletes only payloads that clean rollups cover, and it records one `retention.purge` audit row for each target. So each period in `usage.json` must be at least the matching database value. Service logs are not purged. First print the cutoffs without connecting to the database:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-retention-purge -config /etc/fvpn/control.json -dry-run
+```
+
+It prints one JSON line for each target, with its setting, its cutoff and `"dry_run":true`. Then install the units from the directory copied in Step 2, run the purge once and enable the daily timer:
+
+```sh
+cd <copied-dist-directory>
+install -o root -g root -m 0644 fvpn-retention-purge.service fvpn-retention-purge.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl start fvpn-retention-purge.service
+journalctl -u fvpn-retention-purge.service -n 5 --no-pager
+systemctl enable --now fvpn-retention-purge.timer
+systemctl list-timers fvpn-retention-purge.timer --no-pager
+```
+
+The service runs as `fvpn` with the `fvpn_retention` DSN, and `systemctl start` returns once the purge has finished. The journal shows three lines with `deleted_rows` and no `error`, and each count is `0` on a new database. When `usage.json` asks for less than the database keeps, that target's line has an `error` naming the setting to raise, the other targets still run, and the unit fails, so `systemctl --failed` lists it. The timer starts the purge at 04:30 UTC with up to 15 minutes' delay, after the nightly backup and its verification, and catches up on a missed run after boot. On the database host, read back the audit trail:
+
+```sh
+runuser -u postgres -- psql -d fvpn -Atc "select after_diff->>'table', after_diff->>'deleted_rows' from audit_events where action='retention.purge' order by occurred_at desc limit 3"
+```
+
+It prints `audit_events`, `usage_rollups` and `usage_event_payloads`, each with the count that the journal showed.
 
 ## Step 13. Produce release evidence, then build and register the first release
 

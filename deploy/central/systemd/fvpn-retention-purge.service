@@ -1,0 +1,20 @@
+# /etc/systemd/system/fvpn-retention-purge.service
+# Runs the authorized retention purge once (§15.4, §16.4, F-03) as the
+# fvpn_retention database role. The timer starts it daily; run
+# `systemctl start fvpn-retention-purge.service` to purge now.
+[Unit]
+Description=Freedom VPN Central Retention Purge
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=fvpn
+Group=fvpn
+Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-retention.url
+ExecStart=/usr/local/bin/fvpn-retention-purge -config /etc/fvpn/control.json
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/etc/fvpn

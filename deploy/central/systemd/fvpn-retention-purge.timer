@@ -1,0 +1,13 @@
+# /etc/systemd/system/fvpn-retention-purge.timer
+# Starts the retention purge daily at 04:30 UTC, after the 01:00 backup and the
+# 03:00 restore verification. Persistent runs a missed purge after boot.
+[Unit]
+Description=Daily Freedom VPN Central Retention Purge Timer
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 UTC
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target
