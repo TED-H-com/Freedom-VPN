@@ -358,7 +358,8 @@ type RecoveryCompletion struct {
 	DeadLetteredSinceRecovery map[string]int `json:"dead_lettered_since_recovery"`
 }
 
-// CompleteRecovery is CompleteRecoveryWithReport without a skip reason.
+// CompleteRecovery is CompleteRecoveryWithReport with no skip reason and no
+// accepted waiting node, so it refuses while any serving node still waits.
 func (s *Service) CompleteRecovery(ctx context.Context, actor string) error {
 	_, err := s.CompleteRecoveryWithReport(ctx, CompleteRecoveryRequest{Actor: actor})
 	return err

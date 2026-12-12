@@ -324,8 +324,9 @@ func nodesNotCaughtUpError(waiting []WaitingNode) error {
 		}
 		fmt.Fprintf(&b, "node %s waits for %s", w.NodeID, strings.Join(w.WaitingFor, ", "))
 	}
-	b.WriteString("). recovery-status shows each node's state. Wait for the nodes to report, revoke a node that " +
-		"will not return, or accept each waiting node by its ID with a reason; the nodes and the reason are audited")
+	b.WriteString("). recovery-status shows each node's state. Wait for the nodes to report (an idle node reads its " +
+		"checkpoint after five minutes without upload), revoke a node that will not return, or accept each waiting " +
+		"node by its ID with a reason; the nodes and the reason are audited")
 	reported := waiting
 	if len(reported) > maxReportedOpenStreams {
 		reported = reported[:maxReportedOpenStreams]

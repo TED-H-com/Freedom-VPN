@@ -406,7 +406,8 @@ func (h *UsageHandler) BeginRecovery(ctx context.Context, req usagepkg.RecoveryR
 	return h.service.BeginRecovery(ctx, req)
 }
 
-// CompleteRecovery exits reconciling mode and writes an audit row (§17.3).
+// CompleteRecovery exits reconciling mode and writes an audit row (§17.3). It
+// accepts no waiting node; fvpn-usage-admin complete-recovery is the operator path.
 func (h *UsageHandler) CompleteRecovery(ctx context.Context, actor string) error {
 	return h.service.CompleteRecovery(ctx, actor)
 }
