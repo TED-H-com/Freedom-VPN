@@ -1945,6 +1945,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT created_at, attempt, delivered_at, delivery_receipt, dead_lettered_at, last_error_code FROM outbox_events WHERE id = $1 AND event_type = $2",
+   "roles": [
+    "fvpn_recovery"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT current_database()",
    "roles": [],
    "source": "literal",
@@ -2371,6 +2379,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT generation::text FROM usage_projection_generations WHERE projection_name = $1 AND state = 'active'",
+   "roles": [
+    "fvpn_recovery"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT generation::text, resource_version::text FROM policy_definitions WHERE id = $1",
    "roles": [
     "fvpn_control"
@@ -2663,6 +2679,14 @@
    "roles": [
     "fvpn_control",
     "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT id FROM outbox_events WHERE event_type = $1 AND delivered_at IS NULL AND dead_lettered_at IS NULL ORDER BY created_at, id LIMIT 1",
+   "roles": [
+    "fvpn_recovery"
    ],
    "source": "literal",
    "plan": true
@@ -3858,7 +3882,8 @@
   {
    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
    "roles": [
-    "fvpn_control"
+    "fvpn_control",
+    "fvpn_recovery"
    ],
    "source": "literal",
    "plan": true
@@ -4020,14 +4045,6 @@
    "sql": "SELECT purge_retained($1::text, $2::timestamptz, $3::text)",
    "roles": [
     "fvpn_retention"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
-   "sql": "SELECT purge_retained('usage_event_payloads'::text, $1::timestamptz, $2::text)",
-   "roles": [
-    "fvpn_worker"
    ],
    "source": "literal",
    "plan": true

@@ -1,8 +1,10 @@
 // Command fvpn-usage-admin provides operator CLI commands for usage ledger recovery
 // (freeze, begin-recovery, recovery-status, complete-recovery), operational
-// adjustments, and member drill-down (§15.4, §17.3). Every mutating command records
-// an append-only audit row. recovery-status exits with status 3 when the recovery
-// is not ready yet; other failures exit with status 1.
+// adjustments, projection rebuilds and member drill-down (§15.4, §17.3). Every
+// mutating command records an append-only audit row. recovery-status exits with
+// status 3 when the recovery is not ready yet, and rebuild-projection with --wait
+// and projection-rebuild-status exit with status 3 while the rebuild is pending;
+// other failures exit with status 1.
 package main
 
 import (
@@ -30,7 +32,8 @@ func main() {
 	if err := runMain(ctx, os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "fvpn-usage-admin: %v\n", err)
 		var notReady *notReadyError
-		if errors.As(err, &notReady) {
+		var pending *rebuildPendingError
+		if errors.As(err, &notReady) || errors.As(err, &pending) {
 			os.Exit(3)
 		}
 		os.Exit(1)
@@ -92,7 +95,7 @@ func runMain(ctx context.Context, args []string, stdout io.Writer) error {
 // Run executes an operator subcommand against the given usage.Service and writes JSON to stdout.
 func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("subcommand required: freeze | begin-recovery | recovery-status | complete-recovery | hold-worker | release-worker | adjust | drill-down")
+		return errors.New("subcommand required: freeze | begin-recovery | recovery-status | complete-recovery | hold-worker | release-worker | adjust | rebuild-projection | projection-rebuild-status | drill-down")
 	}
 	sub := args[0]
 	rest := args[1:]
@@ -269,6 +272,58 @@ func Run(ctx context.Context, svc *usage.Service, args []string, stdout io.Write
 		}
 		return writeJSON(stdout, adj)
 
+	case "rebuild-projection":
+		fs := flag.NewFlagSet("rebuild-projection", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		actor := fs.String("actor", "", "actor UUID or identifier")
+		reason := fs.String("reason", "", "non-blank reason (audited)")
+		wait := fs.Duration("wait", 0, "wait up to this long for the worker to finish the rebuild")
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("rebuild-projection: unexpected argument %q", fs.Arg(0))
+		}
+		if *wait < 0 {
+			return errors.New("--wait must not be negative")
+		}
+		rb, err := svc.QueueProjectionRebuild(ctx, *actor, *reason)
+		if err != nil {
+			return err
+		}
+		if *wait > 0 {
+			if rb, err = waitProjectionRebuild(ctx, svc, rb, *wait); err != nil {
+				return err
+			}
+		}
+		if err := writeJSON(stdout, rb); err != nil {
+			return err
+		}
+		return projectionRebuildOutcome(rb, *wait > 0)
+
+	case "projection-rebuild-status":
+		fs := flag.NewFlagSet("projection-rebuild-status", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		eventID := fs.String("event-id", "", "event_id that rebuild-projection printed")
+		if err := fs.Parse(rest); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return fmt.Errorf("projection-rebuild-status: unexpected argument %q", fs.Arg(0))
+		}
+		id, err := uuid.Parse(*eventID)
+		if err != nil {
+			return fmt.Errorf("invalid --event-id: %w", err)
+		}
+		rb, err := svc.ProjectionRebuildStatus(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := writeJSON(stdout, rb); err != nil {
+			return err
+		}
+		return projectionRebuildOutcome(rb, true)
+
 	case "drill-down":
 		fs := flag.NewFlagSet("drill-down", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
@@ -343,6 +398,80 @@ func completeRecoveryWaiting(ctx context.Context, svc *usage.Service, req usage.
 		case <-timer.C:
 		}
 	}
+}
+
+// projectionRebuildPoll is how often --wait reads the rebuild; tests shorten it.
+var projectionRebuildPoll = 2 * time.Second
+
+// projectionRebuildProgress receives rebuild-projection --wait progress lines.
+var projectionRebuildProgress io.Writer = os.Stderr
+
+// waitProjectionRebuild reads the queued rebuild until the worker delivers or
+// dead-letters it, or wait runs out, and returns the last read.
+func waitProjectionRebuild(ctx context.Context, svc *usage.Service, rb usage.ProjectionRebuild, wait time.Duration) (usage.ProjectionRebuild, error) {
+	deadline := time.Now().Add(wait)
+	var last string
+	for rb.State == usage.ProjectionRebuildPending {
+		if msg := rebuildWaitingFor(rb); msg != last {
+			fmt.Fprintf(projectionRebuildProgress, "rebuild-projection: waiting: %s\n", msg)
+			last = msg
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return rb, nil
+		}
+		timer := time.NewTimer(min(projectionRebuildPoll, remaining))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return rb, ctx.Err()
+		case <-timer.C:
+		}
+		next, err := svc.ProjectionRebuildStatus(ctx, rb.EventID)
+		if err != nil {
+			return rb, err
+		}
+		next.AlreadyQueued = rb.AlreadyQueued
+		rb = next
+	}
+	return rb, nil
+}
+
+// rebuildWaitingFor says why a pending rebuild has not run.
+func rebuildWaitingFor(rb usage.ProjectionRebuild) string {
+	switch {
+	case rb.WorkerHeld:
+		return "the worker hold is set; release-worker lets the worker claim it"
+	case rb.LedgerMode != string(usage.LedgerModeNormal):
+		return "the ledger is " + rb.LedgerMode + "; the worker runs the rebuild after complete-recovery"
+	case rb.Attempt > 0:
+		return fmt.Sprintf("the worker has claimed it %d time(s)", rb.Attempt)
+	default:
+		return "no worker has claimed it yet"
+	}
+}
+
+// projectionRebuildOutcome turns the rebuild's state into the exit status: a
+// dead letter is an error, and a pending rebuild is status 3 when the caller
+// waited or asked for the status.
+func projectionRebuildOutcome(rb usage.ProjectionRebuild, waited bool) error {
+	switch rb.State {
+	case usage.ProjectionRebuildDeadLettered:
+		return fmt.Errorf("the worker dead-lettered projection rebuild %s (last error %q); the active generation is still %d", rb.EventID, rb.LastError, rb.ActiveGeneration)
+	case usage.ProjectionRebuildPending:
+		if waited {
+			return &rebuildPendingError{msg: rebuildWaitingFor(rb)}
+		}
+	}
+	return nil
+}
+
+// rebuildPendingError is the result when a rebuild is still pending; the
+// state has already been written to stdout.
+type rebuildPendingError struct{ msg string }
+
+func (e *rebuildPendingError) Error() string {
+	return "projection rebuild is still pending: " + e.msg
 }
 
 // notReadyError is recovery-status's result when something still waits; the

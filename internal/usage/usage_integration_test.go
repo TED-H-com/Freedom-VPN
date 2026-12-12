@@ -165,6 +165,14 @@ func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
+// purgeRetainedPayloads calls the base schema's purge_retained function for raw
+// usage payloads, the same call fvpn-retention-purge makes on its timer (F-02, F-03).
+func purgeRetainedPayloads(ctx context.Context, pool *pgxpool.Pool, cutoff time.Time, reason string) (int64, error) {
+	var deleted int64
+	err := pool.QueryRow(ctx, `SELECT purge_retained('usage_event_payloads'::text, $1::timestamptz, $2::text)`, cutoff.UTC(), reason).Scan(&deleted)
+	return deleted, err
+}
+
 func makeSignedEvent(
 	t *testing.T,
 	node usage.NodeIdentity,
@@ -1319,7 +1327,7 @@ func TestF04_ReplayUnavailableTombstonesAndRetentionPurge(t *testing.T) {
 	}
 
 	// 4. Ingest a clean historical event on node2 in 2026-01 (more than 90 days ago)
-	// and verify F-03 retention purge behavior via PurgeRetainedPayloads.
+	// and verify F-03 retention purge behavior via purge_retained, the function fvpn-retention-purge calls.
 	oldTime := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	env.now = oldTime
 	evOld := makeSignedEvent(t, env.identity2, 1, uuid.New(), oldTime, oldTime.Add(time.Minute), api.UsageQualityComplete, nil, []api.UsageRecord{
@@ -1343,15 +1351,15 @@ func TestF04_ReplayUnavailableTombstonesAndRetentionPurge(t *testing.T) {
 	env.now = time.Date(2026, 10, 28, 15, 0, 0, 0, time.UTC)
 
 	// Cutoff within 90 days of clock_timestamp() is rejected by F-03 retention policy.
-	if _, err := env.svc.PurgeRetainedPayloads(ctx, time.Now().UTC(), "too recent cutoff"); err == nil {
-		t.Fatalf("expected PurgeRetainedPayloads to reject cutoff inside 90-day retention window")
+	if _, err := purgeRetainedPayloads(ctx, env.pool, time.Now().UTC(), "too recent cutoff"); err == nil {
+		t.Fatalf("expected purge_retained to reject cutoff inside 90-day retention window")
 	}
 
 	// Cutoff at 2026-02-01Z (>90 days ago) purges the clean 2026-01 payload while leaving
 	// the 2026-10 gap-period payloads intact.
-	purged, err := env.svc.PurgeRetainedPayloads(ctx, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), "scheduled 90-day raw usage payload retention")
+	purged, err := purgeRetainedPayloads(ctx, env.pool, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), "scheduled 90-day raw usage payload retention")
 	if err != nil {
-		t.Fatalf("PurgeRetainedPayloads(2026-02-01Z): %v", err)
+		t.Fatalf("purge_retained(2026-02-01Z): %v", err)
 	}
 	if purged != 1 {
 		t.Fatalf("expected 1 clean historical payload purged, got %d", purged)

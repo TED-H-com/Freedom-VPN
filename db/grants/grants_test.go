@@ -184,7 +184,7 @@ func TestRuntimeSQLGrantsOnlyTableDML(t *testing.T) {
 	if len(stmts) < 10 {
 		t.Fatalf("runtime.sql has %d statements", len(stmts))
 	}
-	allowed := regexp.MustCompile(`^(REVOKE CREATE ON SCHEMA public FROM PUBLIC|REVOKE ALL ON ALL (TABLES|SEQUENCES|FUNCTIONS) IN SCHEMA public FROM [a-z_, ]+|GRANT USAGE ON SCHEMA public TO [a-z_, ]+|GRANT (SELECT|INSERT|UPDATE|DELETE)( \([a-z_, ]+\))? ON [a-z_, ]+ TO fvpn_[a-z]+|GRANT EXECUTE ON FUNCTION purge_retained\(text, timestamptz, text\) TO fvpn_retention, fvpn_worker|GRANT pg_read_all_data TO fvpn_backup)$`)
+	allowed := regexp.MustCompile(`^(REVOKE CREATE ON SCHEMA public FROM PUBLIC|REVOKE ALL ON ALL (TABLES|SEQUENCES|FUNCTIONS) IN SCHEMA public FROM [a-z_, ]+|GRANT USAGE ON SCHEMA public TO [a-z_, ]+|GRANT (SELECT|INSERT|UPDATE|DELETE)( \([a-z_, ]+\))? ON [a-z_, ]+ TO fvpn_[a-z]+|GRANT EXECUTE ON FUNCTION purge_retained\(text, timestamptz, text\) TO fvpn_retention|GRANT pg_read_all_data TO fvpn_backup)$`)
 	known := append(slices.Clone(Roles), "fvpn_backup")
 	for _, s := range stmts {
 		if !allowed.MatchString(s) {

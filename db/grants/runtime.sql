@@ -161,8 +161,8 @@ TO fvpn_recovery;
 GRANT UPDATE (id) ON node_incarnations TO fvpn_recovery;
 
 -- fvpn_retention: `fvpn-retention-purge`. purge_retained is SECURITY DEFINER and is the
--- only path to retention deletes; the worker also calls it for raw usage payloads.
-GRANT EXECUTE ON FUNCTION purge_retained(text, timestamptz, text) TO fvpn_retention, fvpn_worker;
+-- only path to retention deletes, raw usage payloads included.
+GRANT EXECUTE ON FUNCTION purge_retained(text, timestamptz, text) TO fvpn_retention;
 
 -- fvpn_backup: logical read-only verification (docs/ops/backups.md §2.3).
 GRANT pg_read_all_data TO fvpn_backup;

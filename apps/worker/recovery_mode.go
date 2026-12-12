@@ -21,5 +21,5 @@ var recoveryWaitingTypes = []string{
 	"devices.discover", "node.reconcile", "fleet.update_created", "fleet.first_sync_created",
 	"fleet.update_retry", "fleet.release_support_changed", "node.updated", "node.provision.requested",
 	"node.peer.discover", "release.verify", "policy.activated", "fup.evaluate",
-	"fup.member_generation_changed", "usage.projection_rebuild", "usage.retention_purge",
+	"fup.member_generation_changed", "usage.projection_rebuild",
 }
