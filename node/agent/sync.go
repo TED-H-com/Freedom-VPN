@@ -400,12 +400,25 @@ func (e *Engine) certRenewLead(serial string) time.Duration {
 	return e.certLead
 }
 
+// bootClock is a clock that also counts time the host spent suspended, as
+// CLOCK_BOOTTIME does. The monotonic clock stops during a suspend or a paused
+// virtual machine, so a hold timed by it could outlast the certificate.
+type bootClock interface{ Boot() time.Duration }
+
+// bootNow reads the boot clock, or 0 when the engine's clock has none.
+func (e *Engine) bootNow() time.Duration {
+	if c, ok := e.clock.(bootClock); ok {
+		return c.Boot()
+	}
+	return 0
+}
+
 // noteCertRenewed starts the hold after a renewal. A renewed certificate is
 // due again only once its lifetime less its lead has passed, so the hold lasts
-// half of that by the monotonic clock. Without a monotonic reading there is no
+// half of that by the boot clock. Without a boot clock reading there is no
 // hold.
 func (e *Engine) noteCertRenewed(cert *x509.Certificate) {
-	e.certRenewedAt, e.certRenewGap, e.certRenewHoldLogged = e.clock.Mono(), 0, false
+	e.certRenewedAt, e.certRenewGap, e.certRenewHoldLogged = e.bootNow(), 0, false
 	if e.certRenewedAt > 0 {
 		e.certRenewGap = (cert.NotAfter.Sub(cert.NotBefore) - certRenewLead(cert)) / 2
 	}
@@ -420,13 +433,15 @@ func (e *Engine) certRenewHeld() bool {
 	if e.certRenewGap <= 0 {
 		return false
 	}
-	mono := e.clock.Mono()
-	if mono <= 0 || mono < e.certRenewedAt || mono-e.certRenewedAt >= e.certRenewGap {
+	// A gap is set only with a reading above 0, so a reading lost since the
+	// renewal falls below certRenewedAt and ends the hold.
+	boot := e.bootNow()
+	if boot < e.certRenewedAt || boot-e.certRenewedAt >= e.certRenewGap {
 		return false
 	}
 	if !e.certRenewHoldLogged {
 		e.certRenewHoldLogged = true
-		e.log.Warn("certificate renewal held: the node renewed recently, so check the system clock", "held_for", (e.certRenewGap - (mono - e.certRenewedAt)).Round(time.Second).String())
+		e.log.Warn("certificate renewal held: the node renewed recently, so check the system clock", "held_for", (e.certRenewGap - (boot - e.certRenewedAt)).Round(time.Second).String())
 	}
 	return true
 }

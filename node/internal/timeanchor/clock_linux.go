@@ -41,6 +41,21 @@ func Mono() (time.Duration, error) {
 	return d, nil
 }
 
+// Boot reads CLOCK_BOOTTIME, which unlike CLOCK_MONOTONIC keeps counting
+// while the host is suspended. The agent times its certificate renewal hold
+// with it, so a suspend cannot stretch the hold past the certificate's expiry.
+func Boot() (time.Duration, error) {
+	var ts unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts); err != nil {
+		return 0, fmt.Errorf("timeanchor: CLOCK_BOOTTIME: %w", err)
+	}
+	d, ok := MonotonicDuration(int64(ts.Sec), int64(ts.Nsec))
+	if !ok {
+		return 0, fmt.Errorf("timeanchor: CLOCK_BOOTTIME: %w", unix.EOVERFLOW)
+	}
+	return d, nil
+}
+
 // MonotonicDuration converts a Linux monotonic sample without allowing either
 // the seconds multiplication or the nanoseconds sum to wrap.
 func MonotonicDuration(seconds, nanoseconds int64) (time.Duration, bool) {

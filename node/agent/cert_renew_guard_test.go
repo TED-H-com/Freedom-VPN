@@ -29,8 +29,8 @@ func syncCertN(t *testing.T, r *rig, n int) {
 
 // A node whose wall clock runs fast sees every new certificate as due. After
 // one renewal it holds further renewals for half of the time until the new
-// certificate would really be due, by the monotonic clock, and logs the hold
-// once; when the hold ends it renews again.
+// certificate would really be due, by the boot clock, and logs the hold once;
+// when the hold ends it renews again.
 func TestCertRenew_HeldAfterARenewalWhenTheClockRunsFast(t *testing.T) {
 	r := newRig(t)
 	enrollWithCertTTL(t, r, 30*24*time.Hour)
@@ -68,19 +68,55 @@ func TestCertRenew_HeldAfterARenewalWhenTheClockRunsFast(t *testing.T) {
 	}
 }
 
-// Without a monotonic reading the agent cannot time a hold, so it does not
-// hold: a node that cannot read its monotonic clock keeps renewing as before
-// rather than risk keeping a certificate until it expires.
-func TestCertRenew_NoHoldWithoutAMonotonicReading(t *testing.T) {
+// A host suspended for longer than the hold, as a laptop or a paused virtual
+// machine can be, wakes with its certificate due or expired. The hold is timed
+// by the boot clock, which counts the suspend, so the node renews at once.
+func TestCertRenew_HoldCountsTimeSuspended(t *testing.T) {
 	r := newRig(t)
-	enrollWithCertTTL(t, r, 30*24*time.Hour)
-	r.clock.Set(r.clock.Wall().Add(21*24*time.Hour), 0)
-	syncCertN(t, r, 2)
-	if n := r.srv.CertificateRenewals(); n != 2 {
-		t.Fatalf("renewals = %d without a monotonic reading, want 2", n)
+	enrollWithCertTTL(t, r, 24*time.Hour)
+	id, ok, err := r.eng.store.Identity(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("identity: ok=%t err=%v", ok, err)
 	}
-	if strings.Contains(r.log.String(), "certificate renewal held") {
-		t.Fatalf("hold logged without a monotonic reading:\n%s", r.log.String())
+	r.clock.Advance(id.NotAfter.Sub(r.clock.Wall()) - 7*time.Hour)
+	syncCertN(t, r, 2)
+	if n := r.srv.CertificateRenewals(); n != 1 {
+		t.Fatalf("renewals = %d inside the lead, want 1 and then the hold", n)
+	}
+	r.clock.Suspend(25 * time.Hour)
+	syncCertN(t, r, 1)
+	if n := r.srv.CertificateRenewals(); n != 2 {
+		t.Fatalf("renewals = %d after a 25-hour suspend, want 2", n)
+	}
+}
+
+// Without a boot clock reading the agent cannot time a hold, so it does not
+// hold: a node that cannot read the clock keeps renewing as before rather
+// than risk keeping a certificate until it expires. That holds when the
+// reading was missing at the renewal and when it goes missing afterwards.
+func TestCertRenew_NoHoldWithoutABootClockReading(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		atRenew, next time.Duration
+	}{
+		{"missing at the renewal", 0, time.Hour},
+		{"missing afterwards", time.Hour, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t)
+			enrollWithCertTTL(t, r, 30*24*time.Hour)
+			fast := r.clock.Wall().Add(21 * 24 * time.Hour)
+			r.clock.Set(fast, c.atRenew)
+			syncCertN(t, r, 1)
+			r.clock.Set(fast, c.next)
+			syncCertN(t, r, 1)
+			if n := r.srv.CertificateRenewals(); n != 2 {
+				t.Fatalf("renewals = %d, want 2 with no hold", n)
+			}
+			if strings.Contains(r.log.String(), "certificate renewal held") {
+				t.Fatalf("hold logged:\n%s", r.log.String())
+			}
+		})
 	}
 }
 
