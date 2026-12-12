@@ -260,7 +260,7 @@ Read-back: `fvpn-vault inspect -vault /var/lib/fvpn/staging-authority/vault -che
 
 ## Step 7. Issue TLS certificates and plan their renewal
 
-Control uses one certificate for both listeners. It loads the pair once, at startup (`apps/control/server.go:141`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:204`). The agent listener on `:9443` serves it too, and it requires a client certificate from `agent_ca_file` (`apps/control/server.go:361`). The listener defaults come from `internal/config/config.go:87`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
+Control uses one certificate for both listeners. It loads the pair once, at startup (`apps/control/server.go:141`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:207`). The agent listener on `:9443` serves it too, and it requires a client certificate from `agent_ca_file` (`apps/control/server.go:364`). The listener defaults come from `internal/config/config.go:87`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
 
 | Certificate | Covers | Issued by | Renewal |
 |---|---|---|---|
@@ -278,7 +278,21 @@ Read-back, after Step 12:
 openssl s_client -connect control.example.com:8443 -servername control.example.com -CAfile /etc/fvpn/certs/server-ca.pem -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -subject -enddate
 ```
 
-The subject and expiry match the certificate you installed. With `-verify_return_error` the handshake fails, and nothing is printed, if the chain does not verify against the server CA. Put the expiry dates of the front and control certificates on a calendar or in an alert. Nothing in the product warns before they expire.
+The subject and expiry match the certificate you installed. With `-verify_return_error` the handshake fails, and nothing is printed, if the chain does not verify against the server CA.
+
+Control exports its own expiry dates on its metrics listener, `127.0.0.1:9091` by default (`apps/control/certexpiry.go`). `fvpn_control_tls_certificate_not_after_seconds{certificate="server"}` is the earliest expiry in the chain that both listeners serve. `{certificate="agent_ca"}` is the earliest expiry in `agent_ca_file`. Both are Unix seconds read when control starts, so they change only after the restart that loads a renewed pair. Have the monitoring system that scrapes this listener alert three weeks ahead:
+
+```text
+fvpn_control_tls_certificate_not_after_seconds - time() < 21 * 86400
+```
+
+Read-back on the central host:
+
+```sh
+curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_tls_certificate_not_after_seconds'
+```
+
+Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. The product never sees the front certificate, so put its expiry on a calendar or in the front's own monitoring.
 
 ## Step 8. Install NetBird CE
 
@@ -330,7 +344,7 @@ Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. 
 
 ## Step 11. Serve the portal behind the HTTPS front
 
-Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:160`, `:168`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.
+Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:163`, `:168`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.
 
 **Operator procedure: front and SPA fallback.** Build the portal on the build workstation as in [building portal assets](deploy.md#71-building-central-binaries-and-portal-assets). `apps/portal/vite.config.ts` sets no output directory, so Vite writes to its default, `apps/portal/dist`. Copy that directory's contents to `/srv/fvpn-portal`. This nginx server block follows the lab front in `deploy/devstack/nginx.conf`. It proxies the control routes, gives every other path `index.html`, and logs no query strings:
 
@@ -387,7 +401,7 @@ systemctl is-active fvpn-worker.service
 curl -fsS http://127.0.0.1:9092/readyz
 ```
 
-`/readyz` on control pings the database (`apps/control/server.go:168`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The agent listener must refuse a client without a certificate:
+`/readyz` on control pings the database (`apps/control/server.go:171`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The agent listener must refuse a client without a certificate:
 
 ```sh
 curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443/healthz; echo "exit=$?"
@@ -618,4 +632,4 @@ sysctl net.ipv4.ip_forward
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It has no database TLS procedure for a separate database host (Step 4).
-  - It does not warn before certificates expire (Step 7).
+  - It does not watch the HTTPS front's certificate, and it sends no alerts itself. Control exports its own certificate expiry for the operator's monitoring (Step 7).
