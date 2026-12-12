@@ -255,7 +255,16 @@ listeners without a restart. It refuses a pair it cannot read, a certificate and
 key that do not match, or a certificate that is not valid now, keeps the working
 pair, and logs `control TLS certificate reload failed` with a fixed `reason` once
 per refusal; when it takes a new pair it logs `control TLS certificate reloaded`
-and sets the `server` value. `agent_ca_file` is read at startup (#618). With the optional
+and sets the `server` value (#618). Control rereads `agent_ca_file` on the same
+interval, so a node CA can be added to the bundle before a rotation and dropped
+after it without a restart. It refuses a bundle it cannot read, one that is cut
+off or holds a block that does not decode, a certificate that cannot be parsed or
+is not a CA, or a bundle with no CA valid now, keeps the working bundle, and logs
+`control agent CA reload failed` with a fixed `reason` once per refusal; when it
+takes a new bundle it logs `control agent CA reloaded` and sets the `agent_ca`
+value. A node whose CA was dropped is refused on new handshakes and resumed
+sessions, and a request on a connection already open gets 401 and closes it.
+Startup refuses the same bundles except one with no CA valid now (#620). With the optional
 `public_origin_tls_check_seconds` set (300 to 86400; absent means off), control
 connects to the `public_origin` host at startup and then on that interval and
 verifies the chain the HTTPS front serves against the system trust store.
