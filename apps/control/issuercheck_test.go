@@ -6,8 +6,10 @@ import (
 	"crypto/x509"
 	"io"
 	"log/slog"
+	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,9 +151,14 @@ func TestAPI01_IssuerCheckIsSkippedWhenAnotherCheckCoversItsHost(t *testing.T) {
 		{"https://vpn.example.com", "http://netbird.example.com/api", "https://netbird.example.com/oauth2", true},
 	} {
 		registry := prometheus.NewRegistry()
-		run, err := issuerCheckRunner(tc.origin, tc.netbirdURL, tc.issuer, &seconds, registry, nil)
+		var out strings.Builder
+		run, err := issuerCheckRunner(tc.origin, tc.netbirdURL, tc.issuer, &seconds, registry, slog.New(slog.NewTextHandler(&out, nil)))
 		if err != nil || (run != nil) != tc.started {
 			t.Fatalf("public_origin %q, netbird_url %q, oidc_issuer %q: runner %v, %v; want started=%v", tc.origin, tc.netbirdURL, tc.issuer, run != nil, err, tc.started)
+		}
+		// A covered endpoint is not a misconfiguration, so it logs nothing.
+		if logged := out.String(); logged != "" {
+			t.Fatalf("oidc_issuer %q: logged %q, want nothing", tc.issuer, logged)
 		}
 		for _, name := range []string{issuerCertificateMetric, issuerCheckMetric} {
 			if registered(t, registry, name) != tc.started {
@@ -366,5 +373,60 @@ func TestAPI01_ControlExportsTheIssuerCheckOnItsMetricsListener(t *testing.T) {
 			t.Fatalf("check gauges missing from the metrics listener: %v", values)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// countingListener accepts connections on 127.0.0.1, counts them and closes
+// each at once, so a check against it connects and then fails its handshake.
+func countingListener(t *testing.T) (string, *atomic.Int64) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	var accepted atomic.Int64
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			_ = conn.Close()
+		}
+	}()
+	return listener.Addr().String(), &accepted
+}
+
+// The NetBird and identity provider runners check once at start and then
+// every public_origin_tls_check_seconds, read as seconds.
+func TestAPI01_NetBirdAndIssuerRunnersCheckOnTheConfiguredInterval(t *testing.T) {
+	seconds := 1
+	for name, build := range map[string]func(url string, registry *prometheus.Registry) (func(context.Context) error, error){
+		"NetBird": func(url string, registry *prometheus.Registry) (func(context.Context) error, error) {
+			return netbirdCheckRunner("https://vpn.example.com", url, &seconds, registry, nil)
+		},
+		"identity provider": func(url string, registry *prometheus.Registry) (func(context.Context) error, error) {
+			return issuerCheckRunner("https://vpn.example.com", "https://netbird.example.com/api", url, &seconds, registry, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			address, accepted := countingListener(t)
+			run, err := build("https://"+address+"/path", prometheus.NewRegistry())
+			if err != nil || run == nil {
+				t.Fatalf("runner = %v, %v", run != nil, err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+			defer cancel()
+			if err := run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			// Checks at the start and one second later fall inside the window;
+			// one more allows for a slow first connection.
+			if n := accepted.Load(); n < 1 || n > 3 {
+				t.Fatalf("%d checks in 1.5 seconds with a 1 second interval, want 2", n)
+			}
+		})
 	}
 }
