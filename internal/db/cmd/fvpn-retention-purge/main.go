@@ -1,12 +1,15 @@
 // Command fvpn-retention-purge runs the authorized retention purge (§15.4,
-// §16.4, F-03) for the three targets that purge_retained accepts. It reads
+// §16.4, F-03) for the four targets that purge_retained accepts. It reads
 // the retention periods from the usage configuration that control.json names,
 // derives each cutoff at a UTC midnight, and calls
 // purge_retained(target, cutoff, reason) once per target, each in its own
 // transaction. The database function refuses a cutoff newer than its own
 // retention_config minimum, deletes only eligible rows, and writes one
-// retention.purge audit row per call. Run it daily as the fvpn_retention role,
-// which needs only EXECUTE on purge_retained. It does not purge service logs.
+// retention.purge audit row per call. The closed_members target deletes no
+// row: it clears the personal fields of members closed before the cutoff
+// (closed_member_retention_days, default 30), and its line reports
+// cleared_members. Run it daily as the fvpn_retention role, which needs only
+// EXECUTE on purge_retained. It does not purge service logs.
 package main
 
 import (
@@ -45,12 +48,18 @@ type target struct {
 }
 
 // targets runs payloads before rollups, because a payload is eligible only
-// while clean rollups still cover it.
+// while clean rollups still cover it. closed_members clears rather than
+// deletes, so its count is reported as cleared_members.
 var targets = []target{
 	{"usage_event_payloads", "raw_usage_retention_days", "raw_usage_days"},
 	{"usage_rollups", "rollup_retention_months", "rollup_months"},
 	{"audit_events", "audit_retention_days", "audit_days"},
+	{closedMembers, "closed_member_retention_days", "closed_member_days"},
 }
+
+// closedMembers is the purge_retained target that clears closed members'
+// personal fields (§16.4).
+const closedMembers = "closed_members"
 
 // purger calls purge_retained once and returns the deleted row count.
 type purger interface {
@@ -74,8 +83,10 @@ type result struct {
 	Value       int    `json:"value"`
 	Cutoff      string `json:"cutoff"`
 	DeletedRows *int64 `json:"deleted_rows,omitempty"`
-	DryRun      bool   `json:"dry_run,omitempty"`
-	Error       string `json:"error,omitempty"`
+	// ClearedMembers replaces DeletedRows on the closed_members line.
+	ClearedMembers *int64 `json:"cleared_members,omitempty"`
+	DryRun         bool   `json:"dry_run,omitempty"`
+	Error          string `json:"error,omitempty"`
 }
 
 func main() {
@@ -143,6 +154,8 @@ func run(ctx context.Context, args []string, stdout io.Writer, now time.Time, op
 		if err != nil {
 			failed = true
 			r.Error = describe(targets[i], err)
+		} else if r.Target == closedMembers {
+			r.ClearedMembers = &n
 		} else {
 			r.DeletedRows = &n
 		}
@@ -165,6 +178,8 @@ func planCutoffs(u config.UsageConfig, now time.Time) []result {
 		"raw_usage_retention_days": u.RawUsageRetentionDays,
 		"rollup_retention_months":  u.RollupRetentionMonths,
 		"audit_retention_days":     u.AuditRetentionDays,
+		// Omitted from usage.json, it is the 30-day default.
+		"closed_member_retention_days": u.ClosedMemberDays(),
 	}
 	out := make([]result, 0, len(targets))
 	for _, t := range targets {

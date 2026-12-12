@@ -73,7 +73,7 @@ var runAt = time.Date(2026, 12, 12, 4, 30, 0, 0, time.UTC)
 
 func TestPurgeRunsEachTargetAtItsCutoff(t *testing.T) {
 	control := writeConfigs(t, 90, 24, 365)
-	f := &fakePurger{counts: map[string]int64{"usage_event_payloads": 7, "usage_rollups": 0, "audit_events": 3}}
+	f := &fakePurger{counts: map[string]int64{"usage_event_payloads": 7, "usage_rollups": 0, "audit_events": 3, "closed_members": 2}}
 	closed := 0
 	open := func(_ context.Context, c config.Config) (purger, func(), error) {
 		if c.UsageConfigFile == "" {
@@ -89,6 +89,7 @@ func TestPurgeRunsEachTargetAtItsCutoff(t *testing.T) {
 		{"usage_event_payloads", time.Date(2026, 9, 13, 0, 0, 0, 0, time.UTC), reason},
 		{"usage_rollups", time.Date(2024, 12, 12, 0, 0, 0, 0, time.UTC), reason},
 		{"audit_events", time.Date(2025, 12, 12, 0, 0, 0, 0, time.UTC), reason},
+		{"closed_members", time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC), reason},
 	}
 	if len(f.calls) != len(want) || closed != 1 {
 		t.Fatalf("calls %+v, closes %d", f.calls, closed)
@@ -98,11 +99,37 @@ func TestPurgeRunsEachTargetAtItsCutoff(t *testing.T) {
 			t.Fatalf("call %d = %+v, want %+v", i, f.calls[i], want[i])
 		}
 	}
+	raw := strings.Split(strings.TrimSpace(out.String()), "\n")
 	rs := decode(t, &out)
-	if len(rs) != 3 || rs[0].DeletedRows == nil || *rs[0].DeletedRows != 7 || rs[0].Setting != "raw_usage_retention_days" || rs[0].Value != 90 || rs[0].Cutoff != "2026-09-13T00:00:00Z" {
+	if len(rs) != 4 || len(raw) != 4 || rs[0].DeletedRows == nil || *rs[0].DeletedRows != 7 || rs[0].Setting != "raw_usage_retention_days" || rs[0].Value != 90 || rs[0].Cutoff != "2026-09-13T00:00:00Z" {
 		t.Fatalf("output %s", out.String())
 	}
 	if rs[1].DeletedRows == nil || *rs[1].DeletedRows != 0 || rs[2].Error != "" || rs[2].DryRun {
+		t.Fatalf("output %s", out.String())
+	}
+	// The closed_members line counts cleared members, never deleted rows, and
+	// the omitted setting reads as its 30-day default.
+	if rs[3].Target != "closed_members" || rs[3].Setting != "closed_member_retention_days" || rs[3].Value != 30 ||
+		rs[3].DeletedRows != nil || rs[3].ClearedMembers == nil || *rs[3].ClearedMembers != 2 {
+		t.Fatalf("closed_members line %+v", rs[3])
+	}
+	if strings.Contains(raw[3], "deleted_rows") || !strings.Contains(raw[3], `"cleared_members":2`) {
+		t.Fatalf("closed_members line %s", raw[3])
+	}
+}
+
+func TestClosedMemberWindowFromUsageConfig(t *testing.T) {
+	control := writeConfigs(t, 90, 24, 365)
+	usage := filepath.Join(filepath.Dir(control), "usage.json")
+	if err := os.WriteFile(usage, []byte(`{"signing_config_file":"TEST ONLY unused","raw_usage_retention_days":90,"rollup_retention_months":24,"audit_retention_days":365,"projection_batch_size":512,"closed_member_retention_days":400}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"-config", control, "-dry-run"}, &out, runAt, nil); err != nil {
+		t.Fatal(err)
+	}
+	rs := decode(t, &out)
+	if len(rs) != 4 || rs[3].Target != "closed_members" || rs[3].Value != 400 || rs[3].Cutoff != "2025-11-07T00:00:00Z" {
 		t.Fatalf("output %s", out.String())
 	}
 }
@@ -120,12 +147,12 @@ func TestDryRunPrintsCutoffsWithoutConnecting(t *testing.T) {
 	rs := decode(t, &out)
 	got := make([]string, 0, len(rs))
 	for _, r := range rs {
-		if !r.DryRun || r.DeletedRows != nil {
+		if !r.DryRun || r.DeletedRows != nil || r.ClearedMembers != nil {
 			t.Fatalf("dry-run line %+v", r)
 		}
 		got = append(got, r.Target+"="+r.Cutoff)
 	}
-	want := "usage_event_payloads=2026-11-12T00:00:00Z usage_rollups=2025-12-12T00:00:00Z audit_events=2026-06-15T00:00:00Z"
+	want := "usage_event_payloads=2026-11-12T00:00:00Z usage_rollups=2025-12-12T00:00:00Z audit_events=2026-06-15T00:00:00Z closed_members=2026-11-12T00:00:00Z"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("got %v, want %s", got, want)
 	}
@@ -142,7 +169,7 @@ func TestFailedTargetDoesNotStopTheOthers(t *testing.T) {
 	if !errors.Is(err, errFailed) {
 		t.Fatalf("err = %v", err)
 	}
-	if len(f.calls) != 3 {
+	if len(f.calls) != 4 {
 		t.Fatalf("calls %+v", f.calls)
 	}
 	rs := decode(t, &out)

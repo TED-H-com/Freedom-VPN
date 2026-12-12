@@ -568,13 +568,13 @@ curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 0$'
 
 Each command prints the hold as JSON and writes an audit event. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
 
-**Retention purge.** `fvpn-retention-purge` calls the database's `purge_retained` once for each of its three targets: raw usage payloads, usage rollups and audit events (`internal/db/cmd/fvpn-retention-purge/main.go`). It takes each period from the usage configuration that `control.json` names and cuts at the UTC midnight at or before that age. The database refuses a cutoff newer than its own `retention_config` minimum, which is 35 days, 13 months and 180 days by default. It deletes only payloads that clean rollups cover, and it records one `retention.purge` audit row for each target. So each period in `usage.json` must be at least the matching database value. Service logs are not purged. First print the cutoffs without connecting to the database:
+**Retention purge.** `fvpn-retention-purge` calls the database's `purge_retained` once for each of its four targets: raw usage payloads, usage rollups, audit events and closed members (`internal/db/cmd/fvpn-retention-purge/main.go`). It takes each period from the usage configuration that `control.json` names and cuts at the UTC midnight at or before that age. The database refuses a cutoff newer than its own `retention_config` minimum, which is 35 days, 13 months, 180 days and 30 days by default. It deletes only payloads that clean rollups cover. For a member closed before the cutoff it deletes nothing: it clears the email, display name, admin notes, suspension reason and device names, signs out the member's browser sessions and marks the member cleared, and it keeps the member's id, status, closure date, sign-in binding and billing records. It records one `retention.purge` audit row for each target. So each period in `usage.json` must be at least the matching database value; `closed_member_retention_days` is optional and defaults to 30. Service logs are not purged. First print the cutoffs without connecting to the database:
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-retention-purge -config /etc/fvpn/control.json -dry-run
 ```
 
-It prints one JSON line for each target, with its setting, its cutoff and `"dry_run":true`. Then install the units from the directory copied in Step 2, run the purge once and enable the daily timer:
+It prints one JSON line for each of the four targets, with its setting, its cutoff and `"dry_run":true`. Then install the units from the directory copied in Step 2, run the purge once and enable the daily timer:
 
 ```sh
 cd <copied-dist-directory>
@@ -586,13 +586,13 @@ systemctl enable --now fvpn-retention-purge.timer
 systemctl list-timers fvpn-retention-purge.timer --no-pager
 ```
 
-The service runs as `fvpn` with the `fvpn_retention` DSN, and `systemctl start` returns once the purge has finished. The journal shows three lines with `deleted_rows` and no `error`, and each count is `0` on a new database. When `usage.json` asks for less than the database keeps, that target's line has an `error` naming the setting to raise, the other targets still run, and the unit fails, so `systemctl --failed` lists it. The timer starts the purge at 04:30 UTC with up to 15 minutes' delay, after the nightly backup and its verification, and catches up on a missed run after boot. On the database host, read back the audit trail:
+The service runs as `fvpn` with the `fvpn_retention` DSN, and `systemctl start` returns once the purge has finished. The journal shows three lines with `deleted_rows`, a `closed_members` line with `cleared_members`, and no `error`; each count is `0` on a new database. When `usage.json` asks for less than the database keeps, that target's line has an `error` naming the setting to raise, the other targets still run, and the unit fails, so `systemctl --failed` lists it. The timer starts the purge at 04:30 UTC with up to 15 minutes' delay, after the nightly backup and its verification, and catches up on a missed run after boot. On the database host, read back the audit trail:
 
 ```sh
-runuser -u postgres -- psql -d fvpn -Atc "select after_diff->>'table', after_diff->>'deleted_rows' from audit_events where action='retention.purge' order by occurred_at desc limit 3"
+runuser -u postgres -- psql -d fvpn -Atc "select after_diff->>'table', after_diff->>'deleted_rows' from audit_events where action='retention.purge' order by occurred_at desc limit 4"
 ```
 
-It prints `audit_events`, `usage_rollups` and `usage_event_payloads`, each with the count that the journal showed.
+It prints `closed_members`, `audit_events`, `usage_rollups` and `usage_event_payloads`, each with the count that the journal showed; for `closed_members` the audit's `deleted_rows` is the number of members cleared.
 
 ## Step 13. Produce release evidence, then build and register the first release
 

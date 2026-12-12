@@ -3,6 +3,7 @@
 package db_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/db/migrations"
@@ -21,7 +22,7 @@ func TestReviewD035_PurgeAuditMigrationRoundTrip(t *testing.T) {
 	p := dbtest.NewUnmigrated(t)
 	sqlDB := stdlib.OpenDBFromPool(p)
 	defer sqlDB.Close()
-	old, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS, goose.WithExcludeVersions([]int64{6}))
+	old, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS, goose.WithExcludeVersions([]int64{6, 198}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +45,8 @@ func TestReviewD035_PurgeAuditMigrationRoundTrip(t *testing.T) {
 	}
 	// Other domain migrations already have higher versions. Apply only the
 	// requested backfilled version; do not roll back or rerun domain migrations.
+	// 00198 replaces the body again, so it waits until the round trip is done.
 	if _, err := provider.ApplyVersion(t.Context(), 6, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(t.Context(), p); err != nil {
 		t.Fatal(err)
 	}
 	canonicalBody, metadata := snapshot()
@@ -88,5 +87,15 @@ func TestReviewD035_PurgeAuditMigrationRoundTrip(t *testing.T) {
 		t.Fatal("reapplied Up differs from initial Up")
 	}
 	// Migration/rollback never mutates the already committed audit evidence.
+	reviewRetentionAudit(t, p, "audit_events", "1")
+	// 00198 adds the closed_members target and again keeps owner, grants and
+	// SECURITY DEFINER settings.
+	if err := db.Migrate(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	currentBody, metadata := snapshot()
+	if !strings.Contains(currentBody, "'closed_members'") || metadata != previousMetadata {
+		t.Fatal("00198 did not add closed_members while keeping the function's privileges")
+	}
 	reviewRetentionAudit(t, p, "audit_events", "1")
 }

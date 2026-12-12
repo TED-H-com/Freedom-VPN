@@ -129,3 +129,57 @@ func TestD112_D115UsageSamplingIntervalBound(t *testing.T) {
 		})
 	}
 }
+
+func TestClosedMemberRetentionDays(t *testing.T) {
+	const base = `{"signing_config_file":"secrets/signing.json","raw_usage_retention_days":60,"rollup_retention_months":24,"audit_retention_days":365,"projection_batch_size":512`
+	for _, tc := range []struct {
+		name, setting string
+		want          int
+	}{
+		{"omitted-default", "", 30},
+		{"override", `,"closed_member_retention_days":90`, 90},
+		{"maximum", `,"closed_member_retention_days":3650`, 3650},
+		{"below-minimum", `,"closed_member_retention_days":29`, 0},
+		{"zero", `,"closed_member_retention_days":0`, 0},
+		{"above-maximum", `,"closed_member_retention_days":3651`, 0},
+		{"null", `,"closed_member_retention_days":null`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "usage.json")
+			if err := os.WriteFile(path, []byte(base+tc.setting+"}"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := LoadUsage(path)
+			if tc.want == 0 {
+				var se *SettingError
+				if !errors.As(err, &se) || se.Setting() != "closed_member_retention_days" {
+					t.Fatalf("expected named closed_member_retention_days error, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ClosedMemberDays() != tc.want {
+				t.Fatalf("ClosedMemberDays() = %d, want %d", got.ClosedMemberDays(), tc.want)
+			}
+			if got.Effective()["closed_member_retention_days"] != float64(tc.want) {
+				t.Fatal("effective configuration omitted the closed-member window")
+			}
+			got.ClosedMemberRetentionDays = nil
+			if err := got.Validate(); err != nil {
+				t.Fatalf("programmatic omission must keep the default: %v", err)
+			}
+			if got.ClosedMemberDays() != DefaultClosedMemberRetentionDays {
+				t.Fatal("programmatic omission did not select the 30-day default")
+			}
+			encoded, err := json.Marshal(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(encoded), "closed_member_retention_days") {
+				t.Fatal("omitted programmatic window serialized as an explicit value")
+			}
+		})
+	}
+}
