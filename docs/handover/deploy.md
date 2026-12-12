@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 58](follow-up-58.md), #562 through #567 at `486b4de4`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -109,11 +109,11 @@ The isolated verifier starts with its own PostgreSQL configuration, HBA and iden
 
 PostgreSQL's connection limit must cover each worker's pool, each control process's pool (the `db.Open` default is 10), the migrator, backup, administrative and other clients, and PostgreSQL's reserved connections. One control and one worker at the default concurrency have a combined pool maximum of 34 connections; these are maxima, not the number of connections already open.
 
-Carried gap: first-host pgBackRest provisioning, initial stanza/base backup, and delivery of repository credentials to PostgreSQL archiving are not completed by the fragment below. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+The fragment below does not provision the repository by itself. [Walkthrough Step 5](first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives first-host pgBackRest provisioning, the initial stanza and base backup, and an isolated verification before the timers. PostgreSQL archiving receives the repository credentials from the systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf`, which loads `/etc/fvpn/secrets/pgbackrest-repo.env` into the unit that runs the server (#569).
 
 In `postgresql.conf` `[production only]`:
 
-Carried gap: database TLS certificate/key installation and client CA distribution (including `/etc/fvpn/certs/db-ca.pem` in the migration DSN) have no production procedure in this repository. Provision and verify them before using these TLS examples. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples. Control and worker log a warning at startup when their DSN can leave the host without verified TLS (#572).
 
 ```ini
 ssl = on
@@ -186,7 +186,7 @@ For an existing deployment, first run the [identity duplicate pre-check and reme
 Build and run `fvpn-migrate` using `FVPN_DATABASE_URL` (`fvpn-migrate` never logs or prints connection credentials):
 
 `[Verified on dev/test stack]`
-Carried gap: provision database TLS and distribute the client CA before using the migrator DSN below; [§3.1](#31-postgresql-17-server--wal-archiving-configuration) records the missing production procedure.
+Provision database TLS and distribute the client CA before using the migrator DSN below, as in [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations); [§3.1](#31-postgresql-17-server--wal-archiving-configuration) gives the server settings.
 
 ```bash
 CGO_ENABLED=0 GOTOOLCHAIN=local go build -trimpath -o /usr/local/bin/fvpn-migrate ./internal/db/cmd/fvpn-migrate
@@ -271,7 +271,7 @@ Keep `oidc_issuer` canonical and identical for control, worker, and NetBird iden
    ```
 3. **Mandatory Security Baseline (`§7.1`, `ISO01`)**:
    - Create a dedicated NetBird **Service User** with the `admin` role and generate a Personal Access Token (PAT). Write the PAT to `/etc/fvpn/secrets/netbird.token` (`chmod 0600`). Never place this token in `apps/portal` or on exit nodes.
-   - Delete or disable NetBird's built-in `Default` (`All-to-All`) access control policy immediately (`internal/netbird.Client.RemoveDefaultPolicy` / `BootstrapAccess`). Member-to-member traffic must be blocked at both the NetBird control plane and the exit-node `inet fvpn` nftables data plane.
+   - Delete NetBird's built-in `Default` (`All-to-All`) access control policy before any member peer joins. `fvpn-netbird-bootstrap remove-default-policy` calls `internal/netbird.Client.RemoveDefaultPolicy`, and `fvpn-netbird-bootstrap access` calls `BootstrapAccess` to create the DNS access policies and nameserver group ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) and [Step 16](first-deployment.md#step-16-wire-the-adguard-home-resolver), #571). Member-to-member traffic must be blocked at both the NetBird control plane and the exit-node `inet fvpn` nftables data plane.
 
 ### 4.3 AdGuard Home Resolvers (`v0.107.59`) (`§12`, `docs/dns/BACKEND.md`, `docs/dns/PRIVACY.md`)
 
@@ -371,7 +371,7 @@ Carried gap: the Portal hosting procedure carried in §1 is needed for these end
 
 Carried gap: create the central configuration/secret directories and service account with the access required in §7.2 before installing this file; that provisioning procedure remains absent.
 
-Carried gap: server TLS issuance, installation, renewal and trust-chain distribution are not provided. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener, read at startup (#570).
 
 Carried gap: provisioning the OIDC client-secret file consumed by this control configuration is still required; see [§4.1](#41-oidc-provider-91-161-d-052-docscontrolauthmd-docsmembersreadmemd-docse2ereadmemd).
 
@@ -604,7 +604,7 @@ For the FileProvider staging layout from §5.3, install the following units as t
 overrides (`internal/config/config.go`). Both units can therefore share
 `control.json` while explicitly selecting their own runtime DSN file:
 
-Carried gap: production startup also depends on the server/database TLS and OIDC/billing-secret provisioning carried in §§3.1, 4.1 and 6.1–6.2. The staging FileProvider and broad database grants do not implement production custody/anti-rollback or the intended least-privilege grant set. Satisfy those prerequisites before treating these units as a production deployment.
+Carried gap: production startup also depends on the server TLS and OIDC/billing-secret provisioning carried in §§4.1 and 6.1–6.2, and on the database TLS that §3.1 describes for a database on its own host. The staging FileProvider and broad database grants do not implement production custody/anti-rollback or the intended least-privilege grant set. Satisfy those prerequisites before treating these units as a production deployment.
 
 ```ini
 # /etc/systemd/system/fvpn-control.service

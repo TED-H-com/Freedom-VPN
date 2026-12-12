@@ -1,0 +1,52 @@
+{
+  "source_commit": "bcef68373867f2e27790b96409f9bf4a3ffc8bd4",
+  "merged_prs": [
+    568,
+    569,
+    570,
+    571,
+    572
+  ],
+  "prs": [
+    {
+      "number": 568,
+      "title": "Handover: cut 58 records #562 through #567 and brings the installer guides up to date",
+      "merge_commit": "55abf96c31c8d97a5e021a3b31e7ed9c5b44f565",
+      "pre_merge_head": "e269e969a865a8188bc6c01d363d9d1eb8ac3213",
+      "merged_at": "2026-12-12T03:55:37Z",
+      "roadmap_commit": "55abf96c31c8d97a5e021a3b31e7ed9c5b44f565"
+    },
+    {
+      "number": 569,
+      "title": "Backup: ship the drop-in that gives the PostgreSQL archiver its repository environment",
+      "merge_commit": "2e5ee6ead1a82a404c3b0bbda4ee15e60b5b484b",
+      "pre_merge_head": "d6e76a15c2f038eca534f400a41296d0298fa68c",
+      "merged_at": "2026-12-12T04:06:39Z",
+      "roadmap_commit": "2e5ee6ead1a82a404c3b0bbda4ee15e60b5b484b"
+    },
+    {
+      "number": 570,
+      "title": "Control: export certificate expiry so monitoring can warn before it lapses",
+      "merge_commit": "703e629aeb500c5a90c02bbde1ec775f2bf3c475",
+      "pre_merge_head": "c2bb29d3458898ee016b8ea9641fbea61ed5f712",
+      "merged_at": "2026-12-12T04:18:56Z",
+      "roadmap_commit": "703e629aeb500c5a90c02bbde1ec775f2bf3c475"
+    },
+    {
+      "number": 571,
+      "title": "NetBird: add fvpn-netbird-bootstrap for Default policy removal and DNS access",
+      "merge_commit": "f667e2407b4d453b48e5a12fa528338f1b9a25a8",
+      "pre_merge_head": "3e3ccd44a322ab293108fee7cf3b0a3c4f2a9d62",
+      "merged_at": "2026-12-12T04:34:03Z",
+      "roadmap_commit": "f667e2407b4d453b48e5a12fa528338f1b9a25a8"
+    },
+    {
+      "number": 572,
+      "title": "Database: warn when the DSN can leave the host without verified TLS, and document a separate database host",
+      "merge_commit": "bcef68373867f2e27790b96409f9bf4a3ffc8bd4",
+      "pre_merge_head": "6568d74a3770cfcb828e0f5616b1ac4e1314b819",
+      "merged_at": "2026-12-12T04:44:51Z",
+      "roadmap_commit": "bcef68373867f2e27790b96409f9bf4a3ffc8bd4"
+    }
+  ]
+}

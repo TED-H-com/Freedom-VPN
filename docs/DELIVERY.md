@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 59](handover/follow-up-59.md) 記錄 `bcef6837` 的 #568 至 #572。部署指南與備份指南改為以逐步部署指南說明第一台主機的備份佈建，並說明 systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` 為 PostgreSQL 歸檔提供備份庫環境變數。部署指南也指向逐步部署指南中資料庫位於獨立主機時的程序與啟動警告，說明 `fvpn-netbird-bootstrap` 移除 NetBird 的 `Default` 政策並建立 DNS 存取，並列出憑證到期指標；control README 也記載該指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 58 的紀錄，唯 #569 補上將備份庫環境變數交給 PostgreSQL 歸檔，#572 為資料庫位於獨立主機時的 TLS 提供營運程序。
+
 [Follow-up 58](handover/follow-up-58.md) 記錄 `486b4de4` 的 #562 至 #567。部署指南與營運指南改為說明安裝程式的 `--enroll-url`（在公開 listener 註冊，節點在 agent listener 執行）、重新執行時保留手寫的 `dns` 物件，以及安裝程式在最後一步開啟的 IPv4 轉送；節點 README 連結重新執行的規則。有日期的紀錄沒有變動。既有缺口維持 follow-up 57 的紀錄，唯 #565 與 #566 補上兩項：兩個 listener 與安裝程式單一 control 來源之間的端點路由，以及重新執行會移除 `dns`。
 
 [Follow-up 57](handover/follow-up-57.md) 記錄 `73c42c80` 的 #555 至 #561。部署指南改為連結[首次部署逐步指南](handover/first-deployment.md)，並以 `fvpn-release evidence` 取代原本的發行證據缺口；發行指令參考列出此指令；兩份 README 連結逐步指南與入口網站畫面。有日期的紀錄沒有變動。既有缺口維持 follow-up 56 的紀錄，唯發行證據缺口已由 #561 補上。
@@ -53,9 +55,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 58](handover/follow-up-58.md)
-保存 `486b4de4` 的 #562 至 #567 交付切點；較早的
-[follow-up 57](handover/follow-up-57.md) 保留 `73c42c80` 的 #555 至 #561。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 59](handover/follow-up-59.md)
+保存 `bcef6837` 的 #568 至 #572 交付切點；較早的
+[follow-up 58](handover/follow-up-58.md) 保留 `486b4de4` 的 #562 至 #567。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

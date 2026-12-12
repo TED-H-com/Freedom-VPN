@@ -246,7 +246,10 @@ with domain builds. It exports `fvpn_control_http_requests_total{route,status}`
 with bounded normalized route labels and `fvpn_control_rate_limited_total{class,limiter}`
 (`limiter` in `{"address","subject","concurrency"}`) for HTTP 429 responses (D-060).
 The per-class API concurrency gate uses `limiter="concurrency"`. Login and session
-concurrency refusals on `/auth/*` use `limiter="address"`. Startup
+concurrency refusals on `/auth/*` use `limiter="address"`.
+`fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
+in Unix seconds, of the server chain both listeners serve (`server`) and of
+`agent_ca_file` (`agent_ca`), read at startup (#570). Startup
 logs record the actual bound address, including an ephemeral port when configured
 as zero. Metrics starts and drains with the other listeners; a listener failure
 stops the application. Control and worker need distinct metrics ports when hosted

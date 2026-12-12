@@ -259,7 +259,7 @@ The first prints `fvpn_control|t|TLSv1.3` and `fvpn_worker|t|TLSv1.3`, and the s
 
 ## Step 5. Provision the first backup before enabling timers
 
-This step creates the pgBackRest repository and stanza. It takes the first full backup and proves it restores in isolation. Only after that does it enable the timers. The [backup guide](../ops/backups.md#31-production-schedule-deploybackupsystemd) says that first-host provisioning is absent. These commands fill that gap from the product's own scripts and units.
+This step creates the pgBackRest repository and stanza. It takes the first full backup and proves it restores in isolation. Only after that does it enable the timers. The [backup guide](../ops/backups.md#31-production-schedule-deploybackupsystemd) points here for first-host provisioning. These commands use the product's own scripts and units.
 
 1. Create the writable directories that the units name (`ReadWritePaths` in `deploy/backup/systemd/fvpn-backup-full.service`). Install the repository configuration from Profile A of `deploy/backup/pgbackrest.conf.example`, as in [repository configuration](../ops/backups.md#22-pgbackrest-repository-configuration-deploybackuppgbackrestconfexample). Then install the scripts and units, but do not enable anything yet:
 
