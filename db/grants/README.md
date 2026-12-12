@@ -190,10 +190,11 @@ as `fvpn_migrator` then complete it. The test upgrades the source in place the s
 way and compares the two: the schema with its owners and grants, the applied
 migrations and every table's rows must match. The migration log and the worker
 hold row are left out of the row comparison because they record when the
-migrations ran; the worker hold row must match apart from that time. The later migrations work on the restored rows: `00197` seeds the released
-worker hold, and `00198`'s purge target clears the restored closed member, whose
-email its check constraint then refuses to put back. So restoring into a newer
-release is the sequence above with `fvpn-migrate up` before `fvpn-migrate grants`:
+migrations ran; the worker hold row must match apart from that time. The later
+migrations work on the restored rows: `00197` seeds the released worker hold, and
+`00198`'s purge target clears the restored closed member, whose email its check
+constraint then refuses to put back. So restoring into a newer release is the
+sequence above with `fvpn-migrate up` before `fvpn-migrate grants`:
 
 ```sh
 FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate status   # later migrations pending
@@ -212,8 +213,8 @@ own in `fleet_config`, `retention_config`, `usage_ledger_epochs`,
 the archive's copy of each of them stops on a duplicate key. With those tables
 left out, the load still stops on a foreign key between members and identity
 bindings, which reference each other through keys checked at once. In the
-archive's order the binding comes first and stops on its member key; with members
-moved ahead, the member stops on its canonical identity key, so no order loads
+archive's order the binding comes first and stops on its member key; loaded ahead
+of the bindings, members stop on their canonical identity key, so no order loads
 both. Four more pairs reference each other the same way (plans and plan
 revisions, policy definitions and revisions, nodes and node incarnations, usage
 ledger epochs and recovery records), each through at least one key checked at
@@ -223,8 +224,10 @@ then `fvpn-migrate up` when the release is newer.
 `pg_dump` and `pg_restore` must be no older than the server. The tests take them
 from `FVPN_TEST_PG_BINDIR` when it is set and must then run; the PostgreSQL workflow
 points it at wrappers around `testdata/container-pgtool.sh`, which run the service
-container's PostgreSQL 17 tools. A relative `FVPN_TEST_PG_BINDIR` is resolved from
-the package directory. Without the variable the tests use `PATH` and skip when the
+container's PostgreSQL 17 tools. Those tools see standard input but no files from
+the test, so the tests pipe archives to them and pick tables with `--table` rather
+than a list file. A relative `FVPN_TEST_PG_BINDIR` is resolved from the package
+directory. Without the variable the tests use `PATH` and skip when the
 tools are missing or older than the server.
 
 ## Changing the grants

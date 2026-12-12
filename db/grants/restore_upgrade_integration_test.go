@@ -6,9 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -204,48 +202,39 @@ func TestLogicalRestore_OlderDumpUpgradesAfterRestore(t *testing.T) {
 }
 
 // restoreDataOnly runs pg_restore --data-only --single-transaction as the
-// migrator stand-in with fvpn.restore on for the session, restoring only the
-// archive entries in list, and returns its combined output and error.
-func restoreDataOnly(ctx context.Context, t *testing.T, o ownerDB, tools pgTools, dsn string, dump []byte, list string) ([]byte, error) {
+// migrator stand-in with fvpn.restore on for the session, restoring the data of
+// only the named tables, and returns its combined output and error. pg_restore
+// loads them in the archive's order. The tables are chosen with --table rather
+// than a list file because the PostgreSQL workflow's tools run inside the
+// service container, which sees standard input but no files from the test.
+func restoreDataOnly(ctx context.Context, t *testing.T, o ownerDB, tools pgTools, dsn string, dump []byte, tables []string) ([]byte, error) {
 	t.Helper()
 	cfg, err := pgconn.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal("invalid test database URL")
 	}
-	path := filepath.Join(t.TempDir(), "restore.list")
-	if err := os.WriteFile(path, []byte(list), 0o600); err != nil {
-		t.Fatal(err)
+	args := []string{"--data-only", "--single-transaction", "--exit-on-error", "--no-password",
+		"--role=" + o.migrator(), "--dbname=" + cfg.Database}
+	for _, table := range tables {
+		args = append(args, "--table="+table)
 	}
-	cmd := exec.CommandContext(ctx, tools.restore, "--data-only", "--single-transaction", "--exit-on-error", "--no-password",
-		"--use-list="+path, "--role="+o.migrator(), "--dbname="+cfg.Database)
+	cmd := exec.CommandContext(ctx, tools.restore, args...)
 	cmd.Env = append(libpqEnv(t, dsn), "PGOPTIONS=-c fvpn.restore=on")
 	cmd.Stdin = bytes.NewReader(dump)
 	return cmd.CombinedOutput()
 }
 
-// tocDataLine returns the archive's TABLE DATA entry for table, or "".
-func tocDataLine(toc []byte, table string) string {
+// tocDataTables returns the tables in public that have a TABLE DATA entry in
+// the archive's table of contents, in the archive's order.
+func tocDataTables(toc []byte) []string {
+	var tables []string
 	for _, line := range strings.Split(string(toc), "\n") {
 		f := strings.Fields(line)
-		if len(f) >= 7 && f[3] == "TABLE" && f[4] == "DATA" && f[5] == "public" && f[6] == table {
-			return line
+		if len(f) >= 7 && f[3] == "TABLE" && f[4] == "DATA" && f[5] == "public" {
+			tables = append(tables, f[6])
 		}
 	}
-	return ""
-}
-
-// dataListWithout returns the archive's table of contents with the TABLE DATA
-// entries of the named tables left out.
-func dataListWithout(toc []byte, tables ...string) string {
-	var keep []string
-	for _, line := range strings.Split(string(toc), "\n") {
-		f := strings.Fields(line)
-		if len(f) >= 7 && f[3] == "TABLE" && f[4] == "DATA" && f[5] == "public" && slices.Contains(tables, f[6]) {
-			continue
-		}
-		keep = append(keep, line)
-	}
-	return strings.Join(keep, "\n")
+	return tables
 }
 
 // TestLogicalRestore_DataOnlyIntoMigratedSchemaStops shows why the database
@@ -256,8 +245,8 @@ func dataListWithout(toc []byte, tables ...string) string {
 // seeded table on its own stops on a duplicate key. With those tables left out,
 // the load still stops on a foreign key between members and identity bindings,
 // which reference each other through keys checked at once: in the archive's
-// order the binding comes first and stops on its member key, and with members
-// moved ahead the member stops on its canonical identity key, so no order loads
+// order the binding comes first and stops on its member key, and members loaded
+// ahead of the bindings stop on their canonical identity key, so no order loads
 // both. Each failed load rolls back.
 func TestLogicalRestore_DataOnlyIntoMigratedSchemaStops(t *testing.T) {
 	o := newOwnerDB(t)
@@ -288,11 +277,11 @@ func TestLogicalRestore_DataOnlyIntoMigratedSchemaStops(t *testing.T) {
 		t.Fatalf("a migrated database holds rows in %v, want %v", seeded, seededSingletons)
 	}
 	before := tableDigests(ctx, t, target)
-	// fails runs one data-only restore of list, which must fail with want in its
-	// output and leave every table as it was.
-	fails := func(step, list, want string) {
+	// fails runs one data-only restore of tables, which must fail with want in
+	// its output and leave every table as it was.
+	fails := func(step string, tables []string, want string) {
 		t.Helper()
-		out, err := restoreDataOnly(ctx, t, o, tools, targetDSN, dump, list)
+		out, err := restoreDataOnly(ctx, t, o, tools, targetDSN, dump, tables)
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
 			t.Fatalf("%s: %v, want a failed restore\n%s", step, err, out)
@@ -308,20 +297,26 @@ func TestLogicalRestore_DataOnlyIntoMigratedSchemaStops(t *testing.T) {
 		}
 	}
 
+	archived := tocDataTables(toc)
 	for _, table := range seededSingletons {
-		line := tocDataLine(toc, table)
-		if line == "" {
+		if !slices.Contains(archived, table) {
 			t.Fatalf("the archive has no data entry for %s", table)
 		}
-		fails("data-only restore of "+table, line+"\n", "duplicate key value violates unique constraint")
+		fails("data-only restore of "+table, []string{table}, "duplicate key value violates unique constraint")
 	}
 
-	rest := dataListWithout(toc, append([]string{"goose_db_version"}, seededSingletons...)...)
-	members, bindings := tocDataLine(toc, "members"), tocDataLine(toc, "identity_bindings")
-	if members == "" || bindings == "" || strings.Index(rest, bindings) > strings.Index(rest, members) {
-		t.Fatalf("the archive does not list identity_bindings data ahead of members data:\n%s", rest)
+	var rest []string
+	for _, table := range archived {
+		if table != "goose_db_version" && !slices.Contains(seededSingletons, table) {
+			rest = append(rest, table)
+		}
+	}
+	bindings, members := slices.Index(rest, "identity_bindings"), slices.Index(rest, "members")
+	if bindings < 0 || members < 0 || bindings > members {
+		t.Fatalf("the archive does not list identity_bindings data ahead of members data: %v", rest)
 	}
 	fails("data-only restore in the archive's order", rest, `violates foreign key constraint "identity_bindings_member_id_fkey"`)
-	reordered := strings.Replace(dataListWithout([]byte(rest), "members"), bindings, members+"\n"+bindings, 1)
-	fails("data-only restore with members first", reordered, `violates foreign key constraint "members_canonical_identity_fk"`)
+	// Within one transaction a key checked at once is checked when the member
+	// rows load, so members ahead of the bindings stop exactly as members alone.
+	fails("data-only restore with members first", []string{"members"}, `violates foreign key constraint "members_canonical_identity_fk"`)
 }
