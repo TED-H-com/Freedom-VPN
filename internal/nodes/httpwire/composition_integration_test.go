@@ -171,11 +171,25 @@ func TestAT06_AT28_NodeCompositionUsesMiddlewareAndPKI(t *testing.T) {
 	app.Public.Handler.ServeHTTP(w, req)
 	enrolled := decode[api.EnrollResponse](t, w, 201)
 	cert := pkitest.Certificate(t, enrolled.CertificatePem)
+	// crypto/tls ends every verified chain at a CA from agent_ca_file, and
+	// control refuses a chain that ends at a CA the bundle no longer holds.
+	caPEM, e := os.ReadFile(n.CACertificateFile)
+	if e != nil {
+		t.Fatal(e)
+	}
+	caBlock, _ := pem.Decode(caPEM)
+	if caBlock == nil {
+		t.Fatal("node CA fixture holds no PEM block")
+	}
+	nodeCA, e := x509.ParseCertificate(caBlock.Bytes)
+	if e != nil {
+		t.Fatal(e)
+	}
 	for _, identity := range []*x509.Certificate{nil, cert} {
 		req := httptest.NewRequest("POST", "/api/v1/agent/bootstrap", nil)
 		req.Header.Set("X-Node-ID", uuid.NewString())
 		if identity != nil {
-			req.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{identity}}}
+			req.TLS = &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{identity, nodeCA}}}
 		}
 		w := httptest.NewRecorder()
 		app.Agent.Handler.ServeHTTP(w, req)
