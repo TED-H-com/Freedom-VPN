@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 66](follow-up-66.md), #591 through #593 at `adf729ee`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 68](follow-up-68.md), #597 and #598 at `da0bde79`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 67](follow-up-67.md), #594 through #596 at `857e3563`; source-backed changes, verification boundaries and carried gaps.
 
 Historical follow-up 17 cutoff: [follow-up 17 operator evidence](follow-up-17.md). #313
 harness-proves the SECOPS-21 first-offer capture (2/0/0, delivery 4 > retained 3,
@@ -274,7 +274,7 @@ D-095 (#270), restore runbook Step 1: keep control and worker stopped, restore T
   ```
   `RESTORED_RECOVERY_DSN_FILE` names an operator-provisioned, service-readable mode-`0600` file containing the `fvpn_recovery` DSN for the checked restored candidate; use the same override for begin-recovery and complete-recovery below. `FVPN_DATABASE_URL_FILE` overrides the control-role default ([Central configuration](../control/README.md)).
 
-  While `mode = 'frozen'`, `POST /api/v1/agent/usage-batches` returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`) and never ACKs events against stale watermarks. Ingest share-locks the ledger before the stream checkpoint (#549), so a freeze waits for an event that is being written and nothing is accepted after the freeze commits. Keep `fvpn-control` and `fvpn-worker` stopped until step 3.2.
+  While `mode = 'frozen'`, `POST /api/v1/agent/usage-batches` returns `503 DEPENDENCY_UNAVAILABLE` (`retryable: true`) and never ACKs events against stale watermarks. Ingest share-locks the ledger before the stream checkpoint (#549), so a freeze waits for an event that is being written and nothing is accepted after the freeze commits. Keep `fvpn-control` and `fvpn-worker` stopped until step 3.2. Moving the ledger out of `normal` also sets the worker hold in the same transaction unless one is already set (#598, [worker hold](../usage/WIRING.md#worker-hold)), so the output's `worker_hold.held` reads `true` and a worker that starts on this database claims nothing until step 3.2 releases it.
 
 ### Phase 3: Rotate `ledger_epoch` and Start Central Services (`§17.3 Steps 2–6`)
 
@@ -296,7 +296,7 @@ D-095 (#270), restore runbook Step 1: keep control and worker stopped, restore T
 - [ ] **3.2 Start `fvpn-control` alone; keep `fvpn-worker` held** `[production only]`:
     Carried gap, partly closed: while the ledger is `frozen` or `reconciling`, control issues no member grants, reads no entitlements and refuses a replay of a stored lease that has member grants (#541). It still issues grant-less leases, and a published, registered node is capped at 60 seconds even when it is ready and unfrozen, when that is shorter than the fleet maximum. Holding the worker is not a global forwarding fence, and D-076 requires an earlier authorized observation plus a current withdrawal. The worker started below claims only its recovery types and publication withdrawals while the ledger is not `normal` (#546), but that list includes `device.authorized` and `members.reconcile`, so it must still start only after the recorded withdrawals are re-applied. `complete-recovery` (step 6.2) waits for the replay gaps central can see, for the worker's billing and member catch-up, and for every serving node to report, return the usage events the restore lost and apply its newest desired state, as spec §17.4 step 5 requires (#592); `fvpn-usage-admin recovery-status` reports each node in step 6.1 (#586). The order here reduces exposure but does not establish that fail-closed recovery boundary.
 
-  Set the worker hold first (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:
+  Step 2.3's freeze already set the worker hold (#598); the `hold-worker` command below replaces its reason with this restore's, and sets the hold again if anyone released it since (#581, [worker hold](../usage/WIRING.md#worker-hold)). It is a row in the restored database, so a worker that systemd starts at boot claims nothing until it is released below:
 
   ```bash
   FVPN_DATABASE_URL_FILE="${RESTORED_RECOVERY_DSN_FILE:?supply the restored candidate recovery DSN file}" \

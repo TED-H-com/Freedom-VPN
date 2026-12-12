@@ -113,9 +113,11 @@ worker that starts or restarts while it is set stays idle; control keeps serving
 requests and the schedules keep queuing their coalesced rows. On an idle poll, and
 on its first claim after it saw the hold, the dispatcher reads the row, exports
 `fvpn_worker_held` (1 while held) and logs each hold and release once. Both
-commands append `worker.hold` or `worker.release` audit events. The restore
-procedures set the hold before control starts and release it once the recorded
-withdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)
+commands append `worker.hold` or `worker.release` audit events. `fvpn-usage-admin
+freeze`, and a `begin-recovery` run straight from `normal`, set the hold in the
+same transaction unless it is already set (#598), so a worker started on a
+restored database stays idle without a separate step. The restore procedures
+release it once the recorded withdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)
 gives the commands and read-backs.
 
 `fvpn-worker -config control.json` uses the same secret-file/configuration loader.
