@@ -84,3 +84,31 @@ func TestReadRecordsAgainstSchema(t *testing.T) {
 		t.Fatalf("summary = %+v", got.Summary)
 	}
 }
+
+// TestReadReceivedAgainstSchema runs the inbox query against the migrated
+// schema: it maps the requested IDs the inbox holds for the requested provider
+// only to their processing status, and asks nothing for an empty list.
+func TestReadReceivedAgainstSchema(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	for _, row := range []struct{ source, id, status string }{
+		{"stripe", "TEST-evt-delivered", "succeeded"}, {"stripe", billing.RecoveryEventID("TEST-evt-recovered"), "pending"}, {"fake", "TEST-evt-other-provider", "succeeded"},
+	} {
+		if _, err := pool.Exec(ctx, `INSERT INTO inbox_events (id, source, external_event_id, payload_hash, encrypted_payload, event_type, processing_status)
+			VALUES ($1, $2, $3, $4, '\x00', 'invoice.paid', $5)`, uuid.New(), row.source, row.id, make([]byte, 32), row.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := readReceived(ctx, pool, "stripe", []string{"TEST-evt-delivered", billing.RecoveryEventID("TEST-evt-delivered"),
+		"TEST-evt-recovered", billing.RecoveryEventID("TEST-evt-recovered"), "TEST-evt-other-provider", "TEST-evt-missing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"TEST-evt-delivered": "succeeded", billing.RecoveryEventID("TEST-evt-recovered"): "pending"}
+	if len(got) != len(want) || got["TEST-evt-delivered"] != "succeeded" || got[billing.RecoveryEventID("TEST-evt-recovered")] != "pending" {
+		t.Fatalf("received = %v, want %v", got, want)
+	}
+	if got, err := readReceived(ctx, nil, "stripe", nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty list = %v, %v", got, err)
+	}
+}

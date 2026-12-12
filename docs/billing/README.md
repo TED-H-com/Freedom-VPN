@@ -149,6 +149,52 @@ means at least one `replay` or `manual` line, 2 a usage error and 1 any other
 failure, including a subscription from the other mode in the list. A list longer
 than 100,000 subscriptions fails rather than being cut.
 
+### Provider events after the restore point
+
+The subscription inventory restores what Stripe holds now for subscriptions the
+database lacks. Subscriptions the database holds also changed after the restore
+point: a renewal was paid, a payment failed, a refund went through. Stripe does
+not send those webhooks again, because the lost database already acknowledged
+them. `billing.reconcile` reads every stored subscription eventually; `-events`
+finds the affected ones now:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z -events
+```
+
+It lists every Stripe event of the types billing processing routes
+(`customer.subscription.*`, `invoice.*`, `checkout.session.completed` and
+`charge.refunded`) created from 72 hours before the restore point, because
+Stripe retries a failed live-mode delivery for up to three days, and compares
+each with the restored inbox. Stripe lists events for 30 days only: the list
+starts no earlier than that, `listed_from` in the summary says where it started,
+and a restore point more than 30 days ago is refused. Each event line has an
+`action`:
+
+| Action | Meaning | What to do |
+|---|---|---|
+| `expected` | The inbox holds the event (`inbox` is `event`), or a recovery queued it earlier (`recovered`), and processing it succeeded. | Nothing. |
+| `pending` | The inbox holds the event, but processing it has not succeeded yet; `inbox_status` is `pending`, `processing` or `failed`. | Wait for the worker. A `failed` line that stays failed is a billing anomaly to look into. |
+| `replay` | The inbox lacks the event, and its subscription is stored, or it names only a customer that has stored subscriptions. | Run it again with `-replay`. |
+| `review` | The inbox lacks the event, but processing it would bind or grant nothing: its subscription is not stored, its customer has no stored subscription, or it names neither. | Run the subscription inventory above, which marks and can bind a subscription the database lacks. |
+
+With `-replay`, the command queues one synthetic billing event for each
+`replay` line, through the same inbox and `billing.inbox_received` dispatch, and
+marks the line `queued` with its `inbox_id`. The event carries only the
+subscription and customer. Processing it reads the current state of each stored
+subscription it names from Stripe, as processing the original webhook would
+have; nothing in the event body is taken as a grant. It is stored under
+`recovered:` and the Stripe event ID, not the event ID itself, because an event
+read from the list is not byte for byte the delivery Stripe signed: if Stripe
+still delivers the event later, that delivery is stored and processed as usual
+instead of being refused as a conflicting duplicate. A rerun queues nothing
+new and reads the queued events as `pending` with `inbox` set to `recovered`,
+until the worker has processed them and they read `expected`.
+
+Exit status 3 means at least one `replay` or `pending` line; `review` lines do
+not set it. A list longer than 100,000 events, or an event from the other mode,
+fails the run before anything is printed or queued.
+
 ## Refund policy — 待決策
 
 `billing.Config.FullRefundPolicy` is required. `revoke_original_period` removes a
