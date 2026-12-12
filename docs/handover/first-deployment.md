@@ -241,7 +241,7 @@ Control uses one certificate for both listeners. It loads the pair once, at star
 
 Install the control pair readable by the service: `install -o root -g fvpn -m 0640 <issued.crt> /etc/fvpn/certs/control.crt` and `install -o root -g fvpn -m 0640 <issued.key> /etc/fvpn/certs/control.key`. Install the issuing CA as `/etc/fvpn/certs/server-ca.pem`, mode `0644`. The front uses it to verify control, and nodes receive it as `--server-ca`.
 
-Keep the control certificate's issuer stable. Nodes pin `/etc/vpn-node/ca.pem` from `--server-ca`. To change the issuer, first deliver a bundle that holds both the old and the new CA by running the installer again with that bundle. A same-release rerun rewrites the server CA ([installer reporting inputs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). The rerun also drops the node's `dns` object, so repeat Step 16's node part afterwards. Only then switch the control certificate. Node CA rotation is covered in [key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook).
+Keep the control certificate's issuer stable. Nodes pin `/etc/vpn-node/ca.pem` from `--server-ca`. To change the issuer, first deliver a bundle that holds both the old and the new CA by running the installer again with that bundle and the other Step 15 flags, `--enroll-url` included. A same-release rerun rewrites the server CA ([installer reporting inputs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). The rerun also drops the node's `dns` object, so repeat Step 16's node part afterwards. Only then switch the control certificate. Node CA rotation is covered in [key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook).
 
 Read-back, after Step 12:
 
@@ -331,7 +331,7 @@ server {
 }
 ```
 
-Keep `client_max_body_size` at or above `max_webhook_bytes` in `members.json`. The Stripe webhook arrives through this front. Port `8443` must be reachable from the front and, during Step 15 only, from the exit host's public address.
+Keep `client_max_body_size` at or above `max_webhook_bytes` in `members.json`. The Stripe webhook arrives through this front. Port `8443` must be reachable from the front and, while a node enrolls in Step 15, from the exit host's public address.
 
 Read-back, after Step 12:
 
@@ -426,9 +426,9 @@ network:
           via: 203.0.113.1
 ```
 
-Apply it and reboot. Because `fvup0` exists before the installer runs, the installer creates no dummy for it and never lists the real card as its own. The `--snat` value in Step 15 is the uplink's IPv4 address, here `203.0.113.10`. It must not be loopback (`packaging/installer/config.go:179`).
+Apply it and reboot. Because `fvup0` exists before the installer runs, the installer creates no dummy for it and never lists the real card as its own. The `--snat` value in Step 15 is the uplink's IPv4 address, here `203.0.113.10`. It must not be loopback (`packaging/installer/config.go:193`).
 
-The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:173`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
+The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:175`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
 
 The product does not set IP forwarding. This repository does not show whether NetBird enables it when the exit serves its route. Check it, and if it reads `0`, set it with a file in `/etc/sysctl.d/`. That is an operator procedure.
 
@@ -441,59 +441,36 @@ ip route show default
 
 `fvup0` holds `203.0.113.10/24`, and the default route uses `dev fvup0`.
 
-## Step 15. Register the node in two stages
+## Step 15. Register and install the node
 
-**Why two stages.** One installer `--control-url` serves two purposes that need different listeners:
+**Why two URLs.** Enrollment and runtime use different control listeners:
 
 - **Enrollment** needs the public listener. The agent posts to `/api/v1/agent/enroll`.
-- **Runtime** needs the agent listener. Bootstrap, desired state, observations and updater results are agent mTLS routes (`node/agent/sync.go:467`, `packaging/installer/config.go:297`).
+- **Runtime** needs the agent listener. Bootstrap, desired state, observations and updater results are agent mTLS routes (`node/agent/sync.go:467`, `packaging/installer/config.go:311`).
 
-Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). The installer enrolls only when no identity exists (`packaging/installer/install.go:43`, `:229`, `packaging/installer/config.go:321`). So enroll first against the public listener, then install against the agent listener. The lab uses the same split: an enrollment config on the public origin and a run config on the agent origin (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
+Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). So the installer takes both: `--enroll-url` is the public listener and `--control-url` is the agent listener. It enrolls once at the enroll URL with a temporary copy of the agent config, then writes only the agent listener into `agent.json` and `updater.json` (`packaging/installer/enroll.go:30`, [install docs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). It records the enroll URL so that `reenroll` and first boot use it too. The lab uses the same split (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
 
-1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`.
-2. Place the trust files where the agent expects them, using the same files you will give the installer. `/etc/vpn-node/ca.pem` is the Step 7 server CA. `/etc/vpn-node/trust.json` is the Step 6 trust bundle. Copy `fvpn-agent` from the release tree you packaged (`dist/release-<arch>/fvpn-agent`) to `/root/fvpn-stage/`, and check its SHA-256 against the build workstation.
-3. Write `/root/fvpn-stage/agent-enroll.json` (mode `0600`). It points at the **public** listener. The agent decodes it strictly (`node/agent/config.go:87`). `host_reserve_bps` is required and has no default; it is a business decision. `agent_release` is the node agent version in your manifest:
-
-   ```json
-   {
-     "state_dir": "/var/lib/vpn-node/state",
-     "identity_dir": "/var/lib/vpn-node/identity",
-     "journal_dir": "/var/lib/vpn-node/update-journal",
-     "lock_path": "/var/lib/vpn-node/update.lock",
-     "control_url": "https://control.example.com:8443",
-     "server_ca_file": "/etc/vpn-node/ca.pem",
-     "trust_bundle": "/etc/vpn-node/trust.json",
-     "datapath": {"member_ingress": "fvmb0", "uplink": "fvup0", "snat": "203.0.113.10"},
-     "agent_release": "<node agent version from the manifest>",
-     "host_reserve_bps": <decided reserve in bits per second>,
-     "netbird_backend": "kernel"
-   }
-   ```
-
-4. Enroll. The command usage is `fvpn-agent enroll -config path -token-file path|-` (`node/agent/cmd/fvpn-agent/main.go:40`):
-
-   ```sh
-   /root/fvpn-stage/fvpn-agent enroll -config /root/fvpn-stage/agent-enroll.json -token-file /root/fvpn-stage/enroll.token
-   test -s /var/lib/vpn-node/identity/node.json && echo enrolled
-   ```
-
-5. Install against the **agent** listener, with no token, following [verified download](../node/install.md#verified-download-182-pkg01) and [what install changes](../node/install.md#what-install-changes-63):
+1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`. The installer reads it from a file only, and shreds it after enrollment succeeds.
+2. Install, following [verified download](../node/install.md#verified-download-182-pkg01) and [what install changes](../node/install.md#what-install-changes-63). `--server-ca` is the Step 7 server CA, and it must authenticate both listeners. `--trust-bundle` is the Step 6 trust bundle. `--host-reserve-bps` is required and has no default; it is a business decision.
 
    ```sh
    fvpn-node-install install \
      --manifest manifest.envelope.json --artifact node-ubuntu2404-amd64.tar.zst \
      --trust release-trust.json --server-ca server-ca.pem --trust-bundle trust.json \
+     --enroll-url https://control.example.com:8443 \
      --control-url https://control.example.com:9443 \
+     --token-file /root/fvpn-stage/enroll.token \
      --host-reserve-bps <decided reserve> --datapath-member fvmb0 --datapath-uplink fvup0 --snat 203.0.113.10 \
      --netbird-management-url https://netbird.example.com --json
    ```
 
-6. Remove `/root/fvpn-stage`, and close port `8443` to the exit host again.
+3. Remove `/root/fvpn-stage`, and close port `8443` to the exit host again. Open it again only while a node runs `reenroll` or a prepared image's first boot.
 
 Read-back:
 
 ```sh
 grep '"control_url"' /etc/vpn-node/agent.json
+grep '"enroll_url"' /etc/vpn-node/firstboot.json
 grep -E '"result_url"|"allowed_artifact_origins"' -A1 /etc/vpn-node/updater.json
 fvpn-node-install check --json
 test -s /var/lib/vpn-node/identity/setup.key && echo bootstrapped
@@ -501,6 +478,7 @@ ip -d link show fvmb0
 ```
 
 - `agent.json` and `updater.json` both name `https://control.example.com:9443`.
+- `firstboot.json` names `https://control.example.com:8443`.
 - `check` reports the release, the units and no drift.
 - `setup.key` exists, which proves the bootstrap succeeded over mTLS.
 - `ip -d link show fvmb0` reports a `wireguard` link and not `dummy`. If it reports `dummy`, stop `fvpn-node-netbird-up.service` and `fvpn-netbird.service`, delete the link, and start both again. That is an operator procedure. Note that the installer's ownership file lists `fvmb0`, so `fvpn-node-install remove` deletes whatever link then has that name.
@@ -607,7 +585,6 @@ sysctl net.ipv4.ip_forward
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no restricted startup that holds the worker back (Step 12).
   - It does not create the NetBird default-policy removal, the DNS policies or the nameserver group (Steps 8 and 16).
-  - The installer has one `--control-url` for both enrollment and runtime, so registration takes two stages (Step 15).
   - It does not take DNS input during install, and a rerun drops `dns` (Step 16).
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).

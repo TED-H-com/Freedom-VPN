@@ -92,6 +92,7 @@ func cmdInstall(args []string, stdout, stderr io.Writer) int {
 	desired := fs.String("desired-trust", "", "desired-state trust root (defaults to --trust-bundle)")
 	token := fs.String("token-file", "", "enrollment token file, mode 0600")
 	control := fs.String("control-url", "", "https control URL")
+	enroll := fs.String("enroll-url", "", "https origin of control's public listener for enrollment (default --control-url)")
 	loopback := fs.Bool("allow-loopback", false, "TEST ONLY: allow an HTTPS loopback control and updater delivery")
 	ca := fs.String("server-ca", "", "control server CA PEM")
 	bundle := fs.String("trust-bundle", "", "control trust bundle")
@@ -108,7 +109,7 @@ func cmdInstall(args []string, stdout, stderr io.Writer) int {
 	env := envOf(stdout, stderr)
 	res, err := installer.Install(context.Background(), env, installer.InstallRequest{
 		ManifestPath: *manifest, ArtifactPath: *artifact, TrustPath: *trust,
-		DesiredTrustPath: *desired, TokenFile: *token, ControlURL: *control,
+		DesiredTrustPath: *desired, TokenFile: *token, ControlURL: *control, EnrollURL: *enroll,
 		ServerCA: *ca, TrustBundle: *bundle, HostReserveBPS: *reserve,
 		MemberIngress: *member, Uplink: *uplink, SNAT: *snat,
 		NetbirdManagementURL: *nb, FaultAfter: *fault,
@@ -188,6 +189,7 @@ func cmdReenroll(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("reenroll", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	token := fs.String("token-file", "", "enrollment token file, mode 0600")
+	enroll := fs.String("enroll-url", "", "https origin of control's public listener (default: the origin install recorded)")
 	asJSON := fs.Bool("json", false, "write JSON")
 	if err := fs.Parse(args); err != nil {
 		return installer.ExitUsage
@@ -196,7 +198,7 @@ func cmdReenroll(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: reenroll requires --token-file")
 		return installer.ExitUsage
 	}
-	res, err := installer.Reenroll(context.Background(), envOf(stdout, stderr), *token)
+	res, err := installer.ReenrollAt(context.Background(), envOf(stdout, stderr), *token, *enroll)
 	if res != nil {
 		printResult(stdout, *asJSON, res)
 	}

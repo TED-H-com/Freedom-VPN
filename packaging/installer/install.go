@@ -115,6 +115,9 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		if err := repairUpdaterReporting(ctx, env, req); err != nil {
 			return nil, err
 		}
+		if err := recordEnrollURL(l, req.EnrollURL); err != nil {
+			return nil, err
+		}
 		if err := reconcileMarker(ctx, env); err != nil {
 			return nil, err
 		}
@@ -216,7 +219,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := j.WriteFile(l.netbirdFile(), nb, 0o644); err != nil {
 		return fail(err)
 	}
-	fb, err := marshalIndent(firstbootConfig{TokenFile: l.firstbootToken()})
+	fb, err := marshalIndent(firstbootConfig{TokenFile: l.firstbootToken(), EnrollURL: req.EnrollURL})
 	if err != nil {
 		return fail(err)
 	}
@@ -227,7 +230,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return fail(err)
 	}
 	if !identityPresent(l) {
-		if err := env.run(ctx, l.agentBin(), "enroll", "-config", l.agentConfig(), "-token-file", req.TokenFile); err != nil {
+		if err := enrollAgent(ctx, env, l, req.TokenFile, req.EnrollURL); err != nil {
 			return fail(errf(ExitFailed, "failed", "enrollment failed: %s", oneLine(err.Error())))
 		}
 		if tempToken == "" {

@@ -49,7 +49,11 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	if err := resetMachineIDIfRegular(l.DBusMachineID); err != nil {
 		return nil, err
 	}
-	raw, err := marshalIndent(firstbootConfig{TokenFile: l.firstbootToken()})
+	recorded, err := readFirstboot(l)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := marshalIndent(firstbootConfig{TokenFile: l.firstbootToken(), EnrollURL: recorded.EnrollURL})
 	if err != nil {
 		return nil, err
 	}
@@ -91,13 +95,11 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	if err := ensureMachineID(l); err != nil {
 		return nil, err
 	}
-	token := l.firstbootToken()
-	if raw, err := os.ReadFile(l.firstbootFile()); err == nil {
-		var cfg firstbootConfig
-		if json.Unmarshal(raw, &cfg) == nil && cfg.TokenFile != "" {
-			token = cfg.TokenFile
-		}
+	cfg, err := readFirstboot(l)
+	if err != nil {
+		return nil, err
 	}
+	token := cfg.TokenFile
 	if err := checkTokenFile(token); err != nil {
 		return nil, err
 	}
@@ -109,7 +111,7 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 		return nil, err
 	}
 	defer lk.Release()
-	if err := env.run(ctx, l.agentBin(), "enroll", "-config", l.agentConfig(), "-token-file", token); err != nil {
+	if err := enrollAgent(ctx, env, l, token, cfg.EnrollURL); err != nil {
 		return nil, errf(ExitFailed, "failed", "enrollment failed")
 	}
 	_ = shredFile(token)
