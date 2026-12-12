@@ -31,6 +31,8 @@ func TestAPI01_RunnerPoolPeaks(t *testing.T) {
 						err := memberScheduleCycle(ctx, f.services)
 						return "cycle", err
 					}, tr
+				case "policies.schedule":
+					return fupSweepBudgetCase(t, size)
 				case "nodes.schedule":
 					base, _, _ := nodestest.BaselineObservation(t, "../../contracts/examples/valid/ObservationReport.json")
 					tr := &budgetTrace{}
