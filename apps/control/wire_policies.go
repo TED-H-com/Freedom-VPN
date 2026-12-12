@@ -50,8 +50,12 @@ func NewPoliciesDomain(cfg *config.PoliciesConfig) Domain {
 					return Built{}, err
 				}
 			}
+			h := NewPoliciesHandler(d.Pool, d.Logger, pCfg)
+			if err := exportFUPMode(d, h.fupEngine, "policies"); err != nil {
+				return Built{}, err
+			}
 			return Built{
-				Handlers: []any{NewPoliciesHandler(d.Pool, d.Logger, pCfg)},
+				Handlers: []any{h},
 			}, nil
 		},
 	}
@@ -323,4 +327,18 @@ func (h *PoliciesHandler) EvaluateAndBuildMemberRatePolicy(
 		return api.MemberRatePolicy{}, nil, err
 	}
 	return fup.BuildNodeMemberRatePolicy(eval, planRate, nodeCap), eval, nil
+}
+
+// exportFUPMode registers the fup_mode override an engine holds and logs it,
+// so an operator can read it back after a restart (calibration §2.2).
+func exportFUPMode(d Dependencies, engine *fup.Engine, name string) error {
+	if err := fup.RegisterModeOverride(d.Metrics, engine, name); err != nil {
+		return err
+	}
+	logger := d.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.Info("fair-use mode override loaded", "engine", name, "fup_mode", fup.ModeOverrideLabel(engine))
+	return nil
 }

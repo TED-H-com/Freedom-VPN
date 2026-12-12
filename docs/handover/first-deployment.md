@@ -425,6 +425,7 @@ Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`
   - `agent_ca_file` points at the vault's `agent-ca.pem`.
   - `oidc_secret_file` points at its Step 3 file.
   - Leave `migrate_on_start` false.
+- **The policies file.** Launch with `"fup_mode": "shadow"`, so fair use is measured but no fair-use cap reaches members until the thresholds are calibrated ([calibration](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04)).
 - **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key.
 - **`nodes.json`.**
   - `release_origins` is `["https://releases.example.com"]`.
@@ -497,9 +498,11 @@ curl -fsS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:844
 systemctl enable --now fvpn-worker.service
 systemctl is-active fvpn-worker.service
 curl -fsS http://127.0.0.1:9092/readyz
+curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override.* 1$'
+curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_fup_mode_override.* 1$'
 ```
 
-`/readyz` on control pings the database (`apps/control/server.go:171`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The agent listener must refuse a client without a certificate:
+`/readyz` on control pings the database (`apps/control/server.go:171`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
 
 ```sh
 curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443/healthz; echo "exit=$?"
