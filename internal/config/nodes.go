@@ -11,6 +11,10 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 )
 
+// MaxRetiredNodeCAs bounds retired_ca_certificate_files: a rollover needs
+// the CA being replaced, and rarely one before it.
+const MaxRetiredNodeCAs = 4
+
 // Nodes is separately provisioned because PKI lifetimes are business decisions,
 // not implicit production defaults (§6.4, §21).
 type Nodes struct {
@@ -35,6 +39,10 @@ type Nodes struct {
 	DNSResolverIPv4       []string         `json:"dns_resolver_ipv4"`
 	DNSResolverIPv6       []string         `json:"dns_resolver_ipv6"`
 	ReleaseOrigins        []string         `json:"release_origins"`
+	// RetiredCACertificateFiles are earlier node CA certificates whose node
+	// certificates still authenticate and renew onto the active CA during a
+	// node CA rollover. Control never issues from them.
+	RetiredCACertificateFiles []string `json:"retired_ca_certificate_files,omitempty"`
 }
 
 func LoadNodes(path string) (Nodes, error) {
@@ -58,6 +66,19 @@ func LoadNodes(path string) (Nodes, error) {
 func (c Nodes) Validate() error {
 	if c.ProviderDirectory == "" || c.CACertificateFile == "" || c.CAKeyID == "" || len(c.ReleaseOrigins) == 0 {
 		return errors.New("node authority and release origins required")
+	}
+	if len(c.RetiredCACertificateFiles) > MaxRetiredNodeCAs {
+		return errors.New("too many retired node CA certificates")
+	}
+	files := map[string]bool{c.CACertificateFile: true}
+	for _, f := range c.RetiredCACertificateFiles {
+		if f == "" {
+			return errors.New("empty retired node CA certificate file")
+		}
+		if files[f] {
+			return errors.New("retired node CA certificate file repeats a node CA file: " + f)
+		}
+		files[f] = true
 	}
 	for _, v := range []int{c.CertificateSeconds, c.BootstrapSeconds, c.InstallerSeconds, c.PreinstalledSeconds, c.AuthorizationSeconds, c.OnlineSeconds, c.StuckSeconds, c.ReconcileSeconds, c.FetchSeconds, c.DesiredStateSeconds} {
 		if v <= 0 || v > 31536000 {

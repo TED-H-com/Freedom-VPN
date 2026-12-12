@@ -32,14 +32,14 @@ func NewService(pool *pgxpool.Pool, ca *CA, fence Revocations, overlap time.Dura
 	return &Service{pool, ca, fence, overlap}, nil
 }
 func (s *Service) Authenticate(ctx context.Context, cert *x509.Certificate) (NodeIdentity, error) {
-	id, err := s.ca.Verify(cert)
+	id, issuers, err := s.ca.verify(cert)
 	if err != nil {
 		return NodeIdentity{}, err
 	}
 	if err = s.CheckFence(ctx, id); err != nil {
 		return NodeIdentity{}, err
 	}
-	if err = s.check(ctx, s.pool, id, cert); err != nil {
+	if err = s.check(ctx, s.pool, id, issuers, cert); err != nil {
 		return NodeIdentity{}, err
 	}
 	return id, nil
@@ -61,14 +61,16 @@ type rowReader interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func (s *Service) check(ctx context.Context, q rowReader, id NodeIdentity, cert *x509.Certificate) error {
+// check reads the certificate under any issuer that signed it: the active node
+// CA, or a retired one that still authenticates nodes during a rollover.
+func (s *Service) check(ctx context.Context, q rowReader, id NodeIdentity, issuers []string, cert *x509.Certificate) error {
 	fp := sha256.Sum256(cert.Raw)
 	var allowed bool
 	err := q.QueryRow(ctx, `SELECT coalesce(n.lifecycle_state IN ('enrolling','registered') AND n.current_incarnation_id=i.id
  AND i.revoked_at IS NULL AND c.revoked_at IS NULL AND c.not_before<=clock_timestamp()
  AND least(c.not_after,coalesce(c.usable_until,c.not_after))>clock_timestamp(),false)
  FROM nodes n JOIN node_incarnations i ON i.node_id=n.id JOIN node_certificates c ON c.incarnation_id=i.id
- WHERE n.id=$1 AND i.id=$2 AND c.issuer=$3 AND c.fingerprint=$4`, id.NodeID, id.IncarnationID, s.ca.Issuer(), fp[:]).Scan(&allowed)
+ WHERE n.id=$1 AND i.id=$2 AND c.issuer=ANY($3::text[]) AND c.fingerprint=$4`, id.NodeID, id.IncarnationID, issuers, fp[:]).Scan(&allowed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apierr.New(apierr.Unauthenticated, "Certificate is not registered.")
 	}
@@ -85,7 +87,7 @@ func (s *Service) check(ctx context.Context, q rowReader, id NodeIdentity, cert 
 // must Authenticate before starting the transaction, then call this to close
 // the check/use race. Certificate DER, never body IDs, selects the lock.
 func (s *Service) LockAuthenticated(ctx context.Context, tx pgx.Tx, cert *x509.Certificate) (NodeIdentity, error) {
-	id, err := s.ca.Verify(cert)
+	id, issuers, err := s.ca.verify(cert)
 	if err != nil {
 		return NodeIdentity{}, err
 	}
@@ -96,7 +98,7 @@ func (s *Service) LockAuthenticated(ctx context.Context, tx pgx.Tx, cert *x509.C
 	if err = s.CheckFence(ctx, id); err != nil {
 		return NodeIdentity{}, err
 	}
-	if err = s.check(ctx, tx, id, cert); err != nil {
+	if err = s.check(ctx, tx, id, issuers, cert); err != nil {
 		return NodeIdentity{}, err
 	}
 	return id, nil
@@ -150,7 +152,7 @@ func (s *Service) Renew(ctx context.Context, cert *x509.Certificate, r api.Certi
 			if e != nil {
 				return e
 			}
-			out = renewResponse(c, s.ca.ChainPEM())
+			out = renewResponse(c, s.ca.ChainPEMFor(c))
 			return nil
 		}
 		if !errors.Is(e, pgx.ErrNoRows) {

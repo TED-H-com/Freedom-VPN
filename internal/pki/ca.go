@@ -88,6 +88,7 @@ type CA struct {
 	provider signing.Provider
 	keyID    string
 	cert     *x509.Certificate
+	retired  []*x509.Certificate
 	roots    *x509.CertPool
 	validity time.Duration
 	now      func() time.Time
@@ -104,13 +105,9 @@ func NewCA(ctx context.Context, provider signing.Provider, keyID string, der []b
 	if provider == nil || validity < time.Second {
 		return nil, errors.New("pki: explicit certificate validity required")
 	}
-	c, err := x509.ParseCertificate(der)
+	c, err := parseRoot(der)
 	if err != nil {
-		return nil, errors.New("pki: invalid CA certificate")
-	}
-	pub, ok := c.PublicKey.(*ecdsa.PublicKey)
-	if !ok || pub.Curve != elliptic.P256() || !c.IsCA || !c.BasicConstraintsValid || c.KeyUsage&x509.KeyUsageCertSign == 0 || c.CheckSignatureFrom(c) != nil {
-		return nil, errors.New("pki: invalid P-256 root CA")
+		return nil, err
 	}
 	signer, err := provider.CertificateSigner(ctx, keyID)
 	if err != nil {
@@ -123,6 +120,50 @@ func NewCA(ctx context.Context, provider signing.Provider, keyID string, der []b
 	roots := x509.NewCertPool()
 	roots.AddCert(c)
 	return &CA{provider: provider, keyID: keyID, cert: c, roots: roots, validity: validity, now: time.Now}, nil
+}
+
+func parseRoot(der []byte) (*x509.Certificate, error) {
+	c, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, errors.New("pki: invalid CA certificate")
+	}
+	pub, ok := c.PublicKey.(*ecdsa.PublicKey)
+	if !ok || pub.Curve != elliptic.P256() || !c.IsCA || !c.BasicConstraintsValid || c.KeyUsage&x509.KeyUsageCertSign == 0 || c.CheckSignatureFrom(c) != nil {
+		return nil, errors.New("pki: invalid P-256 root CA")
+	}
+	return c, nil
+}
+
+// WithRetired returns a copy of c that also authenticates node certificates
+// issued by the given retired CA certificates, so nodes still holding one can
+// renew onto c during a node CA rollover. Issue, ChainPEM and Issuer stay with
+// c: a retired CA is used for verification only and needs no provider key.
+// A certificate the copy already holds is refused, so a configuration cannot
+// list the active CA, or one retired CA twice, by mistake.
+func (c *CA) WithRetired(ders ...[]byte) (*CA, error) {
+	out := *c
+	out.retired = append([]*x509.Certificate(nil), c.retired...)
+	seen := map[string]bool{issuerOf(c.cert): true}
+	for _, r := range out.retired {
+		seen[issuerOf(r)] = true
+	}
+	for _, der := range ders {
+		r, err := parseRoot(der)
+		if err != nil {
+			return nil, errors.New("pki: invalid retired P-256 root CA")
+		}
+		if seen[issuerOf(r)] {
+			return nil, errors.New("pki: node CA certificate listed twice")
+		}
+		seen[issuerOf(r)] = true
+		out.retired = append(out.retired, r)
+	}
+	out.roots = x509.NewCertPool()
+	out.roots.AddCert(c.cert)
+	for _, r := range out.retired {
+		out.roots.AddCert(r)
+	}
+	return &out, nil
 }
 
 // CreateDevCA generates a public, self-signed development CA certificate.
@@ -157,7 +198,36 @@ func randomSerial() (*big.Int, error) {
 func (c *CA) ChainPEM() string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.cert.Raw}))
 }
-func (c *CA) Issuer() string { h := sha256.Sum256(c.cert.Raw); return hex.EncodeToString(h[:]) }
+func (c *CA) Issuer() string { return issuerOf(c.cert) }
+func issuerOf(ca *x509.Certificate) string {
+	h := sha256.Sum256(ca.Raw)
+	return hex.EncodeToString(h[:])
+}
+
+// issuers lists every configured CA, active first, whose key signed cert and
+// which is valid at now. Two CA certificates for one key can both match.
+func (c *CA) issuers(cert *x509.Certificate, now time.Time) []string {
+	var out []string
+	for _, ca := range append([]*x509.Certificate{c.cert}, c.retired...) {
+		if now.Before(ca.NotBefore) || now.After(ca.NotAfter) || !bytes.Equal(cert.RawIssuer, ca.RawSubject) || cert.CheckSignatureFrom(ca) != nil {
+			continue
+		}
+		out = append(out, issuerOf(ca))
+	}
+	return out
+}
+
+// ChainPEMFor returns the chain of the configured CA that signed cert, or the
+// active chain when none did, so a replayed enrollment or renewal returns the
+// chain of the CA that issued its certificate.
+func (c *CA) ChainPEMFor(cert *x509.Certificate) string {
+	for _, ca := range c.retired {
+		if bytes.Equal(cert.RawIssuer, ca.RawSubject) && cert.CheckSignatureFrom(ca) == nil && cert.CheckSignatureFrom(c.cert) != nil {
+			return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Raw}))
+		}
+	}
+	return c.ChainPEM()
+}
 
 // Issue is deliberately outside database transactions so a later remote
 // provider never blocks a request transaction on a KMS call (§14.5).
@@ -226,21 +296,34 @@ func Identity(cert *x509.Certificate) (NodeIdentity, error) {
 }
 
 func (c *CA) Verify(cert *x509.Certificate) (NodeIdentity, error) {
+	id, _, err := c.verify(cert)
+	return id, err
+}
+
+// verify also returns the issuers, as stored in node_certificates.issuer, of
+// the configured CAs that signed cert.
+func (c *CA) verify(cert *x509.Certificate) (NodeIdentity, []string, error) {
 	if cert == nil {
-		return NodeIdentity{}, apierr.New(apierr.Unauthenticated, "Client certificate required.")
+		return NodeIdentity{}, nil, apierr.New(apierr.Unauthenticated, "Client certificate required.")
 	}
 	// Reparse DER: mutable fields on a caller's x509.Certificate cannot override
 	// the identities and serial actually signed by the CA.
 	cert, err := x509.ParseCertificate(cert.Raw)
 	if err != nil {
-		return NodeIdentity{}, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
+		return NodeIdentity{}, nil, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
 	}
 	pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
 	if !ok || pub.Curve != elliptic.P256() || cert.IsCA || len(cert.ExtKeyUsage) != 1 || cert.ExtKeyUsage[0] != x509.ExtKeyUsageClientAuth || len(cert.UnknownExtKeyUsage) > 0 || cert.KeyUsage != x509.KeyUsageDigitalSignature {
-		return NodeIdentity{}, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
+		return NodeIdentity{}, nil, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
 	}
-	if _, err = cert.Verify(x509.VerifyOptions{Roots: c.roots, CurrentTime: c.now(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-		return NodeIdentity{}, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
+	now := c.now()
+	if _, err = cert.Verify(x509.VerifyOptions{Roots: c.roots, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+		return NodeIdentity{}, nil, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
 	}
-	return Identity(cert)
+	issuers := c.issuers(cert, now)
+	if len(issuers) == 0 {
+		return NodeIdentity{}, nil, apierr.New(apierr.Unauthenticated, "Invalid node certificate.")
+	}
+	id, err := Identity(cert)
+	return id, issuers, err
 }
