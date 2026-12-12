@@ -1,0 +1,594 @@
+# First deployment walkthrough: one central host and one exit node
+
+This walkthrough takes an operator from empty hosts to one central host and one published exit node. The central host runs PostgreSQL 17, `fvpn-control`, `fvpn-worker`, the portal's static files behind an HTTPS front, NetBird CE and one AdGuard Home resolver. The exit node is a single Ubuntu 24.04 host. The [deployment runbook](deploy.md) remains the reference for each component. This file supplies the order and the procedures that the runbook still leaves open, and it links to the runbook instead of repeating it. Each step says what it does, gives commands or configuration with placeholders, and ends with a read-back that shows the step worked. Steps marked **Operator procedure** use tools outside this repository, or combine product behaviour in a way that has not been run end to end on real hosts. Treat them as a plan to check, not as tested evidence.
+
+Placeholders use angle brackets. Example names use `example.com`. Example addresses use the documentation ranges `192.0.2.0/24`, `198.51.100.0/24` and `203.0.113.0/24`. Generated secrets are never shown. Commands write them only to files.
+
+## Before you start
+
+The operator decides everything below that spends money, creates provider accounts, changes DNS for a real domain, enables live payments or serves real users. Nothing in this walkthrough does any of these on its own.
+
+- **Hosts.**
+  - One central host with systemd, PostgreSQL 17, Docker (used by the backup verify unit, `deploy/backup/systemd/fvpn-backup-verify.service`) and console access.
+  - One exit host running Ubuntu 24.04, amd64 or arm64 (`packaging/release/manifest.go:17`). It needs one public network card and console access, because Step 14 renames that card.
+  - One offline build workstation for the release signing key and for builds ([release key ceremony](deploy.md#52-offline-release-signing-key-ceremony-fvpn-release-keygen)).
+- **Names.** This walkthrough uses five names:
+  - `vpn.example.com` is the portal and its HTTPS front. It is also the `public_origin`.
+  - `control.example.com` is the control listeners on ports 8443 and 9443.
+  - `netbird.example.com` is NetBird.
+  - `id.example.com` is the identity provider.
+  - `releases.example.com` is the release origin.
+  
+  The operator owns the real domain and creates the DNS records.
+- **Identity provider.** An OIDC provider that issues an MFA claim and the admin claim, with the redirect `https://vpn.example.com/auth/callback`. Control builds the redirect as `public_origin` plus `/auth/callback`, and it runs discovery when it starts, so the provider must be reachable before Step 12. See [OIDC provider](deploy.md#41-oidc-provider-91-161-d-052-docscontrolauthmd-docsmembersreadmemd-docse2ereadmemd).
+- **Payment provider.** A Stripe account with test mode available. Live mode is a later, separate decision (Step 9).
+- **Release signing key.** Generate the key with `fvpn-release keygen` on the offline workstation, as in [the key ceremony](deploy.md#52-offline-release-signing-key-ceremony-fvpn-release-keygen). Only the public trust file leaves that workstation.
+- **Server CA for control.** An operator-held CA that issues the certificate control serves on both listeners (Step 7). Nodes pin this CA.
+- **A checkout of this repository** at the release commit, on the build workstation. Commands below run from the repository root unless they say otherwise.
+
+## Step 1. Create the service account and directories
+
+This step creates the `fvpn` account that both central units run as (`User=fvpn` in [the units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd)), and the directories they read. Configuration files are owned by root and readable by the `fvpn` group, so the services can read them but cannot change them. Secret files that a service reads are owned by `fvpn` with mode `0600`, because the NetBird token reader refuses a file that has any group or other permission (`internal/netbird/client.go:61`). `config.ReadSecret`, which reads the other secrets, checks neither owner nor mode (`internal/config/config.go:219`), so for those files these modes are the operator's protection. The vault parent is owned by `fvpn`, because the vault is created as that account ([vault initialization](../pki/initialize.md#prepare-the-inputs)).
+
+```sh
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin fvpn
+install -d -o root -g fvpn -m 0750 /etc/fvpn /etc/fvpn/secrets /etc/fvpn/certs
+install -d -o fvpn -g fvpn -m 0700 /var/lib/fvpn
+install -d -o root -g root -m 0755 /srv/fvpn-portal
+```
+
+Read-back:
+
+```sh
+id fvpn
+stat -c '%n %U:%G %a' /etc/fvpn /etc/fvpn/secrets /etc/fvpn/certs /var/lib/fvpn /srv/fvpn-portal
+```
+
+Expect `root:fvpn 750` for the three `/etc/fvpn` paths, `fvpn:fvpn 700` for `/var/lib/fvpn` and `root:root 755` for `/srv/fvpn-portal`.
+
+## Step 2. Build the binaries and install them where the units run them
+
+This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets), and also build the migrator:
+
+```sh
+CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-migrate ./internal/db/cmd/fvpn-migrate
+sha256sum dist/fvpn-control dist/fvpn-worker dist/fvpn-usage-admin dist/fvpn-migrate > dist/central.sha256
+```
+
+Copy `dist/` to the central host over an authenticated channel, then install the binaries there:
+
+```sh
+cd <copied-dist-directory>
+sha256sum -c central.sha256
+install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate /usr/local/bin/
+```
+
+Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initialization](../pki/initialize.md#prepare-the-inputs). Copy the binaries for the host architecture the same way.
+
+Read-back:
+
+```sh
+sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate
+```
+
+Each hash must equal its line in `central.sha256`.
+
+## Step 3. Generate random keys and write secret files
+
+This step creates every secret the central host needs, without printing any of them. Each command runs with `umask 077`, so new files are root-owned with mode `0600`. Files that a central service must read are then handed to the `fvpn` account, still with mode `0600`. Use the names that the configuration in Step 10 points at.
+
+**Generated keys.** The billing vault key must be exactly 32 raw bytes. Its key id is 1 to 255 characters (`internal/billing/crypto.go:27`). Write it with `openssl rand -out`, which adds no newline:
+
+```sh
+umask 077
+openssl rand -out /etc/fvpn/secrets/billing-vault-<vault-key-id>.key 32
+```
+
+NetBird's `authSecret` and store `encryptionKey` go into NetBird's own configuration ([NetBird CE](deploy.md#42-netbird-ce-0820-management-signal-relay-stun-71-72-docsnetbirdversionsmd)). The pgBackRest repository passphrase goes into `/etc/fvpn/secrets/pgbackrest-repo.env` ([key separation](../ops/backups.md#4-encryption--key-separation-contract-162-172)). Generate each one into its own root-only file, then move the value into place with an editor. Do not paste it into a terminal command, a ticket or a chat.
+
+```sh
+umask 077
+install -d -m 0700 /root/fvpn-generated
+openssl rand -hex 32    > /root/fvpn-generated/netbird-auth-secret
+openssl rand -base64 32 > /root/fvpn-generated/netbird-store-key
+openssl rand -base64 48 > /root/fvpn-generated/pgbackrest-cipher-pass
+```
+
+**Provider-issued secrets.** These are the OIDC client secret, the NetBird service-user token, the Stripe API key and the Stripe webhook signing secret. Paste each one into a file with echo turned off:
+
+```sh
+umask 077
+stty -echo; IFS= read -r VALUE; stty echo
+printf '%s\n' "$VALUE" > /etc/fvpn/secrets/<name>; unset VALUE
+```
+
+**Service read access.** Hand each file that `fvpn-control` or `fvpn-worker` reads to the `fvpn` account. Keep the mode at `0600`: the NetBird token file is refused if it has any group or other permission (`internal/netbird/client.go:61`).
+
+```sh
+chown fvpn:fvpn /etc/fvpn/secrets/<name>
+chmod 0600 /etc/fvpn/secrets/<name>
+```
+
+Keep `/etc/fvpn/secrets/pgbackrest-repo.env` as `root:postgres 0600`. systemd reads an `EnvironmentFile` as root before it drops privileges, so the backup services do not need group access.
+
+Read-back:
+
+```sh
+stat -c '%n %s %U:%G %a' /etc/fvpn/secrets/*
+```
+
+The vault key shows size `32`. Every file a central service reads shows `fvpn:fvpn 600`, and `pgbackrest-repo.env` shows `root:postgres 600`. No file is readable by other users. Remove `/root/fvpn-generated` once its values are in place.
+
+## Step 4. Provision PostgreSQL, roles and migrations
+
+Follow [PostgreSQL provisioning](deploy.md#31-postgresql-17-server--wal-archiving-configuration), [roles](deploy.md#32-least-privilege-database-roles-docsdbreadmemd) and [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate). On a single central host there is one more option. The runbook still carries database TLS as an open gap.
+
+**Operator procedure: local socket with peer authentication.** The services can connect over the local Unix socket with peer authentication. Then no database password exists, and no database TLS is needed, because the traffic never leaves the host. The product does not check `sslmode` or the host in the DSN (`internal/db/db.go:27` passes it to `pgx`). The steps are:
+
+1. Create the roles from the runbook with `LOGIN` and no password.
+2. Map the operating-system accounts to them in `pg_ident.conf`.
+3. Add the map lines in `pg_hba.conf` above the default `local` lines.
+4. Reload PostgreSQL.
+
+```text
+# pg_ident.conf
+fvpn      fvpn       fvpn_control
+fvpn      fvpn       fvpn_worker
+fvpnmig   postgres   fvpn_migrator
+
+# pg_hba.conf (above the default local lines)
+local  fvpn  fvpn_control,fvpn_worker  peer map=fvpn
+local  fvpn  fvpn_migrator             peer map=fvpnmig
+```
+
+Write the runtime DSN files. They hold no secret, but keep them in the secrets directory with the same modes:
+
+```sh
+printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' > /etc/fvpn/secrets/database-control.url
+printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_worker'  > /etc/fvpn/secrets/database-worker.url
+chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate up
+```
+
+`fvpn-migrate` takes only `up` or `status`, and it reads `FVPN_DATABASE_URL` (`internal/db/cmd/fvpn-migrate/main.go:17`, `:21`). Then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate).
+
+Read-back:
+
+```sh
+runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate status
+runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' -Atc 'select current_user'
+```
+
+Every migration is `applied`, and the second command prints `fvpn_control`. A database on another host still needs the TLS procedure that the runbook carries.
+
+## Step 5. Provision the first backup before enabling timers
+
+This step creates the pgBackRest repository and stanza. It takes the first full backup and proves it restores in isolation. Only after that does it enable the timers. The [backup guide](../ops/backups.md#31-production-schedule-deploybackupsystemd) says that first-host provisioning is absent. These commands fill that gap from the product's own scripts and units.
+
+1. Create the writable directories that the units name (`ReadWritePaths` in `deploy/backup/systemd/fvpn-backup-full.service`). Install the repository configuration from Profile A of `deploy/backup/pgbackrest.conf.example`, as in [repository configuration](../ops/backups.md#22-pgbackrest-repository-configuration-deploybackuppgbackrestconfexample). Then install the scripts and units, but do not enable anything yet:
+
+   ```sh
+   install -d -o postgres -g postgres -m 0750 /var/log/pgbackrest /var/spool/pgbackrest /var/lib/pgbackrest
+   install -d -m 0755 /etc/pgbackrest /usr/local/lib/fvpn/backup
+   install -o root -g postgres -m 0640 deploy/backup/pgbackrest.conf.example /etc/pgbackrest/pgbackrest.conf
+   install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py /usr/local/lib/fvpn/backup/
+   install -m 0644 deploy/backup/archive-state.sql deploy/backup/post-restore-checklist.sql /usr/local/lib/fvpn/backup/
+   cp deploy/backup/systemd/fvpn-backup-*.service deploy/backup/systemd/fvpn-backup-*.timer /etc/systemd/system/
+   systemctl daemon-reload
+   ```
+
+   Edit `/etc/pgbackrest/pgbackrest.conf` to the chosen object store.
+
+2. **Operator procedure: give the archiver its repository environment.** The repository has no procedure for passing the repository passphrase and object-store keys to the PostgreSQL archiver ([archiving fragment](../ops/backups.md#21-postgresql-17-wal-archiving-fragment-deploybackuppostgresfvpn-archivingconf)). Add a drop-in to the systemd unit that runs the PostgreSQL server process, with `EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env` under `[Service]`. Then install `deploy/backup/postgres/fvpn-archiving.conf` as `/etc/postgresql/conf.d/50-fvpn-archiving.conf` and restart PostgreSQL.
+
+3. Create the stanza, check archiving, take the first full backup and force a WAL switch. `backup.sh` takes `stanza-create`, `check`, `full`, `diff`, `wal-switch` and `info` (`deploy/backup/backup.sh:9`). `systemd-run` loads the root-only environment file in the same way the units do:
+
+   ```sh
+   run_backup() {
+     systemd-run --wait --pipe --uid=postgres --gid=postgres \
+       -p EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env \
+       /usr/local/lib/fvpn/backup/backup.sh --stanza fvpn --db-user postgres --db-name fvpn "$1"
+   }
+   run_backup stanza-create
+   run_backup check
+   systemctl start fvpn-backup-full.service
+   run_backup wal-switch
+   run_backup info
+   ```
+
+4. Build the verify image under the name that `verify.sh` uses by default (`deploy/backup/verify.sh:16`), the same way the drill builds it (`tests/backup/drill_integration_test.go:116`). Then run one isolated verification:
+
+   ```sh
+   docker build -t fvpn-w4-ops-backups-postgres:17 deploy/backup/postgres
+   systemctl start fvpn-backup-verify.service
+   journalctl -u fvpn-backup-verify.service -n 80 --no-pager
+   ```
+
+5. Only after the verification passes, enable the schedule:
+
+   ```sh
+   systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer
+   ```
+
+Read-back:
+
+- `systemctl status fvpn-backup-full.service` shows the run succeeded.
+- `run_backup info` lists one full backup.
+- The verify journal ends with a JSON report whose `status` is `PASS` (`deploy/backup/verify.sh:281`).
+- `systemctl list-timers 'fvpn-backup-*'` shows the three timers.
+
+If verification does not pass, leave the timers disabled and fix the repository first. A repository that has never restored is not a backup.
+
+## Step 6. Initialize the central signing vault
+
+Run the staging FileProvider ceremony as the `fvpn` account, as described in [vault initialization](deploy.md#53-initializing-the-central-vault-and-pinning-the-release-public-key). For example, `runuser -u fvpn -- bin/linux_amd64/fvpn-vault-init -config <ceremony.json> -out /var/lib/fvpn/staging-authority`. The output `agent-ca.pem` becomes `agent_ca_file` in Step 10, and `trust.json` becomes the node's trust bundle in Step 15. FileProvider is staging custody only. See [What this walkthrough does not cover](#what-this-walkthrough-does-not-cover).
+
+Read-back: `fvpn-vault inspect -vault /var/lib/fvpn/staging-authority/vault -check-keys` succeeds, and `stat -c '%U %a' /var/lib/fvpn/staging-authority/vault` prints `fvpn 700`.
+
+## Step 7. Issue TLS certificates and plan their renewal
+
+Control uses one certificate for both listeners. It loads the pair once, at startup (`apps/control/server.go:141`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:204`). The agent listener on `:9443` serves it too, and it requires a client certificate from `agent_ca_file` (`apps/control/server.go:361`). The listener defaults come from `internal/config/config.go:87`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
+
+| Certificate | Covers | Issued by | Renewal |
+|---|---|---|---|
+| Front | `vpn.example.com`, `netbird.example.com` | A public CA chosen by the operator | Replace the files, then reload the front (`systemctl reload nginx`) |
+| Control | `control.example.com` | Operator server CA | Replace `/etc/fvpn/certs/control.crt` and `control.key`, then `systemctl restart fvpn-control.service`. Control does not reread the files while it runs |
+| Node client | One node incarnation | Vault `node-ca` | Automatic. The node agent renews over mTLS (`POST /agent/certificates/renew`, `contracts/openapi.yaml`), `renew_lead_seconds` before expiry (default 120, `node/agent/config.go:133`). Lifetimes come from `certificate_seconds` and `renewal_overlap_seconds` ([`nodes.json`](deploy.md#63-etcfvpnnodesjson-nodes_config_file)) |
+
+Install the control pair readable by the service: `install -o root -g fvpn -m 0640 <issued.crt> /etc/fvpn/certs/control.crt` and `install -o root -g fvpn -m 0640 <issued.key> /etc/fvpn/certs/control.key`. Install the issuing CA as `/etc/fvpn/certs/server-ca.pem`, mode `0644`. The front uses it to verify control, and nodes receive it as `--server-ca`.
+
+Keep the control certificate's issuer stable. Nodes pin `/etc/vpn-node/ca.pem` from `--server-ca`. To change the issuer, first deliver a bundle that holds both the old and the new CA by running the installer again with that bundle. A same-release rerun rewrites the server CA ([installer reporting inputs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). The rerun also drops the node's `dns` object, so repeat Step 16's node part afterwards. Only then switch the control certificate. Node CA rotation is covered in [key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook).
+
+Read-back, after Step 12:
+
+```sh
+openssl s_client -connect control.example.com:8443 -servername control.example.com -CAfile /etc/fvpn/certs/server-ca.pem -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -subject -enddate
+```
+
+The subject and expiry match the certificate you installed. With `-verify_return_error` the handshake fails, and nothing is printed, if the chain does not verify against the server CA. Put the expiry dates of the front and control certificates on a calendar or in an alert. Nothing in the product warns before they expire.
+
+## Step 8. Install NetBird CE
+
+Install NetBird `0.82.0`, write its configuration and create the service-user token, as in [NetBird CE](deploy.md#42-netbird-ce-0820-management-signal-relay-stun-71-72-docsnetbirdversionsmd). Store the token as `/etc/fvpn/secrets/netbird.token` with the Step 3 modes. Its management API URL ends in `/api`, which both `nodes.json` and `members.json` require (`internal/config/nodes.go:71`, `internal/config/members.go:57`).
+
+**Operator procedure: remove the Default policy.** The product's `RemoveDefaultPolicy` and `BootstrapAccess` have no production caller and no command-line entry point (`internal/netbird/operations.go:478`, `:523`). Delete NetBird's built-in `Default` policy (All to All) by hand in the NetBird dashboard or API. The DNS policies and the nameserver group come later, in Step 16, because they need the paid groups from Step 13 and the resolver peer.
+
+Read-back: the NetBird policy list has no policy whose source or destination is the `All` group.
+
+## Step 9. Set up the payment provider in test mode
+
+This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:57`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:179`). Start with `live_mode: false`.
+
+1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`.
+2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:232`, `:249`, `:274`, `:362`, `:385`, `:419`). Give a restricted key exactly those permissions.
+3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:188`). Subscribe to:
+   - the `customer.subscription.*` events;
+   - the `invoice.*` events;
+   - `checkout.session.completed`;
+   - `charge.refunded`.
+   
+   These are the events the runtime acts on (`internal/billing/stripe.go:184`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:153`). Keep the central clock synchronized.
+4. Set `return_urls` to `["https://vpn.example.com/member/billing"]`. That is the portal's billing route (`apps/portal/src/components/layout/AppLayout.tsx:248`).
+
+Moving to live mode is the operator's decision, made after the test-mode read-back passes. It uses a live key, a live webhook endpoint with its own secret, live price ids and `live_mode: true`, followed by a restart of both services. For later key and secret rotation, see [rotating webhook secrets and vault keys](operator-guide.md#83-rotating-stripe-webhook-secrets-and-billing-vault-keys-membersjson).
+
+Read-back, after Step 12:
+
+- Send a test event from the Stripe dashboard. The dashboard shows a `2xx` response.
+- A member checkout with a Stripe test card returns to `/member/billing`.
+
+## Step 10. Write the central configuration files
+
+Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`, `/etc/fvpn/dns.json`, the policies file and `/etc/fvpn/usage.json` from [central configuration](deploy.md#6-central-configuration-files-d-026-d-045). Own them `root:fvpn` with mode `0640`. For this topology:
+
+- **`control.json`.**
+  - `public_origin` is `https://vpn.example.com`, an HTTPS origin with no path (`internal/config/config.go:206`).
+  - `trusted_proxies` is `["127.0.0.1/32"]`, because the front connects from loopback. Prefixes shorter than `/8` for IPv4 are refused (`internal/config/proxies.go:13`).
+  - `tls_certificate_file` and `tls_key_file` point at the Step 7 pair.
+  - `agent_ca_file` points at the vault's `agent-ca.pem`.
+  - `oidc_secret_file` points at its Step 3 file.
+  - Leave `migrate_on_start` false.
+- **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key.
+- **`nodes.json`.**
+  - `release_origins` is `["https://releases.example.com"]`.
+  - `dns_resolver_ipv4` is `["<central-overlay-ip>"]`, the central host's NetBird address from Step 16. At least one resolver address is required (`internal/config/nodes.go:74`). If it is not known yet, finish Step 16's NetBird peer part first.
+
+Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. Starting control in Step 12 is the full validation, because control refuses an invalid file.
+
+## Step 11. Serve the portal behind the HTTPS front
+
+Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:160`, `:168`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.
+
+**Operator procedure: front and SPA fallback.** Build the portal on the build workstation as in [building portal assets](deploy.md#71-building-central-binaries-and-portal-assets). `apps/portal/vite.config.ts` sets no output directory, so Vite writes to its default, `apps/portal/dist`. Copy that directory's contents to `/srv/fvpn-portal`. This nginx server block follows the lab front in `deploy/devstack/nginx.conf`. It proxies the control routes, gives every other path `index.html`, and logs no query strings:
+
+```nginx
+log_format fvpn_safe '$server_name $request_method $status';
+server {
+    listen 443 ssl;
+    server_name vpn.example.com;
+    ssl_certificate     /etc/fvpn/front/vpn.example.com.fullchain.pem;
+    ssl_certificate_key /etc/fvpn/front/vpn.example.com.key.pem;
+    access_log /var/log/nginx/fvpn-portal.log fvpn_safe;
+    root /srv/fvpn-portal;
+    index index.html;
+    client_max_body_size 4m;
+    location ~ ^/(api/|auth/|readyz$|healthz$) {
+        proxy_pass https://127.0.0.1:8443;
+        proxy_ssl_trusted_certificate /etc/fvpn/certs/server-ca.pem;
+        proxy_ssl_verify on;
+        proxy_ssl_name control.example.com;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+    location = /index.html { try_files /index.html =404; }
+    location / { try_files $uri $uri/ /index.html; }
+}
+```
+
+Keep `client_max_body_size` at or above `max_webhook_bytes` in `members.json`. The Stripe webhook arrives through this front. Port `8443` must be reachable from the front and, during Step 15 only, from the exit host's public address.
+
+Read-back, after Step 12:
+
+```sh
+curl -fsS https://vpn.example.com/healthz
+curl -fsS https://vpn.example.com/member/billing | grep -c 'id="root"'
+curl -sS -o /dev/null -w '%{http_code}\n' https://vpn.example.com/api/v1/not-a-route
+```
+
+Expect `ok`, then `1` (the SPA fallback served `index.html`), then `404` from control and not from the SPA fallback.
+
+## Step 12. Enable, start and read back the central units
+
+Install the two units exactly as in [starting under systemd](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd). Then start control first, check it, and only then start the worker:
+
+```sh
+systemctl daemon-reload
+systemctl enable --now fvpn-control.service
+systemctl is-active fvpn-control.service
+journalctl -u fvpn-control.service -n 50 --no-pager
+curl -fsS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:8443/readyz
+systemctl enable --now fvpn-worker.service
+systemctl is-active fvpn-worker.service
+curl -fsS http://127.0.0.1:9092/readyz
+```
+
+`/readyz` on control pings the database (`apps/control/server.go:168`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The agent listener must refuse a client without a certificate:
+
+```sh
+curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443/healthz; echo "exit=$?"
+```
+
+Expect a TLS handshake failure and a non-zero exit. Both units show `active`, and readiness through the front works as in Step 11.
+
+The product has no restricted startup mode that holds the worker back while an operator checks the system. Once `fvpn-worker` starts, it begins processing queued work. Starting control first and checking it before the worker is the only ordering the units give. A host firewall that keeps the public ports closed until these read-backs pass is an **operator procedure**, not a product feature. The same applies after a restore ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
+
+## Step 13. Produce release evidence, then build and register the first release
+
+The manifest needs an SBOM, a notices file and a source archive. `build-manifest` only reads `sbom_url`, `sbom_path` or `sbom_sha256`, `notices_url` and `source_url` (`packaging/release/manifest.go:35`). The repository has no producer for any of the three. **Operator procedure:** on the build workstation, at the release commit:
+
+- **Source archive.** `git archive --format=tar <source_commit> | zstd -19 -o source.tar.zst`.
+- **SBOM.** Produce an SPDX JSON document with an SBOM tool the operator selects. It must cover the Go modules compiled into the node binaries. `go version -m dist/release-amd64/fvpn-agent` lists the modules a binary embeds, as a cross-check. The repository does not pin or ship an SBOM generator.
+- **Notices.** Collect the license texts of those modules into `NOTICES.txt`. Review the result, because no tool in the repository checks it.
+
+Point the `evidence` block of `build-input.json` at the HTTPS URLs where these three files will be published under `https://releases.example.com/<release_id>/`, and point `sbom_path` at the local SBOM. Then package, build, sign, verify, upload and register as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release) and [release commands](../updates/release-process.md#commands). Activate the initial policies, including the plan whose paid group Step 16 needs.
+
+Read-back:
+
+- `fvpn-release verify -envelope manifest.envelope.json -trust <release-trust.json> -artifact amd64=dist/node-ubuntu2404-amd64.tar.zst -artifact arm64=dist/node-ubuntu2404-arm64.tar.zst` succeeds.
+- `curl -fsSI https://releases.example.com/<release_id>/sbom.spdx.json` returns `200`.
+- After the worker reconciles the plan, a group whose name starts with `fvpn-paid-` exists in NetBird (`internal/netbird/operations.go:234`).
+
+## Step 14. Prepare the exit host's real datapath
+
+The exit agent forwards member traffic from the member interface to the uplink interface. It applies source NAT to the uplink address. Both interface names must match `^fv[a-z0-9_-]{1,13}$` and must differ (`node/agent/config.go:21`, `packaging/installer/config.go:24`). The defaults are `fvmb0` for members and `fvup0` for the uplink.
+
+The installer creates a **dummy** link for either name only when no link of that name exists. It records the links it created in its ownership file, so `remove` deletes them later (`packaging/installer/isolation.go:22`, `:158`). A dummy uplink forwards nothing. So the real uplink must already be named `fvup0` before Step 15.
+
+Install the host packages and directories from [node host prerequisites](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo).
+
+**Operator procedure: rename the uplink.** Use the console, not SSH over the card being renamed. With netplan, match the card by MAC address and rename it:
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    uplink:
+      match:
+        macaddress: "<uplink-mac>"
+      set-name: fvup0
+      addresses: [203.0.113.10/24]
+      routes:
+        - to: default
+          via: 203.0.113.1
+```
+
+Apply it and reboot. Because `fvup0` exists before the installer runs, the installer creates no dummy for it and never lists the real card as its own. The `--snat` value in Step 15 is the uplink's IPv4 address, here `203.0.113.10`. It must not be loopback (`packaging/installer/config.go:179`).
+
+The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:173`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
+
+The product does not set IP forwarding. This repository does not show whether NetBird enables it when the exit serves its route. Check it, and if it reads `0`, set it with a file in `/etc/sysctl.d/`. That is an operator procedure.
+
+Read-back, before Step 15:
+
+```sh
+ip -br addr show fvup0
+ip route show default
+```
+
+`fvup0` holds `203.0.113.10/24`, and the default route uses `dev fvup0`.
+
+## Step 15. Register the node in two stages
+
+**Why two stages.** One installer `--control-url` serves two purposes that need different listeners:
+
+- **Enrollment** needs the public listener. The agent posts to `/api/v1/agent/enroll`.
+- **Runtime** needs the agent listener. Bootstrap, desired state, observations and updater results are agent mTLS routes (`node/agent/sync.go:467`, `packaging/installer/config.go:297`).
+
+Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). The installer enrolls only when no identity exists (`packaging/installer/install.go:43`, `:229`, `packaging/installer/config.go:321`). So enroll first against the public listener, then install against the agent listener. The lab uses the same split: an enrollment config on the public origin and a run config on the agent origin (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
+
+1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`.
+2. Place the trust files where the agent expects them, using the same files you will give the installer. `/etc/vpn-node/ca.pem` is the Step 7 server CA. `/etc/vpn-node/trust.json` is the Step 6 trust bundle. Copy `fvpn-agent` from the release tree you packaged (`dist/release-<arch>/fvpn-agent`) to `/root/fvpn-stage/`, and check its SHA-256 against the build workstation.
+3. Write `/root/fvpn-stage/agent-enroll.json` (mode `0600`). It points at the **public** listener. The agent decodes it strictly (`node/agent/config.go:87`). `host_reserve_bps` is required and has no default; it is a business decision. `agent_release` is the node agent version in your manifest:
+
+   ```json
+   {
+     "state_dir": "/var/lib/vpn-node/state",
+     "identity_dir": "/var/lib/vpn-node/identity",
+     "journal_dir": "/var/lib/vpn-node/update-journal",
+     "lock_path": "/var/lib/vpn-node/update.lock",
+     "control_url": "https://control.example.com:8443",
+     "server_ca_file": "/etc/vpn-node/ca.pem",
+     "trust_bundle": "/etc/vpn-node/trust.json",
+     "datapath": {"member_ingress": "fvmb0", "uplink": "fvup0", "snat": "203.0.113.10"},
+     "agent_release": "<node agent version from the manifest>",
+     "host_reserve_bps": <decided reserve in bits per second>,
+     "netbird_backend": "kernel"
+   }
+   ```
+
+4. Enroll. The command usage is `fvpn-agent enroll -config path -token-file path|-` (`node/agent/cmd/fvpn-agent/main.go:40`):
+
+   ```sh
+   /root/fvpn-stage/fvpn-agent enroll -config /root/fvpn-stage/agent-enroll.json -token-file /root/fvpn-stage/enroll.token
+   test -s /var/lib/vpn-node/identity/node.json && echo enrolled
+   ```
+
+5. Install against the **agent** listener, with no token, following [verified download](../node/install.md#verified-download-182-pkg01) and [what install changes](../node/install.md#what-install-changes-63):
+
+   ```sh
+   fvpn-node-install install \
+     --manifest manifest.envelope.json --artifact node-ubuntu2404-amd64.tar.zst \
+     --trust release-trust.json --server-ca server-ca.pem --trust-bundle trust.json \
+     --control-url https://control.example.com:9443 \
+     --host-reserve-bps <decided reserve> --datapath-member fvmb0 --datapath-uplink fvup0 --snat 203.0.113.10 \
+     --netbird-management-url https://netbird.example.com --json
+   ```
+
+6. Remove `/root/fvpn-stage`, and close port `8443` to the exit host again.
+
+Read-back:
+
+```sh
+grep '"control_url"' /etc/vpn-node/agent.json
+grep -E '"result_url"|"allowed_artifact_origins"' -A1 /etc/vpn-node/updater.json
+fvpn-node-install check --json
+test -s /var/lib/vpn-node/identity/setup.key && echo bootstrapped
+ip -d link show fvmb0
+```
+
+- `agent.json` and `updater.json` both name `https://control.example.com:9443`.
+- `check` reports the release, the units and no drift.
+- `setup.key` exists, which proves the bootstrap succeeded over mTLS.
+- `ip -d link show fvmb0` reports a `wireguard` link and not `dummy`. If it reports `dummy`, stop `fvpn-node-netbird-up.service` and `fvpn-netbird.service`, delete the link, and start both again. That is an operator procedure. Note that the installer's ownership file lists `fvmb0`, so `fvpn-node-install remove` deletes whatever link then has that name.
+
+The node also appears in the admin node list.
+
+## Step 16. Wire the AdGuard Home resolver
+
+**What the code allows.** Four facts decide where the resolver can sit:
+
+1. The exit agent applies resolver documents only to **host-local** AdGuard targets. `admin_url` and `dns_addr` must be loopback, or a private or link-local address assigned to an interface on the exit host itself (`node/agent/dnsconfig.go:186`). It checks the result with a DNS query to `dns_addr` over UDP, and retries over TCP only when the answer is truncated (`internal/dnspolicy/dnsclient.go:67`).
+2. Members may send DNS only to the `dns_resolver_ipv4` addresses (`internal/config/nodes.go:35`). On the exit, that traffic is forwarded only from the member interface out of the uplink (`node/enforce/render_nft.go:153`).
+3. The exit's input chain drops everything that arrives on the member interface, and everything from `100.64.0.0/10` (`node/enforce/render_nft.go:238`, `:239`). So members cannot reach a resolver on the exit host, and the exit host cannot use overlay addresses for its own traffic.
+4. In the [runbook's design](deploy.md#43-adguard-home-resolvers-v010759-12-docsdnsbackendmd-docsdnsprivacymd), members reach the resolver at its NetBird overlay address, peer to peer. Two resolvers are recommended. One resolver is accepted, but it has no redundancy. This walkthrough deploys one, on the central host. A second resolver means a second host, and adding one is the operator's decision.
+
+These facts leave one link that the product does not provide: a path from the exit agent's host-local target to the central resolver.
+
+**Central resolver.**
+
+1. Install the NetBird client, the same pinned version, on the central host. Register it with a one-off setup key. Its overlay address is `<central-overlay-ip>`.
+2. Run AdGuard Home `v0.107.59` from the pinned digest ([image pin](../dns/BACKEND.md#11-container-image-pin)). Mount the configuration directory, not the file. The flags follow the lab service in `deploy/devstack/compose.yaml`:
+
+   ```sh
+   docker run -d --name fvpn-adguard --restart unless-stopped --network host \
+     -v /opt/adguardhome/conf:/opt/adguardhome/conf -v /opt/adguardhome/work:/opt/adguardhome/work \
+     docker.io/adguard/adguardhome:v0.107.59@sha256:5d5e3aef39a8c8906a324f0c2da0a6123929e459b57c1e3f05e401dca5c7bf02 \
+     --no-check-update -c /opt/adguardhome/conf/AdGuardHome.yaml -w /opt/adguardhome/work
+   ```
+
+3. In `AdGuardHome.yaml`:
+   - bind the admin interface to `127.0.0.1`;
+   - bind DNS to `<central-overlay-ip>` and `127.0.0.1`;
+   - set `allowed_clients` to the overlay range and loopback;
+   - apply the privacy settings from [the runbook](deploy.md#43-adguard-home-resolvers-v010759-12-docsdnsbackendmd-docsdnsprivacymd) and [hardened settings](../dns/BACKEND.md#3-hardened-resolver-settings-125-127);
+   - create one admin user for this resolver.
+   
+   The node agent writes the upstream, filtering and privacy settings itself when it applies a document ([endpoints used](../dns/BACKEND.md#4-control-api-endpoints-used-by-adguardadapter)).
+
+**Operator procedure: NetBird access for DNS.** Create by hand what `BootstrapAccess` would create (`internal/netbird/operations.go:523`):
+
+- a group for the resolver peer;
+- one TCP policy and one UDP policy on port `53`, from every `fvpn-paid-*` group to that group;
+- a nameserver group that sends `<central-overlay-ip>`, UDP port 53, to the paid groups as primary.
+
+The product never calls this code. When a new plan adds a paid group later, add that group to both policies and to the nameserver group as well.
+
+**Operator procedure: the exit's host-local target.** The product supplies no relay from the exit to an off-host resolver. The exit cannot reach `<central-overlay-ip>`, because of fact 3. A relay the operator chooses must meet all of these:
+
+- it listens on exit loopback;
+- it carries TCP for the admin API, and UDP plus TCP for DNS (an SSH local forward carries only TCP, so it cannot pass the UDP check);
+- it reaches the central resolver over the public network;
+- it protects admin traffic in transit;
+- the central host admits it only from the exit's public address.
+
+Without a `dns` object, a referenced resolver document reports `not_run` / `DEPENDENCY_UNAVAILABLE`. With a `dns` object whose target does not answer, the outcome is `failed`. Neither outcome passes `dns_policy` (`node/agent/resolver.go:107`, `:205`, [node DNS configuration](../node/README.md#config-example)). Once the relay works, add its local end to `/etc/vpn-node/agent.json` with a credential file for each resolver:
+
+```json
+"dns": {
+  "resolvers": [
+    {
+      "id": "central",
+      "admin_url": "http://127.0.0.1:<relay-admin-port>",
+      "dns_addr": "127.0.0.1:<relay-dns-port>",
+      "credentials_file": "/etc/vpn-node/resolver-central.json"
+    }
+  ]
+}
+```
+
+- **Per-resolver credentials.** `credentials_file` is optional for each resolver. The shared `resolver_credentials_file` is needed only when some resolver has no file of its own (`node/agent/dnsconfig.go:57`, `:74`). Each file must be a regular `{"username","password"}` file of at most 4096 bytes, owned `0:0` with mode `0600` and exactly one hard link. Write it with `umask 077` and the no-echo method from Step 3.
+- **Upgrade agents first.** An agent built before `credentials_file` existed rejects this `agent.json`, because it decodes strictly (`node/agent/config.go:87`). On an existing fleet, upgrade every agent before giving any of them a configuration that uses the field. A first deployment from this release has no older agents.
+- **When changes apply.** Restart the agent after any change to `dns` (`systemctl restart fvpn-agent.service`). `SIGHUP` reloads only the credential files.
+- **Installer reruns.** Any installer rerun rewrites `agent.json` without `dns` ([node host prerequisites](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo)). Repeat this part after every rerun.
+
+Read-back:
+
+- From a member device on the overlay: `dig @<central-overlay-ip> example.com` answers.
+- In the admin node detail, `dns_policy_evidence` for the referenced document shows the matching document id, digest and generation, outcome `applied`, and a passed `dns_policy` check ([evidence](operator-guide.md#51-how-threat-feeds-and-resolver-documents-are-published-and-delivered)).
+- Without a working relay, expect `not_run` or `failed`, and treat DNS policy as not applied.
+
+## Step 17. Publish the exit and read back end to end
+
+Publish the exit and set the fleet lease ceiling, as in [the installer and publication](deploy.md#94-node-host-installer-fvpn-node-install-239-installing-systemd-units-and-publishing-the-exit-51-6165-73-135-163-enr01enr04-at06-at07-d-057-docsnodeinstallmd) and [fleet configuration](deploy.md#95-configuring-the-fleet-offline-lease-ceiling-getput-apiv1adminfleet-config-d-065-176-179-145-163-at29-docsnodesreadmemd-docsnodeswiringmd-internalnodeshttpwirefleet_configgo). Publishing creates a NetBird route for `0.0.0.0/0` through the exit peer, distributed to the paid groups (`internal/netbird/operations.go:390`).
+
+Read-back:
+
+```sh
+nft list chain inet fvpn input
+sysctl net.ipv4.ip_forward
+```
+
+- The input chain on the exit holds the member-interface drop and the `100.64.0.0/10` drop.
+- `net.ipv4.ip_forward` reads `1`.
+- A test member in test mode can do all of the following: sign in with MFA, check out with a Stripe test card, register a device, select the exit, and reach the internet with the exit's address as its source.
+
+## What this walkthrough does not cover
+
+- **Real-device acceptance.** This walkthrough does not certify member devices or the acceptance runs. The read-backs above show that each component started. They are not acceptance evidence.
+- **Production key custody and anti-rollback.** The vault in Step 6 is staging FileProvider custody. The product cannot detect a rollback of the whole directory, and it has no production custody ([key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook), and the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps)).
+- **Live payments and real users.** Switching to `live_mode: true`, publishing real DNS records and opening the service to members are operator decisions. This walkthrough does not make them.
+- **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172).
+- **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
+  - It has no restricted startup that holds the worker back (Step 12).
+  - It does not create the NetBird default-policy removal, the DNS policies or the nameserver group (Steps 8 and 16).
+  - The installer has one `--control-url` for both enrollment and runtime, so registration takes two stages (Step 15).
+  - It does not take DNS input during install, and a rerun drops `dns` (Step 16).
+  - It has no relay to an off-host resolver (Step 16).
+  - It does not produce an SBOM, notices or a source archive (Step 13).
+  - It does not deliver the repository environment to the PostgreSQL archiver (Step 5).
+  - It does not set IP forwarding (Step 14).
+  - It has no database TLS procedure for a separate database host (Step 4).
+  - It does not warn before certificates expire (Step 7).
