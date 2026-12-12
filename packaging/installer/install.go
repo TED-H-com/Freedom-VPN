@@ -29,7 +29,13 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := validateDesiredTrust(req, env.now()); err != nil {
 		return nil, err
 	}
-	dns, err := carriedDNS(env.layout())
+	var dns *agent.DNSConfig
+	var err error
+	if req.DNSConfigFile != "" {
+		dns, err = readDNSConfig(req.DNSConfigFile)
+	} else {
+		dns, err = carriedDNS(env.layout())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +96,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		if err != nil {
 			return nil, err
 		}
-		if err := checkCarriedDNS(rendered); err != nil {
+		if err := checkDNS(rendered, req.DNSConfigFile != ""); err != nil {
 			return nil, err
 		}
 	}
@@ -129,7 +135,8 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return nil, errf(ExitFailed, "DOWNGRADE", "refusing to replace release %s with %s", cur.ReleaseID, id)
 	}
 	same := has && cur.ReleaseID == id && cur.ManifestSHA256 == verified.SHA
-	if same && unitsMatch(l, id) && modesMatch(l) && agentConfigMatch(l, req, verified) && forwardingOn(l) {
+	agentMatches := agentConfigMatch(l, req, verified)
+	if same && unitsMatch(l, id) && modesMatch(l) && agentMatches && forwardingOn(l) {
 		if err := repairUpdaterReporting(ctx, env, req); err != nil {
 			return nil, err
 		}
@@ -183,6 +190,21 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	installedPkg, err := ensureNetbird(ctx, env, j)
 	if err != nil {
 		return fail(err)
+	}
+	// The agent reads agent.json only at start, and a same-release rerun
+	// leaves running units running. When the rerun changes agent.json, for
+	// example with a new --dns-config, stop the agent here, before the new
+	// file is written, so the start below loads it and a rollback restores
+	// the old file before starting the agent again.
+	if same && !agentMatches {
+		if err := j.Note("stop", UnitAgent, UnitAgent, "stop requested for a changed agent.json"); err != nil {
+			return fail(err)
+		}
+		if err := stopForBinaryReplace(ctx, env.services(), UnitAgent); err != nil {
+			stopErr := errf(ExitFailed, "failed", "stopping %s for a changed agent.json failed: %s", UnitAgent, oneLine(err.Error()))
+			journalErr := j.Note("stop-failed", UnitAgent, UnitAgent, stopErr.Error())
+			return fail(errors.Join(stopErr, journalErr))
+		}
 	}
 	if has && !same {
 		for _, unit := range stopOrder {
