@@ -153,14 +153,17 @@ runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/pos
 
 `fvpn-migrate` takes only `up` or `status`, and it reads `FVPN_DATABASE_URL` (`internal/db/cmd/fvpn-migrate/main.go:17`, `:21`). Then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate).
 
+**Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 4 connections: 24 at the default of 4, and 59 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control, `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`). At the default concurrency that is about 64 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5.
+
 Read-back:
 
 ```sh
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate status
 runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' -Atc 'select current_user'
+runuser -u postgres -- psql -Atc "select current_setting('max_connections')::int >= 100"
 ```
 
-Every migration is `applied`, and the second command prints `fvpn_control`. A database on another host still needs the TLS procedure that the runbook carries.
+Every migration is `applied`, the second command prints `fvpn_control`, and the third prints `t`. A database on another host still needs the TLS procedure that the runbook carries.
 
 ## Step 5. Provision the first backup before enabling timers
 
