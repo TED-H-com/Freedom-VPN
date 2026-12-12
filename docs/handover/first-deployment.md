@@ -183,7 +183,36 @@ This step creates the pgBackRest repository and stanza. It takes the first full 
 
    Edit `/etc/pgbackrest/pgbackrest.conf` to the chosen object store.
 
-2. **Operator procedure: give the archiver its repository environment.** The repository has no procedure for passing the repository passphrase and object-store keys to the PostgreSQL archiver ([archiving fragment](../ops/backups.md#21-postgresql-17-wal-archiving-fragment-deploybackuppostgresfvpn-archivingconf)). Add a drop-in to the systemd unit that runs the PostgreSQL server process, with `EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env` under `[Service]`. Then install `deploy/backup/postgres/fvpn-archiving.conf` as `/etc/postgresql/conf.d/50-fvpn-archiving.conf` and restart PostgreSQL.
+   The commands above need pgBackRest on the host. Install it from the same PostgreSQL apt repository that supplies PostgreSQL 17. The verify image pins pgBackRest 2.60.0 (`deploy/backup/postgres/Dockerfile:8`), so hold the host to the same release. Then the verifier reads the repository with the version that wrote it:
+
+   ```sh
+   apt-get install -y --no-install-recommends 'pgbackrest=2.60.0-*'
+   apt-mark hold pgbackrest
+   pgbackrest version
+   ```
+
+   The last command prints `pgBackRest 2.60.0`.
+
+2. **Give the archiver its repository environment.** The [archiving fragment](../ops/backups.md#21-postgresql-17-wal-archiving-fragment-deploybackuppostgresfvpn-archivingconf) pushes each WAL segment with `pgbackrest archive-push`, which needs the repository passphrase and object-store keys. `deploy/backup/systemd/postgresql-archiver-env.conf` is a systemd drop-in that loads `/etc/fvpn/secrets/pgbackrest-repo.env` into the PostgreSQL server, the same file the backup units load. Debian and Ubuntu packages run the server in `postgresql@17-main.service`. With other packages, put the same file in the drop-in directory of the unit that runs the server. Install the drop-in and the fragment, include the fragment's directory, then restart PostgreSQL:
+
+   ```sh
+   install -d -m 0755 /etc/systemd/system/postgresql@17-main.service.d /etc/postgresql/conf.d
+   install -m 0644 deploy/backup/systemd/postgresql-archiver-env.conf /etc/systemd/system/postgresql@17-main.service.d/50-fvpn-pgbackrest-env.conf
+   install -m 0644 deploy/backup/postgres/fvpn-archiving.conf /etc/postgresql/conf.d/50-fvpn-archiving.conf
+   grep -qxF "include_dir = '/etc/postgresql/conf.d'" /etc/postgresql/17/main/postgresql.conf ||
+     printf "\ninclude_dir = '/etc/postgresql/conf.d'\n" >> /etc/postgresql/17/main/postgresql.conf
+   systemctl daemon-reload
+   systemctl restart postgresql@17-main.service
+   ```
+
+   Read-back:
+
+   ```sh
+   systemctl show -p EnvironmentFiles postgresql@17-main.service
+   runuser -u postgres -- psql -Atc "select setting, sourcefile from pg_settings where name = 'archive_command'"
+   ```
+
+   The first command names `/etc/fvpn/secrets/pgbackrest-repo.env`. The second prints the `pgbackrest` command and `/etc/postgresql/conf.d/50-fvpn-archiving.conf`. PostgreSQL does not start while the environment file is missing, because archiving without it would fail on every WAL segment until `pg_wal` filled the disk. The `check` in the next item proves that a segment reaches the repository.
 
 3. Create the stanza, check archiving, take the first full backup and force a WAL switch. `backup.sh` takes `stanza-create`, `check`, `full`, `diff`, `wal-switch` and `info` (`deploy/backup/backup.sh:9`). `systemd-run` loads the root-only environment file in the same way the units do:
 
@@ -588,6 +617,5 @@ sysctl net.ipv4.ip_forward
   - It does not take DNS input during install, so the `dns` object is written by hand once (Step 16). Reruns keep it.
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It does not deliver the repository environment to the PostgreSQL archiver (Step 5).
   - It has no database TLS procedure for a separate database host (Step 4).
   - It does not warn before certificates expire (Step 7).
