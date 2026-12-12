@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 65](handover/follow-up-65.md) records #588 through #590 at `d733c4a9`. The worker guide adds the scheduled fair-use sweep, which evaluates every active member whose fair-use state no longer matches the active revision, its mode or the member's overrides, at most `fup_batch_size` per `fup_sweep_seconds`, and says that it queues nothing during a ledger recovery. The deployment runbook's §6.1 gives the worker pool as 5 × `worker_concurrency` + 5, and calibration's fair-use sweep row says what `fup_sweep_seconds` and `fup_batch_size` now pace. The operator guide and that calibration row drop the plan-activation known gap: a `plan` activation changes no exit's signed desired state, because each entitlement keeps the plan revision it was computed from (#590). No dated passage changes. Other carried gaps remain as follow-up 64 recorded them.
+
 [Follow-up 64](handover/follow-up-64.md) records #584 through #587 at `048b5dff`. The backup guide and the restore drill run `fvpn-billing-inventory` beside the peer inventory while the worker is held, so subscriptions that started after the restore point are listed and the bindable ones queued, and run `fvpn-usage-admin recovery-status` before `complete-recovery`, so the operator sees which nodes have not reported, have not handed back the usage events the restore lost, or have not applied the newest desired state. The operator guide's new §7.3 gives one member a time-limited fair-use override with `fvpn-fup-admin`. The deployment runbook's §3.3 shows the grant counts after #586 and §3.2 names the commands that use each role; the usage restore runbook points to the readiness report. No dated passage changes. Carried gaps remain as follow-up 63 recorded them, except that the inventory of provider subscriptions absent from the restore point and the check that every node has replayed and synchronized policy are now partly closed: the subscription inventory binds only subscriptions whose checkout intent the restore kept, and `complete-recovery` does not consult the readiness report.
 
 [Follow-up 63](handover/follow-up-63.md) records #582 and #583 at `2e4fd6df`. The deployment runbook's §3.3 replaces the broad staging grant block with `fvpn-migrate grants`, which applies the tested least-privilege grant set in `db/grants/runtime.sql` after every migration run, and §3.2 says the six roles now follow that contract. The database README points to the grant file in place of its illustrative snippets, and the database guide's migration 00197 row runs the grants command. No dated passage changes. Carried gaps remain as follow-up 62 recorded them, except that the tested grant set closes the production least-privilege grant gap carried since follow-up 51; the grants come from the code each service binary can reach and are checked by planning every service statement under its role, not by running the services on real hosts.
@@ -77,9 +79,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 64](handover/follow-up-64.md) preserves #584 through #587
-at `048b5dff`. The earlier [follow-up 63](handover/follow-up-63.md)
-retains #582 and #583 at `2e4fd6df`. Later results have their own acceptance records.
+[follow-up 65](handover/follow-up-65.md) preserves #588 through #590
+at `d733c4a9`. The earlier [follow-up 64](handover/follow-up-64.md)
+retains #584 through #587 at `048b5dff`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

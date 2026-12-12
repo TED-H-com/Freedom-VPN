@@ -1,0 +1,34 @@
+{
+  "source_commit": "d733c4a9d078c9d7e8991f4a840551dda11ac374",
+  "merged_prs": [
+    588,
+    589,
+    590
+  ],
+  "prs": [
+    {
+      "number": 588,
+      "title": "Handover cut 64: record #584 to #587, add the inventories, readiness report and override command to the guides",
+      "merge_commit": "2f2214c99702af8e9c492d783cb8ff8435060f01",
+      "pre_merge_head": "c374c0a5841c160b40a8674a5bf3a46284a4f970",
+      "merged_at": "2026-12-12T10:01:51Z",
+      "roadmap_commit": "2f2214c99702af8e9c492d783cb8ff8435060f01"
+    },
+    {
+      "number": 589,
+      "title": "Worker: scheduled fair-use sweep reaches every member",
+      "merge_commit": "02e1c836f917e0f439bf266620bfc1117f51cb72",
+      "pre_merge_head": "f3e22ed0e83a0531b406f45356e9ed3df639848f",
+      "merged_at": "2026-12-12T10:52:53Z",
+      "roadmap_commit": "02e1c836f917e0f439bf266620bfc1117f51cb72"
+    },
+    {
+      "number": 590,
+      "title": "Policies: test that a plan activation leaves exit desired state unchanged",
+      "merge_commit": "d733c4a9d078c9d7e8991f4a840551dda11ac374",
+      "pre_merge_head": "12f30f7265467c49d4fce8b4a3d14a2ff6473c3b",
+      "merged_at": "2026-12-12T11:09:12Z",
+      "roadmap_commit": "d733c4a9d078c9d7e8991f4a840551dda11ac374"
+    }
+  ]
+}

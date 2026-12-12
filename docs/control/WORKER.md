@@ -52,6 +52,21 @@ nodes that already reported do not get a new generation on every retry; they
 still pick up the current state through their own desired-state requests. In
 `normal` mode a held job uses the ordinary attempt budget.
 
+## Fair-use sweep
+
+The policies domain registers the `policies.schedule` runner (#589). It sweeps at
+worker start and on each `fup_sweep_seconds` tick, and each run queues at most
+`fup_batch_size` `fup.evaluate` events, paging through active members by ID, for
+members whose current-period fair-use state no longer matches the active
+`fair_use` revision, its mode or the loaded `fup_mode`, or their overrides; the
+[policies wiring guide](../policies/WIRING.md#scheduled-fair-use-sweep) lists the
+rules. A member with an evaluation already waiting is skipped. Event IDs follow
+the stored state, so a rerun queues nothing new. When a scheduled evaluation
+dead-letters, a later run queues a fresh one, three runs in all for one unchanged
+state; the dead-lettered row stays as it is. The runner holds at most one
+connection, so the worker pool is 5 × `worker_concurrency` + 5. A failed sweep
+ends the worker like any runner error.
+
 ## Usage-ledger recovery mode
 
 While no `usage_ledger_state` row has mode `normal` (the ledger is `frozen` or
@@ -75,7 +90,7 @@ unleased, keeps its attempts and runs once the ledger is `normal` again (#546).
   `usage.retention_purge`, publish operations, and any type on neither list.
 
 The member schedule does not enqueue a waiting type (`devices.discover`) until the
-ledger is `normal`. The node schedule still seeds `node.reconcile`, coalesced to one
+ledger is `normal`, and the policies schedule queues no `fup.evaluate` until then. The node schedule still seeds `node.reconcile`, coalesced to one
 undelivered row, and that row waits unleased.
 
 While the ledger is `reconciling` under an open recovery record, the member

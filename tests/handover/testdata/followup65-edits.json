@@ -1,0 +1,122 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 64](docs/handover/follow-up-64.md), #584 through #587 at 048b5dff.\n**Previous archived checkpoint:** [follow-up 63](docs/handover/follow-up-63.md), #582 and #583 at 2e4fd6df.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 65](docs/handover/follow-up-65.md), #588 through #590 at d733c4a9.\n**Previous archived checkpoint:** [follow-up 64](docs/handover/follow-up-64.md), #584 through #587 at 048b5dff.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 64](docs/handover/follow-up-64.md)，#584 至 #587，版本 048b5dff。\n**前次封存的交付切點：**[follow-up 63](docs/handover/follow-up-63.md)，#582 與 #583，版本 2e4fd6df。\n",
+    "after": "**最近封存的交付切點：**[follow-up 65](docs/handover/follow-up-65.md)，#588 至 #590，版本 d733c4a9。\n**前次封存的交付切點：**[follow-up 64](docs/handover/follow-up-64.md)，#584 至 #587，版本 048b5dff。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 65](handover/follow-up-65.md) records #588 through #590 at `d733c4a9`. The worker guide adds the scheduled fair-use sweep, which evaluates every active member whose fair-use state no longer matches the active revision, its mode or the member's overrides, at most `fup_batch_size` per `fup_sweep_seconds`, and says that it queues nothing during a ledger recovery. The deployment runbook's §6.1 gives the worker pool as 5 × `worker_concurrency` + 5, and calibration's fair-use sweep row says what `fup_sweep_seconds` and `fup_batch_size` now pace. The operator guide and that calibration row drop the plan-activation known gap: a `plan` activation changes no exit's signed desired state, because each entitlement keeps the plan revision it was computed from (#590). No dated passage changes. Other carried gaps remain as follow-up 64 recorded them.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 15837,
+    "before": "[follow-up 64](handover/follow-up-64.md) preserves #584 through #587\nat `048b5dff`. The earlier [follow-up 63](handover/follow-up-63.md)\nretains #582 and #583 at `2e4fd6df`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 65](handover/follow-up-65.md) preserves #588 through #590\nat `d733c4a9`. The earlier [follow-up 64](handover/follow-up-64.md)\nretains #584 through #587 at `048b5dff`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 65](handover/follow-up-65.md) 記錄 `d733c4a9` 的 #588 至 #590。工作程序指南新增排程的公平使用掃描：每隔 `fup_sweep_seconds`，為公平使用狀態已與現行版本、其模式或會員覆寫不符的有效會員排入重新評估，每次至多 `fup_batch_size` 位；用量帳本復原期間不排入任何評估。部署指南 §6.1 將工作程序的連線池列為 5 × `worker_concurrency` + 5，校準文件的公平使用掃描列說明 `fup_sweep_seconds` 與 `fup_batch_size` 現在控制的節奏。操作指南與該校準列移除方案啟用的已知缺口：每份權益都保留計算時的方案版本，因此啟用 `plan` 不會改變任何出口已簽署的期望狀態（#590）。有日期的紀錄沒有變動。其餘既有缺口維持 follow-up 64 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 14135,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 64](handover/follow-up-64.md)\n保存 `048b5dff` 的 #584 至 #587 交付切點；較早的\n[follow-up 63](handover/follow-up-63.md) 保留 `2e4fd6df` 的 #582 與 #583。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 65](handover/follow-up-65.md)\n保存 `d733c4a9` 的 #588 至 #590 交付切點；較早的\n[follow-up 64](handover/follow-up-64.md) 保留 `048b5dff` 的 #584 至 #587。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 3415,
+    "before": "",
+    "after": "## Fair-use sweep\n\nThe policies domain registers the `policies.schedule` runner (#589). It sweeps at\nworker start and on each `fup_sweep_seconds` tick, and each run queues at most\n`fup_batch_size` `fup.evaluate` events, paging through active members by ID, for\nmembers whose current-period fair-use state no longer matches the active\n`fair_use` revision, its mode or the loaded `fup_mode`, or their overrides; the\n[policies wiring guide](../policies/WIRING.md#scheduled-fair-use-sweep) lists the\nrules. A member with an evaluation already waiting is skipped. Event IDs follow\nthe stored state, so a rerun queues nothing new. When a scheduled evaluation\ndead-letters, a later run queues a fresh one, three runs in all for one unchanged\nstate; the dead-lettered row stays as it is. The runner holds at most one\nconnection, so the worker pool is 5 × `worker_concurrency` + 5. A failed sweep\nends the worker like any runner error.\n\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 4879,
+    "before": "ledger is `normal`. The node schedule still seeds `node.reconcile`, coalesced to one\n",
+    "after": "ledger is `normal`, and the policies schedule queues no `fup.evaluate` until then. The node schedule still seeds `node.reconcile`, coalesced to one\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 64](follow-up-64.md).\n",
+    "after": "**Current cut:** [follow-up 65](follow-up-65.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/calibration.md",
+    "offset": 7633,
+    "before": "| **FUP Worker Sweep Cadence & Serving-Exit Recompilation (`fup_sweep_seconds`, `fup_batch_size`, `fair_use.applying`, `#222`)** | `policies.json:fup_sweep_seconds`, `policies.json:fup_batch_size`, `internal/desiredstate/compiler.go` (`Compiler.RecompileBatch`), `internal/fup/engine.go` (`GetMemberStatus` calls `GetAdminMemberStatus`, which checks the ack reader for enforce mode with a positive generation), `internal/usage/queries.go` (carries `api.FairUseStatus`), [`docs/policies/README.md`](../policies/README.md), [`docs/usage/README.md`](../usage/README.md) | `none` (`60` / `64` in `policiestest`) | `fup_sweep_seconds`: `1..86400` (recommended `60`). `fup_batch_size`: `1..10000` (recommended `256`). The `policy.activated` payload identifies the policy kind in `type`. A `fair_use` or `plan` activation first schedules and flushes a Fair-Use sweep of active members, limited by the configured batch size. The evaluation job is `fup.evaluate`; `Engine.persistEvaluation` enqueues `fup.member_generation_changed` when the member generation advances. For `policy.activated` with `type = \"fair_use\"` and for `fup.member_generation_changed`, the policies worker passes the claimed event directly through `recompilePolicyEvent` to `Compiler.RecompileBatch` when a compiler is available. The compiler selects published registered exits carrying the affected members, including current envelopes that already name them; a fair-use activation selects that scope for all members. In this flow, in the owning member's `GET /api/v1/member/usage` response, `fair_use.applying` reflects carrying-exit ACKs. In enforce mode with a positive member generation, an exit that has not acknowledged keeps `applying` `true`. An ACK requires the applied generation to reach the current envelope generation, the envelope's member rate-policy generation to reach the member generation, current node safety to be `passed`, an unfrozen current-incarnation mapping, and the latest stored observation to say `safety_status = 'passed'` and `control_status = 'online'`. The query checks neither that observation's age nor the node's current `control_status`. An acknowledged exit that later goes offline or stale stays counted as acknowledged while the other ACK conditions still hold; that liveness change alone does not make `applying` `true` again. `applying: false` does not show that every carrying exit is live now. Check the node's current `control_status`, `last_observed_at` and `last_seen_at` for liveness — \"look at the node\", not \"look at the policy\". Known gap: `plan` activation (`policy.activated` with `type = \"plan\"`) runs the Fair-Use sweep but does not directly call the compiler. A generation-change event from the sweep can trigger recompilation; plan-only rate changes without that event wait for another compile trigger (`#222`). | `§11.2`, `§11.4`–`§11.8`, `D-045` (`建議預設`) | `core team` |\n",
+    "after": "| **FUP Worker Sweep Cadence & Serving-Exit Recompilation (`fup_sweep_seconds`, `fup_batch_size`, `fair_use.applying`, `#222`)** | `policies.json:fup_sweep_seconds`, `policies.json:fup_batch_size`, `internal/desiredstate/compiler.go` (`Compiler.RecompileBatch`), `internal/fup/engine.go` (`GetMemberStatus` calls `GetAdminMemberStatus`, which checks the ack reader for enforce mode with a positive generation), `internal/usage/queries.go` (carries `api.FairUseStatus`), [`docs/policies/README.md`](../policies/README.md), [`docs/usage/README.md`](../usage/README.md) | `none` (`60` / `64` in `policiestest`) | `fup_sweep_seconds`: `1..86400` (recommended `60`). `fup_batch_size`: `1..10000` (recommended `256`). The `policy.activated` payload identifies the policy kind in `type`. A `fair_use` or `plan` activation first schedules and flushes a Fair-Use sweep of active members, limited by the configured batch size. The worker's `policies.schedule` runner (#589) sweeps at start and every `fup_sweep_seconds` and queues at most `fup_batch_size` `fup.evaluate` events per run for active members whose current-period state no longer matches the active `fair_use` revision, its mode or the loaded `fup_mode`, or their overrides, so the rest of an activation, a passed `effective_at` and an ended override reach every member. The evaluation job is `fup.evaluate`; a move from `enforce` to `shadow` recompiles the carrying exits; `Engine.persistEvaluation` enqueues `fup.member_generation_changed` when the member generation advances. For `policy.activated` with `type = \"fair_use\"` and for `fup.member_generation_changed`, the policies worker passes the claimed event directly through `recompilePolicyEvent` to `Compiler.RecompileBatch` when a compiler is available. The compiler selects published registered exits carrying the affected members, including current envelopes that already name them; a fair-use activation selects that scope for all members. In this flow, in the owning member's `GET /api/v1/member/usage` response, `fair_use.applying` reflects carrying-exit ACKs. In enforce mode with a positive member generation, an exit that has not acknowledged keeps `applying` `true`. An ACK requires the applied generation to reach the current envelope generation, the envelope's member rate-policy generation to reach the member generation, current node safety to be `passed`, an unfrozen current-incarnation mapping, and the latest stored observation to say `safety_status = 'passed'` and `control_status = 'online'`. The query checks neither that observation's age nor the node's current `control_status`. An acknowledged exit that later goes offline or stale stays counted as acknowledged while the other ACK conditions still hold; that liveness change alone does not make `applying` `true` again. `applying: false` does not show that every carrying exit is live now. Check the node's current `control_status`, `last_observed_at` and `last_seen_at` for liveness — \"look at the node\", not \"look at the policy\". A `plan` activation calls no compiler and needs none: each entitlement keeps the plan revision it was computed from, so the activation changes no exit's signed plan rate or exit groups, and a member reaches a newer revision only through its own entitlement recompute, which recompiles its exits (#590, `#222`). | `§11.2`, `§11.4`–`§11.8`, `D-045` (`建議預設`) | `core team` |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 47792,
+    "before": "The worker sizes its PostgreSQL pool using `worker_concurrency`, the largest connection peak registered by its event types, the peaks of its scheduled runners, and one connection for readiness. With the current registrations the maximum is 5 × `worker_concurrency` + 4: 24 at the default of 4. The pool limit is 60, so the largest accepted concurrency is 11 (a pool of 59). Configuration validation accepts larger values up to 1000, but the worker refuses 12 through 1000 at startup: it logs the budget error and exits with status 1 before reading its database secret.\n",
+    "after": "The worker sizes its PostgreSQL pool using `worker_concurrency`, the largest connection peak registered by its event types, the peaks of its scheduled runners, and one connection for readiness. With the current registrations the maximum is 5 × `worker_concurrency` + 5: 25 at the default of 4. The pool limit is 60, so the largest accepted concurrency is 11 (a pool of 60). Configuration validation accepts larger values up to 1000, but the worker refuses 12 through 1000 at startup: it logs the budget error and exits with status 1 before reading its database secret.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 211216,
+    "before": "  - **Known gap:** `plan` activation (`policy.activated` with `type = \"plan\"`) runs the Fair-Use sweep but does not directly call the compiler. A generation change from that sweep can trigger recompilation; plan-only rate changes that produce no member-generation event still wait for another compile trigger on those exits (`#222`).\n",
+    "after": "  - **Plan activations (#590):** a `plan` activation (`policy.activated` with `type = \"plan\"`) runs the Fair-Use sweep and calls no compiler, and it needs none. Each entitlement keeps the plan revision it was computed from (`entitlements.plan_revision_id`), so activating a newer plan revision changes no exit's signed plan rate or exit groups; new checkouts use the newer revision. A member reaches it only when its entitlement is recomputed, and that `member.entitlement_changed` recompiles the exits that carry the member (`TestPlanActivationLeavesExitStateUnchanged`, `#222`).\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 63](follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 65](follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 64](follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 64](../handover/follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 63](../handover/follow-up-63.md), #582 and #583 at `2e4fd6df`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 65](../handover/follow-up-65.md), #588 through #590 at `d733c4a9`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 64](../handover/follow-up-64.md), #584 through #587 at `048b5dff`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 64](../handover/follow-up-64.md), #584 through #587 at `048b5dff`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 63](../handover/follow-up-63.md), #582 and #583 at `2e4fd6df`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 65](../handover/follow-up-65.md), #588 through #590 at `d733c4a9`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 64](../handover/follow-up-64.md), #584 through #587 at `048b5dff`; the registers below retain that cut's content.\n"
+  }
+]
