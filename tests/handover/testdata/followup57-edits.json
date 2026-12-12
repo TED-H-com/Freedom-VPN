@@ -1,0 +1,164 @@
+[
+  {
+    "path": "README.md",
+    "offset": 1892,
+    "before": "",
+    "after": "\n## Screenshots\n\n| Administrator overview | Member service |\n|---|---|\n| ![Administrator overview: serving exits, node health, update results and active members](apps/portal/docs/screenshots/admin-overview.png) | ![Member service page: service state, plan, service end and fair-use reset](apps/portal/docs/screenshots/member-service.png) |\n| Nodes | Usage and fair use |\n| ![Node list with control link, datapath, policy, isolation and update state for each exit](apps/portal/docs/screenshots/admin-nodes.png) | ![Member usage page with recorded usage and a fair-use speed adjustment in effect](apps/portal/docs/screenshots/member-usage-throttled.png) |\n\nThe portal ships in English and Traditional Chinese. These captures show the Traditional Chinese interface in the\nportal's mock mode with test data; the identity switcher in the header exists only in that mode. More are in\n[`apps/portal/docs/screenshots`](apps/portal/docs/screenshots).\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 4323,
+    "before": "",
+    "after": "| Deploy one central host and one exit, step by step | [First deployment walkthrough](docs/handover/first-deployment.md) |\n| Build, sign and publish a node release | [Release process](docs/updates/release-process.md) |\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 7442,
+    "before": "**Latest archived checkpoint:** [follow-up 56](docs/handover/follow-up-56.md), #539 through #554 at 0cc63863.\n**Previous archived checkpoint:** [follow-up 55](docs/handover/follow-up-55.md), #537 and #538 at f57183f1.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 57](docs/handover/follow-up-57.md), #555 through #561 at 73c42c80.\n**Previous archived checkpoint:** [follow-up 56](docs/handover/follow-up-56.md), #539 through #554 at 0cc63863.\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 7859,
+    "before": "",
+    "after": "Each node release manifest points to an SPDX SBOM, the license notices of every Go module\nthe node binaries compile and the matching source archive, written by `fvpn-release evidence`\n([release evidence](docs/handover/first-deployment.md#step-13-produce-release-evidence-then-build-and-register-the-first-release)).\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 1642,
+    "before": "",
+    "after": "\n## 畫面\n\n| 管理後台總覽 | 會員服務 |\n|---|---|\n| ![管理後台總覽：可服務出口、節點連線、更新結果與有效會員](apps/portal/docs/screenshots/admin-overview.png) | ![會員服務頁：服務資格、方案、服務到期日與公平使用重置時間](apps/portal/docs/screenshots/member-service.png) |\n| 節點列表 | 用量與公平使用 |\n| ![節點列表：各出口的控制連線、資料路徑、政策隔離與更新狀態](apps/portal/docs/screenshots/admin-nodes.png) | ![會員用量頁：已記錄的用量與生效中的公平使用調速](apps/portal/docs/screenshots/member-usage-throttled.png) |\n\n入口網站提供繁體中文與英文介面。以上畫面取自入口網站的模擬模式與測試資料；頁首的身分切換只存在於該模式。\n更多畫面見 [`apps/portal/docs/screenshots`](apps/portal/docs/screenshots)。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 3908,
+    "before": "",
+    "after": "| 逐步部署一台中央主機與一個出口 | [首次部署逐步指南](docs/handover/first-deployment.md)（英文） |\n| 建置、簽章與發布節點版本 | [發行流程](docs/updates/release-process.md)（英文） |\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 6794,
+    "before": "**最近封存的交付切點：**[follow-up 56](docs/handover/follow-up-56.md)，#539 至 #554，版本 0cc63863。\n**前次封存的交付切點：**[follow-up 55](docs/handover/follow-up-55.md)，#537 與 #538，版本 f57183f1。\n",
+    "after": "**最近封存的交付切點：**[follow-up 57](docs/handover/follow-up-57.md)，#555 至 #561，版本 73c42c80。\n**前次封存的交付切點：**[follow-up 56](docs/handover/follow-up-56.md)，#539 至 #554，版本 0cc63863。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7248,
+    "before": "",
+    "after": "每個節點版本的簽章清單都指向 SPDX SBOM、節點程式所編譯 Go 模組的授權聲明與對應原始碼封存，\n由 `fvpn-release evidence` 產生（[發行證據](docs/handover/first-deployment.md#step-13-produce-release-evidence-then-build-and-register-the-first-release)，英文）。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 2770,
+    "before": "   services, domains, payment, plans and node settings.\n",
+    "after": "   services, domains, payment, plans and node settings. The\n   [first deployment walkthrough](handover/first-deployment.md) orders the steps for\n   one central host and one exit, with a read-back after each step.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3265,
+    "before": "",
+    "after": "\n[Follow-up 57](handover/follow-up-57.md) records #555 through #561 at `73c42c80`. The deployment guide now points to the [first deployment walkthrough](handover/first-deployment.md) and replaces its release-evidence gap with `fvpn-release evidence`; the release command reference lists the command; the READMEs link the walkthrough and the portal screenshots. No dated passage changes. Carried gaps remain as follow-up 56 recorded them, except the release-evidence gap, which #561 closes.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 8829,
+    "before": "[follow-up 56](handover/follow-up-56.md) preserves #539 through #554\nat `0cc63863`. The earlier [follow-up 55](handover/follow-up-55.md)\nretains #537 and #538 at `f57183f1`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 57](handover/follow-up-57.md) preserves #555 through #561\nat `73c42c80`. The earlier [follow-up 56](handover/follow-up-56.md)\nretains #539 through #554 at `0cc63863`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2311,
+    "before": "   確認身分服務、網域、付款、方案及節點設定。\n",
+    "after": "   確認身分服務、網域、付款、方案及節點設定。[首次部署逐步指南](handover/first-deployment.md)（英文）\n   依序列出一台中央主機與一個出口的部署步驟，每一步附確認方式。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2726,
+    "before": "",
+    "after": "\n[Follow-up 57](handover/follow-up-57.md) 記錄 `73c42c80` 的 #555 至 #561。部署指南改為連結[首次部署逐步指南](handover/first-deployment.md)，並以 `fvpn-release evidence` 取代原本的發行證據缺口；發行指令參考列出此指令；兩份 README 連結逐步指南與入口網站畫面。有日期的紀錄沒有變動。既有缺口維持 follow-up 56 的紀錄，唯發行證據缺口已由 #561 補上。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 7833,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 56](handover/follow-up-56.md)\n保存 `0cc63863` 的 #539 至 #554 交付切點；較早的\n[follow-up 55](handover/follow-up-55.md) 保留 `f57183f1` 的 #537 與 #538。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 57](handover/follow-up-57.md)\n保存 `73c42c80` 的 #555 至 #561 交付切點；較早的\n[follow-up 56](handover/follow-up-56.md) 保留 `0cc63863` 的 #539 至 #554。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 56](follow-up-56.md).\n",
+    "after": "**Current cut:** [follow-up 57](follow-up-57.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 2398,
+    "before": "",
+    "after": "| [**First Deployment Walkthrough (`first-deployment.md`)**](first-deployment.md) | One central host and one exit node from empty hosts: the order of the steps, commands with placeholders, a read-back after each step, and the operator procedures where the product has no command yet. Release evidence comes from `fvpn-release evidence`. | `§13.3`, `§13.4`, `§16` |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n\nFor a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 59670,
+    "before": "Carried gap: creation of `sbom.spdx.json`, `NOTICES.txt` and `source.tar.zst` remains undocumented. `build-manifest` consumes supplied evidence metadata and an SBOM file/hash; it does not produce those artifacts. Create and check that evidence before building the manifest or uploading the files below. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).\n",
+    "after": "Write the release evidence from the two packaged artifacts, in the same clean checkout and with the same toolchain and module cache. `build-manifest` consumes evidence metadata and an SBOM file or hash; `fvpn-release evidence` produces `sbom.spdx.json`, `NOTICES.txt` and `source.tar.zst`, and refuses binaries that were not built from a clean checkout and module licences that `packaging/release/license-review.json` does not cover ([walkthrough Step 13](first-deployment.md#step-13-produce-release-evidence-then-build-and-register-the-first-release)):\n\n`[Verified on dev/test stack]`\n```bash\n/usr/local/bin/fvpn-release evidence \\\n  -artifact amd64=dist/node-ubuntu2404-amd64.tar.zst \\\n  -artifact arm64=dist/node-ubuntu2404-arm64.tar.zst \\\n  -repo . -modcache \"$(go env GOMODCACHE)\" -goroot \"$(go env GOROOT)\" \\\n  -base-url https://releases.example.com/<release_id>/ \\\n  -created \"$(git log -1 --format=%ct)\" \\\n  -include deploy/node/systemd \\\n  -license-review packaging/release/license-review.json \\\n  -out-dir dist/evidence\n```\n\nIt prints `source_commit=` for `build-input.json`, the sha256 of each file and the licence of every component. Point `sbom_path` at `dist/evidence/sbom.spdx.json`. `make -f mk/release.mk release-dryrun` runs the same path with a test key.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 55](follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 57](follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 56](../handover/follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 55](../handover/follow-up-55.md), #537 and #538 at `f57183f1`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 56](../handover/follow-up-56.md), #539 through #554 at `0cc63863`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 56](../handover/follow-up-56.md), #539 through #554 at `0cc63863`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 55](../handover/follow-up-55.md), #537 and #538 at `f57183f1`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 57](../handover/follow-up-57.md), #555 through #561 at `73c42c80`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 56](../handover/follow-up-56.md), #539 through #554 at `0cc63863`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/updates/release-process.md",
+    "offset": 3243,
+    "before": "",
+    "after": "fvpn-release evidence -artifact amd64=amd64.tar.zst -artifact arm64=arm64.tar.zst \\\n  -repo . -modcache \"$(go env GOMODCACHE)\" -goroot \"$(go env GOROOT)\" \\\n  -base-url https://releases.example.com/<release_id>/ -created 1793299200 \\\n  -include deploy/node/systemd -license-review packaging/release/license-review.json \\\n  -out-dir evidence\n"
+  },
+  {
+    "path": "docs/updates/release-process.md",
+    "offset": 3362,
+    "before": "",
+    "after": "\n`evidence` writes `sbom.spdx.json` (SPDX 2.3), `NOTICES.txt` and `source.tar.zst` for the packaged artifacts. Every Go executable in an artifact must carry build information from a clean git checkout (`vcs.modified=false`) with `-trimpath`, `CGO_ENABLED=0`, `GOOS=linux` and the artifact's `GOARCH`, and all of them must share one revision, Go version and main module. The checkout given by `-repo` must be at that revision with no changes. Module licences come from the module cache and are classified from their text; a module whose licence is not recognised, or whose licence file holds several licences, needs an entry for that exact version in the `-license-review` file. The source archive holds the files `go list` reports for the node binaries on both architectures, `go.mod`, `go.sum` and the `-include` paths. The command prints `source_commit=<revision>` for `build-input.json`, each file's sha256 and one line per component with its licence. `make -f mk/release.mk release-dryrun` (`tests/release/dry-run.sh`) runs the whole path in CI with a test key and rebuilds every node binary from the source archive.\n"
+  }
+]

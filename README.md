@@ -32,6 +32,18 @@ the membership, accounting, policy and node management around it.
 | DNS and domain policies | Manage domain block and allow lists and malicious-domain protection through the service's DNS resolvers |
 | Updates and recovery | Assign target releases, track signed updates and health checks, and recover from update failures with rollback and restore guides |
 
+## Screenshots
+
+| Administrator overview | Member service |
+|---|---|
+| ![Administrator overview: serving exits, node health, update results and active members](apps/portal/docs/screenshots/admin-overview.png) | ![Member service page: service state, plan, service end and fair-use reset](apps/portal/docs/screenshots/member-service.png) |
+| Nodes | Usage and fair use |
+| ![Node list with control link, datapath, policy, isolation and update state for each exit](apps/portal/docs/screenshots/admin-nodes.png) | ![Member usage page with recorded usage and a fair-use speed adjustment in effect](apps/portal/docs/screenshots/member-usage-throttled.png) |
+
+The portal ships in English and Traditional Chinese. These captures show the Traditional Chinese interface in the
+portal's mock mode with test data; the identity switcher in the header exists only in that mode. More are in
+[`apps/portal/docs/screenshots`](apps/portal/docs/screenshots).
+
 ## Connect with the official app
 
 For a configured service, your operator supplies the member portal and NetBird
@@ -79,6 +91,8 @@ describes the full architecture.
 | Explore the service and its current scope | [Delivery guide](docs/DELIVERY.en.md) · [交付導覽](docs/DELIVERY.md) |
 | Run the isolated development stack | [Dev-stack bring-up and teardown](docs/e2e/README.md#bring-up) |
 | Prepare a deployment | [Deployment](docs/handover/deploy.md) and [configuration calibration](docs/handover/calibration.md) |
+| Deploy one central host and one exit, step by step | [First deployment walkthrough](docs/handover/first-deployment.md) |
+| Build, sign and publish a node release | [Release process](docs/updates/release-process.md) |
 | Operate members and nodes | [Operator guide](docs/handover/operator-guide.md) |
 | Connect a member device | [Member guide](docs/handover/member-guide.md) (Traditional Chinese and English) |
 | Back up and recover | [Restore drill](docs/handover/restore-drill.md) |
@@ -146,8 +160,8 @@ and [acceptance records](docs/e2e/README.md) retain the engineering history.
 <details>
 <summary>Recorded engineering checkpoints</summary>
 
-**Latest archived checkpoint:** [follow-up 56](docs/handover/follow-up-56.md), #539 through #554 at 0cc63863.
-**Previous archived checkpoint:** [follow-up 55](docs/handover/follow-up-55.md), #537 and #538 at f57183f1.
+**Latest archived checkpoint:** [follow-up 57](docs/handover/follow-up-57.md), #555 through #561 at 73c42c80.
+**Previous archived checkpoint:** [follow-up 56](docs/handover/follow-up-56.md), #539 through #554 at 0cc63863.
 
 </details>
 
@@ -155,3 +169,6 @@ and [acceptance records](docs/e2e/README.md) retain the engineering history.
 
 Apache License 2.0; see [LICENSE](LICENSE). Third-party components, including
 NetBird, retain their own licenses, recorded in the [version matrix](docs/netbird/VERSIONS.md).
+Each node release manifest points to an SPDX SBOM, the license notices of every Go module
+the node binaries compile and the matching source archive, written by `fvpn-release evidence`
+([release evidence](docs/handover/first-deployment.md#step-13-produce-release-evidence-then-build-and-register-the-first-release)).

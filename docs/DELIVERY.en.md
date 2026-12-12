@@ -30,7 +30,9 @@ mean every platform and failure scenario has passed acceptance.
    directly as production configuration.
 2. **Prepare a deployment:** follow the [deployment guide](handover/deploy.md) and
    [parameter calibration guide](handover/calibration.md) to confirm identity
-   services, domains, payment, plans and node settings.
+   services, domains, payment, plans and node settings. The
+   [first deployment walkthrough](handover/first-deployment.md) orders the steps for
+   one central host and one exit, with a read-back after each step.
 3. **Run daily operations:** administrators use the
    [operator guide](handover/operator-guide.md); members use the
    [member guide](handover/member-guide.md). Follow the
@@ -39,6 +41,8 @@ mean every platform and failure scenario has passed acceptance.
    [API contracts](contracts/README.md) and relevant component documentation first.
 
 ## Handover guide revisions
+
+[Follow-up 57](handover/follow-up-57.md) records #555 through #561 at `73c42c80`. The deployment guide now points to the [first deployment walkthrough](handover/first-deployment.md) and replaces its release-evidence gap with `fvpn-release evidence`; the release command reference lists the command; the READMEs link the walkthrough and the portal screenshots. No dated passage changes. Carried gaps remain as follow-up 56 recorded them, except the release-evidence gap, which #561 closes.
 
 [Follow-up 56](handover/follow-up-56.md) revises the guide statements at `0cc63863`: the usage-ledger restore order, the lease fence, the worker's recovery claim filter and catch-up, the `complete-recovery` refusals and options, NetBird route reconciliation, per-resolver credentials files, rate-bucket and duration bounds, and the release build input. It records the errata. Dated passages stay unchanged. This cut adds no procedure or deployment evidence; carried gaps remain as follow-up 55 recorded them, with the recovery gaps narrowed as the cut states.
 
@@ -59,9 +63,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 56](handover/follow-up-56.md) preserves #539 through #554
-at `0cc63863`. The earlier [follow-up 55](handover/follow-up-55.md)
-retains #537 and #538 at `f57183f1`. Later results have their own acceptance records.
+[follow-up 57](handover/follow-up-57.md) preserves #555 through #561
+at `73c42c80`. The earlier [follow-up 56](handover/follow-up-56.md)
+retains #539 through #554 at `0cc63863`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

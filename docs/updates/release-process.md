@@ -33,9 +33,16 @@ fvpn-release verify -envelope manifest.json -trust release-trust.json \
   -at 2026-10-28T15:00:00Z \
   -artifact amd64=amd64.tar.zst -artifact arm64=arm64.tar.zst
 fvpn-release package -dir ./tree -out amd64.tar.zst -mtime 0
+fvpn-release evidence -artifact amd64=amd64.tar.zst -artifact arm64=arm64.tar.zst \
+  -repo . -modcache "$(go env GOMODCACHE)" -goroot "$(go env GOROOT)" \
+  -base-url https://releases.example.com/<release_id>/ -created 1793299200 \
+  -include deploy/node/systemd -license-review packaging/release/license-review.json \
+  -out-dir evidence
 ```
 
 `keygen` prints a reminder that the private key stays on the build machine. `-trust-out` writes public keys only.
+
+`evidence` writes `sbom.spdx.json` (SPDX 2.3), `NOTICES.txt` and `source.tar.zst` for the packaged artifacts. Every Go executable in an artifact must carry build information from a clean git checkout (`vcs.modified=false`) with `-trimpath`, `CGO_ENABLED=0`, `GOOS=linux` and the artifact's `GOARCH`, and all of them must share one revision, Go version and main module. The checkout given by `-repo` must be at that revision with no changes. Module licences come from the module cache and are classified from their text; a module whose licence is not recognised, or whose licence file holds several licences, needs an entry for that exact version in the `-license-review` file. The source archive holds the files `go list` reports for the node binaries on both architectures, `go.mod`, `go.sum` and the `-include` paths. The command prints `source_commit=<revision>` for `build-input.json`, each file's sha256 and one line per component with its licence. `make -f mk/release.mk release-dryrun` (`tests/release/dry-run.sh`) runs the whole path in CI with a test key and rebuilds every node binary from the source archive.
 
 `build-input.json` is a `release.BuildInput`. `build-manifest -in` reads the path given after `-in`. The input carries `release_id` (optional; empty generates a UUIDv7), `product_version`, `release_sequence`, `created_at` (optional), `source_commit`, `build_id`, `components` (`enforcement`, `netbird`, `node_agent`, `node_updater`), `compatibility` (`control_api_major`, `migration_id`, `minimum_updater_version`, `policy_schema_versions`, `requires_service_restart`, `state_schema_from`, `state_schema_to`, `usage_event_schema_versions`), `rollback` (`allowed_release_ids`, `health_profile`, `required_free_bytes`, and `state_readable_by_previous`, whether the previous release can read the new state), `evidence` (`sbom_url`, `sbom_path`, `sbom_sha256`, `notices_url`, `source_url`; `sbom_sha256` is used when set, otherwise the file at `sbom_path` is hashed), and `artifacts[]`, each with `os_id`, `os_versions`, `architecture`, `path`, `https` `url` and `installed_size_bytes`. Each artifact's `size_bytes` and `sha256` are computed from its `path`, not taken from the input. `build_id` is required and matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`. `BuildManifest` copies it onto the manifest, and `ValidateSigned` rejects a missing or non-matching value through the release manifest schema. Evidence URLs and artifact URLs must be `https`.
 
