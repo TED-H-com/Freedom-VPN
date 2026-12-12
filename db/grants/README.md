@@ -202,6 +202,24 @@ FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate up
 FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate grants
 ```
 
+### An account closed after the backup
+
+`restore_closed_integration_test.go` runs the restore checklist's order for an
+account closed after the restore point (step 3.2 and step 6.2b of the
+[restore checklist](../../docs/handover/restore-drill.md)) across the full restore
+above. The source holds a member with a grant, an active subscription row, an
+authorized device and an open binding when `fvpn_backup` dumps it; the subscription
+is then canceled and the account closed, which the dump does not hold. Restored as
+`fvpn_migrator`, the account is open again at the dump's resource version and
+entitlement revision. Through sessions that start as `fvpn_control`, it is
+suspended, the subscription row is updated as the billing catch-up would, and it is
+closed again: its device closes, its binding ends at the close and a closed
+entitlement change is queued. The close in this test does not read subscriptions;
+`fvpn-member-admin close`, which refuses while a subscription is still active, has
+its own test. The second close records its own `closed_at`, so the closed-member
+window runs from it: `purge_retained` as `fvpn_retention`, at the latest cutoff the
+policy allows, clears a member closed before the dump and keeps the re-closed one.
+
 ### No data-only restore into a migrated schema
 
 The same file shows why a data-only restore into a database that already ran
