@@ -180,11 +180,51 @@ indexes, which the dump keeps for its last section, so neither the guards nor th
 circular member and identity references get in the way, and both are in force
 afterwards.
 
-`pg_dump` and `pg_restore` must be no older than the server. The test takes them
+### A dump from an earlier release
+
+`restore_upgrade_integration_test.go` checks that a dump taken by an earlier
+release goes into a newer one the same way. The source stands at migration `00196`
+with the seeded rows when it is dumped, and the full restore above brings it back
+with `00197` and later reported pending. `fvpn-migrate up` and `fvpn-migrate grants`
+as `fvpn_migrator` then complete it. The test upgrades the source in place the same
+way and compares the two: the schema with its owners and grants, the applied
+migrations and every table's rows must match. The migration log and the worker
+hold row are left out of the row comparison because they record when the
+migrations ran; the worker hold row must match apart from that time. The later migrations work on the restored rows: `00197` seeds the released
+worker hold, and `00198`'s purge target clears the restored closed member, whose
+email its check constraint then refuses to put back. So restoring into a newer
+release is the sequence above with `fvpn-migrate up` before `fvpn-migrate grants`:
+
+```sh
+FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate status   # later migrations pending
+FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate up
+FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate grants
+```
+
+### No data-only restore into a migrated schema
+
+The same file shows why a data-only restore into a database that already ran
+`fvpn-migrate up` is not a supported path. The test runs it as the schema owner
+with `fvpn.restore` set, as the database README's earlier procedure did; neither
+failure reaches a guard that reads the setting. The migrations seed rows of their
+own in `fleet_config`, `retention_config`, `usage_ledger_epochs`,
+`usage_ledger_state`, `usage_projection_generations` and `worker_hold`, and loading
+the archive's copy of each of them stops on a duplicate key. With those tables
+left out, the load still stops on a foreign key between members and identity
+bindings, which reference each other through keys checked at once. In the
+archive's order the binding comes first and stops on its member key; with members
+moved ahead, the member stops on its canonical identity key, so no order loads
+both. Four more pairs reference each other the same way (plans and plan
+revisions, policy definitions and revisions, nodes and node incarnations, usage
+ledger epochs and recovery records), each through at least one key checked at
+once. Each failed load rolls back. Use the full restore into an empty database instead,
+then `fvpn-migrate up` when the release is newer.
+
+`pg_dump` and `pg_restore` must be no older than the server. The tests take them
 from `FVPN_TEST_PG_BINDIR` when it is set and must then run; the PostgreSQL workflow
 points it at wrappers around `testdata/container-pgtool.sh`, which run the service
 container's PostgreSQL 17 tools. A relative `FVPN_TEST_PG_BINDIR` is resolved from
-the package directory. Without the variable the test uses `PATH` and skips when the
+the package directory. Without the variable the tests use `PATH` and skip when the
 tools are missing or older than the server.
 
 ## Changing the grants
