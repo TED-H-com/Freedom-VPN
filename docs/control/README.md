@@ -249,7 +249,13 @@ The per-class API concurrency gate uses `limiter="concurrency"`. Login and sessi
 concurrency refusals on `/auth/*` use `limiter="address"`.
 `fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
 in Unix seconds, of the server chain both listeners serve (`server`) and of
-`agent_ca_file` (`agent_ca`), read at startup (#570). With the optional
+`agent_ca_file` (`agent_ca`) (#570). Control rereads `tls_certificate_file` and
+`tls_key_file` every minute and serves a renewed pair to new connections on both
+listeners without a restart. It refuses a pair it cannot read, a certificate and
+key that do not match, or a certificate that is not valid now, keeps the working
+pair, and logs `control TLS certificate reload failed` with a fixed `reason` once
+per refusal; when it takes a new pair it logs `control TLS certificate reloaded`
+and sets the `server` value. `agent_ca_file` is read at startup (#618). With the optional
 `public_origin_tls_check_seconds` set (300 to 86400; absent means off), control
 connects to the `public_origin` host at startup and then on that interval and
 verifies the chain the HTTPS front serves against the system trust store.

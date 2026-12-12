@@ -1,0 +1,25 @@
+{
+  "source_commit": "8b0886bc8f8ed8e387018509c45c1cbfc66dc47c",
+  "merged_prs": [
+    617,
+    618
+  ],
+  "prs": [
+    {
+      "number": 617,
+      "title": "Handover cut 75: record #615 and #616, the NetBird certificate check in the pinned guides",
+      "merge_commit": "8763e314bdb05526a20e72b3a4ee601f2b81c4f2",
+      "pre_merge_head": "c2d352b05dcdd11e0da96f36404a706f20956082",
+      "merged_at": "2026-12-12T19:43:17Z",
+      "roadmap_commit": "8763e314bdb05526a20e72b3a4ee601f2b81c4f2"
+    },
+    {
+      "number": 618,
+      "title": "Control reloads its renewed TLS certificate without a restart",
+      "merge_commit": "8b0886bc8f8ed8e387018509c45c1cbfc66dc47c",
+      "pre_merge_head": "a90e959488967d3614f83aba83ffebf3946db1b0",
+      "merged_at": "2026-12-12T19:53:47Z",
+      "roadmap_commit": "8b0886bc8f8ed8e387018509c45c1cbfc66dc47c"
+    }
+  ]
+}
