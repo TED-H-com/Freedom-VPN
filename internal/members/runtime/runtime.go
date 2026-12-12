@@ -47,6 +47,32 @@ func New(pool *pgxpool.Pool, c config.Members, identity *devices.IdentityDiscove
 	if e != nil {
 		return nil, e
 	}
+	bs, e := NewBilling(pool, c, engine)
+	if e != nil {
+		return nil, e
+	}
+	// Validate the configured file at startup while retaining TokenFile's
+	// per-request reload for rotation. Never retain or log the returned token.
+	token := netbird.TokenFile(c.NetBirdTokenFile)
+	if _, e := token.Token(context.Background()); e != nil {
+		return nil, errors.New("cannot read NetBird token")
+	}
+	bindings := devices.NetBirdBindings{Pool: pool}
+	nb, e := netbird.New(netbird.Config{BaseURL: c.NetBirdURL, DeploymentID: c.NetBirdDeployment, Token: token, Bindings: bindings})
+	if e != nil {
+		return nil, e
+	}
+	adapter := &devices.NetBirdAdapter{Pool: pool, Client: nb, Bindings: bindings, DeploymentID: c.NetBirdDeployment, OverlayScope: c.OverlayScope, Identity: identity}
+	return &Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: bs}, Adapter: adapter, Compiler: compiler, ReconcileInterval: time.Duration(c.ReconcileSeconds) * time.Second, DeviceInterval: time.Duration(c.DeviceSyncSeconds) * time.Second}, nil
+}
+
+// NewBilling builds the Stripe client, the payload vault and the billing
+// service from a validated members configuration, as control and the worker
+// use them. fvpn-billing-inventory uses it to queue replays.
+func NewBilling(pool *pgxpool.Pool, c config.Members, engine *entitlement.Store) (*billing.Service, error) {
+	if c.LiveMode == nil {
+		return nil, errors.New("live_mode required")
+	}
 	provider, e := billing.NewStripe(billing.StripeConfig{APIKeyFile: c.APIKeyFile, WebhookSecretFiles: c.WebhookSecretFiles, LiveMode: *c.LiveMode, PortalSessionTTL: time.Duration(c.PortalTTLSeconds) * time.Second})
 	if e != nil {
 		return nil, e
@@ -68,23 +94,7 @@ func New(pool *pgxpool.Pool, c config.Members, identity *devices.IdentityDiscove
 	if e != nil {
 		return nil, e
 	}
-	bs, e := billing.NewService(pool, provider, vault, engine, billing.Config{FullRefundPolicy: c.FullRefundPolicy, ReturnURLs: c.ReturnURLs, LeaseDuration: time.Duration(c.BillingLeaseSeconds) * time.Second, MaxWebhookBytes: c.MaxWebhookBytes, AllowedPriceIDs: c.PriceIDs})
-	if e != nil {
-		return nil, e
-	}
-	// Validate the configured file at startup while retaining TokenFile's
-	// per-request reload for rotation. Never retain or log the returned token.
-	token := netbird.TokenFile(c.NetBirdTokenFile)
-	if _, e := token.Token(context.Background()); e != nil {
-		return nil, errors.New("cannot read NetBird token")
-	}
-	bindings := devices.NetBirdBindings{Pool: pool}
-	nb, e := netbird.New(netbird.Config{BaseURL: c.NetBirdURL, DeploymentID: c.NetBirdDeployment, Token: token, Bindings: bindings})
-	if e != nil {
-		return nil, e
-	}
-	adapter := &devices.NetBirdAdapter{Pool: pool, Client: nb, Bindings: bindings, DeploymentID: c.NetBirdDeployment, OverlayScope: c.OverlayScope, Identity: identity}
-	return &Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: bs}, Adapter: adapter, Compiler: compiler, ReconcileInterval: time.Duration(c.ReconcileSeconds) * time.Second, DeviceInterval: time.Duration(c.DeviceSyncSeconds) * time.Second}, nil
+	return billing.NewService(pool, provider, vault, engine, billing.Config{FullRefundPolicy: c.FullRefundPolicy, ReturnURLs: c.ReturnURLs, LeaseDuration: time.Duration(c.BillingLeaseSeconds) * time.Second, MaxWebhookBytes: c.MaxWebhookBytes, AllowedPriceIDs: c.PriceIDs})
 }
 
 // WithCompiler lets the policy/node domain supply its configured production

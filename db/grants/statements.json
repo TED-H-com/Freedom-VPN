@@ -2312,6 +2312,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT external_subscription_id, member_id::text, external_customer_id, provider_status FROM subscriptions WHERE provider = $1",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT fms.member_id, fms.mode, fms.enforced_tier_index, fms.enforced_down_bps, fms.enforced_up_bps, fms.enforced_priority, fms.enforced_reason, fms.generation::text, fms.override_valid_until, coalesce(pr.payload, '{}'::jsonb) FROM fup_member_states fms LEFT JOIN policy_revisions pr ON pr.id = fms.policy_revision_id WHERE fms.member_id = ANY($1) AND fms.period_id = $2 ORDER BY fms.member_id ASC",
    "roles": [
     "fvpn_control",
@@ -3268,6 +3276,14 @@
   },
   {
    "sql": "SELECT member_id,status FROM member_devices WHERE id=$1 FOR UPDATE",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT member_id::text, external_customer_id FROM billing_customers WHERE provider = $1",
    "roles": [
     "fvpn_control"
    ],
@@ -4246,6 +4262,14 @@
    "sql": "SELECT s.id, s.event_id, e.node_id, e.incarnation_id, s.member_id, s.device_id, s.interval_start, s.interval_end, s.upload_bytes::text, s.download_bytes::text, s.metering_version, COALESCE(e.quality, 'complete'), e.received_at FROM usage_samples s JOIN usage_events e ON e.id = s.event_id ORDER BY e.received_at ASC, e.id ASC, s.record_index ASC",
    "roles": [
     "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT s.id, s.member_id::text, COALESCE(p.provider_price_ref, ''), m.status FROM billing_sessions s JOIN plan_revisions p ON p.id = s.plan_revision_id JOIN members m ON m.id = s.member_id WHERE s.provider = $1 AND s.kind = 'checkout'",
+   "roles": [
+    "fvpn_control"
    ],
    "source": "literal",
    "plan": true
