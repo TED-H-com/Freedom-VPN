@@ -322,7 +322,12 @@ func TestSEC01_CommandArguments(t *testing.T) {
 		if op == "revoke" {
 			purposeFlag, idFlag = "expect-purpose", "key-id"
 		}
-		for _, p := range []string{"node-ca", "bootstrap-secret", "release", "unknown", ""} {
+		purposes := []string{"bootstrap-secret", "release", "unknown", ""}
+		if op == "revoke" {
+			// rotate accepts node-ca; revoke never does.
+			purposes = append(purposes, "node-ca")
+		}
+		for _, p := range purposes {
 			cases = append(cases, flagValue(base, purposeFlag, p))
 		}
 		for _, id := range []string{"", "bad", strings.ReplaceAll(f.id, "-", ""), "urn:uuid:" + f.id, "{" + f.id + "}"} {
