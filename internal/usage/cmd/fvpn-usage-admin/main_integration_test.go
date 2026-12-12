@@ -369,3 +369,52 @@ func TestCLI_HoldAndReleaseWorker(t *testing.T) {
 		t.Fatalf("blank reason = %v, output %q", err, out.String())
 	}
 }
+
+// TestCLI_RecoveryStatus proves recovery-status refuses outside reconciling
+// with no output, prints the report and returns notReadyError while the
+// catch-up runs, and returns nil once nothing waits. With no nodes, the
+// catch-up is all there is to wait for.
+func TestCLI_RecoveryStatus(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := newCLIService(t)
+	var out bytes.Buffer
+
+	err := Run(ctx, svc, []string{"recovery-status"}, &out)
+	var ae *apierr.Error
+	if !errors.As(err, &ae) || ae.Code != apierr.StateConflict || out.Len() != 0 {
+		t.Fatalf("recovery-status in normal mode: err %v output %q", err, out.String())
+	}
+
+	if err := Run(ctx, svc, []string{"begin-recovery", "--actor", "ops-admin", "--reason", "restore snapshot"}, &out); err != nil {
+		t.Fatalf("Run begin-recovery: %v", err)
+	}
+	var recState usage.RecoveryState
+	if err := json.Unmarshal(out.Bytes(), &recState); err != nil {
+		t.Fatalf("unmarshal begin-recovery output: %v", err)
+	}
+
+	out.Reset()
+	err = Run(ctx, svc, []string{"recovery-status"}, &out)
+	var notReady *notReadyError
+	if !errors.As(err, &notReady) || err.Error() != "recovery is not ready: waiting for catch_up" {
+		t.Fatalf("recovery-status before catch-up: err %v", err)
+	}
+	var report usage.RecoveryReadiness
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatalf("unmarshal recovery-status output %q: %v", out.String(), err)
+	}
+	if report.Ready || report.RecoveryID != recState.RecoveryID || report.LedgerEpoch != recState.NewLedgerEpoch ||
+		len(report.CatchUp) != 2 || report.Nodes == nil || len(report.Nodes) != 0 {
+		t.Fatalf("recovery-status before catch-up = %s", out.String())
+	}
+
+	usagetest.CompleteRecoveryCatchUp(t, pool)
+	out.Reset()
+	if err := Run(ctx, svc, []string{"recovery-status"}, &out); err != nil {
+		t.Fatalf("recovery-status after catch-up: %v", err)
+	}
+	report = usage.RecoveryReadiness{}
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.Ready || !report.CompleteRecoveryOK || len(report.WaitingFor) != 0 {
+		t.Fatalf("recovery-status after catch-up = %s, %v", out.String(), err)
+	}
+}

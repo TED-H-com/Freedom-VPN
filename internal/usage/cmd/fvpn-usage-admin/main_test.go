@@ -62,3 +62,38 @@ func TestRun_WorkerHoldFlagErrors(t *testing.T) {
 		t.Fatalf("flag errors wrote output: %q", buf.String())
 	}
 }
+
+// TestRun_RecoveryStatusFlagErrors rejects stray arguments and flags before
+// touching the database.
+func TestRun_RecoveryStatusFlagErrors(t *testing.T) {
+	var buf bytes.Buffer
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"recovery-status", "now"}, "unexpected argument"},
+		{[]string{"recovery-status", "--wait", "1m"}, "flag provided but not defined"},
+	} {
+		if err := Run(context.Background(), nil, tc.args, &buf); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("Run %q: error %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("flag errors wrote output: %q", buf.String())
+	}
+}
+
+func TestNotReadyErrorMessage(t *testing.T) {
+	for _, tc := range []struct {
+		err  notReadyError
+		want string
+	}{
+		{notReadyError{waitingFor: []string{"catch_up"}}, "recovery is not ready: waiting for catch_up"},
+		{notReadyError{waitingFor: []string{"usage"}, nodes: 1}, "recovery is not ready: waiting for usage (1 node waiting)"},
+		{notReadyError{waitingFor: []string{"replay", "observation", "policy"}, nodes: 3}, "recovery is not ready: waiting for replay, observation, policy (3 nodes waiting)"},
+	} {
+		if got := tc.err.Error(); got != tc.want {
+			t.Fatalf("Error() = %q, want %q", got, tc.want)
+		}
+	}
+}

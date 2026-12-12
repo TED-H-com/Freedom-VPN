@@ -3461,6 +3461,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT n.id, i.id, n.lifecycle_state, coalesce((SELECT max(op.created_at) FROM operations op WHERE op.principal = $1 AND op.resource_type = 'node' AND op.resource_id = n.id), $2), o.received_at, o.applied_generation::text, coalesce((SELECT max(d.generation) FROM desired_states d WHERE d.node_id = n.id AND d.incarnation_id = i.id), 0)::text, EXISTS (SELECT 1 FROM node_generation_holds h WHERE h.node_id = n.id AND h.incarnation_id = i.id AND h.ended_at IS NULL), i.usage_outbox, i.usage_outbox_observed_at, coalesce(c.highest_contiguous_seq, 0)::text, coalesce(c.max_seen_seq, 0)::text FROM nodes n JOIN node_incarnations i ON i.node_id = n.id AND i.id = n.current_incarnation_id LEFT JOIN LATERAL (SELECT ob.received_at, ob.applied_generation FROM node_observations ob WHERE ob.node_id = n.id AND ob.incarnation_id = i.id ORDER BY ob.received_at DESC, ob.id DESC LIMIT 1) o ON true LEFT JOIN usage_checkpoints c ON c.node_id = n.id AND c.incarnation_id = i.id AND c.ledger_epoch = $3 WHERE n.lifecycle_state IN ('enrolling', 'registered') AND i.revoked_at IS NULL ORDER BY n.id",
+   "roles": [
+    "fvpn_recovery"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT n.lifecycle_state IN ('enrolling','registered') AND n.current_incarnation_id=$2 AND i.revoked_at IS NULL FROM nodes n JOIN node_incarnations i ON i.node_id=n.id AND i.id=$2 WHERE n.id=$1 FOR UPDATE OF n",
    "roles": [
     "fvpn_worker"
