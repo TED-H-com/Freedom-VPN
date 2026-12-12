@@ -53,6 +53,21 @@ func TestCLI_FreezeRecoveryCompleteAdjustAndAudit(t *testing.T) {
 	if err := Run(ctx, svc, []string{"freeze", "--actor", adminID.String(), "--reason", "planned restore"}, &out); err != nil {
 		t.Fatalf("Run freeze: %v", err)
 	}
+	var frozen struct {
+		Status     string `json:"status"`
+		WorkerHold struct {
+			Held      bool   `json:"held"`
+			Reason    string `json:"reason"`
+			ChangedBy string `json:"changed_by"`
+		} `json:"worker_hold"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &frozen); err != nil {
+		t.Fatalf("unmarshal freeze output %q: %v", out.String(), err)
+	}
+	if frozen.Status != "frozen" || !frozen.WorkerHold.Held || frozen.WorkerHold.ChangedBy != adminID.String() ||
+		frozen.WorkerHold.Reason != usage.RecoveryWorkerHoldReason("planned restore") {
+		t.Fatalf("freeze output = %s, want the ledger frozen and the worker held", out.String())
+	}
 
 	// 2. begin-recovery
 	out.Reset()

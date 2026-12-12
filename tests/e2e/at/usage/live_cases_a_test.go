@@ -590,8 +590,13 @@ func (s *liveSuite) evalAT15(t *testing.T) Record {
 	var reconcileAck api.UsageBatchResult
 	_ = json.Unmarshal(reconcileReplayResp.body, &reconcileAck)
 
+	// freeze set the worker hold (#598); release it so the worker runs the recovery catch-up.
+	_, releaseCode, releaseErr := s.runUsageAdmin("release-worker", "-actor", adminActorID, "-reason", "TEST ONLY AT15 nothing to withdraw")
 	completeOut, completeCode, completeErr := s.runUsageAdmin("complete-recovery", "-actor", adminActorID, "-wait", "10m")
 
+	if releaseErr != nil || releaseCode != 0 {
+		t.Fatalf("AT15 live recovery flow: release-worker=%d/%v", releaseCode, releaseErr)
+	}
 	if freezeErr != nil || freezeCode != 0 || frozenBatchResp.status != http.StatusServiceUnavailable ||
 		beginErr != nil || beginCode != 0 || cpRecSigned.LedgerEpoch == cp0Signed.LedgerEpoch || cpRecSigned.RecoveryRecordId.IsNull() ||
 		reconcileReplayResp.status != http.StatusOK || uint64(reconcileAck.HighestContiguousSeq) != s7 ||
