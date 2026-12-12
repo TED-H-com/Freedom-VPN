@@ -150,6 +150,9 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 	if !roots.AppendCertsFromPEM(ca) {
 		return nil, errors.New("invalid agent CA")
 	}
+	if e := registerCertificateExpiry(d.Metrics, certificate, ca); e != nil {
+		return nil, e
+	}
 	authMux := http.NewServeMux()
 	d.Browser.Register(authMux)
 	authRoutes := httpapi.BrowserRoutesWithMetrics(c, authMux, rateLimited)

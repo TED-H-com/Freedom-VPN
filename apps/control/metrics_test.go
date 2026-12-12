@@ -162,7 +162,7 @@ func TestAPI01_ControlMetricsListenerLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sample := range []string{"fvpn_test_domain_value 7", `fvpn_control_http_requests_total{route="GET /healthz",status="200"} 1`} {
+	for _, sample := range []string{"fvpn_test_domain_value 7", `fvpn_control_http_requests_total{route="GET /healthz",status="200"} 1`, `fvpn_control_tls_certificate_not_after_seconds{certificate="server"} `, `fvpn_control_tls_certificate_not_after_seconds{certificate="agent_ca"} `} {
 		if !strings.Contains(string(body), sample) {
 			t.Fatalf("missing metric %q in %s", sample, body)
 		}
