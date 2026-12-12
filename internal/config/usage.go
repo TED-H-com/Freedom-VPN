@@ -23,17 +23,38 @@ type UsageConfig struct {
 	// Nil omits the D-112/D-115 setting and selects the 10-second default.
 	// A pointer distinguishes omission from an explicitly invalid zero value.
 	SamplingIntervalBoundSeconds *int `json:"sampling_interval_bound_seconds,omitempty"`
+	// Nil omits the §16.4 setting and selects the 30-day default: how long a
+	// closed member keeps its personal fields before the retention purge
+	// clears them.
+	ClosedMemberRetentionDays *int `json:"closed_member_retention_days,omitempty"`
 }
 
-const defaultUsageSamplingIntervalBoundSeconds = 10
+const (
+	defaultUsageSamplingIntervalBoundSeconds = 10
+	// DefaultClosedMemberRetentionDays is the closed-member window when
+	// closed_member_retention_days is omitted. It matches the database minimum,
+	// retention_config.closed_member_days.
+	DefaultClosedMemberRetentionDays = 30
+)
+
+// ClosedMemberDays returns closed_member_retention_days, or the 30-day
+// default when the setting is omitted.
+func (c UsageConfig) ClosedMemberDays() int {
+	if c.ClosedMemberRetentionDays == nil {
+		return DefaultClosedMemberRetentionDays
+	}
+	return *c.ClosedMemberRetentionDays
+}
 
 // LoadUsage loads a strict JSON configuration file and validates all fields.
-// The optional sampling interval bound defaults to 10 seconds (D-112/D-115).
-// Explicit zero, negative and null values are invalid. Other settings remain
-// required; missing or invalid files/fields return a SettingError.
+// The optional sampling interval bound defaults to 10 seconds (D-112/D-115),
+// and the optional closed-member window to 30 days (§16.4). Explicit zero,
+// negative and null values are invalid. Other settings remain required;
+// missing or invalid files/fields return a SettingError.
 func LoadUsage(path string) (UsageConfig, error) {
 	bound := defaultUsageSamplingIntervalBoundSeconds
-	c := UsageConfig{SamplingIntervalBoundSeconds: &bound}
+	closed := DefaultClosedMemberRetentionDays
+	c := UsageConfig{SamplingIntervalBoundSeconds: &bound, ClosedMemberRetentionDays: &closed}
 	if strings.TrimSpace(path) == "" {
 		return UsageConfig{}, &SettingError{Name: "usage_config_file", Err: errors.New("usage configuration file required")}
 	}
@@ -53,6 +74,9 @@ func LoadUsage(path string) (UsageConfig, error) {
 	}
 	if c.SamplingIntervalBoundSeconds == nil {
 		return UsageConfig{}, &SettingError{Name: "sampling_interval_bound_seconds", Err: errors.New("sampling interval bound must not be null")}
+	}
+	if c.ClosedMemberRetentionDays == nil {
+		return UsageConfig{}, &SettingError{Name: "closed_member_retention_days", Err: errors.New("closed_member_retention_days must not be null")}
 	}
 	return c, c.Validate()
 }
@@ -102,6 +126,9 @@ func (c UsageConfig) Validate() error {
 	if c.ProjectionBatchSize <= 0 || c.ProjectionBatchSize > 10000 {
 		return &SettingError{Name: "projection_batch_size", Err: errors.New("invalid positive bound: projection_batch_size")}
 	}
+	if c.ClosedMemberRetentionDays != nil && (*c.ClosedMemberRetentionDays < 30 || *c.ClosedMemberRetentionDays > 3650) {
+		return &SettingError{Name: "closed_member_retention_days", Err: errors.New("invalid bound: closed_member_retention_days must be between 30 and 3650")}
+	}
 	if c.SamplingIntervalBoundSeconds != nil {
 		seconds := *c.SamplingIntervalBoundSeconds
 		if seconds <= 0 || int64(seconds) > int64((1<<63-1)/time.Second) {
@@ -116,6 +143,10 @@ func (c UsageConfig) Effective() map[string]any {
 	if c.SamplingIntervalBoundSeconds == nil {
 		bound := defaultUsageSamplingIntervalBoundSeconds
 		c.SamplingIntervalBoundSeconds = &bound
+	}
+	if c.ClosedMemberRetentionDays == nil {
+		days := DefaultClosedMemberRetentionDays
+		c.ClosedMemberRetentionDays = &days
 	}
 	b, _ := json.Marshal(c)
 	var m map[string]any

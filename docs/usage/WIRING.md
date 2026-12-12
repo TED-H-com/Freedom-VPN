@@ -116,6 +116,7 @@ Production composition in `fvpn-control`, `fvpn-worker`, and `fvpn-usage-admin` 
 | `raw_usage_retention_days` | `int` (`1..3650`) | Required | Retention window in days for raw `usage_event_payloads` (§15.4). |
 | `rollup_retention_months` | `int` (`1..120`) | Required | Retention window in months for `usage_rollups` and `usage_rollup_details` (§15.4). |
 | `audit_retention_days` | `int` (`1..3650`) | Required | Retention window in days for `audit_events` (§15.4). |
+| `closed_member_retention_days` | `int` (`30..3650`) | Optional; omitted defaults to 30 | Days after a member's `closed_at` before `fvpn-retention-purge` clears that member's personal fields (§16.4). Must be at least the database's `retention_config.closed_member_days`, 30 by default. Explicit null fails loading. |
 | `projection_batch_size` | `int` (`1..10000`) | Required | Batch size for usage projection rebuild/processing. |
 | `sampling_interval_bound_seconds` | Positive integer fitting a Go duration | Optional; omitted defaults to 10 | D-112/D-115 central retired-stream hand-off bound. Explicit zero, negative or null fails loading. `NewUsageHandler` passes seconds as `usage.Config.SamplingIntervalBound`; node sampling must be <= this bound. |
 
