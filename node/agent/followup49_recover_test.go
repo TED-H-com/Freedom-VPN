@@ -42,6 +42,19 @@ func f49Calls(t *testing.T, path string) int {
 	return strings.Count(string(raw), "call\n")
 }
 
+// f49WaitCalls waits up to 10 seconds for at least want recorded calls, then
+// returns the count.
+func f49WaitCalls(t *testing.T, path string, want int) int {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if n := f49Calls(t, path); n >= want || time.Now().After(deadline) {
+			return n
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestD155_OldUpdaterDefersBeforeSpawn(t *testing.T) {
 	r := newRig(t)
 	serveBoundGeneration(t, r)
@@ -114,8 +127,10 @@ func TestD155_RecoverExitAndRetry(t *testing.T) {
 			if code == 3 {
 				want = 2
 			}
-			if f49Calls(t, count) != want {
-				t.Fatal("incorrect retry/terminal result")
+			// A busy exit starts a second child, which can outlast the fast
+			// wait on a loaded machine.
+			if calls := f49WaitCalls(t, count, want); calls != want {
+				t.Fatalf("%d children ran, want %d", calls, want)
 			}
 		})
 	}
@@ -203,8 +218,14 @@ func TestD155_RecoveryLocalBudgetSingleChildAndJoin(t *testing.T) {
 			for range 5 {
 				r.eng.recoverOnce(context.Background())
 			}
-			if f49Calls(t, count) != 1 {
-				t.Fatal("multiple children")
+			if r.eng.recoverJob != job {
+				t.Fatal("a later pass replaced the tracked child")
+			}
+			// The child starts in its own goroutine, so on a loaded machine its
+			// first line can land after the passes above. Wait for it before
+			// counting; a second child would have replaced the tracked job.
+			if calls := f49WaitCalls(t, count, 1); calls != 1 {
+				t.Fatalf("%d children ran, want 1", calls)
 			}
 			select {
 			case <-job.done:
