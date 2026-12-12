@@ -1,0 +1,152 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 60](docs/handover/follow-up-60.md), #573 through #575 at 189b8890.\n**Previous archived checkpoint:** [follow-up 59](docs/handover/follow-up-59.md), #568 through #572 at bcef6837.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 61](docs/handover/follow-up-61.md), #576 through #578 at 9ee27627.\n**Previous archived checkpoint:** [follow-up 60](docs/handover/follow-up-60.md), #573 through #575 at 189b8890.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 60](docs/handover/follow-up-60.md)，#573 至 #575，版本 189b8890。\n**前次封存的交付切點：**[follow-up 59](docs/handover/follow-up-59.md)，#568 至 #572，版本 bcef6837。\n",
+    "after": "**最近封存的交付切點：**[follow-up 61](docs/handover/follow-up-61.md)，#576 至 #578，版本 9ee27627。\n**前次封存的交付切點：**[follow-up 60](docs/handover/follow-up-60.md)，#573 至 #575，版本 189b8890。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3423,
+    "before": "",
+    "after": "[Follow-up 61](handover/follow-up-61.md) records #576 through #578 at `9ee27627`. The deployment runbook names `fvpn-retention-purge` as the retention role's caller, adds its DSN file and replaces its two retention gaps with the settings rule. The operator guide's weekly retention task, the calibration guide's retention rows, the backup guide and the database README say that `fvpn-retention-purge.timer` runs `purge_retained` daily for raw usage payloads, rollups and audit events from the `usage.json` periods, and that a period shorter than the database minimum is reported for that target while the others are purged. The operator guide and the calibration guide say that the journald drop-in keeps service logs for 7 days, not 30. The usage restore runbook corrects the rollup default to 13 months. No dated passage changes. Carried gaps remain as follow-up 60 recorded them, except purge scheduling with JSON and database retention coordination, which #577 closes, and service log retention, which #578 closes.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 11798,
+    "before": "[follow-up 60](handover/follow-up-60.md) preserves #573 through #575\nat `189b8890`. The earlier [follow-up 59](handover/follow-up-59.md)\nretains #568 through #572 at `bcef6837`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 61](handover/follow-up-61.md) preserves #576 through #578\nat `9ee27627`. The earlier [follow-up 60](handover/follow-up-60.md)\nretains #573 through #575 at `189b8890`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2889,
+    "before": "",
+    "after": "[Follow-up 61](handover/follow-up-61.md) 記錄 `9ee27627` 的 #576 至 #578。部署指南把 `fvpn-retention-purge` 列為保留角色的呼叫者，加入它的 DSN 檔，並以設定規則取代兩處保留缺口。營運指南的每週保留工作、校準指南的保留列、備份指南與資料庫 README 說明 `fvpn-retention-purge.timer` 每天依 `usage.json` 的期間，對原始用量內容、彙總與稽核事件執行 `purge_retained`；短於資料庫下限的期間會在該目標回報，其他目標照常清除。營運指南與校準指南說明 journald 設定檔保留服務日誌 7 天，而非 30 天。用量還原手冊把彙總預設更正為 13 個月。有日期的紀錄沒有變動。既有缺口維持 follow-up 60 的紀錄，唯 #577 補上清除排程與 JSON 和資料庫保留設定的協調，#578 補上服務日誌保留。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 10536,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 60](handover/follow-up-60.md)\n保存 `189b8890` 的 #573 至 #575 交付切點；較早的\n[follow-up 59](handover/follow-up-59.md) 保留 `bcef6837` 的 #568 至 #572。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 61](handover/follow-up-61.md)\n保存 `9ee27627` 的 #576 至 #578 交付切點；較早的\n[follow-up 60](handover/follow-up-60.md) 保留 `189b8890` 的 #573 至 #575。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 44067,
+    "before": "",
+    "after": "`fvpn-retention-purge` (`internal/db/cmd/fvpn-retention-purge`, #577) is the scheduled\ncaller. Its systemd timer runs it daily as `fvpn_retention`. It calls the function once\nper target, each in its own transaction with a 30-minute statement timeout, with a cutoff\nat the UTC midnight `raw_usage_retention_days`, `rollup_retention_months` or\n`audit_retention_days` before the run. A refused target (`22023` for a cutoff newer than\n`retention_config`, `42501` for a role without EXECUTE) is reported with the setting or\nrole to fix and does not stop the other targets. Service logs stay outside this function;\nthe journald drop-in in `deploy/journald` keeps them for 7 days, the `service_log_days`\ndefault (#578).\n\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 60](follow-up-60.md).\n",
+    "after": "**Current cut:** [follow-up 61](follow-up-61.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/calibration.md",
+    "offset": 29029,
+    "before": "| **Central Raw Usage Payload Retention (`raw_usage_retention_days` / `raw_usage_days`)** | `usage.json:raw_usage_retention_days` + DB `retention_config.raw_usage_days` (`00000000-0000-0000-0000-000000000002`) | `proposed` | `usage.json` validates `raw_usage_retention_days` as `30..3650` days (example `90`). DB `retention_config.raw_usage_days` defaults to **`35` days** and checks only `> 0`. Nothing copies the JSON setting into the database. Scheduled payload purge derives its cutoff from the JSON value, while `purge_retained` rejects a cutoff newer than the DB minimum age: `30` against default `35` therefore fails every scheduled purge with `cutoff violates retention policy`. Eligible payloads also need complete clean projection coverage. Carried gap: coordinating these independent settings; see the [retention contract](../db/README.md#roles-grants-and-retention). | `§15.4`, `§16.4`, `F-03` (`建議預設`) | `Ted` & `core team` |\n| **Central Monthly/Daily Rollup Retention (`rollup_retention_months` / `rollup_months`)** | `usage.json:rollup_retention_months` + DB `retention_config.rollup_months` | `proposed` | `usage.json` validates `rollup_retention_months` as `12..120` months (example `24`). DB `retention_config.rollup_months` defaults to **`13` months** and checks only `> 0`; no runtime code copies the JSON value there. `purge_retained` supports `usage_rollups` using the DB minimum age, but no runtime Go, shell or unit calls it for this target. Carried gap: operator scheduling; the [retention contract](../db/README.md#roles-grants-and-retention) gives the function boundary, not a scheduler. | `§15.4`, `§16.4` (`建議預設`) | `Ted` |\n| **Central Audit Log Retention (`audit_retention_days` / `audit_days`)** | `usage.json:audit_retention_days` + DB `retention_config.audit_days` | `proposed` | `usage.json` validates `audit_retention_days` as `180..3650` days (example `365`). DB `retention_config.audit_days` defaults to **`180` days** and checks only `> 0`; no runtime code copies the JSON value there. `purge_retained` supports `audit_events` using the DB minimum age, but no runtime Go, shell or unit calls it for this target. Carried gap: operator scheduling; see the [retention contract](../db/README.md#roles-grants-and-retention). | `§15.4`, `§16.4`, `F-03` (`建議預設`) | `Ted` |\n| **Service Log Retention (`service_log_days`)** | DB `retention_config.service_log_days` (`00000000-0000-0000-0000-000000000002`) | `proposed` | Stored default **`7` days**, with database `CHECK > 0`. No runtime Go or SQL path reads this column to retain or purge service logs. `purge_retained` accepts only `usage_event_payloads`, `audit_events` and `usage_rollups`; `service_logs` is rejected with `22023`. Carried gap: journald/logrotate retention setup has no procedure. | `§15.4`, `§16.4` (`建議預設`) | `core team` |\n",
+    "after": "| **Central Raw Usage Payload Retention (`raw_usage_retention_days` / `raw_usage_days`)** | `usage.json:raw_usage_retention_days` + DB `retention_config.raw_usage_days` (`00000000-0000-0000-0000-000000000002`) | `proposed` | `usage.json` validates `raw_usage_retention_days` as `30..3650` days (example `90`). DB `retention_config.raw_usage_days` defaults to **`35` days** and checks only `> 0`. Nothing copies the JSON setting into the database. `fvpn-retention-purge` derives its daily payload cutoff from the JSON value, while `purge_retained` rejects a cutoff newer than the DB minimum age: `30` against default `35` fails that target with `cutoff violates retention policy` (#577). The command reports `raw_usage_retention_days` as the setting to raise, still purges the other targets and exits 1, so keep the JSON value at or above `raw_usage_days`. Eligible payloads also need complete clean projection coverage; see the [retention contract](../db/README.md#roles-grants-and-retention). | `§15.4`, `§16.4`, `F-03` (`建議預設`) | `Ted` & `core team` |\n| **Central Monthly/Daily Rollup Retention (`rollup_retention_months` / `rollup_months`)** | `usage.json:rollup_retention_months` + DB `retention_config.rollup_months` | `proposed` | `usage.json` validates `rollup_retention_months` as `12..120` months (example `24`). DB `retention_config.rollup_months` defaults to **`13` months** and checks only `> 0`; no runtime code copies the JSON value there. `purge_retained` supports `usage_rollups` using the DB minimum age. `fvpn-retention-purge.timer` calls it daily with a cutoff `rollup_retention_months` before the run's UTC midnight (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)); keep the JSON value at or above `rollup_months`. The [retention contract](../db/README.md#roles-grants-and-retention) gives the function boundary. | `§15.4`, `§16.4` (`建議預設`) | `Ted` |\n| **Central Audit Log Retention (`audit_retention_days` / `audit_days`)** | `usage.json:audit_retention_days` + DB `retention_config.audit_days` | `proposed` | `usage.json` validates `audit_retention_days` as `180..3650` days (example `365`). DB `retention_config.audit_days` defaults to **`180` days** and checks only `> 0`; no runtime code copies the JSON value there. `purge_retained` supports `audit_events` using the DB minimum age. `fvpn-retention-purge.timer` calls it daily with a cutoff `audit_retention_days` before the run's UTC midnight (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)); keep the JSON value at or above `audit_days`. See the [retention contract](../db/README.md#roles-grants-and-retention). | `§15.4`, `§16.4`, `F-03` (`建議預設`) | `Ted` |\n| **Service Log Retention (`service_log_days`)** | DB `retention_config.service_log_days` (`00000000-0000-0000-0000-000000000002`) | `proposed` | Stored default **`7` days**, with database `CHECK > 0`. No runtime Go or SQL path reads this column to retain or purge service logs. `purge_retained` accepts only `usage_event_payloads`, `audit_events` and `usage_rollups`; `service_logs` is rejected with `22023`. [Walkthrough Step 1](first-deployment.md#step-1-create-the-service-account-and-directories) and [Step 14](first-deployment.md#step-14-prepare-the-exit-hosts-real-datapath) install `deploy/journald/50-fvpn-service-logs.conf`, whose `MaxRetentionSec=7day` and `MaxFileSec=1day` remove journal entries 7 to 8 days after they are written; `tests/handover/journald_test.go` keeps it equal to this default (#578). Changing the column does not change journald, so change both together. | `§15.4`, `§16.4` (`建議預設`) | `core team` |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 24928,
+    "before": "| `fvpn_retention` | Retention job | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups` while recording an audit row. It does not purge service logs. |\n",
+    "after": "| `fvpn_retention` | `fvpn-retention-purge` | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups` while recording an audit row; `fvpn-retention-purge.timer` runs it daily (#577). It does not purge service logs, which the journald drop-in keeps for 7 days (#578). |\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 26616,
+    "before": "`control.json` in §6.1 defaults to the control file. Keep the `fvpn_migrator`\n",
+    "after": "`control.json` in §6.1 defaults to the control file.\n`fvpn-retention-purge.service` selects `/etc/fvpn/secrets/database-retention.url`,\nwhich uses `fvpn_retention` ([walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations), #577). Keep the `fvpn_migrator`\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 54748,
+    "before": "Carried gap: JSON/database retention coordination and audit-event/usage-rollup purge scheduling are absent; setting the following values does not supply those procedures.\n",
+    "after": "`fvpn-retention-purge` reads the three retention periods below once a day and purges each target up to the UTC midnight that period before the run ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 55132,
+    "before": "Carried gap: only `raw_usage_retention_days` drives the scheduled payload-purge cutoff. The database independently checks `retention_config` and rejects a newer cutoff; `rollup_retention_months` and `audit_retention_days` are validated but have no runtime consumer. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) for all three carried gaps before relying on these retention values.\n",
+    "after": "The database independently checks `retention_config` and refuses a cutoff newer than its minimum age (`raw_usage_days` 35 days, `rollup_months` 13 months and `audit_days` 180 days by default). `fvpn-retention-purge` then reports that target with the setting to raise, still purges the others and exits 1, so keep each period at or above its database minimum. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) before changing these retention values.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 20848,
+    "before": "3. **Run Scheduled Retention Purge (`purge_retained`, `§15.4`, `§16.4`, `F-03`)**:\n   - Connect as `fvpn_retention` and purge expired raw usage payloads (`> 90 days`, where `retention_config.raw_usage_days` enforces `>= 35` days and refuses to purge months with `gap = TRUE`), service logs (`> 30 days`), and audit events (`> 365 days`, where `retention_config.audit_days` enforces `>= 180` days) `[production only]`:\n",
+    "after": "3. **Check the Scheduled Retention Purge (`purge_retained`, `§15.4`, `§16.4`, `F-03`)**:\n   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, and a line with `error` names the setting to raise.\n   - Service logs are not a `purge_retained` target. The journald drop-in from [walkthrough Step 1](first-deployment.md#step-1-create-the-service-account-and-directories) removes them after 7 days on each host (#578).\n   - To purge outside the schedule, run `systemctl start fvpn-retention-purge.service`, or connect as `fvpn_retention` and call the function directly `[production only]`:\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 10552,
+    "before": "Carried gap: authorized audit-event and usage-rollup purge scheduling and coordination of JSON/database retention are not implemented as an operator procedure; service-log retention is also absent. See [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) before treating the purge references below as completed setup.\n",
+    "after": "`fvpn-retention-purge.timer` runs `purge_retained` daily as `fvpn_retention` for raw usage payloads, usage rollups and audit events, and reports a `usage.json` period shorter than its `retention_config` minimum for that target ([walkthrough Step 12](../handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577). The journald drop-in keeps service logs for 7 days (#578). See [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) for the settings.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 38682,
+    "before": "2. Carried gap: authorized audit/rollup purge execution and scheduling, plus JSON/database retention coordination, still need a procedure. The function supports only its documented targets and enforces database cutoff policy; the reference `SELECT purge_retained(...)` is not an executable purge instruction. Review [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) before minimizing rows reintroduced by the snapshot (`§16.4`).\n",
+    "after": "2. The daily `fvpn-retention-purge.timer` also removes rows the snapshot reintroduced once they are older than the configured periods (#577). To remove them before its next run, read the cutoffs with `runuser -u fvpn -- /usr/local/bin/fvpn-retention-purge -config /etc/fvpn/control.json -dry-run`, then run `systemctl start fvpn-retention-purge.service`. Raw payloads still need clean projection coverage, so payloads under rollups that are reconciling or marked `gap` stay. Review [calibration retention](../handover/calibration.md#16-data-retention-periods-105-154-164-173-21) before minimizing rows reintroduced by the snapshot (`§16.4`).\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 59](../handover/follow-up-59.md), #568 through #572 at `bcef6837`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 61](../handover/follow-up-61.md), #576 through #578 at `9ee27627`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 60](../handover/follow-up-60.md), #573 through #575 at `189b8890`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 17591,
+    "before": "| `usage_rollups` / `usage_rollup_details` | Retained for `retention_config.rollup_months` (default `>= 24` months) | Upserted atomically with `projection_receipts`; purged after `rollup_months` via `SELECT purge_retained('usage_rollups', cutoff, reason)`. |\n",
+    "after": "| `usage_rollups` / `usage_rollup_details` | Retained for `retention_config.rollup_months` (default `>= 13` months) | Upserted atomically with `projection_receipts`; purged after `rollup_months` via `SELECT purge_retained('usage_rollups', cutoff, reason)`. |\n"
+  }
+]

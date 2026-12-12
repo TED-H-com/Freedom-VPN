@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 61](handover/follow-up-61.md) records #576 through #578 at `9ee27627`. The deployment runbook names `fvpn-retention-purge` as the retention role's caller, adds its DSN file and replaces its two retention gaps with the settings rule. The operator guide's weekly retention task, the calibration guide's retention rows, the backup guide and the database README say that `fvpn-retention-purge.timer` runs `purge_retained` daily for raw usage payloads, rollups and audit events from the `usage.json` periods, and that a period shorter than the database minimum is reported for that target while the others are purged. The operator guide and the calibration guide say that the journald drop-in keeps service logs for 7 days, not 30. The usage restore runbook corrects the rollup default to 13 months. No dated passage changes. Carried gaps remain as follow-up 60 recorded them, except purge scheduling with JSON and database retention coordination, which #577 closes, and service log retention, which #578 closes.
+
 [Follow-up 60](handover/follow-up-60.md) records #573 through #575 at `189b8890`. The deployment runbook, the operator guide and the node README say that `fvpn-node-install install --dns-config <file>` writes the agent's `dns` object after the agent's own loader accepts it, and that re-runs without the flag keep the installed object. The calibration guide's shadow-to-enforce step reads back the fair-use mode each running engine loaded from `fvpn_fup_mode_override`, and the deployment runbook's policies note points to it. The control README and the worker notes list the new gauge. No dated passage changes. Carried gaps remain as follow-up 59 recorded them, except installer DNS input, which #574 closes, and the read-back of the effective fair-use mode in both running services, which #575 closes.
 
 [Follow-up 59](handover/follow-up-59.md) records #568 through #572 at `bcef6837`. The deployment runbook and the backup guide point to the walkthrough for first-host backup provisioning, and say that the systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` gives PostgreSQL archiving its repository environment. The runbook points to the walkthrough's procedure for a database on its own host and its startup warning, says that `fvpn-netbird-bootstrap` removes NetBird's `Default` policy and creates the DNS access, and names the certificate expiry metric, which the control README also documents. No dated passage changes. Carried gaps remain as follow-up 58 recorded them, except delivery of the repository environment to PostgreSQL archiving, which #569 closes, and database TLS for a database on its own host, which #572 gives an operator procedure for.
@@ -69,9 +71,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 60](handover/follow-up-60.md) preserves #573 through #575
-at `189b8890`. The earlier [follow-up 59](handover/follow-up-59.md)
-retains #568 through #572 at `bcef6837`. Later results have their own acceptance records.
+[follow-up 61](handover/follow-up-61.md) preserves #576 through #578
+at `9ee27627`. The earlier [follow-up 60](handover/follow-up-60.md)
+retains #573 through #575 at `189b8890`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

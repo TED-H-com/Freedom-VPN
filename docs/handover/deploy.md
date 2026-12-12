@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -148,7 +148,7 @@ Never run `fvpn-control` or `fvpn-worker` as `postgres` superuser. The six accou
 | `fvpn_migrator` | `fvpn-migrate up` | Schema owner; creates tables, functions, and base triggers (`db/migrations/*.sql`, one goose version per file). |
 | `fvpn_control` | `fvpn-control` | CRUD on operational tables; `INSERT` + `SELECT` on `audit_events` and `usage_events` (no `UPDATE`/`DELETE` on append-only tables, `F-02`–`F-04`). |
 | `fvpn_worker` | `fvpn-worker` | Claims `outbox_events`, reconciles NetBird/Stripe, publishes DNS resolver documents and refreshes threat feeds in `dns_feed_contents` and `dns_feed_refresh_state`, updates `usage_rollups`. |
-| `fvpn_retention` | Retention job | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups` while recording an audit row. It does not purge service logs. |
+| `fvpn_retention` | `fvpn-retention-purge` | Executes `SELECT purge_retained(...)` (`F-03`) for eligible `usage_event_payloads`, `audit_events` and `usage_rollups` while recording an audit row; `fvpn-retention-purge.timer` runs it daily (#577). It does not purge service logs, which the journald drop-in keeps for 7 days (#578). |
 | `fvpn_recovery` | `fvpn-usage-admin` | Executes usage ledger freeze, epoch rotation (`usage_recovery_records`, `usage_ledger_epochs`), and adjustments. |
 | `fvpn_backup` | `pg_dump` / read-only verification | Logical read-only role (`pg_read_all_data`). Physical pgBackRest uses the local `postgres` OS/cluster account over the Unix socket; see [backup roles](../ops/backups.md#23-least-privilege-database-roles-docshandoverdeploymd-32-docsdbreadmemd). |
 
@@ -174,7 +174,9 @@ Provision separate runtime DSN files readable by the `fvpn` service user, each
 with mode `0600`: `/etc/fvpn/secrets/database-control.url` uses `fvpn_control`,
 and `/etc/fvpn/secrets/database-worker.url` uses `fvpn_worker`. The service
 units in §7.2 select these files with `FVPN_DATABASE_URL_FILE`; the shared
-`control.json` in §6.1 defaults to the control file. Keep the `fvpn_migrator`
+`control.json` in §6.1 defaults to the control file.
+`fvpn-retention-purge.service` selects `/etc/fvpn/secrets/database-retention.url`,
+which uses `fvpn_retention` ([walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations), #577). Keep the `fvpn_migrator`
 DSN as a separate operator credential, supplied only to the migration commands
 below. Never put it in either runtime DSN file or runtime service environment,
 and leave `migrate_on_start: false` for normal service startup.
@@ -557,7 +559,7 @@ Carried gap: create the central configuration/secret directories and service acc
 
 Carried gap: this example uses the staging FileProvider for usage/recovery signing; production custody and independent anti-rollback remain unimplemented.
 
-Carried gap: JSON/database retention coordination and audit-event/usage-rollup purge scheduling are absent; setting the following values does not supply those procedures.
+`fvpn-retention-purge` reads the three retention periods below once a day and purges each target up to the UTC midnight that period before the run ([walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units), #577).
 
 ```json
 {
@@ -569,7 +571,7 @@ Carried gap: JSON/database retention coordination and audit-event/usage-rollup p
 }
 ```
 
-Carried gap: only `raw_usage_retention_days` drives the scheduled payload-purge cutoff. The database independently checks `retention_config` and rejects a newer cutoff; `rollup_retention_months` and `audit_retention_days` are validated but have no runtime consumer. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) for all three carried gaps before relying on these retention values.
+The database independently checks `retention_config` and refuses a cutoff newer than its minimum age (`raw_usage_days` 35 days, `rollup_months` 13 months and `audit_days` 180 days by default). `fvpn-retention-purge` then reports that target with the setting to raise, still purges the others and exits 1, so keep each period at or above its database minimum. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) before changing these retention values.
 
 ---
 

@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 61](handover/follow-up-61.md) 記錄 `9ee27627` 的 #576 至 #578。部署指南把 `fvpn-retention-purge` 列為保留角色的呼叫者，加入它的 DSN 檔，並以設定規則取代兩處保留缺口。營運指南的每週保留工作、校準指南的保留列、備份指南與資料庫 README 說明 `fvpn-retention-purge.timer` 每天依 `usage.json` 的期間，對原始用量內容、彙總與稽核事件執行 `purge_retained`；短於資料庫下限的期間會在該目標回報，其他目標照常清除。營運指南與校準指南說明 journald 設定檔保留服務日誌 7 天，而非 30 天。用量還原手冊把彙總預設更正為 13 個月。有日期的紀錄沒有變動。既有缺口維持 follow-up 60 的紀錄，唯 #577 補上清除排程與 JSON 和資料庫保留設定的協調，#578 補上服務日誌保留。
+
 [Follow-up 60](handover/follow-up-60.md) 記錄 `189b8890` 的 #573 至 #575。部署指南、營運指南與節點 README 說明 `fvpn-node-install install --dns-config <file>` 會在 agent 本身的載入器接受後寫入 agent 的 `dns` 物件，未帶此旗標的重跑則保留已安裝的物件。校準指南從 shadow 切換到 enforce 的步驟改為讀取 `fvpn_fup_mode_override`，確認每個執行中的引擎載入的公平使用模式；部署指南的政策說明指向該步驟。control README 與 worker 說明列出這個新指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 59 的紀錄，唯 #574 補上安裝時的 DNS 輸入，#575 補上兩個執行中服務的有效公平使用模式讀取。
 
 [Follow-up 59](handover/follow-up-59.md) 記錄 `bcef6837` 的 #568 至 #572。部署指南與備份指南改為以逐步部署指南說明第一台主機的備份佈建，並說明 systemd drop-in `deploy/backup/systemd/postgresql-archiver-env.conf` 為 PostgreSQL 歸檔提供備份庫環境變數。部署指南也指向逐步部署指南中資料庫位於獨立主機時的程序與啟動警告，說明 `fvpn-netbird-bootstrap` 移除 NetBird 的 `Default` 政策並建立 DNS 存取，並列出憑證到期指標；control README 也記載該指標。有日期的紀錄沒有變動。既有缺口維持 follow-up 58 的紀錄，唯 #569 補上將備份庫環境變數交給 PostgreSQL 歸檔，#572 為資料庫位於獨立主機時的 TLS 提供營運程序。
@@ -57,9 +59,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 60](handover/follow-up-60.md)
-保存 `189b8890` 的 #573 至 #575 交付切點；較早的
-[follow-up 59](handover/follow-up-59.md) 保留 `bcef6837` 的 #568 至 #572。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 61](handover/follow-up-61.md)
+保存 `9ee27627` 的 #576 至 #578 交付切點；較早的
+[follow-up 60](handover/follow-up-60.md) 保留 `189b8890` 的 #573 至 #575。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
