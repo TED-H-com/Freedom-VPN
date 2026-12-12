@@ -172,6 +172,9 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		if !identityPresent(l) {
 			rep.Drifts = append(rep.Drifts, "identity")
 		}
+		if !forwardingOn(l) {
+			rep.Drifts = append(rep.Drifts, "ip_forward")
+		}
 	}
 	if rep.Baseline.Status == "failed" || rep.Baseline.Status == "unreadable" {
 		rep.Drifts = append(rep.Drifts, "baseline")

@@ -43,6 +43,10 @@ type ownedState struct {
 	CreatedNetns       bool     `json:"created_netns"`
 	CreatedLinks       []string `json:"created_links"`
 	InstalledNetbird   bool     `json:"installed_netbird"`
+	// CreatedSysctlFile is set when the installer wrote a new forwarding
+	// drop-in; EnabledIPForward when it turned forwarding on from 0.
+	CreatedSysctlFile bool `json:"created_sysctl_file,omitempty"`
+	EnabledIPForward  bool `json:"enabled_ip_forward,omitempty"`
 }
 
 func readOwned(l Layout) ownedState {
@@ -73,6 +77,14 @@ func writeOwned(env *Env, j *Journal) error {
 		case "package":
 			if rec.Data == "netbird" {
 				st.InstalledNetbird = true
+			}
+		case "write":
+			if rec.Path == env.layout().sysctlFile() && rec.Prev == "absent" {
+				st.CreatedSysctlFile = true
+			}
+		case "sysctl":
+			if rec.Path == env.layout().ProcIPForward && rec.Prev == "0" {
+				st.EnabledIPForward = true
 			}
 		}
 	}
@@ -179,5 +191,6 @@ func removeOwnedNetwork(ctx context.Context, env *Env) error {
 	if st.CreatedNetns {
 		_ = env.run(ctx, "ip", "netns", "delete", env.layout().NetnsName)
 	}
+	removeForwarding(env.layout(), st)
 	return nil
 }

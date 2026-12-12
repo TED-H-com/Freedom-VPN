@@ -31,6 +31,8 @@ type Layout struct {
 	NetbirdEtc    string
 	OSRelease     string
 	ProcBootID    string
+	ProcIPForward string
+	SysctlDir     string
 	AptList       string
 	Keyring       string
 	NetnsName     string
@@ -62,6 +64,8 @@ func DefaultLayout() Layout {
 		NetbirdEtc:    "/etc/netbird",
 		OSRelease:     "/etc/os-release",
 		ProcBootID:    "/proc/sys/kernel/random/boot_id",
+		ProcIPForward: "/proc/sys/net/ipv4/ip_forward",
+		SysctlDir:     "/etc/sysctl.d",
 		AptList:       "/etc/apt/sources.list.d/netbird.list",
 		Keyring:       "/usr/share/keyrings/netbird-archive-keyring.gpg",
 		NetnsName:     "fvpn",
@@ -98,6 +102,8 @@ func (l Layout) WithRoot(root string) Layout {
 	l.NetbirdEtc = joinRoot(root, l.NetbirdEtc)
 	l.OSRelease = joinRoot(root, l.OSRelease)
 	l.ProcBootID = joinRoot(root, l.ProcBootID)
+	l.ProcIPForward = joinRoot(root, l.ProcIPForward)
+	l.SysctlDir = joinRoot(root, l.SysctlDir)
 	l.AptList = joinRoot(root, l.AptList)
 	l.Keyring = joinRoot(root, l.Keyring)
 	return l
@@ -184,7 +190,7 @@ func (l Layout) owns(path string) bool {
 		l.EtcDir, l.VarDir, l.OptDir, l.RunDir, l.SystemdDir,
 		l.NetbirdLib, l.NetbirdEtc, l.SSHDir,
 	}
-	files := []string{l.AptList, l.Keyring, l.MachineID, l.DBusMachineID}
+	files := []string{l.AptList, l.Keyring, l.MachineID, l.DBusMachineID, l.sysctlFile()}
 	for _, r := range roots {
 		if r == "" {
 			continue
