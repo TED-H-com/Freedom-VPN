@@ -23,7 +23,7 @@ type holdRow struct {
 	delivered      bool
 	dead           bool
 	code           string
-	dueInMs        float64
+	availableAt    time.Time
 	leaseOwnerNull bool
 }
 
@@ -32,12 +32,24 @@ func readHoldRow(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) holdRow {
 	var r holdRow
 	if err := pool.QueryRow(t.Context(), `SELECT attempt, delivered_at IS NOT NULL, dead_lettered_at IS NOT NULL,
 		coalesce(last_error_code,''),
-		CASE WHEN available_at='infinity' THEN -1 ELSE extract(epoch FROM available_at-clock_timestamp())*1000 END,
+		CASE WHEN available_at='infinity' THEN 'epoch'::timestamptz ELSE available_at END,
 		lease_owner IS NULL
-		FROM outbox_events WHERE id=$1`, id).Scan(&r.attempt, &r.delivered, &r.dead, &r.code, &r.dueInMs, &r.leaseOwnerNull); err != nil {
+		FROM outbox_events WHERE id=$1`, id).Scan(&r.attempt, &r.delivered, &r.dead, &r.code, &r.availableAt, &r.leaseOwnerNull); err != nil {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// dbClock reads the database clock, the same clock the dispatcher uses to set
+// available_at, so delays can be bounded without depending on how long the
+// test itself takes between statements.
+func dbClock(t *testing.T, pool *pgxpool.Pool) time.Time {
+	t.Helper()
+	var now time.Time
+	if err := pool.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		t.Fatal(err)
+	}
+	return now
 }
 
 func makeDue(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) {
@@ -89,6 +101,9 @@ func TestRecoveryModeT7_RestoreHoldKeepsAttempts(t *testing.T) {
 		{"reconciling, hold text without the type", "reconciling", errors.New(usagepkg.RestoreObservationStatus), false},
 		{"reconciling, hold text with another code", "reconciling", apierr.New(apierr.StateConflict, usagepkg.RestoreObservationStatus), false},
 	}
+	// holdClamp is below the 30s hold poll, so the delay shows the clamp, and
+	// wide enough that the early-retry check cannot race the delay running out.
+	const holdClamp = 20 * time.Second
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := dbtest.New(t)
@@ -107,7 +122,7 @@ func TestRecoveryModeT7_RestoreHoldKeepsAttempts(t *testing.T) {
 					return "", tc.err
 				}
 				return "TEST ONLY receipt", nil
-			}}, Config{Concurrency: 1, Attempts: 2, Lease: time.Minute, JobTimeout: time.Second, Poll: time.Millisecond, Backoff: time.Millisecond, MaxBackoff: time.Second}, registry, nil)
+			}}, Config{Concurrency: 1, Attempts: 2, Lease: time.Minute, JobTimeout: time.Second, Poll: time.Millisecond, Backoff: time.Millisecond, MaxBackoff: holdClamp}, registry, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -127,16 +142,21 @@ func TestRecoveryModeT7_RestoreHoldKeepsAttempts(t *testing.T) {
 				return
 			}
 			for i := 1; i <= holds; i++ {
+				before := dbClock(t, pool)
 				if worked, err := d.Once(t.Context()); err != nil || !worked {
 					t.Fatalf("hold %d: worked=%v err=%v", i, worked, err)
 				}
+				after := dbClock(t, pool)
 				r := readHoldRow(t, pool, id)
 				if r.attempt != 0 || r.dead || r.delivered || r.code != "" || !r.leaseOwnerNull {
 					t.Fatalf("hold %d: row %+v, want attempt 0, released, not dead-lettered", i, r)
 				}
-				// The hold poll is clamped to MaxBackoff (1s) and jittered to half or more.
-				if r.dueInMs < 400 || r.dueInMs > 1000 {
-					t.Fatalf("hold %d: next try in %.0f ms, want 500..1000", i, r.dueInMs)
+				// The hold poll (30s) is clamped to MaxBackoff and jittered to half
+				// or more. The release happened between before and after, so the
+				// delay it set is at most available_at-before and at least
+				// available_at-after.
+				if most, least := r.availableAt.Sub(before), r.availableAt.Sub(after); least > holdClamp || most < holdClamp/2 {
+					t.Fatalf("hold %d: next try %v to %v after the release, want %v..%v", i, least, most, holdClamp/2, holdClamp)
 				}
 				if worked, err := d.Once(t.Context()); err != nil || worked {
 					t.Fatalf("hold %d: retried before its delay: worked=%v err=%v", i, worked, err)
