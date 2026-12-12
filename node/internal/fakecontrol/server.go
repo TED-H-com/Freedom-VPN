@@ -381,6 +381,21 @@ func (s *Server) ObservationPosts() int {
 	return s.observationPosts
 }
 
+// CertificateRenewals is how many distinct certificate renewal requests were
+// answered with a new certificate.
+func (s *Server) CertificateRenewals() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.renewed)
+}
+
+// SetCertTTL sets the lifetime of certificates issued from now on.
+func (s *Server) SetCertTTL(d time.Duration) {
+	s.mu.Lock()
+	s.certTTL = d
+	s.mu.Unlock()
+}
+
 // LeaseRenewals is how many lease POSTs were attempted, including failures.
 func (s *Server) LeaseRenewals() int {
 	s.mu.Lock()

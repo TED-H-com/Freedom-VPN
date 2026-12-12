@@ -371,6 +371,30 @@ func (e *Engine) acceptLease(ctx context.Context, raw []byte, monoSent time.Dura
 	return nil
 }
 
+// certRenewLead reads the stored certificate's lifetime once per serial. Until
+// the certificate file can be read and holds the certificate the store names
+// (a renewal writes the file before the store), every check uses
+// certRenewFloor and reads again.
+func (e *Engine) certRenewLead(serial string) time.Duration {
+	if serial != "" && serial == e.certLeadSerial {
+		return e.certLead
+	}
+	want, ok := new(big.Int).SetString(serial, 16)
+	if !ok {
+		return certRenewFloor
+	}
+	raw, err := os.ReadFile(e.cfg.certPath())
+	if err != nil {
+		return certRenewFloor
+	}
+	cert, err := certFromPEM(raw)
+	if err != nil || cert.SerialNumber == nil || cert.SerialNumber.Cmp(want) != 0 {
+		return certRenewFloor
+	}
+	e.certLeadSerial, e.certLead = serial, certRenewLead(cert)
+	return e.certLead
+}
+
 func (e *Engine) syncCert(ctx context.Context) error {
 	id, ok, err := e.store.Identity(ctx)
 	if err != nil || !ok {
@@ -380,7 +404,7 @@ func (e *Engine) syncCert(ctx context.Context) error {
 	if !good {
 		now = e.clock.Wall()
 	}
-	if id.NotAfter.Sub(now) > certRenewLead {
+	if id.NotAfter.Sub(now) > e.certRenewLead(id.Serial) {
 		return nil
 	}
 	key, err := loadOrCreateKey(e.cfg.keyPath())
