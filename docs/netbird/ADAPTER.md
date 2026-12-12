@@ -37,6 +37,16 @@ exit policy uses bidirectional ICMP because the pinned NetBird policy API
 requires that for ICMP. It grants no TCP/UDP services on the exit host. This is
 not a substitute for the G2 forwarding boundary (§8.2).
 
+Operators run `RemoveDefaultPolicy` and `BootstrapAccess` with
+`fvpn-netbird-bootstrap` (`internal/netbird/cmd/fvpn-netbird-bootstrap`). It
+reads Control's configuration for the NetBird token and the central database,
+and prints one JSON status line. The `access` step takes each resolver as
+`PEER_ID=OVERLAY_IP` and the ops ports explicitly, and fills the paid groups
+from `KnownPaidGroups`: the `paid:` group bindings this deployment has already
+confirmed by read-back. It refuses to run before the worker has created any
+paid group, so the DNS rules never start out empty. The walkthrough runs it in
+Steps 12 and 16 (`docs/handover/first-deployment.md`).
+
 ## Identity and persistence boundaries
 
 The caller supplies `MemberDevice` only after verifying a `netbird_user_bindings`

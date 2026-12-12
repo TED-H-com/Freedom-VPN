@@ -1,0 +1,232 @@
+// Command fvpn-netbird-bootstrap applies the NetBird access baseline that the
+// adapters assume (§12.2). remove-default-policy deletes NetBird's built-in
+// Default (All to All) policy. access creates the DNS policies from the paid
+// groups to the resolver peers, the admin-ops policy, and the nameserver group
+// that hands the resolvers to the paid groups. Both are idempotent; run access
+// again after a new plan adds a paid group. It reads NetBird settings from the
+// nodes configuration that control.json names and uses the adapters' binding
+// store and lock in the control database.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/devices"
+	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+)
+
+const usage = `usage:
+  fvpn-netbird-bootstrap -config FILE remove-default-policy
+  fvpn-netbird-bootstrap -config FILE access -resolver PEER_ID=OVERLAY_IP [-resolver ...] -ops-port PORT [-ops-port ...] [-admin-peer PEER_ID ...] [-ops-peer PEER_ID ...]`
+
+// overlay is the NetBird CGNAT range BootstrapAccess accepts for resolvers.
+var overlay = netip.MustParsePrefix("100.64.0.0/10")
+
+type bootstrapper interface {
+	RemoveDefaultPolicy(context.Context) error
+	KnownPaidGroups(context.Context) ([]string, error)
+	BootstrapAccess(context.Context, netbird.AccessConfig) error
+}
+
+// opener builds the NetBird client from control.json. close releases it.
+type opener func(ctx context.Context, configFile string) (client bootstrapper, close func(), err error)
+
+type usageError struct{ msg string }
+
+func (e usageError) Error() string { return e.msg }
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	err := run(ctx, os.Args[1:], os.Stdout, openClient)
+	cancel()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fvpn-netbird-bootstrap: %v\n", err)
+		var u usageError
+		if errors.As(err, &u) {
+			fmt.Fprintln(os.Stderr, usage)
+			os.Exit(2)
+		}
+		os.Exit(1)
+	}
+}
+
+// list collects a repeated flag.
+type list []string
+
+func (l *list) String() string     { return strings.Join(*l, ",") }
+func (l *list) Set(v string) error { *l = append(*l, v); return nil }
+
+func run(ctx context.Context, args []string, stdout io.Writer, open opener) error {
+	global := flag.NewFlagSet("fvpn-netbird-bootstrap", flag.ContinueOnError)
+	global.SetOutput(io.Discard)
+	configFile := global.String("config", "", "central JSON configuration file (control.json)")
+	if err := global.Parse(args); err != nil {
+		return usageError{err.Error()}
+	}
+	if *configFile == "" {
+		return usageError{"-config is required"}
+	}
+	rest := global.Args()
+	if len(rest) == 0 {
+		return usageError{"a subcommand is required"}
+	}
+	switch rest[0] {
+	case "remove-default-policy":
+		if len(rest) != 1 {
+			return usageError{"remove-default-policy takes no arguments"}
+		}
+		client, closeClient, err := open(ctx, *configFile)
+		if err != nil {
+			return err
+		}
+		defer closeClient()
+		if err := client.RemoveDefaultPolicy(ctx); err != nil {
+			if netbird.IsKind(err, netbird.Conflict) {
+				return errors.New("a policy other than Default uses the All group; change it in NetBird first: " + err.Error())
+			}
+			return err
+		}
+		return writeJSON(stdout, map[string]any{"step": "remove-default-policy", "status": "done"})
+	case "access":
+		access, err := parseAccess(rest[1:])
+		if err != nil {
+			return err
+		}
+		client, closeClient, err := open(ctx, *configFile)
+		if err != nil {
+			return err
+		}
+		defer closeClient()
+		paid, err := client.KnownPaidGroups(ctx)
+		if err != nil {
+			return err
+		}
+		if len(paid) == 0 {
+			return errors.New("no paid groups are recorded yet; the worker creates them when it reconciles an active plan")
+		}
+		access.PaidGroupIDs = paid
+		if err := client.BootstrapAccess(ctx, access); err != nil {
+			if netbird.IsKind(err, netbird.Conflict) {
+				return errors.New("NetBird does not match the request, for example a resolver peer has another address: " + err.Error())
+			}
+			return err
+		}
+		return writeJSON(stdout, map[string]any{"step": "access", "status": "done", "paid_groups": len(paid), "resolver_ips": access.ResolverIPs, "ops_ports": access.OpsPorts})
+	default:
+		return usageError{fmt.Sprintf("unknown subcommand %q", rest[0])}
+	}
+}
+
+func parseAccess(args []string) (netbird.AccessConfig, error) {
+	fs := flag.NewFlagSet("access", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var resolvers, ports, admins, ops list
+	fs.Var(&resolvers, "resolver", "resolver peer as PEER_ID=OVERLAY_IP (repeatable)")
+	fs.Var(&ports, "ops-port", "TCP port the admin peers may reach on the ops peers (repeatable)")
+	fs.Var(&admins, "admin-peer", "NetBird peer ID of an admin workstation (repeatable)")
+	fs.Var(&ops, "ops-peer", "NetBird peer ID of a host the admins may reach (repeatable)")
+	if err := fs.Parse(args); err != nil {
+		return netbird.AccessConfig{}, usageError{err.Error()}
+	}
+	if fs.NArg() != 0 {
+		return netbird.AccessConfig{}, usageError{"access takes only flags"}
+	}
+	if len(resolvers) == 0 || len(ports) == 0 {
+		return netbird.AccessConfig{}, usageError{"access needs at least one -resolver and one -ops-port"}
+	}
+	a := netbird.AccessConfig{AdminPeerIDs: []string{}, OpsPeerIDs: []string{}}
+	for _, r := range resolvers {
+		peer, ip, ok := strings.Cut(r, "=")
+		addr, err := netip.ParseAddr(ip)
+		if !ok || !validPeer(peer) || err != nil || !addr.Is4() || !overlay.Contains(addr) || slices.Contains(a.ResolverPeerIDs, peer) || slices.Contains(a.ResolverIPs, addr.String()) {
+			return netbird.AccessConfig{}, usageError{fmt.Sprintf("-resolver %q must be a distinct PEER_ID=IP with the IP in 100.64.0.0/10", r)}
+		}
+		a.ResolverPeerIDs = append(a.ResolverPeerIDs, peer)
+		a.ResolverIPs = append(a.ResolverIPs, addr.String())
+	}
+	for _, p := range ports {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p || slices.Contains(a.OpsPorts, p) {
+			return netbird.AccessConfig{}, usageError{fmt.Sprintf("-ops-port %q must be a distinct port from 1 to 65535", p)}
+		}
+		a.OpsPorts = append(a.OpsPorts, p)
+	}
+	for name, src := range map[string]list{"-admin-peer": admins, "-ops-peer": ops} {
+		for _, peer := range src {
+			if !validPeer(peer) {
+				return netbird.AccessConfig{}, usageError{fmt.Sprintf("%s %q is not a NetBird peer ID", name, peer)}
+			}
+		}
+	}
+	a.AdminPeerIDs = append(a.AdminPeerIDs, admins...)
+	a.OpsPeerIDs = append(a.OpsPeerIDs, ops...)
+	slices.Sort(a.AdminPeerIDs)
+	slices.Sort(a.OpsPeerIDs)
+	a.AdminPeerIDs = slices.Compact(a.AdminPeerIDs)
+	a.OpsPeerIDs = slices.Compact(a.OpsPeerIDs)
+	return a, nil
+}
+
+// validPeer accepts NetBird's opaque IDs: short, printable, no separators.
+func validPeer(id string) bool {
+	if id == "" || len(id) > 128 {
+		return false
+	}
+	for _, r := range id {
+		if r <= ' ' || r > '~' || strings.ContainsRune("=,/?#", r) {
+			return false
+		}
+	}
+	return true
+}
+
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	return enc.Encode(v)
+}
+
+func openClient(ctx context.Context, configFile string) (bootstrapper, func(), error) {
+	c, err := config.Load(configFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	if c.NodesConfigFile == "" {
+		return nil, nil, errors.New("control configuration names no nodes_config_file")
+	}
+	nodes, err := config.LoadNodes(c.NodesConfigFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	token := netbird.TokenFile(nodes.NetBirdTokenFile)
+	if _, err := token.Token(ctx); err != nil {
+		return nil, nil, errors.New("cannot read NetBird token")
+	}
+	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	// One connection holds the adapters' lock; one more serves the reads.
+	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 2})
+	if err != nil {
+		return nil, nil, err
+	}
+	client, err := netbird.New(netbird.Config{BaseURL: nodes.NetBirdURL, DeploymentID: nodes.NetBirdDeployment, Token: token, Bindings: devices.NetBirdBindings{Pool: pool}, Timeout: 30 * time.Second})
+	if err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+	return client, pool.Close, nil
+}

@@ -145,4 +145,27 @@ func (s NetBirdBindings) Delete(ctx context.Context, deployment, kind, key strin
 	return e
 }
 
-var _ netbird.BindingStore = NetBirdBindings{}
+// List returns every binding of one kind for a deployment, so tools such as the
+// NetBird bootstrap can find the paid groups the adapters created.
+func (s NetBirdBindings) List(ctx context.Context, deployment, kind string) ([]netbird.Binding, error) {
+	prefix := "netbird:" + base64.RawURLEncoding.EncodeToString([]byte(kind)) + ":"
+	rows, e := s.Pool.Query(ctx, `SELECT resource_type,external_id,desired_hash,last_observed_at FROM external_bindings WHERE provider='netbird' AND deployment_id=$1 AND starts_with(resource_type,$2) ORDER BY resource_type`, deployment, prefix)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	var out []netbird.Binding
+	for rows.Next() {
+		b, _, e := scanBinding(rows, deployment, kind)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+var (
+	_ netbird.BindingStore  = NetBirdBindings{}
+	_ netbird.BindingLister = NetBirdBindings{}
+)

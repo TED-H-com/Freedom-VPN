@@ -48,11 +48,12 @@ Expect `root:fvpn 750` for the three `/etc/fvpn` paths, `fvpn:fvpn 700` for `/va
 
 ## Step 2. Build the binaries and install them where the units run them
 
-This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets), and also build the migrator:
+This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, and the NetBird bootstrap tool that Steps 12 and 16 run:
 
 ```sh
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-migrate ./internal/db/cmd/fvpn-migrate
-sha256sum dist/fvpn-control dist/fvpn-worker dist/fvpn-usage-admin dist/fvpn-migrate > dist/central.sha256
+CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-bootstrap ./internal/netbird/cmd/fvpn-netbird-bootstrap
+sha256sum dist/fvpn-control dist/fvpn-worker dist/fvpn-usage-admin dist/fvpn-migrate dist/fvpn-netbird-bootstrap > dist/central.sha256
 ```
 
 Copy `dist/` to the central host over an authenticated channel, then install the binaries there:
@@ -60,7 +61,7 @@ Copy `dist/` to the central host over an authenticated channel, then install the
 ```sh
 cd <copied-dist-directory>
 sha256sum -c central.sha256
-install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate /usr/local/bin/
+install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap /usr/local/bin/
 ```
 
 Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initialization](../pki/initialize.md#prepare-the-inputs). Copy the binaries for the host architecture the same way.
@@ -68,7 +69,7 @@ Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initializati
 Read-back:
 
 ```sh
-sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate
+sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap
 ```
 
 Each hash must equal its line in `central.sha256`.
@@ -298,9 +299,7 @@ Both lines are present. `date -u -d @<value>` of the `server` line matches the `
 
 Install NetBird `0.82.0`, write its configuration and create the service-user token, as in [NetBird CE](deploy.md#42-netbird-ce-0820-management-signal-relay-stun-71-72-docsnetbirdversionsmd). Store the token as `/etc/fvpn/secrets/netbird.token` with the Step 3 modes. Its management API URL ends in `/api`, which both `nodes.json` and `members.json` require (`internal/config/nodes.go:71`, `internal/config/members.go:57`).
 
-**Operator procedure: remove the Default policy.** The product's `RemoveDefaultPolicy` and `BootstrapAccess` have no production caller and no command-line entry point (`internal/netbird/operations.go:478`, `:523`). Delete NetBird's built-in `Default` policy (All to All) by hand in the NetBird dashboard or API. The DNS policies and the nameserver group come later, in Step 16, because they need the paid groups from Step 13 and the resolver peer.
-
-Read-back: the NetBird policy list has no policy whose source or destination is the `All` group.
+NetBird starts with a built-in `Default` policy that lets every peer reach every other peer. Step 12 removes it with `fvpn-netbird-bootstrap`, before the worker starts, because the tool reads the central configuration from Step 10. The DNS policies and the nameserver group come in Step 16, because they need the paid groups from Step 13 and the resolver peer.
 
 ## Step 9. Set up the payment provider in test mode
 
@@ -387,6 +386,14 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://vpn.example.com/api/v1/not-a-r
 Expect `ok`, then `1` (the SPA fallback served `index.html`), then `404` from control and not from the SPA fallback.
 
 ## Step 12. Enable, start and read back the central units
+
+First remove NetBird's `Default` policy. `fvpn-netbird-bootstrap` reads NetBird's URL, deployment and token from the nodes configuration that `control.json` names. It takes the adapters' lock in the control database, so it never races the worker (`internal/netbird/cmd/fvpn-netbird-bootstrap/main.go`). Run it as the service account, which can read those files:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy
+```
+
+It prints `{"status":"done","step":"remove-default-policy"}`, and a rerun prints the same. It refuses, and deletes nothing, when a policy other than `Default` uses the `All` group (`internal/netbird/operations.go:478`). Afterwards the NetBird policy list has no policy whose source or destination is `All`.
 
 Install the two units exactly as in [starting under systemd](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd). Then start control first, check it, and only then start the worker:
 
@@ -562,13 +569,20 @@ These facts leave one link that the product does not provide: a path from the ex
    
    The node agent writes the upstream, filtering and privacy settings itself when it applies a document ([endpoints used](../dns/BACKEND.md#4-control-api-endpoints-used-by-adguardadapter)).
 
-**Operator procedure: NetBird access for DNS.** Create by hand what `BootstrapAccess` would create (`internal/netbird/operations.go:523`):
+**NetBird access for DNS.** `fvpn-netbird-bootstrap access` creates what members need to reach the resolver (`internal/netbird/operations.go:523`):
 
 - a group for the resolver peer;
-- one TCP policy and one UDP policy on port `53`, from every `fvpn-paid-*` group to that group;
+- one TCP policy and one UDP policy on port `53`, from every paid group to that group;
 - a nameserver group that sends `<central-overlay-ip>`, UDP port 53, to the paid groups as primary.
 
-The product never calls this code. When a new plan adds a paid group later, add that group to both policies and to the nameserver group as well.
+It also creates an admin-ops policy from the admin peers to the ops peers, on the TCP ports given. With no `-admin-peer`, that policy reaches no one. Take the central host's peer ID from the NetBird peer list, then run:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json access \
+  -resolver <central-peer-id>=<central-overlay-ip> -ops-port 22
+```
+
+It uses the paid groups that the worker created in Step 13 (`internal/netbird/paidgroups.go`). It refuses when none exist yet, and when the peer's NetBird address is not `<central-overlay-ip>`. It prints the number of paid groups it used. Run it again whenever a new plan adds a paid group; a rerun with nothing new changes nothing.
 
 **Operator procedure: the exit's host-local target.** The product supplies no relay from the exit to an off-host resolver. The exit cannot reach `<central-overlay-ip>`, because of fact 3. A relay the operator chooses must meet all of these:
 
@@ -627,7 +641,6 @@ sysctl net.ipv4.ip_forward
 - **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172).
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no restricted startup that holds the worker back (Step 12).
-  - It does not create the NetBird default-policy removal, the DNS policies or the nameserver group (Steps 8 and 16).
   - It does not take DNS input during install, so the `dns` object is written by hand once (Step 16). Reruns keep it.
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
