@@ -1,0 +1,34 @@
+{
+  "source_commit": "189b8890d11748a43bb17a592289ff1068c6f510",
+  "merged_prs": [
+    573,
+    574,
+    575
+  ],
+  "prs": [
+    {
+      "number": 573,
+      "title": "Handover: cut 59 records #568 through #572 and points the guides to the new procedures",
+      "merge_commit": "1eba276f28a195e4331ac89c01d0bfc1e733cda2",
+      "pre_merge_head": "9c082febcf8f624932ca08031f927a0eb29bfa6c",
+      "merged_at": "2026-12-12T05:02:07Z",
+      "roadmap_commit": "1eba276f28a195e4331ac89c01d0bfc1e733cda2"
+    },
+    {
+      "number": 574,
+      "title": "Installer: take the agent's dns object at install time with --dns-config",
+      "merge_commit": "fa7ebae54f2bcae7f29a3e3807a93931cf2a3b8f",
+      "pre_merge_head": "36a86becd5dd8dd85f889097a1b6404f520f8065",
+      "merged_at": "2026-12-12T05:17:14Z",
+      "roadmap_commit": "fa7ebae54f2bcae7f29a3e3807a93931cf2a3b8f"
+    },
+    {
+      "number": 575,
+      "title": "Control and worker report the fair-use mode they loaded",
+      "merge_commit": "189b8890d11748a43bb17a592289ff1068c6f510",
+      "pre_merge_head": "f892e3cc36a55faa68f1a527ff1e101873678886",
+      "merged_at": "2026-12-12T05:40:41Z",
+      "roadmap_commit": "189b8890d11748a43bb17a592289ff1068c6f510"
+    }
+  ]
+}

@@ -249,7 +249,10 @@ The per-class API concurrency gate uses `limiter="concurrency"`. Login and sessi
 concurrency refusals on `/auth/*` use `limiter="address"`.
 `fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
 in Unix seconds, of the server chain both listeners serve (`server`) and of
-`agent_ca_file` (`agent_ca`), read at startup (#570). Startup
+`agent_ca_file` (`agent_ca`), read at startup (#570).
+`fvpn_fup_mode_override{engine,mode}` is 1 for the fair-use mode override
+each engine (`policies`, `usage`) loaded from the policies file, and 0 for the
+other values (#575). Startup
 logs record the actual bound address, including an ephemeral port when configured
 as zero. Metrics starts and drains with the other listeners; a listener failure
 stops the application. Control and worker need distinct metrics ports when hosted
