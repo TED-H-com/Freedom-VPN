@@ -19,7 +19,7 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM fvpn_control, fvpn_worker, fvp
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM fvpn_control, fvpn_worker, fvpn_recovery, fvpn_retention, fvpn_backup;
 GRANT USAGE ON SCHEMA public TO fvpn_control, fvpn_worker, fvpn_recovery, fvpn_retention, fvpn_backup;
 
--- fvpn_control: `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap` and `fvpn-billing-inventory`, which read the same control configuration.
+-- fvpn_control: `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory` and `fvpn-fup-admin`, which read the same control configuration.
 GRANT SELECT ON
   admin_identities, admin_sessions, audit_events, billing_customers, billing_sessions,
   browser_sessions, desired_state_envelopes, desired_states, device_authorization_fences,
@@ -47,8 +47,8 @@ GRANT INSERT ON
   browser_sessions, desired_state_envelopes, desired_states, device_bindings,
   dns_compiled_bundles, entitlement_grants, entitlement_history, entitlements,
   exit_groups, exits, external_bindings, fleet_config, fleet_node_state, fup_evaluations,
-  fup_member_states, idempotency_requests, identity_bindings, inbox_events,
-  installer_update_results, member_devices, member_groups, members,
+  fup_member_overrides, fup_member_states, idempotency_requests, identity_bindings,
+  inbox_events, installer_update_results, member_devices, member_groups, members,
   node_certificate_renewals, node_certificates, node_enrollments,
   node_generation_hold_reports, node_generation_holds, node_identity_conflicts,
   node_identity_endpoints, node_incarnations, node_observations, node_operation_targets,
@@ -81,6 +81,8 @@ TO fvpn_control;
 GRANT UPDATE (highest_contiguous_seq, max_seen_seq, prefix_proof, updated_at) ON usage_checkpoints TO fvpn_control;
 -- Row lock only; touch_updated_at rewrites it on every UPDATE.
 GRANT UPDATE (updated_at) ON usage_ledger_state TO fvpn_control;
+-- Revocation only: an override's rates and window never change once written.
+GRANT UPDATE (revoked_at, revoked_by, revocation_reason) ON fup_member_overrides TO fvpn_control;
 
 -- fvpn_worker: `fvpn-worker`.
 GRANT SELECT ON
