@@ -81,9 +81,10 @@ CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o di
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-bootstrap ./internal/netbird/cmd/fvpn-netbird-bootstrap
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-inventory ./internal/netbird/cmd/fvpn-netbird-inventory
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-billing-inventory ./internal/billing/cmd/fvpn-billing-inventory
+CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-fup-admin ./internal/fup/cmd/fvpn-fup-admin
 CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-retention-purge ./internal/db/cmd/fvpn-retention-purge
 cp deploy/central/systemd/fvpn-retention-purge.service deploy/central/systemd/fvpn-retention-purge.timer dist/
-(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)
+(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)
 ```
 
 Copy `dist/` to the central host over an authenticated channel, then install the binaries there:
@@ -91,7 +92,7 @@ Copy `dist/` to the central host over an authenticated channel, then install the
 ```sh
 cd <copied-dist-directory>
 sha256sum -c central.sha256
-install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-retention-purge /usr/local/bin/
+install -o root -g root -m 0755 fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-retention-purge /usr/local/bin/
 ```
 
 Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initialization](../pki/initialize.md#prepare-the-inputs). Copy the binaries for the host architecture the same way.
@@ -99,7 +100,7 @@ Build the PKI tools with `make -f mk/pki.mk pki-build` as in [vault initializati
 Read-back:
 
 ```sh
-sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-netbird-inventory /usr/local/bin/fvpn-billing-inventory /usr/local/bin/fvpn-retention-purge
+sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-netbird-inventory /usr/local/bin/fvpn-billing-inventory /usr/local/bin/fvpn-fup-admin /usr/local/bin/fvpn-retention-purge
 ```
 
 Each hash must equal its line in `central.sha256`. Keep the copied directory until Step 12, which installs the two retention units from it.

@@ -216,6 +216,33 @@ If the fresh report's node wall clock is older than the last projected observati
 - Setting or revoking an override writes an `audit_events` row (`fup.override.set` / `fup.override.revoked`) and triggers `Engine.Compute`.
 - When `now >= valid_until`, the next scheduled or ledger-triggered `Engine.Compute` automatically ignores the expired override, reverts the member to their usage-based tier, increments `generation`, and triggers desired-state recompilation.
 
+### 5.1 Operator command (`fvpn-fup-admin`)
+
+`fvpn-fup-admin` is how an operator gives one member an override, ends it early, or reads the member's overrides. It reads the database connection and `fup_mode` from the control configuration and runs as the `fvpn_control` database role, like `fvpn-control`. Every command prints JSON on stdout.
+
+```sh
+# Administrator identities; -actor must be one of these ids.
+runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json admins
+
+# Give the member 20 Mbit/s down and 5 Mbit/s up for three days, starting now.
+runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json set \
+  -member <member-uuid> -actor <admin-identity-uuid> \
+  -down-bps 20000000 -up-bps 5000000 -for 72h -reason "Support ticket: travel week"
+
+# The member's overrides, newest first, each with state active, scheduled, expired or revoked.
+runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json list -member <member-uuid>
+
+# End an override early.
+runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json revoke \
+  -member <member-uuid> -override <override-uuid> -actor <admin-identity-uuid> -reason "Ticket closed"
+```
+
+- `set` takes the end as `-for DURATION` or `-until RFC3339`, which must be in the future. `-priority` is the traffic class `0..7` (default `0`, the normal class). Rates are bits per second, `0..2^53-1`, and the reason is at most 500 bytes.
+- `set` and `revoke` call `Engine.SetOverride` and `Engine.RevokeOverride`, so they write the `fup.override.set` or `fup.override.revoked` audit event with the administrator as the actor, recompute the member at once, and print the new evaluation. When the member's enforced rate changes, the recompute queues `fup.member_generation_changed`, and the worker sends the member's nodes a new rate policy whose end is the override's `valid_until`.
+- If the recompute fails after `set` recorded the override, the command prints the override and exits non-zero. The override stands; the next recompute of that member applies it.
+- In `shadow` mode the command says so on stderr: the override is recorded and audited, but nodes do not shape by fair-use state until the mode is `enforce` (§4).
+- The command refuses an `-actor` that is not an administrator identity, a member that does not exist, and a `revoke` of an override that is already revoked or belongs to another member. Usage errors exit `2`; other failures exit `1`.
+
 ---
 
 ## 6. Requirement & Acceptance Test Coverage
