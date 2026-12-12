@@ -47,6 +47,9 @@ func run(log *slog.Logger) error {
 	if e != nil {
 		return e
 	}
+	if unverified, e := db.UnverifiedNetworkTransport(dsn); e == nil && unverified {
+		log.Warn("database connection can leave this host without verified TLS; for a database on another host use sslmode=verify-full with sslrootcert")
+	}
 	pool, e := db.Open(ctx, dsn, db.OpenOptions{MaxConns: maxConns})
 	if e != nil {
 		return e

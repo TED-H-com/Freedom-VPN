@@ -122,7 +122,7 @@ The vault key shows size `32`. Every file a central service reads shows `fvpn:fv
 
 ## Step 4. Provision PostgreSQL, roles and migrations
 
-Follow [PostgreSQL provisioning](deploy.md#31-postgresql-17-server--wal-archiving-configuration), [roles](deploy.md#32-least-privilege-database-roles-docsdbreadmemd) and [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate). On a single central host there is one more option. The runbook still carries database TLS as an open gap.
+Follow [PostgreSQL provisioning](deploy.md#31-postgresql-17-server--wal-archiving-configuration), [roles](deploy.md#32-least-privilege-database-roles-docsdbreadmemd) and [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate). On a single central host there is one more option. A database on its own host follows the TLS procedure after the read-back below.
 
 **Operator procedure: local socket with peer authentication.** The services can connect over the local Unix socket with peer authentication. Then no database password exists, and no database TLS is needed, because the traffic never leaves the host. The product does not check `sslmode` or the host in the DSN (`internal/db/db.go:27` passes it to `pgx`). The steps are:
 
@@ -164,7 +164,98 @@ runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_con
 runuser -u postgres -- psql -Atc "select current_setting('max_connections')::int >= 100"
 ```
 
-Every migration is `applied`, the second command prints `fvpn_control`, and the third prints `t`. A database on another host still needs the TLS procedure that the runbook carries.
+Every migration is `applied`, the second command prints `fvpn_control`, and the third prints `t`.
+
+**Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. The product passes the DSN to `pgx` unchanged (`internal/db/db.go:27`). Control and the worker log a warning at startup when their DSN could leave the host without that check: a host other than a Unix socket or loopback, with any `sslmode` below `verify-full` (`internal/db/transport.go:18`, `apps/control/cmd/fvpn-control/main.go:51`, `apps/worker/cmd/fvpn-worker/main.go:50`).
+
+On the database host:
+
+1. Issue a server certificate for `db.internal.example.com` from the operator server CA that also issues control's certificate in Step 7. Install it with a key that only PostgreSQL can read:
+
+   ```sh
+   install -o postgres -g postgres -m 0644 <issued.crt> /etc/postgresql/17/main/server.crt
+   install -o postgres -g postgres -m 0600 <issued.key> /etc/postgresql/17/main/server.key
+   ```
+
+2. Set these in `/etc/postgresql/17/main/postgresql.conf`, with the database host's private address:
+
+   ```text
+   listen_addresses = 'localhost,198.51.100.10'
+   ssl = on
+   ssl_cert_file = '/etc/postgresql/17/main/server.crt'
+   ssl_key_file = '/etc/postgresql/17/main/server.key'
+   ssl_min_protocol_version = 'TLSv1.3'
+   password_encryption = 'scram-sha-256'
+   ```
+
+3. Add these lines above the default lines in `pg_hba.conf`, with the central host's private address. The first admits the three roles only over TLS. The second refuses the central host without TLS. Every other network address has no matching line, so PostgreSQL refuses it:
+
+   ```text
+   hostssl    fvpn  fvpn_control,fvpn_worker,fvpn_migrator  <central-host-ip>/32  scram-sha-256
+   hostnossl  all   all                                     <central-host-ip>/32  reject
+   ```
+
+4. Restart PostgreSQL (`systemctl restart postgresql@17-main`), and let only the central host reach port `5432` in the host or provider firewall.
+5. Run Step 5 on this host, not on the central host, because the archiver and the backup units belong where PostgreSQL runs. First create the secrets directory with `install -d -m 0755 /etc/fvpn` and `install -d -m 0700 /etc/fvpn/secrets`, then write `pgbackrest-repo.env` into it as Step 3 describes.
+
+On the central host, install the CA that issued the database certificate as `/etc/fvpn/certs/db-ca.pem`, mode `0644`, the name the runbook's DSNs use. When it is the server CA, this is a copy of the `server-ca.pem` that Step 7 installs. Then generate one password for each role. Hex needs no escaping in a URL:
+
+```sh
+umask 077
+install -d -m 0700 /root/fvpn-generated
+for role in fvpn_control fvpn_worker fvpn_migrator; do openssl rand -hex 32 > /root/fvpn-generated/db-$role; done
+```
+
+Write the DSN files from them. `printf` is a shell builtin, so no password appears in a process list. Use the host name that the certificate names. A DSN with the address fails `verify-full` unless the certificate lists that address too:
+
+```sh
+umask 077
+for role in fvpn_control fvpn_worker fvpn_migrator; do
+  printf 'postgres://%s:%s@db.internal.example.com:5432/fvpn?sslmode=verify-full&sslrootcert=/etc/fvpn/certs/db-ca.pem\n' \
+    "$role" "$(cat /root/fvpn-generated/db-$role)" > /etc/fvpn/secrets/database-${role#fvpn_}.url
+done
+chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+```
+
+`database-migrator.url` stays `root:root 0600`, because only an operator runs migrations. Once the runbook's roles exist, copy the three password files to the database host over SSH into a directory only `postgres` can read, and set the passwords there. psql reads each file itself, so no password appears in a command line or the shell history. PostgreSQL stores only the SCRAM hash. Keep `log_statement` at its default of `none` while this runs, so the statements are not logged:
+
+```sh
+ssh root@db.internal.example.com 'install -d -o postgres -g postgres -m 0700 /run/fvpn-db'
+scp /root/fvpn-generated/db-fvpn_* root@db.internal.example.com:/run/fvpn-db/
+ssh root@db.internal.example.com 'chown postgres:postgres /run/fvpn-db/db-fvpn_* && runuser -u postgres -- psql -v ON_ERROR_STOP=1 -d fvpn' <<'SQL'
+\set pw `cat /run/fvpn-db/db-fvpn_control`
+ALTER ROLE fvpn_control PASSWORD :'pw';
+\set pw `cat /run/fvpn-db/db-fvpn_worker`
+ALTER ROLE fvpn_worker PASSWORD :'pw';
+\set pw `cat /run/fvpn-db/db-fvpn_migrator`
+ALTER ROLE fvpn_migrator PASSWORD :'pw';
+SQL
+ssh root@db.internal.example.com 'rm -rf /run/fvpn-db'
+rm -f /root/fvpn-generated/db-fvpn_*
+```
+
+Run migrations from the central host, then apply the grant block from [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate):
+
+```sh
+FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate up
+```
+
+Read-back:
+
+```sh
+FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate status
+FVPN_DATABASE_URL="$(sed 's/sslmode=verify-full/sslmode=disable/' /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate status; echo "exit=$?"
+```
+
+Every migration is `applied`. The second command must fail with `database connection failed` and a non-zero exit, because `pg_hba.conf` refuses the central host without TLS. After Step 12, check the running services from the database host, and check that neither unit logged the warning:
+
+```sh
+runuser -u postgres -- psql -d fvpn -Atc "select a.usename, s.ssl, s.version from pg_stat_activity a join pg_stat_ssl s using (pid) where a.usename in ('fvpn_control','fvpn_worker') group by 1, 2, 3"
+journalctl -u fvpn-control.service -u fvpn-worker.service --no-pager | grep -c 'without verified TLS'
+```
+
+The first prints `fvpn_control|t|TLSv1.3` and `fvpn_worker|t|TLSv1.3`, and the second prints `0`.
 
 ## Step 5. Provision the first backup before enabling timers
 
@@ -644,5 +735,4 @@ sysctl net.ipv4.ip_forward
   - It does not take DNS input during install, so the `dns` object is written by hand once (Step 16). Reruns keep it.
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It has no database TLS procedure for a separate database host (Step 4).
   - It does not watch the HTTPS front's certificate, and it sends no alerts itself. Control exports its own certificate expiry for the operator's monitoring (Step 7).
