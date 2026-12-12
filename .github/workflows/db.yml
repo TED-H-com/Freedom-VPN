@@ -30,5 +30,22 @@ jobs:
         with:
           go-version: "1.27.3"
           cache: true
+      # The logical restore test in db/grants needs pg_dump and pg_restore no older
+      # than the server. The runner's own client tools may be older, so these
+      # wrappers run the PostgreSQL 17 service container's tools, and the test fails
+      # rather than skips when FVPN_TEST_PG_BINDIR is set.
+      - name: PostgreSQL 17 client tools from the service container
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          dir="$RUNNER_TEMP/pg17"
+          mkdir -p "$dir"
+          for tool in pg_dump pg_restore; do
+            printf '#!/bin/sh\nexec sh "%s" "%s" "%s" "$@"\n' "$GITHUB_WORKSPACE/db/grants/testdata/container-pgtool.sh" "$PG_CONTAINER" "$tool" > "$dir/$tool"
+            chmod +x "$dir/$tool"
+          done
+          "$dir/pg_dump" --version
+          "$dir/pg_restore" --version
+          echo "FVPN_TEST_PG_BINDIR=$dir" >> "$GITHUB_ENV"
       - name: Migration lint and integration tests (including Down/Up round trip)
         run: make -f mk/db.mk db-lint db-test

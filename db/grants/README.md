@@ -117,6 +117,76 @@ inheritance reads as `false`, and shows that the schema owner cannot grant
 `EXPLAIN` does not fire triggers, so the trigger tables come from the derivation
 above rather than from this test.
 
+## Logical dump and restore
+
+`logical_restore_integration_test.go` checks the logical restore path, step 2.1 of
+[Phase 2 in the restore checklist](../../docs/handover/restore-drill.md#phase-2-restore-postgresql-17-and-freeze-usage-ingestion),
+with these roles. The checklist's own example restores straight into `fvpn` without
+preparing it; the sequence below is the one the test proves. The source is set up as
+above and holds seeded rows, including a member and an identity binding that point
+at each other and append-only audit rows. A custom-format dump runs as the
+`fvpn_backup` stand-in, which reads only through `pg_read_all_data`. A
+single-transaction `pg_restore` runs as the `fvpn_migrator` stand-in into a new,
+empty database that the cluster administrator prepared as deploy.md §3.2 does. The
+restored schema, with its owners and grants, must equal the source's, as must every
+table's rows and every sequence. Migrations then report nothing pending,
+`runtime.sql` reapplies as the owner and leaves the grants as they were, the
+append-only guard refuses an update, `fvpn_control` reads members while
+`fvpn_retention` cannot, and `purge_retained` still deletes old audit rows and
+clears a closed member's personal fields.
+
+Two more tests cover failures. Into a database that was not prepared, the restore
+stops at the archive's first statement, which hands the `public` schema to the
+migrator ("must be owner of schema public"), and creates nothing. Into a prepared
+database where an index name is already taken, the restore creates every table and
+loads every row before it fails on that index, and the whole transaction rolls back,
+leaving the target as it was.
+
+The tested sequence, with the production role names:
+
+```sh
+# 1. Dump as fvpn_backup.
+pg_dump --format=custom -U fvpn_backup -d fvpn -f /backups/fvpn-logical.dump
+```
+
+```sql
+-- 2. As the cluster administrator, prepare an empty database. On a new cluster,
+--    first create the roles as in deploy.md §3.2 and grant pg_read_all_data to
+--    fvpn_backup as in "Applying it" above.
+CREATE DATABASE fvpn_restore;
+\c fvpn_restore
+GRANT ALL PRIVILEGES ON DATABASE fvpn_restore TO fvpn_migrator;
+ALTER SCHEMA public OWNER TO fvpn_migrator;
+```
+
+```sh
+# 3. Restore as fvpn_migrator in one transaction; any error rolls it all back.
+pg_restore --single-transaction --exit-on-error -U fvpn_migrator -d fvpn_restore /backups/fvpn-logical.dump
+# 4. Check migrations and reapply the runtime grants as fvpn_migrator.
+FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate status
+FVPN_DATABASE_URL="$RESTORED_MIGRATOR_DSN" fvpn-migrate grants
+```
+
+The test's commands are equivalent rather than identical: it logs in as the test
+administrator and switches with `--role=fvpn_backup` or `--role=fvpn_migrator`, and
+it pipes the archive to `pg_restore` instead of writing a file.
+`--single-transaction` already implies `--exit-on-error`; the flag is spelled out so
+the command reads the same on every version.
+
+Restore into an empty database only: the dump carries the whole schema, so a
+database that already ran `fvpn-migrate up` conflicts on the first object. A full
+restore loads every table before `pg_restore` creates the triggers, foreign keys and
+indexes, which the dump keeps for its last section, so neither the guards nor the
+circular member and identity references get in the way, and both are in force
+afterwards.
+
+`pg_dump` and `pg_restore` must be no older than the server. The test takes them
+from `FVPN_TEST_PG_BINDIR` when it is set and must then run; the PostgreSQL workflow
+points it at wrappers around `testdata/container-pgtool.sh`, which run the service
+container's PostgreSQL 17 tools. A relative `FVPN_TEST_PG_BINDIR` is resolved from
+the package directory. Without the variable the test uses `PATH` and skips when the
+tools are missing or older than the server.
+
 ## Changing the grants
 
 When `grants_test.go` reports a new SQL literal, add it to `statements.json` as a
