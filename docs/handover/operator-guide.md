@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 59](follow-up-59.md), #568 through #572 at `bcef6837`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 61](follow-up-61.md), #576 through #578 at `9ee27627`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 60](follow-up-60.md), #573 through #575 at `189b8890`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -252,8 +252,10 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
       AND c.content_sha256 = r.last_good_content
      ORDER BY r.last_attempt_at DESC NULLS LAST;
      ```
-3. **Run Scheduled Retention Purge (`purge_retained`, `§15.4`, `§16.4`, `F-03`)**:
-   - Connect as `fvpn_retention` and purge expired raw usage payloads (`> 90 days`, where `retention_config.raw_usage_days` enforces `>= 35` days and refuses to purge months with `gap = TRUE`), service logs (`> 30 days`), and audit events (`> 365 days`, where `retention_config.audit_days` enforces `>= 180` days) `[production only]`:
+3. **Check the Scheduled Retention Purge (`purge_retained`, `§15.4`, `§16.4`, `F-03`)**:
+   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, and a line with `error` names the setting to raise.
+   - Service logs are not a `purge_retained` target. The journald drop-in from [walkthrough Step 1](first-deployment.md#step-1-create-the-service-account-and-directories) removes them after 7 days on each host (#578).
+   - To purge outside the schedule, run `systemctl start fvpn-retention-purge.service`, or connect as `fvpn_retention` and call the function directly `[production only]`:
      ```sql
      -- [mechanical-check: mutating-maintenance-sql]
      SELECT purge_retained('usage_event_payloads', now() - interval '90 days', 'weekly scheduled retention purge');

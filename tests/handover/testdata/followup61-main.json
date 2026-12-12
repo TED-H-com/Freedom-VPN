@@ -1,0 +1,34 @@
+{
+  "source_commit": "9ee276277487143a39d2a5b5f23d2d1cea21c1c7",
+  "merged_prs": [
+    576,
+    577,
+    578
+  ],
+  "prs": [
+    {
+      "number": 576,
+      "title": "Handover: cut 60 records #573 through #575 and closes two carried gaps",
+      "merge_commit": "d221f77d863facd989e674f9e5341fb5c25f25d3",
+      "pre_merge_head": "9afdeb80de97742699c0edd0a571502ebf03d8ad",
+      "merged_at": "2026-12-12T05:54:16Z",
+      "roadmap_commit": "d221f77d863facd989e674f9e5341fb5c25f25d3"
+    },
+    {
+      "number": 577,
+      "title": "Retention purge: a daily job runs purge_retained as the retention role",
+      "merge_commit": "b1e6bcbdd4ff15e3cfb6d5e7673b968ae39ca6c3",
+      "pre_merge_head": "cf25205b956409f3244dd70a7a02e4a31cc5e491",
+      "merged_at": "2026-12-12T06:05:11Z",
+      "roadmap_commit": "b1e6bcbdd4ff15e3cfb6d5e7673b968ae39ca6c3"
+    },
+    {
+      "number": 578,
+      "title": "Service logs: ship a journald drop-in that keeps them for 7 days",
+      "merge_commit": "9ee276277487143a39d2a5b5f23d2d1cea21c1c7",
+      "pre_merge_head": "1216b4e87940c2e29faabc34820a8ca2baaabd16",
+      "merged_at": "2026-12-12T06:15:31Z",
+      "roadmap_commit": "9ee276277487143a39d2a5b5f23d2d1cea21c1c7"
+    }
+  ]
+}

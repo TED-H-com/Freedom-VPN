@@ -443,6 +443,16 @@ the function owner. Only the SECURITY DEFINER purge function enables this flag
 and restores its previous value before returning. Do not set it manually.
 An ordinary role cannot bypass append-only protection by setting this GUC. The integration test verifies that and the PUBLIC denial.
 
+`fvpn-retention-purge` (`internal/db/cmd/fvpn-retention-purge`, #577) is the scheduled
+caller. Its systemd timer runs it daily as `fvpn_retention`. It calls the function once
+per target, each in its own transaction with a 30-minute statement timeout, with a cutoff
+at the UTC midnight `raw_usage_retention_days`, `rollup_retention_months` or
+`audit_retention_days` before the run. A refused target (`22023` for a cutoff newer than
+`retention_config`, `42501` for a role without EXECUTE) is reported with the setting or
+role to fix and does not stop the other targets. Service logs stay outside this function;
+the journald drop-in in `deploy/journald` keeps them for 7 days, the `service_log_days`
+default (#578).
+
 The retention job must use a redacted reason, keep its own execution identity,
 and preflight projection completion. Raw payload purge additionally requires the
 envelope's full record count and projection receipts whose matching rollup
