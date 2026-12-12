@@ -1,0 +1,25 @@
+{
+  "source_commit": "cd66066c1f2fa48c7df6a5e84b028cc7fee19b78",
+  "merged_prs": [
+    619,
+    620
+  ],
+  "prs": [
+    {
+      "number": 619,
+      "title": "Handover cut 76: control takes a renewed certificate without a restart",
+      "merge_commit": "d734fb4ea42234f90f7a6df726f6b2a2d9752516",
+      "pre_merge_head": "b4adfdbf2ede575a4c8c7a1fc5ddde0f3db16af1",
+      "merged_at": "2026-12-12T20:12:46Z",
+      "roadmap_commit": "d734fb4ea42234f90f7a6df726f6b2a2d9752516"
+    },
+    {
+      "number": 620,
+      "title": "Control rereads the node client CA bundle without a restart",
+      "merge_commit": "cd66066c1f2fa48c7df6a5e84b028cc7fee19b78",
+      "pre_merge_head": "c8dee31df5651f6f85af11f123de17c03d5bbc6f",
+      "merged_at": "2026-12-12T20:28:28Z",
+      "roadmap_commit": "cd66066c1f2fa48c7df6a5e84b028cc7fee19b78"
+    }
+  ]
+}

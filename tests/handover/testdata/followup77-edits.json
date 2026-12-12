@@ -1,0 +1,146 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 76](docs/handover/follow-up-76.md), #617 and #618 at 8b0886bc.\n**Previous archived checkpoint:** [follow-up 75](docs/handover/follow-up-75.md), #615 and #616 at 5641e775.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 77](docs/handover/follow-up-77.md), #619 and #620 at cd66066c.\n**Previous archived checkpoint:** [follow-up 76](docs/handover/follow-up-76.md), #617 and #618 at 8b0886bc.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 76](docs/handover/follow-up-76.md)，#617 與 #618，版本 8b0886bc。\n**前次封存的交付切點：**[follow-up 75](docs/handover/follow-up-75.md)，#615 與 #616，版本 5641e775。\n",
+    "after": "**最近封存的交付切點：**[follow-up 77](docs/handover/follow-up-77.md)，#619 與 #620，版本 cd66066c。\n**前次封存的交付切點：**[follow-up 76](docs/handover/follow-up-76.md)，#617 與 #618，版本 8b0886bc。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 77](handover/follow-up-77.md) records #619 and #620 at `cd66066c`. Control rereads `agent_ca_file` every minute, so the node client CA bundle can take a new CA or drop an old one without a restart. It refuses a bundle it cannot read, one that is cut off or holds a block that does not decode, a certificate that cannot be parsed or is not a CA, or a bundle with no CA valid now; it keeps the working bundle, logs `control agent CA reload failed` with a fixed `reason`, and sets the `agent_ca` series of `fvpn_control_tls_certificate_not_after_seconds` when it takes a new bundle. A node whose CA was dropped is refused on new handshakes, on resumed sessions and on connections already open, and startup now also refuses a bundle with a certificate that is not a CA or a block that does not decode (#620). The walkthrough's Step 7, the control README, the deploy guide, the operator guide and the key rotation runbook say the bundle is reread and how to read back the reload. No dated passage changes. Follow-up 76's gap that `agent_ca_file` is read only at startup is withdrawn, and other carried gaps remain as follow-up 76 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 26084,
+    "before": "[follow-up 76](handover/follow-up-76.md) preserves #617 and #618\nat `8b0886bc`. The earlier [follow-up 75](handover/follow-up-75.md)\nretains #615 and #616 at `5641e775`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 77](handover/follow-up-77.md) preserves #619 and #620\nat `cd66066c`. The earlier [follow-up 76](handover/follow-up-76.md)\nretains #617 and #618 at `8b0886bc`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 77](handover/follow-up-77.md) 記錄 `cd66066c` 的 #619 與 #620。control 每分鐘重新讀取 `agent_ca_file`，不必重新啟動即可在節點用戶端 CA 憑證組中加入新的 CA 或移除舊的 CA。無法讀取、內容被截斷或含有無法解碼的區塊、含有無法解析或不是 CA 的憑證，或其中沒有任何目前有效的 CA 時，control 會拒絕新檔案並繼續使用原本的憑證組，以固定的 `reason` 記錄 `control agent CA reload failed`，並在採用新憑證組時更新 `fvpn_control_tls_certificate_not_after_seconds` 的 `agent_ca` 數值。CA 已被移除的節點，在新的交握、恢復的工作階段與已開啟的連線上都會被拒絕；啟動時也會拒絕含有非 CA 憑證或無法解碼區塊的憑證組（#620）。部署演練步驟 7、control README、部署指南、維運指南與金鑰輪替手冊說明 control 會重新讀取憑證組，以及如何讀回重新載入的結果。有日期的紀錄沒有變動。follow-up 76 記錄 `agent_ca_file` 只在啟動時讀取的缺口已撤除，其他既有缺口維持 follow-up 76 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 23961,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 76](handover/follow-up-76.md)\n保存 `8b0886bc` 的 #617 與 #618 交付切點；較早的\n[follow-up 75](handover/follow-up-75.md) 保留 `5641e775` 的 #615 與 #616。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 77](handover/follow-up-77.md)\n保存 `cd66066c` 的 #619 與 #620 交付切點；較早的\n[follow-up 76](handover/follow-up-76.md) 保留 `8b0886bc` 的 #617 與 #618。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 17707,
+    "before": "and sets the `server` value. `agent_ca_file` is read at startup (#618). With the optional\n",
+    "after": "and sets the `server` value (#618). Control rereads `agent_ca_file` on the same\ninterval, so a node CA can be added to the bundle before a rotation and dropped\nafter it without a restart. It refuses a bundle it cannot read, one that is cut\noff or holds a block that does not decode, a certificate that cannot be parsed or\nis not a CA, or a bundle with no CA valid now, keeps the working bundle, and logs\n`control agent CA reload failed` with a fixed `reason` once per refusal; when it\ntakes a new bundle it logs `control agent CA reloaded` and sets the `agent_ca`\nvalue. A node whose CA was dropped is refused on new handshakes and resumed\nsessions, and a request on a connection already open gets 401 and closes it.\nStartup refuses the same bundles except one with no CA valid now (#620). With the optional\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 75](follow-up-75.md), #615 and #616 at `5641e775`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 76](follow-up-76.md).\n",
+    "after": "**Current cut:** [follow-up 77](follow-up-77.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 75](follow-up-75.md), #615 and #616 at `5641e775`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 75](follow-up-75.md), #615 and #616 at `5641e775`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 45884,
+    "before": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener (#570). Control rereads its own pair every minute and serves a renewed pair without a restart, and the `server` value follows it; `agent_ca_file` is read at startup (#618). With `public_origin_tls_check_seconds` set, control also connects to the `public_origin` host at startup and then on that interval, verifies the certificate the HTTPS front serves against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success`. It checks the NetBird management host from `netbird_url` in `members.json` the same way and exports `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, unless that host and port are `public_origin`'s (#616). The setting accepts 300 to 86400 seconds, and the check is off when it is absent ([walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal), #602).\n",
+    "after": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener (#570). Control rereads its own pair every minute and serves a renewed pair without a restart, and the `server` value follows it (#618). It rereads `agent_ca_file` on the same interval, so a node CA can be added or dropped without a restart, and the `agent_ca` value follows the bundle it takes (#620). With `public_origin_tls_check_seconds` set, control also connects to the `public_origin` host at startup and then on that interval, verifies the certificate the HTTPS front serves against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success`. It checks the NetBird management host from `netbird_url` in `members.json` the same way and exports `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, unless that host and port are `public_origin`'s (#616). The setting accepts 300 to 86400 seconds, and the check is off when it is absent ([walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal), #602).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 30114,
+    "before": "Control uses one certificate for both listeners. It loads the pair at startup (`apps/control/server.go:141`) and rereads both files every minute, so a renewed pair reaches new connections without a restart (`apps/control/certreload.go`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:218`). The agent listener on `:9443` serves it too, and it requires a client certificate from `agent_ca_file` (`apps/control/server.go:385`). The listener defaults come from `internal/config/config.go:99`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:\n",
+    "after": "Control uses one certificate for both listeners. It loads the pair at startup (`apps/control/server.go:140`) and rereads both files every minute, so a renewed pair reaches new connections without a restart (`apps/control/certreload.go`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:215`). The agent listener on `:9443` serves it too, and it requires a client certificate from a CA in `agent_ca_file` (`apps/control/server.go:382`). Control rereads that bundle every minute as well, so a node CA can be added or dropped without a restart (`apps/control/agenttrust.go`). The listener defaults come from `internal/config/config.go:99`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 33132,
+    "before": "Control exports its own expiry dates on its metrics listener, `127.0.0.1:9091` by default (`apps/control/certexpiry.go`). `fvpn_control_tls_certificate_not_after_seconds{certificate=\"server\"}` is the earliest expiry in the chain that both listeners serve. `{certificate=\"agent_ca\"}` is the earliest expiry in `agent_ca_file`. Both are Unix seconds. The `server` value changes when control takes a renewed pair, within a minute of the files changing; `agent_ca` is read when control starts. Until both files hold a matching pair whose certificate is valid now, control keeps serving the old pair and logs `control TLS certificate reload failed` with a `reason`, once for each refusal. Have the monitoring system that scrapes this listener alert three weeks ahead:\n",
+    "after": "Control exports its own expiry dates on its metrics listener, `127.0.0.1:9091` by default (`apps/control/certexpiry.go`). `fvpn_control_tls_certificate_not_after_seconds{certificate=\"server\"}` is the earliest expiry in the chain that both listeners serve. `{certificate=\"agent_ca\"}` is the earliest expiry in `agent_ca_file`. Both are Unix seconds. The `server` value changes when control takes a renewed pair, within a minute of the files changing, and the `agent_ca` value changes when control takes a changed `agent_ca_file`, also within a minute. Until both files hold a matching pair whose certificate is valid now, control keeps serving the old pair and logs `control TLS certificate reload failed` with a `reason`, once for each refusal. A bundle control refuses, such as one with no CA valid now, leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason`. Have the monitoring system that scrapes this listener alert three weeks ahead:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 34116,
+    "before": "Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. After a renewal, wait a minute and run both read-backs again: the `server` line and `-enddate` show the new expiry, and `journalctl -u fvpn-control.service --since -10min | grep 'TLS certificate reload'` shows `control TLS certificate reloaded`.\n",
+    "after": "Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. After a renewal, wait a minute and run both read-backs again: the `server` line and `-enddate` show the new expiry, and `journalctl -u fvpn-control.service --since -10min | grep 'TLS certificate reload'` shows `control TLS certificate reloaded`. After changing `agent_ca_file`, wait a minute: the `agent_ca` line shows the earliest expiry in the new bundle, and `journalctl -u fvpn-control.service --since -10min | grep 'agent CA reload'` shows `control agent CA reloaded`.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 42624,
+    "before": "Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:173`, `:172`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.\n",
+    "after": "Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:170`, `:169`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 46729,
+    "before": "`/readyz` on control pings the database (`apps/control/server.go:182`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine=\"policies\"` and `engine=\"usage\"`, and the worker prints one, for `engine=\"policies\"`. Each must show `mode=\"shadow\"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:\n",
+    "after": "`/readyz` on control pings the database (`apps/control/server.go:179`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine=\"policies\"` and `engine=\"usage\"`, and the worker prints one, for `engine=\"policies\"`. Each must show `mode=\"shadow\"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 75](follow-up-75.md), #615 and #616 at `5641e775`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 75](follow-up-75.md), #615 and #616 at `5641e775`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 23323,
+    "before": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute, and `agent_ca_file` is read at startup (#618). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). The front check reads the front again on its next interval.\n",
+    "after": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute (#618), and the `agent_ca` value follows the `agent_ca_file` bundle control rereads on the same interval (#620). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). Control rereads `agent_ca_file` the same way, and a bundle it refuses leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason` (#620). The front check reads the front again on its next interval.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 75](follow-up-75.md), #615 and #616 at `5641e775`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 76](../handover/follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 75](../handover/follow-up-75.md), #615 and #616 at `5641e775`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 76](../handover/follow-up-76.md), #617 and #618 at `8b0886bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/pki/rotation.md",
+    "offset": 13501,
+    "before": "",
+    "after": "Control's agent listener trusts the CA certificates in `agent_ca_file` and\nrereads that file every minute, so during a transition the bundle can hold the\nold and the new CA certificate and drop the old one afterwards without\nrestarting control. A node whose CA was dropped is refused on new handshakes,\nresumed sessions and connections already open (#620). This changes only which\nissuers the listener accepts, not the PKI service's single issuing CA.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 76](../handover/follow-up-76.md), #617 and #618 at `8b0886bc`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 75](../handover/follow-up-75.md), #615 and #616 at `5641e775`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 76](../handover/follow-up-76.md), #617 and #618 at `8b0886bc`; the registers below retain that cut's content.\n"
+  }
+]

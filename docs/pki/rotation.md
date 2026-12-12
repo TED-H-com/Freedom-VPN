@@ -194,6 +194,12 @@ public CA certificate and construct a new `pki.CA`. The current PKI service is
 configured for one root CA; a fleet-wide CA rollover requires explicit trusted
 root distribution and adapter routing for old/new issuers, not just replacing
 the signing reference. Plan the transition before retiring an issuing CA.
+Control's agent listener trusts the CA certificates in `agent_ca_file` and
+rereads that file every minute, so during a transition the bundle can hold the
+old and the new CA certificate and drop the old one afterwards without
+restarting control. A node whose CA was dropped is refused on new handshakes,
+resumed sessions and connections already open (#620). This changes only which
+issuers the listener accepts, not the PKI service's single issuing CA.
 Development root certificates come from `CreateDevCA`; production CA issuance
 and validity policy must be supplied by operations. Certificate overlap within
 one CA is handled by `Renew` and the per-serial effective deadline.

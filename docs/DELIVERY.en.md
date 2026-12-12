@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 77](handover/follow-up-77.md) records #619 and #620 at `cd66066c`. Control rereads `agent_ca_file` every minute, so the node client CA bundle can take a new CA or drop an old one without a restart. It refuses a bundle it cannot read, one that is cut off or holds a block that does not decode, a certificate that cannot be parsed or is not a CA, or a bundle with no CA valid now; it keeps the working bundle, logs `control agent CA reload failed` with a fixed `reason`, and sets the `agent_ca` series of `fvpn_control_tls_certificate_not_after_seconds` when it takes a new bundle. A node whose CA was dropped is refused on new handshakes, on resumed sessions and on connections already open, and startup now also refuses a bundle with a certificate that is not a CA or a block that does not decode (#620). The walkthrough's Step 7, the control README, the deploy guide, the operator guide and the key rotation runbook say the bundle is reread and how to read back the reload. No dated passage changes. Follow-up 76's gap that `agent_ca_file` is read only at startup is withdrawn, and other carried gaps remain as follow-up 76 recorded them.
+
 [Follow-up 76](handover/follow-up-76.md) records #617 and #618 at `8b0886bc`. Control rereads `tls_certificate_file` and `tls_key_file` every minute and serves a renewed pair to new connections on both listeners without a restart; it refuses an unreadable or mismatched pair or a certificate that is not valid now, keeps the working pair, logs `control TLS certificate reload failed` with a fixed `reason`, and sets the `server` series of `fvpn_control_tls_certificate_not_after_seconds` when it takes a new pair (#618). The walkthrough's Step 7, the control README, the deploy guide and the operator guide drop the restart after renewing control's pair and say how to read back the reload. No dated passage changes. Follow-up 70's gap that control reads its own pair only at startup is withdrawn; `agent_ca_file` is still read at startup, and other carried gaps remain as follow-up 75 recorded them.
 
 [Follow-up 75](handover/follow-up-75.md) records #615 and #616 at `5641e775`. With `public_origin_tls_check_seconds` set, control also checks the certificate that members' NetBird apps are served at the host of `netbird_url` and exports `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`; no second check runs when that host and port are `public_origin`'s (#616). The walkthrough's Step 7, the control README, the deploy guide and the operator guide's certificate read-back add the new gauges. No dated passage changes. Follow-up 70's gap that only `public_origin` was checked is narrowed to the other names on the front's certificate; other carried gaps remain as follow-up 74 recorded them.
@@ -101,9 +103,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 76](handover/follow-up-76.md) preserves #617 and #618
-at `8b0886bc`. The earlier [follow-up 75](handover/follow-up-75.md)
-retains #615 and #616 at `5641e775`. Later results have their own acceptance records.
+[follow-up 77](handover/follow-up-77.md) preserves #619 and #620
+at `cd66066c`. The earlier [follow-up 76](handover/follow-up-76.md)
+retains #617 and #618 at `8b0886bc`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
