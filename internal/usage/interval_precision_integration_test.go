@@ -187,7 +187,7 @@ func TestMTR04_D130NanosecondSamplesAndRebuild(t *testing.T) {
 			assertTotal(false)
 			// Purge the complete sample before reporting a gap: gap-marked
 			// rollups intentionally retain sample payloads under existing policy.
-			purged, err := env.svc.PurgeRetainedPayloads(ctx, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), "TEST ONLY D-130 rebuild after retention")
+			purged, err := purgeRetainedPayloads(ctx, env.pool, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), "TEST ONLY D-130 rebuild after retention")
 			if err != nil || purged != 1 {
 				t.Fatalf("payload purge = %d, %v", purged, err)
 			}
@@ -198,7 +198,7 @@ func TestMTR04_D130NanosecondSamplesAndRebuild(t *testing.T) {
 				t.Fatalf("1ns gap: %+v, %v", result, err)
 			}
 			assertTotal(true)
-			purged, err = env.svc.PurgeRetainedPayloads(ctx, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), "TEST ONLY D-130 gap retention")
+			purged, err = purgeRetainedPayloads(ctx, env.pool, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), "TEST ONLY D-130 gap retention")
 			if err != nil || purged != 1 {
 				t.Fatalf("gap payload purge = %d, %v", purged, err)
 			}

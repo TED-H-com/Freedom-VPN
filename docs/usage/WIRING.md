@@ -42,7 +42,9 @@ Wave 3 removes the transitional `501 Not Implemented` fallback for all three usa
 
 | Outbox `event_type` | Producer | Worker Handler Behavior & Evidence Reference |
 |---|---|---|
-| `usage.projection_rebuild` | Operator / maintenance trigger | Runs `usage.Service.RebuildProjection(ctx)` to rebuild `usage_rollups` and `usage_rollup_details` into a new `projection_generation` from committed `usage_samples` and `usage_adjustments` (§10.9, §15.4), returning evidence `usage_ledger_state:00000000-0000-0000-0000-000000000130`. |
+| `usage.projection_rebuild` | `fvpn-usage-admin rebuild-projection` (`usage.Service.QueueProjectionRebuild`) | Runs `usage.Service.RebuildProjection(ctx)` to rebuild `usage_rollups` and `usage_rollup_details` into a new `projection_generation` from committed `usage_samples` and `usage_adjustments`, checks the new totals against the samples and only then switches readers to it (§10.9, §15.4). The receipt is `usage_projection_generation:<n>`, the generation readers now use. The event is not on the recovery list, so it waits while the ledger is `frozen` or `reconciling`. |
+
+Raw usage payload retention is not a worker job: `fvpn-retention-purge` purges `usage_event_payloads` with the other retention targets on its timer, so the worker role has no `EXECUTE` on `purge_retained`.
 
 ---
 
@@ -60,7 +62,8 @@ Because backup restore/recovery (`FreezeIngest`, `BeginRecovery`, `CompleteRecov
 | `release-worker --actor <uuid> [--reason <text>]` | `svc.ReleaseWorker` | `worker.release` on `fleet_config:00000000-0000-0000-0000-000000000001` (same metadata) | Clears the hold; workers claim again on their next poll. On a worker that is not held it changes nothing and writes no audit event. |
 | `adjust --member-id <uuid> --period YYYY-MM --upload-bytes <int64> --download-bytes <int64> --actor <uuid> --reason <text>` | `svc.CreateAdjustment` | `usage.adjustment.create` on `member:<member_id>` | Appends an immutable row in `usage_adjustments`, updates rollups, and (when net bytes `< 0`) enqueues `fup.evaluate` with `allow_relaxation = true`. |
 | `drill-down --member-id <uuid> --period YYYY-MM` | `svc.GetMemberDrillDown` | Read-only | Outputs JSON breakdown by node, device, `(node, device)`, and adjustments. |
-| `rebuild-projection` | `svc.RebuildProjection` | Read/projection switch | Rebuilds `member_usage` rollups into `active_projection_generation + 1`. |
+| `rebuild-projection --actor <uuid> --reason <text> [--wait <duration>]` | `svc.QueueProjectionRebuild` | `usage_ledger.queue_projection_rebuild` on `fleet_config:00000000-0000-0000-0000-000000000001` (metadata `usage_ledger_id = 00000000-0000-0000-0000-000000000130`, `outbox_event_id`, `active_generation`, `ledger_mode`, `reason`, `actor`) | Queues one `usage.projection_rebuild` outbox event for the worker, which rebuilds `member_usage` rollups into `active_projection_generation + 1`. While a rebuild is still pending it returns that event with `already_queued = true` and writes nothing. `--wait` reads the event every 2 seconds, prints why it waits on stderr (worker hold, ledger mode, attempts or not yet claimed), and exits 3 if it is still pending when the time runs out; a dead letter exits 1. |
+| `projection-rebuild-status --event-id <uuid>` | `svc.ProjectionRebuildStatus` | Read-only | Prints the rebuild's state (`pending`, `delivered` or `dead_lettered`), attempts, receipt, last error, ledger mode, worker hold and active generation. Exits 3 while pending and 1 on a dead letter. |
 
 ### Worker hold
 

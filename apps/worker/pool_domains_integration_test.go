@@ -29,7 +29,6 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -221,22 +220,6 @@ func usageBudgetCase(t *testing.T, kind string, size int) (*pgxpool.Pool, func(c
 	if err != nil || batch.HighestContiguousSeq != 1 {
 		t.Fatalf("seed usage: %+v %v", batch, err)
 	}
-	state, err := seed.GetLedgerState(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Retention must traverse a real eligible payload and persist its purge audit.
-	err = db.InTx(t.Context(), base, db.TxOptions{}, func(tx pgx.Tx) error {
-		id := uuid.New()
-		if _, err := tx.Exec(t.Context(), `INSERT INTO usage_events(id,node_id,incarnation_id,event_seq,schema_version,payload_hash,record_count,ledger_epoch) VALUES($1,$2,$3,2,1,decode(repeat('00',32),'hex'),0,$4)`, id, f.node, incarnation, state.LedgerEpoch); err != nil {
-			return err
-		}
-		_, err := tx.Exec(t.Context(), `INSERT INTO usage_event_payloads(event_id,payload,created_at) VALUES($1,$2,clock_timestamp()-interval '100 days')`, id, []byte(`{}`))
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	tr := &budgetTrace{}
 	pool := budgetPool(t, base, max(1, size), tr)
 	service, err := usagepkg.NewService(usagepkg.Config{Pool: pool, Signer: signer, LedgerEpochSigner: signer})
@@ -249,7 +232,7 @@ func usageBudgetCase(t *testing.T, kind string, size int) (*pgxpool.Pool, func(c
 }
 
 func domainPeakEvents() []string {
-	return []string{"billing.inbox_received", "billing.reconcile", "dns.publish", "dns.feed.refresh", "policy.activated", "fup.evaluate", "fup.member_generation_changed", "usage.projection_rebuild", "usage.retention_purge"}
+	return []string{"billing.inbox_received", "billing.reconcile", "dns.publish", "dns.feed.refresh", "policy.activated", "fup.evaluate", "fup.member_generation_changed", "usage.projection_rebuild"}
 }
 
 func TestAPI01_DomainPoolPeaks(t *testing.T) {

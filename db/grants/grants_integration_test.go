@@ -228,7 +228,7 @@ func TestGrants_RoleContract(t *testing.T) {
 	}
 	purge := `SELECT has_function_privilege($1, 'purge_retained(text, timestamptz, text)', 'EXECUTE')`
 	for _, role := range Roles {
-		want := role == "fvpn_retention" || role == "fvpn_worker"
+		want := role == "fvpn_retention"
 		if got := check(purge, g.role(role)); got != want {
 			t.Errorf("%s EXECUTE on purge_retained = %v, want %v", role, got, want)
 		}

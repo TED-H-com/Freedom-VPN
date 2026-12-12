@@ -2,10 +2,8 @@ package worker
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -16,7 +14,7 @@ import (
 )
 
 // UsageServices holds explicitly configured worker dependencies for the usage
-// ledger projection and retention domain.
+// ledger projection domain.
 type UsageServices struct {
 	Pool    *pgxpool.Pool
 	Config  config.UsageConfig
@@ -40,8 +38,8 @@ func usage() Domain {
 	return NewUsageDomain(nil)
 }
 
-// NewUsageDomain constructs the worker Domain for usage projection rebuild and
-// retention purge jobs (§10.9, §15.4, D-045). When cfg is nil, settings are
+// NewUsageDomain constructs the worker Domain for the usage projection rebuild
+// job (§10.9, §15.4, D-045). When cfg is nil, settings are
 // loaded from Dependencies.Config.UsageConfigFile via config.LoadUsage.
 func NewUsageDomain(cfg *config.UsageConfig) Domain {
 	return Domain{
@@ -93,14 +91,13 @@ func NewUsageDomain(cfg *config.UsageConfig) Domain {
 	}
 }
 
-// UsageJobs returns a fresh registry of usage projection and retention outbox handlers.
+// UsageJobs returns a fresh registry of usage outbox handlers. Raw usage payload
+// retention is fvpn-retention-purge's job, not the worker's.
 func UsageJobs() Registry { return usageJobs().handlers() }
 
 func usageJobs() jobRegistrations {
 	r := jobRegistrations{}
-	for _, name := range []string{"usage.projection_rebuild", "usage.retention_purge"} {
-		r.Register(name, 1, usageJob)
-	}
+	r.Register(usagepkg.ProjectionRebuildEvent, 1, usageJob)
 	return r
 }
 
@@ -113,45 +110,19 @@ func usageJob(ctx context.Context, event db.ClaimedEvent) (string, error) {
 		return "", errors.New("unsupported usage event schema")
 	}
 	switch event.EventType {
-	case "usage.projection_rebuild":
+	case usagepkg.ProjectionRebuildEvent:
 		return handleUsageProjectionRebuild(ctx, s, event)
-	case "usage.retention_purge":
-		return handleUsageRetentionPurge(ctx, s, event)
 	default:
 		return "", errors.New("unowned usage event")
 	}
 }
 
+// handleUsageProjectionRebuild runs the rebuild that fvpn-usage-admin
+// rebuild-projection queued. The receipt names the generation readers now use.
 func handleUsageProjectionRebuild(ctx context.Context, s *UsageServices, _ db.ClaimedEvent) (string, error) {
-	if _, err := s.Service.RebuildProjection(ctx); err != nil {
+	res, err := s.Service.RebuildProjection(ctx)
+	if err != nil {
 		return "", fmt.Errorf("usage worker: rebuild projection: %w", err)
 	}
-	st, err := s.Service.GetLedgerState(ctx)
-	if err != nil {
-		return "", fmt.Errorf("usage worker: read back ledger state: %w", err)
-	}
-	return "usage_projection:" + st.LedgerEpoch.String(), nil
-}
-
-func handleUsageRetentionPurge(ctx context.Context, s *UsageServices, event db.ClaimedEvent) (string, error) {
-	var payload struct {
-		Cutoff *time.Time `json:"cutoff,omitempty"`
-		Reason string     `json:"reason,omitempty"`
-	}
-	if len(event.Payload) > 0 {
-		_ = json.Unmarshal(event.Payload, &payload)
-	}
-	cutoff := time.Now().UTC().AddDate(0, 0, -s.Config.RawUsageRetentionDays)
-	if payload.Cutoff != nil && !payload.Cutoff.IsZero() {
-		cutoff = payload.Cutoff.UTC()
-	}
-	reason := payload.Reason
-	if reason == "" {
-		reason = "scheduled usage_event_payloads retention purge"
-	}
-
-	if _, err := s.Service.PurgeRetainedPayloads(ctx, cutoff, reason); err != nil {
-		return "", fmt.Errorf("usage worker: purge retained payloads: %w", err)
-	}
-	return "fleet_config:00000000-0000-0000-0000-000000000002", nil
+	return fmt.Sprintf("usage_projection_generation:%d", res.NewGeneration), nil
 }
