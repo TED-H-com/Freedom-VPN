@@ -1,0 +1,6 @@
+{
+  "github.com/klauspost/compress@v1.20.3": {
+    "license": "BSD-3-Clause AND Apache-2.0 AND MIT",
+    "reason": "LICENSE is BSD-3-Clause for the module, with an Apache-2.0 section for gzhttp and MIT and BSD-3-Clause sections for s2/cmd/internal/readahead, snappy, internal/snapref and s2/cmd/internal/filepathx. The node binaries link zstd and its internal packages, which are under the module's BSD-3-Clause terms; the declaration covers the whole module."
+  }
+}

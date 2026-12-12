@@ -25,7 +25,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: fvpn-release <build-manifest|sign|verify|package|keygen|trust-update|trust-verify>")
+		fmt.Fprintln(stderr, "usage: fvpn-release <build-manifest|sign|verify|package|evidence|keygen|trust-update|trust-verify>")
 		return 2
 	}
 	var err error
@@ -40,10 +40,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdVerify(args[1:], stdout, stderr)
 	case "package":
 		err = cmdPackage(args[1:], stdout, stderr)
+	case "evidence":
+		err = cmdEvidence(args[1:], stdout, stderr)
 	case "keygen":
 		err = cmdKeygen(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
-		fmt.Fprintln(stderr, "usage: fvpn-release <build-manifest|sign|verify|package|keygen|trust-update|trust-verify>")
+		fmt.Fprintln(stderr, "usage: fvpn-release <build-manifest|sign|verify|package|evidence|keygen|trust-update|trust-verify>")
 		return 0
 	default:
 		fmt.Fprintf(stderr, "fvpn-release: unknown command %q\n", args[0])
