@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 67](handover/follow-up-67.md) records #594 through #596 at `857e3563`. The backup guide and the restore drill say that `fvpn-netbird-inventory` now withdraws what a fresh run marks `withdraw` when the operator names it: `-withdraw-peer` removes a peer from every paid group and `-disable-route` turns a route off, with `-actor` and `-reason`; the run is refused as a whole unless every named peer and route is still marked `withdraw`, each change is audited, and the command still never deletes a peer or a route (#595). They also say that `fvpn-billing-inventory -events` lists the Stripe events from 72 hours before the restore point that the restored inbox lacks or has not processed, and that `-replay` queues a `recovered:` reconciliation for each event that routes to a stored subscription; the restore drill's manual resend from the Stripe Dashboard is replaced by these two commands (#596). No dated passage changes. Follow-up 67 narrows two carried gaps, the withdrawal of peers and routes the restore point does not explain and the recovery of missed provider events; other carried gaps remain as follow-up 66 recorded them.
+
 [Follow-up 66](handover/follow-up-66.md) records #591 through #593 at `adf729ee`. The backup guide, the restore drill, the usage restore runbook and the operator guide say that `complete-recovery` now refuses while a serving node has not reported since the restore, returned the usage events the restore lost or applied its newest desired state (`waiting_for = nodes`), unless the operator names each such node with `--accept-waiting-node` and gives `--accept-waiting-reason`, both audited; `--wait` also waits for nodes. The node README and the usage upload guide add the agent's idle checkpoint read after five minutes without upload, so an exit with no members connected adopts the new ledger epoch without traffic (#592). The worker guide drops `usage.retention_purge`, which the worker no longer handles; `fvpn-usage-admin rebuild-projection` now queues `usage.projection_rebuild` (#593). No dated passage changes. Follow-up 66 closes the carried gap that `complete-recovery` did not check node replay or policy application; other carried gaps remain as follow-up 65 recorded them.
 
 [Follow-up 65](handover/follow-up-65.md) records #588 through #590 at `d733c4a9`. The worker guide adds the scheduled fair-use sweep, which evaluates every active member whose fair-use state no longer matches the active revision, its mode or the member's overrides, at most `fup_batch_size` per `fup_sweep_seconds`, and says that it queues nothing during a ledger recovery. The deployment runbook's §6.1 gives the worker pool as 5 × `worker_concurrency` + 5, and calibration's fair-use sweep row says what `fup_sweep_seconds` and `fup_batch_size` now pace. The operator guide and that calibration row drop the plan-activation known gap: a `plan` activation changes no exit's signed desired state, because each entitlement keeps the plan revision it was computed from (#590). No dated passage changes. Other carried gaps remain as follow-up 64 recorded them.
@@ -81,9 +83,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 66](handover/follow-up-66.md) preserves #591 through #593
-at `adf729ee`. The earlier [follow-up 65](handover/follow-up-65.md)
-retains #588 through #590 at `d733c4a9`. Later results have their own acceptance records.
+[follow-up 67](handover/follow-up-67.md) preserves #594 through #596
+at `857e3563`. The earlier [follow-up 66](handover/follow-up-66.md)
+retains #591 through #593 at `adf729ee`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

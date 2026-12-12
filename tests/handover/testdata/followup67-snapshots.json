@@ -1,0 +1,107 @@
+[
+  {
+    "source": "README.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-README.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 9340,
+    "sha256": "153814272019d060139e974f70cd11aac1b4fc6d2985e3804c571db3cc3c9634"
+  },
+  {
+    "source": "README.zh-TW.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-README.zh-TW.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 8671,
+    "sha256": "275b009dcbfde6c5eb010d8a16227f462baadf7f5b18479819a945ae78ba954c"
+  },
+  {
+    "source": "docs/DELIVERY.en.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_DELIVERY.en.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 21226,
+    "sha256": "2bdfe5b3d9b26cf8ed1a289fcf090a8ca86ad5d28c6b83a6550c4c4406707753"
+  },
+  {
+    "source": "docs/DELIVERY.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_DELIVERY.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 18893,
+    "sha256": "ce60d2e7f86fb8e4e574d7c59733aea5d0c2b811304911d5c67c79fb5b95cf4a"
+  },
+  {
+    "source": "docs/handover/00-index.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_00-index.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 1785,
+    "sha256": "5c87581e43fd7822b390fe79a8b87c7c27f4c05d86c69d055e791995c319568e"
+  },
+  {
+    "source": "docs/handover/11-database-and-retention.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_11-database-and-retention.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 6825,
+    "sha256": "c91df1166a733a42e33990659688f42f278def2f0f5fc0cb8f7abc6c6d29ed25"
+  },
+  {
+    "source": "docs/handover/README.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_README.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 128359,
+    "sha256": "3ddd4909041691654bca67445c5bbb0d17dd6e4151fe83cd3f687709c67e7f8e"
+  },
+  {
+    "source": "docs/handover/deploy.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_deploy.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 98994,
+    "sha256": "c2e96664d38600d87dc4482546ac66183fbc7b1cec73c78a4ddea0044d8cea4d"
+  },
+  {
+    "source": "docs/handover/member-guide.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_member-guide.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 87157,
+    "sha256": "b4d65f21f2758548a6bc9d9bbad1a406b13a385a8f915f77f0171f8675472624"
+  },
+  {
+    "source": "docs/handover/operator-guide.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_operator-guide.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 254670,
+    "sha256": "b54b1e414b793fdb164d7aaad92df2bd80e42ad24aad7fa28697e8a393952b37"
+  },
+  {
+    "source": "docs/handover/restore-drill.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_handover_restore-drill.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 53973,
+    "sha256": "686c07b2d33340be67c7eac07285a53de40f522dc447ca750cb49f0d7154cfd0"
+  },
+  {
+    "source": "docs/ops/README.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_ops_README.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 127978,
+    "sha256": "f300719e3ddb21c4712b927df501861d443c0921e1f2a4635e539aa915448ff7"
+  },
+  {
+    "source": "docs/ops/backups.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_ops_backups.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 48442,
+    "sha256": "a24f4de7d020b63542b5e1fd692c76dfcf4155556326cfcad315df6838f2bc83"
+  },
+  {
+    "source": "docs/reviews/README.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_reviews_README.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 124600,
+    "sha256": "8b72708b18898491c14d601a052bbb145a9615564f6d6d0272086079643b3b1f"
+  },
+  {
+    "source": "docs/ROADMAP.md",
+    "snapshot": "tests/handover/testdata/history/follow-up-67/prior-docs_ROADMAP.md.txt",
+    "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+    "bytes": 422110,
+    "sha256": "9fe0c4e975b02ab2e03a57920a79c53a9a6aa905a46eb00acc9764a6ab4b2487"
+  }
+]

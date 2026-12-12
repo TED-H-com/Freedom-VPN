@@ -1,0 +1,34 @@
+{
+  "source_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+  "merged_prs": [
+    594,
+    595,
+    596
+  ],
+  "prs": [
+    {
+      "number": 594,
+      "title": "Handover cut 66: record #591 to #593, add the node gate and idle checkpoint read to the pinned guides",
+      "merge_commit": "3e7b446ce892dfbc048fffda115bcb2ec4921a9d",
+      "pre_merge_head": "d95ba171de569e72999c21f18a5da16edcb4a491",
+      "merged_at": "2026-12-12T12:48:25Z",
+      "roadmap_commit": "3e7b446ce892dfbc048fffda115bcb2ec4921a9d"
+    },
+    {
+      "number": 595,
+      "title": "NetBird inventory: withdraw named peers from paid groups and disable named routes, audited",
+      "merge_commit": "fad15f10d247f84d2d8121f1941486e0dbc52150",
+      "pre_merge_head": "ec51bd10dfda2c02ee1cba1bdfe498a1e49de6c7",
+      "merged_at": "2026-12-12T13:06:27Z",
+      "roadmap_commit": "fad15f10d247f84d2d8121f1941486e0dbc52150"
+    },
+    {
+      "number": 596,
+      "title": "Billing inventory: recover Stripe events the restored inbox lacks",
+      "merge_commit": "857e35635917421e6628ec1b036b31e35743f76a",
+      "pre_merge_head": "83018547d34165c430e68dda78eb529838c28fe4",
+      "merged_at": "2026-12-12T13:19:07Z",
+      "roadmap_commit": "857e35635917421e6628ec1b036b31e35743f76a"
+    }
+  ]
+}

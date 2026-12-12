@@ -837,6 +837,12 @@ sysctl net.ipv4.ip_forward
   runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z
   ```
 
+  With `-events` it also lists the Stripe events since 72 hours before the restore point, such as a renewal paid after it, and marks `replay` each one the restored inbox lacks for a subscription it holds; `-events -replay` queues a reconciliation for each `replay` line, and exit status 3 means at least one `replay` or `pending` ([provider events](../billing/README.md#provider-events-after-the-restore-point)):
+
+  ```sh
+  runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z -events
+  ```
+
   Before `complete-recovery`, `fvpn-usage-admin recovery-status` reports everything `complete-recovery` waits for: the replay gaps and the catch-up, and for each node whether it has reported since the restore, whether central again holds every usage event the restore lost from it, and whether the node applied the newest desired state. It changes nothing; exit status 3 means something still waits. `complete-recovery` refuses while a node waits, unless the operator names that node with `--accept-waiting-node` and gives `--accept-waiting-reason`, which the audit row records ([recovery readiness](../usage/WIRING.md#recovery-readiness)):
 
   ```sh
