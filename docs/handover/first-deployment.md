@@ -367,13 +367,31 @@ The product has no restricted startup mode that holds the worker back while an o
 
 ## Step 13. Produce release evidence, then build and register the first release
 
-The manifest needs an SBOM, a notices file and a source archive. `build-manifest` only reads `sbom_url`, `sbom_path` or `sbom_sha256`, `notices_url` and `source_url` (`packaging/release/manifest.go:35`). The repository has no producer for any of the three. **Operator procedure:** on the build workstation, at the release commit:
+The manifest needs an SBOM, a notices file and a source archive. `build-manifest` only reads `sbom_url`, `sbom_path` or `sbom_sha256`, `notices_url` and `source_url` (`packaging/release/manifest.go:35`). `fvpn-release evidence` writes all three from the packaged artifacts (`packaging/release/evidence.go`). Package both architectures as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release). Then, on the same build workstation, in the same clean checkout of the release commit and with the same Go toolchain and module cache:
 
-- **Source archive.** `git archive --format=tar <source_commit> | zstd -19 -o source.tar.zst`.
-- **SBOM.** Produce an SPDX JSON document with an SBOM tool the operator selects. It must cover the Go modules compiled into the node binaries. `go version -m dist/release-amd64/fvpn-agent` lists the modules a binary embeds, as a cross-check. The repository does not pin or ship an SBOM generator.
-- **Notices.** Collect the license texts of those modules into `NOTICES.txt`. Review the result, because no tool in the repository checks it.
+```sh
+fvpn-release evidence \
+  -artifact amd64=dist/node-ubuntu2404-amd64.tar.zst \
+  -artifact arm64=dist/node-ubuntu2404-arm64.tar.zst \
+  -repo . -modcache "$(go env GOMODCACHE)" -goroot "$(go env GOROOT)" \
+  -base-url https://releases.example.com/<release_id>/ \
+  -created "$(git log -1 --format=%ct)" \
+  -include deploy/node/systemd \
+  -license-review packaging/release/license-review.json \
+  -out-dir dist/evidence
+```
 
-Point the `evidence` block of `build-input.json` at the HTTPS URLs where these three files will be published under `https://releases.example.com/<release_id>/`, and point `sbom_path` at the local SBOM. Then package, build, sign, verify, upload and register as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release) and [release commands](../updates/release-process.md#commands). Activate the initial policies, including the plan whose paid group Step 16 needs.
+It writes `dist/evidence/sbom.spdx.json` (SPDX 2.3), `dist/evidence/NOTICES.txt` and `dist/evidence/source.tar.zst`. The source archive holds the Go files the four node binaries compile, `go.mod`, `go.sum` and the systemd units, so the binaries can be rebuilt from it. The command refuses:
+
+- a binary that was not built from a clean git checkout with `-trimpath`, `CGO_ENABLED=0` and `GOOS=linux`, or whose revision, Go version or main module differs from the others;
+- a checkout whose `HEAD` is not that revision, or that has uncommitted changes;
+- a module whose licence text it does not recognise, unless `license-review.json` has an entry for that exact module version. A new module or a new version needs a new entry, and writing it is a review the operator owns.
+
+It prints `source_commit=<revision>` for `build-input.json`, the sha256 of each file, and one line per component with its licence. Read that list before you publish.
+
+Point the `evidence` block of `build-input.json` at the HTTPS URLs where these three files will be published under `https://releases.example.com/<release_id>/`, and point `sbom_path` at `dist/evidence/sbom.spdx.json`. Then build, sign, verify, upload and register as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release) and [release commands](../updates/release-process.md#commands). Activate the initial policies, including the plan whose paid group Step 16 needs.
+
+`make release-dryrun` runs the same path in CI with a test key (`tests/release/dry-run.sh`). It checks that two evidence runs write the same bytes, rebuilds every node binary from the source archive, and signs and verifies a test manifest.
 
 Read-back:
 
@@ -587,7 +605,7 @@ sysctl net.ipv4.ip_forward
   - The installer has one `--control-url` for both enrollment and runtime, so registration takes two stages (Step 15).
   - It does not take DNS input during install, and a rerun drops `dns` (Step 16).
   - It has no relay to an off-host resolver (Step 16).
-  - It does not produce an SBOM, notices or a source archive (Step 13).
+  - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It does not deliver the repository environment to the PostgreSQL archiver (Step 5).
   - It does not set IP forwarding (Step 14).
   - It has no database TLS procedure for a separate database host (Step 4).
