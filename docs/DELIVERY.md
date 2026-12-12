@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 79](handover/follow-up-79.md) 記錄 `4ef14d31` 的 #623 至 #626。控制服務與 worker 會讀取 `nodes.json:retired_ca_certificate_files` 中較早的節點 CA 憑證，因此由已退役節點 CA 簽發的節點憑證仍可通過驗證並完成續期，而所有續期與註冊都由目前的 CA 簽發（#624）。`fvpn-vault-keys rotate -purpose node-ca` 以與中央金鑰相同的條件輪替節點 CA 金鑰，`fvpn-vault-keys node-ca-certificate` 則為新金鑰寫出 CA 憑證，且不變更 vault（#625）。金鑰輪替手冊現在以一連串指令與設定變更說明節點 CA 輪替；金鑰指令參考、節點設定表、部署指南、部署流程的 Step 7 以及維運指南新增的 §8.4 都有說明或連結。有日期的紀錄沒有變動。follow-up 77 記錄的全機群節點 CA 輪替需要 Go API 程序的缺口已撤除，其他既有缺口維持 follow-up 78 的紀錄。
+
 [Follow-up 78](handover/follow-up-78.md) 記錄 `edf14904` 的 #621 與 #622。`db/grants` 的整合測試以正式環境的角色，在完整的邏輯還原上執行還原點之後才關閉之帳號的還原順序：帳號還原後恢復為開啟狀態，先停權，帳務補登記錄其取消後再次關閉，裝置隨之關閉、綁定結束，並排入關閉狀態的權益變更（#622）。第二次關閉會記錄新的 `closed_at`，因此已關閉會員的清除作業會在第二次關閉後經過保留期間才清除該帳號的個人資料，而不是從原本的關閉時間起算；還原檢查清單與備份程序已加入這項說明。有日期的紀錄沒有變動。follow-up 74 記錄的關閉帳號還原順序尚未在完整還原中執行的缺口已撤除，其他既有缺口維持 follow-up 77 的紀錄。
 
 [Follow-up 77](handover/follow-up-77.md) 記錄 `cd66066c` 的 #619 與 #620。control 每分鐘重新讀取 `agent_ca_file`，不必重新啟動即可在節點用戶端 CA 憑證組中加入新的 CA 或移除舊的 CA。無法讀取、內容被截斷或含有無法解碼的區塊、含有無法解析或不是 CA 的憑證，或其中沒有任何目前有效的 CA 時，control 會拒絕新檔案並繼續使用原本的憑證組，以固定的 `reason` 記錄 `control agent CA reload failed`，並在採用新憑證組時更新 `fvpn_control_tls_certificate_not_after_seconds` 的 `agent_ca` 數值。CA 已被移除的節點，在新的交握、恢復的工作階段與已開啟的連線上都會被拒絕；啟動時也會拒絕含有非 CA 憑證或無法解碼區塊的憑證組（#620）。部署演練步驟 7、control README、部署指南、維運指南與金鑰輪替手冊說明 control 會重新讀取憑證組，以及如何讀回重新載入的結果。有日期的紀錄沒有變動。follow-up 76 記錄 `agent_ca_file` 只在啟動時讀取的缺口已撤除，其他既有缺口維持 follow-up 76 的紀錄。
@@ -93,9 +95,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 78](handover/follow-up-78.md)
-保存 `edf14904` 的 #621 與 #622 交付切點；較早的
-[follow-up 77](handover/follow-up-77.md) 保留 `cd66066c` 的 #619 與 #620。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 79](handover/follow-up-79.md)
+保存 `4ef14d31` 的 #623 至 #626 交付切點；較早的
+[follow-up 78](handover/follow-up-78.md) 保留 `edf14904` 的 #621 與 #622。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

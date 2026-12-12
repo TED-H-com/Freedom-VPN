@@ -105,9 +105,11 @@ signed envelopes should be relabeled with a new key ID: their signature bytes
 were made with the original key.
 
 `node_bootstrap_secrets.encryption_key_id` names the bootstrap encryption key,
-not a central Ed25519 signer. `Nodes.CAKeyID` / `ca_key_id` in
-`internal/config/nodes.go` names the node CA key. Neither is changed by these
-commands. Their rollovers still require the separate Go API procedures below.
+not a central Ed25519 signer; its rollover still requires the separate Go API
+procedure below. `Nodes.CAKeyID` / `ca_key_id` in `internal/config/nodes.go`
+names the node CA key, a P-256 key that is never exported to nodes. Rotate it
+with `fvpn-vault-keys rotate -purpose node-ca` as part of the
+[node CA rollover](#node-ca-rollover) below.
 
 ## Release verification trust
 
@@ -189,20 +191,82 @@ What `fvpn-vault-keys apply-release-update` does **not** do:
 
 ## CA and encryption keys
 
-`Rotate(node-ca, ...)` creates a new provider-held P-256 key. Provision a matching
-public CA certificate and construct a new `pki.CA`. The current PKI service is
-configured for one root CA; a fleet-wide CA rollover requires explicit trusted
-root distribution and adapter routing for old/new issuers, not just replacing
-the signing reference. Plan the transition before retiring an issuing CA.
-Control's agent listener trusts the CA certificates in `agent_ca_file` and
-rereads that file every minute, so during a transition the bundle can hold the
-old and the new CA certificate and drop the old one afterwards without
-restarting control. A node whose CA was dropped is refused on new handshakes,
-resumed sessions and connections already open (#620). This changes only which
-issuers the listener accepts, not the PKI service's single issuing CA.
-Development root certificates come from `CreateDevCA`; production CA issuance
-and validity policy must be supplied by operations. Certificate overlap within
-one CA is handled by `Renew` and the per-serial effective deadline.
+### Node CA rollover
+
+The node CA key (`node-ca`) signs node client certificates. Control and the
+worker issue with the active key named by `nodes.json:ca_key_id` and the
+certificate in `ca_certificate_file`, and control's agent listener accepts node
+certificates that chain to a CA in `agent_ca_file`. Nodes never hold the node
+CA, so a rollover changes no node file. Control and the worker also take
+earlier node CA certificates in `retired_ca_certificate_files`, at most four:
+node certificates from a retired CA still authenticate and renew, and every
+renewal and enrollment is issued by the active CA. A retired CA never issues
+(#624).
+
+The vault holds no staged node CA key. Rotation retires the previous key at
+once: it no longer issues, and control and the worker cannot restart on the old
+configuration. Enrollments and renewals fail from the rotation until control
+restarts in step 5, while node certificates already issued keep working.
+Prepare every step first, and run steps 2 to 5 together.
+
+1. **Give the two settings their own files.**
+   [Deploy §5.3](../handover/deploy.md#53-initializing-the-central-vault-and-pinning-the-release-public-key)
+   points `nodes.json:ca_certificate_file` and `control.json:agent_ca_file` at
+   one `agent-ca.pem`. `ca_certificate_file` must hold exactly one certificate,
+   and the agent bundle holds two during the rollover. Before the rollover,
+   copy the certificate to its own file with the same owner and mode, for
+   example `/etc/fvpn/secrets/node-ca-1.pem`, point `ca_certificate_file` at
+   it, and restart control and the worker once.
+2. **Rotate the key.** Run `fvpn-vault inspect -vault EXISTING_VAULT`, then
+   `fvpn-vault-keys rotate -vault EXISTING_VAULT -purpose node-ca -expect-revision N -expect-active-key CURRENT_CA_KEY_ID -validity DURATION -overlap DURATION`
+   ([commands](keys.md)). The result's `key.key_id` is the new key, and
+   `node_trust` is `node_bundle_unchanged`. The retired key does not issue
+   during the overlap (#625).
+3. **Write the new certificate.** Run
+   `fvpn-vault-keys node-ca-certificate -vault EXISTING_VAULT -key-id NEW_KEY_ID -common-name NAME -validity DURATION -out /etc/fvpn/secrets/node-ca-2.pem`.
+   It writes a self-signed CA certificate for the active key to a new file and
+   changes nothing in the vault ([node CA certificate](keys.md#node-ca-certificate), #625).
+   The validity is whole seconds and cannot run past the key's `not_after`. A
+   common name that differs from the old certificate's, for example with the
+   year, keeps the two apart. `certificate_sha256` in the result is the
+   `issuer` value control stores for node certificates from the new CA.
+4. **Change the configuration.** In `nodes.json`, set `ca_key_id` to the new
+   key, `ca_certificate_file` to `node-ca-2.pem` and
+   `retired_ca_certificate_files` to `["/etc/fvpn/secrets/node-ca-1.pem"]`.
+   Write a bundle holding both certificates to a new file and rename it over
+   `agent_ca_file`; control rereads that file every minute and takes the new
+   bundle without a restart (#620).
+5. **Restart control and the worker** straight away. A retired certificate
+   outside its validity window authenticates nothing and is logged once at
+   startup as `retired node CA certificate is not valid now`. New enrollments
+   and renewals now come from the new CA.
+6. **Wait for the nodes to renew.** An agent renews its certificate shortly
+   before it expires (five minutes before, a TEST ONLY lead), so every node
+   that stays online renews onto the new CA within `certificate_seconds` of the
+   restart. This read-only query counts unexpired certificates from the old CA,
+   where `OLD_SHA256` is the SHA-256 of the old certificate's DER
+   (`openssl x509 -in /etc/fvpn/secrets/node-ca-1.pem -outform DER | sha256sum`):
+
+   ```sh
+   runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' -Atc "select count(*) from node_certificates where issuer = 'OLD_SHA256' and revoked_at is null and not_after > now()"
+   ```
+
+   A node whose old certificate expired before it renewed is enrolled again,
+   as for any expired node certificate.
+7. **Drop the old CA.** Once the count is `0`, remove
+   `retired_ca_certificate_files` from `nodes.json`, restart control and the
+   worker, and rename a bundle holding only the new certificate over
+   `agent_ca_file`. A node still holding a certificate from the old CA is then
+   refused on new handshakes, resumed sessions and connections already open
+   (#620). The old key stays `retired` in the vault; `revoke` refuses
+   `node-ca`.
+
+The procedure has run in tests only: an end-to-end test of the two commands
+with retired CA certificates, and composition tests of control's runtime, not a
+rotation on a production host. Development root certificates come from
+`CreateDevCA`; production CA validity policy must be supplied by operations.
+Certificate overlap within one CA is handled by `Renew` and the per-serial
+effective deadline.
 
 `Rotate(bootstrap-secret, ...)` changes the encryption key for new ciphertext.
 Retired encryption keys may decrypt already-stored bounded-lifetime secrets;

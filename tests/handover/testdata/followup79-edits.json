@@ -1,0 +1,224 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 78](docs/handover/follow-up-78.md), #621 and #622 at edf14904.\n**Previous archived checkpoint:** [follow-up 77](docs/handover/follow-up-77.md), #619 and #620 at cd66066c.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 79](docs/handover/follow-up-79.md), #623 to #626 at 4ef14d31.\n**Previous archived checkpoint:** [follow-up 78](docs/handover/follow-up-78.md), #621 and #622 at edf14904.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 78](docs/handover/follow-up-78.md)，#621 與 #622，版本 edf14904。\n**前次封存的交付切點：**[follow-up 77](docs/handover/follow-up-77.md)，#619 與 #620，版本 cd66066c。\n",
+    "after": "**最近封存的交付切點：**[follow-up 79](docs/handover/follow-up-79.md)，#623 至 #626，版本 4ef14d31。\n**前次封存的交付切點：**[follow-up 78](docs/handover/follow-up-78.md)，#621 與 #622，版本 edf14904。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 79](handover/follow-up-79.md) records #623 to #626 at `4ef14d31`. Control and the worker take earlier node CA certificates in `nodes.json:retired_ca_certificate_files`, so node certificates from a retired node CA still authenticate and renew, while every renewal and enrollment is issued by the active CA (#624). `fvpn-vault-keys rotate -purpose node-ca` rotates the node CA key under the same conditions as the central keys, and `fvpn-vault-keys node-ca-certificate` writes the new key's CA certificate without changing the vault (#625). The key rotation runbook now gives the node CA rollover as a sequence of commands and configuration changes; the key command reference, the node wiring table, the deploy guide, the walkthrough's Step 7 and the operator guide's new §8.4 describe or point to it. No dated passage changes. Follow-up 77's gap that a fleet-wide node CA rollover needed Go API procedures is withdrawn, and other carried gaps remain as follow-up 78 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 28121,
+    "before": "[follow-up 78](handover/follow-up-78.md) preserves #621 and #622\nat `edf14904`. The earlier [follow-up 77](handover/follow-up-77.md)\nretains #619 and #620 at `cd66066c`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 79](handover/follow-up-79.md) preserves #623 to #626\nat `4ef14d31`. The earlier [follow-up 78](handover/follow-up-78.md)\nretains #621 and #622 at `edf14904`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 79](handover/follow-up-79.md) 記錄 `4ef14d31` 的 #623 至 #626。控制服務與 worker 會讀取 `nodes.json:retired_ca_certificate_files` 中較早的節點 CA 憑證，因此由已退役節點 CA 簽發的節點憑證仍可通過驗證並完成續期，而所有續期與註冊都由目前的 CA 簽發（#624）。`fvpn-vault-keys rotate -purpose node-ca` 以與中央金鑰相同的條件輪替節點 CA 金鑰，`fvpn-vault-keys node-ca-certificate` 則為新金鑰寫出 CA 憑證，且不變更 vault（#625）。金鑰輪替手冊現在以一連串指令與設定變更說明節點 CA 輪替；金鑰指令參考、節點設定表、部署指南、部署流程的 Step 7 以及維運指南新增的 §8.4 都有說明或連結。有日期的紀錄沒有變動。follow-up 77 記錄的全機群節點 CA 輪替需要 Go API 程序的缺口已撤除，其他既有缺口維持 follow-up 78 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 25935,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 78](handover/follow-up-78.md)\n保存 `edf14904` 的 #621 與 #622 交付切點；較早的\n[follow-up 77](handover/follow-up-77.md) 保留 `cd66066c` 的 #619 與 #620。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 79](handover/follow-up-79.md)\n保存 `4ef14d31` 的 #623 至 #626 交付切點；較早的\n[follow-up 78](handover/follow-up-78.md) 保留 `edf14904` 的 #621 與 #622。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 78](follow-up-78.md).\n",
+    "after": "**Current cut:** [follow-up 79](follow-up-79.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 44034,
+    "before": "- The generated `agent-ca.pem` becomes `nodes.json:ca_certificate_file` and `control.json:agent_ca_file`; use the receipt's `ca_key_id` as `nodes.json:ca_key_id`. This is the node client-certificate CA, not the server TLS certificate or the node's server trust file.\n",
+    "after": "- The generated `agent-ca.pem` becomes `nodes.json:ca_certificate_file` and `control.json:agent_ca_file`; use the receipt's `ca_key_id` as `nodes.json:ca_key_id`. This is the node client-certificate CA, not the server TLS certificate or the node's server trust file. A [node CA rollover](../pki/rotation.md#node-ca-rollover) needs the two settings in separate files, because `ca_certificate_file` holds exactly one certificate and the agent bundle holds the old and the new CA during the rollover; a separate copy for `ca_certificate_file` from the start saves a restart then (#624, #625).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 34489,
+    "before": "Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. After a renewal, wait a minute and run both read-backs again: the `server` line and `-enddate` show the new expiry, and `journalctl -u fvpn-control.service --since -10min | grep 'TLS certificate reload'` shows `control TLS certificate reloaded`. After changing `agent_ca_file`, wait a minute: the `agent_ca` line shows the earliest expiry in the new bundle, and `journalctl -u fvpn-control.service --since -10min | grep 'agent CA reload'` shows `control agent CA reloaded`.\n",
+    "after": "Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. After a renewal, wait a minute and run both read-backs again: the `server` line and `-enddate` show the new expiry, and `journalctl -u fvpn-control.service --since -10min | grep 'TLS certificate reload'` shows `control TLS certificate reloaded`. After changing `agent_ca_file`, wait a minute: the `agent_ca` line shows the earliest expiry in the new bundle, and `journalctl -u fvpn-control.service --since -10min | grep 'agent CA reload'` shows `control agent CA reloaded`. When the `agent_ca` value is the one close to expiry, the node CA is rolled over rather than renewed in place: follow the [node CA rollover](../pki/rotation.md#node-ca-rollover) (#624, #625).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 23323,
+    "before": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute (#618), and the `agent_ca` value follows the `agent_ca_file` bundle control rereads on the same interval (#620). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). Control rereads `agent_ca_file` the same way, and a bundle it refuses leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason` (#620). The front check reads the front again on its next interval.\n",
+    "after": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute (#618), and the `agent_ca` value follows the `agent_ca_file` bundle control rereads on the same interval (#620). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal); when the `agent_ca` value is the near one, roll the node CA over by [§8.4](#84-rolling-over-the-node-client-ca-node-ca). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). Control rereads `agent_ca_file` the same way, and a bundle it refuses leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason` (#620). The front check reads the front again on its next interval.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 249660,
+    "before": "",
+    "after": "### 8.4 Rolling Over the Node Client CA (`node-ca`)\n\nFollow the [node CA rollover](../pki/rotation.md#node-ca-rollover) when the node CA key or its certificate nears the end of its window. Control and the worker take retired node CA certificates in `nodes.json:retired_ca_certificate_files`, so nodes on the old CA renew onto the new one without being enrolled again (#624).\n1. Give `ca_certificate_file` its own copy of the CA certificate, apart from `agent_ca_file`, and restart control and the worker once.\n2. Run `fvpn-vault-keys rotate -purpose node-ca` with the inspected revision and active key, then `fvpn-vault-keys node-ca-certificate` for the new key ([command reference](../pki/keys.md#node-ca-certificate), #625). The previous key stops issuing at the rotation, so enrollments and renewals fail until step 3 is done.\n3. Point `ca_key_id` and `ca_certificate_file` at the new key and certificate, list the old certificate in `retired_ca_certificate_files`, put both certificates in `agent_ca_file`, and restart control and the worker straight away.\n4. Once no unexpired certificate from the old CA remains, which takes at most `certificate_seconds`, remove the retired entry, restart control and the worker, and leave only the new certificate in `agent_ca_file`.\n\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/nodes/WIRING.md",
+    "offset": 25729,
+    "before": "| `provider_directory`, `ca_certificate_file`, `ca_key_id` | Existing vault, public CA PEM and provider-held key reference. Never initialize a new authority silently. |\n",
+    "after": "| `provider_directory`, `ca_certificate_file`, `ca_key_id` | Existing vault, public CA PEM and provider-held key reference. Never initialize a new authority silently. `ca_certificate_file` holds exactly one certificate. |\n| `retired_ca_certificate_files` | Optional, at most four earlier node CA certificate files, one PEM certificate each, with no file or certificate listed twice or repeating `ca_certificate_file`. Node certificates from a retired CA still authenticate and renew onto the active CA, which issues every renewal and enrollment; a retired CA never issues. Absent outside a [node CA rollover](../pki/rotation.md#node-ca-rollover) (#624). |\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 445,
+    "before": "Exactly three subcommands are available:\n",
+    "after": "Exactly four subcommands are available:\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 954,
+    "before": "",
+    "after": "fvpn-vault-keys node-ca-certificate -vault EXISTING_VAULT -key-id KEY_ID -common-name NAME -validity DURATION -out NEW_FILE [-lock-timeout DURATION]\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 1502,
+    "before": "| `-purpose` | Rotate only: required `desired-state`, `lease`, `recovery` or `ledger-epoch`. |\n| `-expect-purpose` | Revoke only: required purpose from the same four values; must match the named key. |\n| `-expect-revision` | Required canonical unsigned decimal string, `0` through `18446744073709551615`; no sign, whitespace or leading zeroes. |\n",
+    "after": "| `-purpose` | Rotate only: required `desired-state`, `lease`, `recovery`, `ledger-epoch` or `node-ca`. |\n| `-expect-purpose` | Revoke only: required `desired-state`, `lease`, `recovery` or `ledger-epoch`; must match the named key. `node-ca` cannot be revoked. |\n| `-expect-revision` | Rotate, revoke and apply-release-update: required canonical unsigned decimal string, `0` through `18446744073709551615`; no sign, whitespace or leading zeroes. |\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 2019,
+    "before": "| `-validity` | Rotate only: required positive Go duration. No default or recommended production value. |\n",
+    "after": "| `-validity` | Rotate and node-ca-certificate: required positive Go duration. No default or recommended production value. For node-ca-certificate, whole seconds. |\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 2233,
+    "before": "| `-key-id` | Revoke only: required lowercase canonical UUID. |\n",
+    "after": "| `-key-id` | Revoke and node-ca-certificate: required lowercase canonical UUID. |\n| `-common-name` | Node-ca-certificate only: required subject common name, 1 to 64 bytes of printable UTF-8 with no leading or trailing space. |\n| `-out` | Node-ca-certificate only: required path of a new file in an existing directory outside the vault, with no `..` element and no trailing separator. |\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 2999,
+    "before": "`time.Duration`, and use Go duration syntax; `0` is valid only for overlap.\n",
+    "after": "`time.Duration`, and use Go duration syntax; `0` is valid only for overlap, and\nnode-ca-certificate takes whole seconds only.\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 3882,
+    "before": "`node-ca` and `bootstrap-secret` cannot be changed with this tool; `release`\nrecords are changed only through `apply-release-update`.\n",
+    "after": "`bootstrap-secret` cannot be changed with this tool, and `node-ca` can be\nrotated but not revoked; `release` records are changed only through\n`apply-release-update`.\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 5295,
+    "before": "commands with identical expectations permit only one ledger change.\n",
+    "after": "commands with identical expectations permit only one ledger change. A `node-ca`\nrotation makes a P-256 key; the retired key never issues again, whatever the\noverlap, because node certificates are issued only with the active key.\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 8418,
+    "before": "keys are central-only and do not change the node bundle. Revocation takes effect\n",
+    "after": "and node-ca keys are central-only and do not change the node bundle; a node CA\nrotation needs a new CA certificate and a configuration change instead\n([node CA rollover](rotation.md#node-ca-rollover)). Revocation takes effect\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 9543,
+    "before": "| `0` | `applied` (rotate) | New key active, ledger save completed. Preserve the result and perform the required trust rollout. Do not repeat the rotation. |\n",
+    "after": "| `0` | `applied` (rotate) | New key active, ledger save completed. Preserve the result and perform the required trust rollout. Do not repeat the rotation. For `node-ca`, write the new key's certificate with `node-ca-certificate` and finish the [node CA rollover](rotation.md#node-ca-rollover) straight away. |\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 13851,
+    "before": "`kind` is `fvpn-file-vault-rotate-v1`, `fvpn-file-vault-revoke-v1` or\n`fvpn-file-vault-apply-release-update-v1`.\n",
+    "after": "`kind` is `fvpn-file-vault-rotate-v1`, `fvpn-file-vault-revoke-v1`,\n`fvpn-file-vault-apply-release-update-v1` or\n`fvpn-file-vault-node-ca-certificate-v1` ([node CA certificate](#node-ca-certificate)).\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 16334,
+    "before": "| `node_trust` | `nodes_require_new_bundle` for desired-state, lease, recovery and release; nodes need updated trust before accepting new-key signatures or enforcing new revocations. `node_bundle_unchanged` for ledger-epoch. |\n",
+    "after": "| `node_trust` | `nodes_require_new_bundle` for desired-state, lease, recovery and release; nodes need updated trust before accepting new-key signatures or enforcing new revocations. `node_bundle_unchanged` for ledger-epoch and node-ca. |\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 16904,
+    "before": "lowercase SHA-256 of raw Ed25519 public bytes, matching inspect/initialize.\n",
+    "after": "lowercase SHA-256 of raw Ed25519 public bytes, or of the PKIX DER for `node-ca`,\nmatching inspect/initialize.\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 17541,
+    "before": "",
+    "after": "## Node CA certificate\n\n`node-ca-certificate` writes a self-signed CA certificate for the active\n`node-ca` key and changes nothing in the vault. Control and the worker accept\nit as `nodes.json:ca_certificate_file` for that key. Under the vault lock it\nreads a snapshot and refuses (exit `5`, `precondition_refused`) unless the key\nis the active `node-ca` key within its validity and the certificate, which\nstarts at the current second and lasts `-validity`, ends no later than the\nkey's `not_after`. The certificate is P-256, a CA limited to path length zero,\nwith certificate and CRL signing only and a random 128-bit serial. It is\nchecked against the key's public record before anything is written. If the key\nis rotated or no longer usable between the snapshot and signing, the command\nrefuses as above; a provider whose signer does not hold the key is\n`vault unavailable` (exit `3`). The [node CA rollover](rotation.md#node-ca-rollover)\nuses it after `rotate -purpose node-ca`.\n\nThe output is a new file, mode `0644`, holding one PEM certificate. The command\nopens the output directory once and refuses a directory that is the vault or\nlies below it, through any symlink or bind mount, as a usage failure (exit\n`2`). It writes a temporary file there, links it to the name, so an existing\nfile is never replaced, syncs the directory and reads the file back.\n\n| Exit | `outcome` | Meaning and next action |\n|---|---|---|\n| `0` | `written` | Certificate written and read back. Point `ca_key_id` and `ca_certificate_file` at it as the rollover describes. |\n| `5` | `precondition_refused` | Nothing written. Run `fvpn-vault inspect` and decide on a new action. |\n| `6` | `not_written` | Nothing written, for example because the file exists or its directory is missing. Name a new file in an existing directory outside the vault. |\n| `7` | `durability_not_confirmed` | The file was created but not confirmed as written (`read_back: \"failed\"`). Compare its SHA-256 with `certificate_sha256` before using it; do not write it again under the same name. |\n\n`written` and `durability_not_confirmed` documents have `certificate`:\n`key_id`, `common_name`, `not_before` and `not_after` (whole seconds, UTC),\n`certificate_sha256` (lowercase SHA-256 of the certificate DER, the `issuer`\nvalue control stores for node certificates from this CA) and `public_sha256`\n(as for key objects). Other documents have no `certificate` and no `change`.\nA lock deadline (exit `4`) and an unavailable vault (exit `3`) give no document,\nas for the other subcommands.\n\n"
+  },
+  {
+    "path": "docs/pki/keys.md",
+    "offset": 17659,
+    "before": "| `2` | The usage line containing the three command syntaxes above, separated by ` \\| `. | Correct arguments; the vault was not opened. |\n",
+    "after": "| `2` | The usage line containing the four command syntaxes above, separated by ` \\| `. | Correct arguments; the vault was not opened. |\n"
+  },
+  {
+    "path": "docs/pki/rotation.md",
+    "offset": 8064,
+    "before": "not a central Ed25519 signer. `Nodes.CAKeyID` / `ca_key_id` in\n`internal/config/nodes.go` names the node CA key. Neither is changed by these\ncommands. Their rollovers still require the separate Go API procedures below.\n",
+    "after": "not a central Ed25519 signer; its rollover still requires the separate Go API\nprocedure below. `Nodes.CAKeyID` / `ca_key_id` in `internal/config/nodes.go`\nnames the node CA key, a P-256 key that is never exported to nodes. Rotate it\nwith `fvpn-vault-keys rotate -purpose node-ca` as part of the\n[node CA rollover](#node-ca-rollover) below.\n"
+  },
+  {
+    "path": "docs/pki/rotation.md",
+    "offset": 13108,
+    "before": "`Rotate(node-ca, ...)` creates a new provider-held P-256 key. Provision a matching\npublic CA certificate and construct a new `pki.CA`. The current PKI service is\nconfigured for one root CA; a fleet-wide CA rollover requires explicit trusted\nroot distribution and adapter routing for old/new issuers, not just replacing\nthe signing reference. Plan the transition before retiring an issuing CA.\nControl's agent listener trusts the CA certificates in `agent_ca_file` and\nrereads that file every minute, so during a transition the bundle can hold the\nold and the new CA certificate and drop the old one afterwards without\nrestarting control. A node whose CA was dropped is refused on new handshakes,\nresumed sessions and connections already open (#620). This changes only which\nissuers the listener accepts, not the PKI service's single issuing CA.\nDevelopment root certificates come from `CreateDevCA`; production CA issuance\nand validity policy must be supplied by operations. Certificate overlap within\none CA is handled by `Renew` and the per-serial effective deadline.\n",
+    "after": "### Node CA rollover\n\nThe node CA key (`node-ca`) signs node client certificates. Control and the\nworker issue with the active key named by `nodes.json:ca_key_id` and the\ncertificate in `ca_certificate_file`, and control's agent listener accepts node\ncertificates that chain to a CA in `agent_ca_file`. Nodes never hold the node\nCA, so a rollover changes no node file. Control and the worker also take\nearlier node CA certificates in `retired_ca_certificate_files`, at most four:\nnode certificates from a retired CA still authenticate and renew, and every\nrenewal and enrollment is issued by the active CA. A retired CA never issues\n(#624).\n\nThe vault holds no staged node CA key. Rotation retires the previous key at\nonce: it no longer issues, and control and the worker cannot restart on the old\nconfiguration. Enrollments and renewals fail from the rotation until control\nrestarts in step 5, while node certificates already issued keep working.\nPrepare every step first, and run steps 2 to 5 together.\n\n1. **Give the two settings their own files.**\n   [Deploy §5.3](../handover/deploy.md#53-initializing-the-central-vault-and-pinning-the-release-public-key)\n   points `nodes.json:ca_certificate_file` and `control.json:agent_ca_file` at\n   one `agent-ca.pem`. `ca_certificate_file` must hold exactly one certificate,\n   and the agent bundle holds two during the rollover. Before the rollover,\n   copy the certificate to its own file with the same owner and mode, for\n   example `/etc/fvpn/secrets/node-ca-1.pem`, point `ca_certificate_file` at\n   it, and restart control and the worker once.\n2. **Rotate the key.** Run `fvpn-vault inspect -vault EXISTING_VAULT`, then\n   `fvpn-vault-keys rotate -vault EXISTING_VAULT -purpose node-ca -expect-revision N -expect-active-key CURRENT_CA_KEY_ID -validity DURATION -overlap DURATION`\n   ([commands](keys.md)). The result's `key.key_id` is the new key, and\n   `node_trust` is `node_bundle_unchanged`. The retired key does not issue\n   during the overlap (#625).\n3. **Write the new certificate.** Run\n   `fvpn-vault-keys node-ca-certificate -vault EXISTING_VAULT -key-id NEW_KEY_ID -common-name NAME -validity DURATION -out /etc/fvpn/secrets/node-ca-2.pem`.\n   It writes a self-signed CA certificate for the active key to a new file and\n   changes nothing in the vault ([node CA certificate](keys.md#node-ca-certificate), #625).\n   The validity is whole seconds and cannot run past the key's `not_after`. A\n   common name that differs from the old certificate's, for example with the\n   year, keeps the two apart. `certificate_sha256` in the result is the\n   `issuer` value control stores for node certificates from the new CA.\n4. **Change the configuration.** In `nodes.json`, set `ca_key_id` to the new\n   key, `ca_certificate_file` to `node-ca-2.pem` and\n   `retired_ca_certificate_files` to `[\"/etc/fvpn/secrets/node-ca-1.pem\"]`.\n   Write a bundle holding both certificates to a new file and rename it over\n   `agent_ca_file`; control rereads that file every minute and takes the new\n   bundle without a restart (#620).\n5. **Restart control and the worker** straight away. A retired certificate\n   outside its validity window authenticates nothing and is logged once at\n   startup as `retired node CA certificate is not valid now`. New enrollments\n   and renewals now come from the new CA.\n6. **Wait for the nodes to renew.** An agent renews its certificate shortly\n   before it expires (five minutes before, a TEST ONLY lead), so every node\n   that stays online renews onto the new CA within `certificate_seconds` of the\n   restart. This read-only query counts unexpired certificates from the old CA,\n   where `OLD_SHA256` is the SHA-256 of the old certificate's DER\n   (`openssl x509 -in /etc/fvpn/secrets/node-ca-1.pem -outform DER | sha256sum`):\n\n   ```sh\n   runuser -u fvpn -- psql 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' -Atc \"select count(*) from node_certificates where issuer = 'OLD_SHA256' and revoked_at is null and not_after > now()\"\n   ```\n\n   A node whose old certificate expired before it renewed is enrolled again,\n   as for any expired node certificate.\n7. **Drop the old CA.** Once the count is `0`, remove\n   `retired_ca_certificate_files` from `nodes.json`, restart control and the\n   worker, and rename a bundle holding only the new certificate over\n   `agent_ca_file`. A node still holding a certificate from the old CA is then\n   refused on new handshakes, resumed sessions and connections already open\n   (#620). The old key stays `retired` in the vault; `revoke` refuses\n   `node-ca`.\n\nThe procedure has run in tests only: an end-to-end test of the two commands\nwith retired CA certificates, and composition tests of control's runtime, not a\nrotation on a production host. Development root certificates come from\n`CreateDevCA`; production CA validity policy must be supplied by operations.\nCertificate overlap within one CA is handled by `Renew` and the per-serial\neffective deadline.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 77](../handover/follow-up-77.md), #619 and #620 at `cd66066c`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 78](../handover/follow-up-78.md), #621 and #622 at `edf14904`; the registers below retain that cut's content.\n"
+  }
+]
