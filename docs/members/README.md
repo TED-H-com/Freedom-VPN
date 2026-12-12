@@ -425,6 +425,58 @@ payloads are excluded from operation/audit/access logs. Raw minimized payment
 payloads and hosted responses are encrypted. Payment retention remains a
 business/legal decision, not the usage retention default (§16.4).
 
+## Closing an account (`fvpn-member-admin`)
+
+The §9.2 state table gives an account a `closed` state that ends its device
+eligibility, and `members.Service.Close` implements it, but no HTTP operation
+in the table above calls it. `fvpn-member-admin` is the operator's way to close
+an account. It reads the database connection and the member settings from the
+control configuration and runs as the `fvpn_control` database role, like
+`fvpn-control`. Every command prints JSON on stdout.
+
+```sh
+# Administrator identities; -actor must be one of these ids.
+runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json admins
+
+# Account status, resource_version, entitlement state, authorized devices and
+# every subscription with the provider status its webhook recorded.
+runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json show -member <member-uuid>
+
+# Close the account. -version is the resource_version that show printed.
+runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json close \
+  -member <member-uuid> -actor <admin-identity-uuid> -version <resource-version> \
+  -reason "Member asked to close the account"
+```
+
+- `close` sets the account to `closed`, ends the member's device bindings,
+  closes its devices and recomputes its entitlement to `closed`, in one
+  transaction with a `member.close` audit event that names the administrator and
+  a `member.update` operation. The recompute queues
+  `member.entitlement_changed`, so the worker withdraws the member's devices in
+  NetBird and recompiles the affected nodes' policy, as for a suspension.
+  Closing cannot be undone.
+- `show` leaves out the member's name, email and notes; the administrator
+  console shows those. Check the member there before closing.
+- `close` refuses while any of the member's subscriptions has a provider status
+  other than `canceled` or `incomplete_expired`, because closing the account does
+  not stop the provider from charging. Cancel the subscription in the Stripe
+  Dashboard, wait until `show` prints `canceled`, then close. The check runs just
+  before the close, not inside its transaction.
+- `close` refuses an `-actor` that is not an administrator identity, a member
+  that does not exist, and a `-version` other than the member's current
+  `resource_version`, so a change made since `show` makes it stop rather than act
+  on what the operator did not see. Closing a member that is already closed
+  prints its `closed_at`, changes nothing and exits `0`. Usage errors exit `2`;
+  other failures exit `1`.
+- `-reason` is required, up to 500 characters, but it is not recorded: the
+  audit event records only that the account closed, and the request record
+  keeps a hash of the reason. Keep the reason in your own ticket.
+- A closed member cannot sign in or start a checkout. The scheduled retention
+  purge clears the member's personal fields once `closed_at` is older than the
+  purge job's `closed_member_retention_days` (30 by default, never fewer than
+  `retention_config.closed_member_days`); until then the account's records stay
+  as they were.
+
 ## Manual work and acceptance boundaries
 
 Shared-issuer/public-subject setup is required by D-052. Once a member has logged

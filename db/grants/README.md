@@ -59,7 +59,7 @@ privilege until then. `psql "$MIGRATOR_DSN" --single-transaction -v ON_ERROR_STO
 
 | Role | Service | Grants |
 |---|---|---|
-| `fvpn_control` | `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory` and `fvpn-fup-admin`, which read the same `control.json` and DSN | Table privileges for the SQL control can run. On `usage_checkpoints` it may update only the sequence columns ingest advances, never `ledger_epoch`. On `fup_member_overrides` it may update only the three revocation columns, so an override's rates and window stay as written. |
+| `fvpn_control` | `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory`, `fvpn-fup-admin` and `fvpn-member-admin`, which read the same `control.json` and DSN | Table privileges for the SQL control can run. On `usage_checkpoints` it may update only the sequence columns ingest advances, never `ledger_epoch`. On `fup_member_overrides` it may update only the three revocation columns, so an override's rates and window stay as written. |
 | `fvpn_worker` | `fvpn-worker` | Table privileges for the SQL the worker can run. It cannot write `usage_checkpoints` and only reads `worker_hold`. |
 | `fvpn_recovery` | `fvpn-usage-admin` | Epoch rotation, ledger freeze, adjustments, setting or clearing the worker hold, queueing a usage projection rebuild and reading its status, and the read-only recovery readiness report. |
 | `fvpn_retention` | `fvpn-retention-purge` | `EXECUTE` on `purge_retained` only; no table privilege. |
