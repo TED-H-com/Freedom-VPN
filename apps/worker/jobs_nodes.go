@@ -24,6 +24,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 // NodeJobs is injectable for composition and tests. External calls all go through
@@ -350,7 +351,7 @@ func resolverReconcilePeriod(seconds int) time.Duration {
 // dispatcher is the only outbox claimant; the runner only seeds durable work.
 func nodes() Domain {
 	return Domain{Name: "nodes", Describe: func() registration {
-		return registration{Jobs: nodeJobs(&httpwire.Runtime{}, nil, nil, 1, nil), Runners: []Runner{nodeRunner(nil)}}
+		return registration{Jobs: nodeJobs(&httpwire.Runtime{}, nil, nil, 1, nil), Runners: []Runner{nodeRunner(nil, nil)}}
 	}, Build: func(ctx context.Context, d Dependencies) (Built, error) {
 		cfg, err := config.LoadNodes(d.Config.NodesConfigFile)
 		if err != nil {
@@ -369,12 +370,20 @@ func nodes() Domain {
 			return Built{}, &config.SettingError{Name: "nodes_config_file", Err: err}
 		}
 		compiler := runtime.DesiredStateCompiler()
+		var metrics prometheus.Registerer
+		if d.Metrics != nil {
+			metrics = d.Metrics
+		}
+		published, err := newPublishedExits(metrics, d.Logger)
+		if err != nil {
+			return Built{}, err
+		}
 		return (Built{
 			Jobs: nodeJobs(runtime, adapter, fetch, d.Config.WorkerAttempts, compiler).handlers(),
 			// D-026: all decorators run before member/device jobs, independent
 			// of domain build order. Share the configured signer, TTL and DNS.
 			Context: func(ctx context.Context) context.Context { return membersruntime.WithCompiler(ctx, compiler) },
-		}).withRunners(nodeRunner(runtime)), nil
+		}).withRunners(nodeRunner(runtime, published)), nil
 	}}
 }
 
@@ -382,6 +391,12 @@ func nodes() Domain {
 // Fleet locking coalesces concurrent workers and the chain's delayed successors.
 // A returned error is supervised; cancellation never leaves a child goroutine.
 func RunNodeSchedule(ctx context.Context, runtime *httpwire.Runtime) error {
+	return runNodeSchedule(ctx, runtime, nil)
+}
+
+// runNodeSchedule is RunNodeSchedule that also refreshes the published exit
+// gauge after each cycle, when there is one.
+func runNodeSchedule(ctx context.Context, runtime *httpwire.Runtime, published *publishedExits) error {
 	if runtime == nil || runtime.Pool == nil || runtime.Config.ReconcileSeconds < 1 {
 		return errors.New("node schedule configuration required")
 	}
@@ -393,6 +408,9 @@ func RunNodeSchedule(ctx context.Context, runtime *httpwire.Runtime) error {
 				return nil
 			}
 			return err
+		}
+		if published != nil {
+			published.refresh(ctx, runtime.Pool)
 		}
 		select {
 		case <-ctx.Done():
@@ -559,9 +577,10 @@ func recordDiscoveryFailure(ctx context.Context, tx pgx.Tx, p nodeDiscovery, cau
 	return audit.Append(ctx, tx, db.AuditEvent{ID: uuid.Must(uuid.NewV7()), Actor: nodelib.SystemActorUUID.String(), ActorType: "system", Action: "node.peer_discovery_failed", Resource: "node:" + p.NodeID.String(), OperationID: &p.OperationID, Result: "failed"}, nil, map[string]any{"incarnation_id": p.IncarnationID, "reason": reason}, "incarnation_id", "reason")
 }
 
-func nodeRunner(runtime *httpwire.Runtime) Runner {
-	// One fleet-locked transaction enqueues all four scheduled events.
-	return Runner{Name: "nodes.schedule", Peak: 1, Run: func(ctx context.Context) error { return RunNodeSchedule(ctx, runtime) }}
+func nodeRunner(runtime *httpwire.Runtime, published *publishedExits) Runner {
+	// One fleet-locked transaction enqueues all four scheduled events; the
+	// published exit read follows it on the same single connection budget.
+	return Runner{Name: "nodes.schedule", Peak: 1, Run: func(ctx context.Context) error { return runNodeSchedule(ctx, runtime, published) }}
 }
 
 func nodeScheduleCycle(ctx context.Context, runtime *httpwire.Runtime) error {
