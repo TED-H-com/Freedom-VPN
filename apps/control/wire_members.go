@@ -24,7 +24,10 @@ func members() Domain {
 			return Built{}, &config.SettingError{Name: "members_config_file", Err: e}
 		}
 		// With public_origin_tls_check_seconds set, control also checks the
-		// certificate members' NetBird apps are served at netbird_url's host.
+		// certificate members' NetBird apps are served at netbird_url's host,
+		// and the one members sign in at on oidc_issuer's host. The issuer check
+		// lives here because only this domain loads netbird_url, whose endpoint
+		// it skips like public_origin's.
 		var runners []func(context.Context) error
 		netbirdRunner, e := netbirdCheckRunner(d.Config.PublicOrigin, cfg.NetBirdURL, d.Config.PublicOriginTLSCheckSeconds, d.Metrics, d.Logger)
 		if e != nil {
@@ -32,6 +35,13 @@ func members() Domain {
 		}
 		if netbirdRunner != nil {
 			runners = append(runners, netbirdRunner)
+		}
+		issuerRunner, e := issuerCheckRunner(d.Config.PublicOrigin, cfg.NetBirdURL, d.Config.OIDCIssuer, d.Config.PublicOriginTLSCheckSeconds, d.Metrics, d.Logger)
+		if e != nil {
+			return Built{}, e
+		}
+		if issuerRunner != nil {
+			runners = append(runners, issuerRunner)
 		}
 		// Handlers owns listAdminDevices, authorizeMemberDevice and revokeMemberGrant.
 		// Composition binds the methods; there is no separate route table.

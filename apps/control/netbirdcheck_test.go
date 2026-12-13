@@ -323,6 +323,8 @@ func writeMembersConfig(t *testing.T, netbirdURL string) string {
 
 // The members domain, which loads netbird_url, starts the NetBird check only
 // with the setting present and only for a host public_origin does not cover.
+// The identity provider here shares public_origin's host, so its check never
+// starts; issuercheck_test.go covers it.
 func TestAPI01_MembersDomainStartsTheNetBirdCheckOnlyWhenItAddsAHost(t *testing.T) {
 	seconds := 300
 	for _, tc := range []struct {
@@ -338,7 +340,7 @@ func TestAPI01_MembersDomainStartsTheNetBirdCheckOnlyWhenItAddsAHost(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			c := config.Defaults()
 			c.PublicOrigin = "https://vpn.example.com"
-			c.OIDCIssuer = "https://id.example.com"
+			c.OIDCIssuer = "https://vpn.example.com/oauth2"
 			c.PublicOriginTLSCheckSeconds = tc.seconds
 			c.MembersConfigFile = writeMembersConfig(t, tc.netbirdURL)
 			registry := prometheus.NewRegistry()
@@ -346,8 +348,8 @@ func TestAPI01_MembersDomainStartsTheNetBirdCheckOnlyWhenItAddsAHost(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(built.Runners) != tc.runners || registered(t, registry, netbirdCheckMetric) != (tc.runners == 1) {
-				t.Fatalf("members domain built %d runners, want %d with the NetBird gauges registered only then", len(built.Runners), tc.runners)
+			if len(built.Runners) != tc.runners || registered(t, registry, netbirdCheckMetric) != (tc.runners == 1) || registered(t, registry, issuerCheckMetric) {
+				t.Fatalf("members domain built %d runners, want %d with the NetBird gauges registered only then and the issuer gauges never", len(built.Runners), tc.runners)
 			}
 		})
 	}
@@ -356,7 +358,8 @@ func TestAPI01_MembersDomainStartsTheNetBirdCheckOnlyWhenItAddsAHost(t *testing.
 // Through Servers and Run with the members domain: control checks both the
 // front at public_origin and the NetBird management host from netbird_url and
 // exports each pair of gauges on the metrics listener. Neither test chain is in
-// the system roots, so both report success 0 with the expiry each served.
+// the system roots, so both report success 0 with the expiry each served. The
+// identity provider shares the front, so its check does not start.
 func TestAPI01_ControlExportsTheNetBirdCheckOnItsMetricsListener(t *testing.T) {
 	c, _ := metricsConfig(t)
 	pair, err := tls.LoadX509KeyPair(c.TLSCertificateFile, c.TLSKeyFile)
@@ -380,7 +383,7 @@ func TestAPI01_ControlExportsTheNetBirdCheckOnItsMetricsListener(t *testing.T) {
 	}
 	front, netbird := startTestFront(t, pair), startTestFront(t, pki.chain)
 	c.PublicOrigin = "https://" + front.listener.Addr().String()
-	c.OIDCIssuer = "https://id.example.com"
+	c.OIDCIssuer = c.PublicOrigin + "/oauth2"
 	c.MembersConfigFile = writeMembersConfig(t, "https://"+netbird.listener.Addr().String()+"/api")
 	seconds := 300
 	c.PublicOriginTLSCheckSeconds = &seconds

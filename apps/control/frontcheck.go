@@ -34,13 +34,21 @@ const (
 	netbirdCheckMetric       = "fvpn_control_netbird_tls_check_success"
 )
 
+// Members sign in at the identity provider, the host of oidc_issuer, before
+// they reach the portal or connect a NetBird app. These gauges tell monitoring
+// what a member's browser is served there.
+const (
+	issuerCertificateMetric = "fvpn_control_oidc_issuer_tls_not_after_seconds"
+	issuerCheckMetric       = "fvpn_control_oidc_issuer_tls_check_success"
+)
+
 // checkTarget names what one frontCheck watches: its gauges and their help,
 // and the fixed messages it logs.
 type checkTarget struct {
 	name                       string
 	notAfterName, notAfterHelp string
 	successName, successHelp   string
-	failed, passed             string
+	failed, passed, notStarted string
 }
 
 var (
@@ -61,12 +69,23 @@ var (
 		successHelp:  "1 when the last TLS handshake to the NetBird management host from netbird_url verified against the system roots for its host name, 0 when it failed or did not connect.",
 		failed:       "NetBird management TLS check failed",
 		passed:       "NetBird management TLS check passed",
+		notStarted:   "NetBird management TLS check not started",
+	}
+	issuerTarget = checkTarget{
+		name:         "identity provider",
+		notAfterName: issuerCertificateMetric,
+		notAfterHelp: "Earliest NotAfter, in Unix seconds, of the chain the identity provider host from oidc_issuer presented at the last check that received one: the verified chain without its trust anchor, or every certificate served when verification failed.",
+		successName:  issuerCheckMetric,
+		successHelp:  "1 when the last TLS handshake to the identity provider host from oidc_issuer verified against the system roots for its host name, 0 when it failed or did not connect.",
+		failed:       "identity provider TLS check failed",
+		passed:       "identity provider TLS check passed",
+		notStarted:   "identity provider TLS check not started",
 	}
 )
 
-// frontCheck makes a TLS handshake to the public origin, or to the NetBird
-// management host, the way a member's browser or NetBird app does, and records
-// what it was served. It sends no request.
+// frontCheck makes a TLS handshake to the public origin, the NetBird
+// management host or the identity provider, the way a member's browser or
+// NetBird app does, and records what it was served. It sends no request.
 type frontCheck struct {
 	target        checkTarget
 	host, address string
@@ -127,10 +146,43 @@ func netbirdCheckRunner(publicOrigin, netbirdURL string, seconds *int, registry 
 // configuration validation already rules out for the scheme; and when its host
 // and port are public_origin's, which the front check already covers.
 func newNetBirdCheck(publicOrigin, netbirdURL string, interval time.Duration, registry *prometheus.Registry, logger *slog.Logger) (*frontCheck, error) {
-	if netbirdURL == "" {
+	return newHostCheck(netbirdTarget, netbirdURL, []string{publicOrigin}, interval, registry, logger)
+}
+
+// issuerCheckRunner returns the runner that checks the certificate the
+// identity provider host from oidc_issuer serves, on the same interval as the
+// front check, or nil when public_origin_tls_check_seconds is not set or
+// newIssuerCheck starts no check.
+func issuerCheckRunner(publicOrigin, netbirdURL, oidcIssuer string, seconds *int, registry *prometheus.Registry, logger *slog.Logger) (func(context.Context) error, error) {
+	if seconds == nil {
 		return nil, nil
 	}
-	host, address, err := checkAddress(netbirdURL)
+	check, err := newIssuerCheck(publicOrigin, netbirdURL, oidcIssuer, time.Duration(*seconds)*time.Second, registry, logger)
+	if check == nil || err != nil {
+		return nil, err
+	}
+	return check.run, nil
+}
+
+// newIssuerCheck returns nil, registering nothing, when there is no
+// oidc_issuer; when oidc_issuer is not an HTTPS URL whose host is printable
+// ASCII, which control configuration validation already rules out for the
+// scheme; and when its host and port are public_origin's or netbird_url's, as
+// with an issuer NetBird embeds, because the front check or the NetBird check
+// already covers that endpoint.
+func newIssuerCheck(publicOrigin, netbirdURL, oidcIssuer string, interval time.Duration, registry *prometheus.Registry, logger *slog.Logger) (*frontCheck, error) {
+	return newHostCheck(issuerTarget, oidcIssuer, []string{publicOrigin, netbirdURL}, interval, registry, logger)
+}
+
+// newHostCheck returns target's check of the host of raw, or nil, registering
+// nothing, when raw is empty, when raw is not an HTTPS URL whose host is
+// printable ASCII, which it logs with a fixed reason, or when raw's endpoint is
+// that of one of covered, URLs whose endpoints other checks already watch.
+func newHostCheck(target checkTarget, raw string, covered []string, interval time.Duration, registry *prometheus.Registry, logger *slog.Logger) (*frontCheck, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	host, address, err := checkAddress(raw)
 	if err != nil {
 		// Never log the host: it may be the reason the check did not start.
 		reason := "not_https_url"
@@ -138,14 +190,16 @@ func newNetBirdCheck(publicOrigin, netbirdURL string, interval time.Duration, re
 			reason = "host_not_ascii"
 		}
 		if logger != nil {
-			logger.Warn("NetBird management TLS check not started", "reason", reason)
+			logger.Warn(target.notStarted, "reason", reason)
 		}
 		return nil, nil
 	}
-	if _, front, err := checkAddress(publicOrigin); err == nil && sameEndpoint(front, address) {
-		return nil, nil
+	for _, other := range covered {
+		if _, endpoint, err := checkAddress(other); err == nil && sameEndpoint(endpoint, address) {
+			return nil, nil
+		}
 	}
-	return newCheck(netbirdTarget, host, address, interval, registry, logger)
+	return newCheck(target, host, address, interval, registry, logger)
 }
 
 // sameEndpoint reports whether two host:port addresses from checkAddress name
