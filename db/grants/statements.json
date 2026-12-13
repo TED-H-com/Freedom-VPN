@@ -1983,6 +1983,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT current_setting('archive_mode') IN ('on','always'),extract(epoch FROM statement_timestamp()-last_archived_time)::float8,coalesce(last_failed_time>coalesce(last_archived_time,'-infinity'),false),failed_count FROM pg_stat_archiver",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT d.definition_id, d.profile_revision_id, d.profile_code, d.policy_generation::text, d.document_sha256, d.canonical_bytes, CASE WHEN h.profile_revision_id = d.profile_revision_id AND h.policy_generation = d.policy_generation THEN h.status WHEN h.definition_id IS NULL THEN 'active' ELSE 'superseded' END FROM dns_resolver_documents d LEFT JOIN dns_publication_heads h ON h.definition_id = d.definition_id WHERE d.profile_revision_id = $1 AND ($2::numeric IS NULL OR d.policy_generation=$2::numeric) ORDER BY d.policy_generation DESC LIMIT 1",
    "roles": [],
    "source": "literal",
