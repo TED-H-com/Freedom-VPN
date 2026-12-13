@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 85](handover/follow-up-85.md) 記錄 `71f23695` 的 #639 與 #640。新的 `fvpn-backup-metrics.timer` 每 15 分鐘以 `postgres` 身分執行 `backup.sh metrics`，讀取 `pgbackrest info` 並取代 `/var/lib/fvpn-backup-metrics/fvpn-backup.prom`。這個 Prometheus 文字檔供 node_exporter 的 textfile collector 讀取，內容包括儲存庫是否正常、其狀態碼、各類型的備份組數量、被 pgBackRest 標記錯誤的備份組、最新完整、差異與增量備份的結束時間，以及檔案的寫入時間（#640）。備份指南的安裝與啟用指令、§3.1 排程與 §5.2 告警、部署演練步驟 5 與其產品尚未做到的事項，以及維運指南的每週備份檢查說明這個 timer 與檔案，並有測試確認兩處安裝指令都列出每個備份腳本與 timer。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 84](handover/follow-up-84.md) 記錄 `175a5e3a` 的 #637 與 #638。每個 worker 在讀取 outbox 待處理量之後，以獨立的 5 秒逾時讀取資料庫伺服器的 WAL 歸檔器，並匯出是否啟用歸檔、伺服器距離上次歸檔 WAL 區段的秒數、最近一次推送是否失敗，以及統計重設後的推送失敗次數，分別為 `fvpn_worker_wal_archiving`、`fvpn_worker_wal_last_archived_age_seconds`、`fvpn_worker_wal_archive_failing` 與 `fvpn_worker_wal_archive_failures`。歸檔關閉、尚未歸檔任何區段或讀取失敗時不匯出秒數指標，而該指標在兩次讀取之間會持續增加（#638）。worker 指南、備份指南 §5.1、維運指南的每週備份檢查與部署演練步驟 12 說明這些指標，部署演練並建議依備份指南的門檻以及秒數指標缺失設定告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 83](handover/follow-up-83.md) 記錄 `90a3468a` 的 #635 與 #636。每個 worker 在兩次領取之間最多每 15 秒讀取一次，且同一時間只有一個讀取，讀取目前已到期但尚未送出的 outbox 事件數量，以及其中最舊一筆已到期多久，並匯出為 `fvpn_worker_outbox_due` 與 `fvpn_worker_outbox_oldest_due_seconds`；每個 worker 匯出相同的全車隊數值，讀取失敗時兩個指標都不匯出（#636）。worker 指南、維運指南的每日檢查與部署演練步驟 12 說明這些指標，部署演練並建議以最舊一筆的到期時間設定告警，且排除已設定的 worker 暫停。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -105,9 +107,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 84](handover/follow-up-84.md)
-保存 `175a5e3a` 的 #637 與 #638 交付切點；較早的
-[follow-up 83](handover/follow-up-83.md) 保留 `90a3468a` 的 #635 與 #636。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 85](handover/follow-up-85.md)
+保存 `71f23695` 的 #639 與 #640 交付切點；較早的
+[follow-up 84](handover/follow-up-84.md) 保留 `175a5e3a` 的 #637 與 #638。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

@@ -67,19 +67,20 @@ Install the systemd service and timer units from [`deploy/backup/systemd/`](../.
 | `fvpn-backup-diff.timer` / `.service` | Daily: `Mon..Sat *-*-* 01:00:00 UTC` | Runs `deploy/backup/backup.sh --stanza fvpn diff` to create a differential backup against the latest full backup. |
 | Continuous WAL Archiving | Continuous (`archive_timeout = 300s`) | PostgreSQL archiver invokes `pgbackrest --stanza=fvpn archive-push %p` on every completed or timed-out WAL segment. |
 | `fvpn-backup-verify.timer` / `.service` | Daily: `*-*-* 03:00:00 UTC` | Runs `deploy/backup/verify.sh` to restore the latest backup into an isolated `--network none` container, verify `fvpn-migrate status`, run `post-restore-checklist.sql`, and emit RPO/RTO metrics. |
+| `fvpn-backup-metrics.timer` / `.service` | Every 15 minutes: `*-*-* *:00/15:00 UTC` | Runs `deploy/backup/backup.sh --stanza fvpn --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup.prom metrics` to write the repository's backup state for monitoring ([§5.2](#52-last-successful-base-backup-age-pgbackrest-info), #640). |
 
 Enable the timers in production:
 
 First-host repository/stanza creation, the initial base backup and the units' required writable directories `/var/log/pgbackrest`, `/var/spool/pgbackrest` and `/var/lib/pgbackrest` must exist before enabling the timers. The configuration and timers alone do not establish a recoverable repository. [Walkthrough Step 5](../handover/first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) gives that procedure and enables the timers only after an isolated verification passes.
-Before enabling these timers, provide the restricted `/etc/fvpn/secrets/pgbackrest-repo.env` file described in [§4](#4-encryption--key-separation-contract-162-172). All three services load it; the verify service requires a nonempty repository passphrase.
+Before enabling these timers, provide the restricted `/etc/fvpn/secrets/pgbackrest-repo.env` file described in [§4](#4-encryption--key-separation-contract-162-172). All four services load it and require a nonempty repository passphrase.
 
 ```bash
 install -d -m 0755 /usr/local/lib/fvpn/backup
-install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py /usr/local/lib/fvpn/backup/
+install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py deploy/backup/backup-metrics.py /usr/local/lib/fvpn/backup/
 install -m 0644 deploy/backup/archive-state.sql deploy/backup/post-restore-checklist.sql /usr/local/lib/fvpn/backup/
 cp deploy/backup/systemd/fvpn-backup-*.service deploy/backup/systemd/fvpn-backup-*.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer
+systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer fvpn-backup-metrics.timer
 ```
 
 The host needs Python 3, pgBackRest 2.60.0, PostgreSQL client tools, Docker, the built backup image and a linux/amd64 `/usr/local/bin/fvpn-migrate` for the verify unit's `--migrate-bin`. Without `--migrate-bin`, `verify.sh` builds a linux/amd64 migrator. The verify unit requires the secrets file and a nonempty `PGBACKREST_REPO1_CIPHER_PASS`. `--host-repo --primary-host --db-user postgres` reads primary archive state via host psql and copies repo 1 using the same host pgBackRest configuration/environment as `backup.sh`. Raw encrypted objects are staged under `/var/lib/fvpn/backup-verify` on disk, preserving repository modification times, then checked and restored in a network-none container. Allow space for the retained repository plus the restored database. Missing/changed objects or expiry during copying fail verification; rerun with a fresh copy. Cleanup removes only that run's scratch. This full-copy path can be expensive; measure it on the production repository before adopting an RTO. Only `PGBACKREST_REPO1_CIPHER_PASS` and `PGBACKREST_REPO1_CIPHER_TYPE` are forwarded by name into isolated helper/restore containers; the passphrase can also be resolved from `FVPN_PGBACKREST_CIPHER_PASS`. The explicit staged mount selects POSIX path/type for recovery.
@@ -147,6 +148,17 @@ Monitor inside the JSON output:
 - `.[0].backup[-1].timestamp.stop`: Unix epoch timestamp of the most recent successful backup. Alert if `now - stop > 93600` (26 hours, indicating a missed daily backup).
 - Separately select `backup[] | select(.type == "full")` and alert if the newest full is absent or older than 8 days (`691200s`, weekly schedule plus grace). A fresh differential must not silence this full-backup alert.
 - `.[0].archive[-1].max`: Latest archived WAL segment in the repository.
+- **Written by the metrics timer**: `fvpn-backup-metrics.timer` runs `backup.sh metrics` every 15 minutes (#640). It replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` in one rename with `fvpn_backup_repository_ok` (1 when `.status.code` is `0`), `fvpn_backup_repository_status_code`, `fvpn_backup_sets` and `fvpn_backup_error_sets` for each `type` (`full`, `diff`, `incr`), `fvpn_backup_last_stop_timestamp_seconds` for each type that has a backup, and `fvpn_backup_metrics_timestamp_seconds`, when the file was written. When `info` fails, its output cannot be read or the stanza is missing, the file holds only the first and the last, so an old stop time is never carried forward, and the unit fails. Point a node_exporter textfile collector at the directory (`--collector.textfile.directory=/var/lib/fvpn-backup-metrics`); the product does not ship node_exporter. Alert on:
+
+  ```text
+  fvpn_backup_repository_ok == 0
+  time() - fvpn_backup_metrics_timestamp_seconds > 3600 or absent(fvpn_backup_metrics_timestamp_seconds)
+  time() - max(fvpn_backup_last_stop_timestamp_seconds) > 93600
+  fvpn_backup_sets{type="full"} == 0 or time() - fvpn_backup_last_stop_timestamp_seconds{type="full"} > 691200
+  fvpn_backup_error_sets > 0
+  ```
+
+  The second fires when the timer has not written the file for an hour. The third and fourth are the 26-hour and 8-day thresholds above, and a differential does not silence the fourth. The last fires while the repository keeps a set in which pgBackRest found page checksum errors. The file shows what the repository lists, not that a backup restores; the daily verify unit checks that.
 
 ### 5.3 Log Lines Watched by Operators
 
