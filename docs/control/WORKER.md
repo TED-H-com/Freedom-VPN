@@ -125,6 +125,17 @@ Its separate metrics/health listener defaults to loopback; keep it private.
 Prometheus exports `fvpn_worker_events_total{result}`, `fvpn_worker_active`,
 `fvpn_worker_job_seconds`, the persisted `fvpn_worker_dead_letters` count and
 `fvpn_worker_held` (#581).
+`fvpn_worker_published_exits{control_status,safety_status}` counts published
+exits by their node's control and safety status, with a series for each of the
+twelve pairs, and `fvpn_worker_published_exits_observed{publication_observed}`
+counts them by observed publication state, with a series for each of the five
+(#633). The node schedule runner reads both after each cycle, at startup and
+then every `min(reconcile_seconds, 60)` seconds, on the one connection it
+already holds. They are fleet-wide counts, the same on every worker, so alert on
+the largest value across workers with `max()`. While the read fails neither
+gauge is exported, and the worker logs `PUBLISHED_EXITS_READ_FAILED` once until a
+read succeeds. While the worker hold is set the staleness sweep waits, so a
+published exit's node does not turn stale or offline in these counts.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

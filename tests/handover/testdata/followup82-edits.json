@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 81](docs/handover/follow-up-81.md), #631 and #632 at 46dd0cea.\n**Previous archived checkpoint:** [follow-up 80](docs/handover/follow-up-80.md), #627 to #630 at bdf6cfc4.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 82](docs/handover/follow-up-82.md), #633 and #634 at 0904035e.\n**Previous archived checkpoint:** [follow-up 81](docs/handover/follow-up-81.md), #631 and #632 at 46dd0cea.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 81](docs/handover/follow-up-81.md)，#631 與 #632，版本 46dd0cea。\n**前次封存的交付切點：**[follow-up 80](docs/handover/follow-up-80.md)，#627 至 #630，版本 bdf6cfc4。\n",
+    "after": "**最近封存的交付切點：**[follow-up 82](docs/handover/follow-up-82.md)，#633 與 #634，版本 0904035e。\n**前次封存的交付切點：**[follow-up 81](docs/handover/follow-up-81.md)，#631 與 #632，版本 46dd0cea。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 82](handover/follow-up-82.md) records #633 and #634 at `0904035e`. The worker counts published exits by their node's control and safety status and by observed publication state, and exports them as `fvpn_worker_published_exits{control_status,safety_status}` and `fvpn_worker_published_exits_observed{publication_observed}`, read after each node schedule cycle; every worker exports the same fleet-wide counts, and neither gauge is exported while the read fails (#633). The worker guide, the operator guide's exit health check and the walkthrough's Step 17 describe the gauges, and the walkthrough suggests alerts on the largest value across workers. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 30944,
+    "before": "[follow-up 81](handover/follow-up-81.md) preserves #631 and #632\nat `46dd0cea`. The earlier [follow-up 80](handover/follow-up-80.md)\nretains #627 to #630 at `bdf6cfc4`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 82](handover/follow-up-82.md) preserves #633 and #634\nat `0904035e`. The earlier [follow-up 81](handover/follow-up-81.md)\nretains #631 and #632 at `46dd0cea`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 82](handover/follow-up-82.md) 記錄 `0904035e` 的 #633 與 #634。worker 依節點的 control 與 safety 狀態，以及觀測到的發布狀態，統計已發布的出口，並匯出 `fvpn_worker_published_exits{control_status,safety_status}` 與 `fvpn_worker_published_exits_observed{publication_observed}`，在每次節點排程循環後讀取；每個 worker 匯出相同的全車隊數量，讀取失敗時兩個指標都不匯出（#633）。worker 指南、維運指南的出口健康檢查與部署演練步驟 17 說明這些指標，部署演練並建議以各 worker 的最大值設定告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 28530,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 81](handover/follow-up-81.md)\n保存 `46dd0cea` 的 #631 與 #632 交付切點；較早的\n[follow-up 80](handover/follow-up-80.md) 保留 `bdf6cfc4` 的 #627 至 #630。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 82](handover/follow-up-82.md)\n保存 `0904035e` 的 #633 與 #634 交付切點；較早的\n[follow-up 81](handover/follow-up-81.md) 保留 `46dd0cea` 的 #631 與 #632。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 8145,
+    "before": "",
+    "after": "`fvpn_worker_published_exits{control_status,safety_status}` counts published\nexits by their node's control and safety status, with a series for each of the\ntwelve pairs, and `fvpn_worker_published_exits_observed{publication_observed}`\ncounts them by observed publication state, with a series for each of the five\n(#633). The node schedule runner reads both after each cycle, at startup and\nthen every `min(reconcile_seconds, 60)` seconds, on the one connection it\nalready holds. They are fleet-wide counts, the same on every worker, so alert on\nthe largest value across workers with `max()`. While the read fails neither\ngauge is exported, and the worker logs `PUBLISHED_EXITS_READ_FAILED` once until a\nread succeeds. While the worker hold is set the staleness sweep waits, so a\npublished exit's node does not turn stale or offline in these counts.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 81](follow-up-81.md).\n",
+    "after": "**Current cut:** [follow-up 82](follow-up-82.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 72966,
+    "before": "",
+    "after": "On the central host, the worker counts published exits by their node's control and safety status and by observed publication state, and reads both counts again after each node schedule cycle, at most a minute apart (#633). Once the publish operation has succeeded, the exit shows as online, passed and active:\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_published_exits(_observed)?[{].*[}] [1-9]'\n```\n\nThe two lines read `fvpn_worker_published_exits{control_status=\"online\",safety_status=\"passed\"} 1` and `fvpn_worker_published_exits_observed{publication_observed=\"active\"} 1`. Every worker exports the same fleet-wide counts, so alert on the largest value across workers. Alert when a published exit's node is not online, when its safety status is not `passed`, when a published exit is not `active` for 15 minutes, which leaves a gated publish time for its retries, and when no worker exports the counts, which also happens while the read fails:\n\n```text\nmax(fvpn_worker_published_exits{control_status!=\"online\"}) > 0\nmax(fvpn_worker_published_exits{safety_status!=\"passed\"}) > 0\nmax(fvpn_worker_published_exits_observed{publication_observed!=\"active\"}) > 0\nabsent(fvpn_worker_published_exits)\n```\n\nA failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker hold is set, the staleness sweep waits, so a published exit's node does not turn stale or offline in these counts; `fvpn_worker_held` reads `1` then (Step 12).\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 77550,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 18843,
+    "before": "",
+    "after": "   - The worker counts published exits on `127.0.0.1:9092/metrics`: `fvpn_worker_published_exits{control_status,safety_status}` by their node's control and safety status, and `fvpn_worker_published_exits_observed{publication_observed}` by observed publication state, read after each node schedule cycle (#633, `docs/control/WORKER.md`). Every worker exports the same fleet-wide counts, so take the largest value across workers. A published exit whose node is not `online`, whose safety status is not `passed` or whose publication is not `active` needs the investigation above; [walkthrough Step 17](first-deployment.md#step-17-publish-the-exit-and-read-back-end-to-end) gives the alerts. Neither gauge is exported while the worker cannot read them, and the worker logs `PUBLISHED_EXITS_READ_FAILED` once.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 81](../handover/follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 82](../handover/follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 81](../handover/follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 81](../handover/follow-up-81.md), #631 and #632 at `46dd0cea`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 82](../handover/follow-up-82.md), #633 and #634 at `0904035e`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 81](../handover/follow-up-81.md), #631 and #632 at `46dd0cea`; the registers below retain that cut's content.\n"
+  }
+]
