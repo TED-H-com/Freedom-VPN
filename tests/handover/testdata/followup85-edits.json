@@ -1,0 +1,170 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 84](docs/handover/follow-up-84.md), #637 and #638 at 175a5e3a.\n**Previous archived checkpoint:** [follow-up 83](docs/handover/follow-up-83.md), #635 and #636 at 90a3468a.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 85](docs/handover/follow-up-85.md), #639 and #640 at 71f23695.\n**Previous archived checkpoint:** [follow-up 84](docs/handover/follow-up-84.md), #637 and #638 at 175a5e3a.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 84](docs/handover/follow-up-84.md)，#637 與 #638，版本 175a5e3a。\n**前次封存的交付切點：**[follow-up 83](docs/handover/follow-up-83.md)，#635 與 #636，版本 90a3468a。\n",
+    "after": "**最近封存的交付切點：**[follow-up 85](docs/handover/follow-up-85.md)，#639 與 #640，版本 71f23695。\n**前次封存的交付切點：**[follow-up 84](docs/handover/follow-up-84.md)，#637 與 #638，版本 175a5e3a。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 85](handover/follow-up-85.md) records #639 and #640 at `71f23695`. A new timer, `fvpn-backup-metrics.timer`, runs `backup.sh metrics` as `postgres` every 15 minutes. It reads `pgbackrest info` and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom`, a Prometheus text file for a node_exporter textfile collector, with whether the repository is ok, its status code, the backup sets of each type, the sets that pgBackRest flags with errors, the stop time of the newest full, differential and incremental backup, and when the file was written (#640). The backup guide's install and enable lines, its §3.1 schedule and §5.2 alerts, the walkthrough's Step 5 and its list of what the product does not do, and the operator guide's weekly backup check describe the timer and the file, and a test checks that both install lines name every backup script and timer. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 33388,
+    "before": "[follow-up 84](handover/follow-up-84.md) preserves #637 and #638\nat `175a5e3a`. The earlier [follow-up 83](handover/follow-up-83.md)\nretains #635 and #636 at `90a3468a`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 85](handover/follow-up-85.md) preserves #639 and #640\nat `71f23695`. The earlier [follow-up 84](handover/follow-up-84.md)\nretains #637 and #638 at `175a5e3a`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 85](handover/follow-up-85.md) 記錄 `71f23695` 的 #639 與 #640。新的 `fvpn-backup-metrics.timer` 每 15 分鐘以 `postgres` 身分執行 `backup.sh metrics`，讀取 `pgbackrest info` 並取代 `/var/lib/fvpn-backup-metrics/fvpn-backup.prom`。這個 Prometheus 文字檔供 node_exporter 的 textfile collector 讀取，內容包括儲存庫是否正常、其狀態碼、各類型的備份組數量、被 pgBackRest 標記錯誤的備份組、最新完整、差異與增量備份的結束時間，以及檔案的寫入時間（#640）。備份指南的安裝與啟用指令、§3.1 排程與 §5.2 告警、部署演練步驟 5 與其產品尚未做到的事項，以及維運指南的每週備份檢查說明這個 timer 與檔案，並有測試確認兩處安裝指令都列出每個備份腳本與 timer。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 30925,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 84](handover/follow-up-84.md)\n保存 `175a5e3a` 的 #637 與 #638 交付切點；較早的\n[follow-up 83](handover/follow-up-83.md) 保留 `90a3468a` 的 #635 與 #636。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 85](handover/follow-up-85.md)\n保存 `71f23695` 的 #639 與 #640 交付切點；較早的\n[follow-up 84](handover/follow-up-84.md) 保留 `175a5e3a` 的 #637 與 #638。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 84](follow-up-84.md).\n",
+    "after": "**Current cut:** [follow-up 85](follow-up-85.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 24553,
+    "before": "   install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py /usr/local/lib/fvpn/backup/\n",
+    "after": "   install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py deploy/backup/backup-metrics.py /usr/local/lib/fvpn/backup/\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 27550,
+    "before": "3. Create the stanza, check archiving, take the first full backup and force a WAL switch. `backup.sh` takes `stanza-create`, `check`, `full`, `diff`, `wal-switch` and `info` (`deploy/backup/backup.sh:9`). `systemd-run` loads the root-only environment file in the same way the units do:\n",
+    "after": "3. Create the stanza, check archiving, take the first full backup and force a WAL switch. `backup.sh` takes `stanza-create`, `check`, `full`, `diff`, `wal-switch`, `info` and `metrics` (`deploy/backup/backup.sh:9`). `systemd-run` loads the root-only environment file in the same way the units do:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 28661,
+    "before": "5. Only after the verification passes, enable the schedule:\n",
+    "after": "5. Only after the verification passes, enable the schedule, and write the metrics file once now rather than at the timer's next quarter hour:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 28731,
+    "before": "   systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer\n",
+    "after": "   systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer fvpn-backup-metrics.timer\n   systemctl start fvpn-backup-metrics.service\n   cat /var/lib/fvpn-backup-metrics/fvpn-backup.prom\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 28835,
+    "before": "",
+    "after": "\n   The metrics timer runs `backup.sh metrics` every 15 minutes and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` with the repository's backup state (#640). Point the host's node_exporter textfile collector at `/var/lib/fvpn-backup-metrics` and add the alerts in the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 29065,
+    "before": "- `systemctl list-timers 'fvpn-backup-*'` shows the three timers.\n",
+    "after": "- `systemctl list-timers 'fvpn-backup-*'` shows the four timers.\n- The metrics file has `fvpn_backup_repository_ok 1`, `fvpn_backup_sets{type=\"full\"} 1` and a `fvpn_backup_last_stop_timestamp_seconds{type=\"full\"}` line. Before the first full backup it has `fvpn_backup_repository_ok 0` and the unit fails, because pgBackRest reports a stanza with no valid backups.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 81506,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 21556,
+    "before": "",
+    "after": "   - `fvpn-backup-metrics.timer` writes the repository's state every 15 minutes to `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` for a node_exporter textfile collector: whether the repository is ok, the backup sets of each type, sets with checksum errors, and the stop time of the newest full, differential and incremental backup (#640). The [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info) gives alerts for a failed repository, a file the timer stopped writing, no backup in 26 hours and no full backup in 8 days. [Walkthrough Step 5](first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) enables the timer.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 84](../handover/follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 83](../handover/follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](../handover/follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 8017,
+    "before": "",
+    "after": "| `fvpn-backup-metrics.timer` / `.service` | Every 15 minutes: `*-*-* *:00/15:00 UTC` | Runs `deploy/backup/backup.sh --stanza fvpn --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup.prom metrics` to write the repository's backup state for monitoring ([§5.2](#52-last-successful-base-backup-age-pgbackrest-info), #640). |\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 8549,
+    "before": "Before enabling these timers, provide the restricted `/etc/fvpn/secrets/pgbackrest-repo.env` file described in [§4](#4-encryption--key-separation-contract-162-172). All three services load it; the verify service requires a nonempty repository passphrase.\n",
+    "after": "Before enabling these timers, provide the restricted `/etc/fvpn/secrets/pgbackrest-repo.env` file described in [§4](#4-encryption--key-separation-contract-162-172). All four services load it and require a nonempty repository passphrase.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 8860,
+    "before": "install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py /usr/local/lib/fvpn/backup/\n",
+    "after": "install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py deploy/backup/backup-metrics.py /usr/local/lib/fvpn/backup/\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 9260,
+    "before": "systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer\n",
+    "after": "systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer fvpn-backup-metrics.timer\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 17241,
+    "before": "",
+    "after": "- **Written by the metrics timer**: `fvpn-backup-metrics.timer` runs `backup.sh metrics` every 15 minutes (#640). It replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` in one rename with `fvpn_backup_repository_ok` (1 when `.status.code` is `0`), `fvpn_backup_repository_status_code`, `fvpn_backup_sets` and `fvpn_backup_error_sets` for each `type` (`full`, `diff`, `incr`), `fvpn_backup_last_stop_timestamp_seconds` for each type that has a backup, and `fvpn_backup_metrics_timestamp_seconds`, when the file was written. When `info` fails, its output cannot be read or the stanza is missing, the file holds only the first and the last, so an old stop time is never carried forward, and the unit fails. Point a node_exporter textfile collector at the directory (`--collector.textfile.directory=/var/lib/fvpn-backup-metrics`); the product does not ship node_exporter. Alert on:\n\n  ```text\n  fvpn_backup_repository_ok == 0\n  time() - fvpn_backup_metrics_timestamp_seconds > 3600 or absent(fvpn_backup_metrics_timestamp_seconds)\n  time() - max(fvpn_backup_last_stop_timestamp_seconds) > 93600\n  fvpn_backup_sets{type=\"full\"} == 0 or time() - fvpn_backup_last_stop_timestamp_seconds{type=\"full\"} > 691200\n  fvpn_backup_error_sets > 0\n  ```\n\n  The second fires when the timer has not written the file for an hour. The third and fourth are the 26-hour and 8-day thresholds above, and a differential does not silence the fourth. The last fires while the repository keeps a set in which pgBackRest found page checksum errors. The file shows what the repository lists, not that a backup restores; the daily verify unit checks that.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 84](../handover/follow-up-84.md), #637 and #638 at `175a5e3a`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 83](../handover/follow-up-83.md), #635 and #636 at `90a3468a`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 84](../handover/follow-up-84.md), #637 and #638 at `175a5e3a`; the registers below retain that cut's content.\n"
+  }
+]

@@ -311,7 +311,7 @@ This step creates the pgBackRest repository and stanza. It takes the first full 
    install -d -o postgres -g postgres -m 0750 /var/log/pgbackrest /var/spool/pgbackrest /var/lib/pgbackrest
    install -d -m 0755 /etc/pgbackrest /usr/local/lib/fvpn/backup
    install -o root -g postgres -m 0640 deploy/backup/pgbackrest.conf.example /etc/pgbackrest/pgbackrest.conf
-   install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py /usr/local/lib/fvpn/backup/
+   install -m 0755 deploy/backup/backup.sh deploy/backup/restore-pitr.sh deploy/backup/verify.sh deploy/backup/repo-copy.py deploy/backup/backup-metrics.py /usr/local/lib/fvpn/backup/
    install -m 0644 deploy/backup/archive-state.sql deploy/backup/post-restore-checklist.sql /usr/local/lib/fvpn/backup/
    cp deploy/backup/systemd/fvpn-backup-*.service deploy/backup/systemd/fvpn-backup-*.timer /etc/systemd/system/
    systemctl daemon-reload
@@ -350,7 +350,7 @@ This step creates the pgBackRest repository and stanza. It takes the first full 
 
    The first command names `/etc/fvpn/secrets/pgbackrest-repo.env`. The second prints the `pgbackrest` command and `/etc/postgresql/conf.d/50-fvpn-archiving.conf`. PostgreSQL does not start while the environment file is missing, because archiving without it would fail on every WAL segment until `pg_wal` filled the disk. The `check` in the next item proves that a segment reaches the repository.
 
-3. Create the stanza, check archiving, take the first full backup and force a WAL switch. `backup.sh` takes `stanza-create`, `check`, `full`, `diff`, `wal-switch` and `info` (`deploy/backup/backup.sh:9`). `systemd-run` loads the root-only environment file in the same way the units do:
+3. Create the stanza, check archiving, take the first full backup and force a WAL switch. `backup.sh` takes `stanza-create`, `check`, `full`, `diff`, `wal-switch`, `info` and `metrics` (`deploy/backup/backup.sh:9`). `systemd-run` loads the root-only environment file in the same way the units do:
 
    ```sh
    run_backup() {
@@ -373,18 +373,23 @@ This step creates the pgBackRest repository and stanza. It takes the first full 
    journalctl -u fvpn-backup-verify.service -n 80 --no-pager
    ```
 
-5. Only after the verification passes, enable the schedule:
+5. Only after the verification passes, enable the schedule, and write the metrics file once now rather than at the timer's next quarter hour:
 
    ```sh
-   systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer
+   systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer fvpn-backup-metrics.timer
+   systemctl start fvpn-backup-metrics.service
+   cat /var/lib/fvpn-backup-metrics/fvpn-backup.prom
    ```
+
+   The metrics timer runs `backup.sh metrics` every 15 minutes and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` with the repository's backup state (#640). Point the host's node_exporter textfile collector at `/var/lib/fvpn-backup-metrics` and add the alerts in the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info).
 
 Read-back:
 
 - `systemctl status fvpn-backup-full.service` shows the run succeeded.
 - `run_backup info` lists one full backup.
 - The verify journal ends with a JSON report whose `status` is `PASS` (`deploy/backup/verify.sh:281`).
-- `systemctl list-timers 'fvpn-backup-*'` shows the three timers.
+- `systemctl list-timers 'fvpn-backup-*'` shows the four timers.
+- The metrics file has `fvpn_backup_repository_ok 1`, `fvpn_backup_sets{type="full"} 1` and a `fvpn_backup_last_stop_timestamp_seconds{type="full"}` line. Before the first full backup it has `fvpn_backup_repository_ok 0` and the unit fails, because pgBackRest reports a stanza with no valid backups.
 
 If verification does not pass, leave the timers disabled and fix the repository first. A repository that has never restored is not a backup.
 
@@ -927,4 +932,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector (Step 5).

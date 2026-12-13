@@ -1,0 +1,25 @@
+{
+  "source_commit": "71f236955a22f701eff82f54ba8edf2b67315898",
+  "merged_prs": [
+    639,
+    640
+  ],
+  "prs": [
+    {
+      "number": 639,
+      "title": "Handover cut 84: follow-up 84 records #637 and #638 and the WAL archiver gauges",
+      "merge_commit": "c8f346f4db76ac0e606875c2598948a96f5a43af",
+      "pre_merge_head": "6c1d821de7a71e2db3e2fe9aaec655dbaea6bbc5",
+      "merged_at": "2026-12-13T09:44:32Z",
+      "roadmap_commit": "c8f346f4db76ac0e606875c2598948a96f5a43af"
+    },
+    {
+      "number": 640,
+      "title": "Backup metrics: a timer writes the repository's newest backup per type for monitoring",
+      "merge_commit": "71f236955a22f701eff82f54ba8edf2b67315898",
+      "pre_merge_head": "e82a98998bb013a5798897cfc5089ffbedfacbe0",
+      "merged_at": "2026-12-13T09:56:42Z",
+      "roadmap_commit": "71f236955a22f701eff82f54ba8edf2b67315898"
+    }
+  ]
+}
