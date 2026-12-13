@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 81](handover/follow-up-81.md) 記錄 `46dd0cea` 的 #631 與 #632。設定 `public_origin_tls_check_seconds` 後，control 也會檢查會員登入時連線的身分提供者，也就是 `oidc_issuer` 主機所提供的憑證，並匯出 `fvpn_control_oidc_issuer_tls_not_after_seconds` 與 `fvpn_control_oidc_issuer_tls_check_success`；該主機與連接埠和 `public_origin` 或 `netbird_url` 相同時不會執行第三項檢查（#631）。部署演練步驟 7、control README、部署指南與維運指南的憑證讀回加入新的指標。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 80](handover/follow-up-80.md) 記錄 `bdf6cfc4` 的 #627 至 #630。節點代理程式改為在憑證剩下三分之一效期時續期，且最晚在到期前五分鐘，取代固定五分鐘的 TEST ONLY 提前量；效期取自它持有的憑證（#628）。續期後，代理程式會依包含休眠時間的開機時鐘暫緩下一次續期，時間為新憑證效期扣除提前量後的一半，因此時鐘偏快的節點不會每次檢查都續期；註冊與續期也會拒絕序號與憑證不符的回應（#630）。worker 的節點逾時測試會說明掃描為何沒有送達（#629，僅測試）。金鑰輪替手冊的輪替步驟、部署流程的憑證表、部署指南的代理程式範例與校準表現在說明憑證提前量依憑證而定，而 `agent.json:renew_lead_seconds` 是服務租約的續期提前量。有日期的紀錄沒有變動。follow-up 79 記錄的代理程式續期提前量仍為 TEST ONLY 值的缺口已撤除，其他既有缺口維持 follow-up 79 的紀錄。
 
 [Follow-up 79](handover/follow-up-79.md) 記錄 `4ef14d31` 的 #623 至 #626。控制服務與 worker 會讀取 `nodes.json:retired_ca_certificate_files` 中較早的節點 CA 憑證，因此由已退役節點 CA 簽發的節點憑證仍可通過驗證並完成續期，而所有續期與註冊都由目前的 CA 簽發（#624）。`fvpn-vault-keys rotate -purpose node-ca` 以與中央金鑰相同的條件輪替節點 CA 金鑰，`fvpn-vault-keys node-ca-certificate` 則為新金鑰寫出 CA 憑證，且不變更 vault（#625）。金鑰輪替手冊現在以一連串指令與設定變更說明節點 CA 輪替；金鑰指令參考、節點設定表、部署指南、部署流程的 Step 7 以及維運指南新增的 §8.4 都有說明或連結。有日期的紀錄沒有變動。follow-up 77 記錄的全機群節點 CA 輪替需要 Go API 程序的缺口已撤除，其他既有缺口維持 follow-up 78 的紀錄。
@@ -97,9 +99,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 80](handover/follow-up-80.md)
-保存 `bdf6cfc4` 的 #627 至 #630 交付切點；較早的
-[follow-up 79](handover/follow-up-79.md) 保留 `4ef14d31` 的 #623 至 #626。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 81](handover/follow-up-81.md)
+保存 `46dd0cea` 的 #631 與 #632 交付切點；較早的
+[follow-up 80](handover/follow-up-80.md) 保留 `bdf6cfc4` 的 #627 至 #630。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

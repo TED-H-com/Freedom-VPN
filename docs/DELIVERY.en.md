@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 81](handover/follow-up-81.md) records #631 and #632 at `46dd0cea`. With `public_origin_tls_check_seconds` set, control also checks the certificate members are served at the identity provider, the host of `oidc_issuer`, where they sign in, and exports `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`; no third check runs when that host and port are `public_origin`'s or `netbird_url`'s (#631). The walkthrough's Step 7, the control README, the deploy guide and the operator guide's certificate read-back add the new gauges. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 80](handover/follow-up-80.md) records #627 to #630 at `bdf6cfc4`. The node agent renews its certificate once a third of the certificate's lifetime is left, never later than five minutes before it expires, in place of a fixed five-minute TEST ONLY lead; it reads the lifetime from the certificate it holds (#628). After a renewal it holds further renewals for half of the new certificate's lifetime less its lead, timed by a clock that keeps counting through a suspend, so a node whose clock runs fast cannot renew at every check, and enrollment and renewal reject a response whose serial does not name its certificate (#630). The worker's node staleness tests print why a sweep was not delivered (#629, test only). The key rotation runbook's rollover step, the walkthrough's certificate table, the deploy guide's agent example and the calibration table now say the certificate lead follows the certificate and that `agent.json:renew_lead_seconds` is the serving lease's renewal lead. No dated passage changes. Follow-up 79's gap that the agent's renewal lead was a TEST ONLY value is withdrawn, and other carried gaps remain as follow-up 79 recorded them.
 
 [Follow-up 79](handover/follow-up-79.md) records #623 to #626 at `4ef14d31`. Control and the worker take earlier node CA certificates in `nodes.json:retired_ca_certificate_files`, so node certificates from a retired node CA still authenticate and renew, while every renewal and enrollment is issued by the active CA (#624). `fvpn-vault-keys rotate -purpose node-ca` rotates the node CA key under the same conditions as the central keys, and `fvpn-vault-keys node-ca-certificate` writes the new key's CA certificate without changing the vault (#625). The key rotation runbook now gives the node CA rollover as a sequence of commands and configuration changes; the key command reference, the node wiring table, the deploy guide, the walkthrough's Step 7 and the operator guide's new §8.4 describe or point to it. No dated passage changes. Follow-up 77's gap that a fleet-wide node CA rollover needed Go API procedures is withdrawn, and other carried gaps remain as follow-up 78 recorded them.
@@ -109,9 +111,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 80](handover/follow-up-80.md) preserves #627 to #630
-at `bdf6cfc4`. The earlier [follow-up 79](handover/follow-up-79.md)
-retains #623 to #626 at `4ef14d31`. Later results have their own acceptance records.
+[follow-up 81](handover/follow-up-81.md) preserves #631 and #632
+at `46dd0cea`. The earlier [follow-up 80](handover/follow-up-80.md)
+retains #627 to #630 at `bdf6cfc4`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

@@ -1,0 +1,24 @@
+# Handover follow-up 81 — identity provider certificate check
+
+This cut records **two merged pull requests, in merge order: #632 and #631**, through `46dd0cea68b5605f3191f8554280c5416c0661ad`, which is the squash of #631. [Follow-up 80](follow-up-80.md) was itself merged as #632 and is therefore included here.
+
+The linked pull requests are the sources for these summaries. This cut does not re-verify them or claim a new run, measurement, deployment, rotation or CI result.
+
+## Merged deliveries
+
+| PR | Merged title | Merge commit | Head commit | Effect and boundary |
+|---|---|---|---|---|
+| [#632](https://github.com/TED-H-com/Freedom-VPN/pull/632) | Handover cut 80: follow-up 80 records #627 to #630 and the certificate renewal lead | `0fa1a1bca9528511a6f11b5bbe25d62c7ec9aeb4` | `e791b37a851ddfaf4669a77ba8ea606b4262513e` | Publishes follow-up 80. The key rotation runbook's rollover step, the walkthrough's certificate table, the deploy guide's agent example and the calibration table say the node agent renews its certificate with a third of its lifetime left and that `renew_lead_seconds` is the serving lease's lead; follow-up 79's gap that the renewal lead was a TEST ONLY value is withdrawn, and the roadmap gains the row #630 merged without. Documentation and handover tests only. |
+| [#631](https://github.com/TED-H-com/Freedom-VPN/pull/631) | Control checks the identity provider's TLS certificate | `46dd0cea68b5605f3191f8554280c5416c0661ad` | `0f8ef7ec48a17a860cba0901f614179af1240e2b` | With `public_origin_tls_check_seconds` set, the members domain also makes a TLS handshake to the host of `oidc_issuer` on the same interval and exports `fvpn_control_oidc_issuer_tls_not_after_seconds{host}` and `fvpn_control_oidc_issuer_tls_check_success{host}`, logging `identity provider TLS check failed` with a fixed reason. No check runs when that host and port are `public_origin`'s or `netbird_url`'s. The NetBird check shares one helper with it and keeps its messages and behavior. Tested with local test servers; not run against a production identity provider. |
+
+### The identity provider's certificate
+
+Members sign in at the identity provider, the host of `oidc_issuer`, before they reach the portal or connect a NetBird app, so an expired or misissued certificate there stops every login while control's other gauges stay healthy. [Follow-up 75](follow-up-75.md) added the NetBird management host to the hosts control checks; #631 checks the identity provider the same way: a TLS handshake that sends no request, verified against the central host's system trust store for that host name, on the `public_origin_tls_check_seconds` interval. A failed check never stops control. The gauges carry the issuer's host name as their `host` label, and a failure log names the host and a fixed reason, never the issuer's path or the TLS error text; the effective-configuration log still redacts every `oidc_` setting. The check lives in the members domain, which loads `netbird_url`, so an issuer NetBird embeds on its management host is checked once, as the NetBird host. When the issuer shares its host and port with `public_origin` or `netbird_url`, the issuer gauges are not exported, so an alert on a missing gauge must allow for that. `apps/control/issuercheck_test.go` covers the gauges and their help text, the skips, a failure that leaves the other checks' gauges alone, the log messages, the interval, the members domain and a run through `Servers` that scrapes all three gauge pairs from the metrics listener.
+
+## Guide revisions at this cut
+
+[Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) describes the identity provider check, alerts on all six gauges and reads the three pairs back; its central configuration summary and its list of what the product does not do name the identity provider's certificate. The [control README](../control/README.md), the [deploy guide](deploy.md) and the [operator guide](operator-guide.md)'s certificate read-back add the new gauges and the log message. The delivery guides add this revision, and the indexes and guides carry the new cut line. No dated passage changes, so this cut records no errata. The [delivery guide](../DELIVERY.en.md#handover-guide-revisions) retains the earlier revisions.
+
+## Carried gaps and verification boundary
+
+Carried gaps remain as [follow-up 80 recorded them](follow-up-80.md#carried-gaps-and-verification-boundary). The checks trust the central host's system store rather than a pinned CA and send no alerts themselves. The identity provider check has run only in unit and composition tests with local test servers, not against a production identity provider. The walkthrough's operator procedures have not run end to end on real hosts. Real-device acceptance, production identity and MFA, live payments, real domains and production deployment remain outside this cut.
