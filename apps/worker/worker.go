@@ -65,6 +65,13 @@ type Dispatcher struct {
 	backlogNext    atomic.Int64
 	backlogReading atomic.Bool
 	backlogFailing atomic.Bool
+	// The WAL archiver gauges describe the database server's archiver. They
+	// have no labels; a failed read resets them like the backlog gauges.
+	walArchiving       *prometheus.GaugeVec
+	walArchivedAge     *walAge
+	walArchiveFailing  *prometheus.GaugeVec
+	walArchiveFailures *prometheus.GaugeVec
+	walFailing         atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -91,9 +98,17 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 		due: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_outbox_due",
 			Help: "Undelivered outbox events that are due now, claimed or not, read at most every 15 seconds between claims; a fleet-wide count, the same on every worker; no series while the read fails."}, nil),
 		oldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_outbox_oldest_due_seconds",
-			Help: "Seconds since the oldest undelivered outbox event became due, 0 when none is due, read at most every 15 seconds between claims; the same on every worker; no series while the read fails."}, nil)}
+			Help: "Seconds since the oldest undelivered outbox event became due, 0 when none is due, read at most every 15 seconds between claims; the same on every worker; no series while the read fails."}, nil),
+		walArchiving: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_wal_archiving",
+			Help: "1 when the database server's archive_mode is on or always, 0 when it is off, read with the outbox backlog; no series while the read fails."}, nil),
+		walArchivedAge: &walAge{desc: prometheus.NewDesc("fvpn_worker_wal_last_archived_age_seconds",
+			"Seconds since the database server last archived a WAL segment: the age at the last read, read with the outbox backlog, plus the time since that read, so it keeps growing if reads stop; no series while archiving is off, before the first segment is archived after a statistics reset, or while the read fails.", nil, nil)},
+		walArchiveFailing: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_wal_archive_failing",
+			Help: "1 when the database server's last failed WAL archive attempt is newer than its last success, read with the outbox backlog; no series while archiving is off or the read fails."}, nil),
+		walArchiveFailures: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_wal_archive_failures",
+			Help: "Failed WAL archive attempts since the database server's archiver statistics were reset, read with the outbox backlog; no series while archiving is off or the read fails."}, nil)}
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -246,11 +261,23 @@ const backlogEvery = 15 * time.Second
 // undelivered rows instead of scanning every one.
 const outboxBacklogSQL = `SELECT count(*),coalesce(extract(epoch FROM statement_timestamp()-min(available_at)),0)::float8 FROM outbox_events WHERE delivered_at IS NULL AND dead_lettered_at IS NULL AND available_at<=statement_timestamp()`
 
-// observeBacklog exports the outbox backlog at most once per backlogEvery for
-// the whole dispatcher, with one read in flight at a time. A failed read never
-// fails the claim that follows: it removes both series and logs once until a
-// read succeeds. A read cancelled by shutdown changes nothing, and a read that
-// takes longer than backlogEvery is a failed read, so it cannot hold up a claim.
+// walArchiverSQL reads the database server's WAL archiver: whether archiving is
+// on, the seconds since the last archived segment (NULL before the first one
+// after a statistics reset), whether the last failure is newer than the last
+// success, and the failures since the reset. Every role may read
+// pg_stat_archiver and archive_mode; the times are the server's own clock.
+const walArchiverSQL = `SELECT current_setting('archive_mode') IN ('on','always'),extract(epoch FROM statement_timestamp()-last_archived_time)::float8,coalesce(last_failed_time>coalesce(last_archived_time,'-infinity'),false),failed_count FROM pg_stat_archiver`
+
+// walArchiverTimeout bounds the WAL archiver read, which has its own deadline
+// so a slow backlog read cannot make it fail.
+const walArchiverTimeout = 5 * time.Second
+
+// observeBacklog exports the outbox backlog, and then the WAL archiver, at most
+// once per backlogEvery for the whole dispatcher, with one read in flight at a
+// time. A failed read never fails the claim that follows: it removes that
+// read's series and logs once until a read succeeds. A read cancelled by
+// shutdown changes nothing, and a read that takes longer than its deadline
+// (backlogEvery, then walArchiverTimeout) fails, so it cannot hold up a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
 	next := d.backlogNext.Load()
@@ -262,7 +289,14 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	}
 	defer d.backlogReading.Store(false)
 	readCtx, cancel := context.WithTimeout(ctx, backlogEvery)
+	d.readBacklog(ctx, readCtx)
+	cancel()
+	walCtx, cancel := context.WithTimeout(ctx, walArchiverTimeout)
 	defer cancel()
+	d.readWALArchiver(ctx, walCtx)
+}
+
+func (d *Dispatcher) readBacklog(ctx, readCtx context.Context) {
 	var due int64
 	var oldest float64
 	if err := d.pool.QueryRow(readCtx, outboxBacklogSQL).Scan(&due, &oldest); err != nil {
@@ -281,6 +315,97 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	}
 	d.due.WithLabelValues().Set(float64(due))
 	d.oldest.WithLabelValues().Set(max(oldest, 0))
+}
+
+func (d *Dispatcher) readWALArchiver(ctx, readCtx context.Context) {
+	var archiving, failing bool
+	var age *float64
+	var failures int64
+	if err := d.pool.QueryRow(readCtx, walArchiverSQL).Scan(&archiving, &age, &failing, &failures); err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.resetWALArchiver()
+		if !d.walFailing.Swap(true) && d.log != nil {
+			d.log.Warn("WAL archiver read failed; fvpn_worker_wal_archiving is not exported until a read succeeds", "error_code", "WAL_ARCHIVER_READ_FAILED")
+		}
+		return
+	}
+	if d.walFailing.Swap(false) && d.log != nil {
+		d.log.Info("WAL archiver read recovered")
+	}
+	d.setWALArchiver(archiving, age, failing, failures)
+}
+
+// setWALArchiver exports one archiver read. With archiving off only
+// fvpn_worker_wal_archiving remains, at 0, so an alert on the age's absence
+// fires; an archiver that has archived nothing since its statistics were reset
+// has no age either.
+func (d *Dispatcher) setWALArchiver(archiving bool, age *float64, failing bool, failures int64) {
+	if !archiving {
+		d.walArchivedAge.reset()
+		d.walArchiveFailing.Reset()
+		d.walArchiveFailures.Reset()
+		d.walArchiving.WithLabelValues().Set(0)
+		return
+	}
+	d.walArchiving.WithLabelValues().Set(1)
+	if age != nil {
+		d.walArchivedAge.set(*age)
+	} else {
+		d.walArchivedAge.reset()
+	}
+	f := 0.0
+	if failing {
+		f = 1
+	}
+	d.walArchiveFailing.WithLabelValues().Set(f)
+	d.walArchiveFailures.WithLabelValues().Set(float64(failures))
+}
+
+// walAge exports the seconds since the server last archived a WAL segment. It
+// keeps the age from the last read and adds the worker's own monotonic time
+// since that read at every scrape, so the age cannot freeze at a healthy value
+// when reads stop coming. The worker's clock is never compared with the
+// server's.
+type walAge struct {
+	desc  *prometheus.Desc
+	mu    sync.Mutex
+	known bool
+	age   float64
+	at    time.Time
+}
+
+func (a *walAge) Describe(ch chan<- *prometheus.Desc) { ch <- a.desc }
+
+func (a *walAge) Collect(ch chan<- prometheus.Metric) {
+	a.mu.Lock()
+	known, age := a.known, a.age+time.Since(a.at).Seconds()
+	a.mu.Unlock()
+	if known {
+		ch <- prometheus.MustNewConstMetric(a.desc, prometheus.GaugeValue, age)
+	}
+}
+
+// set records an age the server reported just now; a clock step on the server
+// cannot make it negative.
+func (a *walAge) set(age float64) {
+	a.mu.Lock()
+	a.known, a.age, a.at = true, max(age, 0), time.Now()
+	a.mu.Unlock()
+}
+
+func (a *walAge) reset() {
+	a.mu.Lock()
+	a.known = false
+	a.mu.Unlock()
+}
+
+func (d *Dispatcher) resetWALArchiver() {
+	d.walArchiving.Reset()
+	d.walArchivedAge.reset()
+	d.walArchiveFailing.Reset()
+	d.walArchiveFailures.Reset()
 }
 
 // restoreHoldPoll is how often held work looks again for a node's fresh
