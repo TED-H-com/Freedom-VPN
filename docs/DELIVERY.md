@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 83](handover/follow-up-83.md) 記錄 `90a3468a` 的 #635 與 #636。每個 worker 在兩次領取之間最多每 15 秒讀取一次，且同一時間只有一個讀取，讀取目前已到期但尚未送出的 outbox 事件數量，以及其中最舊一筆已到期多久，並匯出為 `fvpn_worker_outbox_due` 與 `fvpn_worker_outbox_oldest_due_seconds`；每個 worker 匯出相同的全車隊數值，讀取失敗時兩個指標都不匯出（#636）。worker 指南、維運指南的每日檢查與部署演練步驟 12 說明這些指標，部署演練並建議以最舊一筆的到期時間設定告警，且排除已設定的 worker 暫停。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 82](handover/follow-up-82.md) 記錄 `0904035e` 的 #633 與 #634。worker 依節點的 control 與 safety 狀態，以及觀測到的發布狀態，統計已發布的出口，並匯出 `fvpn_worker_published_exits{control_status,safety_status}` 與 `fvpn_worker_published_exits_observed{publication_observed}`，在每次節點排程循環後讀取；每個 worker 匯出相同的全車隊數量，讀取失敗時兩個指標都不匯出（#633）。worker 指南、維運指南的出口健康檢查與部署演練步驟 17 說明這些指標，部署演練並建議以各 worker 的最大值設定告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 81](handover/follow-up-81.md) 記錄 `46dd0cea` 的 #631 與 #632。設定 `public_origin_tls_check_seconds` 後，control 也會檢查會員登入時連線的身分提供者，也就是 `oidc_issuer` 主機所提供的憑證，並匯出 `fvpn_control_oidc_issuer_tls_not_after_seconds` 與 `fvpn_control_oidc_issuer_tls_check_success`；該主機與連接埠和 `public_origin` 或 `netbird_url` 相同時不會執行第三項檢查（#631）。部署演練步驟 7、control README、部署指南與維運指南的憑證讀回加入新的指標。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -101,9 +103,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 82](handover/follow-up-82.md)
-保存 `0904035e` 的 #633 與 #634 交付切點；較早的
-[follow-up 81](handover/follow-up-81.md) 保留 `46dd0cea` 的 #631 與 #632。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 83](handover/follow-up-83.md)
+保存 `90a3468a` 的 #635 與 #636 交付切點；較早的
+[follow-up 82](handover/follow-up-82.md) 保留 `0904035e` 的 #633 與 #634。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

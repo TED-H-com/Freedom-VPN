@@ -136,6 +136,19 @@ the largest value across workers with `max()`. While the read fails neither
 gauge is exported, and the worker logs `PUBLISHED_EXITS_READ_FAILED` once until a
 read succeeds. While the worker hold is set the staleness sweep waits, so a
 published exit's node does not turn stale or offline in these counts.
+`fvpn_worker_outbox_due` counts undelivered outbox events that are due now,
+claimed or not, leaving out dead letters, and
+`fvpn_worker_outbox_oldest_due_seconds` is how long the oldest of them has been
+due, 0 when none is (#636). A claim loop reads both before it claims, at
+most every 15 seconds, or every `worker_poll_seconds` when that is longer, one
+read at a time across the worker's claim loops and under a 15 second timeout, on
+the claim loop's own connection. While every claim loop is busy the values can be
+up to about `worker_job_seconds` old. They are fleet-wide values, the same on
+every worker, so alert on the largest value across workers with `max()`. While
+the read fails neither gauge is exported, and the worker logs
+`OUTBOX_BACKLOG_READ_FAILED` once until a read succeeds. While the worker hold is
+set, or a recovery mode limits what the worker claims, due events wait and the
+oldest due age grows, so an alert on it leaves those times out.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

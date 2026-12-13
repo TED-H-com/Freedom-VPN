@@ -595,6 +595,21 @@ curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 0$'
 
 Each command prints the hold as JSON and writes an audit event. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
 
+**Outbox backlog.** Changes reach NetBird, the nodes and billing as outbox events that the worker delivers. The worker reads how many undelivered events are due now and how long the oldest of them has been due, at most every 15 seconds, or every `worker_poll_seconds` when that is longer (#636):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_outbox_(due|oldest_due_seconds) '
+```
+
+Both lines print. Once the worker runs with the hold released, the oldest due age stays at a few seconds at most on an idle system; while the hold is set it grows, because nothing is claimed. Every worker exports the same fleet-wide values, so alert on the largest value across workers. Alert when the oldest due event has waited more than five minutes while the hold is clear, and when no worker exports the gauge, which also happens while the read fails:
+
+```text
+max(fvpn_worker_outbox_oldest_due_seconds) > 300 unless max(fvpn_worker_held) == 1
+absent(fvpn_worker_outbox_due)
+```
+
+A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery.
+
 **Retention purge.** `fvpn-retention-purge` calls the database's `purge_retained` once for each of its four targets: raw usage payloads, usage rollups, audit events and closed members (`internal/db/cmd/fvpn-retention-purge/main.go`). It takes each period from the usage configuration that `control.json` names and cuts at the UTC midnight at or before that age. The database refuses a cutoff newer than its own `retention_config` minimum, which is 35 days, 13 months, 180 days and 30 days by default. It deletes only payloads that clean rollups cover. For a member closed before the cutoff it deletes nothing: it clears the email, display name, admin notes, suspension reason and device names, signs out the member's browser sessions and marks the member cleared, and it keeps the member's id, status, closure date, sign-in binding and billing records. It records one `retention.purge` audit row for each target. So each period in `usage.json` must be at least the matching database value; `closed_member_retention_days` is optional and defaults to 30. Service logs are not purged. First print the cutoffs without connecting to the database:
 
 ```sh
@@ -895,4 +910,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog (Step 12).
