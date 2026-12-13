@@ -361,16 +361,16 @@ func TestAT30_BackupPITRDrill(t *testing.T) {
 	verifyScript := filepath.Join(repoRoot, "deploy", "backup", "verify.sh")
 	verifyJSONPath := filepath.Join(workTmp, "verify-result.json")
 	// The metrics file goes into a directory of its own, as it does in the
-	// metrics timer's state directory. A symlink already at its name must be
-	// replaced, never followed: in production another account owns the
-	// directory and verify.sh runs as root.
+	// metrics timer's state directory. A symlink to a directory already at its
+	// name must be replaced, never followed or moved into: in production
+	// another account owns the directory and verify.sh runs as root.
 	verifyMetricsDir := filepath.Join(workTmp, "verify-metrics")
 	if err := os.Mkdir(verifyMetricsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	verifyMetricsPath := filepath.Join(verifyMetricsDir, "fvpn-backup-verify.prom")
 	verifyMetricsDecoy := filepath.Join(workTmp, "verify-metrics-decoy")
-	if err := os.WriteFile(verifyMetricsDecoy, []byte("decoy\n"), 0o600); err != nil {
+	if err := os.Mkdir(verifyMetricsDecoy, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(verifyMetricsDecoy, verifyMetricsPath); err != nil {
@@ -827,9 +827,10 @@ func handoverSQL(markdown string) []string {
 }
 
 // checkVerifyMetricsFile reads the file a passing verify.sh wrote: a regular
-// 0644 file that replaced the symlink at its name without writing through it,
-// no temporary file left beside it, the five verify gauges in order, measured
-// values that match the run's JSON, and a pass time inside the run.
+// 0644 file that replaced the symlink at its name without moving into the
+// directory it pointed to, no temporary file left beside it, the five verify
+// gauges in order, measured values that match the run's JSON, and a pass time
+// inside the run.
 func checkVerifyMetricsFile(t *testing.T, dir, path, decoy string, start, end time.Time, want map[string]float64) {
 	t.Helper()
 	info, err := os.Lstat(path)
@@ -839,8 +840,8 @@ func checkVerifyMetricsFile(t *testing.T, dir, path, decoy string, start, end ti
 	if !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 {
 		t.Fatalf("verify metrics file mode = %v, want a regular 0644 file", info.Mode())
 	}
-	if b, err := os.ReadFile(decoy); err != nil || string(b) != "decoy\n" {
-		t.Fatalf("verify.sh wrote through the symlink at the metrics file's name: %q %v", b, err)
+	if decoyEntries, err := os.ReadDir(decoy); err != nil || len(decoyEntries) != 0 {
+		t.Fatalf("verify.sh wrote through the symlink at the metrics file's name: %v %v", decoyEntries, err)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

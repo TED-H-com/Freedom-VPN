@@ -2,7 +2,8 @@
 # Daily isolated restore & schema/checklist verification of the latest backup (§17.2, AT30).
 # A PASS replaces /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom for a node_exporter
 # textfile collector (docs/ops/backups.md §5.2). That directory is the metrics unit's
-# state directory, so this unit pulls that unit in and starts after it.
+# state directory, so this unit pulls that unit in and starts after it. If the file
+# cannot be replaced, verify.sh warns and the verification result stands.
 [Unit]
 Description=Freedom VPN Central PostgreSQL Isolated Restore Verification
 After=network-online.target docker.service fvpn-backup-metrics.service
