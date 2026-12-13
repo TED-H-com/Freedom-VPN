@@ -1,0 +1,140 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 80](docs/handover/follow-up-80.md), #627 to #630 at bdf6cfc4.\n**Previous archived checkpoint:** [follow-up 79](docs/handover/follow-up-79.md), #623 to #626 at 4ef14d31.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 81](docs/handover/follow-up-81.md), #631 and #632 at 46dd0cea.\n**Previous archived checkpoint:** [follow-up 80](docs/handover/follow-up-80.md), #627 to #630 at bdf6cfc4.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 80](docs/handover/follow-up-80.md)，#627 至 #630，版本 bdf6cfc4。\n**前次封存的交付切點：**[follow-up 79](docs/handover/follow-up-79.md)，#623 至 #626，版本 4ef14d31。\n",
+    "after": "**最近封存的交付切點：**[follow-up 81](docs/handover/follow-up-81.md)，#631 與 #632，版本 46dd0cea。\n**前次封存的交付切點：**[follow-up 80](docs/handover/follow-up-80.md)，#627 至 #630，版本 bdf6cfc4。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 81](handover/follow-up-81.md) records #631 and #632 at `46dd0cea`. With `public_origin_tls_check_seconds` set, control also checks the certificate members are served at the identity provider, the host of `oidc_issuer`, where they sign in, and exports `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`; no third check runs when that host and port are `public_origin`'s or `netbird_url`'s (#631). The walkthrough's Step 7, the control README, the deploy guide and the operator guide's certificate read-back add the new gauges. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 30282,
+    "before": "[follow-up 80](handover/follow-up-80.md) preserves #627 to #630\nat `bdf6cfc4`. The earlier [follow-up 79](handover/follow-up-79.md)\nretains #623 to #626 at `4ef14d31`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 81](handover/follow-up-81.md) preserves #631 and #632\nat `46dd0cea`. The earlier [follow-up 80](handover/follow-up-80.md)\nretains #627 to #630 at `bdf6cfc4`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 81](handover/follow-up-81.md) 記錄 `46dd0cea` 的 #631 與 #632。設定 `public_origin_tls_check_seconds` 後，control 也會檢查會員登入時連線的身分提供者，也就是 `oidc_issuer` 主機所提供的憑證，並匯出 `fvpn_control_oidc_issuer_tls_not_after_seconds` 與 `fvpn_control_oidc_issuer_tls_check_success`；該主機與連接埠和 `public_origin` 或 `netbird_url` 相同時不會執行第三項檢查（#631）。部署演練步驟 7、control README、部署指南與維運指南的憑證讀回加入新的指標。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 27885,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 80](handover/follow-up-80.md)\n保存 `bdf6cfc4` 的 #627 至 #630 交付切點；較早的\n[follow-up 79](handover/follow-up-79.md) 保留 `4ef14d31` 的 #623 至 #626。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 81](handover/follow-up-81.md)\n保存 `46dd0cea` 的 #631 與 #632 交付切點；較早的\n[follow-up 80](handover/follow-up-80.md) 保留 `bdf6cfc4` 的 #627 至 #630。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 19589,
+    "before": "",
+    "after": "With the same setting, control also checks the identity provider host from\n`oidc_issuer`, where members sign in, and exports\n`fvpn_control_oidc_issuer_tls_not_after_seconds{host}` and\n`fvpn_control_oidc_issuer_tls_check_success{host}` with the same meaning; a failure\nlogs `identity provider TLS check failed`. No third check runs, and these two\ngauges are not exported, when that host and port are `public_origin`'s or\n`netbird_url`'s, as with an issuer NetBird embeds (#631).\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 80](follow-up-80.md).\n",
+    "after": "**Current cut:** [follow-up 81](follow-up-81.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 46205,
+    "before": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener (#570). Control rereads its own pair every minute and serves a renewed pair without a restart, and the `server` value follows it (#618). It rereads `agent_ca_file` on the same interval, so a node CA can be added or dropped without a restart, and the `agent_ca` value follows the bundle it takes (#620). With `public_origin_tls_check_seconds` set, control also connects to the `public_origin` host at startup and then on that interval, verifies the certificate the HTTPS front serves against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success`. It checks the NetBird management host from `netbird_url` in `members.json` the same way and exports `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, unless that host and port are `public_origin`'s (#616). The setting accepts 300 to 86400 seconds, and the check is off when it is absent ([walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal), #602).\n",
+    "after": "Carried gap: the product does not issue server TLS certificates or distribute authenticated server trust. Supply the referenced `tls.crt`/`tls.key` and distribute authenticated server trust before startup; `agent-ca.pem` is the separate node-client CA output from §5.3. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps). [Walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal) gives an operator procedure that installs a pair from the operator's server CA and plans its renewal. Control exports the earliest expiry of the chain it serves and of `agent_ca_file` as `fvpn_control_tls_certificate_not_after_seconds` on its metrics listener (#570). Control rereads its own pair every minute and serves a renewed pair without a restart, and the `server` value follows it (#618). It rereads `agent_ca_file` on the same interval, so a node CA can be added or dropped without a restart, and the `agent_ca` value follows the bundle it takes (#620). With `public_origin_tls_check_seconds` set, control also connects to the `public_origin` host at startup and then on that interval, verifies the certificate the HTTPS front serves against the central host's system trust store, and exports its earliest expiry as `fvpn_control_public_origin_tls_not_after_seconds` and the result as `fvpn_control_public_origin_tls_check_success`. It checks the NetBird management host from `netbird_url` in `members.json` the same way and exports `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, unless that host and port are `public_origin`'s (#616). It checks the identity provider host from `oidc_issuer` the same way and exports `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`, unless that host and port are `public_origin`'s or `netbird_url`'s (#631). The setting accepts 300 to 86400 seconds, and the check is off when it is absent ([walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal), #602).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 35409,
+    "before": "Control can also check the certificate that members see. With `public_origin_tls_check_seconds` set in `control.json` (Step 10), control connects to the `public_origin` host at startup and then on that interval. It makes a TLS handshake the way a browser does, sends no request, and verifies the served chain against the central host's system trust store for that host name (`apps/control/frontcheck.go`). `fvpn_control_public_origin_tls_not_after_seconds{host=\"vpn.example.com\"}` is the earliest expiry in the chain the front presented: the verified chain without its trust anchor, or every certificate served when verification fails, so an expired certificate still shows its date. It keeps its value from the last check that received a chain. `fvpn_control_public_origin_tls_check_success{host=\"vpn.example.com\"}` is `1` when the last handshake verified, and `0` when it failed or could not connect. Each failure is logged as `public origin TLS check failed` with a fixed `reason` (`connect`, `timeout`, `expired`, `hostname`, `unknown_authority`, `verification` or `handshake`), never the TLS error text, and a failed check never stops control. Control reads the system trust store once, at startup, so restart it after changing that store. Members' NetBird apps connect to the host of `netbird_url` in `members.json` (`netbird.example.com`), so with the same setting control checks that host the same way, on the same interval, and exports `fvpn_control_netbird_tls_not_after_seconds{host=\"netbird.example.com\"}` and `fvpn_control_netbird_tls_check_success{host=\"netbird.example.com\"}`. Its failures are logged as `NetBird management TLS check failed` with the same reasons. When `netbird_url` names the same host and port as `public_origin`, the front check already covers it and no second check runs (#616). Alert on all four:\n",
+    "after": "Control can also check the certificate that members see. With `public_origin_tls_check_seconds` set in `control.json` (Step 10), control connects to the `public_origin` host at startup and then on that interval. It makes a TLS handshake the way a browser does, sends no request, and verifies the served chain against the central host's system trust store for that host name (`apps/control/frontcheck.go`). `fvpn_control_public_origin_tls_not_after_seconds{host=\"vpn.example.com\"}` is the earliest expiry in the chain the front presented: the verified chain without its trust anchor, or every certificate served when verification fails, so an expired certificate still shows its date. It keeps its value from the last check that received a chain. `fvpn_control_public_origin_tls_check_success{host=\"vpn.example.com\"}` is `1` when the last handshake verified, and `0` when it failed or could not connect. Each failure is logged as `public origin TLS check failed` with a fixed `reason` (`connect`, `timeout`, `expired`, `hostname`, `unknown_authority`, `verification` or `handshake`), never the TLS error text, and a failed check never stops control. Control reads the system trust store once, at startup, so restart it after changing that store. Members' NetBird apps connect to the host of `netbird_url` in `members.json` (`netbird.example.com`), so with the same setting control checks that host the same way, on the same interval, and exports `fvpn_control_netbird_tls_not_after_seconds{host=\"netbird.example.com\"}` and `fvpn_control_netbird_tls_check_success{host=\"netbird.example.com\"}`. Its failures are logged as `NetBird management TLS check failed` with the same reasons. When `netbird_url` names the same host and port as `public_origin`, the front check already covers it and no second check runs (#616). Members sign in at the host of `oidc_issuer` (`id.example.com`), so control checks that host the same way too and exports `fvpn_control_oidc_issuer_tls_not_after_seconds{host=\"id.example.com\"}` and `fvpn_control_oidc_issuer_tls_check_success{host=\"id.example.com\"}`. Its failures are logged as `identity provider TLS check failed` with the same reasons. When `oidc_issuer` names the same host and port as `public_origin` or `netbird_url`, as with an issuer NetBird embeds, that check already covers it, no third check runs and these two gauges are not exported (#631). Alert on all six:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 37482,
+    "before": "",
+    "after": "fvpn_control_oidc_issuer_tls_not_after_seconds - time() < 21 * 86400\nfvpn_control_oidc_issuer_tls_check_success == 0\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 37584,
+    "before": "curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(public_origin|netbird)_tls_'\n",
+    "after": "curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(public_origin|netbird|oidc_issuer)_tls_'\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 42340,
+    "before": "  - `public_origin_tls_check_seconds` is `3600`, so control checks the front's certificate and the NetBird management host's certificate every hour (Step 7). It accepts 300 to 86400; leaving it out turns the check off (`internal/config/config.go:209`).\n",
+    "after": "  - `public_origin_tls_check_seconds` is `3600`, so control checks the certificates of the front, the NetBird management host and the identity provider every hour (Step 7). It accepts 300 to 86400; leaving it out turns the check off (`internal/config/config.go:209`).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 76838,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the front's certificate and of the NetBird management host's certificate for the operator's monitoring (Step 7).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 23321,
+    "before": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute (#618), and the `agent_ca` value follows the `agent_ca_file` bundle control rereads on the same interval (#620). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal); when the `agent_ca` value is the near one, roll the node CA over by [§8.4](#84-rolling-over-the-node-client-ca-node-ca). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). Control rereads `agent_ca_file` the same way, and a bundle it refuses leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason` (#620). The front check reads the front again on its next interval.\n",
+    "after": "   - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls|oidc_issuer_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute (#618), and the `agent_ca` value follows the `agent_ca_file` bundle control rereads on the same interval (#620). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). It also checks the identity provider host from `oidc_issuer`, where members sign in, as `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`, and logs `identity provider TLS check failed` (#631). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal); when the `agent_ca` value is the near one, roll the node CA over by [§8.4](#84-rolling-over-the-node-client-ca-node-ca). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). Control rereads `agent_ca_file` the same way, and a bundle it refuses leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason` (#620). The front check reads the front again on its next interval.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 81](follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 81](../handover/follow-up-81.md), #631 and #632 at `46dd0cea`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 79](../handover/follow-up-79.md), #623 to #626 at `4ef14d31`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 81](../handover/follow-up-81.md), #631 and #632 at `46dd0cea`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 80](../handover/follow-up-80.md), #627 to #630 at `bdf6cfc4`; the registers below retain that cut's content.\n"
+  }
+]

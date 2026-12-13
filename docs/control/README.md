@@ -280,6 +280,13 @@ exports `fvpn_control_netbird_tls_not_after_seconds{host}` and
 `fvpn_control_netbird_tls_check_success{host}` with the same meaning; a failure logs
 `NetBird management TLS check failed`. No second check runs when that host and port
 are `public_origin`'s (#616).
+With the same setting, control also checks the identity provider host from
+`oidc_issuer`, where members sign in, and exports
+`fvpn_control_oidc_issuer_tls_not_after_seconds{host}` and
+`fvpn_control_oidc_issuer_tls_check_success{host}` with the same meaning; a failure
+logs `identity provider TLS check failed`. No third check runs, and these two
+gauges are not exported, when that host and port are `public_origin`'s or
+`netbird_url`'s, as with an issuer NetBird embeds (#631).
 `fvpn_fup_mode_override{engine,mode}` is 1 for the fair-use mode override
 each engine (`policies`, `usage`) loaded from the policies file, and 0 for the
 other values (#575). Startup
