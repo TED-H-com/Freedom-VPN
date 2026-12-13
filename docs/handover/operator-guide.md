@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -220,6 +220,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
 
 1. **Verify PostgreSQL Backup & WAL Archive Freshness (`§17.2`)**:
    - Confirm that daily base backups and continuous WAL archiving (`archive_timeout = 300s`) succeeded and that the latest restorable timestamp is within `< 15 minutes`.
+   - Between these checks, the worker's `fvpn_worker_wal_*` gauges on `127.0.0.1:9092/metrics` show the database server's archiver: whether archiving is on, how long ago it last archived a WAL segment, and whether its last push failed (#638, `docs/control/WORKER.md`). [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives alerts for the [backup guide's §5.1 thresholds](../ops/backups.md#5-monitoring--alerting-signals-165-172) and for a missing age, which means archiving is off, nothing has been archived since a statistics reset, or the worker cannot read the archiver; treat it as a failure.
 2. **Review Fair-Use Policy (FUP) Tier Distribution, Threat-Feed Refresh State & DNS Resolver Publication (`/admin/policies`)**:
    - Check `GET /api/v1/admin/policies?type=threat_feed` (`PolicyDefinition.threat_feed_status`, `D-054`, `D-058c`) and inspect `dns_publication_heads`, `dns_resolver_documents` (`00180_dns_publish.sql`), `dns_feed_refresh_state`, and `dns_feed_contents` (`00181_dns_feed_contents.sql`) to confirm all DNS profiles and threat feeds are healthy (`§12.2`, `§12.5`, `docs/dns/PUBLISH.md`, `docs/dns/FEEDS.md`):
      ```sql

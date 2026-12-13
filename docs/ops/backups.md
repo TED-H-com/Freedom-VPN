@@ -132,6 +132,7 @@ FROM pg_stat_archiver;
 - **Unknown state**: NULL `last_archived_time`, disabled archiving, missing repository WAL, or an inaccessible repository is a failure, never zero lag.
 - **Warning threshold**: `archive_lag_seconds > 360` (6 minutes, i.e., `archive_timeout = 300s` + 60s grace) or `failed_count` increasing.
 - **Critical threshold (RPO breach risk)**: `archive_lag_seconds > 600` (10 minutes; approaches the 15-minute RPO bound).
+- **Exported by the worker**: each worker reads this view with its outbox backlog and exports `fvpn_worker_wal_archiving`, `fvpn_worker_wal_last_archived_age_seconds`, `fvpn_worker_wal_archive_failing` and `fvpn_worker_wal_archive_failures` on `127.0.0.1:9092/metrics` (#638, [worker guide](../control/WORKER.md)). The age is missing while archiving is off, before the first archived segment and while the read fails, so alert on its absence as well as on the two thresholds above; [walkthrough Step 12](../handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the expressions. The gauges do not show whether the WAL reached the repository; §5.2 does.
 
 ### 5.2 Last Successful Base Backup Age (`pgbackrest info`)
 

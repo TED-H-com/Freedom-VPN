@@ -1,0 +1,25 @@
+{
+  "source_commit": "175a5e3abc826cbc37262870a47da080d9e54b34",
+  "merged_prs": [
+    637,
+    638
+  ],
+  "prs": [
+    {
+      "number": 637,
+      "title": "Handover cut 83: follow-up 83 records #635 and #636 and the outbox backlog gauges",
+      "merge_commit": "37673db96f50dbfa6d8a9eeff93b871aa9f57bf1",
+      "pre_merge_head": "7855e7cef0b76832dc60f46d5ea55afc9418a30f",
+      "merged_at": "2026-12-13T09:01:29Z",
+      "roadmap_commit": "37673db96f50dbfa6d8a9eeff93b871aa9f57bf1"
+    },
+    {
+      "number": 638,
+      "title": "Worker exports the WAL archiver status",
+      "merge_commit": "175a5e3abc826cbc37262870a47da080d9e54b34",
+      "pre_merge_head": "5ff2953ea1cc905cb857f88c7e531e5c8c11824c",
+      "merged_at": "2026-12-13T09:29:50Z",
+      "roadmap_commit": "175a5e3abc826cbc37262870a47da080d9e54b34"
+    }
+  ]
+}
