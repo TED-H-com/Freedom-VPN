@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 83](handover/follow-up-83.md) records #635 and #636 at `90a3468a`. Each worker reads how many undelivered outbox events are due now and how long the oldest of them has been due, at most every 15 seconds between claims and one read at a time, and exports them as `fvpn_worker_outbox_due` and `fvpn_worker_outbox_oldest_due_seconds`; every worker exports the same fleet-wide values, and neither gauge is exported while the read fails (#636). The worker guide, the operator guide's daily checks and the walkthrough's Step 12 describe the gauges, and the walkthrough suggests an alert on the oldest due age that leaves out a set worker hold. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 82](handover/follow-up-82.md) records #633 and #634 at `0904035e`. The worker counts published exits by their node's control and safety status and by observed publication state, and exports them as `fvpn_worker_published_exits{control_status,safety_status}` and `fvpn_worker_published_exits_observed{publication_observed}`, read after each node schedule cycle; every worker exports the same fleet-wide counts, and neither gauge is exported while the read fails (#633). The worker guide, the operator guide's exit health check and the walkthrough's Step 17 describe the gauges, and the walkthrough suggests alerts on the largest value across workers. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 81](handover/follow-up-81.md) records #631 and #632 at `46dd0cea`. With `public_origin_tls_check_seconds` set, control also checks the certificate members are served at the identity provider, the host of `oidc_issuer`, where they sign in, and exports `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`; no third check runs when that host and port are `public_origin`'s or `netbird_url`'s (#631). The walkthrough's Step 7, the control README, the deploy guide and the operator guide's certificate read-back add the new gauges. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -113,9 +115,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 82](handover/follow-up-82.md) preserves #633 and #634
-at `0904035e`. The earlier [follow-up 81](handover/follow-up-81.md)
-retains #631 and #632 at `46dd0cea`. Later results have their own acceptance records.
+[follow-up 83](handover/follow-up-83.md) preserves #635 and #636
+at `90a3468a`. The earlier [follow-up 82](handover/follow-up-82.md)
+retains #633 and #634 at `0904035e`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
