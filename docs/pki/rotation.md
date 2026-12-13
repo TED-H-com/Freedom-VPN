@@ -240,10 +240,12 @@ Prepare every step first, and run steps 2 to 5 together.
    outside its validity window authenticates nothing and is logged once at
    startup as `retired node CA certificate is not valid now`. New enrollments
    and renewals now come from the new CA.
-6. **Wait for the nodes to renew.** An agent renews its certificate shortly
-   before it expires (five minutes before, a TEST ONLY lead), so every node
-   that stays online renews onto the new CA within `certificate_seconds` of the
-   restart. This read-only query counts unexpired certificates from the old CA,
+6. **Wait for the nodes to renew.** An agent renews its certificate once a
+   third of the certificate's lifetime is left, and never later than five
+   minutes before it expires (#628). Every node that stays online therefore
+   renews onto the new CA within two thirds of `certificate_seconds` of the
+   restart; a node already in that last third when the key was rotated renews
+   as soon as control restarts. This read-only query counts unexpired certificates from the old CA,
    where `OLD_SHA256` is the SHA-256 of the old certificate's DER
    (`openssl x509 -in /etc/fvpn/secrets/node-ca-1.pem -outform DER | sha256sum`):
 

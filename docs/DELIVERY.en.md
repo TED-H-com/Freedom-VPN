@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 80](handover/follow-up-80.md) records #627 to #630 at `bdf6cfc4`. The node agent renews its certificate once a third of the certificate's lifetime is left, never later than five minutes before it expires, in place of a fixed five-minute TEST ONLY lead; it reads the lifetime from the certificate it holds (#628). After a renewal it holds further renewals for half of the new certificate's lifetime less its lead, timed by a clock that keeps counting through a suspend, so a node whose clock runs fast cannot renew at every check, and enrollment and renewal reject a response whose serial does not name its certificate (#630). The worker's node staleness tests print why a sweep was not delivered (#629, test only). The key rotation runbook's rollover step, the walkthrough's certificate table, the deploy guide's agent example and the calibration table now say the certificate lead follows the certificate and that `agent.json:renew_lead_seconds` is the serving lease's renewal lead. No dated passage changes. Follow-up 79's gap that the agent's renewal lead was a TEST ONLY value is withdrawn, and other carried gaps remain as follow-up 79 recorded them.
+
 [Follow-up 79](handover/follow-up-79.md) records #623 to #626 at `4ef14d31`. Control and the worker take earlier node CA certificates in `nodes.json:retired_ca_certificate_files`, so node certificates from a retired node CA still authenticate and renew, while every renewal and enrollment is issued by the active CA (#624). `fvpn-vault-keys rotate -purpose node-ca` rotates the node CA key under the same conditions as the central keys, and `fvpn-vault-keys node-ca-certificate` writes the new key's CA certificate without changing the vault (#625). The key rotation runbook now gives the node CA rollover as a sequence of commands and configuration changes; the key command reference, the node wiring table, the deploy guide, the walkthrough's Step 7 and the operator guide's new §8.4 describe or point to it. No dated passage changes. Follow-up 77's gap that a fleet-wide node CA rollover needed Go API procedures is withdrawn, and other carried gaps remain as follow-up 78 recorded them.
 
 [Follow-up 78](handover/follow-up-78.md) records #621 and #622 at `edf14904`. A `db/grants` integration test runs the restore order for an account closed after the restore point across a full logical restore with the production roles: the account comes back open, is suspended, the billing catch-up records its cancellation, and it is closed again, which closes its device, ends its binding and queues a closed entitlement change (#622). The second close records a new `closed_at`, so the closed-member purge clears that account's personal fields once the window has passed from the second close, not from the original one; the restore checklist and the backup procedure now say so. No dated passage changes. Follow-up 74's gap that the restore order for closed accounts had not run as part of a full restore is withdrawn, and other carried gaps remain as follow-up 77 recorded them.
@@ -107,9 +109,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 79](handover/follow-up-79.md) preserves #623 to #626
-at `4ef14d31`. The earlier [follow-up 78](handover/follow-up-78.md)
-retains #621 and #622 at `edf14904`. Later results have their own acceptance records.
+[follow-up 80](handover/follow-up-80.md) preserves #627 to #630
+at `bdf6cfc4`. The earlier [follow-up 79](handover/follow-up-79.md)
+retains #623 to #626 at `4ef14d31`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
