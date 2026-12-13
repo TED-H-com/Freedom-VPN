@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 82](handover/follow-up-82.md) records #633 and #634 at `0904035e`. The worker counts published exits by their node's control and safety status and by observed publication state, and exports them as `fvpn_worker_published_exits{control_status,safety_status}` and `fvpn_worker_published_exits_observed{publication_observed}`, read after each node schedule cycle; every worker exports the same fleet-wide counts, and neither gauge is exported while the read fails (#633). The worker guide, the operator guide's exit health check and the walkthrough's Step 17 describe the gauges, and the walkthrough suggests alerts on the largest value across workers. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 81](handover/follow-up-81.md) records #631 and #632 at `46dd0cea`. With `public_origin_tls_check_seconds` set, control also checks the certificate members are served at the identity provider, the host of `oidc_issuer`, where they sign in, and exports `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`; no third check runs when that host and port are `public_origin`'s or `netbird_url`'s (#631). The walkthrough's Step 7, the control README, the deploy guide and the operator guide's certificate read-back add the new gauges. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 80](handover/follow-up-80.md) records #627 to #630 at `bdf6cfc4`. The node agent renews its certificate once a third of the certificate's lifetime is left, never later than five minutes before it expires, in place of a fixed five-minute TEST ONLY lead; it reads the lifetime from the certificate it holds (#628). After a renewal it holds further renewals for half of the new certificate's lifetime less its lead, timed by a clock that keeps counting through a suspend, so a node whose clock runs fast cannot renew at every check, and enrollment and renewal reject a response whose serial does not name its certificate (#630). The worker's node staleness tests print why a sweep was not delivered (#629, test only). The key rotation runbook's rollover step, the walkthrough's certificate table, the deploy guide's agent example and the calibration table now say the certificate lead follows the certificate and that `agent.json:renew_lead_seconds` is the serving lease's renewal lead. No dated passage changes. Follow-up 79's gap that the agent's renewal lead was a TEST ONLY value is withdrawn, and other carried gaps remain as follow-up 79 recorded them.
@@ -111,9 +113,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 81](handover/follow-up-81.md) preserves #631 and #632
-at `46dd0cea`. The earlier [follow-up 80](handover/follow-up-80.md)
-retains #627 to #630 at `bdf6cfc4`. Later results have their own acceptance records.
+[follow-up 82](handover/follow-up-82.md) preserves #633 and #634
+at `0904035e`. The earlier [follow-up 81](handover/follow-up-81.md)
+retains #631 and #632 at `46dd0cea`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

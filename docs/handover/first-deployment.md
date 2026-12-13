@@ -840,6 +840,23 @@ sysctl net.ipv4.ip_forward
 - `net.ipv4.ip_forward` reads `1`.
 - A test member in test mode can do all of the following: sign in with MFA, check out with a Stripe test card, register a device, select the exit, and reach the internet with the exit's address as its source.
 
+On the central host, the worker counts published exits by their node's control and safety status and by observed publication state, and reads both counts again after each node schedule cycle, at most a minute apart (#633). Once the publish operation has succeeded, the exit shows as online, passed and active:
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_published_exits(_observed)?[{].*[}] [1-9]'
+```
+
+The two lines read `fvpn_worker_published_exits{control_status="online",safety_status="passed"} 1` and `fvpn_worker_published_exits_observed{publication_observed="active"} 1`. Every worker exports the same fleet-wide counts, so alert on the largest value across workers. Alert when a published exit's node is not online, when its safety status is not `passed`, when a published exit is not `active` for 15 minutes, which leaves a gated publish time for its retries, and when no worker exports the counts, which also happens while the read fails:
+
+```text
+max(fvpn_worker_published_exits{control_status!="online"}) > 0
+max(fvpn_worker_published_exits{safety_status!="passed"}) > 0
+max(fvpn_worker_published_exits_observed{publication_observed!="active"}) > 0
+absent(fvpn_worker_published_exits)
+```
+
+A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker hold is set, the staleness sweep waits, so a published exit's node does not turn stale or offline in these counts; `fvpn_worker_held` reads `1` then (Step 12).
+
 ## What this walkthrough does not cover
 
 - **Real-device acceptance.** This walkthrough does not certify member devices or the acceptance runs. The read-backs above show that each component started. They are not acceptance evidence.
@@ -878,4 +895,4 @@ sysctl net.ipv4.ip_forward
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17).
