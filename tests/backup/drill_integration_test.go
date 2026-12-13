@@ -181,6 +181,29 @@ func TestAT30_BackupPITRDrill(t *testing.T) {
 
 	backupLabel, backupStartLSN, backupStopLSN, backupStopUnix := parsePgBackRestInfo(t, fullBackupInfoJSON)
 
+	// The metrics action reads the same repository: the file names the full
+	// backup pgBackRest just reported, by its stop time.
+	metricsFile := filepath.Join(t.TempDir(), "fvpn-backup.prom")
+	runCmd(ctx, t, repoRoot, nil, "bash", backupScript, "--container", names.PrimaryContainer, "--metrics-file", metricsFile, "metrics")
+	metricsText, metricsErr := os.ReadFile(metricsFile)
+	if metricsErr != nil {
+		t.Fatalf("backup.sh metrics wrote no file: %v", metricsErr)
+	}
+	metricsSamples, _ := parseMetricsFile(t, string(metricsText))
+	for key, want := range map[string]float64{
+		"fvpn_backup_repository_ok":                            1,
+		"fvpn_backup_repository_status_code":                   0,
+		`fvpn_backup_sets{type="full"}`:                        1,
+		`fvpn_backup_last_stop_timestamp_seconds{type="full"}`: float64(backupStopUnix),
+	} {
+		if got, ok := metricsSamples[key]; !ok || got != want {
+			t.Fatalf("backup metrics %s = %v (present %v), want %v:\n%s", key, got, ok, want, metricsText)
+		}
+	}
+	if _, ok := metricsSamples[`fvpn_backup_last_stop_timestamp_seconds{type="diff"}`]; ok {
+		t.Fatalf("backup metrics report a differential backup the drill never took:\n%s", metricsText)
+	}
+
 	// 7. Wait until wall-clock Unix seconds advance past pgBackRest's integer
 	// backup.timestamp.stop, then record targetTimestamp and targetLSN,
 	// write Marker B after that timestamp, and force a WAL switch.

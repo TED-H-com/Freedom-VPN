@@ -76,8 +76,8 @@ func TestSECOPS05_ArchiverEnvironmentDropIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(units) != 3 {
-		t.Fatalf("expected the full, diff and verify backup services, found %v", units)
+	if len(units) != 4 {
+		t.Fatalf("expected the full, diff, verify and metrics backup services, found %v", units)
 	}
 	for _, unit := range units {
 		rel := filepath.ToSlash(strings.TrimPrefix(unit, filepath.Join("..", "..")+string(filepath.Separator)))
