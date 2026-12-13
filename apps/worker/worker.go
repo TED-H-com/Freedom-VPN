@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
@@ -53,6 +54,17 @@ type Dispatcher struct {
 	duration prometheus.Histogram
 	dead     prometheus.Gauge
 	held     prometheus.Gauge
+	// due and oldest describe the outbox backlog. They have no labels; a
+	// failed read resets them, so a scrape shows no series rather than an old value.
+	due    *prometheus.GaugeVec
+	oldest *prometheus.GaugeVec
+	// backlogNext is when, in nanoseconds on the monotonic clock since started,
+	// a claim loop next reads the backlog; backlogFailing is set from a failed
+	// read until a read succeeds.
+	started        time.Time
+	backlogNext    atomic.Int64
+	backlogReading atomic.Bool
+	backlogFailing atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -70,14 +82,18 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 		}
 		registry[k] = v
 	}
-	d := &Dispatcher{pool: pool, registry: registry, config: c, name: uuid.Must(uuid.NewV7()).String(), log: log,
+	d := &Dispatcher{pool: pool, registry: registry, config: c, name: uuid.Must(uuid.NewV7()).String(), log: log, started: time.Now(),
 		results:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "fvpn_worker_events_total", Help: "Outbox dispatch outcomes."}, []string{"result"}),
 		active:   prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_active", Help: "Active dispatch jobs."}),
 		duration: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "fvpn_worker_job_seconds", Help: "Dispatch time including read-back."}),
 		dead:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_dead_letters", Help: "Persisted dead-letter count."}),
-		held:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_held", Help: "1 while the operator worker hold keeps this worker from claiming outbox work."})}
+		held:     prometheus.NewGauge(prometheus.GaugeOpts{Name: "fvpn_worker_held", Help: "1 while the operator worker hold keeps this worker from claiming outbox work."}),
+		due: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_outbox_due",
+			Help: "Undelivered outbox events that are due now, claimed or not, read at most every 15 seconds between claims; a fleet-wide count, the same on every worker; no series while the read fails."}, nil),
+		oldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_outbox_oldest_due_seconds",
+			Help: "Seconds since the oldest undelivered outbox event became due, 0 when none is due, read at most every 15 seconds between claims; the same on every worker; no series while the read fails."}, nil)}
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -112,6 +128,7 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 	return nil
 }
 func (d *Dispatcher) Once(ctx context.Context) (bool, error) {
+	d.observeBacklog(ctx)
 	events, e := db.ClaimOutboxByLedgerMode(ctx, d.pool, d.name, 1, d.config.Lease, recoveryAllowedTypes, recoveryFilteredType, recoveryWithdrawalKinds)
 	if e != nil {
 		return false, e
@@ -215,6 +232,55 @@ func (d *Dispatcher) observeHold(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// backlogEvery is how often a dispatcher reads its outbox backlog. One of its
+// claim loops reads it before a claim, on the connection the claim would use,
+// so the read adds no connection; a slower poll interval reads it as often.
+const backlogEvery = 15 * time.Second
+
+// outboxBacklogSQL counts undelivered events that are due now, claimed or not,
+// and the seconds since the oldest became due. Dead letters are never due, and
+// an event waiting out a retry delay is not due yet. statement_timestamp() is
+// stable, so it bounds a range on the partial (available_at,id) index for
+// undelivered rows instead of scanning every one.
+const outboxBacklogSQL = `SELECT count(*),coalesce(extract(epoch FROM statement_timestamp()-min(available_at)),0)::float8 FROM outbox_events WHERE delivered_at IS NULL AND dead_lettered_at IS NULL AND available_at<=statement_timestamp()`
+
+// observeBacklog exports the outbox backlog at most once per backlogEvery for
+// the whole dispatcher, with one read in flight at a time. A failed read never
+// fails the claim that follows: it removes both series and logs once until a
+// read succeeds. A read cancelled by shutdown changes nothing, and a read that
+// takes longer than backlogEvery is a failed read, so it cannot hold up a claim.
+func (d *Dispatcher) observeBacklog(ctx context.Context) {
+	now := int64(time.Since(d.started))
+	next := d.backlogNext.Load()
+	if now < next || !d.backlogNext.CompareAndSwap(next, now+int64(max(backlogEvery, d.config.Poll))) {
+		return
+	}
+	if !d.backlogReading.CompareAndSwap(false, true) {
+		return
+	}
+	defer d.backlogReading.Store(false)
+	readCtx, cancel := context.WithTimeout(ctx, backlogEvery)
+	defer cancel()
+	var due int64
+	var oldest float64
+	if err := d.pool.QueryRow(readCtx, outboxBacklogSQL).Scan(&due, &oldest); err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.due.Reset()
+		d.oldest.Reset()
+		if !d.backlogFailing.Swap(true) && d.log != nil {
+			d.log.Warn("outbox backlog read failed; fvpn_worker_outbox_due is not exported until a read succeeds", "error_code", "OUTBOX_BACKLOG_READ_FAILED")
+		}
+		return
+	}
+	if d.backlogFailing.Swap(false) && d.log != nil {
+		d.log.Info("outbox backlog read recovered")
+	}
+	d.due.WithLabelValues().Set(float64(due))
+	d.oldest.WithLabelValues().Set(max(oldest, 0))
 }
 
 // restoreHoldPoll is how often held work looks again for a node's fresh

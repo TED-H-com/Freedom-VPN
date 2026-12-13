@@ -1929,6 +1929,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT count(*),coalesce(extract(epoch FROM statement_timestamp()-min(available_at)),0)::float8 FROM outbox_events WHERE delivered_at IS NULL AND dead_lettered_at IS NULL AND available_at<=statement_timestamp()",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT count(DISTINCT e.id) FROM exits e JOIN exit_groups eg ON eg.exit_id=e.id JOIN nodes n ON n.id=e.node_id WHERE eg.group_id=ANY($1) AND e.publication_intent='published' AND n.lifecycle_state='registered'",
    "roles": [
     "fvpn_control"
