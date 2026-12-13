@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,17 +43,18 @@ type publishedExits struct {
 	observed *prometheus.GaugeVec
 	log      *slog.Logger
 	// failing is true from a failed read until the next successful one, so a
-	// failing streak logs once. Only the runner's goroutine touches it.
-	failing bool
+	// failing streak logs once. Production runs one runner per process; it is
+	// atomic because a test may run the built runner twice at once.
+	failing atomic.Bool
 }
 
 func newPublishedExits(metrics prometheus.Registerer, log *slog.Logger) (*publishedExits, error) {
 	p := &publishedExits{log: log, gauge: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "fvpn_worker_published_exits",
-		Help: "Published exits by their node's control_status and safety_status, read after each node schedule cycle; no series while the read fails.",
+		Help: "Published exits by their node's control_status and safety_status, read after each node schedule cycle; a fleet-wide count, the same on every worker; no series while the read fails.",
 	}, []string{"control_status", "safety_status"}), observed: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "fvpn_worker_published_exits_observed",
-		Help: "Published exits by the publication state last observed for them (absent, applying, active, withdrawn, error), read after each node schedule cycle; no series while the read fails.",
+		Help: "Published exits by the publication state last observed for them (absent, applying, active, withdrawn, error), read after each node schedule cycle; a fleet-wide count, the same on every worker; no series while the read fails.",
 	}, []string{"publication_observed"})}
 	if metrics != nil {
 		for _, c := range []prometheus.Collector{p.gauge, p.observed} {
@@ -82,16 +84,14 @@ func (p *publishedExits) set(counts publishedExitCounts, err error) {
 	if err != nil {
 		p.gauge.Reset()
 		p.observed.Reset()
-		if !p.failing && p.log != nil {
+		if !p.failing.Swap(true) && p.log != nil {
 			p.log.Warn("published exit status read failed; fvpn_worker_published_exits is not exported until a read succeeds", "error_code", "PUBLISHED_EXITS_READ_FAILED", "error", err)
 		}
-		p.failing = true
 		return
 	}
-	if p.failing && p.log != nil {
+	if p.failing.Swap(false) && p.log != nil {
 		p.log.Info("published exit status read recovered")
 	}
-	p.failing = false
 	for _, control := range nodeControlStatuses {
 		for _, safety := range nodeSafetyStatuses {
 			p.gauge.WithLabelValues(control, safety).Set(float64(counts.status[[2]string{control, safety}]))

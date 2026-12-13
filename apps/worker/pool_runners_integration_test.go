@@ -41,7 +41,15 @@ func TestAPI01_RunnerPoolPeaks(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					return pool, func(ctx context.Context) (string, error) { err := nodeScheduleCycle(ctx, runtime); return "cycle", err }, tr
+					// The runner reads the published exit counts after each
+					// cycle, on the same one-connection budget.
+					return pool, func(ctx context.Context) (string, error) {
+						if err := nodeScheduleCycle(ctx, runtime); err != nil {
+							return "cycle", err
+						}
+						_, err := readPublishedExits(ctx, pool)
+						return "cycle", err
+					}, tr
 				default:
 					t.Fatalf("runner %s has no peak fixture", runner.Name)
 					return nil, nil, nil

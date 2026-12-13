@@ -17,11 +17,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// runPublishedExits runs the production schedule loop with the gauge for one
-// bounded cycle, as the nodes.schedule runner does after Build.
+// runPublishedExits runs the production schedule loop with the gauges for
+// one bounded cycle. The deadline leaves a slow host time for the cycle and
+// the read; a read the deadline cancels would leave the gauges unset, which
+// the caller's checks report.
 func (f *d169Fixture) runPublishedExits(p *publishedExits) {
 	f.t.Helper()
-	ctx, cancel := context.WithTimeout(f.t.Context(), 250*time.Millisecond)
+	ctx, cancel := context.WithTimeout(f.t.Context(), 2*time.Second)
 	defer cancel()
 	if err := runNodeSchedule(ctx, f.r, p); err != nil {
 		f.t.Fatal("schedule:", err)
@@ -106,18 +108,18 @@ func TestPublishedExits_RunnerExportsNodeStatuses(t *testing.T) {
 	f.sweep(f.dispatcher(f.jobs()))
 	f.status(published.NodeId, api.ControlStatusOffline)
 	f.status(unpublished.NodeId, api.ControlStatusOffline)
-	f.runPublishedExits(p)
+	p.refresh(t.Context(), f.r.Pool)
 	wantPublished(t, registry, map[string]float64{"offline/" + f.safety(published.NodeId): 1}, f.observed(published.NodeId))
 
 	// A fresh report brings it back online.
 	f.submit(published)
-	f.runPublishedExits(p)
+	p.refresh(t.Context(), f.r.Pool)
 	wantPublished(t, registry, map[string]float64{"online/" + f.safety(published.NodeId): 1}, f.observed(published.NodeId))
 
 	// The observed publication state is counted as stored: a failed
 	// publication reads as error. TEST ONLY write of the observed column.
 	f.sql(`UPDATE exits SET publication_observed='error',resource_version=resource_version+1 WHERE node_id=$1`, published.NodeId)
-	f.runPublishedExits(p)
+	p.refresh(t.Context(), f.r.Pool)
 	wantPublished(t, registry, map[string]float64{"online/" + f.safety(published.NodeId): 1}, "error")
 }
 
@@ -160,4 +162,44 @@ func TestPublishedExits_ReadFailureAndShutdown(t *testing.T) {
 	}
 	p.refresh(t.Context(), f.r.Pool)
 	wantPublished(t, registry, want, observed)
+}
+
+// The nodes domain built by Open registers both gauges on the worker's
+// registry and its runner refreshes them.
+func TestPublishedExits_NodesDomainWiresTheGauges(t *testing.T) {
+	f := newMemberPolicyFixture(t, true)
+	registry := prometheus.NewRegistry()
+	app, err := Open(t.Context(), Dependencies{Config: f.config, Pool: f.pool, Metrics: registry}, nodes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(app.runners) != 1 {
+		t.Fatalf("nodes domain runners = %d, want 1", len(app.runners))
+	}
+	if got := publishedExitSeries(t, registry); len(got) != 0 {
+		t.Fatalf("series before the runner ran: %v", got)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := app.runners[0](ctx); err != nil {
+		t.Fatal("nodes.schedule:", err)
+	}
+	var published int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM exits WHERE publication_intent='published'`).Scan(&published); err != nil {
+		t.Fatal(err)
+	}
+	status, observed := publishedExitSeries(t, registry), publishedExitObserved(t, registry)
+	if len(status) != 12 || len(observed) != 5 {
+		t.Fatalf("series after the runner: %d status, %d observed; want 12 and 5", len(status), len(observed))
+	}
+	var sum, sumObserved float64
+	for _, v := range status {
+		sum += v
+	}
+	for _, v := range observed {
+		sumObserved += v
+	}
+	if sum != float64(published) || sumObserved != float64(published) {
+		t.Fatalf("gauges count %v and %v published exits, the database has %d", sum, sumObserved, published)
+	}
 }

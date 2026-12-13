@@ -129,13 +129,3 @@ func TestPublishedExits_ReadFailureRemovesSeriesAndLogsOncePerStreak(t *testing.
 		t.Fatalf("a second streak logged %d warnings in all, want 2:\n%s", n, logs.String())
 	}
 }
-
-func TestPublishedExits_NodeRunnerKeepsOneConnection(t *testing.T) {
-	p, err := newPublishedExits(nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r := nodeRunner(nil, p); r.Name != "nodes.schedule" || r.Peak != 1 {
-		t.Fatalf("runner = %s peak %d, want nodes.schedule peak 1", r.Name, r.Peak)
-	}
-}
