@@ -1,0 +1,12 @@
+# /etc/systemd/system/fvpn-backup-metrics.timer
+# Refreshes the backup repository metrics file every 15 minutes (§16.5, §17.2).
+[Unit]
+Description=Freedom VPN Central PostgreSQL Backup Repository Metrics Timer
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00 UTC
+OnBootSec=2min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

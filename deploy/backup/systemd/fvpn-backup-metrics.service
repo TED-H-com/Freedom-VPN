@@ -1,0 +1,32 @@
+# /etc/systemd/system/fvpn-backup-metrics.service
+# Writes the backup repository's state for monitoring (§16.5, §17.2, docs/ops/backups.md §5.2).
+# backup.sh metrics reads `pgbackrest info` and replaces
+# /var/lib/fvpn-backup-metrics/fvpn-backup.prom, a Prometheus text file for a
+# node_exporter textfile collector. The unit fails when the repository is not ok,
+# after writing fvpn_backup_repository_ok 0. The state directory sits beside
+# /var/lib/fvpn, not inside it: that directory is the fvpn account's (mode 0700)
+# and holds the signing vault.
+[Unit]
+Description=Freedom VPN Central PostgreSQL Backup Repository Metrics
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env
+ExecStartPre=/bin/sh -c 'test -n "$PGBACKREST_REPO1_CIPHER_PASS"'
+ExecStart=/usr/local/lib/fvpn/backup/backup.sh --stanza fvpn --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup.prom metrics
+# A hung repository read must not hold back every later run.
+TimeoutStartSec=5min
+StateDirectory=fvpn-backup-metrics
+StateDirectoryMode=0755
+UMask=0022
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# pgbackrest info only reads the repository; it writes its log.
+ReadWritePaths=/var/log/pgbackrest
+ReadOnlyPaths=/etc/pgbackrest

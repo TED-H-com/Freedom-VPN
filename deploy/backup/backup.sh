@@ -12,17 +12,21 @@
 #   diff            Execute a physical differential base backup
 #   wal-switch      Force a PostgreSQL WAL segment switch and verify archiving
 #   info            Print pgBackRest repository inventory as JSON
+#   metrics         Write the repository's backup state to --metrics-file (Prometheus text format)
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 STANZA="${FVPN_PGBACKREST_STANZA:-fvpn}"
 CONTAINER="${FVPN_BACKUP_CONTAINER:-}"
 DB_USER="${FVPN_BACKUP_DB_USER:-}"
 DB_NAME="${FVPN_BACKUP_DB_NAME:-fvpn}"
+METRICS_FILE="${FVPN_BACKUP_METRICS_FILE:-}"
 ACTION=""
 
 usage() {
 	cat >&2 <<'EOF'
-Usage: backup.sh [options] <stanza-create|check|full|diff|wal-switch|info>
+Usage: backup.sh [options] <stanza-create|check|full|diff|wal-switch|info|metrics>
 
 Options:
   --stanza <name>       pgBackRest stanza name (default: fvpn)
@@ -30,6 +34,7 @@ Options:
   --db-user <user>      PostgreSQL user (default: fvpn in container, postgres on host)
   --db-name <db>        PostgreSQL database name (default: fvpn)
   --type <full|diff>    Backup type alias for full or diff
+  --metrics-file <path> File the metrics action replaces (must end in .prom)
   -h, --help            Show this help message
 EOF
 }
@@ -56,7 +61,11 @@ while [[ $# -gt 0 ]]; do
 		ACTION="${2:-}"
 		shift 2
 		;;
-	stanza-create | check | full | diff | wal-switch | info)
+	--metrics-file)
+		METRICS_FILE="${2:-}"
+		shift 2
+		;;
+	stanza-create | check | full | diff | wal-switch | info | metrics)
 		ACTION="$1"
 		shift
 		;;
@@ -151,6 +160,17 @@ wal-switch)
 	;;
 info)
 	run_pgbackrest --output=json info
+	;;
+metrics)
+	if [[ -z "$METRICS_FILE" ]]; then
+		echo "backup.sh: metrics requires --metrics-file" >&2
+		exit 2
+	fi
+	# A failed info still writes the file, with fvpn_backup_repository_ok 0.
+	info_status=0
+	info_json="$(run_pgbackrest --output=json info)" || info_status=$?
+	printf '%s\n' "$info_json" | python3 -I "${SCRIPT_DIR}/backup-metrics.py" \
+		--stanza "$STANZA" --info-status "$info_status" --out "$METRICS_FILE"
 	;;
 *)
 	echo "backup.sh: unsupported action: $ACTION" >&2

@@ -307,6 +307,7 @@ func TestSECOPS05_StaticAssetsAndChecklistContract(t *testing.T) {
 		"deploy/backup/backup.sh",
 		"deploy/backup/restore-pitr.sh",
 		"deploy/backup/verify.sh",
+		"deploy/backup/backup-metrics.py",
 		"deploy/backup/post-restore-checklist.sql",
 		"deploy/backup/systemd/fvpn-backup-full.service",
 		"deploy/backup/systemd/fvpn-backup-full.timer",
@@ -314,6 +315,8 @@ func TestSECOPS05_StaticAssetsAndChecklistContract(t *testing.T) {
 		"deploy/backup/systemd/fvpn-backup-diff.timer",
 		"deploy/backup/systemd/fvpn-backup-verify.service",
 		"deploy/backup/systemd/fvpn-backup-verify.timer",
+		"deploy/backup/systemd/fvpn-backup-metrics.service",
+		"deploy/backup/systemd/fvpn-backup-metrics.timer",
 		"deploy/backup/systemd/postgresql-archiver-env.conf",
 	}
 	for _, rel := range requiredFiles {
