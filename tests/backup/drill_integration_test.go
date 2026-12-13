@@ -360,6 +360,22 @@ func TestAT30_BackupPITRDrill(t *testing.T) {
 	// 14. Exercise deploy/backup/verify.sh against the backup repository volume.
 	verifyScript := filepath.Join(repoRoot, "deploy", "backup", "verify.sh")
 	verifyJSONPath := filepath.Join(workTmp, "verify-result.json")
+	// The metrics file goes into a directory of its own, as it does in the
+	// metrics timer's state directory. A symlink already at its name must be
+	// replaced, never followed: in production another account owns the
+	// directory and verify.sh runs as root.
+	verifyMetricsDir := filepath.Join(workTmp, "verify-metrics")
+	if err := os.Mkdir(verifyMetricsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	verifyMetricsPath := filepath.Join(verifyMetricsDir, "fvpn-backup-verify.prom")
+	verifyMetricsDecoy := filepath.Join(workTmp, "verify-metrics-decoy")
+	if err := os.WriteFile(verifyMetricsDecoy, []byte("decoy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(verifyMetricsDecoy, verifyMetricsPath); err != nil {
+		t.Fatal(err)
+	}
 	verifyStart := time.Now()
 	verifyOut := runCmd(ctx, t, repoRoot, nil, "bash", verifyScript,
 		"--stanza", "fvpn",
@@ -369,8 +385,10 @@ func TestAT30_BackupPITRDrill(t *testing.T) {
 		"--verify-prefix", names.VerifyPrefix,
 		"--migrate-bin", migrateBinAmd64,
 		"--json-out", verifyJSONPath,
+		"--metrics-file", verifyMetricsPath,
 	)
-	verifyRTOMs := time.Since(verifyStart).Milliseconds()
+	verifyEnd := time.Now()
+	verifyRTOMs := verifyEnd.Sub(verifyStart).Milliseconds()
 	if !strings.Contains(verifyOut, "status=PASS") {
 		t.Fatalf("verify.sh did not report status=PASS:\n%s", verifyOut)
 	}
@@ -380,9 +398,11 @@ func TestAT30_BackupPITRDrill(t *testing.T) {
 		t.Fatal(err)
 	}
 	var archiveState struct {
-		ArchiverLagMs   int64  `json:"archiver_lag_ms"`
-		RepositoryLagMs int64  `json:"repository_archive_lag_ms"`
-		RepositoryWAL   string `json:"repository_newest_wal"`
+		ArchiverLagMs     int64  `json:"archiver_lag_ms"`
+		RepositoryLagMs   int64  `json:"repository_archive_lag_ms"`
+		RepositoryWAL     string `json:"repository_newest_wal"`
+		MigrationsApplied int64  `json:"migrations_applied"`
+		LocalRestoreMs    int64  `json:"local_restore_verify_ms"`
 	}
 	if err := json.Unmarshal(verifyBytes, &archiveState); err != nil {
 		t.Fatal(err)
@@ -390,6 +410,12 @@ func TestAT30_BackupPITRDrill(t *testing.T) {
 	if archiveState.RepositoryWAL == "" {
 		t.Fatal("missing repository WAL evidence")
 	}
+	checkVerifyMetricsFile(t, verifyMetricsDir, verifyMetricsPath, verifyMetricsDecoy, verifyStart, verifyEnd, map[string]float64{
+		"fvpn_backup_verify_local_restore_seconds":          float64(archiveState.LocalRestoreMs) / 1000,
+		"fvpn_backup_verify_archiver_lag_seconds":           float64(archiveState.ArchiverLagMs) / 1000,
+		"fvpn_backup_verify_repository_archive_lag_seconds": float64(archiveState.RepositoryLagMs) / 1000,
+		"fvpn_backup_verify_migrations_applied":             float64(archiveState.MigrationsApplied),
+	})
 
 	// 15. Collect SHA-256 digests of the backup set files from the pgBackRest repository.
 	digests := collectRepoDigests(ctx, t, names.PrimaryContainer)
@@ -798,4 +824,63 @@ func handoverSQL(markdown string) []string {
 		}
 	}
 	return queries
+}
+
+// checkVerifyMetricsFile reads the file a passing verify.sh wrote: a regular
+// 0644 file that replaced the symlink at its name without writing through it,
+// no temporary file left beside it, the five verify gauges in order, measured
+// values that match the run's JSON, and a pass time inside the run.
+func checkVerifyMetricsFile(t *testing.T, dir, path, decoy string, start, end time.Time, want map[string]float64) {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatalf("verify.sh wrote no metrics file: %v", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 {
+		t.Fatalf("verify metrics file mode = %v, want a regular 0644 file", info.Mode())
+	}
+	if b, err := os.ReadFile(decoy); err != nil || string(b) != "decoy\n" {
+		t.Fatalf("verify.sh wrote through the symlink at the metrics file's name: %q %v", b, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if len(names) != 1 || names[0] != filepath.Base(path) {
+		t.Fatalf("metrics directory holds %v, want only %s", names, filepath.Base(path))
+	}
+	text, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples, families := parseMetricsFile(t, string(text))
+	wantFamilies := []string{
+		"fvpn_backup_verify_last_pass_timestamp_seconds",
+		"fvpn_backup_verify_local_restore_seconds",
+		"fvpn_backup_verify_archiver_lag_seconds",
+		"fvpn_backup_verify_repository_archive_lag_seconds",
+		"fvpn_backup_verify_migrations_applied",
+	}
+	if strings.Join(families, ",") != strings.Join(wantFamilies, ",") {
+		t.Fatalf("verify metrics families = %v, want %v:\n%s", families, wantFamilies, text)
+	}
+	if len(samples) != len(wantFamilies) {
+		t.Fatalf("verify metrics hold %d samples, want one per family:\n%s", len(samples), text)
+	}
+	for key, v := range want {
+		if got, ok := samples[key]; !ok || got != v {
+			t.Errorf("verify metrics %s = %v (present %v), want %v from the run's JSON:\n%s", key, got, ok, v, text)
+		}
+	}
+	if samples["fvpn_backup_verify_migrations_applied"] < 1 {
+		t.Errorf("verify metrics report no applied migrations:\n%s", text)
+	}
+	pass := samples["fvpn_backup_verify_last_pass_timestamp_seconds"]
+	if pass < float64(start.Unix()) || pass > float64(end.Unix()) {
+		t.Errorf("fvpn_backup_verify_last_pass_timestamp_seconds = %v, want between %d and %d", pass, start.Unix(), end.Unix())
+	}
 }

@@ -6,6 +6,9 @@
 # `--network none` container, verifies schema migration status via `fvpn-migrate status`,
 # runs the read-only post-restore checklist (`post-restore-checklist.sql`),
 # prints archive ages and local restore/verification duration, and cleans up all temporary Docker resources on exit.
+# With --metrics-file, a PASS also replaces a Prometheus text file with the pass time
+# and the run's measurements; a failed run leaves the file as it was, so the pass
+# time ages until the next PASS (docs/ops/backups.md §5.2).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +26,8 @@ DB_NAME="${FVPN_BACKUP_DB_NAME:-fvpn}"
 TARGET_TIME=""
 MIGRATE_BIN=""
 JSON_OUT=""
+METRICS_FILE=""
+METRICS_TMP=""
 
 usage() {
 	cat >&2 <<'EOF'
@@ -42,6 +47,7 @@ Options:
   --db-name <db>                PostgreSQL database (default: fvpn)
   --migrate-bin <path>          Optional prebuilt fvpn-migrate linux/amd64 binary
   --json-out <path>             Optional file path to write JSON measurement summary
+  --metrics-file <path>         Optional Prometheus text file to replace after a PASS (must end in .prom)
   -h, --help                    Show this help message
 EOF
 }
@@ -96,6 +102,10 @@ while [[ $# -gt 0 ]]; do
 		JSON_OUT="${2:-}"
 		shift 2
 		;;
+	--metrics-file)
+		METRICS_FILE="${2:-}"
+		shift 2
+		;;
 	-h | --help)
 		usage
 		exit 0
@@ -127,6 +137,22 @@ if { [[ -z "$REPO_VOLUME" ]] && [[ "$HOST_REPO" == 0 ]]; } ||
 	echo "verify.sh: select --repo-volume or --host-repo" >&2
 	exit 2
 fi
+# Refuse an unusable metrics file before any restore work, not after a PASS.
+if [[ -n "$METRICS_FILE" ]]; then
+	if [[ "$METRICS_FILE" != *.prom ]]; then
+		echo "verify.sh: --metrics-file must end in .prom" >&2
+		exit 2
+	fi
+	METRICS_DIR="$(dirname "$METRICS_FILE")"
+	if [[ ! -d "$METRICS_DIR" || ! -w "$METRICS_DIR" ]]; then
+		echo "verify.sh: --metrics-file directory is missing or not writable: $METRICS_DIR" >&2
+		exit 2
+	fi
+	if [[ -d "$METRICS_FILE" && ! -L "$METRICS_FILE" ]]; then
+		echo "verify.sh: --metrics-file names a directory: $METRICS_FILE" >&2
+		exit 2
+	fi
+fi
 
 VERIFY_CONTAINER="${VERIFY_PREFIX}-pg"
 VERIFY_VOLUME="${VERIFY_PREFIX}-pgdata"
@@ -148,6 +174,9 @@ cleanup() {
 	docker volume rm -f "$VERIFY_VOLUME" >/dev/null 2>&1 || true
 	if [[ -n "$WORK_TMP" ]] && [[ -d "$WORK_TMP" ]]; then
 		rm -rf "$WORK_TMP"
+	fi
+	if [[ -n "$METRICS_TMP" ]]; then
+		rm -f "$METRICS_TMP"
 	fi
 }
 trap cleanup EXIT
@@ -281,6 +310,50 @@ if [[ -n "$JSON_OUT" ]]; then
   "status": "PASS"
 }
 EOF
+fi
+
+# Milliseconds as decimal seconds (whole seconds, then three digits of
+# milliseconds), without floating point in the shell.
+RTO_WHOLE="$((RTO_MS / 1000))"
+RTO_FRACTION="$(printf '%03d' "$((RTO_MS % 1000))")"
+ARCHIVER_LAG_WHOLE="$((ARCHIVER_LAG_MS / 1000))"
+ARCHIVER_LAG_FRACTION="$(printf '%03d' "$((ARCHIVER_LAG_MS % 1000))")"
+REPOSITORY_LAG_WHOLE="$((REPOSITORY_LAG_MS / 1000))"
+REPOSITORY_LAG_FRACTION="$(printf '%03d' "$((REPOSITORY_LAG_MS % 1000))")"
+
+if [[ -n "$METRICS_FILE" ]]; then
+	# The directory can belong to another account (the metrics timer's state
+	# directory is owned by postgres), so this never follows a name in it:
+	# the temporary file gets an unpredictable name and is created with
+	# O_EXCL (noclobber on a name that does not exist yet), it is 0644 from
+	# the umask rather than a chmod by name, and mv -T renames it over the
+	# target without treating the target as a directory. The temporary name
+	# does not end in .prom, so a textfile collector skips it, and a reader
+	# never sees half a file.
+	METRICS_TMP="$(mktemp -u "${METRICS_DIR}/.fvpn-backup-verify-metrics.XXXXXXXXXXXX")"
+	(
+		umask 022
+		set -o noclobber
+		cat >"$METRICS_TMP" <<EOF
+# HELP fvpn_backup_verify_last_pass_timestamp_seconds When verify.sh last passed, in Unix seconds.
+# TYPE fvpn_backup_verify_last_pass_timestamp_seconds gauge
+fvpn_backup_verify_last_pass_timestamp_seconds $(date +%s)
+# HELP fvpn_backup_verify_local_restore_seconds Seconds the last passing run took to restore and check the backup in its isolated container.
+# TYPE fvpn_backup_verify_local_restore_seconds gauge
+fvpn_backup_verify_local_restore_seconds ${RTO_WHOLE}.${RTO_FRACTION}
+# HELP fvpn_backup_verify_archiver_lag_seconds Seconds since the primary last archived a WAL segment, read by the last passing run.
+# TYPE fvpn_backup_verify_archiver_lag_seconds gauge
+fvpn_backup_verify_archiver_lag_seconds ${ARCHIVER_LAG_WHOLE}.${ARCHIVER_LAG_FRACTION}
+# HELP fvpn_backup_verify_repository_archive_lag_seconds Age of the newest WAL segment in the repository copy that the last passing run restored.
+# TYPE fvpn_backup_verify_repository_archive_lag_seconds gauge
+fvpn_backup_verify_repository_archive_lag_seconds ${REPOSITORY_LAG_WHOLE}.${REPOSITORY_LAG_FRACTION}
+# HELP fvpn_backup_verify_migrations_applied Applied migrations in the database that the last passing run restored.
+# TYPE fvpn_backup_verify_migrations_applied gauge
+fvpn_backup_verify_migrations_applied ${APPLIED_COUNT}
+EOF
+	)
+	mv -fT "$METRICS_TMP" "$METRICS_FILE"
+	METRICS_TMP=""
 fi
 
 if [[ "${FVPN_VERIFY_PRINT_CHECKLIST:-0}" == "1" ]]; then
