@@ -1,6 +1,6 @@
 # Database and retention index
 
-**Current cut:** [follow-up 83](follow-up-83.md).
+**Current cut:** [follow-up 84](follow-up-84.md).
 
 **[Follow-up 18](follow-up-18.md) (2026-10-31 EDT):** Deploy migration 00192 before the new control binary; installer corrections require the new evidence key and bound.
 

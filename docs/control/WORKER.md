@@ -149,6 +149,20 @@ the read fails neither gauge is exported, and the worker logs
 `OUTBOX_BACKLOG_READ_FAILED` once until a read succeeds. While the worker hold is
 set, or a recovery mode limits what the worker claims, due events wait and the
 oldest due age grows, so an alert on it leaves those times out.
+`fvpn_worker_wal_archiving` is 1 when the database server's `archive_mode` is
+`on` or `always` and 0 when it is `off`.
+`fvpn_worker_wal_last_archived_age_seconds`, `fvpn_worker_wal_archive_failing`
+and `fvpn_worker_wal_archive_failures` give the seconds since the server last
+archived a WAL segment, whether its last failed push is newer than its last
+success, and its failed pushes since its statistics were reset (#638). The
+claim loop that reads the backlog reads `pg_stat_archiver` right after it, under
+its own 5 second timeout and with the server's own clock. The age is the value
+at the last read plus the worker's own time since then, so it keeps growing if
+reads stop. With archiving off only `fvpn_worker_wal_archiving` is exported, and
+the age is also missing before the first archived segment after a statistics
+reset. While the read fails none of the four is exported, and the worker logs
+`WAL_ARCHIVER_READ_FAILED` once until a read succeeds. The gauges describe the
+server's archiver, not the backup repository.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

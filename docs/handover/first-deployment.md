@@ -610,6 +610,23 @@ absent(fvpn_worker_outbox_due)
 
 A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery.
 
+**WAL archiving.** Right after the backlog, the worker reads the database server's WAL archiver under its own 5 second timeout (#638):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_wal_'
+```
+
+With the archiving fragment from Step 5 in place, `fvpn_worker_wal_archiving` reads `1`, and Step 5's first backup archived a segment, so `fvpn_worker_wal_last_archived_age_seconds` prints too. With `archive_timeout = 300s` the age stays under about five minutes plus the time a push takes. The age grows by the worker's own clock between reads, so it keeps rising if the worker stops reading. Alert on the [backup guide's §5.1](../ops/backups.md#5-monitoring--alerting-signals-165-172) warning and critical thresholds, on a failed last push, and on a missing age, which also covers archiving turned off and a failed read:
+
+```text
+max(fvpn_worker_wal_last_archived_age_seconds) > 360
+max(fvpn_worker_wal_last_archived_age_seconds) > 600
+max(fvpn_worker_wal_archive_failing) == 1
+absent(fvpn_worker_wal_last_archived_age_seconds)
+```
+
+A failed read is logged once as `WAL_ARCHIVER_READ_FAILED`. These gauges describe the server's archiver, not the repository: `backup.sh info` in the backup guide's §5.2 still shows whether the WAL reached it.
+
 **Retention purge.** `fvpn-retention-purge` calls the database's `purge_retained` once for each of its four targets: raw usage payloads, usage rollups, audit events and closed members (`internal/db/cmd/fvpn-retention-purge/main.go`). It takes each period from the usage configuration that `control.json` names and cuts at the UTC midnight at or before that age. The database refuses a cutoff newer than its own `retention_config` minimum, which is 35 days, 13 months, 180 days and 30 days by default. It deletes only payloads that clean rollups cover. For a member closed before the cutoff it deletes nothing: it clears the email, display name, admin notes, suspension reason and device names, signs out the member's browser sessions and marks the member cleared, and it keeps the member's id, status, closure date, sign-in binding and billing records. It records one `retention.purge` audit row for each target. So each period in `usage.json` must be at least the matching database value; `closed_member_retention_days` is optional and defaults to 30. Service logs are not purged. First print the cutoffs without connecting to the database:
 
 ```sh
@@ -910,4 +927,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog (Step 12).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12).

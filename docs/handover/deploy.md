@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 82](follow-up-82.md), #633 and #634 at `0904035e`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 83](follow-up-83.md), #635 and #636 at `90a3468a`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
