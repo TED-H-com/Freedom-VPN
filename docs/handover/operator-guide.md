@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -213,8 +213,8 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
 
    - Central status ages from the last accepted receipt (`last_seen_at`): stale at `min(90 seconds, online_seconds)` and offline at `online_seconds`. `node.staleness.sweep` is scheduled at `min(reconcile_seconds, 60 seconds)`; dispatch or retries can delay visibility. Investigation includes the last accepted receipt, worker/scheduler health and sweep dead letters. An accepted report restores `online`; status alone proves neither route withdrawal nor loss of lease-authorized forwarding. See [liveness calibration](calibration.md#14-lease-durations-max_offline_seconds-node-lifetimes-and-health-attestation-61-64-13-163-165-d-053-d-058-d-074).
    - The worker counts published exits on `127.0.0.1:9092/metrics`: `fvpn_worker_published_exits{control_status,safety_status}` by their node's control and safety status, and `fvpn_worker_published_exits_observed{publication_observed}` by observed publication state, read after each node schedule cycle (#633, `docs/control/WORKER.md`). Every worker exports the same fleet-wide counts, so take the largest value across workers. A published exit whose node is not `online`, whose safety status is not `passed` or whose publication is not `active` needs the investigation above; [walkthrough Step 17](first-deployment.md#step-17-publish-the-exit-and-read-back-end-to-end) gives the alerts. Neither gauge is exported while the worker cannot read them, and the worker logs `PUBLISHED_EXITS_READ_FAILED` once.
-4. **Check Audit Anomalies (`audit_anomalies_total`)**:
-   - Verify that `fvpn-control` logs zero `WARN audit row omitted` events (`audit_anomalies_total = 0`).
+4. **Check Audit Anomalies (`fvpn_control_audit_rows_omitted_total`)**:
+   - Check that `fvpn_control_audit_rows_omitted_total` on each control's `127.0.0.1:9091/metrics` did not increase over the last day (#650). It counts, by reason, each time an audit read omitted a stored row that does not fit the API contract, from `0` at control's start; the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. Each increase matches a `WARN audit row omitted` line in the control journal with the row ID and reason; summed over reasons, the counter equals the `audit_anomalies_total` that line carries.
 
 ### 1.2 Weekly Operator Tasks
 

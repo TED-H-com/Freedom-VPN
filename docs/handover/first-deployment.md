@@ -695,6 +695,20 @@ absent(fvpn_worker_retention_purge_last_timestamp_seconds)
 
 A failed read is logged once as `RETENTION_PURGE_READ_FAILED`. A target that keeps failing, for example because `usage.json` asks for less than the database keeps, fires the first alert 26 hours after its last success. After a restore the value is the newest purge that the restored history holds, until the purge that the [backup guide](../ops/backups.md#32-retention--post-restore-data-minimization-164-172) runs before the cluster returns to service.
 
+**Audit rows omitted.** An administrator's audit read (`GET /admin/audit-events`) skips a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID and a fixed reason; the code that wrote the row owns the fix. Control counts each skip on its metrics listener (`apps/control/auditomitted.go`, #650):
+
+```sh
+curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_audit_rows_omitted_total'
+```
+
+It prints eight lines, one for each reason (`occurred_at`, `actor_type`, `actor_id`, `result`, `action`, `resource_type`, `resource_id` and `changes`), each `0` on a new deployment. Each control counts its own reads from `0` at startup, and a row read twice counts twice, so alert on any increase over a day:
+
+```text
+increase(fvpn_control_audit_rows_omitted_total[1d]) > 0
+```
+
+When it fires, the control journal's `audit row omitted` lines name each row and its reason.
+
 ## Step 13. Produce release evidence, then build and register the first release
 
 The manifest needs an SBOM, a notices file and a source archive. `build-manifest` only reads `sbom_url`, `sbom_path` or `sbom_sha256`, `notices_url` and `source_url` (`packaging/release/manifest.go:35`). `fvpn-release evidence` writes all three from the packaged artifacts (`packaging/release/evidence.go`). Package both architectures as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release). Then, on the same build workstation, in the same clean checkout of the release commit and with the same Go toolchain and module cache:
@@ -969,4 +983,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

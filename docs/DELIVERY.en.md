@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 90](handover/follow-up-90.md) records #649 and #650 at `f930c6a6`. Control now exports `fvpn_control_audit_rows_omitted_total`, which counts by reason each time an administrator's audit read omits a stored row whose value does not fit the API contract, with every reason at 0 from startup (#650). The operator guide's daily audit check, which asked for a count that only log lines carried, now names the counter. Walkthrough Step 12 and its list of what the product does not do describe it, and Step 12 gives an alert on any increase over a day. The control operations guide describes the counter. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 89](handover/follow-up-89.md) records #647 and #648 at `0f4e22e6`. Control now exports `fvpn_control_signing_key_not_after_seconds`, the time at which the vault key it uses for each purpose except `release` expires, or 0 when it has no usable key of that purpose or cannot read the vault, and it rereads the vault every minute (#648). An alert two weeks ahead fires before control stops signing and nodes waiting for a new lease or desired state stop serving. The control guide, the walkthrough's Step 6 and its list of what the product does not do, and the operator guide's weekly key check and signing-key rotation steps describe the gauge, and Step 6 gives the alert. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 88](handover/follow-up-88.md) records #645 and #646 at `e026249b`. Each worker now exports `fvpn_worker_retention_purge_last_timestamp_seconds`, the time at which the newest successful retention purge of each target that `purge_retained` accepts started, read from the audit history, or 0 when the history holds none (#646). The value is a time, not an age, so an alert on how long ago it was fires when the daily purge stops or one target keeps failing, even if the worker stops reading. The worker guide, the walkthrough's Step 12 and its list of what the product does not do, and the operator guide's weekly retention check describe the gauge, and Step 12 gives an alert when a target has not purged successfully for 26 hours. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -127,9 +129,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 89](handover/follow-up-89.md) preserves #647 and #648
-at `0f4e22e6`. The earlier [follow-up 88](handover/follow-up-88.md)
-retains #645 and #646 at `e026249b`. Later results have their own acceptance records.
+[follow-up 90](handover/follow-up-90.md) preserves #649 and #650
+at `f930c6a6`. The earlier [follow-up 89](handover/follow-up-89.md)
+retains #647 and #648 at `0f4e22e6`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
