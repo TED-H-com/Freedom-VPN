@@ -100,6 +100,11 @@ type Dispatcher struct {
 	updateTargets        *prometheus.GaugeVec
 	updateTargetsOldest  *prometheus.GaugeVec
 	updateTargetsFailing atomic.Bool
+	// The usage ledger gauges describe the ledger's mode and how long since its
+	// state was last set, read with the backlog; a failed read resets them.
+	ledgerMode        *prometheus.GaugeVec
+	ledgerModeAge     *growingAge
+	ledgerModeFailing atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -153,12 +158,16 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 			Help: "Active targets of fleet update batches still in progress (stored progress waiting or running), by what each needs: needs_attention when the update batch API marks the target as needing attention, as when its update failed or rolled back, the watchdog found it applying or checking for longer than the stuck window, or it reported already current on another release; otherwise waiting_online while it waits for its node, or in_progress while it is queued, downloading, verifying, applying or checking; a target that finished without needing attention is not counted, and once its batch finishes the batch operation's status carries any failure; 0 when no target is in the state; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"state"}),
 		updateTargetsOldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_update_targets_oldest_phase_seconds",
 			Help: "Seconds, by the database server's clock, since the target in each state that entered its current update phase earliest entered it, counted from the batch's creation for a target with no job yet; 0 when no target is in the state; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"state"}),
+		ledgerMode: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_usage_ledger_mode",
+			Help: "1 for the usage ledger's current mode and 0 for the other two: frozen from fvpn-usage-admin freeze, reconciling from begin-recovery until complete-recovery, normal otherwise; while it is not normal, workers claim only the outbox work that recovery allows and fair-use sweeps and the scheduled member work that waits for recovery do not run; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"mode"}),
+		ledgerModeAge: &growingAge{desc: prometheus.NewDesc("fvpn_worker_usage_ledger_mode_seconds",
+			"Seconds since the usage ledger state was last set, by freeze, begin-recovery or complete-recovery (a repeated freeze sets it again), or since the migration that created the ledger when none has run, by the database server's clock: the age at the last read, read with the outbox backlog, plus the time since that read, so it keeps growing if reads stop; no series while the read fails.", nil, nil)},
 		feedCodes: map[string]bool{}}
 	// The read age counts from startup, so a worker whose reads fail from the
 	// start shows a growing age and not a missing series.
 	d.backlogReadAge.set(0)
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil, d.updateTargets, d.updateTargetsOldest} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil, d.updateTargets, d.updateTargetsOldest, d.ledgerMode, d.ledgerModeAge} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -398,17 +407,31 @@ const updateTargetsSQL = `SELECT CASE WHEN attention THEN 'needs_attention' WHEN
 // deadline like the WAL archiver read.
 const updateTargetsTimeout = 5 * time.Second
 
+// UsageLedgerModes are the modes fvpn_worker_usage_ledger_mode exports, the
+// modes the usage_ledger_state CHECK constraint allows.
+var UsageLedgerModes = []string{string(usagepkg.LedgerModeNormal), string(usagepkg.LedgerModeFrozen), string(usagepkg.LedgerModeReconciling)}
+
+// usageLedgerModeSQL reads the usage ledger singleton's mode and the seconds
+// since its state was last set, by the server's clock. Every update of the row
+// is a freeze, begin-recovery or complete-recovery, and touch_updated_at sets
+// updated_at to the update's own time.
+const usageLedgerModeSQL = `SELECT mode,extract(epoch FROM statement_timestamp()-updated_at)::float8 FROM usage_ledger_state`
+
+// usageLedgerModeTimeout bounds the usage ledger read, which has its own
+// deadline like the WAL archiver read.
+const usageLedgerModeTimeout = 5 * time.Second
+
 // observeBacklog exports the outbox backlog, then the WAL archiver, the
 // retention purges, the operations that need attention, the DNS publication
-// state and the fleet update targets still in progress, at most once per
-// backlogEvery for the whole dispatcher, with one read in flight at a time. A failed read never fails the claim that follows: it removes that
-// read's series and logs once until a read succeeds, and the backlog read
-// age keeps growing. A read cancelled by
-// shutdown changes nothing, and a read that takes longer than its deadline
-// (backlogEvery, then walArchiverTimeout, retentionPurgeTimeout,
-// operationsAttentionTimeout, dnsPublicationTimeout and updateTargetsTimeout)
-// fails, so
-// it cannot hold up a claim.
+// state, the fleet update targets still in progress and the usage ledger
+// mode, at most once per backlogEvery for the whole dispatcher, with one read
+// in flight at a time. A failed read never fails the claim that follows: it
+// removes that read's series and logs once until a read succeeds, and the
+// backlog read age keeps growing. A read cancelled by shutdown changes
+// nothing, and a read that takes longer than its deadline (backlogEvery, then
+// walArchiverTimeout, retentionPurgeTimeout, operationsAttentionTimeout,
+// dnsPublicationTimeout, updateTargetsTimeout and usageLedgerModeTimeout)
+// fails, so it cannot hold up a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
 	next := d.backlogNext.Load()
@@ -435,8 +458,46 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	d.readDNSPublication(ctx, dnsCtx)
 	cancel()
 	targetsCtx, cancel := context.WithTimeout(ctx, updateTargetsTimeout)
-	defer cancel()
 	d.readUpdateTargets(ctx, targetsCtx)
+	cancel()
+	ledgerCtx, cancel := context.WithTimeout(ctx, usageLedgerModeTimeout)
+	defer cancel()
+	d.readUsageLedgerMode(ctx, ledgerCtx)
+}
+
+// readUsageLedgerMode exports the usage ledger's mode and the age of its state.
+// After a successful read every mode has a series, 1 for the current one. A
+// failed read, a missing ledger row or a mode outside the list removes both
+// gauges and logs once until a read succeeds.
+func (d *Dispatcher) readUsageLedgerMode(ctx, readCtx context.Context) {
+	var mode string
+	var age float64
+	err := d.pool.QueryRow(readCtx, usageLedgerModeSQL).Scan(&mode, &age)
+	if err == nil && !slices.Contains(UsageLedgerModes, mode) {
+		err = errors.New("usage ledger read returned an unexpected mode")
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.ledgerMode.Reset()
+		d.ledgerModeAge.reset()
+		if !d.ledgerModeFailing.Swap(true) && d.log != nil {
+			d.log.Warn("usage ledger read failed; fvpn_worker_usage_ledger_mode is not exported until a read succeeds", "error_code", "USAGE_LEDGER_READ_FAILED")
+		}
+		return
+	}
+	if d.ledgerModeFailing.Swap(false) && d.log != nil {
+		d.log.Info("usage ledger read recovered")
+	}
+	for _, m := range UsageLedgerModes {
+		v := 0.0
+		if m == mode {
+			v = 1
+		}
+		d.ledgerMode.WithLabelValues(m).Set(v)
+	}
+	d.ledgerModeAge.set(age)
 }
 
 // readUpdateTargets exports the active targets of fleet update batches still
