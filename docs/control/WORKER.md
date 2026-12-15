@@ -219,6 +219,26 @@ The claim loop that reads the backlog reads both after the operations, under its
 own 5 second timeout. They are fleet-wide values, the same on every worker.
 While the read fails neither is exported, and the worker logs
 `DNS_PUBLICATION_READ_FAILED` once until a read succeeds.
+`fvpn_worker_update_targets{state}` counts the active targets of fleet update
+batches whose stored progress is still waiting or running, by what each needs
+(#656). A target is `needs_attention` when the update batch API marks it as
+needing attention: its update failed, rolled back or was blocked, the watchdog
+found it applying or checking for longer than the stuck window, or it reported
+already current on another release. Otherwise it is `waiting_online` while it
+waits for its node, or `in_progress` while it is queued, downloading, verifying,
+applying or checking. Each state is 0 when no target is in it. A target that
+finished without needing attention, or whose node was revoked or retired, is not
+counted, and once a batch finishes its operation's status carries any failure,
+so the gauge does not stay raised for an old batch.
+`fvpn_worker_update_targets_oldest_phase_seconds{state}` is how long, by the
+database server's clock, the target in each state that entered its current phase
+earliest has been in it, counted from the batch's creation for a target with no
+job yet. The read uses the update batch API's own state and attention rules from
+`internal/fleetupdate`, so the counts agree with what the update batch API shows
+for each batch. The claim loop that reads the backlog reads both after the DNS
+profiles, under its own 5 second timeout. They are fleet-wide values, the same
+on every worker. While the read fails neither is exported, and the worker logs
+`UPDATE_TARGETS_READ_FAILED` once until a read succeeds.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

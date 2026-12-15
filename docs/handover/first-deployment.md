@@ -727,6 +727,23 @@ absent(fvpn_worker_dns_profiles)
 
 Give the first alert a `for` of 30 minutes, since a newly activated profile is unserved until it is published. Activating a new revision of a threat feed unserves the profiles that pin the old revision, so activate a profile revision that pins the new one right after it; the operator guide's weekly DNS check lists the heads and the feed refresh state. A failed read is logged once as `DNS_PUBLICATION_READ_FAILED`.
 
+**Fleet update targets.** Right after the DNS profiles, the worker reads the targets of the fleet update batches still in progress (#656):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_update_targets(_oldest_phase_seconds)?[{]'
+```
+
+It prints `fvpn_worker_update_targets` and `fvpn_worker_update_targets_oldest_phase_seconds` for `needs_attention`, `waiting_online` and `in_progress`, all `0` until the first update batch. A target needs attention when the update batch API flags it: its update failed, rolled back or was blocked, it stayed applying or checking past `nodes.json:stuck_seconds`, or it reported already current on another release. A target waits online while central waits for its node to come online, and it is in progress from then until its update succeeds. Finished batches are not counted, so a flag clears when its batch finishes; the batch operation's status keeps any failure. The values are the same on every worker. Alert when a target needs attention, when the oldest target in progress has been in one phase for an hour, when a target has waited a day for its node, and when no worker exports the gauges, which also happens while the read fails:
+
+```text
+max(fvpn_worker_update_targets{state="needs_attention"}) > 0
+max(fvpn_worker_update_targets_oldest_phase_seconds{state="in_progress"}) > 3600
+max(fvpn_worker_update_targets_oldest_phase_seconds{state="waiting_online"}) > 86400
+absent(fvpn_worker_update_targets)
+```
+
+Downloading and verifying are not covered by the stuck window, so the second alert is the one that catches an update that stops partway. A target that has waited a day means its node has stayed offline that long, and the batch stays open until the node comes back. The operator guide's handling of `needs_attention` lists what to look at on the target. A failed read is logged once as `UPDATE_TARGETS_READ_FAILED`.
+
 **Audit rows omitted.** An administrator's audit read (`GET /admin/audit-events`) skips a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID and a fixed reason; the code that wrote the row owns the fix. Control counts each skip on its metrics listener (`apps/control/auditomitted.go`, #650):
 
 ```sh
@@ -1015,4 +1032,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served and when each threat feed approval ends (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
