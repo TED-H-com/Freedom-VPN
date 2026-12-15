@@ -1,9 +1,13 @@
 # /etc/systemd/system/fvpn-backup-verify.service
 # Daily isolated restore & schema/checklist verification of the latest backup (§17.2, AT30).
+# A PASS replaces /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom for a node_exporter
+# textfile collector (docs/ops/backups.md §5.2). That directory is the metrics unit's
+# state directory, so this unit pulls that unit in and starts after it. If the file
+# cannot be replaced, verify.sh warns and the verification result stands.
 [Unit]
 Description=Freedom VPN Central PostgreSQL Isolated Restore Verification
-After=network-online.target docker.service
-Wants=network-online.target
+After=network-online.target docker.service fvpn-backup-metrics.service
+Wants=network-online.target fvpn-backup-metrics.service
 Requires=docker.service
 
 [Service]
@@ -12,7 +16,7 @@ User=root
 Group=root
 EnvironmentFile=/etc/fvpn/secrets/pgbackrest-repo.env
 ExecStartPre=/bin/sh -c 'test -n "$PGBACKREST_REPO1_CIPHER_PASS"'
-ExecStart=/usr/local/lib/fvpn/backup/verify.sh --stanza fvpn --host-repo --primary-host --db-user postgres --migrate-bin /usr/local/bin/fvpn-migrate
+ExecStart=/usr/local/lib/fvpn/backup/verify.sh --stanza fvpn --host-repo --primary-host --db-user postgres --migrate-bin /usr/local/bin/fvpn-migrate --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom
 NoNewPrivileges=true
 Environment=FVPN_BACKUP_SCRATCH_ROOT=/var/lib/fvpn/backup-verify
 # Disk storage visible to Docker bind mounts; never PrivateTmp or tmpfs.
