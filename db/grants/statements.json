@@ -1150,6 +1150,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT CASE WHEN attention THEN 'needs_attention' WHEN state='waiting_online' THEN 'waiting_online' ELSE 'in_progress' END,count(*),extract(epoch FROM statement_timestamp()-min(since))::float8 FROM (SELECT CASE WHEN t.target_state<>'active' THEN t.target_state WHEN j.id IS NOT NULL THEN j.state WHEN t.target_generation<n.update_generation THEN 'superseded' ELSE 'waiting_online' END AS state,(coalesce(j.needs_attention,false) OR coalesce(j.state IN ('failed','rolled_back','blocked'),false) OR coalesce(j.state='already_current' AND n.current_release_id IS DISTINCT FROM j.release_id,false)) AS attention,coalesce(j.phase_since,b.created_at) AS since FROM update_batch_progress p JOIN update_batches b ON b.id=p.batch_id JOIN update_targets t ON t.batch_id=b.id JOIN nodes n ON n.id=t.node_id LEFT JOIN LATERAL (SELECT id,state,needs_attention,release_id,phase_since FROM update_jobs WHERE target_id=t.id ORDER BY attempt DESC LIMIT 1) j ON true WHERE p.state IN ('waiting','running') AND t.target_state='active') x WHERE attention OR state IN ('queued','waiting_online','downloading','verifying','applying','checking') GROUP BY 1",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT CASE WHEN t.target_state<>'active' THEN t.target_state WHEN j.id IS NOT NULL THEN j.state WHEN t.target_generation<n.update_generation THEN 'superseded' ELSE 'waiting_online' END FROM update_targets t JOIN nodes n ON n.id=t.node_id LEFT JOIN LATERAL (SELECT id,state FROM update_jobs WHERE target_id=t.id ORDER BY attempt DESC LIMIT 1) j ON true WHERE t.batch_id=$1",
    "roles": [
     "fvpn_control",

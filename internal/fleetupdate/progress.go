@@ -265,6 +265,15 @@ func setTargetResultEvidence(target *api.UpdateTarget, raw []byte) error {
 // must be strictly after authorization; another incarnation never confirms work.
 const needsAttentionSQL = `coalesce(j.needs_attention,false) OR coalesce(j.state IN ('failed','rolled_back','blocked'),false) OR coalesce(j.state='already_current' AND n.current_release_id IS DISTINCT FROM j.release_id,false)`
 
+// TargetStateSQL and NeedsAttentionSQL are the target state and attention
+// rules GetBatch reports, for the worker's update target gauges, whose test
+// checks that their read uses the same rules. Both read t (update_targets),
+// n (nodes) and j (the target's latest update_jobs attempt).
+const (
+	TargetStateSQL    = targetStateSQL
+	NeedsAttentionSQL = needsAttentionSQL
+)
+
 // D-062: a generationless receipt has no observation incarnation to confirm
 // update work. This nullable marker survives raw-heartbeat retention; the numeric
 // cache remains a separate monotonic high-water mark for allocation and ordering.
