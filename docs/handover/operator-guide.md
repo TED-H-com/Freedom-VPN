@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -193,7 +193,8 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
 
    - The [portal’s 13-rule node summary](../portal/README.md#10-node-summary-181) describes only the listed node fields. Only `online_serving` gets the green success badge. The overview chooses the latest readable `last_seen_at` by parsed instant, displays the original API string, and uses the no-report label when none is readable.
 2. **Inspect Failed or Stuck Asynchronous Operations (`GET /api/v1/admin/operations/{operation_id}`)**:
-   - Check operations with `status = 'failed'` or `status = 'partially_succeeded'`:
+   - Check `fvpn_worker_operations{status}` on `127.0.0.1:9092/metrics` (#652): the count of operations that are `pending`, `running`, `failed` or `partially_succeeded`, with `fvpn_worker_operations_last_update_timestamp_seconds` for when one in each status last changed and `fvpn_worker_operations_oldest_update_seconds` for how long the one that changed least recently has gone without a change (`docs/control/WORKER.md`). Every worker exports the same fleet-wide values, so take the largest value across workers. A failed or partially succeeded operation that changed in the last day, or a pending or running one that has not changed for an hour, needs a look; the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts. None of the three is exported while the worker cannot read them, and the worker logs `OPERATIONS_READ_FAILED` once.
+   - List those operations with their error codes, the most recent change first:
      ```sql
      SELECT id, kind, status, resource_type, resource_id, error_code, updated_at
      FROM operations

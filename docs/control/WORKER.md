@@ -186,6 +186,22 @@ reading. A target whose purge fails keeps the time of its last success. After a
 restore it is the newest purge that the restored history holds. While the read
 fails no series is exported, and the worker logs `RETENTION_PURGE_READ_FAILED`
 once until a read succeeds.
+`fvpn_worker_operations{status}` counts the operations in each status that may
+need an operator: `pending`, `running`, `failed` and `partially_succeeded`
+(#652). `fvpn_worker_operations_oldest_update_seconds{status}` is the seconds
+since the operation in that status that changed least recently last changed, and
+`fvpn_worker_operations_last_update_timestamp_seconds{status}` is the Unix time
+at which the one that changed most recently last changed, both by the database
+server's clock and 0 when no operation is in the status. Succeeded and
+superseded operations are not read. A failed or partially succeeded operation
+stays in its status until it is retried, so its count does not return to 0 by
+itself: alert on a new failure with the last update time, and on an operation
+that stops moving with the oldest update age. The claim loop that reads the
+backlog reads them after the retention purges, under its own 5 second timeout,
+through the partial index that migration `00199` adds. They are fleet-wide
+values, the same on every worker. While the read fails none of the three is
+exported, and the worker logs `OPERATIONS_READ_FAILED` once until a read
+succeeds.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only
