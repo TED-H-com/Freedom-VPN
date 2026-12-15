@@ -695,6 +695,22 @@ absent(fvpn_worker_retention_purge_last_timestamp_seconds)
 
 A failed read is logged once as `RETENTION_PURGE_READ_FAILED`. A target that keeps failing, for example because `usage.json` asks for less than the database keeps, fires the first alert 26 hours after its last success. After a restore the value is the newest purge that the restored history holds, until the purge that the [backup guide](../ops/backups.md#32-retention--post-restore-data-minimization-164-172) runs before the cluster returns to service.
 
+**Operations that need attention.** Right after the retention purges, the worker reads the operations that are `pending`, `running`, `failed` or `partially_succeeded` (#652):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_operations(_oldest_update_seconds|_last_update_timestamp_seconds)?[{]'
+```
+
+It prints twelve lines, three for each status. `fvpn_worker_operations` is the count in the status, `fvpn_worker_operations_oldest_update_seconds` how long ago the operation that changed least recently last changed, and `fvpn_worker_operations_last_update_timestamp_seconds` the Unix time at which the one that changed most recently last changed; a status with no operation reads `0` on all three. The values are the same on every worker. A failed or partially succeeded operation stays in its status until it is retried, so its count does not return to `0` by itself. Alert when an operation failed or partially succeeded in the last day, when an operation has been `pending` or `running` for an hour without a change, and when no worker exports the gauges, which also happens while the read fails:
+
+```text
+time() - max by (status) (fvpn_worker_operations_last_update_timestamp_seconds{status=~"failed|partially_succeeded"}) < 86400
+max by (status) (fvpn_worker_operations_oldest_update_seconds{status=~"pending|running"}) > 3600
+absent(fvpn_worker_operations)
+```
+
+The first alert clears a day after the last such change; the operator guide's daily check lists the operations with their error codes. An hour is well past the default retry budget of a worker event, about 4 to 9 minutes of backoff with `worker_attempts` 10 and `worker_backoff_max_seconds` 300, so raise it if you raised those. A fleet update batch's operation stays `running` without a change while its targets apply the release, so during a rollout the second alert can fire for it: read the batch with `GET /api/v1/admin/update-batches/{batch_id}` before you treat it as stuck. A failed read is logged once as `OPERATIONS_READ_FAILED`.
+
 **Audit rows omitted.** An administrator's audit read (`GET /admin/audit-events`) skips a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID and a fixed reason; the code that wrote the row owns the fix. Control counts each skip on its metrics listener (`apps/control/auditomitted.go`, #650):
 
 ```sh
@@ -983,4 +999,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded and the operations that are pending, running, failed or partially succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

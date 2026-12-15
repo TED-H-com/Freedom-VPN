@@ -1,0 +1,122 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 90](docs/handover/follow-up-90.md), #649 and #650 at f930c6a6.\n**Previous archived checkpoint:** [follow-up 89](docs/handover/follow-up-89.md), #647 and #648 at 0f4e22e6.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 91](docs/handover/follow-up-91.md), #651 and #652 at d0d53c54.\n**Previous archived checkpoint:** [follow-up 90](docs/handover/follow-up-90.md), #649 and #650 at f930c6a6.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 90](docs/handover/follow-up-90.md)，#649 與 #650，版本 f930c6a6。\n**前次封存的交付切點：**[follow-up 89](docs/handover/follow-up-89.md)，#647 與 #648，版本 0f4e22e6。\n",
+    "after": "**最近封存的交付切點：**[follow-up 91](docs/handover/follow-up-91.md)，#651 與 #652，版本 d0d53c54。\n**前次封存的交付切點：**[follow-up 90](docs/handover/follow-up-90.md)，#649 與 #650，版本 f930c6a6。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 91](handover/follow-up-91.md) records #651 and #652 at `d0d53c54`. Each worker now exports `fvpn_worker_operations{status}`, `fvpn_worker_operations_oldest_update_seconds{status}` and `fvpn_worker_operations_last_update_timestamp_seconds{status}` for operations that are pending, running, failed or partially succeeded, every status at 0 when no operation is in it, read through a partial index that migration `00199` adds (#652). The operator guide's daily check of failed or stuck operations, which was a SQL query, now names the gauges. The worker guide, the database guide's migration table, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for an operation that failed in the last day, for one that has stayed pending or running for an hour without a change and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 38296,
+    "before": "[follow-up 90](handover/follow-up-90.md) preserves #649 and #650\nat `f930c6a6`. The earlier [follow-up 89](handover/follow-up-89.md)\nretains #647 and #648 at `0f4e22e6`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 91](handover/follow-up-91.md) preserves #651 and #652\nat `d0d53c54`. The earlier [follow-up 90](handover/follow-up-90.md)\nretains #649 and #650 at `f930c6a6`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 91](handover/follow-up-91.md) 記錄 `d0d53c54` 的 #651 與 #652。每個 worker 現在匯出 `fvpn_worker_operations{status}`、`fvpn_worker_operations_oldest_update_seconds{status}` 與 `fvpn_worker_operations_last_update_timestamp_seconds{status}`，涵蓋 pending、running、failed 與 partially_succeeded 的作業，沒有作業的狀態為 0，並透過遷移 `00199` 新增的部分索引讀取（#652）。維運指南原本以 SQL 查詢進行的每日失敗或停滯作業檢查，現在改為這些 gauge。worker 指南、資料庫指南的遷移表、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供一天內有作業失敗、作業停在 pending 或 running 一小時沒有變動，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 35696,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 90](handover/follow-up-90.md)\n保存 `f930c6a6` 的 #649 與 #650 交付切點；較早的\n[follow-up 89](handover/follow-up-89.md) 保留 `0f4e22e6` 的 #647 與 #648。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 91](handover/follow-up-91.md)\n保存 `d0d53c54` 的 #651 與 #652 交付切點；較早的\n[follow-up 90](handover/follow-up-90.md) 保留 `f930c6a6` 的 #649 與 #650。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 12670,
+    "before": "",
+    "after": "`fvpn_worker_operations{status}` counts the operations in each status that may\nneed an operator: `pending`, `running`, `failed` and `partially_succeeded`\n(#652). `fvpn_worker_operations_oldest_update_seconds{status}` is the seconds\nsince the operation in that status that changed least recently last changed, and\n`fvpn_worker_operations_last_update_timestamp_seconds{status}` is the Unix time\nat which the one that changed most recently last changed, both by the database\nserver's clock and 0 when no operation is in the status. Succeeded and\nsuperseded operations are not read. A failed or partially succeeded operation\nstays in its status until it is retried, so its count does not return to 0 by\nitself: alert on a new failure with the last update time, and on an operation\nthat stops moving with the oldest update age. The claim loop that reads the\nbacklog reads them after the retention purges, under its own 5 second timeout,\nthrough the partial index that migration `00199` adds. They are fleet-wide\nvalues, the same on every worker. While the read fails none of the three is\nexported, and the worker logs `OPERATIONS_READ_FAILED` once until a read\nsucceeds.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 90](follow-up-90.md).\n",
+    "after": "**Current cut:** [follow-up 91](follow-up-91.md).\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 4317,
+    "before": "",
+    "after": "| `00199_operations_attention_index.sql` | §14.4, §17.1 (#652): a partial index on `operations(status, updated_at)` that holds only `pending`, `running`, `failed` and `partially_succeeded` operations, so the worker's read of the operations that need attention ([worker guide](../control/WORKER.md)) does not scan the succeeded and superseded history. The worker already reads `operations`, so the grant set is unchanged. The index is built without `CONCURRENTLY`, so writes to `operations` wait while it builds. Apply before the new worker; the read works without the index but scans the table. Down drops the index. |\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 61382,
+    "before": "",
+    "after": "**Operations that need attention.** Right after the retention purges, the worker reads the operations that are `pending`, `running`, `failed` or `partially_succeeded` (#652):\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_operations(_oldest_update_seconds|_last_update_timestamp_seconds)?[{]'\n```\n\nIt prints twelve lines, three for each status. `fvpn_worker_operations` is the count in the status, `fvpn_worker_operations_oldest_update_seconds` how long ago the operation that changed least recently last changed, and `fvpn_worker_operations_last_update_timestamp_seconds` the Unix time at which the one that changed most recently last changed; a status with no operation reads `0` on all three. The values are the same on every worker. A failed or partially succeeded operation stays in its status until it is retried, so its count does not return to `0` by itself. Alert when an operation failed or partially succeeded in the last day, when an operation has been `pending` or `running` for an hour without a change, and when no worker exports the gauges, which also happens while the read fails:\n\n```text\ntime() - max by (status) (fvpn_worker_operations_last_update_timestamp_seconds{status=~\"failed|partially_succeeded\"}) < 86400\nmax by (status) (fvpn_worker_operations_oldest_update_seconds{status=~\"pending|running\"}) > 3600\nabsent(fvpn_worker_operations)\n```\n\nThe first alert clears a day after the last such change; the operator guide's daily check lists the operations with their error codes. An hour is well past the default retry budget of a worker event, about 4 to 9 minutes of backoff with `worker_attempts` 10 and `worker_backoff_max_seconds` 300, so raise it if you raised those. A fleet update batch's operation stays `running` without a change while its targets apply the release, so during a rollout the second alert can fire for it: read the batch with `GET /api/v1/admin/update-batches/{batch_id}` before you treat it as stuck. A failed read is logged once as `OPERATIONS_READ_FAILED`.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 87467,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded and the operations that are pending, running, failed or partially succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 17093,
+    "before": "   - Check operations with `status = 'failed'` or `status = 'partially_succeeded'`:\n",
+    "after": "   - Check `fvpn_worker_operations{status}` on `127.0.0.1:9092/metrics` (#652): the count of operations that are `pending`, `running`, `failed` or `partially_succeeded`, with `fvpn_worker_operations_last_update_timestamp_seconds` for when one in each status last changed and `fvpn_worker_operations_oldest_update_seconds` for how long the one that changed least recently has gone without a change (`docs/control/WORKER.md`). Every worker exports the same fleet-wide values, so take the largest value across workers. A failed or partially succeeded operation that changed in the last day, or a pending or running one that has not changed for an hour, needs a look; the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts. None of the three is exported while the worker cannot read them, and the worker logs `OPERATIONS_READ_FAILED` once.\n   - List those operations with their error codes, the most recent change first:\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 89](../handover/follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 89](../handover/follow-up-89.md), #647 and #648 at `0f4e22e6`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; the registers below retain that cut's content.\n"
+  }
+]
