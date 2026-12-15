@@ -711,6 +711,22 @@ absent(fvpn_worker_operations)
 
 The first alert clears a day after the last such change; the operator guide's daily check lists the operations with their error codes. An hour is well past the default retry budget of a worker event, about 4 to 9 minutes of backoff with `worker_attempts` 10 and `worker_backoff_max_seconds` 300, so raise it if you raised those. A fleet update batch's operation stays `running` without a change while its targets apply the release, so during a rollout the second alert can fire for it: read the batch with `GET /api/v1/admin/update-batches/{batch_id}` before you treat it as stuck. A failed read is logged once as `OPERATIONS_READ_FAILED`.
 
+**DNS profiles and threat feed approvals.** Right after the operations, the worker reads whether each active DNS profile can be served and when each threat feed approval ends (#654):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_(dns_profiles|threat_feed_valid_until_seconds)[{]'
+```
+
+It prints `fvpn_worker_dns_profiles` for `served` and `unserved`, both `0` until a DNS profile is activated, and one `fvpn_worker_threat_feed_valid_until_seconds` line for each threat feed code with an active revision, none before the first. A profile is unserved while the document lookup refuses its resolver document: from its activation until the worker publishes it, after its head is withdrawn, and once a threat feed approval it pins ends or is replaced. Every feed approval has a `valid_until`, the time in that line; from then the worker does not fetch the feed and the profiles that pin it are unserved. The values are the same on every worker. Alert when a profile stays unserved, when a feed approval ends within two weeks, and when no worker exports the gauges, which also happens while the read fails:
+
+```text
+max(fvpn_worker_dns_profiles{state="unserved"}) > 0
+min by (feed_code) (fvpn_worker_threat_feed_valid_until_seconds) - time() < 14 * 86400
+absent(fvpn_worker_dns_profiles)
+```
+
+Give the first alert a `for` of 30 minutes, since a newly activated profile is unserved until it is published. Activating a new revision of a threat feed unserves the profiles that pin the old revision, so activate a profile revision that pins the new one right after it; the operator guide's weekly DNS check lists the heads and the feed refresh state. A failed read is logged once as `DNS_PUBLICATION_READ_FAILED`.
+
 **Audit rows omitted.** An administrator's audit read (`GET /admin/audit-events`) skips a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID and a fixed reason; the code that wrote the row owns the fix. Control counts each skip on its metrics listener (`apps/control/auditomitted.go`, #650):
 
 ```sh
@@ -999,4 +1015,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded and the operations that are pending, running, failed or partially succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served and when each threat feed approval ends (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

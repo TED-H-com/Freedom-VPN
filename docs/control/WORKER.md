@@ -202,6 +202,23 @@ through the partial index that migration `00199` adds. They are fleet-wide
 values, the same on every worker. While the read fails none of the three is
 exported, and the worker logs `OPERATIONS_READ_FAILED` once until a read
 succeeds.
+`fvpn_worker_dns_profiles{state}` counts the active DNS profiles by whether the
+document lookup would serve their resolver document now: `served` or `unserved`,
+each 0 when no profile is in it (#654). A profile is served when its publication
+head is active and at its active revision and every threat feed revision it pins
+is active and inside its validity window, the same conditions as
+`LatestPublished` in `internal/dnspublish/store`. It is unserved from an
+activation until the worker publishes it, after its head is withdrawn, and once
+a feed approval it pins ends or is replaced.
+`fvpn_worker_threat_feed_valid_until_seconds{feed_code}` is the Unix time at
+which the validity window of each active threat feed revision ends, its
+payload's `valid_until`, the earliest when definitions share a feed code; a code
+with no active revision has no series. From that time the worker does not fetch
+the feed and the profiles that pin it are unserved, so alert on it weeks ahead.
+The claim loop that reads the backlog reads both after the operations, under its
+own 5 second timeout. They are fleet-wide values, the same on every worker.
+While the read fails neither is exported, and the worker logs
+`DNS_PUBLICATION_READ_FAILED` once until a read succeeds.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

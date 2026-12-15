@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -225,6 +225,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
    - `fvpn-backup-metrics.timer` writes the repository's state every 15 minutes to `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` for a node_exporter textfile collector: whether the repository is ok, the backup sets of each type, sets with checksum errors, and the stop time of the newest full, differential and incremental backup (#640). The [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info) gives alerts for a failed repository, a file the timer stopped writing, no backup in 26 hours and no full backup in 8 days. [Walkthrough Step 5](first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) enables the timer.
    - After each passing run, the daily verify unit replaces `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` beside it with the pass time, the local restore time, both archive lags and the applied migration count (#642). A failed run leaves the file, so the pass time ages; the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info) alerts when no verification has passed for 26 hours.
 2. **Review Fair-Use Policy (FUP) Tier Distribution, Threat-Feed Refresh State & DNS Resolver Publication (`/admin/policies`)**:
+   - Check `fvpn_worker_dns_profiles{state}` and `fvpn_worker_threat_feed_valid_until_seconds{feed_code}` on `127.0.0.1:9092/metrics` (#654): the active DNS profiles that the document lookup serves and does not serve, and when the approval of each active threat feed revision ends (`docs/control/WORKER.md`). Every worker exports the same fleet-wide values. An `unserved` count above 0 for more than 30 minutes, or a feed approval that ends within two weeks, needs a look; an ending approval needs a new threat feed revision with a later `valid_until`, activated with a profile revision that pins it. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts. Neither is exported while the worker cannot read them, and the worker logs `DNS_PUBLICATION_READ_FAILED` once.
    - Check `GET /api/v1/admin/policies?type=threat_feed` (`PolicyDefinition.threat_feed_status`, `D-054`, `D-058c`) and inspect `dns_publication_heads`, `dns_resolver_documents` (`00180_dns_publish.sql`), `dns_feed_refresh_state`, and `dns_feed_contents` (`00181_dns_feed_contents.sql`) to confirm all DNS profiles and threat feeds are healthy (`§12.2`, `§12.5`, `docs/dns/PUBLISH.md`, `docs/dns/FEEDS.md`):
      ```sql
      SELECT h.definition_id,

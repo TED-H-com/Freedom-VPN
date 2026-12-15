@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 92](handover/follow-up-92.md) records #653 and #654 at `b9eebb60`. Each worker now exports `fvpn_worker_dns_profiles{state}`, the active DNS profiles by whether the document lookup serves their resolver document, and `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`, when the approval of each active threat feed revision ends (#654). The operator guide's weekly DNS check, which read the publication and feed tables with SQL, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a profile that stays unserved, for a feed approval that ends within two weeks and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 91](handover/follow-up-91.md) records #651 and #652 at `d0d53c54`. Each worker now exports `fvpn_worker_operations{status}`, `fvpn_worker_operations_oldest_update_seconds{status}` and `fvpn_worker_operations_last_update_timestamp_seconds{status}` for operations that are pending, running, failed or partially succeeded, every status at 0 when no operation is in it, read through a partial index that migration `00199` adds (#652). The operator guide's daily check of failed or stuck operations, which was a SQL query, now names the gauges. The worker guide, the database guide's migration table, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for an operation that failed in the last day, for one that has stayed pending or running for an hour without a change and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 90](handover/follow-up-90.md) records #649 and #650 at `f930c6a6`. Control now exports `fvpn_control_audit_rows_omitted_total`, which counts by reason each time an administrator's audit read omits a stored row whose value does not fit the API contract, with every reason at 0 from startup (#650). The operator guide's daily audit check, which asked for a count that only log lines carried, now names the counter. Walkthrough Step 12 and its list of what the product does not do describe it, and Step 12 gives an alert on any increase over a day. The control operations guide describes the counter. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -131,9 +133,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 91](handover/follow-up-91.md) preserves #651 and #652
-at `d0d53c54`. The earlier [follow-up 90](handover/follow-up-90.md)
-retains #649 and #650 at `f930c6a6`. Later results have their own acceptance records.
+[follow-up 92](handover/follow-up-92.md) preserves #653 and #654
+at `b9eebb60`. The earlier [follow-up 91](handover/follow-up-91.md)
+retains #651 and #652 at `d0d53c54`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 92](handover/follow-up-92.md) 記錄 `b9eebb60` 的 #653 與 #654。每個 worker 現在匯出 `fvpn_worker_dns_profiles{state}`，依文件查詢是否提供其解析器文件區分的啟用中 DNS 設定檔數量，以及 `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`，每個啟用中威脅情資版本的核准結束時間（#654）。維運指南原本以 SQL 讀取發佈與情資表的每週 DNS 檢查，現在先讀這些 gauge。worker 指南、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供設定檔持續未被提供、情資核准將在兩週內結束，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 91](handover/follow-up-91.md) 記錄 `d0d53c54` 的 #651 與 #652。每個 worker 現在匯出 `fvpn_worker_operations{status}`、`fvpn_worker_operations_oldest_update_seconds{status}` 與 `fvpn_worker_operations_last_update_timestamp_seconds{status}`，涵蓋 pending、running、failed 與 partially_succeeded 的作業，沒有作業的狀態為 0，並透過遷移 `00199` 新增的部分索引讀取（#652）。維運指南原本以 SQL 查詢進行的每日失敗或停滯作業檢查，現在改為這些 gauge。worker 指南、資料庫指南的遷移表、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供一天內有作業失敗、作業停在 pending 或 running 一小時沒有變動，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 90](handover/follow-up-90.md) 記錄 `f930c6a6` 的 #649 與 #650。control 現在匯出 `fvpn_control_audit_rows_omitted_total`，依原因計算管理員讀取稽核紀錄時，因儲存值不符合 API 契約而略過資料列的次數；每個原因從啟動起即為 0（#650）。維運指南的每日稽核檢查原本要求的計數只出現在日誌中，現在改為這個計數器。部署演練步驟 12 與其產品尚未做到的事項說明它，步驟 12 並提供一天內任何增加即觸發的告警。control 營運指南說明這個計數器。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -119,9 +121,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 91](handover/follow-up-91.md)
-保存 `d0d53c54` 的 #651 與 #652 交付切點；較早的
-[follow-up 90](handover/follow-up-90.md) 保留 `f930c6a6` 的 #649 與 #650。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 92](handover/follow-up-92.md)
+保存 `b9eebb60` 的 #653 與 #654 交付切點；較早的
+[follow-up 91](handover/follow-up-91.md) 保留 `d0d53c54` 的 #651 與 #652。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
