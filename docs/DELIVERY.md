@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 94](handover/follow-up-94.md) 記錄 `26433456` 的 #657 與 #658。每個 worker 現在匯出每個已註冊節點，不論其出口是否已發布：`fvpn_worker_registered_nodes` 依控制狀態與安全狀態，`fvpn_worker_registered_nodes_data_health` 依資料健康狀態，`fvpn_worker_registered_node_checks` 依最新一次被接受回報中的每項檢查及其狀態（#658）。先前監控只看得到已發布出口的節點健康，所以出口尚未發布或已取消發布的節點，停止回報或安全檢查失敗時都無從察覺。維運指南的每日節點檢查讀取這些 gauge。worker 指南與部署演練步驟 15 說明它們，步驟 15 並提供節點不在線、安全狀態不是 `passed`、資料健康為 failed、檢查失敗，以及 gauge 消失時的告警，部署演練的產品尚未做到的事項也列出它們。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 93](handover/follow-up-93.md) 記錄 `c47ad255` 的 #655 與 #656。每個 worker 現在匯出 `fvpn_worker_update_targets{state}`，依是否需要處理、是否在等待節點上線或正在更新，區分仍在進行中的機群更新批次的有效目標數量，以及 `fvpn_worker_update_targets_oldest_phase_seconds{state}`，其中最早進入目前階段的目標已停留多久（#656）。計數依更新批次 API 的規則，所以被計為需要處理的目標，就是批次 API 標記的目標。維運指南原本逐批查看被標記更新目標的每日節點檢查，現在先讀這些 gauge。worker 指南、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供目標需要處理、更新在同一階段停留一小時、目標等待節點上線達一天，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 92](handover/follow-up-92.md) 記錄 `b9eebb60` 的 #653 與 #654。每個 worker 現在匯出 `fvpn_worker_dns_profiles{state}`，依文件查詢是否提供其解析器文件區分的啟用中 DNS 設定檔數量，以及 `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`，每個啟用中威脅情資版本的核准結束時間（#654）。維運指南原本以 SQL 讀取發佈與情資表的每週 DNS 檢查，現在先讀這些 gauge。worker 指南、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供設定檔持續未被提供、情資核准將在兩週內結束，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -123,9 +125,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 93](handover/follow-up-93.md)
-保存 `c47ad255` 的 #655 與 #656 交付切點；較早的
-[follow-up 92](handover/follow-up-92.md) 保留 `b9eebb60` 的 #653 與 #654。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 94](handover/follow-up-94.md)
+保存 `26433456` 的 #657 與 #658 交付切點；較早的
+[follow-up 93](handover/follow-up-93.md) 保留 `c47ad255` 的 #655 與 #656。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

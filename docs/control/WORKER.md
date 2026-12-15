@@ -136,6 +136,26 @@ the largest value across workers with `max()`. While the read fails neither
 gauge is exported, and the worker logs `PUBLISHED_EXITS_READ_FAILED` once until a
 read succeeds. While the worker hold is set the staleness sweep waits, so a
 published exit's node does not turn stale or offline in these counts.
+`fvpn_worker_registered_nodes{control_status,safety_status}` counts every
+registered node, with or without a published exit, by control and safety status,
+with a series for each of the twelve pairs (#658). Enrolling, revoked and
+retired nodes are not counted, and a node that has enrolled but not yet reported
+counts as `offline` with safety status `unknown`.
+`fvpn_worker_registered_nodes_data_health{data_health}` counts the same nodes by
+data health as the node detail shows it, with a series for each of the four
+values. Control sets it from the latest accepted report and can lower it from
+what the node reported, for example when its tunnel probe failed; it is
+`unknown` for a node that has not reported.
+`fvpn_worker_registered_node_checks{check,status}` counts them by each check in
+their latest accepted report and its status, with a series for each of the ten
+checks and three statuses. A node keeps its last report's checks while it is
+stale or offline, and a check it did not report is not counted. The node
+schedule runner reads all three after the published exits, one statement at a
+time on the same connection. They are fleet-wide counts, the same on every
+worker. While the read fails none of them is exported, and the worker logs
+`REGISTERED_NODES_READ_FAILED` once until a read succeeds. While the worker hold
+is set the staleness sweep waits, so a node does not turn stale or offline in
+these counts either.
 `fvpn_worker_outbox_due` counts undelivered outbox events that are due now,
 claimed or not, leaving out dead letters, and
 `fvpn_worker_outbox_oldest_due_seconds` is how long the oldest of them has been
