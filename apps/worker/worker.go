@@ -94,6 +94,12 @@ type Dispatcher struct {
 	feedValidUntil *prometheus.GaugeVec
 	feedCodes      map[string]bool
 	dnsFailing     atomic.Bool
+	// The update target gauges describe the targets of fleet update batches
+	// still in progress, by what they need, read with the backlog; a failed
+	// read resets them.
+	updateTargets        *prometheus.GaugeVec
+	updateTargetsOldest  *prometheus.GaugeVec
+	updateTargetsFailing atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -143,12 +149,16 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 			Help: "Active DNS profiles by whether nodes can be given their resolver document: served when the profile's publication head is active and at its active revision and every threat feed revision it pins is active and inside its validity window, unserved otherwise, as from an activation until the worker publishes it or once a pinned feed approval ends or is replaced; 0 when no profile is in the state; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"state"}),
 		feedValidUntil: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_threat_feed_valid_until_seconds",
 			Help: "Unix time at which the validity window of each active threat feed revision ends (its payload's valid_until), by feed code, the earliest when active definitions share a code; from then on the feed is not refreshed and a DNS profile that pins the revision is not served; read with the outbox backlog; the same on every worker; no series for a feed with no active revision or while the read fails."}, []string{"feed_code"}),
+		updateTargets: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_update_targets",
+			Help: "Active targets of fleet update batches still in progress (stored progress waiting or running), by what each needs: needs_attention when the update batch API marks the target as needing attention, as when its update failed or rolled back, the watchdog found it applying or checking for longer than the stuck window, or it reported already current on another release; otherwise waiting_online while it waits for its node, or in_progress while it is queued, downloading, verifying, applying or checking; targets that finished are not counted, and once its batch finishes the batch operation's status carries any failure; 0 when no target is in the state; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"state"}),
+		updateTargetsOldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_update_targets_oldest_phase_seconds",
+			Help: "Seconds, by the database server's clock, since the target in each state that entered its current update phase earliest entered it, counted from the batch's creation for a target with no job yet; 0 when no target is in the state; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"state"}),
 		feedCodes: map[string]bool{}}
 	// The read age counts from startup, so a worker whose reads fail from the
 	// start shows a growing age and not a missing series.
 	d.backlogReadAge.set(0)
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil, d.updateTargets, d.updateTargetsOldest} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -362,16 +372,42 @@ const threatFeedValidUntilSQL = `SELECT r.payload->>'feed_code',extract(epoch FR
 // which has its own deadline like the WAL archiver read.
 const dnsPublicationTimeout = 5 * time.Second
 
+// UpdateTargetStates are the states fvpn_worker_update_targets exports for the
+// active targets of fleet update batches still in progress.
+var UpdateTargetStates = []string{"needs_attention", "waiting_online", "in_progress"}
+
+// updateTargetsSQL counts the active targets of update batches whose stored
+// progress is waiting or running by what each needs, with the seconds since
+// the target that entered its current phase earliest entered it, by the
+// server's clock. The target state and the attention rule are
+// fleetupdate.TargetStateSQL and fleetupdate.NeedsAttentionSQL, the rules
+// GetBatch reports, so the counts agree with the batch API. A target whose
+// node is revoked or retired is cancelled and not counted.
+const updateTargetsSQL = `SELECT CASE WHEN attention THEN 'needs_attention' WHEN state='waiting_online' THEN 'waiting_online' ELSE 'in_progress' END,count(*),extract(epoch FROM statement_timestamp()-min(since))::float8
+ FROM (SELECT CASE WHEN t.target_state<>'active' THEN t.target_state
+ WHEN j.id IS NOT NULL THEN j.state
+ WHEN t.target_generation<n.update_generation THEN 'superseded'
+ ELSE 'waiting_online' END AS state,(coalesce(j.needs_attention,false) OR coalesce(j.state IN ('failed','rolled_back','blocked'),false) OR coalesce(j.state='already_current' AND n.current_release_id IS DISTINCT FROM j.release_id,false)) AS attention,coalesce(j.phase_since,b.created_at) AS since
+ FROM update_batch_progress p JOIN update_batches b ON b.id=p.batch_id JOIN update_targets t ON t.batch_id=b.id JOIN nodes n ON n.id=t.node_id
+ LEFT JOIN LATERAL (SELECT id,state,needs_attention,release_id,phase_since FROM update_jobs WHERE target_id=t.id ORDER BY attempt DESC LIMIT 1) j ON true
+ WHERE p.state IN ('waiting','running') AND t.target_state='active') x
+ WHERE attention OR state IN ('queued','waiting_online','downloading','verifying','applying','checking')
+ GROUP BY 1`
+
+// updateTargetsTimeout bounds the update target read, which has its own
+// deadline like the WAL archiver read.
+const updateTargetsTimeout = 5 * time.Second
+
 // observeBacklog exports the outbox backlog, then the WAL archiver, the
-// retention purges, the operations that need attention and the DNS
-// publication state, at most once per backlogEvery for the whole dispatcher,
-// with
-// one read in flight at a time. A failed read never fails the claim that follows: it removes that
+// retention purges, the operations that need attention, the DNS publication
+// state and the fleet update targets still in progress, at most once per
+// backlogEvery for the whole dispatcher, with one read in flight at a time. A failed read never fails the claim that follows: it removes that
 // read's series and logs once until a read succeeds, and the backlog read
 // age keeps growing. A read cancelled by
 // shutdown changes nothing, and a read that takes longer than its deadline
 // (backlogEvery, then walArchiverTimeout, retentionPurgeTimeout,
-// operationsAttentionTimeout and dnsPublicationTimeout) fails, so
+// operationsAttentionTimeout, dnsPublicationTimeout and updateTargetsTimeout)
+// fails, so
 // it cannot hold up a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
@@ -396,8 +432,55 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	d.readOperations(ctx, operationsCtx)
 	cancel()
 	dnsCtx, cancel := context.WithTimeout(ctx, dnsPublicationTimeout)
-	defer cancel()
 	d.readDNSPublication(ctx, dnsCtx)
+	cancel()
+	targetsCtx, cancel := context.WithTimeout(ctx, updateTargetsTimeout)
+	defer cancel()
+	d.readUpdateTargets(ctx, targetsCtx)
+}
+
+// readUpdateTargets exports the active targets of fleet update batches still
+// in progress. Every state has its two series after a successful read, at 0
+// when no target is in it. A failed read, or one that returns a state outside
+// the list or a state twice, removes every series and logs once until a read
+// succeeds.
+func (d *Dispatcher) readUpdateTargets(ctx, readCtx context.Context) {
+	type read struct {
+		count  int64
+		oldest float64
+	}
+	byState := make(map[string]read, len(UpdateTargetStates))
+	rows, err := d.pool.Query(readCtx, updateTargetsSQL)
+	if err == nil {
+		var state string
+		var r read
+		_, err = pgx.ForEachRow(rows, []any{&state, &r.count, &r.oldest}, func() error {
+			if _, seen := byState[state]; seen || !slices.Contains(UpdateTargetStates, state) {
+				return errors.New("update targets read returned an unexpected state")
+			}
+			byState[state] = r
+			return nil
+		})
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.updateTargets.Reset()
+		d.updateTargetsOldest.Reset()
+		if !d.updateTargetsFailing.Swap(true) && d.log != nil {
+			d.log.Warn("update targets read failed; fvpn_worker_update_targets is not exported until a read succeeds", "error_code", "UPDATE_TARGETS_READ_FAILED")
+		}
+		return
+	}
+	if d.updateTargetsFailing.Swap(false) && d.log != nil {
+		d.log.Info("update targets read recovered")
+	}
+	for _, state := range UpdateTargetStates {
+		r := byState[state]
+		d.updateTargets.WithLabelValues(state).Set(float64(r.count))
+		d.updateTargetsOldest.WithLabelValues(state).Set(max(r.oldest, 0))
+	}
 }
 
 func (d *Dispatcher) readBacklog(ctx, readCtx context.Context) {
