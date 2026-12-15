@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,8 @@ func TestSEC02_AuditRedactionFiltersAndStableCursor(t *testing.T) {
 func TestSEC02_MalformedAuditRowsDoNotPoisonPages(t *testing.T) {
 	pool := dbtest.New(t)
 	var logs bytes.Buffer
-	s := Store{Pool: pool, Logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	omitted := map[string]int{}
+	s := Store{Pool: pool, Logger: slog.New(slog.NewJSONHandler(&logs, nil)), OnOmitted: func(reason string) { omitted[reason]++ }}
 	base := db.AuditEvent{Actor: uuid.NewString(), ActorType: "admin", Action: "node.update", Resource: "node:" + uuid.NewString(), Result: "succeeded", SchemaVersion: 1, Before: []byte(`{}`), After: []byte(`{}`)}
 	// IDs are tied on occurred_at within this transaction. Malformed rows
 	// surround the valid rows so boundaries and empty pages are exercised.
@@ -144,6 +146,9 @@ func TestSEC02_MalformedAuditRowsDoNotPoisonPages(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), marker) || strings.Count(logs.String(), `"msg":"audit row omitted"`) != 9 || !strings.Contains(logs.String(), `"audit_anomalies_total":9`) {
 		t.Fatal("anomaly logs missing or unsafe", logs.String())
+	}
+	if want := map[string]int{"actor_type": 1, "resource_type": 1, "resource_id": 1, "actor_id": 1, "action": 1, "result": 1, "occurred_at": 3}; !maps.Equal(omitted, want) {
+		t.Fatalf("omitted reasons = %v, want %v", omitted, want)
 	}
 }
 

@@ -90,11 +90,19 @@ func Diff(before, after map[string]any, allow ...string) (json.RawMessage, json.
 	return bb, aa, e
 }
 
+// OmittedReasons are the fixed reasons a read omits a stored row for: the
+// field whose stored value does not fit the API contract. They are the only
+// values recordAnomaly logs and passes to Store.OnOmitted.
+var OmittedReasons = []string{"occurred_at", "actor_type", "actor_id", "result", "action", "resource_type", "resource_id", "changes"}
+
 // Store must not be copied after use. Anomalies counts malformed row encounters,
 // not distinct rows; a fresh page may encounter the same malformed row again.
 type Store struct {
-	Pool      *pgxpool.Pool
-	Logger    *slog.Logger
+	Pool   *pgxpool.Pool
+	Logger *slog.Logger
+	// OnOmitted, when set, is called with the reason for each omitted row
+	// encounter, after the encounter is counted and logged. It must not block.
+	OnOmitted func(reason string)
 	anomalies atomic.Uint64
 }
 
@@ -108,6 +116,9 @@ func (s *Store) recordAnomaly(ctx context.Context, id uuid.UUID, reason string) 
 	}
 	// Never log the malformed values, SQL, diffs or underlying parse errors.
 	logger.WarnContext(ctx, "audit row omitted", "audit_event_id", id, "reason", reason, "audit_anomalies_total", count)
+	if s.OnOmitted != nil {
+		s.OnOmitted(reason)
+	}
 }
 
 func (s *Store) ListAuditEvents(ctx context.Context, r gen.ListAuditEventsRequestObject) (gen.ListAuditEventsResponseObject, error) {

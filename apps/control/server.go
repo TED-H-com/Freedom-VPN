@@ -362,7 +362,15 @@ func core() Domain {
 				}
 			}
 		}
-		return Built{Handlers: []any{operations.Store{Pool: d.Pool}, &audit.Store{Pool: d.Pool, Logger: d.Logger}}, Runners: []func(context.Context) error{cleanup}}, nil
+		auditStore := &audit.Store{Pool: d.Pool, Logger: d.Logger}
+		if d.Metrics != nil {
+			omitted, err := newAuditRowsOmitted(d.Metrics)
+			if err != nil {
+				return Built{}, err
+			}
+			auditStore.OnOmitted = omitted
+		}
+		return Built{Handlers: []any{operations.Store{Pool: d.Pool}, auditStore}, Runners: []func(context.Context) error{cleanup}}, nil
 	}}
 }
 
