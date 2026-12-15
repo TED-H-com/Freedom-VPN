@@ -396,6 +396,10 @@ func (p *FileProvider) Revoke(ctx context.Context, id string) error {
 func usable(k KeyRecord, now time.Time) bool {
 	return k.State == "active" && !now.Before(k.NotBefore) && now.Before(k.NotAfter)
 }
+
+// UsableAt reports whether the provider would sign, seal or issue with k at
+// now: k is active and now is inside [NotBefore, NotAfter).
+func (k KeyRecord) UsableAt(now time.Time) bool { return usable(k, now) }
 func active(s *ledger, purpose Purpose, now time.Time) (KeyRecord, error) {
 	for _, k := range s.Keys {
 		if k.Purpose == purpose && usable(k, now) {
