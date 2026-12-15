@@ -149,6 +149,15 @@ the read fails neither gauge is exported, and the worker logs
 `OUTBOX_BACKLOG_READ_FAILED` once until a read succeeds. While the worker hold is
 set, or a recovery mode limits what the worker claims, due events wait and the
 oldest due age grows, so an alert on it leaves those times out.
+`fvpn_worker_outbox_backlog_read_age_seconds` is this worker's own value, not a
+fleet-wide one: the seconds since it last read the backlog successfully, or
+since it started when no read has succeeded yet (#644). It is 0 at each
+successful read and grows by the worker's own clock between reads, so it keeps
+growing while the read fails, and while no claim loop reaches the read because
+every one is stuck in a job, when the backlog gauges keep their last values. The
+read runs while the hold is set and in the recovery modes, so the age needs no
+exception for them. On a healthy worker it stays below the read interval plus
+about `worker_job_seconds`.
 `fvpn_worker_wal_archiving` is 1 when the database server's `archive_mode` is
 `on` or `always` and 0 when it is `off`.
 `fvpn_worker_wal_last_archived_age_seconds`, `fvpn_worker_wal_archive_failing`

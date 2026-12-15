@@ -1,0 +1,128 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 86](docs/handover/follow-up-86.md), #641 and #642 at 785a3008.\n**Previous archived checkpoint:** [follow-up 85](docs/handover/follow-up-85.md), #639 and #640 at 71f23695.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 87](docs/handover/follow-up-87.md), #643 and #644 at d71c0ca2.\n**Previous archived checkpoint:** [follow-up 86](docs/handover/follow-up-86.md), #641 and #642 at 785a3008.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 86](docs/handover/follow-up-86.md)，#641 與 #642，版本 785a3008。\n**前次封存的交付切點：**[follow-up 85](docs/handover/follow-up-85.md)，#639 與 #640，版本 71f23695。\n",
+    "after": "**最近封存的交付切點：**[follow-up 87](docs/handover/follow-up-87.md)，#643 與 #644，版本 d71c0ca2。\n**前次封存的交付切點：**[follow-up 86](docs/handover/follow-up-86.md)，#641 與 #642，版本 785a3008。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 87](handover/follow-up-87.md) records #643 and #644 at `d71c0ca2`. Each worker now exports `fvpn_worker_outbox_backlog_read_age_seconds`, the seconds since it last read its outbox backlog successfully, or since it started when no read has succeeded yet (#644). The age grows by the worker's own clock between reads, so a worker whose reads fail, or whose claim loops all stop reaching the read, shows it even while the backlog gauges keep their last values. The worker guide, the walkthrough's Step 12 and its list of what the product does not do, and the operator guide's daily check on queued work describe the gauge, and Step 12 gives an alert when a worker has not read its backlog for five minutes. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 35237,
+    "before": "[follow-up 86](handover/follow-up-86.md) preserves #641 and #642\nat `785a3008`. The earlier [follow-up 85](handover/follow-up-85.md)\nretains #639 and #640 at `71f23695`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 87](handover/follow-up-87.md) preserves #643 and #644\nat `d71c0ca2`. The earlier [follow-up 86](handover/follow-up-86.md)\nretains #641 and #642 at `785a3008`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 87](handover/follow-up-87.md) 記錄 `d71c0ca2` 的 #643 與 #644。每個 worker 現在匯出 `fvpn_worker_outbox_backlog_read_age_seconds`，也就是距離它上次成功讀取 outbox 待處理量的秒數；尚未有任何一次讀取成功時，則從啟動起算（#644）。這個時間在兩次讀取之間依 worker 自己的時鐘增加，因此讀取失敗，或所有 claim loop 都不再執行讀取時，即使待處理量的 gauge 仍停在上次的值，也看得出來。worker 指南、部署演練步驟 12 與其產品尚未做到的事項，以及維運指南的每日佇列檢查說明這個 gauge，步驟 12 並提供 worker 五分鐘未讀取待處理量時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 32701,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 86](handover/follow-up-86.md)\n保存 `785a3008` 的 #641 與 #642 交付切點；較早的\n[follow-up 85](handover/follow-up-85.md) 保留 `71f23695` 的 #639 與 #640。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 87](handover/follow-up-87.md)\n保存 `d71c0ca2` 的 #643 與 #644 交付切點；較早的\n[follow-up 86](handover/follow-up-86.md) 保留 `785a3008` 的 #641 與 #642。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 9955,
+    "before": "",
+    "after": "`fvpn_worker_outbox_backlog_read_age_seconds` is this worker's own value, not a\nfleet-wide one: the seconds since it last read the backlog successfully, or\nsince it started when no read has succeeded yet (#644). It is 0 at each\nsuccessful read and grows by the worker's own clock between reads, so it keeps\ngrowing while the read fails, and while no claim loop reaches the read because\nevery one is stuck in a job, when the backlog gauges keep their last values. The\nread runs while the hold is set and in the recovery modes, so the age needs no\nexception for them. On a healthy worker it stays below the read interval plus\nabout `worker_job_seconds`.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 86](follow-up-86.md).\n",
+    "after": "**Current cut:** [follow-up 87](follow-up-87.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 52601,
+    "before": "curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_outbox_(due|oldest_due_seconds) '\n",
+    "after": "curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_outbox_(due|oldest_due_seconds|backlog_read_age_seconds) '\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 52702,
+    "before": "Both lines print. Once the worker runs with the hold released, the oldest due age stays at a few seconds at most on an idle system; while the hold is set it grows, because nothing is claimed. Every worker exports the same fleet-wide values, so alert on the largest value across workers. Alert when the oldest due event has waited more than five minutes while the hold is clear, and when no worker exports the gauge, which also happens while the read fails:\n",
+    "after": "All three lines print. Once the worker runs with the hold released, the oldest due age stays at a few seconds at most on an idle system; while the hold is set it grows, because nothing is claimed. Every worker exports the same fleet-wide due count and oldest due age, so alert on their largest value across workers. Alert when the oldest due event has waited more than five minutes while the hold is clear, and when no worker exports the gauge, which also happens while the read fails:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 53524,
+    "before": "",
+    "after": "\n`fvpn_worker_outbox_backlog_read_age_seconds` is each worker's own time since it last read the backlog successfully, or since it started (#644). It stays below about a minute with the default poll and job times, keeps growing while the read fails, and keeps growing when every claim loop is stuck in a job and the two gauges above keep their last values. The read continues while the hold is set and during recovery. Alert for each worker when it has not read its backlog for five minutes. The five minutes leave room for the default times; when `worker_poll_seconds` or `worker_job_seconds` is set higher, raise the threshold by their sum:\n\n```text\nfvpn_worker_outbox_backlog_read_age_seconds > 300\n```\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 82892,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 17810,
+    "before": "   - Check that queued work is moving: the worker exports `fvpn_worker_outbox_due`, the undelivered outbox events that are due now, and `fvpn_worker_outbox_oldest_due_seconds`, how long the oldest of them has been due, on `127.0.0.1:9092/metrics` (#636, `docs/control/WORKER.md`). Every worker exports the same fleet-wide values, so take the largest value across workers. An oldest due age that keeps growing while `fvpn_worker_held` reads `0` and the ledger is in `normal` mode means the workers are not delivering: check the worker journals, `fvpn_worker_active` and the database connection budget. [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. Neither gauge is exported while the worker cannot read them, and the worker logs `OUTBOX_BACKLOG_READ_FAILED` once.\n",
+    "after": "   - Check that queued work is moving: the worker exports `fvpn_worker_outbox_due`, the undelivered outbox events that are due now, and `fvpn_worker_outbox_oldest_due_seconds`, how long the oldest of them has been due, on `127.0.0.1:9092/metrics` (#636, `docs/control/WORKER.md`). Every worker exports the same fleet-wide values, so take the largest value across workers. An oldest due age that keeps growing while `fvpn_worker_held` reads `0` and the ledger is in `normal` mode means the workers are not delivering: check the worker journals, `fvpn_worker_active` and the database connection budget. [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. Neither gauge is exported while the worker cannot read them, and the worker logs `OUTBOX_BACKLOG_READ_FAILED` once. Each worker also exports `fvpn_worker_outbox_backlog_read_age_seconds`, the time since its own last successful read (#644). A value that keeps growing past five minutes means that worker has stopped reading its backlog, even while the two gauges still look healthy: check its journal and `fvpn_worker_active`, and the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) alert.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; the registers below retain that cut's content.\n"
+  }
+]
