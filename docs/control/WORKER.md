@@ -172,6 +172,20 @@ the age is also missing before the first archived segment after a statistics
 reset. While the read fails none of the four is exported, and the worker logs
 `WAL_ARCHIVER_READ_FAILED` once until a read succeeds. The gauges describe the
 server's archiver, not the backup repository.
+`fvpn_worker_retention_purge_last_timestamp_seconds{target}` has one series for
+each target that `purge_retained` accepts: `usage_event_payloads`,
+`usage_rollups`, `audit_events` and `closed_members` (#646). The value is the
+Unix time, by the database server's clock, at which the newest successful purge
+of that target started, from the `retention.purge` audit rows, or 0 when the
+audit history holds none for it: the target was never purged, or its last
+success is older than the audit retention. The claim loop that reads the backlog
+reads it after the WAL archiver, under its own 5 second timeout. It is a
+fleet-wide value, the same on every worker. Because it is a time and not an age,
+`time()` minus it keeps growing between purges, and also when the worker stops
+reading. A target whose purge fails keeps the time of its last success. After a
+restore it is the newest purge that the restored history holds. While the read
+fails no series is exported, and the worker logs `RETENTION_PURGE_READ_FAILED`
+once until a read succeeds.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

@@ -666,6 +666,21 @@ runuser -u postgres -- psql -d fvpn -Atc "select after_diff->>'table', after_dif
 
 It prints `closed_members`, `audit_events`, `usage_rollups` and `usage_event_payloads`, each with the count that the journal showed; for `closed_members` the audit's `deleted_rows` is the number of members cleared.
 
+On the central host, the worker reads when the newest successful purge of each target started from the same audit rows, right after the WAL archiver (#646). Allow 15 seconds after the run for its next read:
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_retention_purge_last_timestamp_seconds'
+```
+
+It prints four lines, one for each target, each with the Unix time at which the run above started that target's purge. A target with no successful purge in the audit history reads `0`. The value is the same on every worker and stays where it is between the daily runs, so alert on how long ago it was. Alert when a target has not purged successfully for 26 hours, which leaves room for the timer's 04:30 UTC start and its delay of up to 15 minutes, and when no worker exports the gauge, which also happens while the read fails:
+
+```text
+time() - max by (target) (fvpn_worker_retention_purge_last_timestamp_seconds) > 93600
+absent(fvpn_worker_retention_purge_last_timestamp_seconds)
+```
+
+A failed read is logged once as `RETENTION_PURGE_READ_FAILED`. A target that keeps failing, for example because `usage.json` asks for less than the database keeps, fires the first alert 26 hours after its last success. After a restore the value is the newest purge that the restored history holds, until the purge that the [backup guide](../ops/backups.md#32-retention--post-restore-data-minimization-164-172) runs before the cluster returns to service.
+
 ## Step 13. Produce release evidence, then build and register the first release
 
 The manifest needs an SBOM, a notices file and a source archive. `build-manifest` only reads `sbom_url`, `sbom_path` or `sbom_sha256`, `notices_url` and `source_url` (`packaging/release/manifest.go:35`). `fvpn-release evidence` writes all three from the packaged artifacts (`packaging/release/evidence.go`). Package both architectures as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release). Then, on the same build workstation, in the same clean checkout of the release commit and with the same Go toolchain and module cache:
@@ -940,4 +955,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

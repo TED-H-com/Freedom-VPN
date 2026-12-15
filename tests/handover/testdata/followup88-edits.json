@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 87](docs/handover/follow-up-87.md), #643 and #644 at d71c0ca2.\n**Previous archived checkpoint:** [follow-up 86](docs/handover/follow-up-86.md), #641 and #642 at 785a3008.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 88](docs/handover/follow-up-88.md), #645 and #646 at e026249b.\n**Previous archived checkpoint:** [follow-up 87](docs/handover/follow-up-87.md), #643 and #644 at d71c0ca2.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 87](docs/handover/follow-up-87.md)，#643 與 #644，版本 d71c0ca2。\n**前次封存的交付切點：**[follow-up 86](docs/handover/follow-up-86.md)，#641 與 #642，版本 785a3008。\n",
+    "after": "**最近封存的交付切點：**[follow-up 88](docs/handover/follow-up-88.md)，#645 與 #646，版本 e026249b。\n**前次封存的交付切點：**[follow-up 87](docs/handover/follow-up-87.md)，#643 與 #644，版本 d71c0ca2。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 88](handover/follow-up-88.md) records #645 and #646 at `e026249b`. Each worker now exports `fvpn_worker_retention_purge_last_timestamp_seconds`, the time at which the newest successful retention purge of each target that `purge_retained` accepts started, read from the audit history, or 0 when the history holds none (#646). The value is a time, not an age, so an alert on how long ago it was fires when the daily purge stops or one target keeps failing, even if the worker stops reading. The worker guide, the walkthrough's Step 12 and its list of what the product does not do, and the operator guide's weekly retention check describe the gauge, and Step 12 gives an alert when a target has not purged successfully for 26 hours. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 36030,
+    "before": "[follow-up 87](handover/follow-up-87.md) preserves #643 and #644\nat `d71c0ca2`. The earlier [follow-up 86](handover/follow-up-86.md)\nretains #641 and #642 at `785a3008`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 88](handover/follow-up-88.md) preserves #645 and #646\nat `e026249b`. The earlier [follow-up 87](handover/follow-up-87.md)\nretains #643 and #644 at `d71c0ca2`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 88](handover/follow-up-88.md) 記錄 `e026249b` 的 #645 與 #646。每個 worker 現在匯出 `fvpn_worker_retention_purge_last_timestamp_seconds`，也就是 `purge_retained` 接受的每個目標最近一次成功保留清除的開始時間，從稽核紀錄讀取；紀錄中沒有時則為 0（#646）。這個值是時間點而不是經過的時間，因此依它距今多久設定的告警，會在每日清除停止或某個目標持續失敗時觸發，即使 worker 不再讀取也一樣。worker 指南、部署演練步驟 12 與其產品尚未做到的事項，以及維運指南的每週保留清除檢查說明這個 gauge，步驟 12 並提供目標 26 小時未成功清除時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 33491,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 87](handover/follow-up-87.md)\n保存 `d71c0ca2` 的 #643 與 #644 交付切點；較早的\n[follow-up 86](handover/follow-up-86.md) 保留 `785a3008` 的 #641 與 #642。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 88](handover/follow-up-88.md)\n保存 `e026249b` 的 #645 與 #646 交付切點；較早的\n[follow-up 87](handover/follow-up-87.md) 保留 `d71c0ca2` 的 #643 與 #644。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 11634,
+    "before": "",
+    "after": "`fvpn_worker_retention_purge_last_timestamp_seconds{target}` has one series for\neach target that `purge_retained` accepts: `usage_event_payloads`,\n`usage_rollups`, `audit_events` and `closed_members` (#646). The value is the\nUnix time, by the database server's clock, at which the newest successful purge\nof that target started, from the `retention.purge` audit rows, or 0 when the\naudit history holds none for it: the target was never purged, or its last\nsuccess is older than the audit retention. The claim loop that reads the backlog\nreads it after the WAL archiver, under its own 5 second timeout. It is a\nfleet-wide value, the same on every worker. Because it is a time and not an age,\n`time()` minus it keeps growing between purges, and also when the worker stops\nreading. A target whose purge fails keeps the time of its last success. After a\nrestore it is the newest purge that the restored history holds. While the read\nfails no series is exported, and the worker logs `RETENTION_PURGE_READ_FAILED`\nonce until a read succeeds.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 87](follow-up-87.md).\n",
+    "after": "**Current cut:** [follow-up 88](follow-up-88.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 58485,
+    "before": "",
+    "after": "On the central host, the worker reads when the newest successful purge of each target started from the same audit rows, right after the WAL archiver (#646). Allow 15 seconds after the run for its next read:\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_retention_purge_last_timestamp_seconds'\n```\n\nIt prints four lines, one for each target, each with the Unix time at which the run above started that target's purge. A target with no successful purge in the audit history reads `0`. The value is the same on every worker and stays where it is between the daily runs, so alert on how long ago it was. Alert when a target has not purged successfully for 26 hours, which leaves room for the timer's 04:30 UTC start and its delay of up to 15 minutes, and when no worker exports the gauge, which also happens while the read fails:\n\n```text\ntime() - max by (target) (fvpn_worker_retention_purge_last_timestamp_seconds) > 93600\nabsent(fvpn_worker_retention_purge_last_timestamp_seconds)\n```\n\nA failed read is logged once as `RETENTION_PURGE_READ_FAILED`. A target that keeps failing, for example because `usage.json` asks for less than the database keeps, fires the first alert 26 hours after its last success. After a restore the value is the newest purge that the restored history holds, until the purge that the [backup guide](../ops/backups.md#32-retention--post-restore-data-minimization-164-172) runs before the cluster returns to service.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 83651,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 24744,
+    "before": "   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. It also clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (default 30; `retention_config.closed_member_days` enforces `>= 30` days), deletes their browser sessions and keeps their id, status and billing records (#600). Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, or `cleared_members` for `closed_members`, and a line with `error` names the setting to raise.\n",
+    "after": "   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. It also clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (default 30; `retention_config.closed_member_days` enforces `>= 30` days), deletes their browser sessions and keeps their id, status and billing records (#600). Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, or `cleared_members` for `closed_members`, and a line with `error` names the setting to raise. Each worker also exports `fvpn_worker_retention_purge_last_timestamp_seconds`, when the newest successful purge of each target started, from the same `retention.purge` audit rows (#646). A target whose value is `0`, or more than 26 hours old, has not purged since the last daily run: read its line in the journal, and see the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) alert.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 88](../handover/follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 88](../handover/follow-up-88.md), #645 and #646 at `e026249b`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; the registers below retain that cut's content.\n"
+  }
+]
