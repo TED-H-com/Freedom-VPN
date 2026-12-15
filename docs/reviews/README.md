@@ -1,7 +1,7 @@
 # Adversarial Security Reviews Archive (`r3`–`r17`)
 
-**Archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; consolidated deliveries and guide revisions.
-**Earlier archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; the registers below retain that cut's content.
+**Archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; consolidated deliveries and guide revisions.
+**Earlier archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; the registers below retain that cut's content.
 
 - **Date:** 2026-10-29 to 2026-10-31 (closure status)
 - **Reviewing model:** `grok/grok-4.7`, `agy/gemini-4-argon-high`, `antigravity/gemini`, `antigravity/gemini-4-argon` (see per-review metadata below; `r5` and `r8` commits carried no `Agent:` trailer)

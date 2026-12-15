@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 91](docs/handover/follow-up-91.md), #651 and #652 at d0d53c54.\n**Previous archived checkpoint:** [follow-up 90](docs/handover/follow-up-90.md), #649 and #650 at f930c6a6.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 92](docs/handover/follow-up-92.md), #653 and #654 at b9eebb60.\n**Previous archived checkpoint:** [follow-up 91](docs/handover/follow-up-91.md), #651 and #652 at d0d53c54.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 91](docs/handover/follow-up-91.md)，#651 與 #652，版本 d0d53c54。\n**前次封存的交付切點：**[follow-up 90](docs/handover/follow-up-90.md)，#649 與 #650，版本 f930c6a6。\n",
+    "after": "**最近封存的交付切點：**[follow-up 92](docs/handover/follow-up-92.md)，#653 與 #654，版本 b9eebb60。\n**前次封存的交付切點：**[follow-up 91](docs/handover/follow-up-91.md)，#651 與 #652，版本 d0d53c54。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 92](handover/follow-up-92.md) records #653 and #654 at `b9eebb60`. Each worker now exports `fvpn_worker_dns_profiles{state}`, the active DNS profiles by whether the document lookup serves their resolver document, and `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`, when the approval of each active threat feed revision ends (#654). The operator guide's weekly DNS check, which read the publication and feed tables with SQL, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a profile that stays unserved, for a feed approval that ends within two weeks and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 39229,
+    "before": "[follow-up 91](handover/follow-up-91.md) preserves #651 and #652\nat `d0d53c54`. The earlier [follow-up 90](handover/follow-up-90.md)\nretains #649 and #650 at `f930c6a6`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 92](handover/follow-up-92.md) preserves #653 and #654\nat `b9eebb60`. The earlier [follow-up 91](handover/follow-up-91.md)\nretains #651 and #652 at `d0d53c54`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 92](handover/follow-up-92.md) 記錄 `b9eebb60` 的 #653 與 #654。每個 worker 現在匯出 `fvpn_worker_dns_profiles{state}`，依文件查詢是否提供其解析器文件區分的啟用中 DNS 設定檔數量，以及 `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`，每個啟用中威脅情資版本的核准結束時間（#654）。維運指南原本以 SQL 讀取發佈與情資表的每週 DNS 檢查，現在先讀這些 gauge。worker 指南、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供設定檔持續未被提供、情資核准將在兩週內結束，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 36566,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 91](handover/follow-up-91.md)\n保存 `d0d53c54` 的 #651 與 #652 交付切點；較早的\n[follow-up 90](handover/follow-up-90.md) 保留 `f930c6a6` 的 #649 與 #650。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 92](handover/follow-up-92.md)\n保存 `b9eebb60` 的 #653 與 #654 交付切點；較早的\n[follow-up 91](handover/follow-up-91.md) 保留 `d0d53c54` 的 #651 與 #652。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 13836,
+    "before": "",
+    "after": "`fvpn_worker_dns_profiles{state}` counts the active DNS profiles by whether the\ndocument lookup would serve their resolver document now: `served` or `unserved`,\neach 0 when no profile is in it (#654). A profile is served when its publication\nhead is active and at its active revision and every threat feed revision it pins\nis active and inside its validity window, the same conditions as\n`LatestPublished` in `internal/dnspublish/store`. It is unserved from an\nactivation until the worker publishes it, after its head is withdrawn, and once\na feed approval it pins ends or is replaced.\n`fvpn_worker_threat_feed_valid_until_seconds{feed_code}` is the Unix time at\nwhich the validity window of each active threat feed revision ends, its\npayload's `valid_until`, the earliest when definitions share a feed code; a code\nwith no active revision has no series. From that time the worker does not fetch\nthe feed and the profiles that pin it are unserved, so alert on it weeks ahead.\nThe claim loop that reads the backlog reads both after the operations, under its\nown 5 second timeout. They are fleet-wide values, the same on every worker.\nWhile the read fails neither is exported, and the worker logs\n`DNS_PUBLICATION_READ_FAILED` once until a read succeeds.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 91](follow-up-91.md).\n",
+    "after": "**Current cut:** [follow-up 92](follow-up-92.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 63411,
+    "before": "",
+    "after": "**DNS profiles and threat feed approvals.** Right after the operations, the worker reads whether each active DNS profile can be served and when each threat feed approval ends (#654):\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_(dns_profiles|threat_feed_valid_until_seconds)[{]'\n```\n\nIt prints `fvpn_worker_dns_profiles` for `served` and `unserved`, both `0` until a DNS profile is activated, and one `fvpn_worker_threat_feed_valid_until_seconds` line for each threat feed code with an active revision, none before the first. A profile is unserved while the document lookup refuses its resolver document: from its activation until the worker publishes it, after its head is withdrawn, and once a threat feed approval it pins ends or is replaced. Every feed approval has a `valid_until`, the time in that line; from then the worker does not fetch the feed and the profiles that pin it are unserved. The values are the same on every worker. Alert when a profile stays unserved, when a feed approval ends within two weeks, and when no worker exports the gauges, which also happens while the read fails:\n\n```text\nmax(fvpn_worker_dns_profiles{state=\"unserved\"}) > 0\nmin by (feed_code) (fvpn_worker_threat_feed_valid_until_seconds) - time() < 14 * 86400\nabsent(fvpn_worker_dns_profiles)\n```\n\nGive the first alert a `for` of 30 minutes, since a newly activated profile is unserved until it is published. Activating a new revision of a threat feed unserves the profiles that pin the old revision, so activate a profile revision that pins the new one right after it; the operator guide's weekly DNS check lists the heads and the feed refresh state. A failed read is logged once as `DNS_PUBLICATION_READ_FAILED`.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 89496,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded and the operations that are pending, running, failed or partially succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served and when each threat feed approval ends (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 24610,
+    "before": "",
+    "after": "   - Check `fvpn_worker_dns_profiles{state}` and `fvpn_worker_threat_feed_valid_until_seconds{feed_code}` on `127.0.0.1:9092/metrics` (#654): the active DNS profiles that the document lookup serves and does not serve, and when the approval of each active threat feed revision ends (`docs/control/WORKER.md`). Every worker exports the same fleet-wide values. An `unserved` count above 0 for more than 30 minutes, or a feed approval that ends within two weeks, needs a look; an ending approval needs a new threat feed revision with a later `valid_until`, activated with a profile revision that pins it. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts. Neither is exported while the worker cannot read them, and the worker logs `DNS_PUBLICATION_READ_FAILED` once.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 90](../handover/follow-up-90.md), #649 and #650 at `f930c6a6`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; the registers below retain that cut's content.\n"
+  }
+]
