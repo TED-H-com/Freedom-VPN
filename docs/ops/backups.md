@@ -66,7 +66,7 @@ Install the systemd service and timer units from [`deploy/backup/systemd/`](../.
 | `fvpn-backup-full.timer` / `.service` | Weekly: `Sun *-*-* 01:00:00 UTC` | Runs `deploy/backup/backup.sh --stanza fvpn full` to create a physical full base backup. |
 | `fvpn-backup-diff.timer` / `.service` | Daily: `Mon..Sat *-*-* 01:00:00 UTC` | Runs `deploy/backup/backup.sh --stanza fvpn diff` to create a differential backup against the latest full backup. |
 | Continuous WAL Archiving | Continuous (`archive_timeout = 300s`) | PostgreSQL archiver invokes `pgbackrest --stanza=fvpn archive-push %p` on every completed or timed-out WAL segment. |
-| `fvpn-backup-verify.timer` / `.service` | Daily: `*-*-* 03:00:00 UTC` | Runs `deploy/backup/verify.sh` to restore the latest backup into an isolated `--network none` container, verify `fvpn-migrate status`, run `post-restore-checklist.sql`, and emit RPO/RTO metrics. |
+| `fvpn-backup-verify.timer` / `.service` | Daily: `*-*-* 03:00:00 UTC` | Runs `deploy/backup/verify.sh` to restore the latest backup into an isolated `--network none` container, verify `fvpn-migrate status`, run `post-restore-checklist.sql`, and emit RPO/RTO metrics. After each PASS it replaces `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` with the pass time and the run's measurements ([§5.2](#52-last-successful-base-backup-age-pgbackrest-info), #642). |
 | `fvpn-backup-metrics.timer` / `.service` | Every 15 minutes: `*-*-* *:00/15:00 UTC` | Runs `deploy/backup/backup.sh --stanza fvpn --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup.prom metrics` to write the repository's backup state for monitoring ([§5.2](#52-last-successful-base-backup-age-pgbackrest-info), #640). |
 
 Enable the timers in production:
@@ -159,6 +159,13 @@ Monitor inside the JSON output:
   ```
 
   The second fires when the timer has not written the file for an hour. The third and fourth are the 26-hour and 8-day thresholds above, and a differential does not silence the fourth. The last fires while the repository keeps a set in which pgBackRest found page checksum errors. The file shows what the repository lists, not that a backup restores; the daily verify unit checks that.
+- **Written by the verify unit**: after each PASS, `fvpn-backup-verify.service` has `verify.sh --metrics-file` replace `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` in one rename (#642). The file holds `fvpn_backup_verify_last_pass_timestamp_seconds`, when the run passed; `fvpn_backup_verify_local_restore_seconds`, `fvpn_backup_verify_archiver_lag_seconds` and `fvpn_backup_verify_repository_archive_lag_seconds`, the run's `local_restore_verify_ms`, `archiver_lag_ms` and `repository_archive_lag_ms` in seconds; and `fvpn_backup_verify_migrations_applied`. A failed run leaves the file as it was, so the pass time ages. The file sits in the metrics unit's state directory, so the textfile collector reads it with the other file, and the verify unit pulls the metrics unit in and starts after it. When the file cannot be replaced, `verify.sh` prints a warning and the run's result stands. Alert when no verification has passed for 26 hours, a day between runs and two hours for a run to finish:
+
+  ```text
+  time() - fvpn_backup_verify_last_pass_timestamp_seconds > 93600 or absent(fvpn_backup_verify_last_pass_timestamp_seconds)
+  ```
+
+  The verify journal (§5.3) says why a run failed.
 
 ### 5.3 Log Lines Watched by Operators
 

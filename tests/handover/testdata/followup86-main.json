@@ -1,0 +1,25 @@
+{
+  "source_commit": "785a300883a54977d01bd12edb23ad31ab410631",
+  "merged_prs": [
+    641,
+    642
+  ],
+  "prs": [
+    {
+      "number": 641,
+      "title": "Handover cut 85: follow-up 85 records #639 and #640 and the backup metrics timer",
+      "merge_commit": "25db6206ff663b735ae637d87c49e22ce79080f5",
+      "pre_merge_head": "20e418d860c05846c5e95307ca9f1934f877e979",
+      "merged_at": "2026-12-13T10:11:32Z",
+      "roadmap_commit": "25db6206ff663b735ae637d87c49e22ce79080f5"
+    },
+    {
+      "number": 642,
+      "title": "Backup verify: a passing run writes its pass time and measurements for monitoring",
+      "merge_commit": "785a300883a54977d01bd12edb23ad31ab410631",
+      "pre_merge_head": "26e558f23b6a528ab379bde135b01eb4fbfbd60a",
+      "merged_at": "2026-12-15T18:47:40Z",
+      "roadmap_commit": "785a300883a54977d01bd12edb23ad31ab410631"
+    }
+  ]
+}

@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -222,6 +222,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
    - Confirm that daily base backups and continuous WAL archiving (`archive_timeout = 300s`) succeeded and that the latest restorable timestamp is within `< 15 minutes`.
    - Between these checks, the worker's `fvpn_worker_wal_*` gauges on `127.0.0.1:9092/metrics` show the database server's archiver: whether archiving is on, how long ago it last archived a WAL segment, and whether its last push failed (#638, `docs/control/WORKER.md`). [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives alerts for the [backup guide's §5.1 thresholds](../ops/backups.md#5-monitoring--alerting-signals-165-172) and for a missing age, which means archiving is off, nothing has been archived since a statistics reset, or the worker cannot read the archiver; treat it as a failure.
    - `fvpn-backup-metrics.timer` writes the repository's state every 15 minutes to `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` for a node_exporter textfile collector: whether the repository is ok, the backup sets of each type, sets with checksum errors, and the stop time of the newest full, differential and incremental backup (#640). The [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info) gives alerts for a failed repository, a file the timer stopped writing, no backup in 26 hours and no full backup in 8 days. [Walkthrough Step 5](first-deployment.md#step-5-provision-the-first-backup-before-enabling-timers) enables the timer.
+   - After each passing run, the daily verify unit replaces `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` beside it with the pass time, the local restore time, both archive lags and the applied migration count (#642). A failed run leaves the file, so the pass time ages; the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info) alerts when no verification has passed for 26 hours.
 2. **Review Fair-Use Policy (FUP) Tier Distribution, Threat-Feed Refresh State & DNS Resolver Publication (`/admin/policies`)**:
    - Check `GET /api/v1/admin/policies?type=threat_feed` (`PolicyDefinition.threat_feed_status`, `D-054`, `D-058c`) and inspect `dns_publication_heads`, `dns_resolver_documents` (`00180_dns_publish.sql`), `dns_feed_refresh_state`, and `dns_feed_contents` (`00181_dns_feed_contents.sql`) to confirm all DNS profiles and threat feeds are healthy (`§12.2`, `§12.5`, `docs/dns/PUBLISH.md`, `docs/dns/FEEDS.md`):
      ```sql

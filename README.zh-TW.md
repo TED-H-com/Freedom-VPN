@@ -145,8 +145,8 @@ Ubuntu 24.04 LTS 的 amd64 與 arm64。
 <details>
 <summary>工程交付紀錄</summary>
 
-**最近封存的交付切點：**[follow-up 85](docs/handover/follow-up-85.md)，#639 與 #640，版本 71f23695。
-**前次封存的交付切點：**[follow-up 84](docs/handover/follow-up-84.md)，#637 與 #638，版本 175a5e3a。
+**最近封存的交付切點：**[follow-up 86](docs/handover/follow-up-86.md)，#641 與 #642，版本 785a3008。
+**前次封存的交付切點：**[follow-up 85](docs/handover/follow-up-85.md)，#639 與 #640，版本 71f23695。
 
 </details>
 

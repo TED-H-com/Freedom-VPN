@@ -365,7 +365,7 @@ This step creates the pgBackRest repository and stanza. It takes the first full 
    run_backup info
    ```
 
-4. Build the verify image under the name that `verify.sh` uses by default (`deploy/backup/verify.sh:16`), the same way the drill builds it (`tests/backup/drill_integration_test.go:116`). Then run one isolated verification:
+4. Build the verify image under the name that `verify.sh` uses by default (`deploy/backup/verify.sh:20`), the same way the drill builds it (`tests/backup/drill_integration_test.go:116`). Then run one isolated verification:
 
    ```sh
    docker build -t fvpn-w4-ops-backups-postgres:17 deploy/backup/postgres
@@ -379,17 +379,19 @@ This step creates the pgBackRest repository and stanza. It takes the first full 
    systemctl enable --now fvpn-backup-full.timer fvpn-backup-diff.timer fvpn-backup-verify.timer fvpn-backup-metrics.timer
    systemctl start fvpn-backup-metrics.service
    cat /var/lib/fvpn-backup-metrics/fvpn-backup.prom
+   cat /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom
    ```
 
-   The metrics timer runs `backup.sh metrics` every 15 minutes and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` with the repository's backup state (#640). Point the host's node_exporter textfile collector at `/var/lib/fvpn-backup-metrics` and add the alerts in the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info).
+   The metrics timer runs `backup.sh metrics` every 15 minutes and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` with the repository's backup state (#640). The verification in item 4 wrote `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom`, and the daily verify unit replaces it after each PASS with the pass time and the run's measurements (#642). Point the host's node_exporter textfile collector at `/var/lib/fvpn-backup-metrics` and add the alerts in the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info).
 
 Read-back:
 
 - `systemctl status fvpn-backup-full.service` shows the run succeeded.
 - `run_backup info` lists one full backup.
-- The verify journal ends with a JSON report whose `status` is `PASS` (`deploy/backup/verify.sh:281`).
+- The verify journal ends with a JSON report whose `status` is `PASS` (`deploy/backup/verify.sh:359`).
 - `systemctl list-timers 'fvpn-backup-*'` shows the four timers.
 - The metrics file has `fvpn_backup_repository_ok 1`, `fvpn_backup_sets{type="full"} 1` and a `fvpn_backup_last_stop_timestamp_seconds{type="full"}` line. Before the first full backup it has `fvpn_backup_repository_ok 0` and the unit fails, because pgBackRest reports a stanza with no valid backups.
+- The verify file has a `fvpn_backup_verify_last_pass_timestamp_seconds` line from the run in item 4, and its `fvpn_backup_verify_local_restore_seconds` is the report's `local_restore_verify_ms` in seconds.
 
 If verification does not pass, leave the timers disabled and fix the repository first. A repository that has never restored is not a backup.
 
@@ -932,4 +934,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
