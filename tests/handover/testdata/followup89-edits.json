@@ -1,0 +1,122 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 88](docs/handover/follow-up-88.md), #645 and #646 at e026249b.\n**Previous archived checkpoint:** [follow-up 87](docs/handover/follow-up-87.md), #643 and #644 at d71c0ca2.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 89](docs/handover/follow-up-89.md), #647 and #648 at 0f4e22e6.\n**Previous archived checkpoint:** [follow-up 88](docs/handover/follow-up-88.md), #645 and #646 at e026249b.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 88](docs/handover/follow-up-88.md)，#645 與 #646，版本 e026249b。\n**前次封存的交付切點：**[follow-up 87](docs/handover/follow-up-87.md)，#643 與 #644，版本 d71c0ca2。\n",
+    "after": "**最近封存的交付切點：**[follow-up 89](docs/handover/follow-up-89.md)，#647 與 #648，版本 0f4e22e6。\n**前次封存的交付切點：**[follow-up 88](docs/handover/follow-up-88.md)，#645 與 #646，版本 e026249b。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 89](handover/follow-up-89.md) records #647 and #648 at `0f4e22e6`. Control now exports `fvpn_control_signing_key_not_after_seconds`, the time at which the vault key it uses for each purpose except `release` expires, or 0 when it has no usable key of that purpose or cannot read the vault, and it rereads the vault every minute (#648). An alert two weeks ahead fires before control stops signing and nodes waiting for a new lease or desired state stop serving. The control guide, the walkthrough's Step 6 and its list of what the product does not do, and the operator guide's weekly key check and signing-key rotation steps describe the gauge, and Step 6 gives the alert. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 36849,
+    "before": "[follow-up 88](handover/follow-up-88.md) preserves #645 and #646\nat `e026249b`. The earlier [follow-up 87](handover/follow-up-87.md)\nretains #643 and #644 at `d71c0ca2`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 89](handover/follow-up-89.md) preserves #647 and #648\nat `0f4e22e6`. The earlier [follow-up 88](handover/follow-up-88.md)\nretains #645 and #646 at `e026249b`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 89](handover/follow-up-89.md) 記錄 `0f4e22e6` 的 #647 與 #648。control 現在匯出 `fvpn_control_signing_key_not_after_seconds`，也就是 control 對 `release` 以外每個用途所使用的 vault 金鑰到期的時間；沒有該用途的可用金鑰或無法讀取 vault 時為 0，並每分鐘重新讀取 vault（#648）。提前兩週的告警會在 control 停止簽署、等待新租約或期望狀態的節點停止服務之前觸發。control 指南、部署演練步驟 6 與其產品尚未做到的事項，以及維運指南的每週金鑰檢查與簽署金鑰輪替步驟說明這個 gauge，步驟 6 並提供這個告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 34292,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 88](handover/follow-up-88.md)\n保存 `e026249b` 的 #645 與 #646 交付切點；較早的\n[follow-up 87](handover/follow-up-87.md) 保留 `d71c0ca2` 的 #643 與 #644。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 89](handover/follow-up-89.md)\n保存 `0f4e22e6` 的 #647 與 #648 交付切點；較早的\n[follow-up 88](handover/follow-up-88.md) 保留 `e026249b` 的 #645 與 #646。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 18424,
+    "before": "Startup refuses the same bundles except one with no CA valid now (#620). With the optional\n",
+    "after": "Startup refuses the same bundles except one with no CA valid now (#620).\nControl also reads the vault's key ledger at startup and every minute and exports\n`fvpn_control_signing_key_not_after_seconds{purpose}` for the six purposes\n`fvpn-vault-keys rotate` manages: `desired-state`, `lease`, `recovery`,\n`ledger-epoch`, `node-ca` and `bootstrap-secret` (#648). The value is the\n`not_after`, in Unix seconds, of the key control would use now: the active key\ninside its validity window, and for `node-ca` only the configured `ca_key_id`. It is\n0 when control has no such key or cannot read the vault; a failed read waits at most\n5 seconds for the vault's lock and logs `control signing key expiry read failed`\nwith a fixed `reason` once per failure, and a read cut short by shutdown changes\nnothing. A rotation shows within a minute. Control never signs releases, so release\nkeys are not exported. With the optional\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 88](follow-up-88.md).\n",
+    "after": "**Current cut:** [follow-up 89](follow-up-89.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 31441,
+    "before": "",
+    "after": "\nOnce control runs, it exports when each vault key it uses expires on its metrics listener, `127.0.0.1:9091` by default (`apps/control/signingexpiry.go`, #648). `fvpn_control_signing_key_not_after_seconds{purpose}` has one series for each of the six purposes the ceremony created: `desired-state`, `lease`, `recovery`, `ledger-epoch`, `node-ca` and `bootstrap-secret`. The value is that purpose's active key's `not_after` in Unix seconds, for `node-ca` the key named by `nodes.json:ca_key_id`, or `0` when control has no usable key of that purpose or cannot read the vault. Past that time control cannot sign that kind of document, issue node certificates or seal bootstrap secrets, and nodes waiting for a new lease or desired state stop serving. Control rereads the vault every minute, so a rotation shows without a restart. Alert two weeks ahead, the same margin as the operator guide's weekly key check; the expression also fires on `0`:\n\n```text\nfvpn_control_signing_key_not_after_seconds - time() < 14 * 86400\n```\n\nRead-back on the central host, after Step 12:\n\n```sh\ncurl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_signing_key_not_after_seconds'\n```\n\nIt prints six lines, none of them `0`. `date -u -d @<value>` of each line matches, to the second, the `not_after` that `fvpn-vault inspect` shows for that purpose's active key. A failed read is logged once as `control signing key expiry read failed` with a `reason`.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 85111,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 27069,
+    "before": "   - Run `fvpn-vault inspect -vault EXISTING_VAULT` against the service's vault and review each key's `state`, `not_before`, `not_after` and `window_status` for active keys within 14 days of `not_after`; follow [metadata inspection](../pki/inspect.md#metadata-inspection). Metadata inspection does not check private-key usability; use the documented `-check-keys` option when that check is needed. Node trust adoption is a separate check in [Node trust files](../node/install.md#node-trust-files).\n",
+    "after": "   - Run `fvpn-vault inspect -vault EXISTING_VAULT` against the service's vault and review each key's `state`, `not_before`, `not_after` and `window_status` for active keys within 14 days of `not_after`; follow [metadata inspection](../pki/inspect.md#metadata-inspection). Metadata inspection does not check private-key usability; use the documented `-check-keys` option when that check is needed. Node trust adoption is a separate check in [Node trust files](../node/install.md#node-trust-files). Between these checks, control's `fvpn_control_signing_key_not_after_seconds{purpose}` shows the `not_after` of the key it uses for each purpose except `release`, or `0` when it has none, so the [walkthrough's Step 6](first-deployment.md#step-6-initialize-the-central-signing-vault) alert fires two weeks before a key expires (#648).\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 250049,
+    "before": "   Run `fvpn-vault inspect -vault EXISTING_VAULT` ([inspection and export](../pki/inspect.md)), then `fvpn-vault-keys rotate` with the inspected ledger revision, expected active key ID (or `none`), purpose, validity and overlap. Check the exit code and result document. The new key signs immediately; the previous key becomes `retired` with a capped verification window. Overlap does not make the new key known to nodes that have not adopted its trust bundle.\n",
+    "after": "   Run `fvpn-vault inspect -vault EXISTING_VAULT` ([inspection and export](../pki/inspect.md)), then `fvpn-vault-keys rotate` with the inspected ledger revision, expected active key ID (or `none`), purpose, validity and overlap. Check the exit code and result document. The new key signs immediately; the previous key becomes `retired` with a capped verification window. Overlap does not make the new key known to nodes that have not adopted its trust bundle. Within a minute, control's `fvpn_control_signing_key_not_after_seconds` for that purpose shows the new key's `not_after` (#648).\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 89](follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 88](follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 88](../handover/follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 89](../handover/follow-up-89.md), #647 and #648 at `0f4e22e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 88](../handover/follow-up-88.md), #645 and #646 at `e026249b`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 88](../handover/follow-up-88.md), #645 and #646 at `e026249b`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 87](../handover/follow-up-87.md), #643 and #644 at `d71c0ca2`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 89](../handover/follow-up-89.md), #647 and #648 at `0f4e22e6`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 88](../handover/follow-up-88.md), #645 and #646 at `e026249b`; the registers below retain that cut's content.\n"
+  }
+]
