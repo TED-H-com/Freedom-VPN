@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 92](docs/handover/follow-up-92.md), #653 and #654 at b9eebb60.\n**Previous archived checkpoint:** [follow-up 91](docs/handover/follow-up-91.md), #651 and #652 at d0d53c54.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 93](docs/handover/follow-up-93.md), #655 and #656 at c47ad255.\n**Previous archived checkpoint:** [follow-up 92](docs/handover/follow-up-92.md), #653 and #654 at b9eebb60.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 92](docs/handover/follow-up-92.md)，#653 與 #654，版本 b9eebb60。\n**前次封存的交付切點：**[follow-up 91](docs/handover/follow-up-91.md)，#651 與 #652，版本 d0d53c54。\n",
+    "after": "**最近封存的交付切點：**[follow-up 93](docs/handover/follow-up-93.md)，#655 與 #656，版本 c47ad255。\n**前次封存的交付切點：**[follow-up 92](docs/handover/follow-up-92.md)，#653 與 #654，版本 b9eebb60。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 93](handover/follow-up-93.md) records #655 and #656 at `c47ad255`. Each worker now exports `fvpn_worker_update_targets{state}`, the active targets of fleet update batches still in progress by whether each needs attention, waits for its node or is moving through its update, and `fvpn_worker_update_targets_oldest_phase_seconds{state}`, how long the oldest of them has been in its current phase (#656). The counts follow the update batch API's rules, so a target counted as needing attention is one the batch API flags. The operator guide's daily node check, which looked for flagged update targets batch by batch, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a target that needs attention, for an update that stays in one phase for an hour, for a target that waits a day for its node and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 40010,
+    "before": "[follow-up 92](handover/follow-up-92.md) preserves #653 and #654\nat `b9eebb60`. The earlier [follow-up 91](handover/follow-up-91.md)\nretains #651 and #652 at `d0d53c54`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 93](handover/follow-up-93.md) preserves #655 and #656\nat `c47ad255`. The earlier [follow-up 92](handover/follow-up-92.md)\nretains #653 and #654 at `b9eebb60`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 93](handover/follow-up-93.md) 記錄 `c47ad255` 的 #655 與 #656。每個 worker 現在匯出 `fvpn_worker_update_targets{state}`，依是否需要處理、是否在等待節點上線或正在更新，區分仍在進行中的機群更新批次的有效目標數量，以及 `fvpn_worker_update_targets_oldest_phase_seconds{state}`，其中最早進入目前階段的目標已停留多久（#656）。計數依更新批次 API 的規則，所以被計為需要處理的目標，就是批次 API 標記的目標。維運指南原本逐批查看被標記更新目標的每日節點檢查，現在先讀這些 gauge。worker 指南、部署演練步驟 12 與其產品尚未做到的事項說明它們，步驟 12 並提供目標需要處理、更新在同一階段停留一小時、目標等待節點上線達一天，以及 gauge 消失時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 37317,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 92](handover/follow-up-92.md)\n保存 `b9eebb60` 的 #653 與 #654 交付切點；較早的\n[follow-up 91](handover/follow-up-91.md) 保留 `d0d53c54` 的 #651 與 #652。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 93](handover/follow-up-93.md)\n保存 `c47ad255` 的 #655 與 #656 交付切點；較早的\n[follow-up 92](handover/follow-up-92.md) 保留 `b9eebb60` 的 #653 與 #654。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 15089,
+    "before": "",
+    "after": "`fvpn_worker_update_targets{state}` counts the active targets of fleet update\nbatches whose stored progress is still waiting or running, by what each needs\n(#656). A target is `needs_attention` when the update batch API marks it as\nneeding attention: its update failed, rolled back or was blocked, the watchdog\nfound it applying or checking for longer than the stuck window, or it reported\nalready current on another release. Otherwise it is `waiting_online` while it\nwaits for its node, or `in_progress` while it is queued, downloading, verifying,\napplying or checking. Each state is 0 when no target is in it. A target that\nfinished without needing attention, or whose node was revoked or retired, is not\ncounted, and once a batch finishes its operation's status carries any failure,\nso the gauge does not stay raised for an old batch.\n`fvpn_worker_update_targets_oldest_phase_seconds{state}` is how long, by the\ndatabase server's clock, the target in each state that entered its current phase\nearliest has been in it, counted from the batch's creation for a target with no\njob yet. The read uses the update batch API's own state and attention rules from\n`internal/fleetupdate`, so the counts agree with what the update batch API shows\nfor each batch. The claim loop that reads the backlog reads both after the DNS\nprofiles, under its own 5 second timeout. They are fleet-wide values, the same\non every worker. While the read fails neither is exported, and the worker logs\n`UPDATE_TARGETS_READ_FAILED` once until a read succeeds.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 92](follow-up-92.md).\n",
+    "after": "**Current cut:** [follow-up 93](follow-up-93.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 65139,
+    "before": "",
+    "after": "**Fleet update targets.** Right after the DNS profiles, the worker reads the targets of the fleet update batches still in progress (#656):\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_update_targets(_oldest_phase_seconds)?[{]'\n```\n\nIt prints `fvpn_worker_update_targets` and `fvpn_worker_update_targets_oldest_phase_seconds` for `needs_attention`, `waiting_online` and `in_progress`, all `0` until the first update batch. A target needs attention when the update batch API flags it: its update failed, rolled back or was blocked, it stayed applying or checking past `nodes.json:stuck_seconds`, or it reported already current on another release. A target waits online while central waits for its node to come online, and it is in progress from then until its update succeeds. Finished batches are not counted, so a flag clears when its batch finishes; the batch operation's status keeps any failure. The values are the same on every worker. Alert when a target needs attention, when the oldest target in progress has been in one phase for an hour, when a target has waited a day for its node, and when no worker exports the gauges, which also happens while the read fails:\n\n```text\nmax(fvpn_worker_update_targets{state=\"needs_attention\"}) > 0\nmax(fvpn_worker_update_targets_oldest_phase_seconds{state=\"in_progress\"}) > 3600\nmax(fvpn_worker_update_targets_oldest_phase_seconds{state=\"waiting_online\"}) > 86400\nabsent(fvpn_worker_update_targets)\n```\n\nDownloading and verifying are not covered by the stuck window, so the second alert is the one that catches an update that stops partway. A target that has waited a day means its node has stayed offline that long, and the batch stays open until the node comes back. The operator guide's handling of `needs_attention` lists what to look at on the target. A failed read is logged once as `UPDATE_TARGETS_READ_FAILED`.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 91224,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served and when each threat feed approval ends (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 20346,
+    "before": "",
+    "after": "   - Check `fvpn_worker_update_targets{state}` and `fvpn_worker_update_targets_oldest_phase_seconds{state}` on `127.0.0.1:9092/metrics` (#656): the active targets of update batches still in progress that need attention, wait for their node or are in progress, and how long the oldest in each state has been in its current phase (`docs/control/WORKER.md`). Every worker exports the same fleet-wide values. A `needs_attention` count above 0 means a batch to open in `/admin/updates`, where the target's `error_code`, `stage` and `recovery_required` say what failed ([§4.4](#44-monitoring-targets-observation-authority-and-handling-needs_attention--unconfirmed-get-apiv1adminupdate-batchesbatch_id-d-068-140-150-189-docsupdatescentral-lifecyclemd-internalfleetupdateservinggo-internalfleetupdateprogressgo)); an `in_progress` age past an hour or a `waiting_online` age past a day needs the same look. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts. The gauges do not count `unconfirmed`, so keep checking that flag on the batch. Neither is exported while the worker cannot read them, and the worker logs `UPDATE_TARGETS_READ_FAILED` once.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 91](../handover/follow-up-91.md), #651 and #652 at `d0d53c54`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; the registers below retain that cut's content.\n"
+  }
+]

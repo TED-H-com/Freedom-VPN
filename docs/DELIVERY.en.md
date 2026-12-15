@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 93](handover/follow-up-93.md) records #655 and #656 at `c47ad255`. Each worker now exports `fvpn_worker_update_targets{state}`, the active targets of fleet update batches still in progress by whether each needs attention, waits for its node or is moving through its update, and `fvpn_worker_update_targets_oldest_phase_seconds{state}`, how long the oldest of them has been in its current phase (#656). The counts follow the update batch API's rules, so a target counted as needing attention is one the batch API flags. The operator guide's daily node check, which looked for flagged update targets batch by batch, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a target that needs attention, for an update that stays in one phase for an hour, for a target that waits a day for its node and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 92](handover/follow-up-92.md) records #653 and #654 at `b9eebb60`. Each worker now exports `fvpn_worker_dns_profiles{state}`, the active DNS profiles by whether the document lookup serves their resolver document, and `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`, when the approval of each active threat feed revision ends (#654). The operator guide's weekly DNS check, which read the publication and feed tables with SQL, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a profile that stays unserved, for a feed approval that ends within two weeks and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 91](handover/follow-up-91.md) records #651 and #652 at `d0d53c54`. Each worker now exports `fvpn_worker_operations{status}`, `fvpn_worker_operations_oldest_update_seconds{status}` and `fvpn_worker_operations_last_update_timestamp_seconds{status}` for operations that are pending, running, failed or partially succeeded, every status at 0 when no operation is in it, read through a partial index that migration `00199` adds (#652). The operator guide's daily check of failed or stuck operations, which was a SQL query, now names the gauges. The worker guide, the database guide's migration table, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for an operation that failed in the last day, for one that has stayed pending or running for an hour without a change and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -133,9 +135,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 92](handover/follow-up-92.md) preserves #653 and #654
-at `b9eebb60`. The earlier [follow-up 91](handover/follow-up-91.md)
-retains #651 and #652 at `d0d53c54`. Later results have their own acceptance records.
+[follow-up 93](handover/follow-up-93.md) preserves #655 and #656
+at `c47ad255`. The earlier [follow-up 92](handover/follow-up-92.md)
+retains #653 and #654 at `b9eebb60`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
