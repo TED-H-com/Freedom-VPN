@@ -1700,6 +1700,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT c->>'name',c->>'status',count(DISTINCT n.id) FROM nodes n CROSS JOIN LATERAL jsonb_array_elements(n.latest_checks) c WHERE n.lifecycle_state='registered' GROUP BY 1,2",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT c.content_sha256,c.entries FROM dns_feed_refresh_state s JOIN dns_feed_contents c ON c.feed_revision_id=s.feed_revision_id AND c.content_sha256=s.last_good_content WHERE s.feed_revision_id=$1",
    "roles": [
     "fvpn_worker"
@@ -1875,6 +1883,14 @@
   },
   {
    "sql": "SELECT content_sha256,entries FROM dns_feed_contents WHERE feed_revision_id=$1 AND content_sha256=$2",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT control_status,safety_status,data_health,count(*) FROM nodes WHERE lifecycle_state='registered' GROUP BY control_status,safety_status,data_health",
    "roles": [
     "fvpn_worker"
    ],
