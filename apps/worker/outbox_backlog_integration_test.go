@@ -217,3 +217,91 @@ func TestOutboxBacklog_ReadsAtMostOncePerIntervalAcrossClaimLoops(t *testing.T) 
 		t.Fatalf("%d backlog reads after two intervals", n)
 	}
 }
+
+// backlogReadAge returns the backlog read age, which is always exported.
+func backlogReadAge(t *testing.T, metrics *prometheus.Registry) float64 {
+	t.Helper()
+	a := gaugeSeries(t, metrics, "fvpn_worker_outbox_backlog_read_age_seconds")
+	v, ok := a[""]
+	if len(a) != 1 || !ok {
+		t.Fatalf("backlog read age series: %v", a)
+	}
+	return v
+}
+
+// ageBacklogRead moves the last successful backlog read back by the given time.
+func ageBacklogRead(d *Dispatcher, by time.Duration) {
+	d.backlogReadAge.mu.Lock()
+	d.backlogReadAge.at = d.backlogReadAge.at.Add(-by)
+	d.backlogReadAge.mu.Unlock()
+}
+
+// The read age counts from startup, is 0 at each successful read and grows by
+// the worker's own clock after it, through cancelled and failed reads, so a
+// worker whose reads stop or keep failing cannot keep showing a fresh backlog.
+func TestOutboxBacklog_ReadAgeGrowsUntilTheNextSuccessfulRead(t *testing.T) {
+	pool := dbtest.New(t)
+	started := time.Now()
+	d, metrics, _ := backlogDispatcher(t, pool)
+	// since is the real time that has passed since t0, the most an age may
+	// have grown beyond what the test moved it.
+	since := func(t0 time.Time) float64 { return time.Since(t0).Seconds() }
+
+	// Before any read the age counts from startup.
+	if age := backlogReadAge(t, metrics); age < 0 || age > since(started) {
+		t.Fatal("read age before the first read", age)
+	}
+	ageBacklogRead(d, time.Minute)
+	if age := backlogReadAge(t, metrics); age < 60 || age > 60+since(started) {
+		t.Fatal("read age a minute after startup with no read", age)
+	}
+
+	read := time.Now()
+	d.observeBacklog(t.Context())
+	if age := backlogReadAge(t, metrics); age > since(read) {
+		t.Fatal("read age just after a read", age)
+	}
+
+	// Reads stop coming: the age grows with the time since the last read.
+	ageBacklogRead(d, time.Minute)
+	if age := backlogReadAge(t, metrics); age < 60 || age > 60+since(read) {
+		t.Fatal("read age a minute after the read", age)
+	}
+
+	// A read cancelled by shutdown leaves the age growing.
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	d.backlogNext.Store(0)
+	d.observeBacklog(cancelled)
+	if age := backlogReadAge(t, metrics); age < 60 {
+		t.Fatal("a cancelled read reset the read age", age)
+	}
+
+	// Failed reads remove the backlog series but leave the age growing.
+	closed, err := pgxpool.NewWithConfig(t.Context(), pool.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close()
+	d.pool = closed
+	d.backlogNext.Store(0)
+	d.observeBacklog(t.Context())
+	if _, _, ok := backlogSeries(t, metrics); ok {
+		t.Fatal("a failed read left the backlog series")
+	}
+	ageBacklogRead(d, time.Minute)
+	if age := backlogReadAge(t, metrics); age < 120 || age > 120+since(read) {
+		t.Fatal("read age through a failed read", age)
+	}
+
+	// The next successful read, here from a claim pass, starts the age again.
+	d.pool = pool
+	d.backlogNext.Store(0)
+	read = time.Now()
+	if _, err := d.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if age := backlogReadAge(t, metrics); age > since(read) {
+		t.Fatal("read age after a successful read", age)
+	}
+}
