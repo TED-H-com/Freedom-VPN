@@ -79,6 +79,12 @@ type Dispatcher struct {
 	// read from the audit history with the backlog; a failed read resets it.
 	retentionPurged  *prometheus.GaugeVec
 	retentionFailing atomic.Bool
+	// The operations gauges describe the operations that still need
+	// attention, by status, read with the backlog; a failed read resets them.
+	operations        *prometheus.GaugeVec
+	operationsOldest  *prometheus.GaugeVec
+	operationsLast    *prometheus.GaugeVec
+	operationsFailing atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -117,12 +123,18 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 		walArchiveFailures: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_wal_archive_failures",
 			Help: "Failed WAL archive attempts since the database server's archiver statistics were reset, read with the outbox backlog; no series while archiving is off or the read fails."}, nil),
 		retentionPurged: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_retention_purge_last_timestamp_seconds",
-			Help: "Unix time, by the database server's clock, at which the newest successful retention purge of each target that purge_retained accepts started, from the retention.purge rows in the audit history; 0 when the history holds none for the target, because it was never purged or its last success is older than the audit retention; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"target"})}
+			Help: "Unix time, by the database server's clock, at which the newest successful retention purge of each target that purge_retained accepts started, from the retention.purge rows in the audit history; 0 when the history holds none for the target, because it was never purged or its last success is older than the audit retention; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"target"}),
+		operations: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_operations",
+			Help: "Operations in each status that still needs attention: pending, running, failed or partially_succeeded; a failed or partially succeeded operation stays counted until it is retried; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"}),
+		operationsOldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_operations_oldest_update_seconds",
+			Help: "Seconds since the operation in each status that changed least recently last changed, by the database server's clock, 0 when none is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"}),
+		operationsLast: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_operations_last_update_timestamp_seconds",
+			Help: "Unix time, by the database server's clock, at which the operation in each status that changed most recently last changed, 0 when none is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"})}
 	// The read age counts from startup, so a worker whose reads fail from the
 	// start shows a growing age and not a missing series.
 	d.backlogReadAge.set(0)
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -297,13 +309,32 @@ const retentionPurgeSQL = `SELECT t.target,coalesce(extract(epoch FROM max(a.occ
 // deadline like the WAL archiver read.
 const retentionPurgeTimeout = 5 * time.Second
 
-// observeBacklog exports the outbox backlog, then the WAL archiver and then the
-// retention purges, at most once per backlogEvery for the whole dispatcher, with
+// OperationAttentionStatuses are the operation statuses the worker exports:
+// the ones an operator may need to act on. Succeeded and superseded operations
+// are frozen; a failed or partially succeeded one stays until it is retried.
+var OperationAttentionStatuses = []string{"pending", "running", "failed", "partially_succeeded"}
+
+// operationsAttentionSQL counts the operations in each attention status, the
+// seconds since the least recently changed one last changed and the Unix time
+// at which the most recently changed one last changed, by the server's clock.
+// The literal status list matches the partial operations_attention_idx
+// (migration 00199), so the read uses that index and never scans the frozen
+// history; a status with no operation returns no row.
+const operationsAttentionSQL = `SELECT status,count(*),extract(epoch FROM statement_timestamp()-min(updated_at))::float8,extract(epoch FROM max(updated_at))::float8 FROM operations WHERE status IN ('pending','running','failed','partially_succeeded') GROUP BY status`
+
+// operationsAttentionTimeout bounds the operations read, which has its own
+// deadline like the WAL archiver read.
+const operationsAttentionTimeout = 5 * time.Second
+
+// observeBacklog exports the outbox backlog, then the WAL archiver, the
+// retention purges and the operations that need attention, at most once per
+// backlogEvery for the whole dispatcher, with
 // one read in flight at a time. A failed read never fails the claim that follows: it removes that
 // read's series and logs once until a read succeeds, and the backlog read
 // age keeps growing. A read cancelled by
 // shutdown changes nothing, and a read that takes longer than its deadline
-// (backlogEvery, then walArchiverTimeout and retentionPurgeTimeout) fails, so
+// (backlogEvery, then walArchiverTimeout, retentionPurgeTimeout and
+// operationsAttentionTimeout) fails, so
 // it cannot hold up a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
@@ -322,8 +353,11 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	d.readWALArchiver(ctx, walCtx)
 	cancel()
 	purgeCtx, cancel := context.WithTimeout(ctx, retentionPurgeTimeout)
-	defer cancel()
 	d.readRetentionPurges(ctx, purgeCtx)
+	cancel()
+	operationsCtx, cancel := context.WithTimeout(ctx, operationsAttentionTimeout)
+	defer cancel()
+	d.readOperations(ctx, operationsCtx)
 }
 
 func (d *Dispatcher) readBacklog(ctx, readCtx context.Context) {
@@ -405,6 +439,53 @@ func (d *Dispatcher) readRetentionPurges(ctx, readCtx context.Context) {
 	}
 	for target, at := range purged {
 		d.retentionPurged.WithLabelValues(target).Set(max(at, 0))
+	}
+}
+
+// operationsRead is one status's row of an operations read.
+type operationsRead struct {
+	count        int64
+	oldest, last float64
+}
+
+// readOperations exports the operations that still need attention. Every
+// status has its three series after a successful read, at 0 when no operation
+// is in it. A failed read, or one that returns a status outside the list or a
+// status twice, removes every series and logs once until a read succeeds.
+func (d *Dispatcher) readOperations(ctx, readCtx context.Context) {
+	read := make(map[string]operationsRead, len(OperationAttentionStatuses))
+	rows, err := d.pool.Query(readCtx, operationsAttentionSQL)
+	if err == nil {
+		var status string
+		var r operationsRead
+		_, err = pgx.ForEachRow(rows, []any{&status, &r.count, &r.oldest, &r.last}, func() error {
+			if _, seen := read[status]; seen || !slices.Contains(OperationAttentionStatuses, status) {
+				return errors.New("operations read returned an unexpected status")
+			}
+			read[status] = r
+			return nil
+		})
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.operations.Reset()
+		d.operationsOldest.Reset()
+		d.operationsLast.Reset()
+		if !d.operationsFailing.Swap(true) && d.log != nil {
+			d.log.Warn("operations read failed; fvpn_worker_operations is not exported until a read succeeds", "error_code", "OPERATIONS_READ_FAILED")
+		}
+		return
+	}
+	if d.operationsFailing.Swap(false) && d.log != nil {
+		d.log.Info("operations read recovered")
+	}
+	for _, status := range OperationAttentionStatuses {
+		r := read[status]
+		d.operations.WithLabelValues(status).Set(float64(r.count))
+		d.operationsOldest.WithLabelValues(status).Set(max(r.oldest, 0))
+		d.operationsLast.WithLabelValues(status).Set(max(r.last, 0))
 	}
 }
 
