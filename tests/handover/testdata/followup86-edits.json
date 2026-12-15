@@ -1,0 +1,146 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 85](docs/handover/follow-up-85.md), #639 and #640 at 71f23695.\n**Previous archived checkpoint:** [follow-up 84](docs/handover/follow-up-84.md), #637 and #638 at 175a5e3a.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 86](docs/handover/follow-up-86.md), #641 and #642 at 785a3008.\n**Previous archived checkpoint:** [follow-up 85](docs/handover/follow-up-85.md), #639 and #640 at 71f23695.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 85](docs/handover/follow-up-85.md)，#639 與 #640，版本 71f23695。\n**前次封存的交付切點：**[follow-up 84](docs/handover/follow-up-84.md)，#637 與 #638，版本 175a5e3a。\n",
+    "after": "**最近封存的交付切點：**[follow-up 86](docs/handover/follow-up-86.md)，#641 與 #642，版本 785a3008。\n**前次封存的交付切點：**[follow-up 85](docs/handover/follow-up-85.md)，#639 與 #640，版本 71f23695。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 86](handover/follow-up-86.md) records #641 and #642 at `785a3008`. The daily verify unit now runs `verify.sh --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom`. After each passing verification, `verify.sh` replaces that file, a Prometheus text file for a node_exporter textfile collector, with the pass time, the local restore time, both archive lags and the number of applied migrations (#642). A failed run leaves the file as it was, so the pass time ages, and a file that cannot be replaced only gives a warning. The backup guide's §3.1 schedule and §5.2 alerts, the walkthrough's Step 5 and its list of what the product does not do, and the operator guide's weekly backup check describe the file, and the walkthrough's two line references into `verify.sh` follow its new line numbers. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 34339,
+    "before": "[follow-up 85](handover/follow-up-85.md) preserves #639 and #640\nat `71f23695`. The earlier [follow-up 84](handover/follow-up-84.md)\nretains #637 and #638 at `175a5e3a`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 86](handover/follow-up-86.md) preserves #641 and #642\nat `785a3008`. The earlier [follow-up 85](handover/follow-up-85.md)\nretains #639 and #640 at `71f23695`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 86](handover/follow-up-86.md) 記錄 `785a3008` 的 #641 與 #642。每日驗證單元現在執行 `verify.sh --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom`。每次驗證通過後，`verify.sh` 會取代這個供 node_exporter textfile collector 讀取的 Prometheus 文字檔，內容包括通過時間、本機還原時間、兩項封存延遲，以及已套用的 migration 數量（#642）。驗證失敗時檔案保持原樣，因此通過時間會逐漸變舊；檔案無法取代時只發出警告。備份指南的 §3.1 排程與 §5.2 告警、部署演練步驟 5 與其產品尚未做到的事項，以及維運指南的每週備份檢查說明這個檔案，部署演練中兩處指向 `verify.sh` 的行號也改為新的行號。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 31838,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 85](handover/follow-up-85.md)\n保存 `71f23695` 的 #639 與 #640 交付切點；較早的\n[follow-up 84](handover/follow-up-84.md) 保留 `175a5e3a` 的 #637 與 #638。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 86](handover/follow-up-86.md)\n保存 `785a3008` 的 #641 與 #642 交付切點；較早的\n[follow-up 85](handover/follow-up-85.md) 保留 `71f23695` 的 #639 與 #640。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 85](follow-up-85.md).\n",
+    "after": "**Current cut:** [follow-up 86](follow-up-86.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 28282,
+    "before": "4. Build the verify image under the name that `verify.sh` uses by default (`deploy/backup/verify.sh:16`), the same way the drill builds it (`tests/backup/drill_integration_test.go:116`). Then run one isolated verification:\n",
+    "after": "4. Build the verify image under the name that `verify.sh` uses by default (`deploy/backup/verify.sh:20`), the same way the drill builds it (`tests/backup/drill_integration_test.go:116`). Then run one isolated verification:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 29079,
+    "before": "",
+    "after": "   cat /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 29087,
+    "before": "   The metrics timer runs `backup.sh metrics` every 15 minutes and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` with the repository's backup state (#640). Point the host's node_exporter textfile collector at `/var/lib/fvpn-backup-metrics` and add the alerts in the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info).\n",
+    "after": "   The metrics timer runs `backup.sh metrics` every 15 minutes and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom` with the repository's backup state (#640). The verification in item 4 wrote `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom`, and the daily verify unit replaces it after each PASS with the pass time and the run's measurements (#642). Point the host's node_exporter textfile collector at `/var/lib/fvpn-backup-metrics` and add the alerts in the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 29585,
+    "before": "- The verify journal ends with a JSON report whose `status` is `PASS` (`deploy/backup/verify.sh:281`).\n",
+    "after": "- The verify journal ends with a JSON report whose `status` is `PASS` (`deploy/backup/verify.sh:359`).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 30053,
+    "before": "",
+    "after": "- The verify file has a `fvpn_backup_verify_last_pass_timestamp_seconds` line from the run in item 4, and its `fvpn_backup_verify_local_restore_seconds` is the report's `local_restore_verify_ms` in seconds.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 82428,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 22235,
+    "before": "",
+    "after": "   - After each passing run, the daily verify unit replaces `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` beside it with the pass time, the local restore time, both archive lags and the applied migration count (#642). A failed run leaves the file, so the pass time ages; the [backup guide's §5.2](../ops/backups.md#52-last-successful-base-backup-age-pgbackrest-info) alerts when no verification has passed for 26 hours.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 84](../handover/follow-up-84.md), #637 and #638 at `175a5e3a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 7746,
+    "before": "| `fvpn-backup-verify.timer` / `.service` | Daily: `*-*-* 03:00:00 UTC` | Runs `deploy/backup/verify.sh` to restore the latest backup into an isolated `--network none` container, verify `fvpn-migrate status`, run `post-restore-checklist.sql`, and emit RPO/RTO metrics. |\n",
+    "after": "| `fvpn-backup-verify.timer` / `.service` | Daily: `*-*-* 03:00:00 UTC` | Runs `deploy/backup/verify.sh` to restore the latest backup into an isolated `--network none` container, verify `fvpn-migrate status`, run `post-restore-checklist.sql`, and emit RPO/RTO metrics. After each PASS it replaces `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` with the pass time and the run's measurements ([§5.2](#52-last-successful-base-backup-age-pgbackrest-info), #642). |\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 19238,
+    "before": "",
+    "after": "- **Written by the verify unit**: after each PASS, `fvpn-backup-verify.service` has `verify.sh --metrics-file` replace `/var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom` in one rename (#642). The file holds `fvpn_backup_verify_last_pass_timestamp_seconds`, when the run passed; `fvpn_backup_verify_local_restore_seconds`, `fvpn_backup_verify_archiver_lag_seconds` and `fvpn_backup_verify_repository_archive_lag_seconds`, the run's `local_restore_verify_ms`, `archiver_lag_ms` and `repository_archive_lag_ms` in seconds; and `fvpn_backup_verify_migrations_applied`. A failed run leaves the file as it was, so the pass time ages. The file sits in the metrics unit's state directory, so the textfile collector reads it with the other file, and the verify unit pulls the metrics unit in and starts after it. When the file cannot be replaced, `verify.sh` prints a warning and the run's result stands. Alert when no verification has passed for 26 hours, a day between runs and two hours for a run to finish:\n\n  ```text\n  time() - fvpn_backup_verify_last_pass_timestamp_seconds > 93600 or absent(fvpn_backup_verify_last_pass_timestamp_seconds)\n  ```\n\n  The verify journal (§5.3) says why a run failed.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 84](../handover/follow-up-84.md), #637 and #638 at `175a5e3a`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 86](../handover/follow-up-86.md), #641 and #642 at `785a3008`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 85](../handover/follow-up-85.md), #639 and #640 at `71f23695`; the registers below retain that cut's content.\n"
+  }
+]

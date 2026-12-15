@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 86](handover/follow-up-86.md) records #641 and #642 at `785a3008`. The daily verify unit now runs `verify.sh --metrics-file /var/lib/fvpn-backup-metrics/fvpn-backup-verify.prom`. After each passing verification, `verify.sh` replaces that file, a Prometheus text file for a node_exporter textfile collector, with the pass time, the local restore time, both archive lags and the number of applied migrations (#642). A failed run leaves the file as it was, so the pass time ages, and a file that cannot be replaced only gives a warning. The backup guide's §3.1 schedule and §5.2 alerts, the walkthrough's Step 5 and its list of what the product does not do, and the operator guide's weekly backup check describe the file, and the walkthrough's two line references into `verify.sh` follow its new line numbers. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 85](handover/follow-up-85.md) records #639 and #640 at `71f23695`. A new timer, `fvpn-backup-metrics.timer`, runs `backup.sh metrics` as `postgres` every 15 minutes. It reads `pgbackrest info` and replaces `/var/lib/fvpn-backup-metrics/fvpn-backup.prom`, a Prometheus text file for a node_exporter textfile collector, with whether the repository is ok, its status code, the backup sets of each type, the sets that pgBackRest flags with errors, the stop time of the newest full, differential and incremental backup, and when the file was written (#640). The backup guide's install and enable lines, its §3.1 schedule and §5.2 alerts, the walkthrough's Step 5 and its list of what the product does not do, and the operator guide's weekly backup check describe the timer and the file, and a test checks that both install lines name every backup script and timer. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 84](handover/follow-up-84.md) records #637 and #638 at `175a5e3a`. Right after the outbox backlog read, each worker reads the database server's WAL archiver under its own 5 second timeout and exports whether archiving is on, the seconds since the server last archived a WAL segment, whether its last push failed and its failed pushes since the statistics were reset, as `fvpn_worker_wal_archiving`, `fvpn_worker_wal_last_archived_age_seconds`, `fvpn_worker_wal_archive_failing` and `fvpn_worker_wal_archive_failures`. The age is not exported while archiving is off, before the first archived segment or while the read fails, and it grows between reads (#638). The worker guide, the backup guide's §5.1, the operator guide's weekly backup check and the walkthrough's Step 12 describe the gauges, and the walkthrough suggests alerts for the backup guide's thresholds and for a missing age. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -119,9 +121,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 85](handover/follow-up-85.md) preserves #639 and #640
-at `71f23695`. The earlier [follow-up 84](handover/follow-up-84.md)
-retains #637 and #638 at `175a5e3a`. Later results have their own acceptance records.
+[follow-up 86](handover/follow-up-86.md) preserves #641 and #642
+at `785a3008`. The earlier [follow-up 85](handover/follow-up-85.md)
+retains #639 and #640 at `71f23695`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
