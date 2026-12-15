@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 )
 
 type call struct {
@@ -178,6 +180,17 @@ func TestFailedTargetDoesNotStopTheOthers(t *testing.T) {
 	}
 	if rs[2].Error != "" || rs[2].DeletedRows == nil || *rs[2].DeletedRows != 2 {
 		t.Fatalf("audit line %+v", rs[2])
+	}
+}
+
+// The command runs every target that the worker reports on, in the shared order.
+func TestTargetsAreTheSharedPurgeTargets(t *testing.T) {
+	var names []string
+	for _, tg := range targets {
+		names = append(names, tg.Name)
+	}
+	if want := db.RetentionPurgeTargets(); !slices.Equal(names, want) {
+		t.Fatalf("targets %v, want %v", names, want)
 	}
 }
 

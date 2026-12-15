@@ -75,6 +75,10 @@ type Dispatcher struct {
 	walArchiveFailing  *prometheus.GaugeVec
 	walArchiveFailures *prometheus.GaugeVec
 	walFailing         atomic.Bool
+	// retentionPurged is when each retention purge target last succeeded,
+	// read from the audit history with the backlog; a failed read resets it.
+	retentionPurged  *prometheus.GaugeVec
+	retentionFailing atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -111,12 +115,14 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 		walArchiveFailing: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_wal_archive_failing",
 			Help: "1 when the database server's last failed WAL archive attempt is newer than its last success, read with the outbox backlog; no series while archiving is off or the read fails."}, nil),
 		walArchiveFailures: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_wal_archive_failures",
-			Help: "Failed WAL archive attempts since the database server's archiver statistics were reset, read with the outbox backlog; no series while archiving is off or the read fails."}, nil)}
+			Help: "Failed WAL archive attempts since the database server's archiver statistics were reset, read with the outbox backlog; no series while archiving is off or the read fails."}, nil),
+		retentionPurged: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_retention_purge_last_timestamp_seconds",
+			Help: "Unix time, by the database server's clock, at which the newest successful retention purge of each target that purge_retained accepts started, from the retention.purge rows in the audit history; 0 when the history holds none for the target, because it was never purged or its last success is older than the audit retention; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"target"})}
 	// The read age counts from startup, so a worker whose reads fail from the
 	// start shows a growing age and not a missing series.
 	d.backlogReadAge.set(0)
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -280,13 +286,25 @@ const walArchiverSQL = `SELECT current_setting('archive_mode') IN ('on','always'
 // so a slow backlog read cannot make it fail.
 const walArchiverTimeout = 5 * time.Second
 
-// observeBacklog exports the outbox backlog, and then the WAL archiver, at most
-// once per backlogEvery for the whole dispatcher, with one read in flight at a
-// time. A failed read never fails the claim that follows: it removes that
+// retentionPurgeSQL reads, for each target in $1, the newest retention.purge
+// audit row that purge_retained wrote for it (migration 00198), as Unix seconds
+// by the server's clock, or 0 when the audit history holds none. occurred_at is
+// the start of the purge's transaction. The rows share
+// the fleet_config resource, so the (resource,occurred_at) index finds them.
+const retentionPurgeSQL = `SELECT t.target,coalesce(extract(epoch FROM max(a.occurred_at)),0)::float8 FROM unnest($1::text[]) AS t(target) LEFT JOIN audit_events a ON a.resource='fleet_config:00000000-0000-0000-0000-000000000001' AND a.action='retention.purge' AND a.result='succeeded' AND a.after_diff->>'table'=t.target GROUP BY t.target`
+
+// retentionPurgeTimeout bounds the retention purge read, which has its own
+// deadline like the WAL archiver read.
+const retentionPurgeTimeout = 5 * time.Second
+
+// observeBacklog exports the outbox backlog, then the WAL archiver and then the
+// retention purges, at most once per backlogEvery for the whole dispatcher, with
+// one read in flight at a time. A failed read never fails the claim that follows: it removes that
 // read's series and logs once until a read succeeds, and the backlog read
 // age keeps growing. A read cancelled by
 // shutdown changes nothing, and a read that takes longer than its deadline
-// (backlogEvery, then walArchiverTimeout) fails, so it cannot hold up a claim.
+// (backlogEvery, then walArchiverTimeout and retentionPurgeTimeout) fails, so
+// it cannot hold up a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
 	next := d.backlogNext.Load()
@@ -301,8 +319,11 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	d.readBacklog(ctx, readCtx)
 	cancel()
 	walCtx, cancel := context.WithTimeout(ctx, walArchiverTimeout)
-	defer cancel()
 	d.readWALArchiver(ctx, walCtx)
+	cancel()
+	purgeCtx, cancel := context.WithTimeout(ctx, retentionPurgeTimeout)
+	defer cancel()
+	d.readRetentionPurges(ctx, purgeCtx)
 }
 
 func (d *Dispatcher) readBacklog(ctx, readCtx context.Context) {
@@ -345,6 +366,46 @@ func (d *Dispatcher) readWALArchiver(ctx, readCtx context.Context) {
 		d.log.Info("WAL archiver read recovered")
 	}
 	d.setWALArchiver(archiving, age, failing, failures)
+}
+
+// readRetentionPurges exports when the newest successful purge of each retention
+// target started.
+// A failed read, or one that does not return each target once, removes every
+// series and logs once until a read succeeds.
+func (d *Dispatcher) readRetentionPurges(ctx, readCtx context.Context) {
+	targets := db.RetentionPurgeTargets()
+	purged := make(map[string]float64, len(targets))
+	rows, err := d.pool.Query(readCtx, retentionPurgeSQL, targets)
+	if err == nil {
+		var target string
+		var at float64
+		_, err = pgx.ForEachRow(rows, []any{&target, &at}, func() error {
+			if _, seen := purged[target]; seen || !slices.Contains(targets, target) {
+				return errors.New("retention purge read returned an unexpected target")
+			}
+			purged[target] = at
+			return nil
+		})
+	}
+	if err == nil && len(purged) != len(targets) {
+		err = errors.New("retention purge read did not return each target once")
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.retentionPurged.Reset()
+		if !d.retentionFailing.Swap(true) && d.log != nil {
+			d.log.Warn("retention purge read failed; fvpn_worker_retention_purge_last_timestamp_seconds is not exported until a read succeeds", "error_code", "RETENTION_PURGE_READ_FAILED")
+		}
+		return
+	}
+	if d.retentionFailing.Swap(false) && d.log != nil {
+		d.log.Info("retention purge read recovered")
+	}
+	for target, at := range purged {
+		d.retentionPurged.WithLabelValues(target).Set(max(at, 0))
+	}
 }
 
 // setWALArchiver exports one archiver read. With archiving off only

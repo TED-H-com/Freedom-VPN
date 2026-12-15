@@ -4644,6 +4644,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT t.target,coalesce(extract(epoch FROM max(a.occurred_at)),0)::float8 FROM unnest($1::text[]) AS t(target) LEFT JOIN audit_events a ON a.resource='fleet_config:00000000-0000-0000-0000-000000000001' AND a.action='retention.purge' AND a.result='succeeded' AND a.after_diff->>'table'=t.target GROUP BY t.target",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT target_count FROM update_batches WHERE id=$1",
    "roles": [
     "fvpn_control",
