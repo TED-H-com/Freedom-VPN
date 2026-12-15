@@ -207,6 +207,17 @@ func nodeBudgetCase(t *testing.T, kind string, size int) (*pgxpool.Pool, func(co
 	}, tr
 }
 
+// A job given its declared peak must complete; a pool too small for it blocks
+// on an acquire until the deadline expires, however long that is. So the
+// declared peak gets a deadline with room for a loaded CI host, where a job
+// that takes about 25 ms locally once took more than 2 seconds, and one
+// connection less keeps a short one, enough to show that it waits and does not
+// fail.
+const (
+	peakDeadline        = 10 * time.Second
+	smallerPoolDeadline = 2 * time.Second
+)
+
 func runBudgetPair(t *testing.T, name string, peak int, factory func(*testing.T, int) (*pgxpool.Pool, func(context.Context) (string, error), *budgetTrace)) {
 	t.Helper()
 	for _, size := range []int{peak, peak - 1} {
@@ -220,7 +231,11 @@ func runBudgetPair(t *testing.T, name string, peak int, factory func(*testing.T,
 				defer conn.Release()
 			}
 			tr.high.Store(0)
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			deadline := smallerPoolDeadline
+			if size == peak {
+				deadline = peakDeadline
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), deadline)
 			defer cancel()
 			start := time.Now()
 			receipt, err := run(ctx)
