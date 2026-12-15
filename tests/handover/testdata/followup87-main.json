@@ -1,0 +1,25 @@
+{
+  "source_commit": "d71c0ca22c1cc3483bb10ecd9c344bbf264fd02a",
+  "merged_prs": [
+    643,
+    644
+  ],
+  "prs": [
+    {
+      "number": 643,
+      "title": "Handover cut 86: follow-up 86 records #641 and #642 and the verify metrics file",
+      "merge_commit": "d5bca91664eea95303f54e40b27aa76f68380dba",
+      "pre_merge_head": "efc89cf213de9b9ed3d794402f1b6b4f37dd7c77",
+      "merged_at": "2026-12-15T19:11:50Z",
+      "roadmap_commit": "d5bca91664eea95303f54e40b27aa76f68380dba"
+    },
+    {
+      "number": 644,
+      "title": "Worker: export how long since the outbox backlog was last read",
+      "merge_commit": "d71c0ca22c1cc3483bb10ecd9c344bbf264fd02a",
+      "pre_merge_head": "c7eb8b807009c093ac55652cd4b250d1dca47542",
+      "merged_at": "2026-12-15T19:25:06Z",
+      "roadmap_commit": "d71c0ca22c1cc3483bb10ecd9c344bbf264fd02a"
+    }
+  ]
+}

@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 85](follow-up-85.md), #639 and #640 at `71f23695`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 87](follow-up-87.md), #643 and #644 at `d71c0ca2`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 86](follow-up-86.md), #641 and #642 at `785a3008`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -207,7 +207,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
      WHERE dead_lettered_at IS NOT NULL
      ORDER BY dead_lettered_at DESC, id;
      ```
-   - Check that queued work is moving: the worker exports `fvpn_worker_outbox_due`, the undelivered outbox events that are due now, and `fvpn_worker_outbox_oldest_due_seconds`, how long the oldest of them has been due, on `127.0.0.1:9092/metrics` (#636, `docs/control/WORKER.md`). Every worker exports the same fleet-wide values, so take the largest value across workers. An oldest due age that keeps growing while `fvpn_worker_held` reads `0` and the ledger is in `normal` mode means the workers are not delivering: check the worker journals, `fvpn_worker_active` and the database connection budget. [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. Neither gauge is exported while the worker cannot read them, and the worker logs `OUTBOX_BACKLOG_READ_FAILED` once.
+   - Check that queued work is moving: the worker exports `fvpn_worker_outbox_due`, the undelivered outbox events that are due now, and `fvpn_worker_outbox_oldest_due_seconds`, how long the oldest of them has been due, on `127.0.0.1:9092/metrics` (#636, `docs/control/WORKER.md`). Every worker exports the same fleet-wide values, so take the largest value across workers. An oldest due age that keeps growing while `fvpn_worker_held` reads `0` and the ledger is in `normal` mode means the workers are not delivering: check the worker journals, `fvpn_worker_active` and the database connection budget. [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. Neither gauge is exported while the worker cannot read them, and the worker logs `OUTBOX_BACKLOG_READ_FAILED` once. Each worker also exports `fvpn_worker_outbox_backlog_read_age_seconds`, the time since its own last successful read (#644). A value that keeps growing past five minutes means that worker has stopped reading its backlog, even while the two gauges still look healthy: check its journal and `fvpn_worker_active`, and the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) alert.
 3. **Check Exit Node Health & Update Batch Attention Flags (`/admin/nodes`, `/admin/updates`)**:
    - Investigate any node with `control_status != 'online'`, `safety_status != 'passed'`, `data_health = 'failed'`, any `checks` entry (`internet_only`, `dns_policy`, `tunnel_probe`) with `status != 'passed'`, or any update target flagged `needs_attention = true` or `unconfirmed = true`.
 

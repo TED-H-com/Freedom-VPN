@@ -605,10 +605,10 @@ Each command prints the hold as JSON and writes an audit event. The worker reads
 **Outbox backlog.** Changes reach NetBird, the nodes and billing as outbox events that the worker delivers. The worker reads how many undelivered events are due now and how long the oldest of them has been due, at most every 15 seconds, or every `worker_poll_seconds` when that is longer (#636):
 
 ```sh
-curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_outbox_(due|oldest_due_seconds) '
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_outbox_(due|oldest_due_seconds|backlog_read_age_seconds) '
 ```
 
-Both lines print. Once the worker runs with the hold released, the oldest due age stays at a few seconds at most on an idle system; while the hold is set it grows, because nothing is claimed. Every worker exports the same fleet-wide values, so alert on the largest value across workers. Alert when the oldest due event has waited more than five minutes while the hold is clear, and when no worker exports the gauge, which also happens while the read fails:
+All three lines print. Once the worker runs with the hold released, the oldest due age stays at a few seconds at most on an idle system; while the hold is set it grows, because nothing is claimed. Every worker exports the same fleet-wide due count and oldest due age, so alert on their largest value across workers. Alert when the oldest due event has waited more than five minutes while the hold is clear, and when no worker exports the gauge, which also happens while the read fails:
 
 ```text
 max(fvpn_worker_outbox_oldest_due_seconds) > 300 unless max(fvpn_worker_held) == 1
@@ -616,6 +616,12 @@ absent(fvpn_worker_outbox_due)
 ```
 
 A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery.
+
+`fvpn_worker_outbox_backlog_read_age_seconds` is each worker's own time since it last read the backlog successfully, or since it started (#644). It stays below about a minute with the default poll and job times, keeps growing while the read fails, and keeps growing when every claim loop is stuck in a job and the two gauges above keep their last values. The read continues while the hold is set and during recovery. Alert for each worker when it has not read its backlog for five minutes. The five minutes leave room for the default times; when `worker_poll_seconds` or `worker_job_seconds` is set higher, raise the threshold by their sum:
+
+```text
+fvpn_worker_outbox_backlog_read_age_seconds > 300
+```
 
 **WAL archiving.** Right after the backlog, the worker reads the database server's WAL archiver under its own 5 second timeout (#638):
 
@@ -934,4 +940,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it and the database's WAL archiving (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
