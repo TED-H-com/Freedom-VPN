@@ -1874,6 +1874,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT count(*) FILTER (WHERE s.served),count(*) FILTER (WHERE NOT s.served) FROM (SELECT EXISTS(SELECT 1 FROM dns_publication_heads h JOIN dns_resolver_documents d ON d.definition_id=h.definition_id AND d.profile_revision_id=h.profile_revision_id AND d.policy_generation=h.policy_generation AND d.document_sha256=h.document_sha256 WHERE h.definition_id=p.id AND h.profile_revision_id=p.active_revision_id AND h.status='active' AND dns_profile_feeds_eligible(d.profile_revision_id,clock_timestamp())) AS served FROM policy_definitions p WHERE p.type='dns_profile' AND p.active_revision_id IS NOT NULL) s",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT count(*) FROM member_devices WHERE member_id=$1 AND status='authorized'",
    "roles": [
     "fvpn_control",
@@ -4172,6 +4180,14 @@
    "sql": "SELECT r.payload->>'content_sha256', s.last_good_content, c.rule_count, s.last_success_at, s.last_attempt_at, s.last_error_code, coalesce(s.consecutive_failures,0), s.next_attempt_at FROM policy_revisions r LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id LEFT JOIN dns_feed_contents c ON c.feed_revision_id=s.feed_revision_id AND c.content_sha256=s.last_good_content WHERE r.id=$1 AND r.type='threat_feed'",
    "roles": [
     "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT r.payload->>'feed_code',extract(epoch FROM min((r.payload->>'valid_until')::timestamptz))::float8 FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id WHERE r.type='threat_feed' GROUP BY 1",
+   "roles": [
+    "fvpn_worker"
    ],
    "source": "literal",
    "plan": true

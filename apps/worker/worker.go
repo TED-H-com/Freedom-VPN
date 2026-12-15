@@ -85,6 +85,15 @@ type Dispatcher struct {
 	operationsOldest  *prometheus.GaugeVec
 	operationsLast    *prometheus.GaugeVec
 	operationsFailing atomic.Bool
+	// The DNS publication gauges describe whether each active DNS profile can
+	// be served and when each active threat feed approval ends, read with the
+	// backlog; a failed read resets them. feedCodes holds the feed codes the
+	// last read exported, so a feed that is no longer active loses its series.
+	dnsMu          sync.Mutex
+	dnsProfiles    *prometheus.GaugeVec
+	feedValidUntil *prometheus.GaugeVec
+	feedCodes      map[string]bool
+	dnsFailing     atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -129,12 +138,17 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 		operationsOldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_operations_oldest_update_seconds",
 			Help: "Seconds since the operation in each status that changed least recently last changed, by the database server's clock, 0 when none is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"}),
 		operationsLast: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_operations_last_update_timestamp_seconds",
-			Help: "Unix time, by the database server's clock, at which the operation in each status that changed most recently last changed, 0 when none is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"})}
+			Help: "Unix time, by the database server's clock, at which the operation in each status that changed most recently last changed, 0 when none is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"}),
+		dnsProfiles: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_dns_profiles",
+			Help: "Active DNS profiles by whether nodes can be given their resolver document: served when the profile's publication head is active and at its active revision and every threat feed revision it pins is active and inside its validity window, unserved otherwise, as from an activation until the worker publishes it or once a pinned feed approval ends or is replaced; 0 when no profile is in the state; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"state"}),
+		feedValidUntil: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_threat_feed_valid_until_seconds",
+			Help: "Unix time at which the validity window of each active threat feed revision ends (its payload's valid_until), by feed code, the earliest when active definitions share a code; from then on the feed is not refreshed and a DNS profile that pins the revision is not served; read with the outbox backlog; the same on every worker; no series for a feed with no active revision or while the read fails."}, []string{"feed_code"}),
+		feedCodes: map[string]bool{}}
 	// The read age counts from startup, so a worker whose reads fail from the
 	// start shows a growing age and not a missing series.
 	d.backlogReadAge.set(0)
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -326,15 +340,38 @@ const operationsAttentionSQL = `SELECT status,count(*),extract(epoch FROM statem
 // deadline like the WAL archiver read.
 const operationsAttentionTimeout = 5 * time.Second
 
+// DNSProfileStates are the states fvpn_worker_dns_profiles exports for the
+// active DNS profiles: served when nodes can be given the profile's resolver
+// document, unserved when they cannot.
+var DNSProfileStates = []string{"served", "unserved"}
+
+// dnsProfilesSQL counts the active DNS profiles whose resolver document the
+// document lookup can serve and those it cannot, under the same conditions as
+// latestPublishedSQL in internal/dnspublish/store: an active publication head
+// at the profile's active revision, its document, and every threat feed
+// revision the profile pins active and inside its validity window by the
+// server's clock.
+const dnsProfilesSQL = `SELECT count(*) FILTER (WHERE s.served),count(*) FILTER (WHERE NOT s.served) FROM (SELECT EXISTS(SELECT 1 FROM dns_publication_heads h JOIN dns_resolver_documents d ON d.definition_id=h.definition_id AND d.profile_revision_id=h.profile_revision_id AND d.policy_generation=h.policy_generation AND d.document_sha256=h.document_sha256 WHERE h.definition_id=p.id AND h.profile_revision_id=p.active_revision_id AND h.status='active' AND dns_profile_feeds_eligible(d.profile_revision_id,clock_timestamp())) AS served FROM policy_definitions p WHERE p.type='dns_profile' AND p.active_revision_id IS NOT NULL) s`
+
+// threatFeedValidUntilSQL reads, for each feed code of an active threat feed
+// revision, the earliest end of the revision's validity window as Unix
+// seconds. Every threat feed payload gives a finite valid_until.
+const threatFeedValidUntilSQL = `SELECT r.payload->>'feed_code',extract(epoch FROM min((r.payload->>'valid_until')::timestamptz))::float8 FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id WHERE r.type='threat_feed' GROUP BY 1`
+
+// dnsPublicationTimeout bounds the DNS publication read, both of its queries,
+// which has its own deadline like the WAL archiver read.
+const dnsPublicationTimeout = 5 * time.Second
+
 // observeBacklog exports the outbox backlog, then the WAL archiver, the
-// retention purges and the operations that need attention, at most once per
-// backlogEvery for the whole dispatcher, with
+// retention purges, the operations that need attention and the DNS
+// publication state, at most once per backlogEvery for the whole dispatcher,
+// with
 // one read in flight at a time. A failed read never fails the claim that follows: it removes that
 // read's series and logs once until a read succeeds, and the backlog read
 // age keeps growing. A read cancelled by
 // shutdown changes nothing, and a read that takes longer than its deadline
-// (backlogEvery, then walArchiverTimeout, retentionPurgeTimeout and
-// operationsAttentionTimeout) fails, so
+// (backlogEvery, then walArchiverTimeout, retentionPurgeTimeout,
+// operationsAttentionTimeout and dnsPublicationTimeout) fails, so
 // it cannot hold up a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
@@ -356,8 +393,11 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	d.readRetentionPurges(ctx, purgeCtx)
 	cancel()
 	operationsCtx, cancel := context.WithTimeout(ctx, operationsAttentionTimeout)
-	defer cancel()
 	d.readOperations(ctx, operationsCtx)
+	cancel()
+	dnsCtx, cancel := context.WithTimeout(ctx, dnsPublicationTimeout)
+	defer cancel()
+	d.readDNSPublication(ctx, dnsCtx)
 }
 
 func (d *Dispatcher) readBacklog(ctx, readCtx context.Context) {
@@ -486,6 +526,61 @@ func (d *Dispatcher) readOperations(ctx, readCtx context.Context) {
 		d.operations.WithLabelValues(status).Set(float64(r.count))
 		d.operationsOldest.WithLabelValues(status).Set(max(r.oldest, 0))
 		d.operationsLast.WithLabelValues(status).Set(max(r.last, 0))
+	}
+}
+
+// readDNSPublication exports how many active DNS profiles can be served and
+// when each active threat feed approval ends. After a successful read both
+// profile states have a series, at 0 when no profile is in the state, and each
+// active feed code has one; a code with no active feed revision loses its
+// series. A failed read, or one that returns a feed code twice, removes every
+// series and logs once until a read succeeds.
+func (d *Dispatcher) readDNSPublication(ctx, readCtx context.Context) {
+	var served, unserved int64
+	validUntil := map[string]float64{}
+	err := d.pool.QueryRow(readCtx, dnsProfilesSQL).Scan(&served, &unserved)
+	if err == nil {
+		var rows pgx.Rows
+		if rows, err = d.pool.Query(readCtx, threatFeedValidUntilSQL); err == nil {
+			var code string
+			var at float64
+			_, err = pgx.ForEachRow(rows, []any{&code, &at}, func() error {
+				if _, seen := validUntil[code]; seen {
+					return errors.New("threat feed read returned a feed code twice")
+				}
+				validUntil[code] = at
+				return nil
+			})
+		}
+	}
+	d.dnsMu.Lock()
+	defer d.dnsMu.Unlock()
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.dnsProfiles.Reset()
+		d.feedValidUntil.Reset()
+		clear(d.feedCodes)
+		if !d.dnsFailing.Swap(true) && d.log != nil {
+			d.log.Warn("DNS publication read failed; fvpn_worker_dns_profiles is not exported until a read succeeds", "error_code", "DNS_PUBLICATION_READ_FAILED")
+		}
+		return
+	}
+	if d.dnsFailing.Swap(false) && d.log != nil {
+		d.log.Info("DNS publication read recovered")
+	}
+	d.dnsProfiles.WithLabelValues("served").Set(float64(served))
+	d.dnsProfiles.WithLabelValues("unserved").Set(float64(unserved))
+	for code := range d.feedCodes {
+		if _, active := validUntil[code]; !active {
+			d.feedValidUntil.DeleteLabelValues(code)
+			delete(d.feedCodes, code)
+		}
+	}
+	for code, at := range validUntil {
+		d.feedValidUntil.WithLabelValues(code).Set(at)
+		d.feedCodes[code] = true
 	}
 }
 
