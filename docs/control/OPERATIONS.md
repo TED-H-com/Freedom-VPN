@@ -96,6 +96,13 @@ ID, fixed reason and process-local `audit_anomalies_total` encounter count. The
 same count is available through `(*audit.Store).AnomalyCount()`; repeated reads
 count repeated encounters, and a process restart resets it. Malformed values and
 diffs never enter anomaly logs. The control logger is passed into the audit store.
+Control also counts each omission in `fvpn_control_audit_rows_omitted_total{reason}`
+on its metrics listener (#650): one series for each of the eight fixed reasons,
+`occurred_at`, `actor_type`, `actor_id`, `result`, `action`, `resource_type`,
+`resource_id` and `changes`, every one at 0 from startup, and each omission adds one
+after its log line. Like the log count it counts encounters and restarts at 0 with
+control, so alert on `increase(fvpn_control_audit_rows_omitted_total[1d]) > 0` and
+use the logged row ID to find the producer to fix.
 
 The limit bounds scanned rows, so a page may be short or empty when rows are
 malformed. The cursor advances past all scanned rows, including omitted rows.

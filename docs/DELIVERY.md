@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 90](handover/follow-up-90.md) 記錄 `f930c6a6` 的 #649 與 #650。control 現在匯出 `fvpn_control_audit_rows_omitted_total`，依原因計算管理員讀取稽核紀錄時，因儲存值不符合 API 契約而略過資料列的次數；每個原因從啟動起即為 0（#650）。維運指南的每日稽核檢查原本要求的計數只出現在日誌中，現在改為這個計數器。部署演練步驟 12 與其產品尚未做到的事項說明它，步驟 12 並提供一天內任何增加即觸發的告警。control 營運指南說明這個計數器。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 89](handover/follow-up-89.md) 記錄 `0f4e22e6` 的 #647 與 #648。control 現在匯出 `fvpn_control_signing_key_not_after_seconds`，也就是 control 對 `release` 以外每個用途所使用的 vault 金鑰到期的時間；沒有該用途的可用金鑰或無法讀取 vault 時為 0，並每分鐘重新讀取 vault（#648）。提前兩週的告警會在 control 停止簽署、等待新租約或期望狀態的節點停止服務之前觸發。control 指南、部署演練步驟 6 與其產品尚未做到的事項，以及維運指南的每週金鑰檢查與簽署金鑰輪替步驟說明這個 gauge，步驟 6 並提供這個告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 88](handover/follow-up-88.md) 記錄 `e026249b` 的 #645 與 #646。每個 worker 現在匯出 `fvpn_worker_retention_purge_last_timestamp_seconds`，也就是 `purge_retained` 接受的每個目標最近一次成功保留清除的開始時間，從稽核紀錄讀取；紀錄中沒有時則為 0（#646）。這個值是時間點而不是經過的時間，因此依它距今多久設定的告警，會在每日清除停止或某個目標持續失敗時觸發，即使 worker 不再讀取也一樣。worker 指南、部署演練步驟 12 與其產品尚未做到的事項，以及維運指南的每週保留清除檢查說明這個 gauge，步驟 12 並提供目標 26 小時未成功清除時的告警。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -115,9 +117,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 89](handover/follow-up-89.md)
-保存 `0f4e22e6` 的 #647 與 #648 交付切點；較早的
-[follow-up 88](handover/follow-up-88.md) 保留 `e026249b` 的 #645 與 #646。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 90](handover/follow-up-90.md)
+保存 `f930c6a6` 的 #649 與 #650 交付切點；較早的
+[follow-up 89](handover/follow-up-89.md) 保留 `0f4e22e6` 的 #647 與 #648。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

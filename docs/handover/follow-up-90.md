@@ -1,0 +1,24 @@
+# Handover follow-up 90 — counting audit rows that reads omit
+
+This cut records **two merged pull requests, in merge order: #649 and #650**, through `f930c6a69849ace12851be6d411b94aef5d23581`, which is the squash of #650. [Follow-up 89](follow-up-89.md) was itself merged as #649 and is therefore included here.
+
+The linked pull requests are the sources for these summaries. This cut does not re-verify them or claim a new run, measurement, deployment or CI result.
+
+## Merged deliveries
+
+| PR | Merged title | Merge commit | Head commit | Effect and boundary |
+|---|---|---|---|---|
+| [#649](https://github.com/TED-H-com/Freedom-VPN/pull/649) | Handover cut 89: follow-up 89 records #647 and #648 and the signing key expiry gauge | `9078cc3c21b848d7f23fa0b54d4d5fda8f880703` | `7f5a272ac87b9724117a6fc717db7246e5a93d80` | Publishes follow-up 89. The control guide describes the signing key expiry gauge, walkthrough Step 6 gives an alert two weeks before a key control uses expires and reads the gauge back against `fvpn-vault inspect` after Step 12, and the operator guide's weekly key check and signing-key rotation steps name it. Documentation and handover tests only. |
+| [#650](https://github.com/TED-H-com/Freedom-VPN/pull/650) | Control: count omitted audit rows by reason | `f930c6a69849ace12851be6d411b94aef5d23581` | `587e69e0309147468d4dd066f1c1078e7ffe90bd` | Adds `fvpn_control_audit_rows_omitted_total`, one series for each of the eight fixed reasons an administrator's audit read omits a stored row for, every one at 0 from startup. Each omission adds one to its reason after the existing `audit row omitted` log line. The audit store gains `OmittedReasons`, the closed list of reasons, and an optional `OnOmitted` hook that control's core domain sets when it has a metrics registry. Tested with a unit test that drives every decode failure, the malformed-rows integration test against PostgreSQL and a control test of the counter; not run on a production host. |
+
+### Counting audit rows that reads omit
+
+An administrator's audit read (`GET /admin/audit-events`) leaves out of the page a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID, a fixed reason and a process-local `audit_anomalies_total` count. The operator guide's daily check asked for that count to be 0, but the count lived only in log lines, so a monitoring system could not alert on it and an operator had to search the journal. #650 exports `fvpn_control_audit_rows_omitted_total` from control, one series for each fixed reason: `occurred_at`, `actor_type`, `actor_id`, `result`, `action`, `resource_type`, `resource_id` and `changes`. Every series is registered at 0 when control starts, so a control with no omissions reads 0 and a missing series means control is not being scraped. Each omission adds one to its reason after the log line, so summed over reasons the counter equals the log count. Like the log count it counts encounters, not distinct rows, and restarts at 0 with control, so the alert is any increase over a day. The reasons are a closed list in the audit package, and `internal/audit/omitted_test.go` drives each decode failure to check that every failure returns a listed reason and every listed reason is reachable. The malformed-rows integration test checks the reason of each of its nine omissions, and `apps/control/auditomitted_test.go` checks the counter starts at 0, counts by reason, is not registered twice and is left out of a build without a registry.
+
+## Guide revisions at this cut
+
+The [control operations guide](../control/OPERATIONS.md) describes the counter after the anomaly log. [Walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) reads it back and gives an alert on any increase over a day, and its list of what the product does not do names it. The [operator guide](operator-guide.md)'s daily audit check reads the counter instead of searching the logs. The delivery guides add this revision, and the indexes and guides carry the new cut line. No dated passage changes, so this cut records no errata. The [delivery guide](../DELIVERY.en.md#handover-guide-revisions) retains the earlier revisions.
+
+## Carried gaps and verification boundary
+
+Carried gaps remain as [follow-up 80 recorded them](follow-up-80.md#carried-gaps-and-verification-boundary). The product still sends no alerts itself; the alert expression is a suggestion for the operator's monitoring and has not run in a monitoring system. The counter has run in unit and integration tests, not on a production host. The walkthrough's operator procedures have not run end to end on real hosts. Real-device acceptance, production identity and MFA, live payments, real domains and production deployment remain outside this cut.
