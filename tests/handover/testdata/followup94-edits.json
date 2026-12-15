@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 93](docs/handover/follow-up-93.md), #655 and #656 at c47ad255.\n**Previous archived checkpoint:** [follow-up 92](docs/handover/follow-up-92.md), #653 and #654 at b9eebb60.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 94](docs/handover/follow-up-94.md), #657 and #658 at 26433456.\n**Previous archived checkpoint:** [follow-up 93](docs/handover/follow-up-93.md), #655 and #656 at c47ad255.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 93](docs/handover/follow-up-93.md)，#655 與 #656，版本 c47ad255。\n**前次封存的交付切點：**[follow-up 92](docs/handover/follow-up-92.md)，#653 與 #654，版本 b9eebb60。\n",
+    "after": "**最近封存的交付切點：**[follow-up 94](docs/handover/follow-up-94.md)，#657 與 #658，版本 26433456。\n**前次封存的交付切點：**[follow-up 93](docs/handover/follow-up-93.md)，#655 與 #656，版本 c47ad255。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 94](handover/follow-up-94.md) records #657 and #658 at `26433456`. Each worker now exports every registered node, published or not, by control and safety status in `fvpn_worker_registered_nodes`, by data health in `fvpn_worker_registered_nodes_data_health` and by each check in its latest accepted report and the check's status in `fvpn_worker_registered_node_checks` (#658). Until now monitoring saw node health only for published exits, so a node before its exit was published, or after it was unpublished, could stop reporting or fail its safety checks unseen. The operator guide's daily node check reads the gauges. The worker guide and walkthrough Step 15 describe them, Step 15 gives alerts for a node that is not online, a node whose safety status is not `passed`, failed data health, a failed check and a missing gauge, and the walkthrough's list of what the product does not do names them. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 41018,
+    "before": "[follow-up 93](handover/follow-up-93.md) preserves #655 and #656\nat `c47ad255`. The earlier [follow-up 92](handover/follow-up-92.md)\nretains #653 and #654 at `b9eebb60`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 94](handover/follow-up-94.md) preserves #657 and #658\nat `26433456`. The earlier [follow-up 93](handover/follow-up-93.md)\nretains #655 and #656 at `c47ad255`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 94](handover/follow-up-94.md) 記錄 `26433456` 的 #657 與 #658。每個 worker 現在匯出每個已註冊節點，不論其出口是否已發布：`fvpn_worker_registered_nodes` 依控制狀態與安全狀態，`fvpn_worker_registered_nodes_data_health` 依資料健康狀態，`fvpn_worker_registered_node_checks` 依最新一次被接受回報中的每項檢查及其狀態（#658）。先前監控只看得到已發布出口的節點健康，所以出口尚未發布或已取消發布的節點，停止回報或安全檢查失敗時都無從察覺。維運指南的每日節點檢查讀取這些 gauge。worker 指南與部署演練步驟 15 說明它們，步驟 15 並提供節點不在線、安全狀態不是 `passed`、資料健康為 failed、檢查失敗，以及 gauge 消失時的告警，部署演練的產品尚未做到的事項也列出它們。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 38263,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 93](handover/follow-up-93.md)\n保存 `c47ad255` 的 #655 與 #656 交付切點；較早的\n[follow-up 92](handover/follow-up-92.md) 保留 `b9eebb60` 的 #653 與 #654。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 94](handover/follow-up-94.md)\n保存 `26433456` 的 #657 與 #658 交付切點；較早的\n[follow-up 93](handover/follow-up-93.md) 保留 `c47ad255` 的 #655 與 #656。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 8994,
+    "before": "",
+    "after": "`fvpn_worker_registered_nodes{control_status,safety_status}` counts every\nregistered node, with or without a published exit, by control and safety status,\nwith a series for each of the twelve pairs (#658). Enrolling, revoked and\nretired nodes are not counted, and a node that has enrolled but not yet reported\ncounts as `offline` with safety status `unknown`.\n`fvpn_worker_registered_nodes_data_health{data_health}` counts the same nodes by\ndata health as the node detail shows it, with a series for each of the four\nvalues. Control sets it from the latest accepted report and can lower it from\nwhat the node reported, for example when its tunnel probe failed; it is\n`unknown` for a node that has not reported.\n`fvpn_worker_registered_node_checks{check,status}` counts them by each check in\ntheir latest accepted report and its status, with a series for each of the ten\nchecks and three statuses. A node keeps its last report's checks while it is\nstale or offline, and a check it did not report is not counted. The node\nschedule runner reads all three after the published exits, one statement at a\ntime on the same connection. They are fleet-wide counts, the same on every\nworker. While the read fails none of them is exported, and the worker logs\n`REGISTERED_NODES_READ_FAILED` once until a read succeeds. While the worker hold\nis set the staleness sweep waits, so a node does not turn stale or offline in\nthese counts either.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 93](follow-up-93.md).\n",
+    "after": "**Current cut:** [follow-up 94](follow-up-94.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 77351,
+    "before": "",
+    "after": "**Node health.** On the central host, the worker counts every registered node, published or not, by its control and safety status, its data health and each check in its latest accepted report, and reads the counts again after each node schedule cycle, at most a minute apart (#658). Once the node's first report is accepted, it counts as online:\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_registered_node(s|s_data_health|_checks)[{].*[}] [1-9]'\n```\n\nFor this first node it prints one `fvpn_worker_registered_nodes` line with `control_status=\"online\"` and the node's safety status, one `fvpn_worker_registered_nodes_data_health` line and a `fvpn_worker_registered_node_checks` line for each check the node reported. Until its first report is accepted, an enrolled node counts as `offline` with safety status and data health `unknown`. Every worker exports the same fleet-wide counts, so alert on the largest value across workers. Alert when a registered node is not online, when its safety status is not `passed`, when its data health is `failed`, when a node reports a failed check, and when no worker exports the counts, which also happens while the read fails:\n\n```text\nmax(fvpn_worker_registered_nodes{control_status!=\"online\"}) > 0\nmax(fvpn_worker_registered_nodes{safety_status!=\"passed\"}) > 0\nmax(fvpn_worker_registered_nodes_data_health{data_health=\"failed\"}) > 0\nmax(fvpn_worker_registered_node_checks{status=\"failed\"}) > 0\nabsent(fvpn_worker_registered_nodes)\n```\n\nThese cover a node before its exit is published and after it is unpublished; the published exit counts in Step 17 cover the exits members can select. A node keeps its last report's checks while it is stale or offline. A failed read is logged once as `REGISTERED_NODES_READ_FAILED`. While the worker hold is set, the staleness sweep waits, so a node does not turn stale or offline in these counts.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 93112,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 23008,
+    "before": "",
+    "after": "   - The worker counts every registered node, published or not, on `127.0.0.1:9092/metrics` (#658, `docs/control/WORKER.md`): `fvpn_worker_registered_nodes{control_status,safety_status}` by control and safety status, `fvpn_worker_registered_nodes_data_health{data_health}` by data health, and `fvpn_worker_registered_node_checks{check,status}` by each check in each node's latest accepted report and its status. Every worker exports the same fleet-wide counts, so take the largest value across workers. A node that is not `online`, whose safety status is not `passed` or whose data health is `failed`, and any `failed` check, needs the investigation above, also for a node whose exit is not published; so does a `not_run` count for `internet_only`, `dns_policy` or `tunnel_probe`. [Walkthrough Step 15](first-deployment.md#step-15-register-and-install-the-node) gives the alerts. None of them is exported while the worker cannot read them, and the worker logs `REGISTERED_NODES_READ_FAILED` once.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 92](../handover/follow-up-92.md), #653 and #654 at `b9eebb60`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; the registers below retain that cut's content.\n"
+  }
+]

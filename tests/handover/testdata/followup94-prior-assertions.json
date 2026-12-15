@@ -1,0 +1,26 @@
+[
+  {
+    "source": "tests/handover/handover_test.go",
+    "source_commit": "26433456b7f2d372168681f4ea838016e9ff8c67",
+    "function": "TestHandover_Followup93Claims",
+    "bytes": 12627,
+    "sha256": "ce8f720e6d29a03400dea6cd866adb6ec1f4849537e35559865baa27786a18f5",
+    "redirects": [
+      {
+        "before": "readOwnedDoc(t, root, path)",
+        "after": "readOwnedDoc(t, root, followup94InputPath(path))",
+        "count": 5
+      },
+      {
+        "before": "readOwnedDoc(t, root, p.Path)",
+        "after": "readOwnedDoc(t, root, followup94InputPath(p.Path))",
+        "count": 1
+      },
+      {
+        "before": "readOwnedDoc(t, root, \"docs/handover/11-database-and-retention.md\")",
+        "after": "readOwnedDoc(t, root, followup94InputPath(\"docs/handover/11-database-and-retention.md\"))",
+        "count": 1
+      }
+    ]
+  }
+]

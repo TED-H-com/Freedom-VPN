@@ -877,6 +877,24 @@ ip -d link show fvmb0
 
 The node also appears in the admin node list.
 
+**Node health.** On the central host, the worker counts every registered node, published or not, by its control and safety status, its data health and each check in its latest accepted report, and reads the counts again after each node schedule cycle, at most a minute apart (#658). Once the node's first report is accepted, it counts as online:
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_registered_node(s|s_data_health|_checks)[{].*[}] [1-9]'
+```
+
+For this first node it prints one `fvpn_worker_registered_nodes` line with `control_status="online"` and the node's safety status, one `fvpn_worker_registered_nodes_data_health` line and a `fvpn_worker_registered_node_checks` line for each check the node reported. Until its first report is accepted, an enrolled node counts as `offline` with safety status and data health `unknown`. Every worker exports the same fleet-wide counts, so alert on the largest value across workers. Alert when a registered node is not online, when its safety status is not `passed`, when its data health is `failed`, when a node reports a failed check, and when no worker exports the counts, which also happens while the read fails:
+
+```text
+max(fvpn_worker_registered_nodes{control_status!="online"}) > 0
+max(fvpn_worker_registered_nodes{safety_status!="passed"}) > 0
+max(fvpn_worker_registered_nodes_data_health{data_health="failed"}) > 0
+max(fvpn_worker_registered_node_checks{status="failed"}) > 0
+absent(fvpn_worker_registered_nodes)
+```
+
+These cover a node before its exit is published and after it is unpublished; the published exit counts in Step 17 cover the exits members can select. A node keeps its last report's checks while it is stale or offline. A failed read is logged once as `REGISTERED_NODES_READ_FAILED`. While the worker hold is set, the staleness sweep waits, so a node does not turn stale or offline in these counts.
+
 **Later nodes and the fleet default.** Until you create the first update batch, the fleet default is empty and a new node keeps the release it was installed with. After that, a node that authenticates with no job bound to it gets a one-node first-sync batch for the fleet default (`internal/fleetupdate/intent.go:99`, `:118`), as the spec requires for nodes added after a batch (UPD-A02). Central jobs are ordered by update generation, and only the installer's `upgrade` staging compares release sequences ([node updater](../updates/node-updater.md)). So a node installed from a newer bundle than the fleet default is moved back to the fleet default release. Install later nodes from the fleet default's bundle, or create an update batch for the newer release before you enroll them ([batch lifecycle](../updates/central-lifecycle.md#batch-lifecycle)).
 
 ## Step 16. Wire the AdGuard Home resolver
@@ -1032,4 +1050,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

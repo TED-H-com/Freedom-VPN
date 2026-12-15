@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 92](follow-up-92.md), #653 and #654 at `b9eebb60`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.
 
 **2026-10-31 服務通知（#351 截止）：** DNS 的 TTL 是快取最長有效時間，
 不保證期間內每次查詢答案相同；較早送出的上游請求若較晚完成，可能覆蓋較新的

@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 94](handover/follow-up-94.md) records #657 and #658 at `26433456`. Each worker now exports every registered node, published or not, by control and safety status in `fvpn_worker_registered_nodes`, by data health in `fvpn_worker_registered_nodes_data_health` and by each check in its latest accepted report and the check's status in `fvpn_worker_registered_node_checks` (#658). Until now monitoring saw node health only for published exits, so a node before its exit was published, or after it was unpublished, could stop reporting or fail its safety checks unseen. The operator guide's daily node check reads the gauges. The worker guide and walkthrough Step 15 describe them, Step 15 gives alerts for a node that is not online, a node whose safety status is not `passed`, failed data health, a failed check and a missing gauge, and the walkthrough's list of what the product does not do names them. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 93](handover/follow-up-93.md) records #655 and #656 at `c47ad255`. Each worker now exports `fvpn_worker_update_targets{state}`, the active targets of fleet update batches still in progress by whether each needs attention, waits for its node or is moving through its update, and `fvpn_worker_update_targets_oldest_phase_seconds{state}`, how long the oldest of them has been in its current phase (#656). The counts follow the update batch API's rules, so a target counted as needing attention is one the batch API flags. The operator guide's daily node check, which looked for flagged update targets batch by batch, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a target that needs attention, for an update that stays in one phase for an hour, for a target that waits a day for its node and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 92](handover/follow-up-92.md) records #653 and #654 at `b9eebb60`. Each worker now exports `fvpn_worker_dns_profiles{state}`, the active DNS profiles by whether the document lookup serves their resolver document, and `fvpn_worker_threat_feed_valid_until_seconds{feed_code}`, when the approval of each active threat feed revision ends (#654). The operator guide's weekly DNS check, which read the publication and feed tables with SQL, now reads the gauges first. The worker guide, walkthrough Step 12 and its list of what the product does not do describe them, and Step 12 gives alerts for a profile that stays unserved, for a feed approval that ends within two weeks and for a missing gauge. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -135,9 +137,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 93](handover/follow-up-93.md) preserves #655 and #656
-at `c47ad255`. The earlier [follow-up 92](handover/follow-up-92.md)
-retains #653 and #654 at `b9eebb60`. Later results have their own acceptance records.
+[follow-up 94](handover/follow-up-94.md) preserves #657 and #658
+at `26433456`. The earlier [follow-up 93](handover/follow-up-93.md)
+retains #655 and #656 at `c47ad255`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished
