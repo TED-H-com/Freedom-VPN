@@ -401,6 +401,20 @@ Run the staging FileProvider ceremony as the `fvpn` account, as described in [va
 
 Read-back: `fvpn-vault inspect -vault /var/lib/fvpn/staging-authority/vault -check-keys` succeeds, and `stat -c '%U %a' /var/lib/fvpn/staging-authority/vault` prints `fvpn 700`.
 
+Once control runs, it exports when each vault key it uses expires on its metrics listener, `127.0.0.1:9091` by default (`apps/control/signingexpiry.go`, #648). `fvpn_control_signing_key_not_after_seconds{purpose}` has one series for each of the six purposes the ceremony created: `desired-state`, `lease`, `recovery`, `ledger-epoch`, `node-ca` and `bootstrap-secret`. The value is that purpose's active key's `not_after` in Unix seconds, for `node-ca` the key named by `nodes.json:ca_key_id`, or `0` when control has no usable key of that purpose or cannot read the vault. Past that time control cannot sign that kind of document, issue node certificates or seal bootstrap secrets, and nodes waiting for a new lease or desired state stop serving. Control rereads the vault every minute, so a rotation shows without a restart. Alert two weeks ahead, the same margin as the operator guide's weekly key check; the expression also fires on `0`:
+
+```text
+fvpn_control_signing_key_not_after_seconds - time() < 14 * 86400
+```
+
+Read-back on the central host, after Step 12:
+
+```sh
+curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_signing_key_not_after_seconds'
+```
+
+It prints six lines, none of them `0`. `date -u -d @<value>` of each line matches, to the second, the `not_after` that `fvpn-vault inspect` shows for that purpose's active key. A failed read is logged once as `control signing key expiry read failed` with a `reason`.
+
 ## Step 7. Issue TLS certificates and plan their renewal
 
 Control uses one certificate for both listeners. It loads the pair at startup (`apps/control/server.go:140`) and rereads both files every minute, so a renewed pair reaches new connections without a restart (`apps/control/certreload.go`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:215`). The agent listener on `:9443` serves it too, and it requires a client certificate from a CA in `agent_ca_file` (`apps/control/server.go:382`). Control rereads that bundle every minute as well, so a node CA can be added or dropped without a restart (`apps/control/agenttrust.go`). The listener defaults come from `internal/config/config.go:99`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
@@ -955,4 +969,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving and when each retention purge target last succeeded (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

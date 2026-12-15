@@ -264,7 +264,18 @@ is not a CA, or a bundle with no CA valid now, keeps the working bundle, and log
 takes a new bundle it logs `control agent CA reloaded` and sets the `agent_ca`
 value. A node whose CA was dropped is refused on new handshakes and resumed
 sessions, and a request on a connection already open gets 401 and closes it.
-Startup refuses the same bundles except one with no CA valid now (#620). With the optional
+Startup refuses the same bundles except one with no CA valid now (#620).
+Control also reads the vault's key ledger at startup and every minute and exports
+`fvpn_control_signing_key_not_after_seconds{purpose}` for the six purposes
+`fvpn-vault-keys rotate` manages: `desired-state`, `lease`, `recovery`,
+`ledger-epoch`, `node-ca` and `bootstrap-secret` (#648). The value is the
+`not_after`, in Unix seconds, of the key control would use now: the active key
+inside its validity window, and for `node-ca` only the configured `ca_key_id`. It is
+0 when control has no such key or cannot read the vault; a failed read waits at most
+5 seconds for the vault's lock and logs `control signing key expiry read failed`
+with a fixed `reason` once per failure, and a read cut short by shutdown changes
+nothing. A rotation shows within a minute. Control never signs releases, so release
+keys are not exported. With the optional
 `public_origin_tls_check_seconds` set (300 to 86400; absent means off), control
 connects to the `public_origin` host at startup and then on that interval and
 verifies the chain the HTTPS front serves against the system trust store.
