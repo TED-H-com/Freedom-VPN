@@ -33,7 +33,7 @@ func sub(id, status string, ref uuid.UUID) billing.ProviderSubscription {
 }
 
 func emptyRecords() records {
-	return records{Subscriptions: map[string]stored{}, Checkouts: map[uuid.UUID]checkout{}, Customers: map[string]string{}, MemberCustomers: map[string]string{}}
+	return records{Subscriptions: map[string]stored{}, Checkouts: map[uuid.UUID]checkout{}, Customers: map[string]string{}, MemberCustomers: map[string]string{}, ActivePrimary: map[string]string{}}
 }
 
 func withCheckout() records {
@@ -110,6 +110,16 @@ func TestClassifySubscriptions(t *testing.T) {
 			r := withCheckout()
 			r.Customers["TEST-cus-s"] = "TEST-member-a"
 			r.MemberCustomers["TEST-member-a"] = "TEST-cus-s"
+			return r
+		}, want: actionReplay, member: "TEST-member-a"},
+		{name: "absent while the member has another active subscription", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := withCheckout()
+			r.ActivePrimary["TEST-member-a"] = "s-first"
+			return r
+		}, want: actionManual, member: "TEST-member-a", reason: "another active subscription (s-first)"},
+		{name: "absent while another member has an active subscription", sub: sub("s", "active", checkoutA), recs: func() records {
+			r := withCheckout()
+			r.ActivePrimary["TEST-member-b"] = "s-first"
 			return r
 		}, want: actionReplay, member: "TEST-member-a"},
 		{name: "manual names the customer's member", sub: sub("s", "active", uuid.Nil), recs: func() records {

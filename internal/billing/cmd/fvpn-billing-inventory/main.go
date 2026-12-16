@@ -100,6 +100,7 @@ type records struct {
 	Checkouts       map[uuid.UUID]checkout // by billing session ID
 	Customers       map[string]string      // external customer ID to member ID
 	MemberCustomers map[string]string      // member ID to external customer ID
+	ActivePrimary   map[string]string      // member ID to the external ID of its active primary subscription, of any provider
 }
 
 type source interface {
@@ -315,6 +316,9 @@ func bindable(p billing.ProviderSubscription, recs records) (member string, ok b
 	if c.MemberStatus == "closed" {
 		return c.MemberID, false, "the checkout's member is closed"
 	}
+	if other, active := recs.ActivePrimary[c.MemberID]; active && other != p.ID {
+		return c.MemberID, false, "the checkout's member already has another active subscription (" + other + "), for example after paying two checkouts; binding is refused while that one is active"
+	}
 	if have, mapped := recs.MemberCustomers[c.MemberID]; mapped && have != p.CustomerID {
 		return c.MemberID, false, "the checkout's member is mapped to another provider customer"
 	}
@@ -434,10 +438,11 @@ func (s dbSource) QueueEvent(ctx context.Context, e billing.ProviderEvent) (bill
 }
 
 // readRecords reads subscriptions, checkout intents and customer mappings of
-// one provider in one read-only, repeatable-read transaction, so all three
-// come from the same snapshot.
+// one provider, and the active primary subscriptions of every provider, in one
+// read-only, repeatable-read transaction, so all of them come from the same
+// snapshot.
 func readRecords(ctx context.Context, pool queryer, provider string) (records, error) {
-	recs := records{Subscriptions: map[string]stored{}, Checkouts: map[uuid.UUID]checkout{}, Customers: map[string]string{}, MemberCustomers: map[string]string{}}
+	recs := records{Subscriptions: map[string]stored{}, Checkouts: map[uuid.UUID]checkout{}, Customers: map[string]string{}, MemberCustomers: map[string]string{}, ActivePrimary: map[string]string{}}
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return recs, err
@@ -489,6 +494,24 @@ func readRecords(ctx context.Context, pool queryer, provider string) (records, e
 		}
 		recs.Customers[customer] = member
 		recs.MemberCustomers[member] = customer
+	}
+	if err := rows.Err(); err != nil {
+		return recs, err
+	}
+	// billing's bindSubscription refuses a second subscription for a member
+	// whose primary subscription is active, under any provider, as the
+	// subscriptions_primary_active_key index does.
+	rows, err = tx.Query(ctx, `SELECT member_id::text, external_subscription_id FROM subscriptions WHERE is_primary AND is_active`)
+	if err != nil {
+		return recs, err
+	}
+	for rows.Next() {
+		var member, sub string
+		if err := rows.Scan(&member, &sub); err != nil {
+			rows.Close()
+			return recs, err
+		}
+		recs.ActivePrimary[member] = sub
 	}
 	if err := rows.Err(); err != nil {
 		return recs, err

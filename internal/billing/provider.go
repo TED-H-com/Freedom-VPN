@@ -22,6 +22,12 @@ var (
 	// is still active: a second paid subscription could never bind (one primary
 	// active subscription per member) and would only charge the member twice.
 	ErrSubscribed = errors.New("member already has an active subscription")
+	// ErrSecondSubscription refuses to bind a paid subscription while another
+	// primary subscription of the same member is active, for example when the
+	// member paid two checkouts before either subscription bound. The inbox
+	// event stays failed with MEMBER_ALREADY_SUBSCRIBED and is retried, so the
+	// subscription binds once the other one is no longer active.
+	ErrSecondSubscription = errors.New("member already has another active subscription")
 )
 
 type Event struct {
