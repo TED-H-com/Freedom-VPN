@@ -723,6 +723,11 @@ export const en: Record<TranslationKey, string> = {
   'member.devices.lastSeenAt': 'Last seen: {time}',
   'member.devices.authorizedAt': 'Authorized: {time}',
   'member.devices.revokedAt': 'Revoked: {time}',
+  'member.devices.revoke.title': 'Revoke {name}?',
+  'member.devices.revoke.explain':
+    'This device loses its VPN connection and frees its place in your device allowance. A revoked device cannot be authorized again.',
+  'member.devices.revoke.confirm': 'Revoke device',
+  'member.devices.revoke.cancel': 'Keep the device',
   'member.devices.empty':
     'No device has signed in with this account yet. Follow the steps above to add one.',
   'member.devices.loading': 'Loading devices…',

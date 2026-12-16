@@ -665,6 +665,11 @@ export const zhTW = {
   'member.devices.lastSeenAt': '最近活動：{time}',
   'member.devices.authorizedAt': '授權時間：{time}',
   'member.devices.revokedAt': '撤銷時間：{time}',
+  'member.devices.revoke.title': '要撤銷「{name}」嗎？',
+  'member.devices.revoke.explain':
+    '這台裝置會中斷 VPN 連線，並釋出它占用的裝置名額。已撤銷的裝置無法重新授權。',
+  'member.devices.revoke.confirm': '撤銷裝置',
+  'member.devices.revoke.cancel': '保留裝置',
   'member.devices.empty': '此帳號尚無裝置登入。請依上方步驟新增裝置。',
   'member.devices.loading': '正在載入裝置…',
 

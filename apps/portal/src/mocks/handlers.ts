@@ -2127,8 +2127,11 @@ export const handlers = [
     if (!dev) {
       return makeErrorResponse(404, 'NOT_FOUND', `Device ${deviceId} not found.`);
     }
-    dev.status = 'revoked';
-    dev.revoked_at = '2026-10-28T15:05:00Z';
+    // Control replays a revoke of a device that is already revoked.
+    if (dev.status !== 'revoked') {
+      dev.status = 'revoked';
+      dev.revoked_at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    }
     state.memberDevices.authorized_count = state.memberDevices.items.filter(
       (d) => d.status === 'authorized',
     ).length;

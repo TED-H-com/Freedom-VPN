@@ -250,6 +250,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       // 3. Revoke the first device (202 Accepted operation -> succeeded, never observed failed at concurrency 4) and verify count drops to 2 / 3 (AT02)
       const firstDeviceId = seededDeviceIds[0];
       await page.getByTestId(`revoke-own-device-${firstDeviceId}`).click();
+      await page.getByTestId('member-device-revoke-confirm').click();
 
       const revokePoll = await waitForOperationHeadline(
         page,

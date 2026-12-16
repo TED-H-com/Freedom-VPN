@@ -412,6 +412,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
     expect(screen.getByTestId('device-quota-badge')).toHaveTextContent('2 / 3');
     await user.click(screen.getByTestId(`revoke-own-device-${PRIMARY_DEVICE_ID}`));
+    await user.click(screen.getByTestId('member-device-revoke-confirm'));
     expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
 
     // 5. Member Usage (honest metering + gap warning + > 2^53 decimal total)

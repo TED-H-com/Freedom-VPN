@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
@@ -26,6 +26,17 @@ export function MemberDevicesPage(): React.ReactElement {
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // The device the member asked to revoke; nothing is sent until they confirm.
+  const [confirmDevice, setConfirmDevice] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const [isRevoking, setIsRevoking] = useState(false);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmDevice !== null) {
+      confirmButtonRef.current?.focus();
+    }
+  }, [confirmDevice]);
   // Control returns the devices a page at a time; the cursor is an opaque
   // token, and the earlier cursors take the member back a page.
   const [cursor, setCursor] = useState<string | undefined>(undefined);
@@ -74,18 +85,24 @@ export function MemberDevicesPage(): React.ReactElement {
     return key ? t(key) : String(platform);
   };
 
-  const handleRevoke = async (deviceId: string) => {
+  // The key lasts until control answers, so a retry after no answer replays
+  // the same revoke and a later revoke of the same device is a new command.
+  const handleRevoke = async () => {
+    if (confirmDevice === null || isRevoking) {
+      return;
+    }
     setError(null);
+    setIsRevoking(true);
     try {
-      const op = await apiClient.revokeMemberDevice(
-        deviceId,
-        `member-revoke:${deviceId}`,
-      );
+      const op = await apiClient.revokeMemberDevice(confirmDevice.id);
       setActiveOp(op);
+      setConfirmDevice(null);
       await queryClient.invalidateQueries({ queryKey: ['member', 'devices'] });
       await queryClient.invalidateQueries({ queryKey: ['member', 'me'] });
     } catch (err) {
       setError(err);
+    } finally {
+      setIsRevoking(false);
     }
   };
 
@@ -138,6 +155,47 @@ export function MemberDevicesPage(): React.ReactElement {
       />
 
       <ApiErrorAlert error={error} testId="member-device-action-error" />
+
+      {confirmDevice !== null && (
+        <div
+          className="card"
+          role="group"
+          id="member-device-revoke-panel"
+          aria-labelledby="member-device-revoke-title"
+          data-testid="member-device-revoke-panel"
+        >
+          <h2 id="member-device-revoke-title" style={{ fontSize: '1.05rem' }}>
+            {t('member.devices.revoke.title', { name: confirmDevice.name })}
+          </h2>
+          <p data-testid="member-device-revoke-explain">
+            {t('member.devices.revoke.explain')}
+          </p>
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button
+              ref={confirmButtonRef}
+              type="button"
+              className="btn btn-danger"
+              data-testid="member-device-revoke-confirm"
+              disabled={isRevoking}
+              onClick={() => void handleRevoke()}
+            >
+              {t('member.devices.revoke.confirm')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="member-device-revoke-cancel"
+              disabled={isRevoking}
+              onClick={() => {
+                setConfirmDevice(null);
+                setError(null);
+              }}
+            >
+              {t('member.devices.revoke.cancel')}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card" aria-busy={devicesQuery.isPlaceholderData}>
         <div className="table-wrapper">
@@ -264,7 +322,12 @@ export function MemberDevicesPage(): React.ReactElement {
                         type="button"
                         className="btn btn-danger"
                         data-testid={`revoke-own-device-${dev.device_id}`}
-                        onClick={() => void handleRevoke(dev.device_id)}
+                        aria-expanded={confirmDevice?.id === dev.device_id}
+                        aria-controls="member-device-revoke-panel"
+                        onClick={() => {
+                          setError(null);
+                          setConfirmDevice({ id: dev.device_id, name: dev.name });
+                        }}
                       >
                         {t('member.devices.revokeBtn')}
                       </button>
