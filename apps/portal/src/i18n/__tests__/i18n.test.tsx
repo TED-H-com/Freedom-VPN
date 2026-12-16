@@ -56,6 +56,55 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
     expect(zhTW['member.billing.returnPendingBadge']).toBe('確認中');
   });
 
+  it('TestMEM01_MemberTextShowsNoSpecReferencesOrInternalNames', () => {
+    // Member screens show plain words (§18): no spec or requirement references,
+    // no API field names, no HTTP status codes and no internal terms.
+    const memberFacing = [
+      'member.',
+      'nav.member.',
+      'app.footer.',
+      'auth.anonymous.',
+      'auth.sessionExpired.',
+      'auth.forbidden.',
+      'auth.loadingSession',
+      'api.error.',
+      'common.retry',
+    ];
+    const internal = new RegExp(
+      [
+        '§\\s*\\d',
+        '\\b(?:AT|MTR|BILL|EXIT|ENT|MEM|DNS|FUP|SEC|API|UPD|APP|NFR|DATA)\\d{2}\\b',
+        '\\bD-\\d{3}\\b',
+        'AGENTS\\.md',
+        '\\b[a-z][a-z0-9]*_[a-z0-9_]+\\b',
+        '/api/',
+        '\\(\\d{3}\\)',
+        'HTTP \\d{3}',
+        '\\b[1-5]\\d\\d (?:Accepted|Conflict)\\b',
+        '[Ee]ntitlement',
+        '[Ii]dempoten',
+        '[Ww]ebhook',
+        '\\brollup\\b',
+        '[Cc]ontrol plane',
+        '\\bOIDC\\b',
+      ].join('|'),
+    );
+    let checked = 0;
+    for (const dict of [zhTW, en]) {
+      for (const [key, text] of Object.entries(dict)) {
+        if (!memberFacing.some((prefix) => key.startsWith(prefix))) continue;
+        checked += 1;
+        expect(text, key).not.toMatch(internal);
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+    // A Chinese gloss in the English text means the English was never finished.
+    for (const [key, text] of Object.entries(en)) {
+      if (!memberFacing.some((prefix) => key.startsWith(prefix))) continue;
+      expect(text, key).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+  });
+
   it('TestLocaleSwitch_DefaultsToZhTWAndPersistsLanguageSwitch', async () => {
     const user = userEvent.setup();
     render(

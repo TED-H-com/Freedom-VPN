@@ -21,7 +21,7 @@ export function RoleGuard({
   if (isLoading) {
     return (
       <div className="card" role="status" aria-live="polite">
-        Loading session...
+        {t('auth.loadingSession')}
       </div>
     );
   }

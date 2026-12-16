@@ -3,12 +3,20 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
   isDeviceAuthorizationUnconfirmed,
+  type DeviceStatus,
   type OperationResource,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+
+const DEVICE_STATUS_LABEL: Record<DeviceStatus, TranslationKey> = {
+  pending: 'member.devices.state.pending',
+  authorized: 'member.devices.state.authorized',
+  rejected_over_limit: 'member.devices.state.rejected_over_limit',
+  revoked: 'member.devices.state.revoked',
+};
 
 export function MemberDevicesPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -33,7 +41,7 @@ export function MemberDevicesPage(): React.ReactElement {
   if (devicesQuery.isLoading || !devicesQuery.data) {
     return (
       <div className="card" role="status">
-        Loading devices...
+        {t('member.devices.loading')}
       </div>
     );
   }
@@ -148,8 +156,9 @@ export function MemberDevicesPage(): React.ReactElement {
                               : 'badge-danger'
                         }`}
                         data-testid={`device-status-${dev.device_id}`}
+                        data-status={dev.status}
                       >
-                        {dev.status}
+                        {t(DEVICE_STATUS_LABEL[dev.status])}
                       </span>
                       {isDeviceAuthorizationUnconfirmed(dev) && (
                         <span
@@ -185,8 +194,16 @@ export function MemberDevicesPage(): React.ReactElement {
                     ) : null}
                   </td>
                   <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>seen: {formatLocaleWithUtc(dev.last_seen_at, locale)}</div>
-                    <div>auth: {formatLocaleWithUtc(dev.authorized_at, locale)}</div>
+                    <div>
+                      {t('member.devices.lastSeenAt', {
+                        time: formatLocaleWithUtc(dev.last_seen_at, locale),
+                      })}
+                    </div>
+                    <div>
+                      {t('member.devices.authorizedAt', {
+                        time: formatLocaleWithUtc(dev.authorized_at, locale),
+                      })}
+                    </div>
                   </td>
                   <td>
                     {dev.status === 'authorized' && (

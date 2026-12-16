@@ -4,9 +4,17 @@ import { apiClient, deriveUsageQualitySummary } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { useSession } from '../../context/SessionContext';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+
+const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
+  {
+    ok: 'member.usage.quality.ok',
+    gap: 'member.usage.quality.gap',
+    estimated: 'member.usage.quality.estimated',
+    reconciling: 'member.usage.quality.reconciling',
+  };
 
 export function MemberUsagePage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -40,7 +48,7 @@ export function MemberUsagePage(): React.ReactElement {
   if (usageQuery.isLoading || !usageQuery.data) {
     return (
       <div className="card" role="status">
-        Loading usage ledger...
+        {t('member.usage.loading')}
       </div>
     );
   }
@@ -84,7 +92,9 @@ export function MemberUsagePage(): React.ReactElement {
           data-testid="usage-gap-warning-banner"
         >
           <div style={{ fontWeight: 700 }}>
-            {t('member.usage.gapWarningTitle', { quality: qualitySummary.badge })}
+            {t('member.usage.gapWarningTitle', {
+              quality: t(QUALITY_LABEL[qualitySummary.badge]),
+            })}
           </div>
           <div style={{ marginTop: '0.25rem' }}>
             {t('member.usage.gapWarningBody', {
@@ -168,16 +178,16 @@ export function MemberUsagePage(): React.ReactElement {
       </div>
 
       <section className="card">
-        <h2>Daily UTC Breakdown ({u.days.length} days)</h2>
+        <h2>{t('member.usage.daily.title', { count: u.days.length })}</h2>
         <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
           <table className="data-table" data-testid="usage-daily-table">
             <thead>
               <tr>
-                <th>UTC Date</th>
-                <th>Upload</th>
-                <th>Download</th>
-                <th>Total</th>
-                <th>Quality</th>
+                <th>{t('member.usage.daily.date')}</th>
+                <th>{t('member.usage.daily.upload')}</th>
+                <th>{t('member.usage.daily.download')}</th>
+                <th>{t('member.usage.daily.total')}</th>
+                <th>{t('member.usage.daily.quality')}</th>
               </tr>
             </thead>
             <tbody>
@@ -201,7 +211,7 @@ export function MemberUsagePage(): React.ReactElement {
                           dayQual === 'ok' ? 'badge-success' : 'badge-warning'
                         }`}
                       >
-                        {dayQual}
+                        {t(QUALITY_LABEL[dayQual])}
                       </span>
                     </td>
                   </tr>

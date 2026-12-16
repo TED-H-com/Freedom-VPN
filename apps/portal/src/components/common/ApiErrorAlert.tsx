@@ -89,7 +89,7 @@ export function ApiErrorAlert({
             data-testid={`${testId}-retry-btn`}
             onClick={onRetry}
           >
-            Retry
+            {t('common.retry')}
           </button>
         )}
       </div>

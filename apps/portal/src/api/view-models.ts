@@ -654,8 +654,8 @@ export function deriveUsageQualitySummary(
       badge: 'gap',
       note:
         locale === 'zh-TW'
-          ? '節點於部分統計區間曾發生重啟或序列缺口，缺口期間不以虛構估算填補（§10.7）。'
-          : 'A node reported a sequence gap or restart during this period; missing intervals are not fabricated (§10.7).',
+          ? '部分時段曾有出口伺服器重新啟動或漏報用量，這段期間不以估算數字填補。'
+          : 'An exit server restarted or missed a usage report during part of this period; that time is not filled with estimates.',
     };
   }
   if (usage.quality.reconciliation_in_progress) {
@@ -663,8 +663,8 @@ export function deriveUsageQualitySummary(
       badge: 'reconciling',
       note:
         locale === 'zh-TW'
-          ? '跨節點帳本對帳進行中，彙總數字可能於下一輪批次微調。'
-          : 'Cross-node ledger reconciliation is in progress.',
+          ? '各出口伺服器的用量仍在核對，總數可能在下次更新時略有調整。'
+          : 'Usage from the exit servers is still being checked; the totals may change slightly at the next update.',
     };
   }
   if (usage.quality.estimated) {
@@ -672,8 +672,8 @@ export function deriveUsageQualitySummary(
       badge: 'estimated',
       note:
         locale === 'zh-TW'
-          ? '含跨 UTC 日期邊界之事件比例分配估算 (§10.5)。'
-          : 'Includes UTC day-boundary pro-rata interval allocation (§10.5).',
+          ? '跨越 UTC 午夜的連線用量，依時間比例分到前後兩天。'
+          : 'Usage from connections that crossed midnight UTC is split between the two days by time.',
     };
   }
   return { badge: 'ok', note: null };
