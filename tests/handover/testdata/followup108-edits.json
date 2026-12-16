@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 107](docs/handover/follow-up-107.md), #694 and #695 at 175709a7.\n**Previous archived checkpoint:** [follow-up 106](docs/handover/follow-up-106.md), #693 at f624cfb8.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 108](docs/handover/follow-up-108.md), #696 through #698 at 1d493033.\n**Previous archived checkpoint:** [follow-up 107](docs/handover/follow-up-107.md), #694 and #695 at 175709a7.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 107](docs/handover/follow-up-107.md)，#694 與 #695，版本 175709a7。\n**前次封存的交付切點：**[follow-up 106](docs/handover/follow-up-106.md)，#693，版本 f624cfb8。\n",
+    "after": "**最近封存的交付切點：**[follow-up 108](docs/handover/follow-up-108.md)，#696 至 #698，版本 1d493033。\n**前次封存的交付切點：**[follow-up 107](docs/handover/follow-up-107.md)，#694 與 #695，版本 175709a7。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 108](handover/follow-up-108.md) records #696 through #698 at `1d493033`. #696 published follow-up 107 with the plan price check in the deploy guide and the first deployment walkthrough. #697 names a member's second paid subscription: when a member paid two checkouts before either subscription bound, the worker refuses to bind the second while the first is active, its webhook stays `failed` with `last_error_code` `MEMBER_ALREADY_SUBSCRIBED` instead of `BILLING_SYNC_FAILED` and binds on a retry once the first is no longer active, and `fvpn-billing-inventory` lists it as `manual`, naming the active subscription, instead of `replay`. #698 gives the integration tests 30 seconds to connect to their test databases on a busy CI runner. Neither adds a migration or changes the contract.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 57063,
+    "before": "[follow-up 107](handover/follow-up-107.md) preserves #694 and #695\nat `175709a7`. The earlier [follow-up 106](handover/follow-up-106.md)\nretains #693 at `f624cfb8`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 108](handover/follow-up-108.md) preserves #696 through #698\nat `1d493033`. The earlier [follow-up 107](handover/follow-up-107.md)\nretains #694 and #695 at `175709a7`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 108](handover/follow-up-108.md) 記錄 `1d493033` 的 #696 至 #698。#696 發布 follow-up 107，部署指南與首次部署逐步說明加入方案價格檢查。#697 為會員的第二筆付費訂閱命名：會員在任一訂閱綁定前付了兩次結帳時，第一筆仍有效期間 worker 拒絕綁定第二筆，其 webhook 維持 `failed`，`last_error_code` 為 `MEMBER_ALREADY_SUBSCRIBED` 而非 `BILLING_SYNC_FAILED`，待第一筆不再有效後重試即可綁定；`fvpn-billing-inventory` 將它列為 `manual` 並指出有效的訂閱，而非 `replay`。#698 讓整合測試在忙碌的 CI 執行器上最多等候 30 秒連上測試資料庫。兩者都沒有新增遷移或變更合約。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 53863,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 107](handover/follow-up-107.md)\n保存 `175709a7` 的 #694 與 #695 交付切點；較早的\n[follow-up 106](handover/follow-up-106.md) 保留 `f624cfb8` 的 #693。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 108](handover/follow-up-108.md)\n保存 `1d493033` 的 #696 至 #698 交付切點；較早的\n[follow-up 107](handover/follow-up-107.md) 保留 `175709a7` 的 #694 與 #695。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 10488,
+    "before": "| `manual` | The database lacks the subscription and cannot bind it: it has no checkout reference, its checkout intent was created after the restore point, its price or item shape differs, its member is closed, or its customer is mapped to another member. | Decide which member it belongs to. `member_id` names the checkout's member, or the member already mapped to its customer, when the database knows one. |\n",
+    "after": "| `manual` | The database lacks the subscription and cannot bind it: it has no checkout reference, its checkout intent was created after the restore point, its price or item shape differs, its member is closed, its member already has another active subscription, or its customer is mapped to another member. | Decide which member it belongs to. `member_id` names the checkout's member, or the member already mapped to its customer, when the database knows one. A member with another active subscription paid twice; the reason names the active subscription, and the line reads `replay` once that one is no longer active ([a second paid subscription](#a-second-paid-subscription)). |\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 15621,
+    "before": "",
+    "after": "\n## A second paid subscription\n\nA member has at most one active primary subscription. Checkout refuses a member\nwhose subscription is active, and binding a subscription expires the member's\nother open checkouts, but two checkouts paid before either subscription binds\nstill create two subscriptions at Stripe, and Stripe takes both payments. The\nworker binds the first. It refuses the second while the first is active\n(`billing.ErrSecondSubscription`): the webhook stays `failed` with\n`last_error_code` `MEMBER_ALREADY_SUBSCRIBED`, the dispatcher retries it like any\nother failure, and it binds on a retry once the first is no longer active. The\nsubscription inventory lists the second subscription as `manual`, naming the\nactive one, while the first is active, and as `replay` after.\n\nNothing refunds either payment. Decide with the member which subscription to\nkeep, and cancel and refund the other at Stripe. If you end the first, the\nsecond binds on a retry, or with `-replay` once its dispatch was dead-lettered.\nIf you end the second, it stays unbound while the first is active: its webhooks\nstay `failed` with this code, and `fvpn_worker_billing_inbox{status=\"failed\"}`\nkeeps counting them.\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 19711,
+    "before": "billing guide calls one that stays failed an anomaly to look into.\n",
+    "after": "billing guide calls one that stays failed an anomaly to look into. A failed\nwebhook's `last_error_code` says why: `MEMBER_ALREADY_SUBSCRIBED` when it would\nbind a second paid subscription while the member's primary subscription is\nactive, for example after the member paid two checkouts before either\nsubscription bound, and `BILLING_SYNC_FAILED` for any other failure (#697). The\ndispatcher retries the first kind like any other failure, so it binds on a\nretry if the other subscription stops being active first, for example after it\nis canceled and refunded. `fvpn-billing-inventory` lists such a subscription as\n`manual` while the other one is active, and as `replay` once it is not, so\n`-replay` can queue its binding after the dispatch was dead-lettered.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 107](follow-up-107.md).\n",
+    "after": "**Current cut:** [follow-up 108](follow-up-108.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 20731,
+    "before": "   - Check that billing webhooks are applied: `fvpn_worker_billing_inbox{status}` on `127.0.0.1:9092/metrics` counts the provider webhook events the worker has not applied yet, by `pending`, `processing` and `failed`, and `fvpn_worker_billing_inbox_oldest_seconds{status}` says how long ago the oldest in each status was received (#662, `docs/control/WORKER.md`). A webhook stays `failed` once its `billing.inbox_received` dispatch is dead-lettered, and the [billing guide](../billing/README.md) calls one that stays failed an anomaly to look into. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. List the events that are not applied, the oldest first:\n",
+    "after": "   - Check that billing webhooks are applied: `fvpn_worker_billing_inbox{status}` on `127.0.0.1:9092/metrics` counts the provider webhook events the worker has not applied yet, by `pending`, `processing` and `failed`, and `fvpn_worker_billing_inbox_oldest_seconds{status}` says how long ago the oldest in each status was received (#662, `docs/control/WORKER.md`). A webhook stays `failed` once its `billing.inbox_received` dispatch is dead-lettered, and the [billing guide](../billing/README.md) calls one that stays failed an anomaly to look into. A failed webhook whose `last_error_code` is `MEMBER_ALREADY_SUBSCRIBED` belongs to a member's second paid subscription and binds only once the first is no longer active; [a second paid subscription](../billing/README.md#a-second-paid-subscription) says what to do (#697). The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. List the events that are not applied, the oldest first:\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 107](../handover/follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](../handover/follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 108](../handover/follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 107](../handover/follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 107](../handover/follow-up-107.md), #694 and #695 at `175709a7`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 106](../handover/follow-up-106.md), #693 at `f624cfb8`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 108](../handover/follow-up-108.md), #696 through #698 at `1d493033`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 107](../handover/follow-up-107.md), #694 and #695 at `175709a7`; the registers below retain that cut's content.\n"
+  }
+]
