@@ -258,10 +258,14 @@ and `admin-overview-members-cut-short`). The same reader fills the group
 pickers (add node, node detail, member detail, fair-use), the release pickers
 (fleet updates, DNS release support) and the policy definitions behind the
 fair-use and DNS pages, so a group, release or policy on a later page is
-offered too; the query keys are unchanged. Paged lists the operator browses
+offered too. The member exit list (`/member/exits`) reads every page the same
+way, so an exit on a later page can still be picked. The query keys are
+unchanged. Paged lists the operator browses
 (nodes, members, groups, devices, audit, update targets) still load one page
 at a time. `src/lib/__tests__/all_pages.test.ts` and
-`src/pages/__tests__/admin_read_all_pages.test.tsx` cover this.
+`src/pages/__tests__/admin_read_all_pages.test.tsx` cover this, and
+`TestEXIT02_ExitsOnALaterPageAreListed` in
+`src/pages/__tests__/member_exits.test.tsx` covers the member exit list.
 
 `src/pages/__tests__/node_summary.test.tsx` covers the 13-rule table, all
 207,360 state combinations, all 13 list badges, the detail badge, the overview

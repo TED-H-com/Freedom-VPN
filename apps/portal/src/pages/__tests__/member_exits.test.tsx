@@ -16,6 +16,8 @@ import { assertAccessible } from '../../test/setup';
 
 // Seeded by the contract example the mocks load; its note is null.
 const EXIT_ID = 'caba5aec-4b2b-432c-9512-211a7b3e96db';
+// An exit that control returns on the second page of the list.
+const LATER_EXIT_ID = '00000000-0000-4000-8000-000000000301';
 
 // Independent expected copy: do not derive expectations from the dictionaries.
 const COPY = {
@@ -74,6 +76,31 @@ describe('member exit list in words', () => {
       expect(screen.getByTestId('member-exits-table').textContent).not.toMatch(
         /(^|\s)[-—](\s|$)/,
       );
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestEXIT02_ExitsOnALaterPageAreListed_${locale}`, async () => {
+      const first = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberExitList.items);
+      const later = first.map((item) => ({ ...item, exit_id: LATER_EXIT_ID }));
+      const cursors: Array<string | null> = [];
+      server.use(
+        http.get('/api/v1/member/exits', ({ request }) => {
+          const cursor = new URL(request.url).searchParams.get('cursor');
+          cursors.push(cursor);
+          return HttpResponse.json(
+            cursor
+              ? { items: later, next_cursor: null }
+              : { items: first, next_cursor: 'later-page' },
+          );
+        }),
+      );
+      const { container } = renderExits(locale);
+      expect(
+        await screen.findByTestId(`member-exit-row-${LATER_EXIT_ID}`),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId(`member-exit-row-${EXIT_ID}`)).toBeInTheDocument();
+      expect(cursors).toEqual([null, 'later-page']);
+      expect(document.body.textContent).not.toContain('later-page');
       await assertAccessible(container);
     }, 20000);
 

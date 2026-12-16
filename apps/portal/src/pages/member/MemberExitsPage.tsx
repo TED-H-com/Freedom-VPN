@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient, type ExitAvailability } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 
 const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   available: 'member.exits.availability.available',
@@ -14,7 +15,8 @@ export function MemberExitsPage(): React.ReactElement {
 
   const exitsQuery = useQuery({
     queryKey: ['member', 'exits'],
-    queryFn: () => apiClient.listMemberExits(),
+    // A member picks from every exit, so the list is read to its end.
+    queryFn: () => readAllPages((cursor) => apiClient.listMemberExits(pageQuery(cursor))),
   });
 
   const items = exitsQuery.data?.items ?? [];
