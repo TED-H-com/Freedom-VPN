@@ -403,7 +403,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.reconciledAt': 'Last checked with the payment provider: {time}',
   'admin.memberDetail.suspendSection':
     'Admin Suspension & Resume (Overrides payment success)',
-  'admin.memberDetail.suspendReasonLabel': 'Suspension Reason',
+  'admin.memberDetail.suspendReasonLabel': 'Reason for suspending or resuming',
   'admin.memberDetail.suspendBtn': 'Suspend Member Now',
   'admin.memberDetail.resumeBtn': 'Resume Member',
   'admin.memberDetail.grantSection': 'Create Finite Entitlement Grant',

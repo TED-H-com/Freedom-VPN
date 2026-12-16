@@ -172,6 +172,7 @@ describe('Admin DNS policy page (§12.4)', () => {
       renderDnsPage('en');
       await screen.findByTestId('admin-dns-policy-page');
 
+      await replaceText(user, 'dns-reason-input', 'Ad networks seen on the family plan');
       for (const domain of ['tracker.example.org', 'ads.example.org']) {
         await user.clear(screen.getByTestId('dns-domain-input'));
         await user.type(screen.getByTestId('dns-domain-input'), domain);
@@ -227,6 +228,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         screen.getByTestId('extra-policy-schema-select'),
         'dns_profile',
       );
+      await replaceText(user, 'extra-policy-reason-input', 'Weekly feed review');
       await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
     } finally {
@@ -287,6 +289,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         'https://intel.example.org/domains.txt',
       );
       await replaceText(user, 'threat-feed-content-sha256-input', 'AB'.repeat(32));
+      await replaceText(user, 'extra-policy-reason-input', 'Weekly feed review');
       await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
     } finally {
@@ -349,6 +352,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         'Permitted under CC-BY-4.0 with attribution',
       );
       await replaceText(user, 'threat-feed-attribution-input', 'Example Intel Co');
+      await replaceText(user, 'extra-policy-reason-input', 'Weekly feed review');
       await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
     } finally {
@@ -463,6 +467,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         screen.getByTestId(`release-support-choice-${newRelease.release_id}`),
         'approved',
       );
+      await replaceText(user, 'extra-policy-reason-input', 'Weekly feed review');
       await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
     } finally {
@@ -502,6 +507,7 @@ describe('Admin DNS policy page (§12.4)', () => {
       await within(rows).findByLabelText('1.1.0 (sequence 42)');
       expect(within(rows).getByLabelText(FALLBACK_RELEASE_ID)).toHaveValue('serving');
       expect(rows).toHaveTextContent('Not in the release list');
+      await replaceText(user, 'extra-policy-reason-input', 'Weekly feed review');
       await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
     } finally {
@@ -555,6 +561,55 @@ describe('Admin DNS policy page (§12.4)', () => {
         capture.stop();
       }
       expect(container).not.toHaveTextContent('0195f100');
+      await assertAccessible(container);
+    }, 15000);
+  }
+  for (const [locale, line] of [
+    ['en', 'Reason: Required'],
+    ['zh-TW', '原因：必須填寫'],
+  ] as const) {
+    it(`TestDNS_RuleAndRevisionWaitForTheOperatorsReason_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        expect(screen.getByTestId('dns-reason-input')).toHaveValue('');
+        expect(screen.getByTestId('extra-policy-reason-input')).toHaveValue('');
+
+        await replaceText(user, 'dns-domain-input', 'tracker.example.org');
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        expect(await screen.findByTestId('dns-reason-required')).toHaveTextContent(line);
+        expect(screen.getByTestId('dns-reason-input')).toHaveAttribute(
+          'aria-invalid',
+          'true',
+        );
+
+        await user.selectOptions(
+          screen.getByTestId('extra-policy-schema-select'),
+          'dns_profile',
+        );
+        await replaceText(user, 'extra-policy-reason-input', '   ');
+        await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+        expect(
+          await screen.findByTestId('extra-policy-reason-required'),
+        ).toHaveTextContent(line);
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+
+        await replaceText(
+          user,
+          'dns-reason-input',
+          'Ad networks seen on the family plan',
+        );
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+        expect(capture.bodies[0]?.reason).toBe('Ad networks seen on the family plan');
+        expect(screen.queryByTestId('dns-reason-required')).toBeNull();
+      } finally {
+        capture.stop();
+      }
       await assertAccessible(container);
     }, 15000);
   }

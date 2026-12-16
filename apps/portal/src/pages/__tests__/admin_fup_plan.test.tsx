@@ -183,6 +183,7 @@ describe('Admin fair-use page: plan revisions (§14.2)', () => {
         'Price: Required',
         'How often members pay: Required',
         'Stripe price ID: Required',
+        'Reason: Required',
       ]) {
         expect(problems).toHaveTextContent(line);
       }
@@ -195,6 +196,7 @@ describe('Admin fair-use page: plan revisions (§14.2)', () => {
       await typeInto(user, field(container, 'plan-currency-input'), 'twd');
       await user.selectOptions(field(container, 'plan-interval-select'), 'year');
       await typeInto(user, field(container, 'plan-price-ref-input'), 'price_1Example');
+      await typeInto(user, field(container, 'plan-reason-input'), 'First family plan');
       await user.click(primary);
       await user.click(screen.getByTestId('create-plan-revision-btn'));
 
@@ -204,7 +206,12 @@ describe('Admin fair-use page: plan revisions (§14.2)', () => {
       expect(screen.queryByTestId('plan-form-problems')).not.toBeInTheDocument();
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
       const sent = capture.bodies[0];
-      expect(sent).toMatchObject({ code: 'family', type: 'plan', schema_version: 1 });
+      expect(sent).toMatchObject({
+        code: 'family',
+        type: 'plan',
+        schema_version: 1,
+        reason: 'First family plan',
+      });
       expect(sent?.payload).toEqual({
         display_name: { 'zh-TW': '家庭方案' },
         device_limit: 5,
@@ -263,6 +270,7 @@ describe('Admin fair-use page: plan revisions (§14.2)', () => {
       expect(retired).toBeChecked();
 
       await typeInto(user, field(container, 'plan-device-limit-input'), '6');
+      await typeInto(user, field(container, 'plan-reason-input'), 'One more device');
       await user.click(retired);
       expect(
         within(groups).queryByTestId(`plan-exit-group-${RETIRED_GROUP_ID}`),
@@ -293,10 +301,12 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
     try {
       await screen.findByTestId('admin-fup-policy-page');
       await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeInto(user, screen.getByTestId('fup-override-reason'), 'Exam week');
       await user.click(screen.getByTestId('fup-add-override-btn'));
       expect(screen.getByTestId(`fup-override-row-${MEMBER_ID}`)).toBeInTheDocument();
       expect(screen.queryByTestId('fup-override-needs-admin')).not.toBeInTheDocument();
 
+      await typeInto(user, screen.getByTestId('fup-reason'), 'Exam week override');
       await user.click(screen.getByTestId('fup-submit-btn'));
       await waitFor(() => expect(capture.bodies).toHaveLength(1));
       const sent = capture.bodies[0];
@@ -304,6 +314,8 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
       const overrides = sent?.type === 'fair_use' ? (sent.payload.overrides ?? []) : [];
       const added = overrides.find((o) => o.member_id === MEMBER_ID);
       expect(added?.actor_id).toBe(MOCK_ADMIN_ID);
+      expect(added?.reason).toBe('Exam week');
+      expect(sent?.reason).toBe('Exam week override');
       expect(added?.valid_until).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
       expect(Date.parse(added?.valid_until ?? '')).toBeGreaterThan(Date.now());
       await assertAccessible(container);
@@ -334,11 +346,53 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
       renderFupPage(locale);
       await screen.findByTestId('admin-fup-policy-page');
       await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeInto(user, screen.getByTestId('fup-override-reason'), 'Exam week');
       await user.click(screen.getByTestId('fup-add-override-btn'));
       expect(screen.getByTestId('fup-override-needs-admin')).toHaveTextContent(text);
       expect(
         screen.queryByTestId(`fup-override-row-${MEMBER_ID}`),
       ).not.toBeInTheDocument();
+    }, 15000);
+  }
+  for (const [locale, line] of [
+    ['en', 'Reason: Required'],
+    ['zh-TW', '原因：必須填寫'],
+  ] as const) {
+    it(`TestFUP_OverrideAndRevisionWaitForTheOperatorsReason_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = capturePolicyCreates();
+      const { container } = renderFupPage(locale);
+      try {
+        await screen.findByTestId('admin-fup-policy-page');
+        expect(screen.getByTestId('fup-reason')).toHaveValue('');
+        expect(screen.getByTestId('fup-override-reason')).toHaveValue('');
+        expect(field(container, 'plan-reason-input')).toHaveValue('');
+
+        await typeInto(
+          user,
+          screen.getByTestId('fup-override-member-id-input'),
+          MEMBER_ID,
+        );
+        await user.click(screen.getByTestId('fup-add-override-btn'));
+        expect(screen.getByTestId('fup-override-reason-required')).toHaveTextContent(
+          line,
+        );
+        expect(
+          screen.queryByTestId(`fup-override-row-${MEMBER_ID}`),
+        ).not.toBeInTheDocument();
+
+        await typeInto(user, screen.getByTestId('fup-reason'), '   ');
+        await user.click(screen.getByTestId('fup-submit-btn'));
+        expect(await screen.findByTestId('fup-reason-required')).toHaveTextContent(line);
+        expect(screen.getByTestId('fup-reason')).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.queryByTestId('fup-validation-passed')).not.toBeInTheDocument();
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+        await assertAccessible(container);
+      } finally {
+        capture.stop();
+      }
     }, 15000);
   }
 });
