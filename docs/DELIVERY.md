@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 100](handover/follow-up-100.md) 記錄 `4465b914` 的 #669 與 #670。control 現在同時開啟的命令交易最多比資料庫連線池大小少一（#670）。有些命令在交易開啟期間會再取用第二條連線：用量上傳要記錄被拒絕的批次，節點憑證與裝置撤銷命令要讀取資料，所以一陣這類命令可能佔滿所有連線，各自等待第二條直到請求放棄；本機以三條連線的連線池測試時，加上限制前十二個這類命令全部因此失敗，加上限制後全部完成。`fvpn_control_command_transactions`、`fvpn_control_command_transactions_limit` 與 `fvpn_control_command_transaction_waits_total` 顯示開啟中的命令交易、上限，以及等待名額的命令；請求結束時仍在等待的命令會回應 `DEPENDENCY_UNAVAILABLE`，且沒有寫入任何資料。control 指南、部署演練步驟 12、部署指南的 `control.json` 章節與維運指南的每日檢查都說明此上限與它的指標。此上限只在沒有請求同時持有超過兩條連線時，才能防止這種停滯，`fvpn_control_db_request_connections` 會顯示這點；此行為只在本機測試過，尚未在實際負載下驗證。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 99](handover/follow-up-99.md) 記錄 `19f3607a` 的 #667 與 #668。control 現在會為公開與 agent 監聽埠上的每個請求，記錄該請求同時持有或等待的資料庫連線池連線數最大值（#668）：`fvpn_control_db_request_connections` 是這些最大值的直方圖，`fvpn_control_db_multi_connection_requests_total` 依路由計算同時用到一條以上連線的請求。持有一條連線又在等第二條的請求需要同時有兩條空閒連線，所以連線池滿時，這類請求可能互相等待直到放棄；先前沒有任何指標顯示是否有路由這樣做，這也是 follow-up 98 說 `control_db_max_connections` 的範圍尚未量測的原因。control 指南說明這兩個指標，部署演練步驟 12 讀回它們並說明 control 連線池告警觸發時如何使用，部署指南的 `control.json` 章節與維運指南的每日檢查也指向它們。worker 的連線池不以此方式計算。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 98](handover/follow-up-98.md) 記錄 `75e890bc` 的 #665 與 #666。control 現在依 `control.json` 的 `control_db_max_connections` 設定資料庫連線池大小（#666）：未設定時為 10，也就是先前固定的大小，最多 60，與 worker 的連線池上限相同。control 與 worker 在啟動時都會拒絕 10 到 60 以外的值，並記錄指出此設定的 `invalid startup setting`；worker 自己的連線池不受它影響。先前維運人員看到 control 的請求在等資料庫連線時，只能尋找執行過久的查詢。部署指南的 `control.json` 範例設定了它並寫明範圍，交付測試檢查這個範圍以及 control 的連線池是否依範例設定，control 指南說明連線池大小來自此設定，部署演練步驟 4 的連線預算把它算進去，步驟 12 與維運指南的每日檢查也指出要調整 control 時應提高這個設定。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -135,9 +137,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 99](handover/follow-up-99.md)
-保存 `19f3607a` 的 #667 與 #668 交付切點；較早的
-[follow-up 98](handover/follow-up-98.md) 保留 `75e890bc` 的 #665 與 #666。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 100](handover/follow-up-100.md)
+保存 `4465b914` 的 #669 與 #670 交付切點；較早的
+[follow-up 99](handover/follow-up-99.md) 保留 `19f3607a` 的 #667 與 #668。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
