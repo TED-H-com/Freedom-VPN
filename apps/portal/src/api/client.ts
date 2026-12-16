@@ -7,6 +7,8 @@
  * - Reads `__Host-fvpn-csrf` from `document.cookie` at request time and attaches `X-CSRF-Token`
  *   on unsafe requests (`POST`, `PATCH`, `PUT`, `DELETE`), never on `GET`.
  * - Generates and reuses `Idempotency-Key` per logical user action across retries.
+ *   A mutation without an explicit action id keeps its key only until control
+ *   gives a definite answer, so the next click on the same route is a new action.
  * - Captures `ETag` headers and sends `If-Match` on versioned mutations (412 / 428).
  */
 
@@ -249,6 +251,16 @@ function appendQueryParams(
   return qs ? `${resolvedPath}?${qs}` : resolvedPath;
 }
 
+/**
+ * Control stores an idempotency key with its request for days and refuses the
+ * same key with a different body (409 `IDEMPOTENCY_CONFLICT`). An answer that
+ * may be retried, or none at all, keeps the key so a retry replays the first
+ * request; any other answer ends the action.
+ */
+export function answerEndsAction(status: number): boolean {
+  return status !== 408 && status !== 429 && status < 500;
+}
+
 function deriveEtagFromData(data: unknown, headerEtag: string | null): string | null {
   if (headerEtag && headerEtag.trim().length > 0) {
     return headerEtag.trim();
@@ -295,6 +307,11 @@ export class FreedomVpnApiClient {
     const upperMethod = options.method.toUpperCase();
     const isMutating = UNSAFE_HTTP_METHODS.has(upperMethod);
 
+    // Without an explicit action id the key belongs to this request only.
+    const implicitActionKey =
+      isMutating && options.actionId === undefined
+        ? `${upperMethod}:${options.path}`
+        : null;
     if (isMutating) {
       const actionKey = options.actionId ?? `${upperMethod}:${options.path}`;
       const idempotencyKey = this.idempotencyStore.getOrCreate(actionKey);
@@ -327,6 +344,10 @@ export class FreedomVpnApiClient {
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
     });
+
+    if (implicitActionKey !== null && answerEndsAction(response.status)) {
+      this.idempotencyStore.clear(implicitActionKey);
+    }
 
     const rawHeaderEtag = response.headers.get('ETag') ?? response.headers.get('etag');
 
