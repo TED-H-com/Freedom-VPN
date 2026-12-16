@@ -806,6 +806,14 @@ increase(fvpn_worker_db_pool_canceled_acquires_total[1h]) > 0
 
 When the first alert fires while `_connections{state="acquired"}` reads the pool's size, every connection is in use: look for long-running statements in `pg_stat_activity` before you raise `control_db_max_connections` for control or change `worker_concurrency` for a worker; both change the connection budget in Step 4. A database that stops accepting new connections in time also shows as canceled acquires.
 
+**Connections per request.** Control also records how many of its pool's connections each request on its public and agent listeners held or waited for at once (`internal/db/heldconns`, #668):
+
+```sh
+curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_db_(request_connections|multi_connection_requests_total)'
+```
+
+`fvpn_control_db_request_connections` is a histogram observed when each request's handler returns: its `le="0"` bucket counts the requests that took no connection, such as `/healthz`, and its `le="1"` bucket those that took at most one at a time. `fvpn_control_db_multi_connection_requests_total{route}` counts the requests that reached more than one, by the route label of `fvpn_control_http_requests_total`, and has no series until one does. Only acquires made with the request's own context count, and the worker's pool is not counted this way. A request that holds one connection while it waits for a second needs two free at once, so when every connection is in use such requests can wait for one another until they give up and show as canceled acquires. When the pool alerts above fire for control, read the counter: the routes that grew in the same hour are the requests that needed more than one connection, which a larger `control_db_max_connections` gives room for. When the `le="1"` bucket equals `_count`, every request took at most one connection, so control's waits come from how many requests run at once or how long their statements take.
+
 ## Step 13. Produce release evidence, then build and register the first release
 
 The manifest needs an SBOM, a notices file and a source archive. `build-manifest` only reads `sbom_url`, `sbom_path` or `sbom_sha256`, `notices_url` and `source_url` (`packaging/release/manifest.go:35`). `fvpn-release evidence` writes all three from the packaged artifacts (`packaging/release/evidence.go`). Package both architectures as in [packaging the initial node release](deploy.md#81-packaging-and-signing-the-initial-node-release). Then, on the same build workstation, in the same clean checkout of the release commit and with the same Go toolchain and module cache:

@@ -258,6 +258,14 @@ counts its connections `acquired`, `idle` and `constructing`, and
 for a connection to be released or opened, the seconds they waited, and those that
 gave up before they got one. They are read from the pool at each scrape and describe
 this process only; `docs/control/WORKER.md` describes the worker's.
+`fvpn_control_db_request_connections` is a histogram, with buckets 0, 1, 2, 3, 5 and
+10, of the most of those connections each request on either listener held or waited
+for at once, observed when its handler returns, also when it panics, and
+`fvpn_control_db_multi_connection_requests_total{route}` counts the requests that
+reached more than one, by the route label of `fvpn_control_http_requests_total`
+(#668). Only acquires made with the request's context count. A request that holds
+one connection and waits for a second needs two free at once, so on a full pool such
+requests can wait for one another until they give up.
 `fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
 in Unix seconds, of the server chain both listeners serve (`server`) and of
 `agent_ca_file` (`agent_ca`) (#570). Control rereads `tls_certificate_file` and
