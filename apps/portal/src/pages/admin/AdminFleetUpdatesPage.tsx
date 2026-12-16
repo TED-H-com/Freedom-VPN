@@ -12,6 +12,7 @@ import {
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
@@ -48,6 +49,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const [selectedReleaseId, setSelectedReleaseId] = useState(MOCK_FALLBACK_RELEASE_ID);
   const [expectedGeneration, setExpectedGeneration] = useState<string>('');
   const [acceptedNotice, setAcceptedNotice] = useState(false);
+  // Starting and retrying an update are audited with the operator's own reason.
+  const [runReason, setRunReason] = useState('');
+  const [runReasonMissing, setRunReasonMissing] = useState(false);
+  const [retryReason, setRetryReason] = useState('');
+  const [retryReasonMissing, setRetryReasonMissing] = useState(false);
   const [retryOperation, setRetryOperation] = useState<OperationResource | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -93,8 +99,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   useEffect(() => {
     const items = releasesQuery.data?.items ?? [];
-    if (items.length > 0 && !selectedReleaseId) {
-      const approved = items.find((r) => r.support_state === 'approved') ?? items[0];
+    if (!selectedReleaseId) {
+      // Only an approved release can be rolled out.
+      const approved = items.find((r) => r.support_state === 'approved');
       if (approved) {
         setSelectedReleaseId(approved.release_id);
       }
@@ -130,8 +137,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     batch?.targets[0] ??
     null;
 
+  const approvedReleases = releases.filter((r) => r.support_state === 'approved');
   const selectedRelease =
-    releases.find((r) => r.release_id === selectedReleaseId) ?? releases[0];
+    approvedReleases.find((r) => r.release_id === selectedReleaseId) ??
+    approvedReleases[0] ??
+    null;
   const minServingLabel = extractMinimumServingVersionLabel(
     policiesQuery.data,
     fleet.serving_release_ids,
@@ -142,6 +152,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   const handleRunAllUpdate = async () => {
     setError(null);
+    const runReasonText = runReason.trim();
+    setRunReasonMissing(runReasonText === '');
+    if (!selectedRelease || runReasonText === '') {
+      return;
+    }
     try {
       const targetGen =
         expectedGeneration.trim() ||
@@ -149,13 +164,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         batch?.targets[0]?.generation ||
         '0';
       const created = await apiClient.createUpdateBatch({
-        release_id: selectedRelease?.release_id ?? selectedReleaseId,
+        release_id: selectedRelease.release_id,
         scope: 'all_nodes',
         expected_generation: targetGen,
         set_fleet_default: true,
-        reason: `Fleet update all nodes to ${selectedRelease?.product_version ?? selectedReleaseId}`,
+        reason: runReasonText,
       });
       setAcceptedNotice(true);
+      setRunReason('');
       if (created?.batch_id) {
         setActiveBatchId(created.batch_id);
         setBatchLookupInput(created.batch_id);
@@ -174,9 +190,17 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const handleRetryFailed = async () => {
     if (!batch) return;
     setError(null);
+    const retryReasonText = retryReason.trim();
+    setRetryReasonMissing(retryReasonText === '');
+    if (retryReasonText === '') {
+      return;
+    }
     try {
-      const op = await apiClient.retryUpdateBatch(batch.batch_id);
+      const op = await apiClient.retryUpdateBatch(batch.batch_id, {
+        reason: retryReasonText,
+      });
       setRetryOperation(op);
+      setRetryReason('');
       await queryClient.invalidateQueries({
         queryKey: ['admin', 'update-batch', batch.batch_id],
       });
@@ -269,21 +293,28 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             <select
               id="target-release-select"
               data-testid="target-release-select"
-              value={selectedRelease?.release_id ?? selectedReleaseId}
+              value={selectedRelease?.release_id ?? ''}
+              disabled={!selectedRelease}
               onChange={(e) => setSelectedReleaseId(e.target.value)}
             >
-              {releases
-                .filter((r) => r.support_state === 'approved')
-                .map((rel) => (
-                  <option key={rel.release_id} value={rel.release_id}>
-                    {t('admin.updates.releaseOption', {
-                      version: String(rel.product_version),
-                      sequence: String(rel.release_sequence),
-                      arch: rel.architectures.join(', '),
-                    })}
-                  </option>
-                ))}
+              {approvedReleases.map((rel) => (
+                <option key={rel.release_id} value={rel.release_id}>
+                  {t('admin.updates.releaseOption', {
+                    version: String(rel.product_version),
+                    sequence: String(rel.release_sequence),
+                    arch: rel.architectures.join(', '),
+                  })}
+                </option>
+              ))}
             </select>
+            {!selectedRelease && (
+              <p
+                data-testid="no-approved-release-note"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {t('admin.updates.noApprovedRelease')}
+              </p>
+            )}
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
@@ -312,11 +343,27 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             )}
           </div>
 
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="run-update-reason-input">
+              {t('admin.updates.runReasonLabel')}
+            </label>
+            <input
+              id="run-update-reason-input"
+              data-testid="run-update-reason-input"
+              value={runReason}
+              aria-required="true"
+              aria-invalid={runReasonMissing}
+              onChange={(e) => setRunReason(e.target.value)}
+            />
+            <ReasonRequired show={runReasonMissing} testId="run-update-reason-required" />
+          </div>
+
           <div>
             <button
               type="button"
               className="btn btn-primary"
               data-testid="run-all-nodes-update-btn"
+              disabled={!selectedRelease}
               onClick={() => void handleRunAllUpdate()}
             >
               {t('admin.updates.runAllBtn')}
@@ -396,14 +443,33 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-secondary"
-              data-testid="retry-failed-targets-btn"
-              onClick={() => void handleRetryFailed()}
-            >
-              {t('admin.updates.retryFailedBtn')}
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="retry-update-reason-input">
+                  {t('admin.updates.retryReasonLabel')}
+                </label>
+                <input
+                  id="retry-update-reason-input"
+                  data-testid="retry-update-reason-input"
+                  value={retryReason}
+                  aria-required="true"
+                  aria-invalid={retryReasonMissing}
+                  onChange={(e) => setRetryReason(e.target.value)}
+                />
+                <ReasonRequired
+                  show={retryReasonMissing}
+                  testId="retry-update-reason-required"
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="retry-failed-targets-btn"
+                onClick={() => void handleRetryFailed()}
+              >
+                {t('admin.updates.retryFailedBtn')}
+              </button>
+            </div>
           </div>
 
           <div

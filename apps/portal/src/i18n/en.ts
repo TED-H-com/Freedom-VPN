@@ -358,6 +358,10 @@ export const en: Record<TranslationKey, string> = {
     'Restarts the data-plane service; forwarding pauses briefly during the switch',
   'admin.updates.restartRequiredNo': 'No data-plane service restart',
   'admin.updates.runAllBtn': 'Update All Nodes',
+  'admin.updates.runReasonLabel': 'Reason for this update',
+  'admin.updates.retryReasonLabel': 'Reason for retrying',
+  'admin.updates.noApprovedRelease':
+    'No release is approved yet, so there is nothing to update the nodes to.',
   'admin.updates.acceptedBanner':
     "Accepted: the update batch is created and each node's progress is tracked here; it is not done yet.",
   'admin.updates.batchTitle': 'Update Batch Progress: {batchId}',

@@ -24,6 +24,7 @@ import type {
   ReasonRequest,
   UpdateBatchAccepted,
   UpdateBatchCreateRequest,
+  UpdateBatchRetryRequest,
 } from '../api/types';
 import type {
   NodeDetailWithForwardingReasons,
@@ -1059,6 +1060,16 @@ export const handlers = [
     if (guard) return guard;
 
     const body = (await request.json()) as UpdateBatchCreateRequest;
+    const createReason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (createReason.length < 1 || createReason.length > 500) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'reason must be 1..500 characters',
+        false,
+        { field: 'reason' },
+      );
+    }
     const rel = state.releaseList.items.find((r) => r.release_id === body.release_id);
     if (!rel) {
       return makeErrorResponse(404, 'NOT_FOUND', `Release ${body.release_id} not found.`);
@@ -1068,6 +1079,13 @@ export const handlers = [
         409,
         'RELEASE_REVOKED',
         'Cannot deploy a revoked release.',
+      );
+    }
+    if (rel.support_state !== 'approved') {
+      return makeErrorResponse(
+        422,
+        'RELEASE_NOT_APPROVED',
+        'Only an approved release can be rolled out.',
       );
     }
 
@@ -1100,27 +1118,42 @@ export const handlers = [
     return HttpResponse.json(state.updateBatch);
   }),
 
-  http.post('/api/v1/admin/update-batches/:batchId/retry', ({ request, params }) => {
-    const guard = checkSessionGuard(request, true);
-    if (guard) return guard;
+  http.post(
+    '/api/v1/admin/update-batches/:batchId/retry',
+    async ({ request, params }) => {
+      const guard = checkSessionGuard(request, true);
+      if (guard) return guard;
 
-    const batchId = String(params.batchId);
-    if (batchId !== state.updateBatch.batch_id) {
-      return makeErrorResponse(404, 'NOT_FOUND', `Update batch ${batchId} not found.`);
-    }
+      const batchId = String(params.batchId);
+      if (batchId !== state.updateBatch.batch_id) {
+        return makeErrorResponse(404, 'NOT_FOUND', `Update batch ${batchId} not found.`);
+      }
+      const retryBody = (await request.json()) as UpdateBatchRetryRequest;
+      const retryReason =
+        typeof retryBody.reason === 'string' ? retryBody.reason.trim() : '';
+      if (retryReason.length < 1 || retryReason.length > 500) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'reason must be 1..500 characters',
+          false,
+          { field: 'reason' },
+        );
+      }
 
-    const op = createTrackedOperation('update_batch.retry', 'update_batch', batchId, [
-      {
-        name: 'agent_policy',
-        status: 'running',
-        required: true,
-        observed_at: null,
-        error_code: null,
-        message: null,
-      },
-    ]);
-    return HttpResponse.json(op, { status: 202 });
-  }),
+      const op = createTrackedOperation('update_batch.retry', 'update_batch', batchId, [
+        {
+          name: 'agent_policy',
+          status: 'running',
+          required: true,
+          observed_at: null,
+          error_code: null,
+          message: null,
+        },
+      ]);
+      return HttpResponse.json(op, { status: 202 });
+    },
+  ),
 
   // --- Admin Members & Entitlements (§9.2, §14.2) ---
   http.get('/api/v1/admin/members', ({ request }) => {

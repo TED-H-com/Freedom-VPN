@@ -217,7 +217,11 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('target-detail-policy-gen')).toHaveTextContent('尚未回報');
     expect(screen.getByTestId('target-detail-policy-refs')).toHaveTextContent('尚未回報');
 
-    // Run one-action Update All Nodes -> 202 accepted banner
+    // Run one-action Update All Nodes with the operator's reason -> 202 accepted banner
+    await user.type(
+      screen.getByTestId('run-update-reason-input'),
+      'Roll out the tunnel fix',
+    );
     await user.click(screen.getByTestId('run-all-nodes-update-btn'));
     expect(await screen.findByTestId('update-batch-accepted-banner')).toBeInTheDocument();
 
