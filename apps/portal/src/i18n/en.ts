@@ -467,8 +467,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.resolversNote':
     "Each node assigned this policy reports which resolver document it applied and whether the apply succeeded. That report is on the node's own page.",
   'admin.dns.resolversLink': 'Open the node list',
-  'admin.dns.publishBtn': 'Compile & Publish Policy',
-  'admin.dns.rollbackBtn': 'Roll Back to the Last Good Revision',
+  'admin.dns.publishBtn': 'Publish revision {revision}',
+  'admin.dns.nothingToPublish': 'No new revision to publish',
+  'admin.dns.rollbackBtn': 'Roll back to revision {revision}',
+  'admin.dns.nothingToRollBack': 'No earlier revision to roll back to',
+  'admin.dns.activationReasonLabel': 'Reason for publishing or rolling back',
   'admin.dns.addRuleTitle':
     'Add Domain Rule (converted to standard form and lowercase, trailing dot removed)',
   'admin.dns.domainInput': 'Domain Name (no http://, path, port or * wildcard)',
