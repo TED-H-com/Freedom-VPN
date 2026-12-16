@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.
 
 **2026-10-31 服務通知（#351 截止）：** DNS 的 TTL 是快取最長有效時間，
 不保證期間內每次查詢答案相同；較早送出的上游請求若較晚完成，可能覆蓋較新的
@@ -72,7 +72,7 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 ### 2.1 第一步：登入會員入口網站並確認有效方案 (`/member`, `/member/billing`)
 
 1. 開啟瀏覽器前往 `https://vpn.example.com/member`，點擊 **登入（Sign In）** 並透過您的 OIDC 帳號完成驗證（`§9.1`、`§16.1`、`ID01`）。
-2. 若尚未啟用訂閱，請至 **帳單與方案（Billing）** 分頁選擇方案並點擊 **前往結帳（Checkout）**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。
+2. 若尚未啟用訂閱，請至 **帳單與方案（Billing）** 分頁選擇方案並點擊 **前往結帳（Checkout）**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。**前往結帳** 只在您目前無法使用服務、且付款可以恢復服務時出現（待付款、付款逾期或到期）。有訂閱後，請用 **開啟支付供應商帳單管理入口 (Billing Portal)** 管理；若 **前往結帳** 回傳 `409 Conflict`，表示訂閱仍有效，請改用該按鈕（#677、#679）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。
 
 ### 2.2 第二步：設定 NetBird 管理網址、登入 OIDC 並由中央自動授權裝置 (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
@@ -311,7 +311,7 @@ Freedom VPN v1 is designed to use the official **NetBird Client** paired with th
 ### 2.1 Step 1: Sign In to the Member Portal and Confirm an Active Entitlement (`/member`, `/member/billing`)
 
 1. Open `https://vpn.example.com/member` in your browser, click **Sign In**, and authenticate with your OIDC account (`§9.1`, `§16.1`, `ID01`).
-2. Under **Billing**, select a subscription plan and click **Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`).
+2. Under **Billing**, select a subscription plan and click **Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). **Checkout** appears only while you have no usable service and paying can restore it (awaiting payment, payment overdue or expired). Once you have a subscription, manage it with **Open Hosted Billing Management Portal**; if **Checkout** answers `409 Conflict`, your subscription is still active, so use that button instead (#677, #679). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).
 
 ### 2.2 Step 2: Point NetBird to the Management URL, Sign In via SSO, and Verify Automatic Central Authorization (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 

@@ -1,0 +1,61 @@
+{
+  "source_commit": "4630ba3fbffea313099099759e3122ba11b52a90",
+  "merged_prs": [
+    678,
+    680,
+    677,
+    681,
+    679,
+    682
+  ],
+  "prs": [
+    {
+      "number": 678,
+      "title": "Handover cut 103: follow-up 103 records #675 and #676 and the identity-only storage of unrouted billing events",
+      "merge_commit": "4bbff59d59de8f701d4d7fc9dcea901cb4d799bc",
+      "pre_merge_head": "f898d8634f779fd8aaeaf1620ba0c8f1865107bd",
+      "merged_at": "2026-12-16T06:35:31Z",
+      "roadmap_commit": "4bbff59d59de8f701d4d7fc9dcea901cb4d799bc"
+    },
+    {
+      "number": 680,
+      "title": "Two timing-bound tests leave room for a loaded runner",
+      "merge_commit": "62a9d6e981c8f3d6f9784af220126b79c60f131c",
+      "pre_merge_head": "5caa435f8f198f247cb1c6cfd709f62cee76f31f",
+      "merged_at": "2026-12-16T07:08:00Z",
+      "roadmap_commit": "62a9d6e981c8f3d6f9784af220126b79c60f131c"
+    },
+    {
+      "number": 677,
+      "title": "Billing refuses a checkout while the member's subscription is active",
+      "merge_commit": "e7257c27d593380b6b11d0957cec29f14b889208",
+      "pre_merge_head": "8516fb633921ce37025f041254964a4e21f7c5f5",
+      "merged_at": "2026-12-16T07:29:55Z",
+      "roadmap_commit": "e7257c27d593380b6b11d0957cec29f14b889208"
+    },
+    {
+      "number": 681,
+      "title": "Binary integration test client allows a loaded runner ten seconds",
+      "merge_commit": "d371fa9ac515519c255de345d62ef5c5a4287acf",
+      "pre_merge_head": "82277ab4c38caa32e1b2feaf9a6fb43b757a5f99",
+      "merged_at": "2026-12-16T07:44:32Z",
+      "roadmap_commit": "d371fa9ac515519c255de345d62ef5c5a4287acf"
+    },
+    {
+      "number": 679,
+      "title": "Member billing page offers only the actions that fit",
+      "merge_commit": "1105a1faf6f5c77206f122906c808315646d412c",
+      "pre_merge_head": "7fde18757fe41d8b64cc7d8c0bea3c9016f12386",
+      "merged_at": "2026-12-16T08:02:54Z",
+      "roadmap_commit": "1105a1faf6f5c77206f122906c808315646d412c"
+    },
+    {
+      "number": 682,
+      "title": "Billing closes older checkouts once the member subscribes",
+      "merge_commit": "4630ba3fbffea313099099759e3122ba11b52a90",
+      "pre_merge_head": "fb7c93717683372ed6dc2816f03c6c05467c3021",
+      "merged_at": "2026-12-16T08:07:00Z",
+      "roadmap_commit": "4630ba3fbffea313099099759e3122ba11b52a90"
+    }
+  ]
+}
