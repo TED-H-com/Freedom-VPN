@@ -1556,6 +1556,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT EXISTS(SELECT 1 FROM subscriptions WHERE member_id=$1 AND is_primary AND is_active)",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT EXISTS(SELECT 1 FROM update_jobs WHERE id=$1)",
    "roles": [
     "fvpn_control"

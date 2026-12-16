@@ -159,7 +159,13 @@ func TestAT03_DuplicateTenAndEveryEventOrder(t *testing.T) {
 func TestAT03_ForgedReturnInvalidSignatureAndCardMinimization(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	c := command("member", f.member)
+	// A member with no subscription yet: the fixture member's subscription is
+	// already active, and an active subscription refuses a new checkout.
+	member := uuid.New()
+	if _, err := f.s.Pool.Exec(ctx, `INSERT INTO members(id) VALUES($1)`, member); err != nil {
+		t.Fatal(err)
+	}
+	c := command("member", member)
 	intent, err := f.s.Checkout(ctx, c, f.plan, f.s.Config.ReturnURLs[0])
 	if err != nil {
 		t.Fatal(err)

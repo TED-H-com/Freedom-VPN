@@ -41,6 +41,8 @@ func (s *Service) Checkout(ctx context.Context, c entitlement.Command, plan uuid
 
 // ReserveCheckout persists intent in the HTTP transaction; its visitor must
 // call CompleteSession after commit before emitting the synchronous 201 (D-031).
+// It returns ErrSubscribed while the member's primary subscription is active;
+// such a member changes or renews it in the billing portal instead.
 func (s *Service) ReserveCheckout(ctx context.Context, c entitlement.Command, plan uuid.UUID, returnURL string) (SessionIntent, error) {
 	return s.prepareSession(ctx, c, "checkout", &plan, returnURL)
 }
@@ -86,6 +88,16 @@ func (s *Service) prepareSession(ctx context.Context, c entitlement.Command, kin
 			}
 			if s.Config.AllowedPriceIDs != nil && !slices.Contains(s.Config.AllowedPriceIDs, price) {
 				return ErrPayload
+			}
+			// The same condition as subscriptions_primary_active_key, under the
+			// member lock above: a subscription created by this checkout could
+			// not bind while another primary subscription is active.
+			var subscribed bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE member_id=$1 AND is_primary AND is_active)`, c.Actor.ID).Scan(&subscribed); err != nil {
+				return err
+			}
+			if subscribed {
+				return ErrSubscribed
 			}
 			revision = &id
 		} else {

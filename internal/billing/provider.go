@@ -18,6 +18,10 @@ var (
 	ErrBusy        = errors.New("billing work is already claimed")
 	ErrReturnURL   = errors.New("return URL is not allowed")
 	ErrAnomaly     = errors.New("billing reconciliation anomaly")
+	// ErrSubscribed refuses a checkout while the member's primary subscription
+	// is still active: a second paid subscription could never bind (one primary
+	// active subscription per member) and would only charge the member twice.
+	ErrSubscribed = errors.New("member already has an active subscription")
 )
 
 type Event struct {

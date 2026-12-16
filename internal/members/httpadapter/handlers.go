@@ -83,6 +83,8 @@ func domainError(err error) error {
 		return apierr.New(apierr.IdempotencyConflict, "Idempotency key has a different payload.")
 	case errors.Is(err, entitlement.ErrInvalid), errors.Is(err, billing.ErrReturnURL), errors.Is(err, billing.ErrPayload):
 		return apierr.New(apierr.ValidationFailed, "Invalid member or billing request.")
+	case errors.Is(err, billing.ErrSubscribed):
+		return apierr.New(apierr.StateConflict, "A subscription is already active; manage it in the billing portal.")
 	case errors.Is(err, entitlement.ErrConflict):
 		return apierr.New(apierr.StateConflict, "Resource state conflicts with this request.")
 	case errors.Is(err, billing.ErrBusy), errors.Is(err, billing.ErrProvider), errors.Is(err, billing.ErrAnomaly):
