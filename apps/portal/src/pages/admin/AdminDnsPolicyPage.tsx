@@ -32,6 +32,7 @@ import {
   MAX_BLOCKED_TTL_SECONDS,
 } from '../../lib/dnsProfileDraft';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatDurationWords } from '../../lib/duration';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsRuleReasonLabel, POLICY_TYPE_LABELS } from '../../lib/policyWords';
 import {
@@ -749,10 +750,11 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                           })}{' '}
                           ·{' '}
                           {t('admin.dns.feed.age', {
-                            age:
-                              st?.last_good_age_seconds != null
-                                ? `${st.last_good_age_seconds}s`
-                                : '—',
+                            age: formatDurationWords(
+                              st?.last_good_age_seconds,
+                              locale,
+                              t,
+                            ),
                           })}
                         </div>
                       </td>

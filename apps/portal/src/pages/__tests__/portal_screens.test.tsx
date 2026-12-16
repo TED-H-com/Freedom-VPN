@@ -741,10 +741,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     // 1. Shows current max_offline_lease_seconds, default 86400, updated_at, resource_version, and §16.3 copy
     expect(screen.getByTestId('fleet-config-current-seconds')).toHaveTextContent(
-      '86400 s',
+      '86400 秒（1 天）',
     );
     expect(screen.getByTestId('fleet-config-default-seconds')).toHaveTextContent(
-      '86400 s',
+      '86400 秒（1 天）',
     );
     expect(screen.getByTestId('fleet-config-resource-version')).toHaveTextContent('1');
     expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('版本："1"');
@@ -806,7 +806,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '3600',
     );
     expect(screen.getByTestId('fleet-config-current-seconds')).toHaveTextContent(
-      '3600 s',
+      '3600 秒（1 小時）',
     );
     expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('版本："2"');
 
@@ -836,7 +836,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('conflict-reload-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('fleet-config-current-seconds')).toHaveTextContent(
-        '1800 s',
+        '1800 秒（30 分鐘）',
       );
       expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('版本："3"');
     });
@@ -1567,7 +1567,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     // Switch to English and verify relative age formatting
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
     expect(screen.getByTestId('node-usage-outbox-oldest-age')).toHaveTextContent(
-      '30s (2026-10-28T14:06:00Z)',
+      '30 seconds (2026-10-28T14:06:00Z)',
     );
     await assertAccessible(container);
 

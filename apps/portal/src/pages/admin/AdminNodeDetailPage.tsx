@@ -5,7 +5,6 @@ import {
   apiClient,
   ApiError,
   deriveNodeSummaryPhrase,
-  formatRelativeAgeFromObservedAt,
   getNodeUsageOutboxState,
   isNodeAwaitingMemberGrants,
   isNodeLeaseExpired,
@@ -18,6 +17,7 @@ import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatDurationWords, secondsBetween } from '../../lib/duration';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsApplyResultLabel } from '../../lib/memberWords';
@@ -1538,10 +1538,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.oldestUnackedAgeLabel')}</dt>
               <dd data-testid="node-usage-outbox-oldest-age">
-                {formatRelativeAgeFromObservedAt(
-                  usageOutboxState.usageOutbox.oldest_unacked_at,
-                  usageOutboxState.usageOutbox.observed_at,
+                {formatDurationWords(
+                  secondsBetween(
+                    usageOutboxState.usageOutbox.oldest_unacked_at,
+                    usageOutboxState.usageOutbox.observed_at,
+                  ),
                   locale,
+                  t,
                 )}
                 {usageOutboxState.usageOutbox.oldest_unacked_at
                   ? ` (${usageOutboxState.usageOutbox.oldest_unacked_at})`

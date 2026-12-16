@@ -1008,10 +1008,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await expect(page.getByTestId('admin-settings-page')).toBeVisible();
       await expect(page.getByTestId('nav-admin-settings')).toBeVisible();
       await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
-        '86400 s',
+        '86400 秒（1 天）',
       );
       await expect(page.getByTestId('fleet-config-default-seconds')).toHaveText(
-        '86400 s',
+        '86400 秒（1 天）',
       );
       await expect(page.getByTestId('fleet-config-updated-at')).toContainText(/Z\)/);
       await expect(page.getByTestId('fleet-config-semantics-copy')).toContainText(
@@ -1040,7 +1040,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
 
       await expect(page.getByTestId('fleet-config-saved-banner')).toBeVisible();
       await expect(page.getByTestId('fleet-config-saved-banner')).toContainText('3600');
-      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('3600 s');
+      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
+        '3600 秒（1 小時）',
+      );
       await expect(page.getByTestId('fleet-config-audit-link')).toBeVisible();
 
       // 3. Follow the audit link to /admin/audit?resource_type=fleet_config and observe the fleet_config.update row with before/after values
@@ -1070,7 +1072,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         resource_version: string;
       };
       await expect(page.getByTestId('admin-settings-page')).toBeVisible();
-      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('3600 s');
+      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
+        '3600 秒（1 小時）',
+      );
       await expect(page.getByTestId('fleet-config-lease-seconds-input')).toHaveValue(
         '3600',
       );
@@ -1129,7 +1133,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       const conflictReloadGetRes = await conflictReloadGetPromise;
       expect(conflictReloadGetRes.status()).toBe(200);
       await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
-      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('1800 s');
+      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
+        '1800 秒（30 分鐘）',
+      );
       await expect(page.getByTestId('fleet-config-etag')).toHaveText(
         `版本："${concurrentUpdated.resource_version}"`,
       );
@@ -1149,7 +1155,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       expect(restorePutRes.status()).toBe(200);
 
       await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
-        '86400 s',
+        '86400 秒（1 天）',
       );
       const finalGetRes = await request.get(`${BASE_URL}/api/v1/admin/fleet-config`);
       expect(finalGetRes.status()).toBe(200);

@@ -6,6 +6,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatDurationWords } from '../../lib/duration';
 
 const SUB_900_WARNING_THRESHOLD_SECONDS = 900;
 
@@ -261,7 +262,10 @@ export const AdminSettingsPage: React.FC = () => {
               style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.2rem' }}
               data-testid="fleet-config-current-seconds"
             >
-              {config.max_offline_lease_seconds} s
+              {t('admin.settings.secondsInWords', {
+                seconds: config.max_offline_lease_seconds,
+                words: formatDurationWords(config.max_offline_lease_seconds, locale, t),
+              })}
             </div>
           </div>
 
@@ -273,7 +277,14 @@ export const AdminSettingsPage: React.FC = () => {
               style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.2rem' }}
               data-testid="fleet-config-default-seconds"
             >
-              {config.default_max_offline_lease_seconds} s
+              {t('admin.settings.secondsInWords', {
+                seconds: config.default_max_offline_lease_seconds,
+                words: formatDurationWords(
+                  config.default_max_offline_lease_seconds,
+                  locale,
+                  t,
+                ),
+              })}
             </div>
           </div>
 
