@@ -81,7 +81,7 @@ export function fieldNameOf(path: string): string {
     .replace(/\[\d+\]/g, '')
     .split(/[/.]/)
     .filter((s) => s !== '' && !/^\d+$/.test(s));
-  return segments.length > 0 ? segments[segments.length - 1] : '';
+  return segments.at(-1) ?? '';
 }
 
 /** Returns the zero-based tier index a FUP field path points at, if any. */
@@ -90,7 +90,8 @@ export function tierIndexOf(path: string): number | null {
   if (!m) {
     return null;
   }
-  return Number.parseInt(m[1] ?? m[2], 10);
+  const digits = m[1] ?? m[2];
+  return digits === undefined ? null : Number.parseInt(digits, 10);
 }
 
 /** The field's name in everyday words, or "another field" when the name is not known. */

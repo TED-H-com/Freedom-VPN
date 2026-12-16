@@ -84,8 +84,9 @@ describe('src/lib/fieldErrors', () => {
         expect(text, fe.field).not.toMatch(/[/_]|\bfieldError\./);
       }
     }
-    expect(describeFieldError(reported[0], tZh)).toBe('其中一個欄位：內容不符合規則');
-    expect(describeFieldError(reported[0], tEn)).toBe('One of the fields: Not valid');
+    const unknown = { field: '/payload/content_sha256', reason: 'schema_invalid' };
+    expect(describeFieldError(unknown, tZh)).toBe('其中一個欄位：內容不符合規則');
+    expect(describeFieldError(unknown, tEn)).toBe('One of the fields: Not valid');
   });
 
   it('TestFieldErrors_FupProblemsNameTheTier', () => {
