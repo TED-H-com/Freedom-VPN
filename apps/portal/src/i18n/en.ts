@@ -217,7 +217,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.overview.title': 'Fleet Operations Overview',
   'admin.overview.subtitle':
     'Displays exit availability, control connectivity, isolation safety, update progress, and member entitlements separately; never uses a single green dot for overall health.',
-  'admin.overview.asOf': 'Latest node report (UTC): {asOf}',
+  'admin.overview.asOf': 'Latest node report: {asOf}',
   'admin.overview.asOfNone': 'No node report yet',
   'admin.overview.card.availableExits': 'Serviceable Exit Nodes',
   'admin.overview.card.availableExitsDesc':
@@ -531,6 +531,7 @@ export const en: Record<TranslationKey, string> = {
   // Member Portal (§18.4)
   'common.none': 'None',
   'common.never': 'Never',
+  'common.localTimeHint': 'On your clock: {time}',
   'common.duration.day.one': '{n} day',
   'common.duration.day.other': '{n} days',
   'common.duration.hour.one': '{n} hour',
@@ -1101,8 +1102,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.col.action': 'Action',
   'admin.fup.overrideMemberIdPlaceholder': 'Member ID',
   'admin.fup.overrideCol.member': 'Member ID',
-  'admin.fup.overrideCol.rates': 'Download / upload (bps)',
-  'admin.fup.overrideCol.validUntil': 'Valid until (UTC)',
+  'admin.fup.overrideCol.rates': 'Download / upload',
+  'admin.fup.overrideCol.validUntil': 'Valid until',
   'admin.fup.planCodeLabel': 'Plan code',
   'admin.fup.planDeviceLimitLabel': 'Device limit',
   'admin.fup.planPriceLabel': 'Price in minor units, such as cents',

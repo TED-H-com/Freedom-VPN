@@ -5,6 +5,7 @@ import { apiClient, ApiError, type OperationResource } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
@@ -440,9 +441,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
               <input
                 id="grant-valid-until"
                 className="mono"
+                aria-describedby="grant-valid-until-local"
                 value={grantValidUntil}
                 onChange={(e) => setGrantValidUntil(e.target.value)}
               />
+              <LocalTimeHint value={grantValidUntil} id="grant-valid-until-local" />
             </div>
             <div className="form-group">
               <label htmlFor="grant-reason">{t('admin.memberDetail.grantReason')}</label>

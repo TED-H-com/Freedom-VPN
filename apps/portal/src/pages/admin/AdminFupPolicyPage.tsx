@@ -16,9 +16,11 @@ import {
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
+import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 import {
   describeFieldError,
@@ -69,7 +71,7 @@ function oneWeekFromToday(): string {
 }
 
 export function AdminFupPolicyPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const { session } = useSession();
   const adminId = session?.admin_id ?? null;
@@ -474,9 +476,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
               id="fup-effective-at"
               data-testid="fup-effective-at-input"
               className="mono"
+              aria-describedby="fup-effective-at-local"
               value={effectiveAt}
               onChange={(e) => setEffectiveAt(e.target.value)}
             />
+            <LocalTimeHint value={effectiveAt} id="fup-effective-at-local" />
           </div>
 
           <div className="form-group">
@@ -702,8 +706,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <input
                 id="fup-override-until"
                 className="mono"
+                aria-describedby="fup-override-until-local"
                 value={newOverrideValidUntil}
                 onChange={(e) => setNewOverrideValidUntil(e.target.value)}
+              />
+              <LocalTimeHint
+                value={newOverrideValidUntil}
+                id="fup-override-until-local"
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
@@ -778,10 +787,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
                       data-testid={`fup-override-row-${ov.member_id}`}
                     >
                       <td className="mono">{ov.member_id}</td>
-                      <td className="mono">
-                        {ov.down_bps} / {ov.up_bps}
+                      <td data-testid={`fup-override-rates-${ov.member_id}`}>
+                        {formatBpsMbps(String(ov.down_bps))} /{' '}
+                        {formatBpsMbps(String(ov.up_bps))}
                       </td>
-                      <td className="mono">{ov.valid_until}</td>
+                      <td data-testid={`fup-override-until-${ov.member_id}`}>
+                        {formatLocaleWithUtc(ov.valid_until, locale)}
+                      </td>
                       <td>{ov.reason}</td>
                       <td>
                         <button

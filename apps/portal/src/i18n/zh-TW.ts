@@ -206,7 +206,7 @@ export const zhTW = {
   'admin.overview.title': '系統營運總覽',
   'admin.overview.subtitle':
     '分別呈現出口可用性、控制連線、隔離安全、更新狀態與會員資格；不以單一綠點代表所有功能正常。',
-  'admin.overview.asOf': '最近節點回報（UTC）：{asOf}',
+  'admin.overview.asOf': '最近節點回報：{asOf}',
   'admin.overview.asOfNone': '尚無節點回報',
   'admin.overview.card.availableExits': '可提供服務出口數',
   'admin.overview.card.availableExitsDesc':
@@ -488,6 +488,7 @@ export const zhTW = {
   // Member Portal (§18.4)
   'common.none': '無',
   'common.never': '從未',
+  'common.localTimeHint': '換算為你的時區：{time}',
   'common.duration.day.one': '{n} 天',
   'common.duration.day.other': '{n} 天',
   'common.duration.hour.one': '{n} 小時',
@@ -1014,8 +1015,8 @@ export const zhTW = {
   'admin.fup.col.action': '操作',
   'admin.fup.overrideMemberIdPlaceholder': '會員 ID',
   'admin.fup.overrideCol.member': '會員 ID',
-  'admin.fup.overrideCol.rates': '下行 ／ 上行（bps）',
-  'admin.fup.overrideCol.validUntil': '有效至（UTC）',
+  'admin.fup.overrideCol.rates': '下行 ／ 上行',
+  'admin.fup.overrideCol.validUntil': '有效至',
   'admin.fup.planCodeLabel': '方案代碼',
   'admin.fup.planDeviceLimitLabel': '裝置上限',
   'admin.fup.planPriceLabel': '價格，以最小貨幣單位計，例如分',

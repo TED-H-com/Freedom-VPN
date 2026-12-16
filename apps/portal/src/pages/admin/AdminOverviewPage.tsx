@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient, buildAdminOverviewViewModel } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
@@ -11,7 +12,7 @@ const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   : null;
 
 export function AdminOverviewPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const nodesQuery = useQuery({
     queryKey: ['admin', 'nodes', 'all', 'all'],
     queryFn: () => apiClient.listNodes(),
@@ -67,9 +68,9 @@ export function AdminOverviewPage(): React.ReactElement {
           <h1>{t('admin.overview.title')}</h1>
           <p className="page-subtitle">{t('admin.overview.subtitle')}</p>
         </div>
-        <span className="badge badge-neutral mono" data-testid="admin-overview-as-of">
+        <span className="badge badge-neutral" data-testid="admin-overview-as-of">
           {d.as_of
-            ? t('admin.overview.asOf', { asOf: d.as_of })
+            ? t('admin.overview.asOf', { asOf: formatLocaleWithUtc(d.as_of, locale) })
             : t('admin.overview.asOfNone')}
         </span>
       </div>
