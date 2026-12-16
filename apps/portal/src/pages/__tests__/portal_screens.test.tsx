@@ -140,6 +140,8 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     // 4. Permanently revoke machine identity (distinct from disable)
     await user.click(screen.getByTestId('revoke-node-identity-btn'));
+    await user.type(screen.getByTestId('node-revoke-reason'), '主機已由供應商停用');
+    await user.click(screen.getByTestId('node-revoke-confirm'));
     await waitFor(() => {
       expect(screen.getByTestId('node-detail-summary-badge')).toHaveTextContent(
         '裝置身分已永久撤銷，停止服務',

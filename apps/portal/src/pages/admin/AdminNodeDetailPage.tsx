@@ -15,6 +15,7 @@ import {
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
@@ -48,6 +49,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+  // Revoking and retiring cannot be undone, so each opens a panel first; a
+  // revoke also asks for the operator's own reason for the audit log.
+  const [endAction, setEndAction] = useState<'revoke' | 'retire' | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [revokeReasonMissing, setRevokeReasonMissing] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<{
     desired: string;
     applied: string | null;
@@ -226,16 +232,30 @@ export function AdminNodeDetailPage(): React.ReactElement {
     }
   };
 
-  const handleRevoke = async () => {
+  const startEndAction = (action: 'revoke' | 'retire') => {
+    setEndAction(action);
+    setRevokeReason('');
+    setRevokeReasonMissing(false);
+  };
+
+  const handleRevoke = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const reason = revokeReason.trim();
+    setRevokeReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
     setActionError(null);
     try {
       const op = await apiClient.revokeNode(
         node.node_id,
-        'Admin revoked identity from portal',
+        reason,
         etag ?? undefined,
         `revoke:${node.node_id}:${node.resource_version}`,
       );
       setActiveOp(op);
+      setEndAction(null);
+      setRevokeReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) {
@@ -255,6 +275,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
         `retire:${node.node_id}:${node.resource_version}`,
       );
       setActiveOp(op);
+      setEndAction(null);
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) {
@@ -929,7 +950,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
               type="button"
               className="btn btn-danger"
               data-testid="revoke-node-identity-btn"
-              onClick={() => void handleRevoke()}
+              aria-expanded={endAction === 'revoke'}
+              onClick={() => startEndAction('revoke')}
               disabled={isRevokedOrRetired}
             >
               {t('admin.nodeDetail.pubActions.revokeBtn')}
@@ -938,12 +960,92 @@ export function AdminNodeDetailPage(): React.ReactElement {
               type="button"
               className="btn btn-danger"
               data-testid="retire-node-btn"
-              onClick={() => void handleRetire()}
+              aria-expanded={endAction === 'retire'}
+              onClick={() => startEndAction('retire')}
               disabled={node.lifecycle_state === 'retired'}
             >
               {t('admin.nodeDetail.pubActions.retireBtn')}
             </button>
           </div>
+          {endAction === 'revoke' && !isRevokedOrRetired && (
+            <form
+              onSubmit={(e) => void handleRevoke(e)}
+              style={{ marginTop: '1rem' }}
+              aria-labelledby="node-revoke-title"
+              data-testid="node-revoke-panel"
+            >
+              <h4 id="node-revoke-title">{t('admin.nodeDetail.revoke.title')}</h4>
+              <p data-testid="node-revoke-explain">
+                {t('admin.nodeDetail.revoke.explain')}
+              </p>
+              <div className="form-group">
+                <label htmlFor="node-revoke-reason">
+                  {t('admin.nodeDetail.revoke.reason')}
+                </label>
+                <input
+                  id="node-revoke-reason"
+                  data-testid="node-revoke-reason"
+                  value={revokeReason}
+                  maxLength={500}
+                  aria-required="true"
+                  aria-invalid={revokeReasonMissing}
+                  onChange={(e) => setRevokeReason(e.target.value)}
+                />
+                <ReasonRequired
+                  show={revokeReasonMissing}
+                  testId="node-revoke-reason-required"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  type="submit"
+                  className="btn btn-danger"
+                  data-testid="node-revoke-confirm"
+                >
+                  {t('admin.nodeDetail.revoke.confirm')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="node-revoke-cancel"
+                  onClick={() => setEndAction(null)}
+                >
+                  {t('admin.nodeDetail.revoke.cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+          {endAction === 'retire' && node.lifecycle_state !== 'retired' && (
+            <div
+              role="group"
+              style={{ marginTop: '1rem' }}
+              aria-labelledby="node-retire-title"
+              data-testid="node-retire-panel"
+            >
+              <h4 id="node-retire-title">{t('admin.nodeDetail.retire.title')}</h4>
+              <p data-testid="node-retire-explain">
+                {t('admin.nodeDetail.retire.explain')}
+              </p>
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  data-testid="node-retire-confirm"
+                  onClick={() => void handleRetire()}
+                >
+                  {t('admin.nodeDetail.retire.confirm')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="node-retire-cancel"
+                  onClick={() => setEndAction(null)}
+                >
+                  {t('admin.nodeDetail.retire.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

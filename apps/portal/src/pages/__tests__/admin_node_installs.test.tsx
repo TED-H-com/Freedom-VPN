@@ -198,6 +198,8 @@ describe('node installs on the node page', () => {
       renderAdmin(locale, NODE_PATH);
       await screen.findByTestId(`node-install-state-${CURRENT_ID}`);
       await user.click(screen.getByTestId('revoke-node-identity-btn'));
+      await user.type(screen.getByTestId('node-revoke-reason'), 'Host decommissioned');
+      await user.click(screen.getByTestId('node-revoke-confirm'));
       await waitFor(() =>
         expect(screen.getByTestId(`node-install-state-${CURRENT_ID}`)).toHaveAttribute(
           'data-state',

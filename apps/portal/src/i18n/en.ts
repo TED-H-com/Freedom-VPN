@@ -340,6 +340,17 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     'Note: revoking a node identity is not the same as unpublishing. Revocation immediately invalidates the node certificate, NetBird peer and routes; to rejoin, create a new one-time enrollment code. Usage history and audit records are kept.',
   'admin.nodeDetail.pubActions.revokeBtn': 'Permanently Revoke Node Identity',
+  'admin.nodeDetail.revoke.title': 'Revoke this node identity?',
+  'admin.nodeDetail.revoke.explain':
+    'Revoking cannot be undone. The node stops serving members at once, and its certificate, NetBird peer and routes stop working.',
+  'admin.nodeDetail.revoke.reason': 'Reason for revoking (saved in the audit log)',
+  'admin.nodeDetail.revoke.confirm': 'Revoke node identity',
+  'admin.nodeDetail.revoke.cancel': 'Keep the node',
+  'admin.nodeDetail.retire.title': 'Retire this node?',
+  'admin.nodeDetail.retire.explain':
+    'Retiring cannot be undone. The node stops serving members, its identity is revoked and it cannot be enrolled again. Usage history and audit records are kept.',
+  'admin.nodeDetail.retire.confirm': 'Retire node',
+  'admin.nodeDetail.retire.cancel': 'Keep the node',
   'admin.nodeDetail.editForm.title': 'Edit Node Classification & Capacity',
   'admin.nodeDetail.editForm.name': 'Display Name',
   'admin.nodeDetail.editForm.region': 'Region',

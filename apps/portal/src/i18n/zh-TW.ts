@@ -321,6 +321,17 @@ export const zhTW = {
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     '注意：撤銷機器身分不同於暫停上架。撤銷會立即讓節點的機器憑證、NetBird 對等節點與路由全部失效；要重新加入必須建立新的單次啟用碼。歷史用量與稽核紀錄仍會保留。',
   'admin.nodeDetail.pubActions.revokeBtn': '永久撤銷機器身分',
+  'admin.nodeDetail.revoke.title': '要撤銷這個節點的身分嗎？',
+  'admin.nodeDetail.revoke.explain':
+    '撤銷後無法復原。節點會立即停止為會員服務，它的憑證、NetBird 對等節點與路由都會失效。',
+  'admin.nodeDetail.revoke.reason': '撤銷原因（會記錄在稽核日誌）',
+  'admin.nodeDetail.revoke.confirm': '撤銷節點身分',
+  'admin.nodeDetail.revoke.cancel': '保留節點',
+  'admin.nodeDetail.retire.title': '要讓這個節點退役嗎？',
+  'admin.nodeDetail.retire.explain':
+    '退役後無法復原。節點會停止為會員服務，身分會被撤銷，也無法再次註冊。用量紀錄與稽核紀錄會保留。',
+  'admin.nodeDetail.retire.confirm': '讓節點退役',
+  'admin.nodeDetail.retire.cancel': '保留節點',
   'admin.nodeDetail.editForm.title': '修改節點分類與容量設定',
   'admin.nodeDetail.editForm.name': '顯示名稱',
   'admin.nodeDetail.editForm.region': '地區標示',

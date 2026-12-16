@@ -992,6 +992,16 @@ export const handlers = [
     }
 
     const body = (await request.json()) as ReasonRequest;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < 1 || reason.length > 500) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'reason must be 1..500 characters',
+        false,
+        { field: 'reason' },
+      );
+    }
     const nextGen = String(BigInt(node.config_generation.desired) + 1n);
     const nextVer = String(BigInt(node.resource_version) + 1n);
     node.lifecycle_state = 'revoked';
@@ -1001,7 +1011,7 @@ export const handlers = [
     retireActiveInstall(nodeId, new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
     node.config_generation.desired = nextGen;
     node.resource_version = nextVer;
-    node.notes = `${node.notes ?? ''} [Revoked: ${body.reason}]`.trim();
+    // Control keeps the reason in the audit log only; the node's notes stay as they are.
 
     const op = createTrackedOperation(
       'node.revoke',
