@@ -244,12 +244,15 @@ not authenticate a restored vault as the latest authority.
 |---|---|
 | `0` | Inspection result is pass, or trust publication and receipt output succeeded. |
 | `1` | Inspection completed consistently, but its JSON result is fail. |
-| `2` | Usage failure; no vault or output access. |
+| `2` | Usage failure, `-h` included; no vault or output access. |
 | `3` | Could not inspect: vault unavailable, or inspection could not be encoded. |
 | `4` | Provider/lock deadline exceeded; no result document. |
 | `5` | Lock identity/type/permissions changed during any invocation, or ledger metadata changed during checked inspection; no document or export file. |
 | `6` | Could not prepare/encode/export public trust. |
 | `7` | Stdout failed. After export, the verified published file remains. |
+
+Exit 0 always comes with a pass result or a published export, so asking for
+help with `-h` prints the usage line and exits 2 like any other usage failure.
 
 Stderr contains only fixed messages prefixed `fvpn-vault:`: the usage line,
 `vault unavailable`, `vault lock deadline exceeded`, `cannot encode inspection`,

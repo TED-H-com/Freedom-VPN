@@ -145,3 +145,15 @@ ceremony completed at its timestamp, not that files remain unmodified or keys
 remain valid forever. Preserve the current authority/revocation state separately
 from PostgreSQL restore scope; follow the existing rotation/restore runbook for
 maintenance and recovery. Do not restore an old vault with an old database.
+
+## Exit statuses
+
+| Exit | Meaning |
+|---|---|
+| `0` | The ceremony completed: `receipt.json` is published and the completion message was printed. |
+| `1` | The configuration could not be read or was refused, the ceremony failed, or the completion message could not be printed (the published receipt then remains). Stderr gives one line prefixed `fvpn-vault-init:`. |
+| `2` | Usage failure: a missing or empty `-config` or `-out`, an unknown flag or an extra argument. Stderr gives the usage line prefixed `fvpn-vault-init:`; the configuration was not read and the destination was not touched. |
+
+As with [`fvpn-vault`](inspect.md#failure-and-exit-codes) and
+[`fvpn-vault-keys`](keys.md#failures-without-a-document), exit 0 always means a
+result, so `-h` is a usage failure: it prints the usage line and exits 2.

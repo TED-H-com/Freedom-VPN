@@ -347,6 +347,22 @@ func TestSEC01_CommandArguments(t *testing.T) {
 		}
 	}
 }
+
+// TestSEC01_HelpIsAUsageFailure proves -h, before or after a subcommand,
+// prints only the usage line and exits 2 without opening the vault: exit 0
+// always carries an outcome document.
+func TestSEC01_HelpIsAUsageFailure(t *testing.T) {
+	f := setup(t, signing.Lease)
+	before := manifest(t, f.dir)
+	cases := [][]string{{"-h"}, {"-help"}, {"--help"}, {"help"}, {"rotate", "-h"}, {"node-ca-certificate", "-help"}}
+	for _, op := range []string{"rotate", "revoke"} {
+		cases = append(cases, append(append([]string{}, f.args(op)...), "-h"))
+	}
+	for _, a := range cases {
+		invoke(t, command{}, a, exitUsage, "")
+		unchanged(t, f.dir, before)
+	}
+}
 func TestSEC01_CommandNoLeakageAndPermissions(t *testing.T) {
 	for _, mask := range []int{0, 0077} {
 		for _, op := range []string{"rotate", "revoke"} {
