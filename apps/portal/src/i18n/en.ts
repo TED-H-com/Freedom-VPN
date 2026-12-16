@@ -582,6 +582,12 @@ export const en: Record<TranslationKey, string> = {
   'common.none': 'None',
   'common.never': 'Never',
   'common.copied': 'Copied to clipboard',
+  'pageTitle.adminNode': 'Node details',
+  'pageTitle.adminMember': 'Member details',
+  'notFound.title': 'Page not found',
+  'notFound.body':
+    'There is no page at this address. It may have moved, or the address may be mistyped.',
+  'notFound.home': 'Go to the start page',
   'common.localTimeHint': 'On your clock: {time}',
   'common.duration.day.one': '{n} day',
   'common.duration.day.other': '{n} days',

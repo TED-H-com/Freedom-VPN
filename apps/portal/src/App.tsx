@@ -4,6 +4,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AppLayout } from './components/layout/AppLayout';
 import { RoleGuard } from './components/layout/RoleGuard';
 import { useSession } from './context/SessionContext';
+import { NotFoundPage } from './pages/common/NotFoundPage';
 import { AdminAddNodePage } from './pages/admin/AdminAddNodePage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminDevicesListPage } from './pages/admin/AdminDevicesListPage';
@@ -228,6 +229,7 @@ export function AppRoutes(): React.ReactElement {
               </RoleGuard>
             }
           />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
     </ErrorBoundary>

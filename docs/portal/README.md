@@ -40,6 +40,10 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 - `src/mocks/handlers.ts` serves responses derived from those fixtures so mock responses cannot drift from `contracts/openapi.yaml`.
 - `src/mocks/__tests__/contract_examples.test.ts` verifies every imported example's required keys, decimal-string fields (`^(0|[1-9][0-9]*)$`), UTC RFC 3339 timestamps ending in `Z`, and enum values against the generated union members.
 
+### 4a. Page names and the missing page
+- Every routed address names its page in the browser tab, in the chosen language, as "page name | Freedom VPN" (`pageTitleKey` and `documentTitle` in `src/lib/pageTitles.ts`, set by `AppLayout.tsx` on every address and language change). A new route needs a row in `PAGE_TITLES`; `Test18_EveryRoutedAddressHasAPageName` in `src/lib/__tests__/page_titles.test.ts` lists the routed addresses.
+- An address the portal has no page for shows `NotFoundPage` (`src/pages/common/NotFoundPage.tsx`), which says the page was not found and links back to the start page, instead of an empty frame (tests `Test18_*` in `src/pages/__tests__/page_titles.test.tsx`).
+
 ### 5. Live Control Plane Dev Stack & Playwright E2E (`apps/portal/e2e/`)
 - `apps/portal/e2e/dev-stack.mjs` (`make -f mk/portal.mk portal-dev-stack`) provisions an isolated disposable PostgreSQL database from `$FVPN_TEST_DATABASE_URL` (and drops it on exit), runs forward migrations (`fvpn-control -migrate-on-start`), starts real `fvpn-control` and `fvpn-worker` binaries with test OIDC, fake NetBird, and fake Stripe + HTTPS CONNECT proxy, enrolls a live mTLS exit node, and serves the production portal bundle on `http://127.0.0.1:4173`.
 - `apps/portal/e2e/portal.spec.ts` (`make -f mk/portal.mk portal-e2e`) runs Playwright end-to-end tests against the live stack covering AT01–AT04, AT06–AT07, AT23–AT24, 412 `If-Match` conflict handling, policy activation, and audit event inspection.

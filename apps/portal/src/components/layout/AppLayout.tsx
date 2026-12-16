@@ -1,7 +1,8 @@
-import React from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession, type MockPersona } from '../../context/SessionContext';
 import { useI18n, type Locale, type TranslationKey } from '../../i18n';
+import { documentTitle, pageTitleKey } from '../../lib/pageTitles';
 
 // Typed, so every option names a persona the mock server knows.
 const PERSONA_OPTIONS: ReadonlyArray<readonly [MockPersona, TranslationKey]> = [
@@ -29,6 +30,13 @@ export function AppLayout(): React.ReactElement {
     logout,
   } = useSession();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  // The browser tab names the page in the chosen language.
+  useEffect(() => {
+    const key = pageTitleKey(pathname);
+    document.title = documentTitle(key ? t(key) : null);
+  }, [pathname, t]);
 
   const handlePersonaChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const next = e.target.value as MockPersona;
