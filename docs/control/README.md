@@ -347,6 +347,7 @@ recorded load/device evaluation.
 make -f mk/control.mk control-verify
 make -f mk/control.mk control-test-integration
 make -f mk/control.mk control-test-integration-race
+make go-fuzz-smoke
 make go-lint
 ```
 
@@ -359,6 +360,14 @@ to memory without synchronization (#672). It needs cgo and a C compiler, so it
 sets `CGO_ENABLED=1`, and it takes several times as long as the plain run. CI runs
 it in the control workflow's `race` job, and the Go workflow's `race` job runs
 `make go-test-race`, every package's tests under the detector.
+
+`make go-fuzz-smoke` runs each fuzz target in the packages that read network
+input, the billing webhooks, resolver answers, forwarded client addresses, node
+certificate requests and signed envelopes, for ten seconds, and CI runs it in the
+Go workflow's `fuzz` job (#674). A fuzz target feeds generated input to one parser
+and fails when a property it states does not hold. Go saves an input that fails
+under the package's `testdata/fuzz`; committed there, it runs with every
+`go test`. A test in `tests/ci` fails when a fuzz target runs in no CI job.
 
 ## Toolchain security
 
