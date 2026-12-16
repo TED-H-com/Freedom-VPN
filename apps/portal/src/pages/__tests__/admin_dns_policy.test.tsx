@@ -271,6 +271,83 @@ describe('Admin DNS policy page (§12.4)', () => {
     expect(payload.threat_feed_revision_ids).toEqual(pinnedFeeds);
   });
 
+  for (const [locale, lines] of [
+    [
+      'en',
+      [
+        'Profile code: Required',
+        'Chinese name: Required',
+        'How long devices keep a blocked answer: Required',
+      ],
+    ],
+    [
+      'zh-TW',
+      ['設定檔代碼：必須填寫', '中文名稱：必須填寫', '裝置保留封鎖回應的時間：必須填寫'],
+    ],
+  ] as const) {
+    it(`TestDNS_FirstProfileTakesTheOperatorsSettings_${locale}`, async () => {
+      const user = userEvent.setup();
+      const policies = buildInitialPolicyDefinitions();
+      policies.items = policies.items.filter((d) => d.type !== 'dns_profile');
+      const ruleSetDef = policies.items.find((d) => d.type === 'domain_rule_set');
+      server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        await user.selectOptions(
+          screen.getByTestId('extra-policy-schema-select'),
+          'dns_profile',
+        );
+        // §12.5: nothing is filled in for the operator, and the blocked
+        // answer starts at the contract's recommended value.
+        expect(screen.getByTestId('dns-profile-new-fields')).toBeInTheDocument();
+        expect(screen.getByTestId('dns-profile-code-input')).toHaveValue('');
+        expect(screen.getByTestId('dns-profile-name-zh-input')).toHaveValue('');
+        expect(screen.getByTestId('dns-profile-name-en-input')).toHaveValue('');
+        expect(screen.getByTestId('dns-profile-blocked-ttl-input')).toHaveValue('');
+        expect(screen.getByTestId('dns-profile-block-response-select')).toHaveValue(
+          'nxdomain',
+        );
+
+        await replaceText(user, 'extra-policy-reason-input', 'First profile');
+        await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+        const problems = await screen.findByTestId('dns-profile-form-problems');
+        for (const line of lines) {
+          expect(problems).toHaveTextContent(line);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+
+        await replaceText(user, 'dns-profile-code-input', 'family');
+        await replaceText(user, 'dns-profile-name-zh-input', '家庭設定檔');
+        await replaceText(user, 'dns-profile-blocked-ttl-input', '300');
+        await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+      } finally {
+        capture.stop();
+      }
+
+      const body = capture.bodies[0];
+      if (body === undefined) throw new Error('no revision was created');
+      expect(body.type).toBe('dns_profile');
+      expect(body.definition_id).toBeUndefined();
+      expect(body.code).toBe('family');
+      expect(body.payload).toEqual({
+        profile_code: 'family',
+        display_name: { 'zh-TW': '家庭設定檔' },
+        block_response: 'nxdomain',
+        blocked_ttl_seconds: 300,
+        domain_rule_set_revision_ids: [ruleSetDef?.active_revision_id],
+        // The first profile pins every threat feed that is active now.
+        threat_feed_revision_ids: policies.items
+          .filter((d) => d.type === 'threat_feed' && d.active_revision_id)
+          .map((d) => d.active_revision_id),
+      });
+      await assertAccessible(container);
+    }, 20000);
+  }
+
   it('TestDNS_ThreatFeedFormStartsFromTheFeedAndSendsOnlyWhatChanged', async () => {
     const user = userEvent.setup();
     const policies = buildInitialPolicyDefinitions();
