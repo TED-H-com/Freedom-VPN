@@ -568,9 +568,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
     expect(
       await screen.findByTestId('threat-feed-interval-field-error'),
-    ).toHaveTextContent('更新間隔超出範圍');
+    ).toHaveTextContent('Refresh interval out of range');
     expect(await screen.findByTestId('dns-api-error-fields')).toHaveTextContent(
-      '更新間隔：內容不符合規則',
+      'Refresh interval: Not valid',
     );
     expect(screen.getByTestId('dns-api-error-details')).toHaveTextContent(
       '/payload/update_interval_seconds',
