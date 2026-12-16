@@ -84,6 +84,8 @@ func (f *FakeProvider) ParseEvent(raw []byte) (Event, error) {
 	if json.Unmarshal(raw, &e) != nil || e.ID == "" || e.Type == "" {
 		return e, ErrPayload
 	}
+	// The fake routes every event it parses.
+	e.Routed = true
 	return e, nil
 }
 func (f *FakeProvider) session(ctx context.Context, id, kind string, expiry time.Time) (HostedSession, error) {

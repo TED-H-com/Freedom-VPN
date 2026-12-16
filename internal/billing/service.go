@@ -69,7 +69,75 @@ func (s *Service) Ingest(ctx context.Context, raw []byte, signature string) (Ing
 	if !validExternal(event.ID) || !validExternal(event.Type) {
 		return out, ErrPayload
 	}
+	if !event.Routed {
+		// Billing acknowledges an event it does not route without reading the
+		// event's object, so it keeps only the members that identify the event.
+		// They come from the signed bytes, whose member order the minimized
+		// copy may not keep.
+		if minimized, err = eventIdentity(raw); err != nil {
+			return out, err
+		}
+	}
 	return s.insertInbox(ctx, event, minimized, raw)
+}
+
+// eventIdentity returns the payload's top-level members that identify the
+// event, in their original order: id, object, type and api_version when their
+// value is a string, livemode when it is true or false, and created when it is
+// a number, with names compared as nameIn compares them. A member of another
+// name or value is dropped, so no object or array is kept. Keeping the order
+// keeps the member the decoder reads when a name repeats in another case. The
+// provider parses an event it does not route from these members alone.
+func eventIdentity(payload []byte) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, ErrPayload
+	}
+	var out bytes.Buffer
+	out.WriteByte('{')
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		if err != nil || !ok {
+			return nil, ErrPayload
+		}
+		var value json.RawMessage
+		if err = dec.Decode(&value); err != nil {
+			return nil, ErrPayload
+		}
+		if !identityMember(name, value) {
+			continue
+		}
+		encoded, err := json.Marshal(name)
+		if err != nil {
+			return nil, ErrPayload
+		}
+		if out.Len() > 1 {
+			out.WriteByte(',')
+		}
+		out.Write(encoded)
+		out.WriteByte(':')
+		out.Write(value)
+	}
+	out.WriteByte('}')
+	return out.Bytes(), nil
+}
+
+// identityMember reports whether eventIdentity keeps a member with this name
+// and value.
+func identityMember(name string, value json.RawMessage) bool {
+	if len(value) == 0 {
+		return false
+	}
+	switch {
+	case nameIn(name, "id", "object", "type", "api_version"):
+		return value[0] == '"'
+	case nameIn(name, "livemode"):
+		return string(value) == "true" || string(value) == "false"
+	case nameIn(name, "created"):
+		return value[0] == '-' || ('0' <= value[0] && value[0] <= '9')
+	}
+	return false
 }
 
 // minimizePayload retains the exact bytes if no sensitive fields occur. Card
