@@ -439,6 +439,15 @@ email-based linking fallback.
 | `portal_ttl_seconds`, `billing_lease_seconds`, `max_webhook_bytes` | Bounded hosted-session, inbox/session lease and body settings. Align with control request/worker timeouts. |
 | `reconcile_seconds`, `device_sync_seconds` | Maintenance enqueue intervals; neither extends service rights. |
 | `netbird_url`, `netbird_deployment`, `netbird_token_file`, `overlay_scope` | Central HTTPS management connection and stable deployment/overlay namespace. |
+| `support_email` | Optional operator contact address that members are shown; a bare address of at most 254 characters, with no display name. |
+
+`GET /member/me` returns `connection` (contract revision 17). Its
+`management_url` is the scheme and host of `netbird_url`, without the `/api`
+path, which is the address members enter in the official NetBird app; the
+portal's Getting Started page shows it with a copy button. Its `support_email`
+is `support_email`, or `null` when it is not set; the web protection page tells
+members to send a wrongly blocked domain there, or to the team that runs the
+service when it is `null`.
 
 Prices must also be pinned in offered immutable plan revisions created through
 the policy area. `price_ids` restricts checkout without inventing prices.

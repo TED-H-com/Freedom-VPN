@@ -35,3 +35,34 @@ func TestBILL01_ExplicitBusinessSettingsAndRedactedConfiguration(t *testing.T) {
 		t.Fatal("unexpected implicit member configuration")
 	}
 }
+
+// TestMEM01_MemberConnectionSettings: members enter the NetBird management
+// address, the scheme and host of netbird_url, and support_email is optional
+// but must be a bare address when set (§7.3).
+func TestMEM01_MemberConnectionSettings(t *testing.T) {
+	c := validMemberSettings()
+	if got := c.ManagementURL(); got != "https://netbird.example.invalid" {
+		t.Fatalf("ManagementURL = %q", got)
+	}
+	c.NetBirdURL = "https://netbird.example.invalid:8443/api/"
+	if got := c.ManagementURL(); got != "https://netbird.example.invalid:8443" {
+		t.Fatalf("ManagementURL with a port = %q", got)
+	}
+	if got := (Members{NetBirdURL: "%"}).ManagementURL(); got != "" {
+		t.Fatalf("ManagementURL of an unparsable URL = %q", got)
+	}
+	for _, ok := range []string{"", "support@example.invalid", "help.desk+vpn@example.invalid"} {
+		c := validMemberSettings()
+		c.SupportEmail = ok
+		if e := c.Validate(); e != nil {
+			t.Errorf("support_email %q refused: %v", ok, e)
+		}
+	}
+	for _, bad := range []string{"support", "Support <support@example.invalid>", " support@example.invalid", "support@example.invalid, other@example.invalid", strings.Repeat("a", 250) + "@example.invalid"} {
+		c := validMemberSettings()
+		c.SupportEmail = bad
+		if c.Validate() == nil {
+			t.Errorf("support_email %q accepted", bad)
+		}
+	}
+}

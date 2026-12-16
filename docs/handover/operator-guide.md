@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -331,7 +331,7 @@ curl -fsS "https://vpn.example.com:8443/api/v1/admin/audit-events?resource=node:
 
 ### 2.3 OpenAPI Contract Inventory (`50` Operations) (`D-065`, `D-067`, `D-071`, `D-072`, `D-075`, `D-076`, `D-077`, `D-081`, `#164`, `#176`, `#179`, `#191`, `#195`, `#200`, `#206`, `#211`, `#213`, `#216`, `#217`, `#223`, `#238`, `#243`, `#244`, `docs/contracts/README.md`, `docs/nodes/WIRING.md`, `docs/portal/README.md`, `pkg/apierr/apierr.go`)
 
-`contracts/openapi.yaml` (OpenAPI `1.12.0`, revision 16) defines **50 HTTP operations** across `/api/v1`. All 50 are wired in `apps/control` on `main` (wire-nodes follow-up 17 `#179` wired `getFleetConfig` and `updateFleetConfig` at `GET`/`PUT /api/v1/admin/fleet-config` in `internal/nodes/httpwire/fleet_config.go`, `D-065`; wire-nodes follow-up 19 `#200` wired `listNodeIncarnations` at `GET /api/v1/admin/nodes/{node_id}/incarnations` in `internal/nodes/httpwire/handlers.go` and `internal/nodes/incarnations.go`, `ENR-03`; and wire-members follow-up 10 `#244` wired `listAdminDevices` at `GET /api/v1/admin/devices` and `authorizeMemberDevice` at `POST /api/v1/admin/members/{member_id}/devices/{device_id}/authorize` in `internal/members/httpadapter/reads.go` and `internal/members/httpadapter/commands.go`, `D-077`, `D-081`; see §3.1, §3.5, §3.6, §6.1, and §7.1 below):
+`contracts/openapi.yaml` (OpenAPI `1.13.0`, revision 17) defines **50 HTTP operations** across `/api/v1`. All 50 are wired in `apps/control` on `main` (wire-nodes follow-up 17 `#179` wired `getFleetConfig` and `updateFleetConfig` at `GET`/`PUT /api/v1/admin/fleet-config` in `internal/nodes/httpwire/fleet_config.go`, `D-065`; wire-nodes follow-up 19 `#200` wired `listNodeIncarnations` at `GET /api/v1/admin/nodes/{node_id}/incarnations` in `internal/nodes/httpwire/handlers.go` and `internal/nodes/incarnations.go`, `ENR-03`; and wire-members follow-up 10 `#244` wired `listAdminDevices` at `GET /api/v1/admin/devices` and `authorizeMemberDevice` at `POST /api/v1/admin/members/{member_id}/devices/{device_id}/authorize` in `internal/members/httpadapter/reads.go` and `internal/members/httpadapter/commands.go`, `D-077`, `D-081`; see §3.1, §3.5, §3.6, §6.1, and §7.1 below):
 
 Wire-members follow-up 11 (#297) registers `revokeMemberGrant`; the generated
 fallback is retired for the configured application. D-105 central acceptance

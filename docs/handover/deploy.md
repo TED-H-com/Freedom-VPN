@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -487,7 +487,8 @@ Carried gap: production payment-provider/webhook setup and provisioning of the A
   "netbird_url": "https://netbird.example.com/api",
   "netbird_deployment": "prod-main",
   "netbird_token_file": "/etc/fvpn/secrets/netbird.token",
-  "overlay_scope": "prod-overlay"
+  "overlay_scope": "prod-overlay",
+  "support_email": "support@example.com"
 }
 ```
 
@@ -500,6 +501,8 @@ runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/contr
 ```
 
 It reads the provider's price for each plan the page offers and marks the plan `match`, or `mismatch` with every difference in amount, currency, billing interval or price type. It also says why a plan the page leaves out is not offered and lists `price_ids` no active plan uses. Exit status 3 means a mismatch or no plan to offer; [checking plan prices against Stripe](../members/README.md#checking-plan-prices-against-stripe) describes each line. The check reads the price itself, so tax, coupons and currency presentation set in the Stripe dashboard stay to review there.
+
+Members enter the NetBird management address in the NetBird app. `GET /member/me` returns it as `connection.management_url`, the scheme and host of `netbird_url` without its `/api` path (`https://netbird.example.com` in this example), and the member Getting Started page shows it with a copy button. `support_email` is optional: when set, it must be a bare address of at most 254 characters, `GET /member/me` returns it as `connection.support_email`, and the member web protection page asks members to send false-positive reports there; when absent, the page asks them to contact the team that runs the service (contract revision 17).
 
 ### 6.3 `/etc/fvpn/nodes.json` (`nodes_config_file`)
 

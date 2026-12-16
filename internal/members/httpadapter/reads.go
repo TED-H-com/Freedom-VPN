@@ -228,6 +228,10 @@ func (h Handlers) GetMemberSelf(ctx context.Context, _ gen.GetMemberSelfRequestO
 		return nil, err
 	}
 	out.Checkout = &offer
+	if s.Connection != nil {
+		connection := *s.Connection
+		out.Connection = &connection
+	}
 	return gen.GetMemberSelf200JSONResponse{Body: out}, nil
 }
 func (h Handlers) ListMemberDevices(ctx context.Context, r gen.ListMemberDevicesRequestObject) (gen.ListMemberDevicesResponseObject, error) {

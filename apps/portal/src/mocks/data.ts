@@ -23,6 +23,7 @@ import memberExitListJson from '../../../../contracts/examples/valid/MemberExitL
 import memberListJson from '../../../../contracts/examples/valid/MemberList.json';
 import memberSelfJson from '../../../../contracts/examples/valid/MemberSelf.json';
 import memberSelfCheckoutJson from '../../../../contracts/examples/valid/MemberSelf.checkout.json';
+import memberSelfConnectionJson from '../../../../contracts/examples/valid/MemberSelf.connection.json';
 import memberUsageJson from '../../../../contracts/examples/valid/MemberUsage.json';
 import nodeDetailJson from '../../../../contracts/examples/valid/NodeDetail.json';
 import nodeDetailDnsEvidenceJson from '../../../../contracts/examples/valid/NodeDetail.dns-evidence.json';
@@ -101,6 +102,7 @@ export const CONTRACT_EXAMPLES_USED_BY_MOCKS = {
   MemberList: memberListJson as unknown as MemberListResponse,
   MemberSelf: memberSelfJson as unknown as MemberSelf,
   MemberSelfCheckout: memberSelfCheckoutJson as unknown as MemberSelf,
+  MemberSelfConnection: memberSelfConnectionJson as unknown as MemberSelf,
   MemberUsage: memberUsageJson as unknown as MemberUsageResponse,
   NodeDetail: nodeDetailJson as unknown as NodeDetail,
   NodeDetailDnsEvidence: nodeDetailDnsEvidenceJson as unknown as NodeDetail,
@@ -196,6 +198,11 @@ export function buildMemberSelfForPersona(persona: MockPersona): MemberSelf {
   base.next_actions = ['install_app', 'register_device'];
   // The plans and return URLs a checkout accepts (§16.2, §18.4).
   base.checkout = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberSelfCheckout.checkout);
+  // The NetBird management address and the operator's contact address that
+  // the setup and web protection pages show (§7.3, §9.4).
+  base.connection = clone(
+    CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberSelfConnection.connection,
+  );
   switch (persona) {
     case 'member_pending_payment':
       base.entitlement.state = 'pending_payment';

@@ -11,9 +11,9 @@ import (
 
 func TestAPI01_Revision9FleetConfig(t *testing.T) {
 	doc := loadDoc(t)
-	// Revision 16 advances info.version to 1.12.0 with the operation count at 50. This test still pins revision 9's decisions.
-	if doc.Info.Version != "1.12.0" {
-		t.Fatal("API version must be 1.12.0")
+	// Revision 17 advances info.version to 1.13.0 with the operation count at 50. This test still pins revision 9's decisions.
+	if doc.Info.Version != "1.13.0" {
+		t.Fatal("API version must be 1.13.0")
 	}
 	if n := len(operations(t)); n != 50 {
 		t.Fatalf("got %d operations, want 50", n)

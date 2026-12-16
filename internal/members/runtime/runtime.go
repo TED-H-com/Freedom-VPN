@@ -16,7 +16,10 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/members"
 	"github.com/TED-H-com/Freedom-VPN/internal/members/httpadapter"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
 	"github.com/jackc/pgx/v5/pgxpool"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 type Compiler interface {
@@ -63,7 +66,17 @@ func New(pool *pgxpool.Pool, c config.Members, identity *devices.IdentityDiscove
 		return nil, e
 	}
 	adapter := &devices.NetBirdAdapter{Pool: pool, Client: nb, Bindings: bindings, DeploymentID: c.NetBirdDeployment, OverlayScope: c.OverlayScope, Identity: identity}
-	return &Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: bs}, Adapter: adapter, Compiler: compiler, ReconcileInterval: time.Duration(c.ReconcileSeconds) * time.Second, DeviceInterval: time.Duration(c.DeviceSyncSeconds) * time.Second}, nil
+	return &Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: bs, Connection: Connection(c)}, Adapter: adapter, Compiler: compiler, ReconcileInterval: time.Duration(c.ReconcileSeconds) * time.Second, DeviceInterval: time.Duration(c.DeviceSyncSeconds) * time.Second}, nil
+}
+
+// Connection is what members are told to connect a device with: the NetBird
+// management address derived from netbird_url and the optional support_email.
+func Connection(c config.Members) *api.MemberConnection {
+	out := api.MemberConnection{ManagementUrl: c.ManagementURL(), SupportEmail: presence.NewNullNullable[openapi_types.Email]()}
+	if c.SupportEmail != "" {
+		out.SupportEmail = presence.NewNullableWithValue(openapi_types.Email(c.SupportEmail))
+	}
+	return &out
 }
 
 // NewBilling builds the Stripe client, the payload vault and the billing

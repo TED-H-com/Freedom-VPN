@@ -196,6 +196,17 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.locator('[data-testid^="member-exit-row-"]')).not.toHaveCount(0);
     await expect(page.getByTestId('member-exits-table')).toContainText('tw-tpe');
 
+    // MEM01: setup shows the NetBird management address control derives from
+    // netbird_url, and web protection names the configured contact address.
+    await page.goto('/member/getting-started');
+    await expect(page.getByTestId('management-url-code')).toHaveText(
+      /^https:\/\/127\.0\.0\.1:\d+$/,
+    );
+    await page.goto('/member/dns-protection');
+    await expect(page.getByTestId('dns-false-positive-body')).toContainText(
+      'support@example.invalid',
+    );
+
     // 7. Verify billing portal session hand-off on /member/billing
     await page.goto('/member/billing');
     await expect(page.getByTestId('billing-entitlement-state')).toHaveAttribute(

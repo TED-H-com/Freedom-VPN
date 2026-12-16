@@ -1,8 +1,18 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { apiClient } from '../../api';
+import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 
 export function MemberDnsProtectionPage(): React.ReactElement {
   const { t } = useI18n();
+  const { persona } = useSession();
+  const selfQuery = useQuery({
+    queryKey: ['member', 'me', persona],
+    queryFn: () => apiClient.getMemberSelf(),
+  });
+  // The operator's contact address, when the operator configured one.
+  const supportEmail = selfQuery.data?.connection?.support_email;
 
   return (
     <div data-testid="member-dns-protection-page">
@@ -30,7 +40,11 @@ export function MemberDnsProtectionPage(): React.ReactElement {
 
       <section className="card" aria-labelledby="dns-false-positive-heading">
         <h2 id="dns-false-positive-heading">{t('member.dns.falsePositiveTitle')}</h2>
-        <p>{t('member.dns.falsePositiveBody')}</p>
+        <p data-testid="dns-false-positive-body">
+          {supportEmail
+            ? t('member.dns.falsePositiveBody', { email: supportEmail })
+            : t('member.dns.falsePositiveBodyNoEmail')}
+        </p>
       </section>
     </div>
   );

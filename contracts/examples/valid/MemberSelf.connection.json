@@ -1,0 +1,67 @@
+{
+  "member_id": "5f0e8c1a-27d4-4c5e-9b0b-6a3d1f2e4c88",
+  "display_name": "Member B",
+  "email": "member-b@example.com",
+  "entitlement": {
+    "state": "pending_payment",
+    "revision": "1",
+    "plan": null,
+    "device_limit": null,
+    "valid_from": null,
+    "effective_service_end": null,
+    "paid_through": null,
+    "grace_until": null,
+    "cancel_at_period_end": false,
+    "admin_suspended": false,
+    "computed_at": "2026-12-16T09:00:00Z"
+  },
+  "subscription": null,
+  "limits": {
+    "device_limit": null,
+    "authorized_device_count": 0,
+    "exit_count": 0
+  },
+  "fair_use_reset_at": null,
+  "next_actions": [
+    "complete_payment"
+  ],
+  "checkout": {
+    "plans": [
+      {
+        "plan_id": "b4fe029a-ecbf-4b1a-9ee7-de399791ae6e",
+        "code": "standard",
+        "display_name": {
+          "zh-TW": "標準方案",
+          "en": "Standard"
+        },
+        "device_limit": 3,
+        "price": {
+          "amount_minor": 15000,
+          "currency": "TWD",
+          "billing_interval": "month"
+        }
+      },
+      {
+        "plan_id": "0e6f0c1f-4a5f-4f43-9d48-3c1b7f7c2a10",
+        "code": "standard-yearly",
+        "display_name": {
+          "zh-TW": "標準方案（年繳）",
+          "en": "Standard, yearly"
+        },
+        "device_limit": 3,
+        "price": {
+          "amount_minor": 150000,
+          "currency": "TWD",
+          "billing_interval": "year"
+        }
+      }
+    ],
+    "return_urls": [
+      "https://vpn.example.com/member/billing"
+    ]
+  },
+  "connection": {
+    "management_url": "https://netbird.example.com",
+    "support_email": "support@example.com"
+  }
+}

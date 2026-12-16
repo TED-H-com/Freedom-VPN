@@ -27,6 +27,9 @@ type Services struct {
 	Members *members.Service
 	Devices *devices.Service
 	Billing *billing.Service
+	// Connection is what GET /member/me reports as connection: the NetBird
+	// management address and the operator's member contact. Nil omits it.
+	Connection *api.MemberConnection
 }
 type contextKey struct{}
 type requestContext struct {

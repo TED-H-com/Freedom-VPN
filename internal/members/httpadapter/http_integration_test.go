@@ -77,6 +77,13 @@ func TestAT01_AT03_LoginCheckoutWebhookDeviceAuthorizationHTTP(t *testing.T) {
 	if strings.Contains(w.Body.String(), "TEST-ONLY-price") {
 		t.Fatal("member self exposes the provider price reference")
 	}
+	// The member is told the NetBird management address, the scheme and host
+	// of netbird_url, and the operator's contact address (revision 17).
+	if c := self.Connection; c == nil || c.ManagementUrl != "https://netbird.example.invalid" {
+		t.Fatalf("connection = %+v", self.Connection)
+	} else if got, err := c.SupportEmail.Get(); err != nil || got != "support@example.invalid" {
+		t.Fatalf("support_email = %q %v", got, err)
+	}
 	checkout, key := f.checkout(member)
 	w = f.call(member, "GET", "/api/v1/member/me", "", nil)
 	requireStatus(t, w, 200)

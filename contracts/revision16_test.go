@@ -17,8 +17,9 @@ import (
 // return address the server did not offer (§16.2, §18.4).
 func TestMEM01_Revision16MemberCheckoutOptions(t *testing.T) {
 	doc := loadDoc(t)
-	if doc.Info.Version != "1.12.0" || len(operations(t)) != 50 {
-		t.Fatalf("revision 16 must be API 1.12.0 with 50 operations, got %s and %d", doc.Info.Version, len(operations(t)))
+	// Revision 17 advances info.version to 1.13.0 with the operation count at 50. This test still pins revision 16's decisions.
+	if doc.Info.Version != "1.13.0" || len(operations(t)) != 50 {
+		t.Fatalf("revision 17 must be API 1.13.0 with 50 operations, got %s and %d", doc.Info.Version, len(operations(t)))
 	}
 	if !strings.Contains(doc.Info.Description, "Revision 16 (1.12.0)") {
 		t.Fatal("info.description must record revision 16 (1.12.0)")

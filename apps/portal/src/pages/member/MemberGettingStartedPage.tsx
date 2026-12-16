@@ -6,8 +6,6 @@ import { useI18n } from '../../i18n';
 
 type OsPlatform = 'Windows' | 'macOS' | 'iOS' | 'Android' | 'Linux';
 
-const MANAGEMENT_URL = 'https://netbird.vpn.example.com';
-
 export function MemberGettingStartedPage(): React.ReactElement {
   const { t } = useI18n();
   const { persona } = useSession();
@@ -27,10 +25,14 @@ export function MemberGettingStartedPage(): React.ReactElement {
     );
   }
 
-  const handleCopyUrl = async () => {
+  // The operator's own NetBird management address; a server older than
+  // contract revision 17 sends none (§7.3).
+  const managementUrl = selfQuery.data.connection?.management_url;
+
+  const handleCopyUrl = async (url: string) => {
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(MANAGEMENT_URL);
+        await navigator.clipboard.writeText(url);
       }
       setCopied(true);
     } catch {
@@ -64,38 +66,44 @@ export function MemberGettingStartedPage(): React.ReactElement {
       {/* Self-hosted Management URL */}
       <section className="card">
         <h2>{t('member.gettingStarted.mgmtUrlLabel')}</h2>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-            marginTop: '0.75rem',
-          }}
-        >
-          <code
-            className="mono"
+        {managementUrl ? (
+          <div
             style={{
-              background: '#f1f5f9',
-              padding: '0.5rem 0.75rem',
-              borderRadius: 'var(--radius-sm)',
-              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.75rem',
+              flexWrap: 'wrap',
+              marginTop: '0.75rem',
             }}
-            data-testid="management-url-code"
           >
-            {MANAGEMENT_URL}
-          </code>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            data-testid="copy-mgmt-url-btn"
-            onClick={() => void handleCopyUrl()}
-          >
-            {copied
-              ? t('admin.enrollment.oneTime.copied')
-              : t('member.gettingStarted.copyUrlBtn')}
-          </button>
-        </div>
+            <code
+              className="mono"
+              style={{
+                background: '#f1f5f9',
+                padding: '0.5rem 0.75rem',
+                borderRadius: 'var(--radius-sm)',
+                fontWeight: 600,
+              }}
+              data-testid="management-url-code"
+            >
+              {managementUrl}
+            </code>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="copy-mgmt-url-btn"
+              onClick={() => void handleCopyUrl(managementUrl)}
+            >
+              {copied
+                ? t('admin.enrollment.oneTime.copied')
+                : t('member.gettingStarted.copyUrlBtn')}
+            </button>
+          </div>
+        ) : (
+          <p data-testid="management-url-missing">
+            {t('member.gettingStarted.mgmtUrlMissing')}
+          </p>
+        )}
       </section>
 
       {/* Per-OS Setup Steps */}

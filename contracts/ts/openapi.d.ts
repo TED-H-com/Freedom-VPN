@@ -2974,6 +2974,23 @@ export interface components {
             fair_use_reset_at: string | null;
             next_actions: components["schemas"]["NextAction"][];
             checkout?: components["schemas"]["MemberCheckoutOptions"];
+            connection?: components["schemas"]["MemberConnection"];
+        };
+        /**
+         * @description How a member connects a device (§7.3, §9.4). `management_url` is the
+         *     self-hosted NetBird management address that the member enters in the
+         *     official NetBird app before signing in; the server derives it from the
+         *     NetBird API URL it uses, so it is that URL's scheme and host.
+         *     `support_email` is the address the operator gives members for help,
+         *     for example to report a domain that DNS protection blocks by mistake,
+         *     or null when the operator configured none. Absent on `MemberSelf`
+         *     means the server does not project it yet (before revision 17).
+         */
+        MemberConnection: {
+            /** Format: uri */
+            management_url: string;
+            /** Format: email */
+            support_email: string | null;
         };
         /**
          * @description What a member checkout accepts (§16.2, §18.4). `plans` lists the active
