@@ -311,7 +311,7 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     });
     expect(unknownCodeErr.code).toBe('FUTURE_UNKNOWN_ERROR_CODE');
     expect(unknownCodeErr.messageForLocale('en')).toContain(
-      'The request could not be completed',
+      'This could not be completed',
     );
   });
 

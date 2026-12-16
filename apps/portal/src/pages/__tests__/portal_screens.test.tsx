@@ -1275,7 +1275,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     const errorAlert = await screen.findByTestId('admin-device-authorize-error');
     expect(errorAlert).toHaveTextContent('STATE_CONFLICT');
     expect(errorAlert).toHaveTextContent(
-      '資源目前狀態不允許此操作，請重新載入最新狀態後再試。',
+      '目前的狀態不允許這項操作，請重新整理頁面查看最新狀態。',
     );
 
     // Attempt Re-authorize on an over-limit device -> 409 DEVICE_LIMIT_REACHED inline error copy keyed on error.code (D-081)
@@ -1286,7 +1286,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     const limitAlert = await screen.findByTestId('admin-device-authorize-error');
     expect(limitAlert).toHaveTextContent('DEVICE_LIMIT_REACHED');
     expect(limitAlert).toHaveTextContent(
-      '已達方案允許的裝置上限（預設 3 台），請先撤銷舊裝置後再重試。',
+      '已達方案允許的裝置上限，請先撤銷不再使用的裝置後再試。',
     );
 
     // Filter by status=revoked -> only revoked device appears

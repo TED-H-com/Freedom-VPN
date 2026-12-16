@@ -20,6 +20,26 @@ interface OperationBannerProps {
   onTerminal?: (op: OperationResource) => void;
 }
 
+// Members see what each step means for them, never an internal step name.
+const MEMBER_STEP_NAME_KEYS: Record<string, TranslationKey> = {
+  netbird: 'op.member.step.netbird',
+  nodes: 'op.member.step.nodes',
+  agent_policy: 'op.member.step.nodes',
+  node_allowset_withdraw: 'op.member.step.nodes',
+  netbird_route_readback: 'op.member.step.netbird',
+  cert_and_peer_revoke: 'op.member.step.netbird',
+  policy_outbox_sync: 'op.member.step.service',
+};
+
+const STEP_STATUS_KEYS: Record<OperationStep['status'], TranslationKey> = {
+  pending: 'op.stepStatus.pending',
+  running: 'op.stepStatus.running',
+  succeeded: 'op.stepStatus.succeeded',
+  failed: 'op.stepStatus.failed',
+  not_required: 'op.stepStatus.not_required',
+  cancelled: 'op.stepStatus.cancelled',
+};
+
 const STEP_NAME_KEYS: Record<string, TranslationKey> = {
   agent_policy: 'op.step.agent_policy',
   netbird_route_readback: 'op.step.netbird_route_readback',
@@ -108,6 +128,19 @@ export function OperationBanner({
   const isSuperseded = current.status === 'superseded';
   const isSucceeded = current.status === 'succeeded' && !isPolling;
 
+  const isMember = scope === 'member';
+  const memberHeadline = receiptOnly
+    ? t('op.member.receipt')
+    : isRunningOrPending
+      ? t('op.member.pending')
+      : isSucceeded
+        ? t('op.member.succeeded')
+        : isPartial
+          ? t('op.member.partiallySucceeded')
+          : isSuperseded
+            ? t('op.member.superseded')
+            : t('op.member.failed');
+
   const alertClass =
     receiptOnly || isRunningOrPending
       ? 'alert alert-info'
@@ -136,45 +169,60 @@ export function OperationBanner({
       >
         <div>
           <strong data-testid="operation-status-headline">
-            {receiptOnly
-              ? t('admin.devices.operationReceiptLabel')
-              : isRunningOrPending
-                ? `${t('op.savedPendingApply')} — ${t('op.acceptedPending')}`
-                : isSucceeded
-                  ? t('op.completedApplied')
-                  : isPartial
-                    ? t('op.partiallySucceeded')
-                    : isSuperseded
-                      ? t('op.superseded')
-                      : t('op.failed')}
+            {isMember
+              ? memberHeadline
+              : receiptOnly
+                ? t('admin.devices.operationReceiptLabel')
+                : isRunningOrPending
+                  ? `${t('op.savedPendingApply')} — ${t('op.acceptedPending')}`
+                  : isSucceeded
+                    ? t('op.completedApplied')
+                    : isPartial
+                      ? t('op.partiallySucceeded')
+                      : isSuperseded
+                        ? t('op.superseded')
+                        : t('op.failed')}
           </strong>
           {hasOfflineRouteWithdrawnWarning(current) && (
             <p
               style={{ margin: '6px 0 0', fontWeight: 700 }}
               data-testid="operation-offline-unpublish-warning"
             >
-              {t('op.routeWithdrawnDeviceUnconfirmed')}
+              {t(
+                isMember
+                  ? 'op.member.routeWithdrawnDeviceUnconfirmed'
+                  : 'op.routeWithdrawnDeviceUnconfirmed',
+              )}
             </p>
           )}
-          <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>
-            <span>
-              {t('op.idLabel')}:{' '}
-              <a href={`${getApiBaseUrl()}/${scope}/operations/${current.operation_id}`}>
-                <code>{current.operation_id}</code>
-              </a>
-            </span>
-            <span style={{ marginLeft: '12px' }}>
-              {t('op.requestIdLabel')}: <code>{current.request_id}</code>
-            </span>
-            {current.desired_generation && (
-              <span style={{ marginLeft: '12px' }}>
-                {t('op.generationsLabel', {
-                  desired: current.desired_generation,
-                  observed: current.observed_generation ?? '—',
-                })}
+          {isMember ? (
+            <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>
+              {t('op.member.referenceLabel')}:{' '}
+              <code data-testid="operation-reference">{current.operation_id}</code>
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>
+              <span>
+                {t('op.idLabel')}:{' '}
+                <a
+                  href={`${getApiBaseUrl()}/${scope}/operations/${current.operation_id}`}
+                >
+                  <code>{current.operation_id}</code>
+                </a>
               </span>
-            )}
-          </div>
+              <span style={{ marginLeft: '12px' }}>
+                {t('op.requestIdLabel')}: <code>{current.request_id}</code>
+              </span>
+              {current.desired_generation && (
+                <span style={{ marginLeft: '12px' }}>
+                  {t('op.generationsLabel', {
+                    desired: current.desired_generation,
+                    observed: current.observed_generation ?? '—',
+                  })}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         {onDismiss && (
           <button type="button" className="btn btn-secondary" onClick={onDismiss}>
@@ -183,19 +231,27 @@ export function OperationBanner({
         )}
       </div>
 
-      <ul className="step-list" aria-label="Operation steps">
+      <ul
+        className="step-list"
+        aria-label={t(isMember ? 'op.member.stepsLabel' : 'op.stepsLabel')}
+      >
         {current.steps.map(buildOperationStepViewModel).map((step) => {
-          const labelKey = STEP_NAME_KEYS[step.name];
+          const labelKey = isMember
+            ? (MEMBER_STEP_NAME_KEYS[step.name] ?? 'op.member.step.other')
+            : STEP_NAME_KEYS[step.name];
           const stepTitle = labelKey ? t(labelKey) : step.name;
           return (
             <li
               key={step.name}
               className="step-item"
               data-testid={`op-step-${step.name}`}
+              data-step-status={step.status}
             >
-              <span className={stepBadgeClass(step.status)}>{step.status}</span>
+              <span className={stepBadgeClass(step.status)}>
+                {isMember ? t(STEP_STATUS_KEYS[step.status]) : step.status}
+              </span>
               <span>{stepTitle}</span>
-              {step.diagnostic && (
+              {!isMember && step.diagnostic && (
                 <span className="step-diagnostic">{step.diagnostic}</span>
               )}
             </li>

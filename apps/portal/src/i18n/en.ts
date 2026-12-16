@@ -110,6 +110,29 @@ export const en: Record<TranslationKey, string> = {
   'op.step.resolver_2_smoke_apply':
     'Resolver #2 syntax check & atomic switch (resolver_2_smoke_apply)',
   'op.dismiss': 'Dismiss progress panel',
+  'op.stepsLabel': 'Operation steps',
+  'op.stepStatus.pending': 'Waiting',
+  'op.stepStatus.running': 'In progress',
+  'op.stepStatus.succeeded': 'Done',
+  'op.stepStatus.failed': 'Failed',
+  'op.stepStatus.not_required': 'Not needed',
+  'op.stepStatus.cancelled': 'Cancelled',
+  'op.member.pending': 'We received your request and are working on it.',
+  'op.member.succeeded': 'Done. The change is in effect.',
+  'op.member.partiallySucceeded': 'Partly done: some steps have not finished.',
+  'op.member.superseded': 'A newer request replaced this one.',
+  'op.member.failed':
+    'This change could not be completed. Try again, and if it still fails, contact support with the reference below.',
+  'op.member.receipt':
+    'This is a record of your earlier request. It does not mean the change is in effect.',
+  'op.member.routeWithdrawnDeviceUnconfirmed':
+    'The device was removed from the network, but an exit server has not confirmed it yet. That server stops serving the device by the time its current authorization expires.',
+  'op.member.referenceLabel': 'Reference',
+  'op.member.stepsLabel': 'Progress',
+  'op.member.step.netbird': 'Network access',
+  'op.member.step.nodes': 'Exit servers',
+  'op.member.step.service': 'Service settings',
+  'op.member.step.other': 'Other step',
 
   'conflict.dialog.title':
     'Resource Version Conflict Detected (HTTP 412 Precondition Failed)',

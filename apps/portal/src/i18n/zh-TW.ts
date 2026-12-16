@@ -96,6 +96,28 @@ export const zhTW = {
   'op.step.resolver_2_smoke_apply':
     '解析器 #2 語法檢查與原子切換 (resolver_2_smoke_apply)',
   'op.dismiss': '關閉進度面板',
+  'op.stepsLabel': '操作步驟',
+  'op.stepStatus.pending': '等待中',
+  'op.stepStatus.running': '處理中',
+  'op.stepStatus.succeeded': '已完成',
+  'op.stepStatus.failed': '未完成',
+  'op.stepStatus.not_required': '不需要',
+  'op.stepStatus.cancelled': '已取消',
+  'op.member.pending': '已收到您的要求，正在處理中。',
+  'op.member.succeeded': '已完成，變更已生效。',
+  'op.member.partiallySucceeded': '部分完成：有些步驟尚未完成。',
+  'op.member.superseded': '這項要求已由較新的要求取代。',
+  'op.member.failed':
+    '無法完成這項變更。請再試一次；若仍無法完成，請附上下方參考編號聯繫客服。',
+  'op.member.receipt': '這是您先前要求的紀錄，不代表變更已生效。',
+  'op.member.routeWithdrawnDeviceUnconfirmed':
+    '此裝置已從網路移除，但有一台出口伺服器尚未確認。該伺服器最遲會在目前授權到期時停止為此裝置提供服務。',
+  'op.member.referenceLabel': '參考編號',
+  'op.member.stepsLabel': '處理進度',
+  'op.member.step.netbird': '網路存取設定',
+  'op.member.step.nodes': '出口伺服器',
+  'op.member.step.service': '服務設定',
+  'op.member.step.other': '其他處理步驟',
 
   'conflict.dialog.title': '偵測到資源版本衝突 (HTTP 412 Precondition Failed)',
   'conflict.dialog.description':

@@ -35,8 +35,8 @@ const SENSITIVE_PATTERNS: readonly RegExp[] = [
 
 const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> = {
   MALFORMED_REQUEST: {
-    'zh-TW': '請求格式無法解析，請檢查輸入內容。',
-    en: 'The request body or parameters are malformed.',
+    'zh-TW': '無法處理這個要求，請重新整理頁面後再試。',
+    en: "We couldn't process this request. Refresh the page and try again.",
   },
   UNAUTHENTICATED: {
     'zh-TW': '尚未登入或登入階段已失效，請重新登入。',
@@ -47,69 +47,68 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Access denied. You do not have permission to perform this action.',
   },
   CSRF_TOKEN_INVALID: {
-    'zh-TW': '跨站請求保護驗證 (CSRF Token) 失敗，請重新整理頁面後再試。',
-    en: 'CSRF token verification failed. Please refresh the page and try again.',
+    'zh-TW': '安全驗證已過期，請重新整理頁面後再試。',
+    en: 'Your security check expired. Refresh the page and try again.',
   },
   RESOURCE_NOT_FOUND: {
-    'zh-TW': '找不到指定的資源。',
-    en: 'The requested resource was not found.',
+    'zh-TW': '找不到您要的項目。',
+    en: "We couldn't find what you asked for.",
   },
   NOT_FOUND: {
-    'zh-TW': '找不到指定的資源。',
-    en: 'The requested resource was not found.',
+    'zh-TW': '找不到您要的項目。',
+    en: "We couldn't find what you asked for.",
   },
   METHOD_NOT_ALLOWED: {
-    'zh-TW': '不支援的 HTTP 請求方法。',
-    en: 'HTTP method not allowed for this endpoint.',
+    'zh-TW': '無法在這裡執行此操作。',
+    en: "This action isn't available here.",
   },
   IDEMPOTENCY_CONFLICT: {
-    'zh-TW': '相同的 Idempotency-Key 已被用於不同請求內容，或相同操作正在處理中。',
-    en: 'Idempotency conflict: this key is in progress or was used with a different payload.',
+    'zh-TW': '相同的要求正在處理中，或已用不同內容送出。請重新整理頁面後再試。',
+    en: 'A matching request is already in progress or was sent with different details. Refresh the page and try again.',
   },
   STATE_CONFLICT: {
-    'zh-TW': '資源目前狀態不允許此操作，請重新載入最新狀態後再試。',
-    en: 'Current resource state conflicts with this action. Reload and try again.',
+    'zh-TW': '目前的狀態不允許這項操作，請重新整理頁面查看最新狀態。',
+    en: "This action isn't possible right now. Refresh the page to see the latest status.",
   },
   RESOURCE_VERSION_CONFLICT: {
-    'zh-TW':
-      '資源版本已被其他操作更新 (412 Conflict)，請重新載入最新狀態再決定是否重試。',
-    en: 'Resource version was modified concurrently (412 Conflict). Reload the latest state before retrying.',
+    'zh-TW': '這個項目剛被其他操作更新，請重新整理頁面查看最新內容後，再決定是否重試。',
+    en: 'This item was just changed by someone else. Refresh to see the latest version before you try again.',
   },
   PAYLOAD_TOO_LARGE: {
-    'zh-TW': '請求內容超過允許的大小上限。',
-    en: 'Request payload exceeds the maximum allowed size.',
+    'zh-TW': '送出的內容超過大小上限。',
+    en: 'What you sent is larger than allowed.',
   },
   UNSUPPORTED_MEDIA_TYPE: {
-    'zh-TW': '不支援的內容格式，請使用 application/json。',
-    en: 'Unsupported Content-Type; application/json is required.',
+    'zh-TW': '無法處理這個要求，請重新整理頁面後再試。',
+    en: "We couldn't process this request. Refresh the page and try again.",
   },
   VALIDATION_FAILED: {
-    'zh-TW': '輸入欄位格式或條件不符合規範，請檢查後重試。',
-    en: 'One or more fields failed validation. Please review your input and try again.',
+    'zh-TW': '部分欄位內容不正確，請檢查後再試。',
+    en: 'Some fields are not valid. Check them and try again.',
   },
   NODE_NOT_SERVICEABLE: {
     'zh-TW': '節點目前未通過服務可用性或安全檢查，無法提供轉送服務。',
     en: 'Node is currently not serviceable and cannot forward member traffic.',
   },
   PRECONDITION_REQUIRED: {
-    'zh-TW': '缺少版本前置條件 (If-Match ETag, 428)，請先重新讀取資源。',
-    en: 'Missing precondition header (If-Match ETag, 428). Reload the resource first.',
+    'zh-TW': '請重新整理頁面取得最新內容後再試。',
+    en: 'Refresh the page to load the latest version, then try again.',
   },
   RATE_LIMITED: {
-    'zh-TW': '請求頻率過高，請依建議等待時間後再試。',
-    en: 'Too many requests. Please wait for the suggested retry window before trying again.',
+    'zh-TW': '操作太頻繁，請稍候再試。',
+    en: 'Too many requests. Please wait a moment and try again.',
   },
   INTERNAL_ERROR: {
-    'zh-TW': '系統發生內部錯誤，請附上請求追蹤碼 (request_id) 聯繫管理員。',
-    en: 'An internal error occurred. Please contact support with the request_id.',
+    'zh-TW': '系統發生錯誤，請稍後再試；若仍無法完成，請附上參考編號聯繫客服。',
+    en: 'Something went wrong on our side. Try again later, and if it keeps happening, contact support with the reference number.',
   },
   NOT_IMPLEMENTED: {
-    'zh-TW': '此操作尚未實作。',
-    en: 'This operation is not implemented.',
+    'zh-TW': '此功能目前無法使用。',
+    en: "This feature isn't available.",
   },
   DEPENDENCY_UNAVAILABLE: {
-    'zh-TW': '外部相依服務暫時無法連線，系統將稍後重試。',
-    en: 'An external dependency is temporarily unavailable. Please retry shortly.',
+    'zh-TW': '相關服務暫時無法連線，請稍後再試。',
+    en: 'A service we rely on is temporarily unavailable. Please try again shortly.',
   },
   RELEASE_NOT_APPROVED: {
     'zh-TW': '此發行版本尚未核准或已被撤銷，禁止部署。',
@@ -272,8 +271,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Serving verification found a tc filter on the member path; the node withdrew serving and installed the baseline.',
   },
   DEVICE_LIMIT_REACHED: {
-    'zh-TW': '已達方案允許的裝置上限（預設 3 台），請先撤銷舊裝置後再重試。',
-    en: 'Device limit reached for your plan (default 3). Revoke an existing device first.',
+    'zh-TW': '已達方案允許的裝置上限，請先撤銷不再使用的裝置後再試。',
+    en: "You've reached your plan's device limit. Revoke a device you no longer use, then try again.",
   },
   ENROLLMENT_TOKEN_INVALID: {
     'zh-TW': '節點啟用碼無效或已被使用。',
@@ -326,8 +325,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
 };
 
 const GENERIC_MESSAGES: Record<'zh-TW' | 'en', string> = {
-  'zh-TW': '操作無法完成，請稍後再試或提供追蹤碼聯繫支援。',
-  en: 'The request could not be completed. Please try again later or contact support with the request ID.',
+  'zh-TW': '操作無法完成，請稍後再試；若仍無法完成，請附上參考編號聯繫客服。',
+  en: 'This could not be completed. Try again later, and if it keeps happening, contact support with the reference number.',
 };
 
 export function containsSensitiveLeak(text: string): boolean {

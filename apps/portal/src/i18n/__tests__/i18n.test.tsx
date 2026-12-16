@@ -6,6 +6,7 @@ import { en, I18nProvider, LOCALE_STORAGE_KEY, useI18n, zhTW } from '../index';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { buildMemberUsageForPersona } from '../../mocks/data';
+import { getUserErrorMessage, KNOWN_API_ERROR_CODES } from '../../api/errors';
 
 function TestConsumer(): React.ReactElement {
   const { locale, setLocale, t } = useI18n();
@@ -19,6 +20,33 @@ function TestConsumer(): React.ReactElement {
     </div>
   );
 }
+
+// Member screens show plain words (§18): no spec or requirement references,
+// no API field names, no HTTP status codes and no internal terms.
+const MEMBER_TEXT_INTERNAL = new RegExp(
+  [
+    '§\\s*\\d',
+    '\\b(?:AT|MTR|BILL|EXIT|ENT|MEM|DNS|FUP|SEC|API|UPD|APP|NFR|DATA)\\d{2}\\b',
+    '\\bD-\\d{3}\\b',
+    'AGENTS\\.md',
+    '\\b[a-z][a-z0-9]*_[a-z0-9_]+\\b',
+    '/api/',
+    '\\(\\d{3}\\)',
+    'HTTP \\d{3}',
+    '\\b[1-5]\\d\\d (?:Accepted|Conflict)\\b',
+    '[Ee]ntitlement',
+    '[Ii]dempoten',
+    '[Ww]ebhook',
+    '\\brollup\\b',
+    '[Cc]ontrol plane',
+    '\\bOIDC\\b',
+    '\\bCSRF\\b',
+    '\\bETag\\b',
+    'Content-Type',
+    '\\b[Pp]ayload\\b',
+    '\\b[Rr]esource\\b',
+  ].join('|'),
+);
 
 describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
   it('TestLocaleParity_ZhTWAndEnHaveIdenticalKeysAndSpecPhrases', () => {
@@ -57,8 +85,6 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
   });
 
   it('TestMEM01_MemberTextShowsNoSpecReferencesOrInternalNames', () => {
-    // Member screens show plain words (§18): no spec or requirement references,
-    // no API field names, no HTTP status codes and no internal terms.
     const memberFacing = [
       'member.',
       'nav.member.',
@@ -69,32 +95,16 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
       'auth.loadingSession',
       'api.error.',
       'common.retry',
+      'op.member.',
+      'op.stepStatus.',
+      'op.dismiss',
     ];
-    const internal = new RegExp(
-      [
-        '§\\s*\\d',
-        '\\b(?:AT|MTR|BILL|EXIT|ENT|MEM|DNS|FUP|SEC|API|UPD|APP|NFR|DATA)\\d{2}\\b',
-        '\\bD-\\d{3}\\b',
-        'AGENTS\\.md',
-        '\\b[a-z][a-z0-9]*_[a-z0-9_]+\\b',
-        '/api/',
-        '\\(\\d{3}\\)',
-        'HTTP \\d{3}',
-        '\\b[1-5]\\d\\d (?:Accepted|Conflict)\\b',
-        '[Ee]ntitlement',
-        '[Ii]dempoten',
-        '[Ww]ebhook',
-        '\\brollup\\b',
-        '[Cc]ontrol plane',
-        '\\bOIDC\\b',
-      ].join('|'),
-    );
     let checked = 0;
     for (const dict of [zhTW, en]) {
       for (const [key, text] of Object.entries(dict)) {
         if (!memberFacing.some((prefix) => key.startsWith(prefix))) continue;
         checked += 1;
-        expect(text, key).not.toMatch(internal);
+        expect(text, key).not.toMatch(MEMBER_TEXT_INTERNAL);
       }
     }
     expect(checked).toBeGreaterThan(200);
@@ -103,6 +113,49 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
       if (!memberFacing.some((prefix) => key.startsWith(prefix))) continue;
       expect(text, key).not.toMatch(/[\u4e00-\u9fff]/);
     }
+  });
+
+  it('TestMEM01_ErrorsAMemberCanMeetUsePlainWords', () => {
+    // Codes a member's own requests can return; node, release and admin codes are
+    // only shown to admins.
+    const memberCodes = [
+      'MALFORMED_REQUEST',
+      'UNAUTHENTICATED',
+      'FORBIDDEN',
+      'CSRF_TOKEN_INVALID',
+      'RESOURCE_NOT_FOUND',
+      'NOT_FOUND',
+      'METHOD_NOT_ALLOWED',
+      'IDEMPOTENCY_CONFLICT',
+      'STATE_CONFLICT',
+      'RESOURCE_VERSION_CONFLICT',
+      'PAYLOAD_TOO_LARGE',
+      'UNSUPPORTED_MEDIA_TYPE',
+      'VALIDATION_FAILED',
+      'PRECONDITION_REQUIRED',
+      'RATE_LIMITED',
+      'INTERNAL_ERROR',
+      'NOT_IMPLEMENTED',
+      'DEPENDENCY_UNAVAILABLE',
+      'DEVICE_LIMIT_REACHED',
+      'A_CODE_THIS_PORTAL_DOES_NOT_KNOW',
+    ];
+    expect(KNOWN_API_ERROR_CODES).toEqual(
+      expect.arrayContaining(memberCodes.slice(0, -1)),
+    );
+    for (const code of memberCodes) {
+      for (const locale of ['zh-TW', 'en'] as const) {
+        const text = getUserErrorMessage(code, locale);
+        expect(text, `${code} ${locale}`).not.toMatch(MEMBER_TEXT_INTERNAL);
+        expect(text, `${code} ${locale}`).not.toMatch(/\b\d{3}\b/);
+        if (locale === 'en') {
+          expect(text, code).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+    }
+    expect(getUserErrorMessage('DEVICE_LIMIT_REACHED', 'en')).toBe(
+      "You've reached your plan's device limit. Revoke a device you no longer use, then try again.",
+    );
   });
 
   it('TestLocaleSwitch_DefaultsToZhTWAndPersistsLanguageSwitch', async () => {
