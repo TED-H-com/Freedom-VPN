@@ -19,7 +19,11 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   entitlementBadgeClass,
   entitlementStateLabel,
+  grantCanBeWithdrawn,
   grantSourceLabel,
+  grantStanding,
+  grantStandingBadgeClass,
+  grantStandingLabel,
 } from '../../lib/memberWords';
 import { toggleExitGroup } from '../../lib/planDraft';
 
@@ -38,6 +42,12 @@ export function AdminMemberDetailPage(): React.ReactElement {
   );
   const [grantReason, setGrantReason] = useState('');
   const [grantReasonMissing, setGrantReasonMissing] = useState(false);
+
+  // Withdrawing a grant is written to the audit log with the operator's reason.
+  const [withdrawGrantId, setWithdrawGrantId] = useState<string | null>(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawReasonMissing, setWithdrawReasonMissing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<unknown>(null);
 
   const [settings, setSettings] = useState<MemberSettingsDraft>({
     displayName: '',
@@ -194,6 +204,42 @@ export function AdminMemberDetailPage(): React.ReactElement {
       setError(err);
     }
   };
+
+  const startWithdraw = (grantId: string) => {
+    setWithdrawGrantId(grantId);
+    setWithdrawReason('');
+    setWithdrawReasonMissing(false);
+    setWithdrawError(null);
+  };
+
+  const handleWithdrawGrant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (withdrawGrantId === null) {
+      return;
+    }
+    setWithdrawError(null);
+    const reason = withdrawReason.trim();
+    setWithdrawReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
+    try {
+      const op = await apiClient.revokeMemberGrant(m.member_id, withdrawGrantId, reason);
+      setActiveOp(op);
+      setWithdrawGrantId(null);
+      setWithdrawReason('');
+    } catch (err) {
+      setWithdrawError(err);
+    }
+    // A refusal can mean the list is out of date, so it is read again either way.
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'member', memberId] });
+  };
+
+  const nowMs = Date.now();
+  const withdrawTarget =
+    m.grants.find(
+      (g) => g.grant_id === withdrawGrantId && grantCanBeWithdrawn(g, nowMs),
+    ) ?? null;
 
   return (
     <div data-testid="admin-member-detail-page">
@@ -471,7 +517,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
         </form>
       </section>
 
-      {/* Member Entitlement Grants */}
+      {/* Member Devices */}
       <section className="card">
         <h2>{t('admin.memberDetail.devicesSection')}</h2>
         <div className="btn-row">
@@ -488,47 +534,146 @@ export function AdminMemberDetailPage(): React.ReactElement {
             {t('admin.memberDetail.viewUnconfirmedDevicesLink')}
           </Link>
         </div>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t('admin.memberDetail.grants.col.id')}</th>
-                <th>{t('admin.memberDetail.grants.col.source')}</th>
-                <th>{t('admin.memberDetail.grants.col.reason')}</th>
-                <th>{t('admin.memberDetail.grants.col.window')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {m.grants.map((grant) => (
-                <tr
-                  key={grant.grant_id}
-                  data-testid={`admin-grant-row-${grant.grant_id}`}
-                >
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    {grant.grant_id}
-                  </td>
-                  <td>
-                    <span
-                      className="badge badge-info"
-                      data-testid={`admin-grant-source-${grant.grant_id}`}
-                      data-source={grant.source}
-                    >
-                      {inWords(grantSourceLabel(grant.source), grant.source)}
-                    </span>
-                  </td>
-                  <td>{grant.reason}</td>
-                  <td
-                    style={{ fontSize: '0.75rem' }}
-                    data-testid={`admin-grant-window-${grant.grant_id}`}
-                  >
-                    {formatLocaleWithUtc(grant.valid_from, locale)} →{' '}
-                    {formatLocaleWithUtc(grant.valid_until, locale)}
-                  </td>
+      </section>
+
+      {/* Member Entitlement Grants */}
+      <section className="card" data-testid="admin-grants-section">
+        <h2>{t('admin.memberDetail.grants.title')}</h2>
+        <ApiErrorAlert error={withdrawError} testId="grant-withdraw-error" />
+        {m.grants.length === 0 ? (
+          <div data-testid="admin-grants-none" style={{ marginTop: '0.75rem' }}>
+            {t('admin.memberDetail.grants.none')}
+          </div>
+        ) : (
+          <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t('admin.memberDetail.grants.col.id')}</th>
+                  <th>{t('admin.memberDetail.grants.col.source')}</th>
+                  <th>{t('admin.memberDetail.grants.col.reason')}</th>
+                  <th>{t('admin.memberDetail.grants.col.window')}</th>
+                  <th>{t('admin.memberDetail.grants.col.standing')}</th>
+                  <th>{t('admin.memberDetail.grants.col.action')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {m.grants.map((grant) => {
+                  const standing = grantStanding(grant, nowMs);
+                  return (
+                    <tr
+                      key={grant.grant_id}
+                      data-testid={`admin-grant-row-${grant.grant_id}`}
+                    >
+                      <td className="mono" style={{ fontSize: '0.75rem' }}>
+                        {grant.grant_id}
+                      </td>
+                      <td>
+                        <span
+                          className="badge badge-info"
+                          data-testid={`admin-grant-source-${grant.grant_id}`}
+                          data-source={grant.source}
+                        >
+                          {inWords(grantSourceLabel(grant.source), grant.source)}
+                        </span>
+                      </td>
+                      <td>{grant.reason}</td>
+                      <td
+                        style={{ fontSize: '0.75rem' }}
+                        data-testid={`admin-grant-window-${grant.grant_id}`}
+                      >
+                        {formatLocaleWithUtc(grant.valid_from, locale)} →{' '}
+                        {formatLocaleWithUtc(grant.valid_until, locale)}
+                      </td>
+                      <td
+                        data-testid={`admin-grant-standing-${grant.grant_id}`}
+                        data-standing={standing}
+                      >
+                        <span className={`badge ${grantStandingBadgeClass(standing)}`}>
+                          {t(grantStandingLabel(standing))}
+                        </span>
+                        {grant.revoked_at !== null && (
+                          <div style={{ fontSize: '0.75rem' }}>
+                            {t('admin.memberDetail.grants.withdrawnAt', {
+                              time: formatLocaleWithUtc(grant.revoked_at, locale),
+                            })}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        {grantCanBeWithdrawn(grant, nowMs) && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            data-testid={`admin-grant-withdraw-${grant.grant_id}`}
+                            onClick={() => startWithdraw(grant.grant_id)}
+                          >
+                            {t('admin.memberDetail.grants.withdrawBtn')}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {withdrawTarget && (
+          <form
+            onSubmit={(e) => void handleWithdrawGrant(e)}
+            style={{ marginTop: '1rem' }}
+            aria-labelledby="grant-withdraw-title"
+            data-testid="grant-withdraw-panel"
+          >
+            <h3 id="grant-withdraw-title">
+              {t('admin.memberDetail.grants.withdrawTitle')}
+            </h3>
+            <p data-testid="grant-withdraw-explain">
+              {t('admin.memberDetail.grants.withdrawExplain', {
+                source: inWords(
+                  grantSourceLabel(withdrawTarget.source),
+                  withdrawTarget.source,
+                ),
+                end: formatLocaleWithUtc(withdrawTarget.valid_until, locale),
+              })}
+            </p>
+            <div className="form-group">
+              <label htmlFor="grant-withdraw-reason">
+                {t('admin.memberDetail.grants.withdrawReason')}
+              </label>
+              <input
+                id="grant-withdraw-reason"
+                data-testid="grant-withdraw-reason"
+                value={withdrawReason}
+                aria-required="true"
+                aria-invalid={withdrawReasonMissing}
+                onChange={(e) => setWithdrawReason(e.target.value)}
+              />
+              <ReasonRequired
+                show={withdrawReasonMissing}
+                testId="grant-withdraw-reason-required"
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              <button
+                type="submit"
+                className="btn btn-danger"
+                data-testid="grant-withdraw-confirm"
+              >
+                {t('admin.memberDetail.grants.withdrawConfirm')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="grant-withdraw-cancel"
+                onClick={() => setWithdrawGrantId(null)}
+              >
+                {t('admin.memberDetail.grants.withdrawCancel')}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );

@@ -17,7 +17,12 @@ import {
   entitlementBadgeClass,
   entitlementStateFilter,
   entitlementStateLabel,
+  grantCanBeWithdrawn,
   grantSourceLabel,
+  grantStanding,
+  grantStandingBadgeClass,
+  grantStandingLabel,
+  type GrantStanding,
 } from '../memberWords';
 
 // Typed as full records so the type check fails when the contract adds or
@@ -190,5 +195,68 @@ describe('src/lib/memberWords', () => {
     expect(grantSourceLabel('valueOf')).toBeNull();
     expect(devicePlatformLabel('freebsd')).toBeNull();
     expect(devicePlatformLabel('toString')).toBeNull();
+  });
+});
+
+describe('access grant standing', () => {
+  const NOW = Date.parse('2026-12-16T12:00:00Z');
+  const times = (from: string, until: string, revoked: string | null = null) => ({
+    valid_from: from,
+    valid_until: until,
+    revoked_at: revoked,
+  });
+
+  it('TestMEM03_GrantStandingFollowsItsTimes', () => {
+    expect(
+      grantStanding(times('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z'), NOW),
+    ).toBe('active');
+    expect(
+      grantStanding(times('2026-12-20T00:00:00Z', '2027-01-01T00:00:00Z'), NOW),
+    ).toBe('upcoming');
+    expect(
+      grantStanding(times('2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z'), NOW),
+    ).toBe('ended');
+    // A grant ends at its valid_until, as control counts it.
+    expect(
+      grantStanding(times('2026-11-01T00:00:00Z', '2026-12-16T12:00:00Z'), NOW),
+    ).toBe('ended');
+    // A withdrawn grant reads as withdrawn even when its window had not ended.
+    expect(
+      grantStanding(
+        times('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', '2026-12-10T00:00:00Z'),
+        NOW,
+      ),
+    ).toBe('withdrawn');
+  });
+
+  it('TestMEM03_OnlyCurrentAndLaterGrantsCanBeWithdrawn', () => {
+    expect(
+      grantCanBeWithdrawn(times('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z'), NOW),
+    ).toBe(true);
+    expect(
+      grantCanBeWithdrawn(times('2026-12-20T00:00:00Z', '2027-01-01T00:00:00Z'), NOW),
+    ).toBe(true);
+    expect(
+      grantCanBeWithdrawn(times('2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z'), NOW),
+    ).toBe(false);
+    expect(
+      grantCanBeWithdrawn(
+        times('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', '2026-12-10T00:00:00Z'),
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it('TestMEM03_EveryGrantStandingHasWordsInBothLanguages', () => {
+    const standings: GrantStanding[] = ['active', 'upcoming', 'ended', 'withdrawn'];
+    const seen = new Set<string>();
+    for (const standing of standings) {
+      const key = grantStandingLabel(standing);
+      expect(en[key]).toBeTruthy();
+      expect(zhTW[key]).toBeTruthy();
+      seen.add(en[key]);
+      expect(grantStandingBadgeClass(standing)).toMatch(/^badge-/);
+    }
+    expect(seen.size).toBe(standings.length);
   });
 });

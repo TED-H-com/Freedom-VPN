@@ -8,6 +8,7 @@ import type {
   BillingPortalSessionRequest,
   CheckoutSessionRequest,
   EnrollmentCreateRequest,
+  EntitlementGrant,
   FleetConfigUpdate,
   GrantCreateRequest,
   MemberGroupCreate,
@@ -113,6 +114,11 @@ export const FENCED_PENDING_DEVICE_ID = '33333333-e7e8-4bd4-9f2c-a5836dd0d8eb';
 export const FRESH_PENDING_DEVICE_ID = '44444444-e7e8-4bd4-9f2c-a5836dd0d8ec';
 export const REVOKED_DEVICE_ID = '55555555-e7e8-4bd4-9f2c-a5836dd0d8ed';
 export const OVER_LIMIT_DEVICE_ID = '66666666-e7e8-4bd4-9f2c-a5836dd0d8ee';
+
+/** Replaces the primary member's manual access grants. */
+export function setMockMemberGrants(grants: EntitlementGrant[]): void {
+  state.memberDetail.grants = structuredClone(grants);
+}
 
 export function setMockDeviceStatesForRevision12(options?: {
   omitAbsentOnFreshPending?: boolean;
@@ -1357,6 +1363,61 @@ export const handlers = [
     ]);
     return HttpResponse.json(op, { status: 202 });
   }),
+
+  // Control withdraws a grant that is current or starts later; one already
+  // withdrawn or ended is a state conflict.
+  http.post(
+    '/api/v1/admin/members/:memberId/grants/:grantId/revoke',
+    async ({ request, params }) => {
+      const guard = checkSessionGuard(request, true);
+      if (guard) return guard;
+
+      const body = (await request.json()) as ReasonRequest;
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length < 1 || reason.length > 500) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'reason must be 1..500 characters',
+          false,
+          { field: 'reason' },
+        );
+      }
+      const grant = state.memberDetail.grants.find(
+        (g) =>
+          g.grant_id === String(params.grantId) &&
+          g.member_id === String(params.memberId),
+      );
+      if (!grant) {
+        return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', 'Grant not found.');
+      }
+      if (grant.revoked_at !== null || Date.parse(grant.valid_until) <= Date.now()) {
+        return makeErrorResponse(
+          409,
+          'STATE_CONFLICT',
+          'The grant is already withdrawn or has ended.',
+        );
+      }
+      grant.revoked_at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+      const op = createTrackedOperation(
+        'member.grant_revoke',
+        'entitlement_grant',
+        grant.grant_id,
+        [
+          {
+            name: 'policy_outbox_sync',
+            status: 'running',
+            required: true,
+            observed_at: null,
+            error_code: null,
+            message: null,
+          },
+        ],
+      );
+      return HttpResponse.json(op, { status: 202 });
+    },
+  ),
 
   http.get('/api/v1/admin/devices', ({ request }) => {
     const guard = checkSessionGuard(request, true);

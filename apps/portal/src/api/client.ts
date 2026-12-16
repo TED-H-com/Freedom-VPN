@@ -774,6 +774,22 @@ export class FreedomVpnApiClient {
     });
   }
 
+  /** Withdraws a current or later grant; control answers 409 for one withdrawn or ended. */
+  revokeMemberGrant(
+    memberId: string,
+    grantId: string,
+    reason: string,
+    actionId?: string,
+  ): Promise<OperationResource> {
+    return this.callOperation({
+      method: 'post',
+      path: '/admin/members/{member_id}/grants/{grant_id}/revoke',
+      pathParams: { member_id: memberId, grant_id: grantId },
+      body: { reason },
+      actionId,
+    });
+  }
+
   listAdminDevices(
     query?: operations['listAdminDevices']['parameters']['query'],
   ): Promise<AdminDeviceListResponse> {

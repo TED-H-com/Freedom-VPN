@@ -1,6 +1,7 @@
 import type {
   DeviceStatus,
   DnsPolicyEvidence,
+  EntitlementGrant,
   EntitlementState,
   GrantSource,
   MemberDevice,
@@ -135,4 +136,51 @@ export function devicePlatformLabel(code: string): TranslationKey | null {
 /** The words for where a manual access grant came from, or null when unknown. */
 export function grantSourceLabel(code: string): TranslationKey | null {
   return lookup(GRANT_SOURCE_LABELS, code);
+}
+
+/** Where a manual access grant stands, as control decides it. */
+export type GrantStanding = 'withdrawn' | 'ended' | 'upcoming' | 'active';
+
+const GRANT_STANDING_LABELS: Readonly<Record<GrantStanding, TranslationKey>> = {
+  withdrawn: 'admin.memberDetail.grants.standing.withdrawn',
+  ended: 'admin.memberDetail.grants.standing.ended',
+  upcoming: 'admin.memberDetail.grants.standing.upcoming',
+  active: 'admin.memberDetail.grants.standing.active',
+};
+
+const GRANT_STANDING_BADGES: Readonly<Record<GrantStanding, string>> = {
+  withdrawn: 'badge-neutral',
+  ended: 'badge-neutral',
+  upcoming: 'badge-info',
+  active: 'badge-success',
+};
+
+type GrantTimes = Pick<EntitlementGrant, 'valid_from' | 'valid_until' | 'revoked_at'>;
+
+/**
+ * A withdrawn grant stays withdrawn after its end. A grant ends at
+ * `valid_until`, the moment control stops counting it.
+ */
+export function grantStanding(grant: GrantTimes, nowMs: number): GrantStanding {
+  if (grant.revoked_at !== null) return 'withdrawn';
+  if (Date.parse(grant.valid_until) <= nowMs) return 'ended';
+  if (Date.parse(grant.valid_from) > nowMs) return 'upcoming';
+  return 'active';
+}
+
+export function grantStandingLabel(standing: GrantStanding): TranslationKey {
+  return GRANT_STANDING_LABELS[standing];
+}
+
+export function grantStandingBadgeClass(standing: GrantStanding): string {
+  return GRANT_STANDING_BADGES[standing];
+}
+
+/**
+ * Control refuses to withdraw a grant that is already withdrawn or has ended
+ * (409), so only a current or a later grant offers the action.
+ */
+export function grantCanBeWithdrawn(grant: GrantTimes, nowMs: number): boolean {
+  const standing = grantStanding(grant, nowMs);
+  return standing === 'active' || standing === 'upcoming';
 }
