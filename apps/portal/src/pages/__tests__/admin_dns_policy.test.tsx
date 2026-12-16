@@ -135,8 +135,9 @@ describe('Admin DNS policy page (§12.4)', () => {
 
     const added = capture.bodies.map((body) => {
       expect(body.type).toBe('domain_rule_set');
-      const rules = (body.payload as DomainRuleSetPayload).rules;
-      return rules[0];
+      const rule = (body.payload as DomainRuleSetPayload).rules[0];
+      if (rule === undefined) throw new Error('the new revision has no rules');
+      return rule;
     });
     expect(added.map((r) => r.domain)).toEqual([
       'tracker.example.org',
@@ -147,7 +148,7 @@ describe('Admin DNS policy page (§12.4)', () => {
       expect(existing.has(rule.rule_id)).toBe(false);
       expect(rule.profile_id).toBe('family');
     }
-    expect(added[0].rule_id).not.toBe(added[1].rule_id);
+    expect(new Set(added.map((r) => r.rule_id)).size).toBe(2);
   });
 
   it('TestAdminDnsPolicy_NewProfileRevisionKeepsTheProfilesOwnSettings', async () => {
@@ -181,6 +182,7 @@ describe('Admin DNS policy page (§12.4)', () => {
     }
 
     const body = capture.bodies[0];
+    if (body === undefined) throw new Error('no revision was created');
     expect(body.type).toBe('dns_profile');
     expect(body.definition_id).toBe(profileDef?.definition_id);
     const payload = body.payload as DnsProfilePayload;
