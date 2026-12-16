@@ -31,7 +31,7 @@ import {
   publicationObservedLabel,
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
-import { updateHealthResultLabel } from '../../lib/updateWords';
+import { updateHealthResultLabel, updateStateLabel } from '../../lib/updateWords';
 import {
   nodeSettingsDraftFrom,
   nodeSettingsPatch,
@@ -100,6 +100,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const nodeUpdateTarget =
     nodeBatchQuery.data?.targets.find((target) => target.node_id === node?.node_id) ??
     null;
+  // A batch read that failed leaves the evidence unknown, not missing.
+  const nodeBatchUnreadable = Boolean(nodeBatchQuery.error) && !nodeBatchQuery.data;
+  const updateStateCode: string | null =
+    nodeUpdateTarget?.state ?? node?.update?.state ?? null;
 
   const [syncedNodeKey, setSyncedNodeKey] = useState<string>('');
   const groupsKey = availableGroups.map((g) => g.group_id).join(',');
@@ -751,7 +755,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   generation: String(
                     nodeUpdateTarget?.generation ?? node.update?.generation ?? '0',
                   ),
-                  state: String(nodeUpdateTarget?.state ?? node.update?.state ?? '-'),
+                  state: updateStateCode
+                    ? inWords(updateStateLabel(updateStateCode), updateStateCode)
+                    : '-',
                 })}
               </p>
             </div>
@@ -766,6 +772,19 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </Link>
             )}
           </div>
+
+          {nodeBatchUnreadable && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <p className="text-muted" style={{ fontSize: '0.85rem' }}>
+                {t('admin.nodeDetail.updateBatchUnreadable')}
+              </p>
+              <ApiErrorAlert
+                error={nodeBatchQuery.error}
+                testId="node-update-batch-error"
+                onRetry={() => void nodeBatchQuery.refetch()}
+              />
+            </div>
+          )}
 
           <div
             style={{
@@ -797,6 +816,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 {nodeUpdateTarget?.policy_generation != null ? (
                   <span className="badge badge-info">
                     {nodeUpdateTarget.policy_generation}
+                  </span>
+                ) : nodeBatchUnreadable ? (
+                  <span className="badge badge-neutral">
+                    {t('admin.updates.evidenceUnavailable')}
                   </span>
                 ) : (
                   <span className="badge badge-warning">
@@ -830,6 +853,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     {nodeUpdateTarget.policy_refs.length > 0
                       ? nodeUpdateTarget.policy_refs.join(', ')
                       : t('admin.updates.policyRefsNone')}
+                  </span>
+                ) : nodeBatchUnreadable ? (
+                  <span className="badge badge-neutral">
+                    {t('admin.updates.evidenceUnavailable')}
                   </span>
                 ) : (
                   <span className="badge badge-warning">

@@ -240,6 +240,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.overview.card.enrollmentsPendingDesc':
     'Nodes still enrolling or failing local setup',
   'admin.overview.card.updateAttention': 'Nodes Needing Update Attention',
+  'admin.overview.batchUnreadable':
+    'The current update batch could not be loaded, so the number of nodes needing update attention is unknown.',
   'admin.overview.card.updateAttentionDesc':
     'Failed, rolled back, or waiting for an offline node to catch up',
   'admin.overview.card.members': 'Active Members',
@@ -445,6 +447,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.col.error': 'Error Code / Last Reported',
   'admin.updates.col.actions': 'Details',
   'admin.updates.evidenceNotReported': 'Not yet reported',
+  'admin.updates.evidenceUnavailable': 'Could not load',
+  'admin.updates.discoveryFailed':
+    'Could not check whether an update is already running. Look up a batch by its ID below, or try again.',
   'admin.updates.inspectTargetBtn': 'Inspect Target',
   'admin.updates.targetDetailTitle': 'Batch Node Detail & Policy Evidence: {hostname}',
   'admin.updates.targetDetailPolicyGenLabel':
@@ -452,6 +457,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.targetDetailPolicyRefsLabel':
     'Policy References Confirmed by the Candidate',
   'admin.nodeDetail.updateEvidenceTitle': 'Node Update Target & Policy Evidence',
+  'admin.nodeDetail.updateBatchUnreadable':
+    "The update batch could not be loaded, so this node's update evidence is unknown.",
 
   // Admin Members (§9.2, §18.1)
   'admin.members.title': 'Members & Entitlement Management',

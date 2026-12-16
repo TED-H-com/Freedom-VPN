@@ -225,6 +225,8 @@ export const zhTW = {
   'admin.overview.card.enrollmentsPending': '待處理註冊或配置失敗',
   'admin.overview.card.enrollmentsPendingDesc': '尚在註冊或本機配置異常的設備',
   'admin.overview.card.updateAttention': '需留意的節點更新結果',
+  'admin.overview.batchUnreadable':
+    '無法載入目前的更新批次，因此需留意更新的節點數目前未知。',
   'admin.overview.card.updateAttentionDesc': '更新失敗、已回復，或等待離線節點補上更新',
   'admin.overview.card.members': '有效會員數',
   'admin.overview.card.membersBreakdown':
@@ -416,11 +418,16 @@ export const zhTW = {
   'admin.updates.col.error': '錯誤碼 ／ 最後回報時間',
   'admin.updates.col.actions': '詳情',
   'admin.updates.evidenceNotReported': '尚未回報',
+  'admin.updates.evidenceUnavailable': '無法載入',
+  'admin.updates.discoveryFailed':
+    '無法確認是否已有更新正在進行。請在下方以 ID 查詢更新批次，或再試一次。',
   'admin.updates.inspectTargetBtn': '檢視目標詳情',
   'admin.updates.targetDetailTitle': '批次節點詳情與政策證據：{hostname}',
   'admin.updates.targetDetailPolicyGenLabel': '候選版本確認的政策世代',
   'admin.updates.targetDetailPolicyRefsLabel': '候選版本確認的政策參照',
   'admin.nodeDetail.updateEvidenceTitle': '節點更新批次目標與政策證據',
+  'admin.nodeDetail.updateBatchUnreadable':
+    '無法載入更新批次，因此這個節點的更新證據目前未知。',
 
   // Admin Members (§9.2, §18.1)
   'admin.members.title': '會員列表與資格管理',

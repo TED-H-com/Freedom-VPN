@@ -162,6 +162,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       ? releaseNames(fleet.serving_release_ids, releases).join(', ')
       : t('common.none');
 
+  // With no batch named, a failed node read means the page cannot tell whether
+  // an update is already running.
+  const discoveryUnreadable =
+    !activeBatchId &&
+    Boolean(nodesForBatchDiscoveryQuery.error) &&
+    !nodesForBatchDiscoveryQuery.data;
+
   const bucketSum = batch ? sumBatchBuckets(batch.counts) : 0;
   const verifiedSuccess = batch ? computeVerifiedSuccessCount(batch.counts) : 0;
 
@@ -274,7 +281,23 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       <ApiErrorAlert
         error={error ?? batchQuery.error}
         testId="admin-updates-action-error"
+        onRetry={
+          error == null && batchQuery.error ? () => void batchQuery.refetch() : undefined
+        }
       />
+
+      {discoveryUnreadable && (
+        <div data-testid="admin-updates-discovery-failed">
+          <p className="text-muted" style={{ fontSize: '0.85rem' }}>
+            {t('admin.updates.discoveryFailed')}
+          </p>
+          <ApiErrorAlert
+            error={nodesForBatchDiscoveryQuery.error}
+            testId="admin-updates-discovery-error"
+            onRetry={() => void nodesForBatchDiscoveryQuery.refetch()}
+          />
+        </div>
+      )}
 
       <OperationBanner
         operation={retryOperation}

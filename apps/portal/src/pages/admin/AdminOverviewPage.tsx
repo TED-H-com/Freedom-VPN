@@ -61,6 +61,9 @@ export function AdminOverviewPage(): React.ReactElement {
     membersQuery.data,
     batchQuery.data ?? null,
   );
+  // A batch read that failed leaves the update count unknown: the count of
+  // nodes off their desired release would read as a real answer.
+  const batchUnreadable = Boolean(batchQuery.error) && !batchQuery.data;
 
   return (
     <div data-testid="admin-overview-page">
@@ -92,6 +95,19 @@ export function AdminOverviewPage(): React.ReactElement {
           data-testid="admin-overview-members-cut-short"
         >
           {t('admin.overview.membersCutShort', { count: membersQuery.data.items.length })}
+        </div>
+      ) : null}
+
+      {batchUnreadable ? (
+        <div data-testid="admin-overview-batch-unreadable">
+          <p className="text-muted" style={{ fontSize: '0.85rem' }}>
+            {t('admin.overview.batchUnreadable')}
+          </p>
+          <ApiErrorAlert
+            error={batchQuery.error}
+            testId="admin-overview-batch-error"
+            onRetry={() => void batchQuery.refetch()}
+          />
         </div>
       ) : null}
 
@@ -154,13 +170,14 @@ export function AdminOverviewPage(): React.ReactElement {
           <span
             className="stat-value"
             style={{
-              color:
-                d.update_attention_nodes > 0
+              color: batchUnreadable
+                ? 'var(--color-text-muted)'
+                : d.update_attention_nodes > 0
                   ? 'var(--color-warning)'
                   : 'var(--color-success)',
             }}
           >
-            {d.update_attention_nodes}
+            {batchUnreadable ? t('common.unknown') : d.update_attention_nodes}
           </span>
           <span className="stat-subtext">
             {t('admin.overview.card.updateAttentionDesc')}
