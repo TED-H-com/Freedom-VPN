@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 // The README and docs/screenshots show these screens. Each one is captured from
 // mock mode with its test data, in Traditional Chinese, at 1440x960.
-type Persona = 'admin' | 'member_active' | 'member_throttled' | 'member_pending';
+type Persona = 'admin' | 'member_active' | 'member_throttled' | 'member_pending_payment';
 
 interface Screen {
   file: string;
@@ -86,7 +86,7 @@ const SCREENS: Screen[] = [
   },
   {
     file: 'member-billing-return.png',
-    persona: 'member_pending',
+    persona: 'member_pending_payment',
     route: '/member/billing?checkout=return',
     ready: 'checkout-return-pending-banner',
   },
@@ -96,13 +96,16 @@ const committedDir = fileURLToPath(new URL('../docs/screenshots/', import.meta.u
 const outputDir = process.env.PORTAL_SCREENSHOT_DIR || committedDir;
 
 // Mock state lives in the page, so a reload returns to the administrator. Member
-// screens switch persona with the header switcher, which opens /member, and then
-// move to their route inside the app without reloading.
+// screens start on an administrator page, switch persona with the header switcher
+// and wait until it has opened /member, and then move to their route inside the
+// app without reloading. Starting away from /member makes the wait real: the
+// switcher opens /member only after the new persona's data has loaded.
 async function openScreen(page: Page, screen: Screen): Promise<void> {
   if (screen.persona === 'admin') {
     await page.goto(screen.route);
   } else {
-    await page.goto('/member');
+    await page.goto('/admin');
+    await expect(page.getByTestId('admin-overview-page')).toBeVisible();
     await page.getByTestId('persona-switcher').selectOption(screen.persona);
     await expect(page.getByTestId('persona-switcher')).toHaveValue(screen.persona);
     await page.waitForURL('**/member');
