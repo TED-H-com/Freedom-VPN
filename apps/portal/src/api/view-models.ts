@@ -412,20 +412,64 @@ export interface DnsThreatFeedViewModel {
   last_updated_at: string;
 }
 
+/** One revision of the rule set that the page can make active. */
+export interface DnsRuleSetTarget {
+  revision_id: string;
+  revision: string;
+}
+
 export interface DnsPolicyViewModel {
   rule_set_definition_id: string;
   rule_set_code: string;
   rule_set_resource_version: string;
   active_revision_id: string | null;
-  previous_revision_id: string | null;
   active_revision: string;
-  last_good_revision: string;
+  // The newest revision when it is not the active one, or null.
+  publish_target: DnsRuleSetTarget | null;
+  // The newest revision older than the active one, or null.
+  rollback_target: DnsRuleSetTarget | null;
   desired_revision: string;
   rules: DomainRule[];
   threat_feeds: DnsThreatFeedViewModel[];
   // The DNS profile the page's rules target: the profile's own code, or
   // `standard`, the code the page creates a profile with.
   profile_code: string;
+}
+
+/**
+ * The revisions the DNS page can activate: the newest revision when it is
+ * not the active one (publish), and the newest revision older than the active
+ * one (roll back). Either is null when there is no such revision, so the page
+ * never sends a revision that is not in the definition's list.
+ */
+export function dnsRuleSetTargets(def: PolicyDefinition): {
+  publish: DnsRuleSetTarget | null;
+  rollback: DnsRuleSetTarget | null;
+} {
+  const activeId = def.active_revision_id ?? null;
+  const latest = def.latest_revision;
+  const publish =
+    latest && latest.revision_id !== activeId
+      ? { revision_id: latest.revision_id, revision: latest.revision }
+      : null;
+  const activeSummary = activeId
+    ? def.revisions.find((r) => r.revision_id === activeId)
+    : undefined;
+  const activeNumber = activeSummary
+    ? BigInt(activeSummary.revision)
+    : def.active_revision && def.active_revision.revision_id === activeId
+      ? BigInt(def.active_revision.revision)
+      : null;
+  let rollback: DnsRuleSetTarget | null = null;
+  if (activeNumber !== null) {
+    for (const r of def.revisions) {
+      const n = BigInt(r.revision);
+      if (n < activeNumber && (rollback === null || n > BigInt(rollback.revision))) {
+        rollback = { revision_id: r.revision_id, revision: r.revision };
+      }
+    }
+  }
+  return { publish, rollback };
 }
 
 export function buildDnsPolicyViewModel(
@@ -461,10 +505,7 @@ export function buildDnsPolicyViewModel(
   const dnsProfileDef = policies.items.find((d) => d.type === 'dns_profile');
   const dnsProfileRev = dnsProfileDef?.active_revision ?? dnsProfileDef?.latest_revision;
   const appliedRevStr = activeRuleRev?.revision ?? '1';
-  const prevSummary =
-    ruleSetDef.revisions.find((r) => r.revision_id !== ruleSetDef.active_revision_id) ??
-    ruleSetDef.revisions[0];
-  const lastGoodRevStr = prevSummary?.revision ?? appliedRevStr;
+  const { publish, rollback } = dnsRuleSetTargets(ruleSetDef);
 
   const profileCode =
     dnsProfileRev && dnsProfileRev.type === 'dns_profile'
@@ -476,9 +517,9 @@ export function buildDnsPolicyViewModel(
     rule_set_code: ruleSetDef.code,
     rule_set_resource_version: ruleSetDef.resource_version,
     active_revision_id: ruleSetDef.active_revision_id ?? null,
-    previous_revision_id: prevSummary?.revision_id ?? null,
     active_revision: appliedRevStr,
-    last_good_revision: lastGoodRevStr,
+    publish_target: publish,
+    rollback_target: rollback,
     desired_revision: ruleSetDef.latest_revision?.revision ?? appliedRevStr,
     rules,
     threat_feeds: threatFeeds,

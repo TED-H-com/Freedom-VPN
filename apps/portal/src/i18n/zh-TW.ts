@@ -429,8 +429,11 @@ export const zhTW = {
   'admin.dns.resolversNote':
     '每個指派了此政策的節點都會回報它套用了哪一份解析器文件，以及是否套用成功；回報內容在各節點自己的頁面上。',
   'admin.dns.resolversLink': '開啟節點列表',
-  'admin.dns.publishBtn': '編譯並發布政策',
-  'admin.dns.rollbackBtn': '回復至上一個正常版本',
+  'admin.dns.publishBtn': '發布第 {revision} 版',
+  'admin.dns.nothingToPublish': '沒有新的版本可以發布',
+  'admin.dns.rollbackBtn': '回復至第 {revision} 版',
+  'admin.dns.nothingToRollBack': '沒有更早的版本可以回復',
+  'admin.dns.activationReasonLabel': '發布或回復的原因',
   'admin.dns.addRuleTitle': '新增網域規則（會自動轉成標準格式與小寫，並移除結尾的點）',
   'admin.dns.domainInput': '網域名稱（不要包含 http://、路徑、埠號或萬用字元 *）',
   'admin.dns.actionInput': '動作',

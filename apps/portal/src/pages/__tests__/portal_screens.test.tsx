@@ -298,7 +298,11 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('dns-add-rule-btn'));
     expect(await screen.findByTestId('dns-domain-validation-error')).toBeInTheDocument();
 
-    // Trigger rollback -> 202 OperationBanner
+    // Roll back with the operator's reason -> 202 OperationBanner
+    await user.type(
+      screen.getByTestId('dns-activation-reason-input'),
+      'Revision 12 blocks a bank',
+    );
     await user.click(screen.getByTestId('dns-rollback-btn'));
     expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
 

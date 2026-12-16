@@ -7,6 +7,7 @@ import {
   buildDnsPolicyViewModel,
   createUuidV4,
   type DnsProfilePayload,
+  type DnsRuleSetTarget,
   type OperationResource,
   type PolicyDefinition,
   type PolicyRevisionCreate,
@@ -168,6 +169,9 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   // Reasons go into the audit log, so they start empty for the operator.
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
+  // Publishing or rolling back the rule set is audited with its own reason.
+  const [activationReason, setActivationReason] = useState('');
+  const [activationReasonMissing, setActivationReasonMissing] = useState(false);
   const [domainErrorKey, setDomainErrorKey] = useState<string | null>(null);
   const [apiError, setApiError] = useState<unknown>(null);
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
@@ -325,45 +329,27 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     }
   };
 
-  const handlePublishBundle = async () => {
+  // Publish makes the newest revision active; roll back makes the newest
+  // revision older than the active one active. Each needs a revision from the
+  // rule set's own list and the operator's reason.
+  const activateRuleSetRevision = async (target: DnsRuleSetTarget | null) => {
     setApiError(null);
-    try {
-      const ruleSetDef = dnsQuery.data?.items.find(
-        (d) => d.definition_id === dns.rule_set_definition_id,
-      );
-      const targetRevId =
-        ruleSetDef?.latest_revision?.revision_id ??
-        dns.active_revision_id ??
-        dns.rule_set_definition_id;
-      const op = await apiClient.activatePolicyRevision(
-        dns.rule_set_definition_id,
-        {
-          revision_id: targetRevId,
-          reason: 'Activate compiled DNS rule bundle',
-        },
-        `"${dns.rule_set_resource_version}"`,
-      );
-      setActiveOp(op);
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
-    } catch (err) {
-      setApiError(err);
+    const activationReasonText = activationReason.trim();
+    setActivationReasonMissing(activationReasonText === '');
+    if (!target || activationReasonText === '') {
+      return;
     }
-  };
-
-  const handleRollback = async () => {
-    setApiError(null);
     try {
-      const rollbackRevId =
-        dns.previous_revision_id ?? dns.active_revision_id ?? dns.rule_set_definition_id;
       const op = await apiClient.activatePolicyRevision(
         dns.rule_set_definition_id,
         {
-          revision_id: rollbackRevId,
-          reason: 'Rollback to last_good DNS revision',
+          revision_id: target.revision_id,
+          reason: activationReasonText,
         },
         `"${dns.rule_set_resource_version}"`,
       );
       setActiveOp(op);
+      setActivationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
     } catch (err) {
       setApiError(err);
@@ -507,21 +493,44 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           <p className="page-subtitle">{t('admin.dns.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="dns-activation-reason-input">
+              {t('admin.dns.activationReasonLabel')}
+            </label>
+            <input
+              id="dns-activation-reason-input"
+              data-testid="dns-activation-reason-input"
+              value={activationReason}
+              aria-required="true"
+              aria-invalid={activationReasonMissing}
+              onChange={(e) => setActivationReason(e.target.value)}
+            />
+            <ReasonRequired
+              show={activationReasonMissing}
+              testId="dns-activation-reason-required"
+            />
+          </div>
           <button
             type="button"
             className="btn btn-primary"
             data-testid="dns-publish-bundle-btn"
-            onClick={() => void handlePublishBundle()}
+            disabled={!dns.publish_target}
+            onClick={() => void activateRuleSetRevision(dns.publish_target)}
           >
-            {t('admin.dns.publishBtn')}
+            {dns.publish_target
+              ? t('admin.dns.publishBtn', { revision: dns.publish_target.revision })
+              : t('admin.dns.nothingToPublish')}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             data-testid="dns-rollback-btn"
-            onClick={() => void handleRollback()}
+            disabled={!dns.rollback_target}
+            onClick={() => void activateRuleSetRevision(dns.rollback_target)}
           >
-            {t('admin.dns.rollbackBtn')} ({dns.last_good_revision})
+            {dns.rollback_target
+              ? t('admin.dns.rollbackBtn', { revision: dns.rollback_target.revision })
+              : t('admin.dns.nothingToRollBack')}
           </button>
         </div>
       </div>
