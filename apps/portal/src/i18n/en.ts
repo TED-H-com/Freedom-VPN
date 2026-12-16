@@ -1075,6 +1075,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.provisionalLease.waitingCopy':
     'Waiting for member grants; the node renews automatically (within 60 s)',
   'admin.nodeDetail.provisionalLease.waitingStatus': 'Waiting',
+  'admin.nodeDetail.leaseExpired.status': 'Lease expired',
   'admin.nodeDetail.leaseExpired.failureCopy':
     'Node serving lease has expired; member forwarding has stopped.',
   'admin.nodeDetail.identityConflict.none': 'No identity conflict',

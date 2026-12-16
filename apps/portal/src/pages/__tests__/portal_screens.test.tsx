@@ -946,6 +946,12 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('node-provisional-lease-waiting-copy')).toHaveTextContent(
       '等待會員授權；節點會自動續租（最長 60 秒）',
     );
+    expect(screen.getByTestId('node-provisional-lease-waiting-badge')).toHaveTextContent(
+      '等待中',
+    );
+    expect(
+      screen.getByTestId('node-provisional-lease-waiting-badge'),
+    ).not.toHaveTextContent('awaiting_member_grants');
     expect(
       screen.getByTestId('forwarding-block-reason-awaiting_member_grants'),
     ).toHaveTextContent('等待會員授權；節點會自動續租（最長 60 秒）');
@@ -977,6 +983,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('node-provisional-lease-waiting-copy')).toHaveTextContent(
       'Waiting for member grants; the node renews automatically (within 60 s)',
     );
+    expect(screen.getByTestId('node-provisional-lease-waiting-badge')).toHaveTextContent(
+      'Waiting',
+    );
     for (const checkName of ['lease', 'qos', 'source_binding'] as const) {
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-warning');
@@ -998,6 +1007,12 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('node-lease-expired-failure-copy')).toHaveTextContent(
       'Node serving lease has expired; member forwarding has stopped.',
     );
+    expect(screen.getByTestId('node-lease-expired-failure-badge')).toHaveTextContent(
+      'Lease expired',
+    );
+    expect(screen.getByTestId('node-lease-expired-failure-badge')).not.toHaveTextContent(
+      'lease_expired',
+    );
     for (const checkName of ['lease', 'qos', 'source_binding'] as const) {
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-danger');
@@ -1014,6 +1029,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'zh-TW');
     expect(screen.getByTestId('node-lease-expired-failure-copy')).toHaveTextContent(
       '節點的服務租約已過期，已停止轉送會員流量。',
+    );
+    expect(screen.getByTestId('node-lease-expired-failure-badge')).toHaveTextContent(
+      '租約已過期',
     );
     expect(screen.getByTestId('node-check-detail-lease')).toHaveTextContent(
       '節點的服務租約已過期，已停止轉送會員流量。',

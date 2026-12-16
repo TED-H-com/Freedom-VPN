@@ -538,11 +538,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
             data-testid="node-provisional-lease-waiting-banner"
           >
             <span
-              className="badge badge-warning mono"
+              className="badge badge-warning"
               style={{ marginRight: '0.5rem' }}
               data-testid="node-provisional-lease-waiting-badge"
             >
-              awaiting_member_grants
+              {t('admin.nodeDetail.provisionalLease.waitingStatus')}
             </span>
             <span data-testid="node-provisional-lease-waiting-copy">
               {t('admin.nodeDetail.provisionalLease.waitingCopy')}
@@ -558,11 +558,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
             data-testid="node-lease-expired-failure-banner"
           >
             <span
-              className="badge badge-danger mono"
+              className="badge badge-danger"
               style={{ marginRight: '0.5rem' }}
               data-testid="node-lease-expired-failure-badge"
             >
-              lease_expired
+              {t('admin.nodeDetail.leaseExpired.status')}
             </span>
             <span data-testid="node-lease-expired-failure-copy">
               {t('admin.nodeDetail.leaseExpired.failureCopy')}

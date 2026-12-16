@@ -992,6 +992,7 @@ export const zhTW = {
   'admin.nodeDetail.provisionalLease.waitingCopy':
     '等待會員授權；節點會自動續租（最長 60 秒）',
   'admin.nodeDetail.provisionalLease.waitingStatus': '等待中',
+  'admin.nodeDetail.leaseExpired.status': '租約已過期',
   'admin.nodeDetail.leaseExpired.failureCopy':
     '節點的服務租約已過期，已停止轉送會員流量。',
   'admin.nodeDetail.identityConflict.none': '沒有身分對應衝突',

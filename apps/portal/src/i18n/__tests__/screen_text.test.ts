@@ -91,6 +91,17 @@ function isOwnOptionValue(node: ts.JsxText, text: string): boolean {
   );
 }
 
+// A badge names a state in words. Its whole text being a code such as
+// lease_expired shows the reader the machine value instead.
+function isCodeInBadge(node: ts.JsxText, text: string): boolean {
+  const parent = node.parent;
+  if (!ts.isJsxElement(parent) || !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(text)) {
+    return false;
+  }
+  const className = stringAttribute(parent.openingElement, 'className');
+  return className !== undefined && className.split(/\s+/).includes('badge');
+}
+
 // A string literal is rendered when it is a JSX child expression, or a branch of a
 // conditional, ?? or || that is.
 function isRenderedLiteral(node: ts.StringLiteral): boolean {
@@ -133,7 +144,12 @@ function untranslatedText(fileName: string, source: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isJsxText(node)) {
       const text = node.text.replace(/\s+/g, ' ').trim();
-      if (needsTranslation(text) && !isOwnOptionValue(node, text)) report(node, text);
+      if (
+        (needsTranslation(text) && !isOwnOptionValue(node, text)) ||
+        isCodeInBadge(node, text)
+      ) {
+        report(node, text);
+      }
     } else if (
       ts.isJsxAttribute(node) &&
       SHOWN_ATTRIBUTES.has(node.name.getText()) &&
@@ -180,6 +196,8 @@ describe('TestLocaleParity_ScreensShowNoFixedEnglishText', () => {
       '      <code>node_id: {id} · VPN: {id}</code>',
       '      <input placeholder="bad.example.com" aria-label="UUID" />',
       '      <input aria-label={`Tier ${id} name`} title={`${id}_x`} />',
+      '      <span className="badge badge-danger">lease_expired</span>',
+      '      <span className="mono">lease_expired</span>',
       '    </div>',
       '  );',
       '}',
@@ -190,6 +208,7 @@ describe('TestLocaleParity_ScreensShowNoFixedEnglishText', () => {
       'sample.tsx:5: none',
       'sample.tsx:6: unknown',
       'sample.tsx:11: aria-label=Tier … name',
+      'sample.tsx:12: lease_expired',
     ]);
   });
 
