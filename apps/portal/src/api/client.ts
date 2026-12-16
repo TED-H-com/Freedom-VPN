@@ -661,7 +661,7 @@ export class FreedomVpnApiClient {
 
   retryUpdateBatch(
     batchId: string,
-    body: UpdateBatchRetryRequest = { reason: 'Retry failed targets' },
+    body: UpdateBatchRetryRequest,
     actionId?: string,
   ): Promise<OperationResource> {
     return this.callOperation({

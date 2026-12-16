@@ -1,11 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
+import {
+  type ReleaseListResponse,
+  type UpdateBatchCreateRequest,
+  type UpdateBatchRetryRequest,
+} from '../../api';
 import { SessionProvider } from '../../context/SessionContext';
 import { I18nProvider, type Locale } from '../../i18n';
+import {
+  createInitialMockState,
+  FALLBACK_RELEASE_ID,
+  PRIMARY_RELEASE_ID,
+} from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
@@ -45,6 +56,35 @@ function captureRegistrations(): { count: () => number; stop: () => void } {
     count: () => posts,
     stop: () => server.events.removeListener('request:start', listener),
   };
+}
+
+// Collects the JSON bodies the page posts to the matching paths.
+function captureBodies<T>(matches: (pathname: string) => boolean): {
+  bodies: () => Promise<T[]>;
+  stop: () => void;
+} {
+  const pending: Array<Promise<T>> = [];
+  const listener = ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    if (request.method === 'POST' && matches(url.pathname)) {
+      pending.push(request.clone().json() as Promise<T>);
+    }
+  };
+  server.events.on('request:start', listener);
+  return {
+    bodies: () => Promise.all(pending),
+    stop: () => server.events.removeListener('request:start', listener),
+  };
+}
+
+function releasesWithSupport(
+  support: Record<string, 'approved' | 'not_approved' | 'revoked'>,
+): ReleaseListResponse {
+  const list = createInitialMockState().releaseList;
+  for (const item of list.items) {
+    item.support_state = support[item.release_id] ?? item.support_state;
+  }
+  return list;
 }
 
 afterEach(() => {
@@ -101,6 +141,130 @@ describe('Admin fleet updates page: register a release (§13.3)', () => {
       } finally {
         capture.stop();
       }
+      await assertAccessible(container);
+    }, 15000);
+  }
+});
+
+const REASON_REQUIRED = [
+  ['en', 'Reason: Required'],
+  ['zh-TW', '原因：必須填寫'],
+] as const;
+
+describe('Admin fleet updates page: update and retry record the operator reason (§13.1)', () => {
+  for (const [locale, required] of REASON_REQUIRED) {
+    it(`TestUPD_UpdateAllNodesSendsTheOperatorsReason_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = captureBodies<UpdateBatchCreateRequest>(
+        (path) => path === '/api/v1/admin/update-batches',
+      );
+      const { container } = renderUpdatesPage(locale);
+      try {
+        await screen.findByTestId('admin-fleet-updates-page');
+        await screen.findByRole('option', { name: /1\.0\.9/ });
+        const reasonInput = screen.getByTestId('run-update-reason-input');
+        expect(reasonInput).toHaveValue('');
+
+        await user.click(screen.getByTestId('run-all-nodes-update-btn'));
+        expect(screen.getByTestId('run-update-reason-required')).toHaveTextContent(
+          required,
+        );
+        expect(reasonInput).toHaveAttribute('aria-invalid', 'true');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(await capture.bodies()).toHaveLength(0);
+
+        await user.type(reasonInput, 'Roll out the tunnel fix');
+        await user.click(screen.getByTestId('run-all-nodes-update-btn'));
+        expect(
+          await screen.findByTestId('update-batch-accepted-banner'),
+        ).toBeInTheDocument();
+        const bodies = await capture.bodies();
+        expect(bodies).toHaveLength(1);
+        expect(bodies[0]?.reason).toBe('Roll out the tunnel fix');
+        expect(bodies[0]?.release_id).toBe(PRIMARY_RELEASE_ID);
+        expect(reasonInput).toHaveValue('');
+      } finally {
+        capture.stop();
+      }
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestUPD_RetryFailedTargetsSendsTheOperatorsReason_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = captureBodies<UpdateBatchRetryRequest>(
+        (path) =>
+          path.startsWith('/api/v1/admin/update-batches/') && path.endsWith('/retry'),
+      );
+      renderUpdatesPage(locale);
+      try {
+        await screen.findByTestId('retry-failed-targets-btn');
+        const reasonInput = screen.getByTestId('retry-update-reason-input');
+        expect(reasonInput).toHaveValue('');
+
+        await user.click(screen.getByTestId('retry-failed-targets-btn'));
+        expect(screen.getByTestId('retry-update-reason-required')).toHaveTextContent(
+          required,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(await capture.bodies()).toHaveLength(0);
+
+        await user.type(reasonInput, 'Nodes are back online');
+        await user.click(screen.getByTestId('retry-failed-targets-btn'));
+        await waitFor(async () => expect(await capture.bodies()).toHaveLength(1));
+        expect((await capture.bodies())[0]).toEqual({ reason: 'Nodes are back online' });
+      } finally {
+        capture.stop();
+      }
+    }, 20000);
+  }
+
+  it('TestUPD_UpdateOffersOnlyApprovedReleases', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/v1/admin/releases', () =>
+        HttpResponse.json(releasesWithSupport({ [PRIMARY_RELEASE_ID]: 'not_approved' })),
+      ),
+    );
+    const capture = captureBodies<UpdateBatchCreateRequest>(
+      (path) => path === '/api/v1/admin/update-batches',
+    );
+    renderUpdatesPage('en');
+    try {
+      await screen.findByRole('option', { name: /1\.0\.9/ });
+      const select = screen.getByTestId('target-release-select');
+      expect(select.querySelectorAll('option')).toHaveLength(1);
+      expect(select).toHaveValue(FALLBACK_RELEASE_ID);
+
+      await user.type(screen.getByTestId('run-update-reason-input'), 'Move to 1.0.9');
+      await user.click(screen.getByTestId('run-all-nodes-update-btn'));
+      await screen.findByTestId('update-batch-accepted-banner');
+      expect((await capture.bodies())[0]?.release_id).toBe(FALLBACK_RELEASE_ID);
+    } finally {
+      capture.stop();
+    }
+  }, 20000);
+
+  for (const [locale, note] of [
+    ['en', 'No release is approved yet, so there is nothing to update the nodes to.'],
+    ['zh-TW', '還沒有已核准的版本，所以沒有可以更新節點的版本。'],
+  ] as const) {
+    it(`TestUPD_NoApprovedReleaseSaysSoAndSendsNothing_${locale}`, async () => {
+      server.use(
+        http.get('/api/v1/admin/releases', () =>
+          HttpResponse.json(
+            releasesWithSupport({
+              [PRIMARY_RELEASE_ID]: 'not_approved',
+              [FALLBACK_RELEASE_ID]: 'revoked',
+            }),
+          ),
+        ),
+      );
+      const { container } = renderUpdatesPage(locale);
+      expect(await screen.findByTestId('no-approved-release-note')).toHaveTextContent(
+        note,
+      );
+      expect(screen.getByTestId('target-release-select')).toBeDisabled();
+      expect(screen.getByTestId('run-all-nodes-update-btn')).toBeDisabled();
       await assertAccessible(container);
     }, 15000);
   }
