@@ -32,7 +32,7 @@ export const en: Record<TranslationKey, string> = {
     'This portal never stores payment card numbers or the keys that run the VPN service.',
 
   // Navigation items
-  'nav.admin.heading': 'Admin Area (§18.1)',
+  'nav.admin.heading': 'Admin Area',
   'nav.admin.overview': 'Overview',
   'nav.admin.nodes': 'Nodes',
   'nav.admin.groups': 'Member & Exit Groups',
@@ -58,7 +58,7 @@ export const en: Record<TranslationKey, string> = {
   'auth.anonymous.loginBtn': 'Sign In',
   'auth.mfaRequired.title': 'Administrator MFA Required',
   'auth.mfaRequired.description':
-    'Your account has the Admin role, but multi-factor authentication has not been verified for this session (mfa_verified: false). Per §16.1, all Admin access requires MFA.',
+    'Your account has the Admin role, but multi-factor authentication has not been verified for this session (mfa_verified: false). All admin access requires MFA.',
   'auth.mfaRequired.verifyBtn': 'Complete MFA Verification',
   'auth.sessionExpired.title': 'Session Expired',
   'auth.sessionExpired.description':
@@ -137,19 +137,19 @@ export const en: Record<TranslationKey, string> = {
   'conflict.dialog.title':
     'Resource Version Conflict Detected (HTTP 412 Precondition Failed)',
   'conflict.dialog.description':
-    'This resource was modified by another admin or background process while you were editing. To prevent silently overwriting their changes, your save was rejected (§14.5, §18.3). Reload the latest resource state before re-applying changes.',
+    'This resource was modified by another admin or background process while you were editing. To prevent silently overwriting their changes, your save was rejected. Reload the latest resource state before re-applying changes.',
   'conflict.dialog.currentVersion': 'Server current_resource_version: {version}',
   'conflict.dialog.reloadBtn': 'Reload Latest Resource (Do Not Overwrite)',
 
   // Admin Overview (§18.1)
   'admin.overview.title': 'Fleet Operations Overview',
   'admin.overview.subtitle':
-    'Displays exit availability, control connectivity, isolation safety, update progress, and member entitlements separately; never uses a single green dot for overall health (§16.5, §18.1).',
+    'Displays exit availability, control connectivity, isolation safety, update progress, and member entitlements separately; never uses a single green dot for overall health.',
   'admin.overview.asOf': 'Latest node report (UTC): {asOf}',
   'admin.overview.asOfNone': 'No node report yet',
   'admin.overview.card.availableExits': 'Serviceable Exit Nodes',
   'admin.overview.card.availableExitsDesc':
-    'Passing identity, publication intent, provisioning, isolation safety, and supported release checks (§5.1)',
+    'Passing identity, publication intent, provisioning, isolation safety, and supported release checks',
   'admin.overview.card.controlStatus': 'Node Control Connectivity',
   'admin.overview.card.controlBreakdown':
     'Online {online} / Stale {stale} / Offline {offline}',
@@ -171,7 +171,7 @@ export const en: Record<TranslationKey, string> = {
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.title': 'Nodes List',
   'admin.nodes.subtitle':
-    'All node sources (pre-installed box, cloud VM, Ubuntu host) share the exact same data model and operations (NODE01, NODE04).',
+    'All node sources (pre-installed box, cloud VM, Ubuntu host) share the exact same data model and operations.',
   'admin.nodes.addBtn': 'Add Node Enrollment',
   'admin.nodes.fleetUpdateBtn': 'Fleet Update All Nodes',
   'admin.nodes.filter.search': 'Search by name or region',
@@ -184,7 +184,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.col.dataAvailable': '2. Data Path Available',
   'admin.nodes.col.policyValid': '3. Policy & Isolation Valid',
   'admin.nodes.col.updateComplete': '4. Update Complete & Release',
-  'admin.nodes.col.summary': 'Service Summary (§18.1)',
+  'admin.nodes.col.summary': 'Service Summary',
   'admin.nodes.col.actions': 'Actions',
   'admin.nodes.viewDetail': 'Manage Detail',
 
@@ -227,14 +227,13 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.field.capacity': 'Node Total Capacity (Up / Down)',
   'admin.nodeDetail.field.safetyAndIp': 'Internet-only Isolation / Observed Exit IP',
   'admin.nodeDetail.lastAckAt': 'Last successful ACK at: {time}',
-  'admin.nodeDetail.pubActions.title':
-    'Publish, Unpublish / Disable & Revoke Identity (§5.2, §18.3)',
+  'admin.nodeDetail.pubActions.title': 'Publish, Unpublish / Disable & Revoke Identity',
   'admin.nodeDetail.pubActions.publishBtn': 'Publish Exit',
   'admin.nodeDetail.pubActions.disableBtn': 'Disable / Unpublish Exit',
   'admin.nodeDetail.pubActions.revokeSectionTitle':
     'Permanently Revoke Node Machine Identity',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
-    'Important: Revoking machine identity is distinct from disabling publication. Revocation permanently invalidates the Agent mTLS certificate, NetBird peer, and routes; rejoining requires a brand-new enrollment token. Historical usage ledger and audit logs are preserved (§5.2, §18.3).',
+    'Important: Revoking machine identity is distinct from disabling publication. Revocation permanently invalidates the Agent mTLS certificate, NetBird peer, and routes; rejoining requires a brand-new enrollment token. Historical usage ledger and audit logs are preserved.',
   'admin.nodeDetail.pubActions.revokeBtn': 'Permanently Revoke Node Identity',
   'admin.nodeDetail.editForm.title':
     'Edit Node Classification & Capacity (Requires If-Match ETag)',
@@ -253,9 +252,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.history.title': 'Node Update History',
 
   // Admin Add Node / Enrollment (§18.2)
-  'admin.enrollment.title': 'Add Node & One-Time Enrollment Token (§18.2)',
+  'admin.enrollment.title': 'Add Node & One-Time Enrollment Token',
   'admin.enrollment.subtitle':
-    'A valid enrollment token authorizes joining; once automatic provisioning and isolation checks pass, an admin classifies and publishes the node without a second manual network-join approval (ENR01, ENR04).',
+    'A valid enrollment token authorizes joining; once automatic provisioning and isolation checks pass, an admin classifies and publishes the node without a second manual network-join approval.',
   'admin.enrollment.form.name': 'Pre-filled Node Name (optional)',
   'admin.enrollment.form.region': 'Pre-filled Region (optional)',
   'admin.enrollment.form.groups': 'Pre-filled Member Groups (comma-separated)',
@@ -267,21 +266,21 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.oneTime.bannerTitle':
     'One-Time Enrollment Token Created (Shown once only; leaving this view hides plaintext forever)',
   'admin.enrollment.oneTime.securityNote':
-    'Only the token hash is stored centrally and this response carries Cache-Control: no-store. The token is never persisted in browser storage, URL parameters, or logs. Copy it securely into your single-node config file; avoid pasting secrets directly into persistent shell history (§18.2).',
+    'Only the token hash is stored centrally and this response carries Cache-Control: no-store. The token is never persisted in browser storage, URL parameters, or logs. Copy it securely into your single-node config file; avoid pasting secrets directly into persistent shell history.',
   'admin.enrollment.oneTime.copyBtn': 'Copy Enrollment Token Securely',
   'admin.enrollment.oneTime.copied': 'Copied to clipboard',
   'admin.enrollment.oneTime.viewStatusBtn':
     'Simulate Leaving & Re-entering Enrollment View (Verify Token Hidden)',
   'admin.enrollment.detail.title': 'Enrollment Status Record',
   'admin.enrollment.detail.secretGone':
-    'Per security contract (§14.2, §14.5, §18.2), the plaintext enrollment token is shown only once upon creation and cannot be retrieved again (secret_available: false). If lost, revoke this enrollment and create a new one.',
+    'The plaintext enrollment token is shown only once upon creation and cannot be retrieved again (secret_available: false). If lost, revoke this enrollment and create a new one.',
   'admin.enrollment.detail.stateLabel': 'Current State: {state}',
   'admin.enrollment.detail.revokeBtn': 'Revoke Unused Enrollment Token',
 
   // Admin Fleet Update (§13.12)
-  'admin.updates.title': 'Releases & Fleet Update All Nodes (§13.12)',
+  'admin.updates.title': 'Releases & Fleet Update All Nodes',
   'admin.updates.subtitle':
-    'Pick an approved, signed release and run "Update All Nodes" once to snapshot all non-revoked/non-retired nodes. Desired target release and minimum_serving_version are managed separately (UPD01, UPD04).',
+    'Pick an approved, signed release and run "Update All Nodes" once to snapshot all non-revoked/non-retired nodes. Desired target release and minimum_serving_version are managed separately.',
   'admin.updates.currentFleetDefault':
     'Current Fleet Default Release (fleet_default_release_id): {releaseId}',
   'admin.updates.minServingVersion':
@@ -300,7 +299,7 @@ export const en: Record<TranslationKey, string> = {
     'Immutable Snapshot Target Count (target_count): {count}',
   'admin.updates.bucketSumCheck': 'Mutually Exclusive Bucket Sum: {sum} / {targetCount}',
   'admin.updates.verifiedSuccessLabel':
-    'Verified Success (succeeded + already_current): {count} (Note: rolled_back, superseded, and cancelled are NEVER counted as success, §13.12)',
+    'Verified Success (succeeded + already_current): {count} (Note: rolled_back, superseded, and cancelled are NEVER counted as success)',
   'admin.updates.retryFailedBtn': 'Retry Failed Targets',
   'admin.updates.col.node': 'Node / Region / Arch',
   'admin.updates.col.pubIntent': 'Publication Intent (Preserved)',
@@ -313,16 +312,15 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.evidenceNotReported': 'Not yet reported',
   'admin.updates.inspectTargetBtn': 'Inspect Target',
   'admin.updates.targetDetailTitle':
-    'Update Batch Target Detail & Policy Evidence (D-048): {hostname}',
+    'Update Batch Target Detail & Policy Evidence: {hostname}',
   'admin.updates.targetDetailPolicyGenLabel':
     'Candidate Confirmed Policy Generation (policy_generation)',
   'admin.updates.targetDetailPolicyRefsLabel':
     'Candidate Confirmed Policy Refs (policy_refs)',
-  'admin.nodeDetail.updateEvidenceTitle':
-    'Node Update Target & Policy Evidence (§13.12, D-048)',
+  'admin.nodeDetail.updateEvidenceTitle': 'Node Update Target & Policy Evidence',
 
   // Admin Members (§9.2, §18.1)
-  'admin.members.title': 'Members & Entitlement Management (§9.2, §18.1)',
+  'admin.members.title': 'Members & Entitlement Management',
   'admin.members.subtitle':
     'View effective entitlements, paid periods, finite grants, device quotas, and cross-node decimal usage totals.',
   'admin.members.filter.state': 'Filter by Entitlement State',
@@ -338,29 +336,29 @@ export const en: Record<TranslationKey, string> = {
 
   'admin.memberDetail.back': '← Back to Members List',
   'admin.memberDetail.title': 'Member Detail: {name}',
-  'admin.memberDetail.entitlementBox': 'Entitlement & Deadline Breakdown (§9.2, §15.2)',
+  'admin.memberDetail.entitlementBox': 'Entitlement & Deadline Breakdown',
   'admin.memberDetail.paidThrough': 'Billing Paid Through (paid_through): {time}',
   'admin.memberDetail.effectiveEnd':
     'Effective Service End (effective_service_end): {time}',
   'admin.memberDetail.reconciledAt': 'Last Provider Reconciliation: {time}',
   'admin.memberDetail.suspendSection':
-    'Admin Suspension & Resume (Overrides payment success, §9.2)',
+    'Admin Suspension & Resume (Overrides payment success)',
   'admin.memberDetail.suspendReasonLabel': 'Suspension Reason',
   'admin.memberDetail.suspendBtn': 'Suspend Member Immediately',
   'admin.memberDetail.resumeBtn': 'Resume Member Access',
-  'admin.memberDetail.grantSection': 'Create Finite Entitlement Grant (§14.2)',
+  'admin.memberDetail.grantSection': 'Create Finite Entitlement Grant',
   'admin.memberDetail.grantValidUntil':
     'Grant Valid Until (UTC RFC 3339, required & must be finite)',
   'admin.memberDetail.grantReason':
     'Grant Reason (required, e.g. migration overlap or credit)',
   'admin.memberDetail.grantSubmitBtn': 'Grant Finite Access',
-  'admin.memberDetail.devicesSection': 'Member Registered Devices & Revocation (§9.4)',
+  'admin.memberDetail.devicesSection': 'Member Registered Devices & Revocation',
   'admin.memberDetail.revokeDeviceBtn': 'Revoke Device',
 
   // Admin FUP & Plans (§11.1, §18.1)
-  'admin.fup.title': 'Plans & Fair Use Policy Draft Editor (§11.1)',
+  'admin.fup.title': 'Plans & Fair Use Policy Draft Editor',
   'admin.fup.testOnlyBanner':
-    'TEST ONLY (Pending Business Decision): All thresholds, speed caps, and plan parameters below are test placeholders and not production commitments (AGENTS.md §1, §11).',
+    'TEST ONLY (Pending Business Decision): All thresholds, speed caps, and plan parameters below are test placeholders and not production commitments.',
   'admin.fup.modeLabel': 'Policy Execution Mode (mode)',
   'admin.fup.mode.shadow':
     'Shadow Mode (Computes would_apply_tier and impact only; data plane keeps normal rate)',
@@ -398,9 +396,9 @@ export const en: Record<TranslationKey, string> = {
     'effective_at must be a valid UTC RFC 3339 timestamp ending in Z.',
 
   // Admin DNS Policy (§12.4, §12.5)
-  'admin.dns.title': 'Web & DNS Protection Policy (§12.4, §12.5)',
+  'admin.dns.title': 'Web & DNS Protection Policy',
   'admin.dns.subtitle':
-    'Manage domain-level force block, explicit allow rules, and threat feeds. No DNS allow rule can ever relax fixed Internet-only IP isolation (ISO04, §12.4).',
+    'Manage domain-level force block, explicit allow rules, and threat feeds. No DNS allow rule can ever relax fixed Internet-only IP isolation.',
   'admin.dns.resolversTitle': 'Controlled DNS Resolver Applied Status',
   'admin.dns.publishBtn': 'Compile & Publish Policy Bundle (202)',
   'admin.dns.rollbackBtn': 'Rollback to Last Good Revision (last_good)',
@@ -415,7 +413,7 @@ export const en: Record<TranslationKey, string> = {
     'Include Subdomains (include_subdomains, full label-boundary match)',
   'admin.dns.reasonInput': 'Rule Reason',
   'admin.dns.addRuleSubmit': 'Add Rule to Draft',
-  'admin.dns.previewTitle': 'Rule Match & Priority Preview Tool (§12.4 Match Preview)',
+  'admin.dns.previewTitle': 'Rule Match & Priority Preview Tool',
   'admin.dns.previewInput':
     'Enter test query domain (e.g. sub.tracker.example.com or nottracker.example.com)',
   'admin.dns.previewOutcome.blocked_admin':
@@ -427,19 +425,19 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.previewOutcome.resolved_normal':
     'Outcome: Normal Resolution — Priority 4: Forwarded to upstream resolver',
   'admin.dns.previewIsolationWarning':
-    'Highest Priority Reminder: Even if DNS resolves or is allowlisted, any traffic targeting RFC1918, host LAN, or cloud metadata IPs is unconditionally blocked by the IP-layer Internet-only firewall (§8.1, §12.4).',
+    'Highest Priority Reminder: Even if DNS resolves or is allowlisted, any traffic targeting RFC1918, host LAN, or cloud metadata IPs is unconditionally blocked by the IP-layer Internet-only firewall.',
   'dns.error.EMPTY_DOMAIN': 'Please enter a domain name.',
   'dns.error.URL_OR_PATH_NOT_ALLOWED':
-    'Domain name only: URL schemes (https://), ports (:443), paths (/path), and queries are rejected (§12.4).',
+    'Domain name only: URL schemes (https://), ports (:443), paths (/path), and queries are rejected.',
   'dns.error.WILDCARD_NOT_ALLOWED':
-    'Wildcards (*) are not accepted; use the include_subdomains toggle instead (§12.4).',
+    'Wildcards (*) are not accepted; use the include_subdomains toggle instead.',
   'dns.error.INVALID_LABEL':
     'Invalid DNS label format; must contain at least two valid DNS labels.',
 
   // Admin Audit (§14.2, §18.1)
-  'admin.audit.title': 'Operations & Security Audit Log (§14.2, §18.1)',
+  'admin.audit.title': 'Operations & Security Audit Log',
   'admin.audit.subtitle':
-    'Read-only, sanitized history of configuration and authorization changes (append-only). Per spec, no delete button is provided (§18.1).',
+    'Read-only, sanitized history of configuration and authorization changes (append-only). No delete button is provided.',
   'admin.audit.filter.resource': 'Filter by Resource Type',
   'admin.audit.filter.search': 'Search Request ID / Actor / Action',
   'admin.audit.col.time': 'Occurred At (UTC)',
@@ -629,7 +627,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.pubActions.unpublishBtn': 'Set Unpublished (Unpublish)',
   'admin.nodeDetail.retireSectionTitle': 'Retire Node from Service (DELETE)',
   'admin.nodeDetail.retireNote':
-    'Retiring revokes certificates, withdraws routes, and marks the node retired; any in-flight update batch target transitions to cancelled (§13.12).',
+    'Retiring revokes certificates, withdraws routes, and marks the node retired; any in-flight update batch target transitions to cancelled.',
   'admin.nodeDetail.retireReasonLabel': 'Retirement Reason',
   'admin.nodeDetail.retireBtn': 'Retire Node',
   'admin.nodeDetail.editForm.clearCapacity': 'Clear Node Capacity Cap (clear_capacity)',
@@ -639,8 +637,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.deliveryPreinstalled':
     'Pre-installed Appliance (preinstalled — default 7d TTL)',
   'admin.enrollment.form.reinstallNodeId':
-    'Reinstall Existing Node ID (optional node_id, issues new incarnation, AT07)',
-  'admin.updates.registerReleaseTitle': 'Register Signed Release (§14.2)',
+    'Reinstall Existing Node ID (optional node_id, issues new incarnation)',
+  'admin.updates.registerReleaseTitle': 'Register Signed Release',
   'admin.updates.registerReleaseBtn': 'Register Release',
   'admin.updates.needsAttentionBadge': 'Needs Attention (needs_attention)',
   'admin.updates.unconfirmedBadge': 'Unconfirmed (unconfirmed)',
@@ -654,7 +652,7 @@ export const en: Record<TranslationKey, string> = {
     'Clear Device Limit Override (Revert to Plan Default)',
   'admin.memberDetail.notesLabel': 'Operator Internal Notes (notes)',
   'admin.memberDetail.savePatchBtn': 'Save Member Settings (If-Match)',
-  'admin.fup.overridesTitle': 'Per-Member Temporary Fair-Use Overrides (§11.1)',
+  'admin.fup.overridesTitle': 'Per-Member Temporary Fair-Use Overrides',
   'admin.fup.addOverrideBtn': '+ Add Temporary Override',
   'admin.fup.planSectionTitle': 'Create Plan Policy Revision (schema: plan)',
   'admin.fup.createPlanBtn': 'Create Plan Revision',
@@ -680,9 +678,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.manifestJsonLabel': 'Signed Manifest Envelope JSON',
 
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
-  'admin.groups.title': 'Member & Exit Groups Management (D-057)',
+  'admin.groups.title': 'Member & Exit Groups Management',
   'admin.groups.subtitle':
-    'Manage logical member and exit groups (MemberGroup) and attached exit counts. Member-facing views never expose internal group IDs (§18.4, D-057).',
+    'Manage logical member and exit groups (MemberGroup) and attached exit counts. Member-facing views never expose internal group IDs.',
   'admin.groups.col.code': 'Group Code (code)',
   'admin.groups.col.name': 'Display Name (name)',
   'admin.groups.col.groupId': 'Group ID (group_id)',
@@ -700,14 +698,14 @@ export const en: Record<TranslationKey, string> = {
   'admin.groups.validationNameError':
     'Invalid group name (422 /name): must be 1–120 non-empty characters.',
 
-  'admin.nodeDetail.attachedGroups.title': 'Exit Attached Groups (D-057)',
+  'admin.nodeDetail.attachedGroups.title': 'Exit Attached Groups',
   'admin.nodeDetail.attachedGroups.none': 'No groups attached',
   'admin.nodeDetail.attachedGroups.selectLabel':
     'Select attached groups to replace with publication intent (PUT /publication group_ids, requires If-Match ETag)',
   'admin.nodeDetail.attachedGroups.simulateConflictBtn':
     'Simulate Concurrent Publication / Group Conflict (Trigger PUT /publication 412)',
 
-  'admin.nodeDetail.checks.title': 'Node Local Safety & Health Checks (D-058)',
+  'admin.nodeDetail.checks.title': 'Node Local Safety & Health Checks',
   'admin.nodeDetail.checks.col.name': 'Check Name (name)',
   'admin.nodeDetail.checks.col.status': 'Status (status)',
   'admin.nodeDetail.checks.col.errorCode': 'Error Code (error_code)',
@@ -731,8 +729,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.servingRead.rejected': 'Rejected',
   'admin.nodeDetail.servingRead.diagnostic': 'Diagnostic detail',
 
-  'admin.dns.threatFeedStatus.title':
-    'Threat Feed Refresh & Last-Good Status (§12.5, D-058)',
+  'admin.dns.threatFeedStatus.title': 'Threat Feed Refresh & Last-Good Status',
   'admin.dns.threatFeedStatus.bootstrapEmpty':
     'Bootstrap empty (initial fetch not yet completed, last_result=never)',
   'admin.dns.threatFeedStatus.lastGood':
@@ -760,9 +757,9 @@ export const en: Record<TranslationKey, string> = {
     'Bypass client-side bounds check to test server 422 field validation (Send raw value to server)',
 
   // Follow-up 8: Typed DNS Policy Evidence (D-056) & Rolled-Back Candidate Health (D-062)
-  'admin.nodeDetail.dnsEvidence.title': 'Node-Reported DNS Policy Evidence (D-056)',
+  'admin.nodeDetail.dnsEvidence.title': 'Node-Reported DNS Policy Evidence',
   'admin.nodeDetail.dnsEvidence.disclaimer':
-    'Note: These values are reported by the node and are never central proof of apply (D-056).',
+    'Note: These values are reported by the node and are never central proof of apply.',
   'admin.nodeDetail.dnsEvidence.notReported': 'Not yet reported',
   'admin.nodeDetail.dnsEvidence.documentId': 'Resolver Document ID (document_id)',
   'admin.nodeDetail.dnsEvidence.contentSha256':
@@ -775,7 +772,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.dnsEvidence.feedsEmpty': 'No attached threat feeds (0 feeds)',
 
   'admin.updates.rollbackHealth.sectionTitle':
-    'Rolled-Back Target Release Health Comparison (D-062)',
+    'Rolled-Back Target Release Health Comparison',
   'admin.updates.rollbackHealth.restoredTitle': 'Restored Release Health Checks (health)',
   'admin.updates.rollbackHealth.restoredReleaseLabel':
     'Restored Release (current_release_id):',
@@ -794,7 +791,7 @@ export const en: Record<TranslationKey, string> = {
 
   // Follow-up 11: Operator Fleet Configuration Settings (D-065, §16.3)
   'nav.admin.settings': 'Fleet Settings',
-  'admin.settings.title': 'Fleet Configuration & Offline Lease Ceiling (§16.3, D-065)',
+  'admin.settings.title': 'Fleet Configuration & Offline Lease Ceiling',
   'admin.settings.subtitle':
     'Configure the maximum offline serving-lease duration (max_offline_lease_seconds) used by central when issuing or renewing node leases.',
   'admin.settings.currentCardTitle':
@@ -802,25 +799,25 @@ export const en: Record<TranslationKey, string> = {
   'admin.settings.currentSecondsLabel':
     'Current Offline Lease Maximum (max_offline_lease_seconds)',
   'admin.settings.defaultSecondsLabel':
-    'Recommended Default & §16.3 Ceiling (default_max_offline_lease_seconds)',
+    'Recommended Default & Ceiling (default_max_offline_lease_seconds)',
   'admin.settings.updatedAtLabel': 'Last Updated (updated_at)',
   'admin.settings.resourceVersionLabel': 'Resource Version / ETag (resource_version)',
-  'admin.settings.semanticsTitle': 'Lease Issuance Semantics & §16.3 Ceiling',
+  'admin.settings.semanticsTitle': 'Lease Issuance Semantics & Ceiling',
   'admin.settings.semanticsNewLeasesOnly':
     'This value applies only to serving leases issued or renewed after the change.',
   'admin.settings.semanticsExistingLeases':
-    'Already issued leases keep their existing value until renewal (no retroactive shortening or extension; the §16.3 monotonic replay rule is unchanged).',
+    'Already issued leases keep their existing value until renewal (no retroactive shortening or extension; the monotonic replay rule is unchanged).',
   'admin.settings.semanticsCeilingNote':
-    '86400 seconds (24 hours) is the §16.3 ceiling, not a recommendation.',
+    '86400 seconds (24 hours) is the ceiling, not a recommendation.',
   'admin.settings.sub900Warning':
-    'Warning: Values below 900 seconds (15 minutes) significantly shorten offline survival grace during control-plane outages; the 60 s floor exists for lab and fault-injection tests (such as AT29). Nothing allowed by the API is blocked.',
+    'Warning: Values below 900 seconds (15 minutes) significantly shorten offline survival grace during control-plane outages; the 60 s floor exists for lab and fault-injection tests. Nothing allowed by the API is blocked.',
   'admin.settings.formTitle':
     'Update Offline Lease Maximum (PUT /api/v1/admin/fleet-config)',
   'admin.settings.leaseSecondsInputLabel':
     'New Offline Lease Maximum Seconds (max_offline_lease_seconds, API range 60–86400 s)',
   'admin.settings.reasonInputLabel':
     'Change Reason (reason, mandatory 1–500 chars, recorded in audit log)',
-  'admin.settings.reasonPlaceholder': 'e.g. Shorten new leases for the AT29 lab.',
+  'admin.settings.reasonPlaceholder': 'e.g. Shorten new leases for a lab test.',
   'admin.settings.submitBtn':
     'Save Fleet Configuration (Send If-Match & Idempotency-Key)',
   'admin.settings.savedBanner':

@@ -28,7 +28,7 @@ export const zhTW = {
   'app.footer.securityNote': '本網站不保存信用卡號，也不保存營運 VPN 服務所用的金鑰。',
 
   // Navigation items
-  'nav.admin.heading': '管理後台 (§18.1)',
+  'nav.admin.heading': '管理後台',
   'nav.admin.overview': '總覽',
   'nav.admin.nodes': '節點列表',
   'nav.admin.groups': '會員與出口群組',
@@ -53,7 +53,7 @@ export const zhTW = {
   'auth.anonymous.loginBtn': '登入',
   'auth.mfaRequired.title': '需要完成管理員多因素驗證 (MFA Required)',
   'auth.mfaRequired.description':
-    '您的帳號具備管理員角色，但尚未完成本階段的多因素驗證 (mfa_verified: false)。依安全契約（§16.1），所有管理後台操作均強制要求 MFA。',
+    '您的帳號具備管理員角色，但尚未完成本階段的多因素驗證 (mfa_verified: false)。所有管理後台操作均強制要求 MFA。',
   'auth.mfaRequired.verifyBtn': '前往完成 MFA 驗證',
   'auth.sessionExpired.title': '登入已過期',
   'auth.sessionExpired.description': '您的登入已過期，請重新登入後再繼續。',
@@ -121,7 +121,7 @@ export const zhTW = {
 
   'conflict.dialog.title': '偵測到資源版本衝突 (HTTP 412 Precondition Failed)',
   'conflict.dialog.description':
-    '此資源在您編輯期間已被其他管理員或背景同步更新。為防止靜默覆寫他人設定，系統已拒絕本次儲存（§14.5, §18.3）。請重新載入最新狀態後再重新檢視修改。',
+    '此資源在您編輯期間已被其他管理員或背景同步更新。為防止靜默覆寫他人設定，系統已拒絕本次儲存。請重新載入最新狀態後再重新檢視修改。',
   'conflict.dialog.currentVersion':
     '伺服器目前資源版本 (current_resource_version)：{version}',
   'conflict.dialog.reloadBtn': '重新載入最新資源（不覆寫）',
@@ -129,12 +129,12 @@ export const zhTW = {
   // Admin Overview (§18.1)
   'admin.overview.title': '系統營運總覽',
   'admin.overview.subtitle':
-    '分別呈現出口可用性、控制連線、隔離安全、更新狀態與會員資格；不以單一綠點代表所有功能正常（§16.5, §18.1）。',
+    '分別呈現出口可用性、控制連線、隔離安全、更新狀態與會員資格；不以單一綠點代表所有功能正常。',
   'admin.overview.asOf': '最近節點回報 (UTC)：{asOf}',
   'admin.overview.asOfNone': '尚無節點回報',
   'admin.overview.card.availableExits': '可提供服務出口數',
   'admin.overview.card.availableExitsDesc':
-    '通過身分、上架意圖、配置、隔離安全與支援版本檢查（§5.1）',
+    '通過身分、上架意圖、配置、隔離安全與支援版本檢查',
   'admin.overview.card.controlStatus': '節點控制連線觀測',
   'admin.overview.card.controlBreakdown':
     '在線 {online} ／ 延遲 {stale} ／ 離線 {offline}',
@@ -155,7 +155,7 @@ export const zhTW = {
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.title': '節點列表 (Nodes)',
   'admin.nodes.subtitle':
-    '所有來源（預裝盒子、雲端 VM、既有 Ubuntu 主機）皆使用相同資料模型與管理契約（NODE01, NODE04）。',
+    '所有來源（預裝盒子、雲端 VM、既有 Ubuntu 主機）皆使用相同資料模型與管理方式。',
   'admin.nodes.addBtn': '新增節點啟用碼',
   'admin.nodes.fleetUpdateBtn': '前往一次更新全部節點',
   'admin.nodes.filter.search': '搜尋名稱或地區',
@@ -168,7 +168,7 @@ export const zhTW = {
   'admin.nodes.col.dataAvailable': '2. 資料路徑可用',
   'admin.nodes.col.policyValid': '3. 政策與隔離有效',
   'admin.nodes.col.updateComplete': '4. 更新狀態與版本',
-  'admin.nodes.col.summary': '服務狀態摘要 (§18.1)',
+  'admin.nodes.col.summary': '服務狀態摘要',
   'admin.nodes.col.actions': '操作',
   'admin.nodes.viewDetail': '檢視與管理',
 
@@ -206,13 +206,13 @@ export const zhTW = {
   'admin.nodeDetail.field.capacity': '節點總頻寬上限 (上／下行)',
   'admin.nodeDetail.field.safetyAndIp': 'Internet-only 隔離檢查 ／ 觀測出口 IP',
   'admin.nodeDetail.lastAckAt': '最後成功套用時間：{time}',
-  'admin.nodeDetail.pubActions.title': '上架、停用與撤銷身分操作 (§5.2, §18.3)',
+  'admin.nodeDetail.pubActions.title': '上架、停用與撤銷身分操作',
   'admin.nodeDetail.pubActions.publishBtn': '上架出口 (Publish)',
   'admin.nodeDetail.pubActions.disableBtn': '停用出口轉送 (Disable / Unpublish)',
   'admin.nodeDetail.pubActions.revokeSectionTitle':
     '永久撤銷機器身分 (Revoke Node Identity)',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
-    '注意：撤銷機器身分不同於暫停上架。撤銷會立即使 Agent mTLS 憑證、NetBird Peer 與路由全部失效；重新加入必須建立新的單次啟用碼。歷史用量帳本與稽核紀錄仍會保留（§5.2, §18.3）。',
+    '注意：撤銷機器身分不同於暫停上架。撤銷會立即使 Agent mTLS 憑證、NetBird Peer 與路由全部失效；重新加入必須建立新的單次啟用碼。歷史用量帳本與稽核紀錄仍會保留。',
   'admin.nodeDetail.pubActions.revokeBtn': '永久撤銷機器身分',
   'admin.nodeDetail.editForm.title': '修改節點分類與容量設定 (需要 If-Match ETag)',
   'admin.nodeDetail.editForm.name': '顯示名稱',
@@ -228,9 +228,9 @@ export const zhTW = {
   'admin.nodeDetail.history.title': '節點更新歷史 (Update History)',
 
   // Admin Add Node / Enrollment (§18.2)
-  'admin.enrollment.title': '新增節點與單次啟用碼 (§18.2)',
+  'admin.enrollment.title': '新增節點與單次啟用碼',
   'admin.enrollment.subtitle':
-    '有效啟用碼代表加入已獲授權，設備自動完成配置與隔離檢查後即可由管理員上架，無需第二次人工入網核准（ENR01, ENR04）。',
+    '有效啟用碼代表加入已獲授權，設備自動完成配置與隔離檢查後即可由管理員上架，無需第二次人工入網核准。',
   'admin.enrollment.form.name': '預填節點名稱（可選）',
   'admin.enrollment.form.region': '預填地區（可選）',
   'admin.enrollment.form.groups': '預填會員群組（逗號分隔）',
@@ -241,21 +241,21 @@ export const zhTW = {
   'admin.enrollment.oneTime.bannerTitle':
     '單次啟用碼已建立（僅顯示這一次，離開本畫面後無法再次讀取明文）',
   'admin.enrollment.oneTime.securityNote':
-    '中央資料庫僅保存雜湊值，且回應標示 Cache-Control: no-store。此啟用碼不會寫入瀏覽器儲存空間、網址參數或日誌。請立即安全複製並寫入單台設備設定，切勿直接貼入會留存於 shell history 的明文命令列（§18.2）。',
+    '中央資料庫僅保存雜湊值，且回應標示 Cache-Control: no-store。此啟用碼不會寫入瀏覽器儲存空間、網址參數或日誌。請立即安全複製並寫入單台設備設定，切勿直接貼入會留存於 shell history 的明文命令列。',
   'admin.enrollment.oneTime.copyBtn': '安全複製啟用碼',
   'admin.enrollment.oneTime.copied': '已複製至剪貼簿',
   'admin.enrollment.oneTime.viewStatusBtn':
     '模擬離開並重新進入啟用碼狀態頁（驗證明文不再顯示）',
   'admin.enrollment.detail.title': '啟用碼狀態查詢',
   'admin.enrollment.detail.secretGone':
-    '基於安全契約（§14.2, §14.5, §18.2），原始啟用碼明文僅在建立當下顯示一次，目前無法讀回（secret_available: false）。若遺失請撤銷此啟用碼並重新建立。',
+    '原始啟用碼明文僅在建立當下顯示一次，目前無法讀回（secret_available: false）。若遺失請撤銷此啟用碼並重新建立。',
   'admin.enrollment.detail.stateLabel': '目前狀態：{state}',
   'admin.enrollment.detail.revokeBtn': '撤銷未使用的啟用碼',
 
   // Admin Fleet Update (§13.12)
-  'admin.updates.title': '發行版本與全部節點更新 (§13.12)',
+  'admin.updates.title': '發行版本與全部節點更新',
   'admin.updates.subtitle':
-    '選擇一個已核准且簽章完整的 Release，按一次「全部更新」即納入當下所有未撤銷／未退役節點。目標版本與最低允許服務版本 (minimum_serving_version) 分開管理（UPD01, UPD04）。',
+    '選擇一個已核准且簽章完整的 Release，按一次「全部更新」即納入當下所有未撤銷／未退役節點。目標版本與最低允許服務版本 (minimum_serving_version) 分開管理。',
   'admin.updates.currentFleetDefault':
     '目前全域預設目標版本 (fleet_default_release_id)：{releaseId}',
   'admin.updates.minServingVersion':
@@ -273,7 +273,7 @@ export const zhTW = {
   'admin.updates.targetCountLabel': '不可變快照目標總數 (target_count)：{count}',
   'admin.updates.bucketSumCheck': '互斥狀態桶加總：{sum} / {targetCount}',
   'admin.updates.verifiedSuccessLabel':
-    '已驗證成功數 (succeeded + already_current)：{count}（注意：rolled_back、superseded、cancelled 絕不計入成功，§13.12）',
+    '已驗證成功數 (succeeded + already_current)：{count}（注意：rolled_back、superseded、cancelled 絕不計入成功）',
   'admin.updates.retryFailedBtn': '重試失敗目標 (Retry Failed)',
   'admin.updates.col.node': '節點 ／ 地區 ／ 架構',
   'admin.updates.col.pubIntent': '發布意圖 (更新不改變意圖)',
@@ -284,14 +284,14 @@ export const zhTW = {
   'admin.updates.col.actions': '詳情',
   'admin.updates.evidenceNotReported': '尚未回報 (not yet reported)',
   'admin.updates.inspectTargetBtn': '檢視目標詳情',
-  'admin.updates.targetDetailTitle': '更新批次目標節點詳情與政策證據 (D-048)：{hostname}',
+  'admin.updates.targetDetailTitle': '更新批次目標節點詳情與政策證據：{hostname}',
   'admin.updates.targetDetailPolicyGenLabel':
     '候選版本已確認政策世代 (policy_generation)',
   'admin.updates.targetDetailPolicyRefsLabel': '候選版本已確認政策參照 (policy_refs)',
-  'admin.nodeDetail.updateEvidenceTitle': '節點更新批次目標與政策證據 (§13.12, D-048)',
+  'admin.nodeDetail.updateEvidenceTitle': '節點更新批次目標與政策證據',
 
   // Admin Members (§9.2, §18.1)
-  'admin.members.title': '會員列表與資格管理 (§9.2, §18.1)',
+  'admin.members.title': '會員列表與資格管理',
   'admin.members.subtitle':
     '顯示有效服務資格 (Entitlement)、已付期間、人工授權 (Grant)、裝置名額與跨節點月用量十進位彙總。',
   'admin.members.filter.state': '篩選資格狀態',
@@ -307,26 +307,25 @@ export const zhTW = {
 
   'admin.memberDetail.back': '← 返回會員列表',
   'admin.memberDetail.title': '會員詳細管理：{name}',
-  'admin.memberDetail.entitlementBox': '資格與期限分解 (§9.2, §15.2)',
+  'admin.memberDetail.entitlementBox': '資格與期限分解',
   'admin.memberDetail.paidThrough': '帳務已付截止 (paid_through)：{time}',
   'admin.memberDetail.effectiveEnd': '有效服務截止 (effective_service_end)：{time}',
   'admin.memberDetail.reconciledAt': '最後供應商對帳時間：{time}',
-  'admin.memberDetail.suspendSection': '人工停權與恢復 (優先於付款成功，§9.2)',
+  'admin.memberDetail.suspendSection': '人工停權與恢復 (優先於付款成功)',
   'admin.memberDetail.suspendReasonLabel': '停權原因說明',
   'admin.memberDetail.suspendBtn': '立即人工停權 (Suspend Member)',
   'admin.memberDetail.resumeBtn': '解除人工停權 (Resume Member)',
-  'admin.memberDetail.grantSection':
-    '新增有限期人工授權 (Finite Entitlement Grant, §14.2)',
+  'admin.memberDetail.grantSection': '新增有限期人工授權',
   'admin.memberDetail.grantValidUntil': '授權截止時間 (UTC RFC 3339，必填且禁止無限期)',
   'admin.memberDetail.grantReason': '授權理由（必填，例如：移轉並行期或補償）',
   'admin.memberDetail.grantSubmitBtn': '建立有限期授權',
-  'admin.memberDetail.devicesSection': '會員已登錄裝置與撤銷 (§9.4)',
+  'admin.memberDetail.devicesSection': '會員已登錄裝置與撤銷',
   'admin.memberDetail.revokeDeviceBtn': '撤銷此裝置',
 
   // Admin FUP & Plans (§11.1, §18.1)
-  'admin.fup.title': '方案與公平使用政策草稿編輯器 (§11.1)',
+  'admin.fup.title': '方案與公平使用政策草稿編輯器',
   'admin.fup.testOnlyBanner':
-    'TEST ONLY（待決策）：以下所有流量門檻、速率上限與價格參照均為測試佔位值，非正式營運承諾（AGENTS.md §1, §11）。',
+    'TEST ONLY（待決策）：以下所有流量門檻、速率上限與價格參照均為測試佔位值，非正式營運承諾。',
   'admin.fup.modeLabel': '政策執行模式 (mode)',
   'admin.fup.mode.shadow': 'Shadow Mode（僅計算預期級距與影響摘要，資料面維持原速）',
   'admin.fup.mode.enforce': 'Enforce Mode（實際下發節點 HTB + fq_codel 雙向限速）',
@@ -356,9 +355,9 @@ export const zhTW = {
   'fup.validation.invalidEffectiveAt': '生效時間必須為 UTC RFC 3339 格式（以 Z 結尾）。',
 
   // Admin DNS Policy (§12.4, §12.5)
-  'admin.dns.title': '網站與 DNS 防護政策 (§12.4, §12.5)',
+  'admin.dns.title': '網站與 DNS 防護政策',
   'admin.dns.subtitle':
-    '管理網域級強制封鎖、允許清單與威脅情報來源。任何 DNS 允許規則均不得解除固定 Internet-only 內網隔離基線（ISO04, §12.4）。',
+    '管理網域級強制封鎖、允許清單與威脅情報來源。任何 DNS 允許規則均不得解除固定 Internet-only 內網隔離基線。',
   'admin.dns.resolversTitle': '受控 DNS 解析器套用狀態',
   'admin.dns.publishBtn': '編譯並發布政策 Bundle (202)',
   'admin.dns.rollbackBtn': '回復至上一良好版本 (last_good)',
@@ -371,7 +370,7 @@ export const zhTW = {
     '涵蓋所有子網域 (include_subdomains，按完整 label 邊界匹配)',
   'admin.dns.reasonInput': '規則原因',
   'admin.dns.addRuleSubmit': '新增規則至草稿',
-  'admin.dns.previewTitle': '規則匹配與優先序預覽工具 (§12.4 Match Preview)',
+  'admin.dns.previewTitle': '規則匹配與優先序預覽工具',
   'admin.dns.previewInput':
     '輸入測試查詢網域（例如 sub.tracker.example.com 或 nottracker.example.com）',
   'admin.dns.previewOutcome.blocked_admin':
@@ -383,19 +382,19 @@ export const zhTW = {
   'admin.dns.previewOutcome.resolved_normal':
     '結果：一般解析 — 優先序 4：轉送安全上游解析器',
   'admin.dns.previewIsolationWarning':
-    '最高優先序提醒：若解析結果指向 RFC1918、宿主內網或雲端 metadata 位址，仍會被節點 IP 層 Internet-only 防火牆強制阻擋（§8.1, §12.4）。',
+    '最高優先序提醒：若解析結果指向 RFC1918、宿主內網或雲端 metadata 位址，仍會被節點 IP 層 Internet-only 防火牆強制阻擋。',
   'dns.error.EMPTY_DOMAIN': '請輸入網域名稱。',
   'dns.error.URL_OR_PATH_NOT_ALLOWED':
-    '僅接受純網域名稱，不接受 URL scheme (https://)、埠號 (:443)、路徑 (/path) 或查詢參數（§12.4）。',
+    '僅接受純網域名稱，不接受 URL scheme (https://)、埠號 (:443)、路徑 (/path) 或查詢參數。',
   'dns.error.WILDCARD_NOT_ALLOWED':
-    '不接受萬用字元 (*)，請使用 include_subdomains 勾選框控制子網域匹配（§12.4）。',
+    '不接受萬用字元 (*)，請使用 include_subdomains 勾選框控制子網域匹配。',
   'dns.error.INVALID_LABEL':
     '網域 label 格式無效，必須為包含至少兩個有效 DNS label 的名稱。',
 
   // Admin Audit (§14.2, §18.1)
-  'admin.audit.title': '操作與安全稽核紀錄 (§14.2, §18.1)',
+  'admin.audit.title': '操作與安全稽核紀錄',
   'admin.audit.subtitle':
-    '唯讀、已去敏的設定與權限變更歷史（append-only）。依規格不提供任何刪除歷史紀錄的按鈕（§18.1）。',
+    '唯讀、已去敏的設定與權限變更歷史（append-only）。不提供任何刪除歷史紀錄的按鈕。',
   'admin.audit.filter.resource': '資源類型篩選',
   'admin.audit.filter.search': '搜尋 Request ID / 操作者 / 動作',
   'admin.audit.col.time': '發生時間 (UTC)',
@@ -568,7 +567,7 @@ export const zhTW = {
   'admin.nodeDetail.pubActions.unpublishBtn': '設為未上架 (Unpublish)',
   'admin.nodeDetail.retireSectionTitle': '退役並移除節點服務 (Retire Node, DELETE)',
   'admin.nodeDetail.retireNote':
-    '退役會撤銷憑證、移除路由並將節點標記為 retired；已在進行中的更新批次目標會轉為 cancelled（§13.12）。',
+    '退役會撤銷憑證、移除路由並將節點標記為 retired；已在進行中的更新批次目標會轉為 cancelled。',
   'admin.nodeDetail.retireReasonLabel': '退役原因說明',
   'admin.nodeDetail.retireBtn': '執行節點退役 (Retire Node)',
   'admin.nodeDetail.editForm.clearCapacity': '清除節點容量上限 (clear_capacity)',
@@ -578,9 +577,8 @@ export const zhTW = {
   'admin.enrollment.form.deliveryPreinstalled':
     '預裝設備出貨 (preinstalled — 預設 7 天有效)',
   'admin.enrollment.form.reinstallNodeId':
-    '重裝既有節點 ID（選填 node_id，保留邏輯節點並換發新 Incarnation，AT07）',
-  'admin.updates.registerReleaseTitle':
-    '登錄已簽章發行版本 (Register Signed Release, §14.2)',
+    '重裝既有節點 ID（選填 node_id，保留邏輯節點並換發新 Incarnation）',
+  'admin.updates.registerReleaseTitle': '登錄已簽章發行版本',
   'admin.updates.registerReleaseBtn': '登錄新發行版本',
   'admin.updates.needsAttentionBadge': '需人工留意 (needs_attention)',
   'admin.updates.unconfirmedBadge': '逾時未確認 (unconfirmed)',
@@ -593,8 +591,7 @@ export const zhTW = {
   'admin.memberDetail.clearDeviceLimitOverride': '清除裝置上限覆寫（回復方案預設值）',
   'admin.memberDetail.notesLabel': '管理員內部備註 (notes)',
   'admin.memberDetail.savePatchBtn': '儲存會員設定 (If-Match)',
-  'admin.fup.overridesTitle':
-    '單一會員臨時公平使用例外覆寫 (Temporary FUP Overrides, §11.1)',
+  'admin.fup.overridesTitle': '單一會員臨時公平使用例外覆寫',
   'admin.fup.addOverrideBtn': '+ 新增臨時例外覆寫',
   'admin.fup.planSectionTitle':
     '建立方案政策修訂 (Create Plan Policy Revision, schema: plan)',
@@ -622,9 +619,9 @@ export const zhTW = {
   'admin.updates.manifestJsonLabel': 'Signed Manifest Envelope JSON',
 
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
-  'admin.groups.title': '會員與出口群組管理 (Member Groups, D-057)',
+  'admin.groups.title': '會員與出口群組管理',
   'admin.groups.subtitle':
-    '管理控制面邏輯會員／出口群組 (MemberGroup) 及其綁定出口數量。會員端介面絕不顯示內部群組 ID（§18.4, D-057）。',
+    '管理控制面邏輯會員／出口群組 (MemberGroup) 及其綁定出口數量。會員端介面絕不顯示內部群組 ID。',
   'admin.groups.col.code': '群組代碼 (code)',
   'admin.groups.col.name': '顯示名稱 (name)',
   'admin.groups.col.groupId': '群組 ID (group_id)',
@@ -641,14 +638,14 @@ export const zhTW = {
   'admin.groups.validationNameError':
     '群組名稱格式不符 (422 /name)：必須為 1–120 字元且不可空白。',
 
-  'admin.nodeDetail.attachedGroups.title': '出口綁定群組 (Exit Attached Groups, D-057)',
+  'admin.nodeDetail.attachedGroups.title': '出口綁定群組',
   'admin.nodeDetail.attachedGroups.none': '尚未綁定任何群組',
   'admin.nodeDetail.attachedGroups.selectLabel':
     '選擇發布時一併替換的綁定群組 (PUT /publication group_ids，需 If-Match ETag)',
   'admin.nodeDetail.attachedGroups.simulateConflictBtn':
     '模擬他人同時修改出口發布／群組衝突 (觸發 PUT /publication 412)',
 
-  'admin.nodeDetail.checks.title': '節點本機安全與健康檢查明細 (Node Checks, D-058)',
+  'admin.nodeDetail.checks.title': '節點本機安全與健康檢查明細',
   'admin.nodeDetail.checks.col.name': '檢查項目 (name)',
   'admin.nodeDetail.checks.col.status': '狀態 (status)',
   'admin.nodeDetail.checks.col.errorCode': '錯誤碼 (error_code)',
@@ -669,8 +666,7 @@ export const zhTW = {
   'admin.nodeDetail.servingRead.rejected': '未通過驗證',
   'admin.nodeDetail.servingRead.diagnostic': '診斷內容',
 
-  'admin.dns.threatFeedStatus.title':
-    '外部威脅情報名單同步與最後良好版本狀態 (Threat Feed Status, §12.5, D-058)',
+  'admin.dns.threatFeedStatus.title': '外部威脅情報名單同步與最後良好版本狀態',
   'admin.dns.threatFeedStatus.bootstrapEmpty':
     '初始空白狀態（尚未完成首次抓取，bootstrap-empty / last_result=never）',
   'admin.dns.threatFeedStatus.lastGood':
@@ -698,10 +694,9 @@ export const zhTW = {
     '略過前端範圍攔截以測試後端 422 欄位驗證 (Send raw value to server)',
 
   // Follow-up 8: Typed DNS Policy Evidence (D-056) & Rolled-Back Candidate Health (D-062)
-  'admin.nodeDetail.dnsEvidence.title':
-    '節點回報之 DNS 政策套用證據 (Node-Reported DNS Policy Evidence, D-056)',
+  'admin.nodeDetail.dnsEvidence.title': '節點回報之 DNS 政策套用證據',
   'admin.nodeDetail.dnsEvidence.disclaimer':
-    '注意：此處數值由節點回報（reported by the node），僅供維運對照，絕非中央驗證已套用之證明（never central proof of apply，D-056）。',
+    '注意：此處數值由節點回報，僅供維運對照，絕非中央驗證已套用之證明。',
   'admin.nodeDetail.dnsEvidence.notReported': '尚未回報 (not yet reported)',
   'admin.nodeDetail.dnsEvidence.documentId': '解析器文件 ID (document_id)',
   'admin.nodeDetail.dnsEvidence.contentSha256': '文件內容 SHA-256 (content_sha256)',
@@ -712,8 +707,7 @@ export const zhTW = {
   'admin.nodeDetail.dnsEvidence.feedsTitle': '節點回報之威脅名單摘要 (feeds)',
   'admin.nodeDetail.dnsEvidence.feedsEmpty': '無附掛威脅名單 (0 feeds)',
 
-  'admin.updates.rollbackHealth.sectionTitle':
-    '自動退回目標之版本健康檢查對照 (Rollback Health Comparison, D-062)',
+  'admin.updates.rollbackHealth.sectionTitle': '自動退回目標之版本健康檢查對照',
   'admin.updates.rollbackHealth.restoredTitle':
     '已復原版本健康檢查 (Restored Release Checks — health)',
   'admin.updates.rollbackHealth.restoredReleaseLabel':
@@ -733,8 +727,7 @@ export const zhTW = {
 
   // Follow-up 11: Operator Fleet Configuration Settings (D-065, §16.3)
   'nav.admin.settings': '系統設定 (Fleet Config)',
-  'admin.settings.title':
-    '全艦隊設定與離線服務租約上限 (Fleet Configuration, §16.3, D-065)',
+  'admin.settings.title': '全艦隊設定與離線服務租約上限',
   'admin.settings.subtitle':
     '管理中央簽發與續約節點服務租約 (ServingLease) 時所使用的離線寬限秒數上限 (max_offline_lease_seconds)。',
   'admin.settings.currentCardTitle':
@@ -742,25 +735,23 @@ export const zhTW = {
   'admin.settings.currentSecondsLabel':
     '目前離線服務租約上限 (max_offline_lease_seconds)',
   'admin.settings.defaultSecondsLabel':
-    '規格預設值與 §16.3 硬性上限 (default_max_offline_lease_seconds)',
+    '預設值與硬性上限 (default_max_offline_lease_seconds)',
   'admin.settings.updatedAtLabel': '最後更新時間 (updated_at)',
   'admin.settings.resourceVersionLabel': '資源版本 ／ ETag (resource_version)',
-  'admin.settings.semanticsTitle':
-    '租約生效語意與 §16.3 規範說明 (Lease Semantics & §16.3 Ceiling)',
+  'admin.settings.semanticsTitle': '租約生效語意與上限說明',
   'admin.settings.semanticsNewLeasesOnly':
     '此設定值僅套用於變更儲存後新簽發或續約之服務租約 (applies only to leases issued or renewed after the change)。',
   'admin.settings.semanticsExistingLeases':
-    '已簽發之既有租約在下次續約前仍維持其原簽發值，不會溯及既往縮短或延長，亦不影響 §16.3 單調遞增防重放規則 (already issued leases keep their value until renewal)。',
-  'admin.settings.semanticsCeilingNote':
-    '86400 秒（24 小時）為規格 §16.3 所定之硬性上限（ceiling），而非建議值 (86400 is the §16.3 ceiling, not a recommendation)。',
+    '已簽發之既有租約在下次續約前仍維持其原簽發值，不會溯及既往縮短或延長，亦不影響單調遞增防重放規則。',
+  'admin.settings.semanticsCeilingNote': '86400 秒（24 小時）為硬性上限，而非建議值。',
   'admin.settings.sub900Warning':
-    '警告：低於 900 秒（15 分鐘）之設定會大幅縮短控制面短暫中斷時的離線續航寬限；60 秒下限僅供實驗室與自動化故障注入測試（如 AT29）使用，惟介面不攔截任何 API 允許之數值。',
+    '警告：低於 900 秒（15 分鐘）之設定會大幅縮短控制面短暫中斷時的離線續航寬限；60 秒下限僅供實驗室與自動化故障注入測試使用，惟介面不攔截任何 API 允許之數值。',
   'admin.settings.formTitle': '變更離線服務租約上限 (PUT /api/v1/admin/fleet-config)',
   'admin.settings.leaseSecondsInputLabel':
     '新離線服務租約上限秒數 (max_offline_lease_seconds，API 允許範圍 60–86400 秒)',
   'admin.settings.reasonInputLabel':
     '變更原因說明 (reason，必填 1–500 字元，寫入稽核紀錄)',
-  'admin.settings.reasonPlaceholder': '例如：Shorten new leases for the AT29 lab.',
+  'admin.settings.reasonPlaceholder': '例如：為實驗室測試縮短新租約。',
   'admin.settings.submitBtn': '儲存全艦隊設定 (Send If-Match & Idempotency-Key)',
   'admin.settings.savedBanner':
     '全艦隊設定已更新（HTTP 200 OK）：目前 max_offline_lease_seconds = {seconds} 秒（資源版本 {version}）。',

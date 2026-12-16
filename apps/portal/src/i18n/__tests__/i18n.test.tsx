@@ -115,6 +115,21 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
     }
   });
 
+  it('TestLocaleParity_NoScreenTextShowsSpecReferences', () => {
+    // Admin screens keep their technical terms, but no screen shows spec section
+    // numbers, requirement or acceptance IDs, or decision numbers.
+    const specReference =
+      /§\s*\d|\bD-\d{3}\b|\b[A-Z]{2,6}\d{2}\b|AGENTS\.md|PROJECT_SPEC/;
+    let checked = 0;
+    for (const dict of [zhTW, en]) {
+      for (const [key, text] of Object.entries(dict)) {
+        checked += 1;
+        expect(text, key).not.toMatch(specReference);
+      }
+    }
+    expect(checked).toBe(Object.keys(zhTW).length * 2);
+  });
+
   it('TestMEM01_ErrorsAMemberCanMeetUsePlainWords', () => {
     // Codes a member's own requests can return; node, release and admin codes are
     // only shown to admins.
