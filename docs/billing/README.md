@@ -56,8 +56,12 @@ rights. Changing limits requires reviewing already issued grants/grace periods.
 
 1. Verify the provider signature over the exact raw body before parsing or
    persisting anything. Remove card/payment-method metadata before storage; reject unexpected full
-   card inputs or credentials. Configure only the required event types and do not
-   expand payment methods into webhooks.
+   card inputs or credentials. A payload that is not exactly one JSON value, that
+   repeats a member name within an object or that is itself a card object is
+   refused, and member names are compared with `strings.EqualFold`, as Go's JSON
+   decoder matches them, so no spelling the decoder accepts for a card member's name
+   hides card data from the scrub (#674). Configure only the required event types
+   and do not expand payment methods into webhooks.
 2. Encrypt the authenticated, minimized payload with AES-256-GCM. Raw bytes
    are retained unchanged when no card metadata needs removal. The encrypted envelope has
    a key ID, random nonce and ciphertext; provider/event identity is authenticated

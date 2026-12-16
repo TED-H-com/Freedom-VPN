@@ -1,0 +1,110 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 101](docs/handover/follow-up-101.md), #671 and #672 at 88938591.\n**Previous archived checkpoint:** [follow-up 100](docs/handover/follow-up-100.md), #669 and #670 at 4465b914.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 102](docs/handover/follow-up-102.md), #673 and #674 at 32e8ca3d.\n**Previous archived checkpoint:** [follow-up 101](docs/handover/follow-up-101.md), #671 and #672 at 88938591.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 101](docs/handover/follow-up-101.md)，#671 與 #672，版本 88938591。\n**前次封存的交付切點：**[follow-up 100](docs/handover/follow-up-100.md)，#669 與 #670，版本 4465b914。\n",
+    "after": "**最近封存的交付切點：**[follow-up 102](docs/handover/follow-up-102.md)，#673 與 #674，版本 32e8ca3d。\n**前次封存的交付切點：**[follow-up 101](docs/handover/follow-up-101.md)，#671 與 #672，版本 88938591。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 102](handover/follow-up-102.md) records #673 and #674 at `32e8ca3d`. Six fuzz targets now feed generated input to the code that reads data from the network: resolver answers, billing webhooks and their signatures, signed envelopes, forwarded client addresses and node certificate requests (#674). `make go-fuzz-smoke` fuzzes each target for ten seconds, and CI runs it in the Go workflow's `fuzz` job. Fuzzing and a review found five faults, which #674 fixes. A resolver answer with a record cut short in its authority section made the parser loop forever. The billing webhook scrub kept card data in four cases: in an earlier copy of a repeated member name or in a second JSON value, in a card object whose `object` member was not written in lower case, in a payload that was itself a card object, and under member names that Go's JSON decoder matches although they differ in more than case, such as `laſt4` with a long s. The scrub now refuses a payload that is not exactly one JSON value or that repeats a member name, refuses a payload that is itself a card object, and compares member names as Go's decoder does. Stripe sends none of these payloads. The billing guide's payment pipeline and the control guide's checks describe the change. Fuzzing tries only inputs that it derives from its seeds within the time it runs, so a clean run does not show that no other input fails. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 49813,
+    "before": "[follow-up 101](handover/follow-up-101.md) preserves #671 and #672\nat `88938591`. The earlier [follow-up 100](handover/follow-up-100.md)\nretains #669 and #670 at `4465b914`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 102](handover/follow-up-102.md) preserves #673 and #674\nat `32e8ca3d`. The earlier [follow-up 101](handover/follow-up-101.md)\nretains #671 and #672 at `88938591`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 102](handover/follow-up-102.md) 記錄 `32e8ca3d` 的 #673 與 #674。六個模糊測試（fuzz）目標現在以產生的輸入測試讀取網路資料的程式碼：解析器回應、帳務 webhook 與其簽章、簽署信封、轉送的用戶端位址，以及節點憑證請求（#674）。`make go-fuzz-smoke` 對每個目標進行十秒模糊測試，CI 在 Go 工作流程的 `fuzz` 工作中執行它。模糊測試與一次審查找到五個缺陷，#674 已修正。解析器回應的授權區段中若有被截斷的紀錄，解析器會無限迴圈。帳務 webhook 的清除程序在四種情況下保留了卡片資料：重複成員名稱的較早一份或第二個 JSON 值中的資料、`object` 成員不是以小寫寫成的卡片物件、本身就是卡片物件的內容，以及與目標名稱不只大小寫不同、但 Go 的 JSON 解碼器仍視為相同的成員名稱，例如以長 s 寫成的 `laſt4`。清除程序現在拒絕不恰好是一個 JSON 值或重複成員名稱的內容，拒絕本身就是卡片物件的內容，並以 Go 解碼器的方式比對成員名稱。Stripe 不會送出這些內容。帳務指南的付款流程與 control 指南的檢查章節描述此變更。模糊測試只嘗試它在執行時間內由種子衍生的輸入，因此測試全數通過不代表其他輸入都不會失敗。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 46900,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 101](handover/follow-up-101.md)\n保存 `88938591` 的 #671 與 #672 交付切點；較早的\n[follow-up 100](handover/follow-up-100.md) 保留 `4465b914` 的 #669 與 #670。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 102](handover/follow-up-102.md)\n保存 `32e8ca3d` 的 #673 與 #674 交付切點；較早的\n[follow-up 101](handover/follow-up-101.md) 保留 `88938591` 的 #671 與 #672。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 3834,
+    "before": "   card inputs or credentials. Configure only the required event types and do not\n   expand payment methods into webhooks.\n",
+    "after": "   card inputs or credentials. A payload that is not exactly one JSON value, that\n   repeats a member name within an object or that is itself a card object is\n   refused, and member names are compared with `strings.EqualFold`, as Go's JSON\n   decoder matches them, so no spelling the decoder accepts for a card member's name\n   hides card data from the scrub (#674). Configure only the required event types\n   and do not expand payment methods into webhooks.\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 24093,
+    "before": "",
+    "after": "make go-fuzz-smoke\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 24821,
+    "before": "",
+    "after": "\n`make go-fuzz-smoke` runs each fuzz target in the packages that read network\ninput, the billing webhooks, resolver answers, forwarded client addresses, node\ncertificate requests and signed envelopes, for ten seconds, and CI runs it in the\nGo workflow's `fuzz` job (#674). A fuzz target feeds generated input to one parser\nand fails when a property it states does not hold. Go saves an input that fails\nunder the package's `testdata/fuzz`; committed there, it runs with every\n`go test`. A test in `tests/ci` fails when a fuzz target runs in no CI job.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 101](follow-up-101.md).\n",
+    "after": "**Current cut:** [follow-up 102](follow-up-102.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](../handover/follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 100](../handover/follow-up-100.md), #669 and #670 at `4465b914`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; the registers below retain that cut's content.\n"
+  }
+]
