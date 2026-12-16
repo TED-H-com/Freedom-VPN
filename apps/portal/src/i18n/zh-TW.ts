@@ -448,6 +448,9 @@ export const zhTW = {
   'admin.dns.includeSubdomains': '涵蓋所有子網域（只比對完整的網域層級）',
   'admin.dns.reasonInput': '規則原因',
   'admin.dns.addRuleSubmit': '新增規則至草稿',
+  'admin.dns.noRuleSetNote':
+    '目前還沒有網域規則集。新增第一條規則時，會以你選擇的代碼建立規則集。',
+  'admin.dns.ruleSetCodeLabel': '規則集代碼（小寫英文字母、數字、- 與 _）',
   'admin.dns.previewTitle': '用使用中的規則檢查網域',
   'admin.dns.previewInput': '要檢查的網域',
   'admin.dns.previewOutcome.blocked_admin': '使用中的規則會阻擋：查詢會回報網域不存在。',

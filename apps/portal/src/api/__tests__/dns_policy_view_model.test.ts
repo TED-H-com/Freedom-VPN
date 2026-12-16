@@ -94,4 +94,28 @@ describe('src/api/view-models buildDnsPolicyViewModel', () => {
     // The rules in use stay those of the active revision.
     expect(vm?.rules.map((r) => r.domain)).not.toContain('tracker.example.org');
   });
+
+  it('TestDNS_FreshInstallHasNoRuleSetToPublishOrRollBack', () => {
+    const policies = buildInitialPolicyDefinitions();
+    policies.items = policies.items.filter(
+      (d) => d.type !== 'domain_rule_set' && d.type !== 'dns_profile',
+    );
+    const vm = buildDnsPolicyViewModel(policies);
+    expect(vm.rule_set_definition_id).toBeNull();
+    expect(vm.rule_set_resource_version).toBeNull();
+    expect(vm.desired_revision).toBeNull();
+    expect(vm.rules).toEqual([]);
+    expect(vm.pending_rules).toBeNull();
+    expect(vm.publish_target).toBeNull();
+    expect(vm.rollback_target).toBeNull();
+    expect(vm.profile_code).toBeNull();
+    // Threat feeds are their own policies and still show.
+    expect(vm.threat_feeds.length).toBeGreaterThan(0);
+  });
+
+  it('TestDNS_RulesWithoutAProfileApplyToEveryProfile', () => {
+    const policies = buildInitialPolicyDefinitions();
+    policies.items = policies.items.filter((d) => d.type !== 'dns_profile');
+    expect(buildDnsPolicyViewModel(policies).profile_code).toBeNull();
+  });
 });
