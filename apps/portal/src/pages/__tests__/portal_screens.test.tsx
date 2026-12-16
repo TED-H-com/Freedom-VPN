@@ -121,7 +121,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('simulate-conflict-btn'));
     const conflictDialog = await screen.findByTestId('conflict-dialog');
     expect(conflictDialog).toBeInTheDocument();
-    expect(conflictDialog).toHaveTextContent('412');
+    expect(conflictDialog).toHaveTextContent('版本衝突');
 
     await user.click(screen.getByTestId('conflict-reload-btn'));
     await waitFor(() => {
@@ -427,14 +427,14 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
     expect(screen.getByTestId('group-code-field-error')).toHaveTextContent('/code');
 
-    // 409 conflict on duplicate code
+    // duplicate code is refused
     await user.clear(screen.getByTestId('group-code-input'));
     await user.clear(screen.getByTestId('group-name-input'));
     await user.type(screen.getByTestId('group-code-input'), 'standard-exits');
     await user.type(screen.getByTestId('group-name-input'), 'Unique Name');
     await user.click(screen.getByTestId('group-create-submit-btn'));
     expect(await screen.findByTestId('group-conflict-field-error')).toHaveTextContent(
-      '409',
+      '群組代碼或名稱已存在',
     );
 
     // 201 create valid group

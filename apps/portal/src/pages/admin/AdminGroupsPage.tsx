@@ -16,7 +16,6 @@ export function AdminGroupsPage(): React.ReactElement {
   const [createActionId, setCreateActionId] = useState(
     () => `create-admin-group:${createUuidV4()}`,
   );
-  const [conflictServerMsg, setConflictServerMsg] = useState<string | null>(null);
   const [hasConflictError, setHasConflictError] = useState(false);
   const [codeErrDetail, setCodeErrDetail] = useState<{
     field: string;
@@ -48,7 +47,6 @@ export function AdminGroupsPage(): React.ReactElement {
     e.preventDefault();
     setError(null);
     setHasConflictError(false);
-    setConflictServerMsg(null);
     setCodeErrDetail(null);
     setNameErrDetail(null);
     setValidationFields([]);
@@ -64,7 +62,6 @@ export function AdminGroupsPage(): React.ReactElement {
       if (err instanceof ApiError) {
         if (err.status === 409 || err.code === 'STATE_CONFLICT') {
           setHasConflictError(true);
-          setConflictServerMsg(err.serverMessage ?? null);
         } else if (err.status === 422 || err.code === 'VALIDATION_FAILED') {
           let fields = err.fieldErrors;
           if (fields.length === 0) {
@@ -119,9 +116,7 @@ export function AdminGroupsPage(): React.ReactElement {
               data-testid="group-conflict-field-error"
               style={{ marginBottom: '0.75rem' }}
             >
-              {conflictServerMsg
-                ? `${t('admin.groups.conflictError')} (${conflictServerMsg})`
-                : t('admin.groups.conflictError')}
+              {t('admin.groups.conflictError')}
             </div>
           )}
           {validationFields.length > 0 && (
@@ -160,7 +155,6 @@ export function AdminGroupsPage(): React.ReactElement {
                 onChange={(e) => {
                   setCode(e.target.value);
                   setHasConflictError(false);
-                  setConflictServerMsg(null);
                   setCodeErrDetail(null);
                   setCreateActionId(`create-admin-group:${createUuidV4()}`);
                 }}
@@ -189,7 +183,6 @@ export function AdminGroupsPage(): React.ReactElement {
                 onChange={(e) => {
                   setName(e.target.value);
                   setHasConflictError(false);
-                  setConflictServerMsg(null);
                   setNameErrDetail(null);
                   setCreateActionId(`create-admin-group:${createUuidV4()}`);
                 }}
