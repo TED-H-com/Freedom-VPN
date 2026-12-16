@@ -1311,7 +1311,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     ).toBeInTheDocument();
     expect(
       screen.getByTestId(`admin-device-status-${FENCED_PENDING_DEVICE_ID}`),
-    ).toHaveTextContent('authorized');
+    ).toHaveTextContent('已授權');
+    expect(
+      screen.getByTestId(`admin-device-status-${FENCED_PENDING_DEVICE_ID}`),
+    ).toHaveAttribute('data-status', 'authorized');
     expect(
       screen.queryByTestId(`admin-device-unconfirmed-badge-${FENCED_PENDING_DEVICE_ID}`),
     ).toBeNull();

@@ -13,12 +13,17 @@ import {
   memberSettingsPatch,
   type MemberSettingsDraft,
 } from '../../lib/memberSettings';
-import { entitlementBadgeClass, entitlementStateLabel } from '../../lib/memberWords';
+import { formatLocaleWithUtc } from '../../lib/datetime';
+import {
+  entitlementBadgeClass,
+  entitlementStateLabel,
+  grantSourceLabel,
+} from '../../lib/memberWords';
 import { toggleExitGroup } from '../../lib/planDraft';
 
 export function AdminMemberDetailPage(): React.ReactElement {
   const { memberId = '' } = useParams<{ memberId: string }>();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
   const queryClient = useQueryClient();
@@ -493,11 +498,21 @@ export function AdminMemberDetailPage(): React.ReactElement {
                     {grant.grant_id}
                   </td>
                   <td>
-                    <span className="badge badge-info">{grant.source}</span>
+                    <span
+                      className="badge badge-info"
+                      data-testid={`admin-grant-source-${grant.grant_id}`}
+                      data-source={grant.source}
+                    >
+                      {inWords(grantSourceLabel(grant.source), grant.source)}
+                    </span>
                   </td>
                   <td>{grant.reason}</td>
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    {grant.valid_from} → {grant.valid_until}
+                  <td
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`admin-grant-window-${grant.grant_id}`}
+                  >
+                    {formatLocaleWithUtc(grant.valid_from, locale)} →{' '}
+                    {formatLocaleWithUtc(grant.valid_until, locale)}
                   </td>
                 </tr>
               ))}
