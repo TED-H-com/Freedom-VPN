@@ -7,6 +7,13 @@ import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
+import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
+import {
+  memberSettingsDraftFrom,
+  memberSettingsPatch,
+  type MemberSettingsDraft,
+} from '../../lib/memberSettings';
+import { toggleExitGroup } from '../../lib/planDraft';
 
 export function AdminMemberDetailPage(): React.ReactElement {
   const { memberId = '' } = useParams<{ memberId: string }>();
@@ -22,9 +29,14 @@ export function AdminMemberDetailPage(): React.ReactElement {
   const [grantReason, setGrantReason] = useState('');
   const [grantReasonMissing, setGrantReasonMissing] = useState(false);
 
-  const [displayName, setDisplayName] = useState<string>('');
-  const [memberGroups, setMemberGroups] = useState<string>('');
-  const [notes, setNotes] = useState<string>('');
+  const [settings, setSettings] = useState<MemberSettingsDraft>({
+    displayName: '',
+    groupIds: [],
+    notes: '',
+  });
+  const [settingsProblems, setSettingsProblems] = useState<FieldErrorLike[]>([]);
+  const [settingsUnchanged, setSettingsUnchanged] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
@@ -39,11 +51,15 @@ export function AdminMemberDetailPage(): React.ReactElement {
   const m = memberQuery.data?.data;
   const etag = memberQuery.data?.etag ?? undefined;
 
+  // The group choices come from the operator's own group list.
+  const groupsQuery = useQuery({
+    queryKey: ['admin', 'groups'],
+    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+  });
+
   useEffect(() => {
     if (m) {
-      setDisplayName(m.display_name ?? '');
-      setMemberGroups(m.member_group_ids.join(', '));
-      setNotes(m.notes ?? '');
+      setSettings(memberSettingsDraftFrom(m));
     }
   }, [m]);
 
@@ -101,23 +117,47 @@ export function AdminMemberDetailPage(): React.ReactElement {
     }
   };
 
+  const groups = groupsQuery.data?.items ?? [];
+  const listedGroupIds = new Set(groups.map((g) => g.group_id));
+  // A saved or chosen group missing from the list still shows, so unticking
+  // it can be undone. Until the list arrives, every group would look unlisted.
+  const unlistedGroupIds = groupsQuery.data
+    ? [...new Set([...m.member_group_ids, ...settings.groupIds])].filter(
+        (id) => !listedGroupIds.has(id),
+      )
+    : [];
+  const toggleGroup = (groupId: string, checked: boolean) => {
+    setSettings((prev) => ({
+      ...prev,
+      groupIds: toggleExitGroup(prev.groupIds, groupId, checked),
+    }));
+  };
+
+  // Sends only what the operator changed: a change to the groups recomputes
+  // the member's entitlement, so a note alone must not send them.
   const handleSavePatch = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSettingsSaved(false);
+    const { patch, problems } = memberSettingsPatch(settings, m);
+    setSettingsProblems(problems);
+    const unchanged = problems.length === 0 && Object.keys(patch).length === 0;
+    setSettingsUnchanged(unchanged);
+    if (problems.length > 0 || unchanged) {
+      return;
+    }
     try {
-      await apiClient.updateMember(
+      const res = await apiClient.updateMember(
         m.member_id,
-        {
-          display_name: displayName.trim() || undefined,
-          member_group_ids: memberGroups
-            .split(',')
-            .map((g) => g.trim())
-            .filter(Boolean),
-          notes: notes.trim() || undefined,
-        },
+        patch,
         etag,
         `patch-member:${m.member_id}:${m.resource_version}:${Date.now()}`,
       );
+      if ('operation_id' in res.data) {
+        setActiveOp(res.data);
+      } else {
+        setSettingsSaved(true);
+      }
       await queryClient.invalidateQueries({ queryKey: ['admin', 'member', memberId] });
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) setConflictError(err);
@@ -261,25 +301,15 @@ export function AdminMemberDetailPage(): React.ReactElement {
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="member-display-name-input">
-                {t('admin.memberDetail.deviceLimitLabel')}
+                {t('admin.memberDetail.displayNameLabel')}
               </label>
               <input
                 id="member-display-name-input"
                 data-testid="member-display-name-input"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label htmlFor="member-groups-input">
-                {t('admin.memberDetail.clearDeviceLimit')}
-              </label>
-              <input
-                id="member-groups-input"
-                data-testid="member-groups-input"
-                className="mono"
-                value={memberGroups}
-                onChange={(e) => setMemberGroups(e.target.value)}
+                value={settings.displayName}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, displayName: e.target.value }))
+                }
               />
             </div>
             <div className="form-group">
@@ -289,11 +319,89 @@ export function AdminMemberDetailPage(): React.ReactElement {
               <input
                 id="member-notes-input"
                 data-testid="member-notes-input"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                aria-describedby="member-notes-hint"
+                value={settings.notes}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, notes: e.target.value }))
+                }
               />
+              <div
+                id="member-notes-hint"
+                style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+              >
+                {t('admin.memberDetail.notesHint')}
+              </div>
             </div>
+            <fieldset
+              className="form-group"
+              style={{ gridColumn: '1 / -1' }}
+              data-testid="member-groups"
+            >
+              <legend>{t('admin.memberDetail.groupsLabel')}</legend>
+              <ApiErrorAlert error={groupsQuery.error} testId="member-groups-error" />
+              {groupsQuery.isLoading && (
+                <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
+              )}
+              {!groupsQuery.isLoading &&
+                !groupsQuery.error &&
+                groups.length === 0 &&
+                unlistedGroupIds.length === 0 && (
+                  <div data-testid="member-no-groups">
+                    {t('admin.memberDetail.noGroups')}{' '}
+                    <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
+                  </div>
+                )}
+              {groups.map((g) => (
+                <div key={g.group_id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`member-group-${g.group_id}`}
+                      checked={settings.groupIds.includes(g.group_id)}
+                      onChange={(e) => toggleGroup(g.group_id, e.target.checked)}
+                    />{' '}
+                    {g.name} <span className="mono">{g.code}</span>
+                  </label>
+                </div>
+              ))}
+              {unlistedGroupIds.map((id) => (
+                <div key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`member-group-${id}`}
+                      checked={settings.groupIds.includes(id)}
+                      onChange={(e) => toggleGroup(id, e.target.checked)}
+                    />{' '}
+                    <span className="mono">{id}</span> {t('admin.fup.planGroupNotListed')}
+                  </label>
+                </div>
+              ))}
+            </fieldset>
           </div>
+          {settingsProblems.length > 0 && (
+            <div
+              className="alert alert-danger"
+              role="alert"
+              data-testid="member-settings-problems"
+            >
+              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                {settingsProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {settingsUnchanged && (
+            <div role="status" data-testid="member-settings-unchanged">
+              {t('admin.memberDetail.settingsUnchanged')}
+            </div>
+          )}
+          {settingsSaved && (
+            <div role="status" data-testid="member-settings-saved">
+              {t('admin.memberDetail.settingsSaved')}
+            </div>
+          )}
           <button
             type="submit"
             className="btn btn-primary"

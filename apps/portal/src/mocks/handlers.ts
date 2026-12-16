@@ -1182,9 +1182,48 @@ export const handlers = [
     }
 
     const body = (await request.json()) as MemberPatchRequest;
+    // Like control, an unknown group refuses the whole patch.
+    const unknownGroup = (body.member_group_ids ?? []).some(
+      (id) => !state.groups.some((g) => g.group_id === id),
+    );
+    if (unknownGroup) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'Request validation failed.',
+        false,
+        {
+          fields: [{ field: '/member_group_ids', reason: 'invalid' }],
+        },
+      );
+    }
     const nextVer = String(BigInt(state.memberDetail.resource_version) + 1n);
-    const nextRev = String(BigInt(state.memberDetail.entitlement.revision) + 1n);
     state.memberDetail.resource_version = nextVer;
+    if (body.display_name !== undefined) {
+      state.memberDetail.display_name = body.display_name;
+    }
+    if (body.notes !== undefined) {
+      state.memberDetail.notes = body.notes;
+    }
+    if (body.member_group_ids !== undefined) {
+      state.memberDetail.member_group_ids = [...body.member_group_ids];
+    }
+    const summary = state.memberList.items.find((m) => m.member_id === memberId);
+    if (summary) {
+      summary.resource_version = nextVer;
+      if (body.display_name !== undefined) {
+        summary.display_name = body.display_name;
+      }
+    }
+
+    // Only a suspension or group change recomputes the entitlement and
+    // answers with an operation; a name or notes change answers 200.
+    if (body.admin_suspended === undefined && body.member_group_ids === undefined) {
+      return HttpResponse.json(state.memberDetail, {
+        headers: { ETag: `"${nextVer}"` },
+      });
+    }
+    const nextRev = String(BigInt(state.memberDetail.entitlement.revision) + 1n);
     state.memberDetail.entitlement.revision = nextRev;
 
     const suspended = body.admin_suspended ?? state.memberDetail.suspension.suspended;
@@ -1198,15 +1237,17 @@ export const handlers = [
       suspended_by: suspended ? '6a7d5389-5347-41a4-9cd7-768e07072254' : null,
     };
 
-    const summary = state.memberList.items.find((m) => m.member_id === memberId);
     if (summary) {
       summary.entitlement.admin_suspended = suspended;
       summary.entitlement.state = state.memberDetail.entitlement.state;
-      summary.resource_version = nextVer;
     }
 
+    let kind: 'member.update' | 'member.suspend' | 'member.unsuspend' = 'member.update';
+    if (body.admin_suspended !== undefined) {
+      kind = body.admin_suspended ? 'member.suspend' : 'member.unsuspend';
+    }
     const op = createTrackedOperation(
-      suspended ? 'member.suspend' : 'member.unsuspend',
+      kind,
       'member',
       memberId,
       [
