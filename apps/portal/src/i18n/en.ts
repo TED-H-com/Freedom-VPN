@@ -1096,7 +1096,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.feed.lastAttempt': 'Last attempt: {at}',
   'admin.dns.feed.nextDue': 'Next attempt: {at}',
   'admin.dns.previewDetail': 'Normalized query: {query} · matched: {source}',
-  'admin.dns.rulesTitle': 'Active and draft rules ({count})',
+  'admin.dns.rulesTitle': 'Rules in use ({count})',
+  'admin.dns.pendingRulesTitle':
+    'Revision {revision} is waiting to be published ({count} rules)',
+  'admin.dns.pendingRulesNote':
+    'New rules are added to this revision. Resolvers keep using the rules below until you publish it.',
   'admin.updates.releaseOption': '{version} (sequence {sequence} · {arch})',
   'admin.updates.resultPending': 'pending',
   'admin.updates.targetSummary': 'Node {node} · generation {generation} · state',

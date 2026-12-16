@@ -733,4 +733,78 @@ describe('Admin DNS policy page (§12.4)', () => {
       activations.stop();
     }
   }, 15000);
+
+  for (const [locale, waiting] of [
+    [
+      'en',
+      (revision: number, count: number) =>
+        `Revision ${revision} is waiting to be published (${count} rules)`,
+    ],
+    [
+      'zh-TW',
+      (revision: number, count: number) => `第 ${revision} 版等待發布（${count} 條規則）`,
+    ],
+  ] as const) {
+    it(`TestDNS_RulesAddedOneAfterAnotherStayInTheWaitingRevision_${locale}`, async () => {
+      const user = userEvent.setup();
+      const ruleSet = buildInitialPolicyDefinitions().items.find(
+        (d) => d.type === 'domain_rule_set',
+      );
+      const inUse =
+        ruleSet?.active_revision?.type === 'domain_rule_set'
+          ? (ruleSet.active_revision.payload as DomainRuleSetPayload).rules.length
+          : 0;
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        expect(screen.queryByTestId('dns-pending-rules')).toBeNull();
+
+        await replaceText(
+          user,
+          'dns-reason-input',
+          'Ad networks seen on the family plan',
+        );
+        await replaceText(user, 'dns-domain-input', 'tracker.example.org');
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        const pending = await screen.findByTestId('dns-pending-rules');
+        expect(within(pending).getByRole('heading', { level: 2 })).toHaveTextContent(
+          waiting(13, inUse + 1),
+        );
+        expect(screen.getByTestId('dns-pending-rules-table')).toHaveTextContent(
+          'tracker.example.org',
+        );
+
+        await replaceText(user, 'dns-domain-input', 'ads.example.org');
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(2));
+        const second = (capture.bodies[1]?.payload as DomainRuleSetPayload).rules;
+        expect(second.map((r) => r.domain).slice(0, 2)).toEqual([
+          'ads.example.org',
+          'tracker.example.org',
+        ]);
+        expect(second).toHaveLength(inUse + 2);
+
+        await waitFor(() =>
+          expect(
+            within(screen.getByTestId('dns-pending-rules')).getByRole('heading', {
+              level: 2,
+            }),
+          ).toHaveTextContent(waiting(14, inUse + 2)),
+        );
+        // The resolvers keep the active rules until the revision is published.
+        expect(
+          within(screen.getByTestId('dns-rules-table')).queryByText(
+            'tracker.example.org',
+          ),
+        ).toBeNull();
+        expect(
+          within(screen.getByTestId('dns-rules-table')).getAllByRole('row'),
+        ).toHaveLength(inUse + 1);
+      } finally {
+        capture.stop();
+      }
+      await assertAccessible(container);
+    }, 20000);
+  }
 });
