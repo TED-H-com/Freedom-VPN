@@ -1539,7 +1539,16 @@ export const handlers = [
     );
 
     const baseRev = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.PolicyRevision);
-    const nextRevNum = def ? String(BigInt(def.generation) + 1n) : '4';
+    // Control numbers a new revision after the newest one, so two revisions
+    // created before either is activated get different numbers.
+    const nextRevNum = def
+      ? String(
+          def.revisions.reduce(
+            (max, r) => (BigInt(r.revision) > max ? BigInt(r.revision) : max),
+            BigInt(def.generation),
+          ) + 1n,
+        )
+      : '4';
     const newRevId = `8d3b9d9a-d489-4583-a054-${nextRevNum.padStart(12, '0')}`;
     const createdRev: PolicyRevision = {
       ...baseRev,
