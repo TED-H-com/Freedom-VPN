@@ -131,6 +131,9 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 		return h
 	}
 	commands := &httpapi.Commands{Pool: d.Pool, Retention: time.Duration(c.IdempotencySeconds) * time.Second}
+	if e := commandTransactions(d.Metrics, commands, c.ControlDBMaxConnections); e != nil {
+		return nil, e
+	}
 	base := httpapi.Options{Config: c, Sessions: d.Browser, Agents: agents, Commands: commands, RateLimited: rateLimited}
 	publicAPI, e := httpapi.New(handlers, base)
 	if e != nil {

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/auth"
@@ -27,10 +29,79 @@ import (
 type ReplayHandler interface {
 	Replay(context.Context, string, db.IdempotencyRecord) (any, error)
 }
+
+// Commands runs each keyed command in one transaction from Pool. At most
+// TransactionLimit of those transactions are open at once, one fewer than
+// the pool's maximum size, because some command handlers take a second
+// connection from the same pool while their command transaction is open: a
+// usage upload records a rejected batch in a transaction that commits even
+// when the command rolls back (D-105), and node certificate and device
+// revocation commands read through the pool. Without the limit, commands can
+// hold every connection and each wait for a second until their request
+// deadline ends them. With it, a second acquire waits only for a connection
+// held by work that needs no further one, as long as no command holds more
+// than two connections at once; control's
+// fvpn_control_db_request_connections histogram shows the most any request
+// held. A command that finds every slot taken waits for one, in arrival
+// order, until its request context ends.
 type Commands struct {
 	Pool      *pgxpool.Pool
 	Retention time.Duration
+	// MaxTransactions is TransactionLimit when it is positive; otherwise the
+	// limit is one fewer than Pool's MaxConns, and at least one. Control sets
+	// it from control_db_max_connections, which sizes its pool.
+	MaxTransactions int
+
+	slotsOnce sync.Once
+	slots     chan struct{}
+	waits     atomic.Uint64
 }
+
+// commandSlots sizes the slots on first use, so every listener sharing this
+// Commands shares one limit.
+func (c *Commands) commandSlots() chan struct{} {
+	c.slotsOnce.Do(func() {
+		n := c.MaxTransactions
+		if n < 1 {
+			n = 1
+			if c.Pool != nil {
+				n = max(n, int(c.Pool.Config().MaxConns)-1)
+			}
+		}
+		c.slots = make(chan struct{}, n)
+	})
+	return c.slots
+}
+
+// openTransactionSlot waits for a command transaction slot and returns the
+// function that gives it back.
+func (c *Commands) openTransactionSlot(ctx context.Context) (func(), error) {
+	slots := c.commandSlots()
+	select {
+	case slots <- struct{}{}:
+		return func() { <-slots }, nil
+	default:
+	}
+	c.waits.Add(1)
+	select {
+	case slots <- struct{}{}:
+		return func() { <-slots }, nil
+	case <-ctx.Done():
+		return nil, apierr.Wrap(ctx.Err(), apierr.DependencyUnavailable, "Command persistence is unavailable.")
+	}
+}
+
+// TransactionLimit is how many command transactions may be open at once.
+func (c *Commands) TransactionLimit() int { return cap(c.commandSlots()) }
+
+// OpenTransactions is how many command transactions are open now, counting
+// from when a command takes its slot until its transaction has ended.
+func (c *Commands) OpenTransactions() int { return len(c.commandSlots()) }
+
+// TransactionWaits counts commands that found every slot taken and waited,
+// whether or not they got one before their request ended.
+func (c *Commands) TransactionWaits() uint64 { return c.waits.Load() }
+
 type commandState struct {
 	tx           pgx.Tx
 	record       db.IdempotencyRecord
@@ -148,7 +219,7 @@ func (c *Commands) middleware(handlers *Composite) gen.StrictMiddlewareFunc {
 				principalScope = "enrollment:" + fmt.Sprintf("%x", credential)
 			}
 			var record db.IdempotencyRecord
-			err = db.InTx(ctx, c.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+			err = c.inCommandTx(ctx, func(tx pgx.Tx) error {
 				var e error
 				record, e = db.BeginIdempotent(ctx, tx, db.IdempotencyScope{Principal: principalScope, Method: r.Method, Route: m.scope, KeyHash: kh[:], RequestHash: hash[:]}, c.Retention)
 				if e != nil {
@@ -184,6 +255,17 @@ func (c *Commands) middleware(handlers *Composite) gen.StrictMiddlewareFunc {
 			return response, nil
 		}
 	}
+}
+
+// inCommandTx runs fn in a command transaction once a slot is free and gives
+// the slot back when the transaction has ended, also when fn panics.
+func (c *Commands) inCommandTx(ctx context.Context, fn func(pgx.Tx) error) error {
+	release, err := c.openTransactionSlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return db.InTx(ctx, c.Pool, db.TxOptions{}, fn)
 }
 
 // ETag is the strong representation of a mutable resource's version (§14.5).
