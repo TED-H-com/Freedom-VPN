@@ -232,7 +232,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         page,
         request,
         'member',
-        '已套用（已取得實際觀測確認）',
+        '已完成，變更已生效。',
       );
       expect(revokePoll.polledStatuses.length).toBeGreaterThan(0);
       expect(revokePoll.polledStatuses).not.toContain('failed');
@@ -1284,7 +1284,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(errorAlert).toBeVisible();
     await expect(errorAlert).toContainText('STATE_CONFLICT');
     await expect(errorAlert).toContainText(
-      '資源目前狀態不允許此操作，請重新載入最新狀態後再試。',
+      '目前的狀態不允許這項操作，請重新整理頁面查看最新狀態。',
     );
 
     // 4. Filter back to authorization_unconfirmed=true and Re-authorize the fenced device end to end
