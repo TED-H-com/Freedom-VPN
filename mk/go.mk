@@ -9,7 +9,7 @@ TEST_TARGETS += go-test
 LINT_TARGETS += go-lint
 VERIFY_TARGETS += go-verify
 
-.PHONY: go-build go-test go-test-race go-test-integration go-lint go-verify go-tidy-check
+.PHONY: go-build go-test go-test-race go-fuzz-smoke go-test-integration go-lint go-verify go-tidy-check
 
 go-build:
 	@$(go-with-disk-tmp) for arch in amd64 arm64; do \
@@ -31,6 +31,25 @@ go-test:
 # the default 10.
 go-test-race:
 	@$(go-with-disk-tmp) CGO_ENABLED=1 go test -race -timeout 30m ./...
+
+# Packages that parse input from the network: resolver answers, signed
+# envelopes, billing webhooks, forwarded client addresses and node CSRs. The
+# smoke run gives every fuzz target in them FUZZ_TIME on inputs mutated from its
+# seeds and its testdata/fuzz corpus; go test fuzzes one target at a time.
+# pkg/decstr and pkg/canonjson are fuzzed by the contracts workflow.
+GO_FUZZ_PACKAGES = ./internal/billing ./internal/dnspolicy ./internal/httpapi ./internal/pki ./pkg/envelope
+FUZZ_TIME = 10s
+
+go-fuzz-smoke:
+	@$(go-with-disk-tmp) for package in $(GO_FUZZ_PACKAGES); do \
+		names=$$(go test -list '^Fuzz' $$package); found=0; \
+		for name in $$names; do \
+			case $$name in Fuzz*) ;; *) continue ;; esac; \
+			found=1; echo "fuzzing $$name in $$package for $(FUZZ_TIME)"; \
+			go test -run='^$$' -fuzz="^$$name\$$" -fuzztime=$(FUZZ_TIME) $$package; \
+		done; \
+		test "$$found" = 1 || { echo "no fuzz target in $$package"; exit 1; }; \
+	done
 
 go-test-integration:
 	@$(go-with-disk-tmp) go test -tags integration ./...
