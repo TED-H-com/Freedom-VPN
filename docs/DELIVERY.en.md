@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 96](handover/follow-up-96.md) records #661 and #662 at `c76a8184`. Each worker now exports the billing provider webhook events it has not applied yet in `fvpn_worker_billing_inbox{status}`, by `pending`, `processing` and `failed`, and how long ago the oldest in each status was received in `fvpn_worker_billing_inbox_oldest_seconds{status}` (#662). An event the worker cannot apply stays `failed` once its dispatch is dead-lettered, and until now nothing a monitoring system could read showed it. The worker guide, walkthrough Step 12 and the operator guide's daily check describe the gauges; Step 12 gives alerts for an event not applied after an hour and for a missing gauge, the daily check lists the events that are not applied, and the billing guide points to the gauge for an event that stays failed. The walkthrough's list of what the product does not do names the gauges and gets back a comma cut 95 dropped. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 95](handover/follow-up-95.md) records #659 and #660 at `64306b72`. Each worker now exports the usage ledger's mode in `fvpn_worker_usage_ledger_mode{mode}` and the seconds since a freeze, `begin-recovery` or `complete-recovery` last set it in `fvpn_worker_usage_ledger_mode_seconds` (#660). While the ledger is frozen or reconciling the workers claim only recovery work and fair-use sweeps do not run, and until now nothing a monitoring system could read showed a ledger left out of `normal` mode after a restore. The worker guide, walkthrough Step 12 and the operator guide's daily check and ledger recovery section describe the gauges; Step 12 gives alerts for a ledger out of `normal` mode for a day and for a missing gauge, and shows how the outbox backlog alert can leave out a recovery. The restore guides say what the gauge reads once `complete-recovery` succeeds, and the walkthrough's list of what the product does not do names it. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 94](handover/follow-up-94.md) records #657 and #658 at `26433456`. Each worker now exports every registered node, published or not, by control and safety status in `fvpn_worker_registered_nodes`, by data health in `fvpn_worker_registered_nodes_data_health` and by each check in its latest accepted report and the check's status in `fvpn_worker_registered_node_checks` (#658). Until now monitoring saw node health only for published exits, so a node before its exit was published, or after it was unpublished, could stop reporting or fail its safety checks unseen. The operator guide's daily node check reads the gauges. The worker guide and walkthrough Step 15 describe them, Step 15 gives alerts for a node that is not online, a node whose safety status is not `passed`, failed data health, a failed check and a missing gauge, and the walkthrough's list of what the product does not do names them. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -139,9 +141,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 95](handover/follow-up-95.md) preserves #659 and #660
-at `64306b72`. The earlier [follow-up 94](handover/follow-up-94.md)
-retains #657 and #658 at `26433456`. Later results have their own acceptance records.
+[follow-up 96](handover/follow-up-96.md) preserves #661 and #662
+at `c76a8184`. The earlier [follow-up 95](handover/follow-up-95.md)
+retains #659 and #660 at `64306b72`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

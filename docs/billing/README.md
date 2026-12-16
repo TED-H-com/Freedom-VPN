@@ -174,7 +174,7 @@ and a restore point more than 30 days ago is refused. Each event line has an
 | Action | Meaning | What to do |
 |---|---|---|
 | `expected` | The inbox holds the event (`inbox` is `event`), or a recovery queued it earlier (`recovered`), and processing it succeeded. | Nothing. |
-| `pending` | The inbox holds the event, but processing it has not succeeded yet; `inbox_status` is `pending`, `processing` or `failed`. | Wait for the worker. A `failed` line that stays failed is a billing anomaly to look into. |
+| `pending` | The inbox holds the event, but processing it has not succeeded yet; `inbox_status` is `pending`, `processing` or `failed`. | Wait for the worker. A `failed` line that stays failed is a billing anomaly to look into; the worker's `fvpn_worker_billing_inbox{status="failed"}` counts such events (#662). |
 | `replay` | The inbox lacks the event, and its subscription is stored, or it names only a customer that has stored subscriptions. | Run it again with `-replay`. |
 | `review` | The inbox lacks the event, but processing it would bind or grant nothing: its subscription is not stored, its customer has no stored subscription, or it names neither. | Run the subscription inventory above, which marks and can bind a subscription the database lacks. |
 
