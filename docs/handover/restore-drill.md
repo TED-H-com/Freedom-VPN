@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.
 
 Historical follow-up 17 cutoff: [follow-up 17 operator evidence](follow-up-17.md). #313
 harness-proves the SECOPS-21 first-offer capture (2/0/0, delivery 4 > retained 3,
@@ -398,7 +398,7 @@ Portal follow-up 16 (#255) supplies `/admin/devices` with authorization-unconfir
     --wait 30m
   ```
   It refuses with `STATE_CONFLICT`, changing nothing, unless the ledger is `reconciling` under an open recovery record, no stream of an unrevoked incarnation still has a gap below the highest sequence central has seen in the new epoch (`waiting_for = replay`), and the worker's recovery catch-up has finished (`waiting_for = catch_up`: a full `billing.reconcile` run, then a full `members.reconcile` run queued after it) (#551, #553). The replay check cannot see events a node has not uploaded yet, so it also refuses while a node in 6.1 still waits (`waiting_for = nodes`, #592). An idle agent reads its checkpoint after five minutes without upload, so a running node catches up while `--wait` waits; for a node that is down or being replaced, revoke it or name it with `--accept-waiting-node` and give `--accept-waiting-reason`, both audited. `--wait` retries every 5 seconds while only replay, catch-up or nodes are pending and prints each new reason on stderr. `--skip-catch-up <reason>` completes without the catch-up and audits the reason; it never skips the replay check, and `--accept-waiting-node` skips neither replay nor catch-up. See the [usage restore runbook](../usage/restore-runbook.md#step-5-complete-recovery-completerecovery) for the messages.
-  On success this marks the `usage_recovery_records` entry `completed`, clears `reconciliation_in_progress` on `usage_rollups` (preserving `gap = TRUE` where `replay_unavailable` occurred), sets `usage_ledger_state.mode = 'normal'`, and prints JSON with `catch_up` (each step's status) and `dead_lettered_since_recovery` (outbox dead letters since begin-recovery, by event type). Review those dead letters. From then on the worker claims `devices.discover`, `node.reconcile`, the fleet update events and publish operations again.
+  On success this marks the `usage_recovery_records` entry `completed`, clears `reconciliation_in_progress` on `usage_rollups` (preserving `gap = TRUE` where `replay_unavailable` occurred), sets `usage_ledger_state.mode = 'normal'`, and prints JSON with `catch_up` (each step's status) and `dead_lettered_since_recovery` (outbox dead letters since begin-recovery, by event type). Review those dead letters. The worker's `fvpn_worker_usage_ledger_mode{mode="normal"}` then reads `1` again (#660). From then on the worker claims `devices.discover`, `node.reconcile`, the fleet update events and publish operations again.
 
 - [ ] **6.2a Verify post-restore generation (`SECOPS-21`, `#245`)**: After the retained node reports its applied generation, trigger/observe the first compile and check `GET /api/v1/admin/nodes/{id}`: `config_generation.desired` (desired_generation) must exceed that reported applied generation. Agent logs must stop reporting `ErrStaleGeneration`. Once applied, the two generations may be equal. See §2.6.
 

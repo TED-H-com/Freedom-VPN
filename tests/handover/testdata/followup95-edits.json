@@ -1,0 +1,146 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 94](docs/handover/follow-up-94.md), #657 and #658 at 26433456.\n**Previous archived checkpoint:** [follow-up 93](docs/handover/follow-up-93.md), #655 and #656 at c47ad255.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 95](docs/handover/follow-up-95.md), #659 and #660 at 64306b72.\n**Previous archived checkpoint:** [follow-up 94](docs/handover/follow-up-94.md), #657 and #658 at 26433456.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 94](docs/handover/follow-up-94.md)，#657 與 #658，版本 26433456。\n**前次封存的交付切點：**[follow-up 93](docs/handover/follow-up-93.md)，#655 與 #656，版本 c47ad255。\n",
+    "after": "**最近封存的交付切點：**[follow-up 95](docs/handover/follow-up-95.md)，#659 與 #660，版本 64306b72。\n**前次封存的交付切點：**[follow-up 94](docs/handover/follow-up-94.md)，#657 與 #658，版本 26433456。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 95](handover/follow-up-95.md) records #659 and #660 at `64306b72`. Each worker now exports the usage ledger's mode in `fvpn_worker_usage_ledger_mode{mode}` and the seconds since a freeze, `begin-recovery` or `complete-recovery` last set it in `fvpn_worker_usage_ledger_mode_seconds` (#660). While the ledger is frozen or reconciling the workers claim only recovery work and fair-use sweeps do not run, and until now nothing a monitoring system could read showed a ledger left out of `normal` mode after a restore. The worker guide, walkthrough Step 12 and the operator guide's daily check and ledger recovery section describe the gauges; Step 12 gives alerts for a ledger out of `normal` mode for a day and for a missing gauge, and shows how the outbox backlog alert can leave out a recovery. The restore guides say what the gauge reads once `complete-recovery` succeeds, and the walkthrough's list of what the product does not do names it. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 42006,
+    "before": "[follow-up 94](handover/follow-up-94.md) preserves #657 and #658\nat `26433456`. The earlier [follow-up 93](handover/follow-up-93.md)\nretains #655 and #656 at `c47ad255`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 95](handover/follow-up-95.md) preserves #659 and #660\nat `64306b72`. The earlier [follow-up 94](handover/follow-up-94.md)\nretains #657 and #658 at `26433456`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 95](handover/follow-up-95.md) 記錄 `64306b72` 的 #659 與 #660。每個 worker 現在以 `fvpn_worker_usage_ledger_mode{mode}` 匯出用量帳本目前的模式，並以 `fvpn_worker_usage_ledger_mode_seconds` 匯出自 freeze、`begin-recovery` 或 `complete-recovery` 最後一次設定帳本狀態以來的秒數（#660）。帳本處於 frozen 或 reconciling 時，worker 只處理復原允許的工作，公平使用掃描也不執行；先前監控系統讀不到任何數值，可以看出帳本在還原後一直沒有回到 `normal`。worker 指南、部署演練步驟 12，以及維運指南的每日檢查與帳本復原章節說明這些 gauge；步驟 12 提供帳本離開 `normal` 超過一天及 gauge 消失時的告警，並說明 outbox 積壓告警如何在復原期間保持安靜。還原指南說明 `complete-recovery` 成功後 gauge 的數值，部署演練的產品尚未做到的事項也列出它。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 39224,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 94](handover/follow-up-94.md)\n保存 `26433456` 的 #657 與 #658 交付切點；較早的\n[follow-up 93](handover/follow-up-93.md) 保留 `c47ad255` 的 #655 與 #656。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 95](handover/follow-up-95.md)\n保存 `64306b72` 的 #659 與 #660 交付切點；較早的\n[follow-up 94](handover/follow-up-94.md) 保留 `26433456` 的 #657 與 #658。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 18049,
+    "before": "",
+    "after": "`fvpn_worker_usage_ledger_mode{mode}` is 1 for the usage ledger's current mode\nand 0 for the other two (#660). The ledger is `frozen` from the `freeze` command\nof `fvpn-usage-admin`, `reconciling` from `begin-recovery` until\n`complete-recovery`, and `normal` otherwise. While it is not `normal`, workers\nclaim only the outbox work that recovery allows, and fair-use sweeps and the\nscheduled member work that waits for recovery do not run.\n`fvpn_worker_usage_ledger_mode_seconds` is the seconds, by the database server's\nclock, since a freeze, `begin-recovery` or `complete-recovery` last set the\nledger state, or since the migration that created the ledger when none has run.\nA repeated freeze sets it again. It is the age at the last read plus the time\nsince that read, so it keeps growing if the reads stop. The claim loop that\nreads the backlog reads both after the update targets, under its own 5 second\ntimeout. They are fleet-wide values, the same on every worker. While the read\nfails, or the ledger row is missing, neither is exported, and the worker logs\n`USAGE_LEDGER_READ_FAILED` once until a read succeeds.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 94](follow-up-94.md).\n",
+    "after": "**Current cut:** [follow-up 95](follow-up-95.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 54778,
+    "before": "A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery.\n",
+    "after": "A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery, or leave the recovery out with the usage ledger mode below.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 67026,
+    "before": "",
+    "after": "\n**Usage ledger mode.** Right after the update targets, the worker reads the usage ledger's mode and how long since it was last set (#660):\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_usage_ledger_mode(_seconds)?([{]| )'\n```\n\nOn a new deployment `fvpn_worker_usage_ledger_mode` reads `1` for `normal` and `0` for `frozen` and `reconciling`, and `fvpn_worker_usage_ledger_mode_seconds` counts from the migration that created the ledger. A freeze, `begin-recovery` and `complete-recovery` each restart the age from `0`. While the ledger is not `normal` the workers claim only recovery work and fair-use sweeps do not run, and nodes keep their usage events locally while it is frozen. Every worker exports the same values. Alert when the ledger has stayed out of `normal` mode for a day, and when no worker exports the gauge, which also happens while the read fails. Once a restore drill has measured how long your recovery takes, a shorter threshold can replace the day:\n\n```text\nmax(fvpn_worker_usage_ledger_mode{mode!=\"normal\"}) > 0 and min(fvpn_worker_usage_ledger_mode_seconds) > 86400\nabsent(fvpn_worker_usage_ledger_mode)\n```\n\nTo keep the outbox backlog alert above quiet during a recovery, add `unless max(fvpn_worker_usage_ledger_mode{mode=\"normal\"}) == 0` to its first expression. A failed read is logged once as `USAGE_LEDGER_READ_FAILED`.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 95010,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends the targets of fleet update batches that need attention, wait for their node or are in progress, and the usage ledger's mode and how long since it was set (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 19960,
+    "before": "",
+    "after": "   - Check that the usage ledger is in `normal` mode: `fvpn_worker_usage_ledger_mode{mode=\"normal\"}` reads `1` on `127.0.0.1:9092/metrics` outside a restore (#660, `docs/control/WORKER.md`). A ledger left `frozen` or `reconciling` keeps the workers to recovery work and stops fair-use sweeps; `fvpn_worker_usage_ledger_mode_seconds` says how long ago a freeze, `begin-recovery` or `complete-recovery` last set it. Finish or investigate the recovery with [§6.1](#61-freezing-and-recovering-the-usage-ledger-freeze-begin-recovery-complete-recovery). The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. Neither is exported while the worker cannot read them, and the worker logs `USAGE_LEDGER_READ_FAILED` once.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 202303,
+    "before": "",
+    "after": "- **Reading the ledger mode on the worker (#660)**: on a running worker, `fvpn_worker_usage_ledger_mode{mode}` on `127.0.0.1:9092/metrics` reads `frozen` after step 1, `reconciling` after step 2 and `normal` again after step 3, and `fvpn_worker_usage_ledger_mode_seconds` restarts from `0` at each of them, also at a repeated freeze. Every worker exports the same values. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) alerts when the ledger stays out of `normal` mode for a day.\n\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 51151,
+    "before": "  On success this marks the `usage_recovery_records` entry `completed`, clears `reconciliation_in_progress` on `usage_rollups` (preserving `gap = TRUE` where `replay_unavailable` occurred), sets `usage_ledger_state.mode = 'normal'`, and prints JSON with `catch_up` (each step's status) and `dead_lettered_since_recovery` (outbox dead letters since begin-recovery, by event type). Review those dead letters. From then on the worker claims `devices.discover`, `node.reconcile`, the fleet update events and publish operations again.\n",
+    "after": "  On success this marks the `usage_recovery_records` entry `completed`, clears `reconciliation_in_progress` on `usage_rollups` (preserving `gap = TRUE` where `replay_unavailable` occurred), sets `usage_ledger_state.mode = 'normal'`, and prints JSON with `catch_up` (each step's status) and `dead_lettered_since_recovery` (outbox dead letters since begin-recovery, by event type). Review those dead letters. The worker's `fvpn_worker_usage_ledger_mode{mode=\"normal\"}` then reads `1` again (#660). From then on the worker claims `devices.discover`, `node.reconcile`, the fleet update events and publish operations again.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/backups.md",
+    "offset": 49565,
+    "before": "   On success this marks the `usage_recovery_records` row `completed`, clears `reconciliation_in_progress` on `usage_rollups` (preserving `gap = TRUE` where `replay_unavailable` occurred), sets `usage_ledger_state.mode = 'normal'`, and prints each catch-up step and the outbox dead letters since `begin-recovery` by event type. Review those dead letters. From then on the worker claims every due event type again, including `devices.discover`, `node.reconcile`, the fleet update events and publish operations held since Step 7.2.\n",
+    "after": "   On success this marks the `usage_recovery_records` row `completed`, clears `reconciliation_in_progress` on `usage_rollups` (preserving `gap = TRUE` where `replay_unavailable` occurred), sets `usage_ledger_state.mode = 'normal'`, and prints each catch-up step and the outbox dead letters since `begin-recovery` by event type. Review those dead letters. The worker's `fvpn_worker_usage_ledger_mode{mode=\"normal\"}` then reads `1` again (#660). From then on the worker claims every due event type again, including `devices.discover`, `node.reconcile`, the fleet update events and publish operations held since Step 7.2.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 93](../handover/follow-up-93.md), #655 and #656 at `c47ad255`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/usage/restore-runbook.md",
+    "offset": 18015,
+    "before": "",
+    "after": "The worker also exports `fvpn_worker_usage_ledger_mode{mode}`, 1 for the ledger's current mode, and `fvpn_worker_usage_ledger_mode_seconds`, the seconds since `freeze`, `begin-recovery` or `complete-recovery` last set the ledger state (#660). The hold is released before `complete-recovery`, so these show a ledger still `reconciling` after the hold is gone; see the [worker guide](../control/WORKER.md).\n"
+  }
+]

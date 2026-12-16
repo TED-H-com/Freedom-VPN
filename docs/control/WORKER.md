@@ -259,6 +259,21 @@ for each batch. The claim loop that reads the backlog reads both after the DNS
 profiles, under its own 5 second timeout. They are fleet-wide values, the same
 on every worker. While the read fails neither is exported, and the worker logs
 `UPDATE_TARGETS_READ_FAILED` once until a read succeeds.
+`fvpn_worker_usage_ledger_mode{mode}` is 1 for the usage ledger's current mode
+and 0 for the other two (#660). The ledger is `frozen` from the `freeze` command
+of `fvpn-usage-admin`, `reconciling` from `begin-recovery` until
+`complete-recovery`, and `normal` otherwise. While it is not `normal`, workers
+claim only the outbox work that recovery allows, and fair-use sweeps and the
+scheduled member work that waits for recovery do not run.
+`fvpn_worker_usage_ledger_mode_seconds` is the seconds, by the database server's
+clock, since a freeze, `begin-recovery` or `complete-recovery` last set the
+ledger state, or since the migration that created the ledger when none has run.
+A repeated freeze sets it again. It is the age at the last read plus the time
+since that read, so it keeps growing if the reads stop. The claim loop that
+reads the backlog reads both after the update targets, under its own 5 second
+timeout. They are fleet-wide values, the same on every worker. While the read
+fails, or the ledger row is missing, neither is exported, and the worker logs
+`USAGE_LEDGER_READ_FAILED` once until a read succeeds.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only
