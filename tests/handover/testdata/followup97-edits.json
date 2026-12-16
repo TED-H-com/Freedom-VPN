@@ -1,0 +1,128 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 96](docs/handover/follow-up-96.md), #661 and #662 at c76a8184.\n**Previous archived checkpoint:** [follow-up 95](docs/handover/follow-up-95.md), #659 and #660 at 64306b72.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 97](docs/handover/follow-up-97.md), #663 and #664 at b74f8356.\n**Previous archived checkpoint:** [follow-up 96](docs/handover/follow-up-96.md), #661 and #662 at c76a8184.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 96](docs/handover/follow-up-96.md)，#661 與 #662，版本 c76a8184。\n**前次封存的交付切點：**[follow-up 95](docs/handover/follow-up-95.md)，#659 與 #660，版本 64306b72。\n",
+    "after": "**最近封存的交付切點：**[follow-up 97](docs/handover/follow-up-97.md)，#663 與 #664，版本 b74f8356。\n**前次封存的交付切點：**[follow-up 96](docs/handover/follow-up-96.md)，#661 與 #662，版本 c76a8184。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 97](handover/follow-up-97.md) records #663 and #664 at `b74f8356`. Control and each worker now export their database connection pool on their metrics listeners (#664): `fvpn_control_db_pool_max_connections` and `fvpn_worker_db_pool_max_connections` are the pool's size, `fvpn_control_db_pool_connections{state}` and `fvpn_worker_db_pool_connections{state}` its connections `acquired`, `idle` and `constructing`, and counters the acquires, the acquires that waited for a connection and the seconds they waited, and the acquires that gave up before they got one. Until now nothing a monitoring system could read told a request or job waiting for a database connection apart from a slow database. The control and worker guides describe the metrics; walkthrough Step 12 reads them back for both services and gives alerts for time spent waiting and for acquires that gave up, the connection budget in Step 4 points to the pool sizes they report, the operator guide's daily check reads them, and the walkthrough's list of what the product does not do names them. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 44042,
+    "before": "[follow-up 96](handover/follow-up-96.md) preserves #661 and #662\nat `c76a8184`. The earlier [follow-up 95](handover/follow-up-95.md)\nretains #659 and #660 at `64306b72`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 97](handover/follow-up-97.md) preserves #663 and #664\nat `b74f8356`. The earlier [follow-up 96](handover/follow-up-96.md)\nretains #661 and #662 at `c76a8184`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 97](handover/follow-up-97.md) 記錄 `b74f8356` 的 #663 與 #664。control 與每個 worker 現在會在各自的 metrics listener 匯出資料庫連線池的狀態（#664）：`fvpn_control_db_pool_max_connections` 與 `fvpn_worker_db_pool_max_connections` 是連線池大小，`fvpn_control_db_pool_connections{state}` 與 `fvpn_worker_db_pool_connections{state}` 依 `acquired`、`idle` 與 `constructing` 計算連線數，另有計數器記錄取得連線的次數、需要等待連線的次數與等待的秒數，以及在取得連線前就放棄的次數。先前監控系統讀不到任何數值可以分辨請求或工作是在等資料庫連線，還是資料庫本身變慢。control 與 worker 指南說明這些指標；部署演練步驟 12 為兩個服務讀回這些指標，並提供等待連線時間過長及放棄取得連線時的告警，步驟 4 的連線預算指向它們回報的連線池大小，維運指南的每日檢查也讀取它們，部署演練的產品尚未做到的事項列出它們。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 41232,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 96](handover/follow-up-96.md)\n保存 `c76a8184` 的 #661 與 #662 交付切點；較早的\n[follow-up 95](handover/follow-up-95.md) 保留 `64306b72` 的 #659 與 #660。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 97](handover/follow-up-97.md)\n保存 `b74f8356` 的 #663 與 #664 交付切點；較早的\n[follow-up 96](handover/follow-up-96.md) 保留 `c76a8184` 的 #661 與 #662。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 17059,
+    "before": "",
+    "after": "`fvpn_control_db_pool_max_connections` is the size of control's database connection\npool, 10 (#664). `fvpn_control_db_pool_connections{state}` counts its connections\n`acquired`, `idle` and `constructing`, and `fvpn_control_db_pool_acquires_total`,\n`fvpn_control_db_pool_waited_acquires_total`,\n`fvpn_control_db_pool_acquire_wait_seconds_total` and\n`fvpn_control_db_pool_canceled_acquires_total` count the acquires, those that waited\nfor a connection to be released or opened, the seconds they waited, and those that\ngave up before they got one. They are read from the pool at each scrape and describe\nthis process only; `docs/control/WORKER.md` describes the worker's.\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 20307,
+    "before": "",
+    "after": "`fvpn_worker_db_pool_max_connections` is the size of the worker's database\nconnection pool, 5 × `worker_concurrency` + 5 (#664).\n`fvpn_worker_db_pool_connections{state}` counts its connections in use\n(`acquired`), waiting in the pool (`idle`) and being opened (`constructing`).\n`fvpn_worker_db_pool_acquires_total` counts the connections the pool handed out,\n`fvpn_worker_db_pool_waited_acquires_total` those that found no idle connection\nand waited for one to be released or opened,\n`fvpn_worker_db_pool_acquire_wait_seconds_total` the seconds they waited, and\n`fvpn_worker_db_pool_canceled_acquires_total` the acquires whose caller's\ncontext ended before they got one, which never reached the database. Opening a\nconnection counts as waiting, so the waits also grow while the pool fills after\nstartup. They are read from the pool at each scrape, so each worker exports its\nown pool, and its counters start from `0` when it starts. Control exports the\nsame metrics for its own pool as `fvpn_control_db_pool_*`.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 96](follow-up-96.md).\n",
+    "after": "**Current cut:** [follow-up 97](follow-up-97.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 15571,
+    "before": "**Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 5 connections: 25 at the default of 4, and 60 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control, `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`), and `fvpn-retention-purge` opens 1. At the default concurrency that is about 66 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5, so 10 comes to about 96 and 11 to about 101, one over the default: a `worker_concurrency` of 11 needs `max_connections` raised.\n",
+    "after": "**Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 5 connections: 25 at the default of 4, and 60 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control, `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`), and `fvpn-retention-purge` opens 1. At the default concurrency that is about 66 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5, so 10 comes to about 96 and 11 to about 101, one over the default: a `worker_concurrency` of 11 needs `max_connections` raised. Once they run, control and each worker report the size their pool took as `fvpn_control_db_pool_max_connections` and `fvpn_worker_db_pool_max_connections` (Step 12).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 70692,
+    "before": "",
+    "after": "**Database connection pools.** Control and each worker send their database work through one connection pool, and each exports its own on its metrics listener, read from the pool at every scrape (`internal/db/poolmetrics`, #664):\n\n```sh\ncurl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_db_pool_'\ncurl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_db_pool_'\n```\n\nEach prints eight lines. `_max_connections` is the pool's size: 10 for control and 25 for a worker at the default `worker_concurrency` of 4, as the connection budget in Step 4 counts them. `_connections{state}` counts the connections in use by a request or job (`acquired`), waiting in the pool (`idle`) and being opened (`constructing`). The counters start from `0` when the process starts: `_acquires_total` counts the connections handed out, `_waited_acquires_total` those that found no idle connection and waited for one to be released or opened, `_acquire_wait_seconds_total` the seconds they waited, and `_canceled_acquires_total` the acquires whose request or job ended before they got one, which never reached the database. Opening a connection counts as waiting, so the waits grow a little while a pool fills after startup. Seen from outside, a request or job waiting for a connection looks like a slow database. Alert when a process's waits add up to at least one second per second over five minutes, which means something was waiting for a connection the whole time, and when any acquire gave up within an hour:\n\n```text\nrate(fvpn_control_db_pool_acquire_wait_seconds_total[5m]) >= 1\nrate(fvpn_worker_db_pool_acquire_wait_seconds_total[5m]) >= 1\nincrease(fvpn_control_db_pool_canceled_acquires_total[1h]) > 0\nincrease(fvpn_worker_db_pool_canceled_acquires_total[1h]) > 0\n```\n\nWhen the first alert fires while `_connections{state=\"acquired\"}` reads the pool's size, every connection is in use: look for long-running statements in `pg_stat_activity` before you change `worker_concurrency`, which also changes the connection budget. A database that stops accepting new connections in time also shows as canceled acquires.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 97756,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends, the targets of fleet update batches that need attention, wait for their node or are in progress, the usage ledger's mode and how long since it was set, and the billing webhook events not yet applied (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted and the state of its database connection pool (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends, the targets of fleet update batches that need attention, wait for their node or are in progress, the usage ledger's mode and how long since it was set, the billing webhook events not yet applied, and the state of its own database connection pool (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 21784,
+    "before": "",
+    "after": "   - Check that requests and jobs are not waiting for database connections: control on `127.0.0.1:9091/metrics` and each worker on `127.0.0.1:9092/metrics` export their own connection pool as `fvpn_control_db_pool_*` and `fvpn_worker_db_pool_*` (#664, `docs/control/README.md`, `docs/control/WORKER.md`). `_connections{state=\"acquired\"}` at `_max_connections` means every connection is in use, a growing `_acquire_wait_seconds_total` means requests or jobs are waiting for one, and a growing `_canceled_acquires_total` means some gave up before they reached the database. Look for long-running statements in `pg_stat_activity`, and check the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) before you change `worker_concurrency`. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 96](../handover/follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 97](../handover/follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 96](../handover/follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 96](../handover/follow-up-96.md), #661 and #662 at `c76a8184`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 97](../handover/follow-up-97.md), #663 and #664 at `b74f8356`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 96](../handover/follow-up-96.md), #661 and #662 at `c76a8184`; the registers below retain that cut's content.\n"
+  }
+]

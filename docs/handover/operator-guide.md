@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -218,6 +218,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
      ORDER BY received_at, id;
      ```
      Neither gauge is exported while the worker cannot read them, and the worker logs `BILLING_INBOX_READ_FAILED` once.
+   - Check that requests and jobs are not waiting for database connections: control on `127.0.0.1:9091/metrics` and each worker on `127.0.0.1:9092/metrics` export their own connection pool as `fvpn_control_db_pool_*` and `fvpn_worker_db_pool_*` (#664, `docs/control/README.md`, `docs/control/WORKER.md`). `_connections{state="acquired"}` at `_max_connections` means every connection is in use, a growing `_acquire_wait_seconds_total` means requests or jobs are waiting for one, and a growing `_canceled_acquires_total` means some gave up before they reached the database. Look for long-running statements in `pg_stat_activity`, and check the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) before you change `worker_concurrency`. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts.
 3. **Check Exit Node Health & Update Batch Attention Flags (`/admin/nodes`, `/admin/updates`)**:
    - Investigate any node with `control_status != 'online'`, `safety_status != 'passed'`, `data_health = 'failed'`, any `checks` entry (`internet_only`, `dns_policy`, `tunnel_probe`) with `status != 'passed'`, or any update target flagged `needs_attention = true` or `unconfirmed = true`.
    - Check `fvpn_worker_update_targets{state}` and `fvpn_worker_update_targets_oldest_phase_seconds{state}` on `127.0.0.1:9092/metrics` (#656): the active targets of update batches still in progress that need attention, wait for their node or are in progress, and how long the oldest in each state has been in its current phase (`docs/control/WORKER.md`). Every worker exports the same fleet-wide values. A `needs_attention` count above 0 means a batch to open in `/admin/updates`, where the target's `error_code`, `stage` and `recovery_required` say what failed ([§4.4](#44-monitoring-targets-observation-authority-and-handling-needs_attention--unconfirmed-get-apiv1adminupdate-batchesbatch_id-d-068-140-150-189-docsupdatescentral-lifecyclemd-internalfleetupdateservinggo-internalfleetupdateprogressgo)); an `in_progress` age past an hour or a `waiting_online` age past a day needs the same look. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts. The gauges do not count `unconfirmed`, so keep checking that flag on the batch. Neither is exported while the worker cannot read them, and the worker logs `UPDATE_TARGETS_READ_FAILED` once.
