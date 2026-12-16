@@ -46,7 +46,7 @@ func TestPoolOptions_ControlPoolHoldsTheConfiguredConnections(t *testing.T) {
 	if err := poolmetrics.Register(registry, "fvpn_control", pool); err != nil {
 		t.Fatal(err)
 	}
-	if got := gaugeValue(t, registry, "fvpn_control_db_pool_max_connections"); got != 14 {
+	if got := gaugeValue(t, registry, "fvpn_control_db_pool_max_connections", ""); got != 14 {
 		t.Fatalf("fvpn_control_db_pool_max_connections = %v, want 14", got)
 	}
 
@@ -70,8 +70,8 @@ func TestPoolOptions_ControlPoolHoldsTheConfiguredConnections(t *testing.T) {
 			t.Fatalf("connection %d of 14: %v", i+1, err)
 		}
 	}
-	if got := gaugeValue(t, registry, "fvpn_control_db_pool_connections"); got != 14 {
-		t.Fatalf("connections across states = %v, want 14 acquired", got)
+	if got := gaugeValue(t, registry, "fvpn_control_db_pool_connections", "acquired"); got != 14 {
+		t.Fatalf(`fvpn_control_db_pool_connections{state="acquired"} = %v, want 14`, got)
 	}
 	// A fifteenth acquire finds the pool full and gives up.
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
@@ -82,10 +82,15 @@ func TestPoolOptions_ControlPoolHoldsTheConfiguredConnections(t *testing.T) {
 	} else if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("fifteenth acquire: %v, want its deadline to pass", err)
 	}
+	// A larger pool would have started opening a fifteenth connection.
+	if total := pool.Stat().TotalConns(); total != 14 {
+		t.Fatalf("the pool holds %d connections after the fifteenth acquire, want 14", total)
+	}
 }
 
-// gaugeValue sums every series of one family in a gather.
-func gaugeValue(t *testing.T, registry *prometheus.Registry, name string) float64 {
+// gaugeValue sums the series of one family in a gather, only those whose state
+// label is state when state is not empty.
+func gaugeValue(t *testing.T, registry *prometheus.Registry, name, state string) float64 {
 	t.Helper()
 	families, err := registry.Gather()
 	if err != nil {
@@ -97,7 +102,13 @@ func gaugeValue(t *testing.T, registry *prometheus.Registry, name string) float6
 		}
 		sum := 0.0
 		for _, m := range f.GetMetric() {
-			sum += m.GetGauge().GetValue()
+			matched := state == ""
+			for _, l := range m.GetLabel() {
+				matched = matched || (l.GetName() == "state" && l.GetValue() == state)
+			}
+			if matched {
+				sum += m.GetGauge().GetValue()
+			}
 		}
 		return sum
 	}

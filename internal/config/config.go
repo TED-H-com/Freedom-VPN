@@ -223,7 +223,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("public_origin_tls_check_seconds must be between %d and %d", MinPublicOriginTLSCheckSeconds, MaxPublicOriginTLSCheckSeconds)
 	}
 	if c.ControlDBMaxConnections < MinControlDBMaxConnections || c.ControlDBMaxConnections > MaxControlDBMaxConnections {
-		return fmt.Errorf("control_db_max_connections must be between %d and %d", MinControlDBMaxConnections, MaxControlDBMaxConnections)
+		return &SettingError{Name: "control_db_max_connections", Err: fmt.Errorf("must be between %d and %d", MinControlDBMaxConnections, MaxControlDBMaxConnections)}
 	}
 	if c.WorkerJobSeconds >= c.WorkerLeaseSeconds || c.WorkerLeaseSeconds > 86400 || c.WorkerBackoffSeconds > c.WorkerBackoffMaxSeconds || c.WorkerBackoffMaxSeconds > 86400 || c.WorkerConcurrency > 1000 || c.SessionIdleSeconds > c.SessionAbsoluteSeconds {
 		return errors.New("inconsistent timeout or worker bounds")

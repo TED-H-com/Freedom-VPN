@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -272,6 +273,13 @@ func TestControlDBMaxConnectionsSetting(t *testing.T) {
 		}
 		if !ok && !strings.Contains(err.Error(), "control_db_max_connections") {
 			t.Fatalf("error %q does not name the setting", err)
+		}
+		// Zero and negative values stop at the check every integer setting
+		// shares; the rest stop at this setting's own bounds, which the startup
+		// log names.
+		var setting interface{ Setting() string }
+		if !ok && value > 0 && (!errors.As(err, &setting) || setting.Setting() != "control_db_max_connections") {
+			t.Fatalf("control_db_max_connections=%d: error %q is not a setting error for the startup log", value, err)
 		}
 	}
 	p := filepath.Join(t.TempDir(), "config.json")

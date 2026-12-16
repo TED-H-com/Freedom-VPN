@@ -14,7 +14,7 @@ import (
 func PoolOptions(c config.Config) (db.OpenOptions, error) {
 	n := c.ControlDBMaxConnections
 	if n < config.MinControlDBMaxConnections || n > config.MaxControlDBMaxConnections {
-		return db.OpenOptions{}, fmt.Errorf("control_db_max_connections must be between %d and %d", config.MinControlDBMaxConnections, config.MaxControlDBMaxConnections)
+		return db.OpenOptions{}, &config.SettingError{Name: "control_db_max_connections", Err: fmt.Errorf("must be between %d and %d", config.MinControlDBMaxConnections, config.MaxControlDBMaxConnections)}
 	}
 	return db.OpenOptions{MaxConns: int32(n)}, nil
 }

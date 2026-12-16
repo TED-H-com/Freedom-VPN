@@ -1,6 +1,7 @@
 package control
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -25,7 +26,8 @@ func TestPoolOptions_SizesControlsPoolFromTheSetting(t *testing.T) {
 		if ok && int(opts.MaxConns) != value {
 			t.Fatalf("control_db_max_connections=%d opened a pool of %d", value, opts.MaxConns)
 		}
-		if !ok && (opts.MaxConns != 0 || !strings.Contains(err.Error(), "control_db_max_connections")) {
+		var setting interface{ Setting() string }
+		if !ok && (opts.MaxConns != 0 || !strings.Contains(err.Error(), "control_db_max_connections") || !errors.As(err, &setting) || setting.Setting() != "control_db_max_connections") {
 			t.Fatalf("control_db_max_connections=%d: %+v %v, want no options and an error naming the setting", value, opts, err)
 		}
 		// PoolOptions accepts exactly what Validate accepts.

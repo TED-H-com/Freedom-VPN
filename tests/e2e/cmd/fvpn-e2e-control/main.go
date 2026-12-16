@@ -56,7 +56,11 @@ func run(log *slog.Logger) error {
 	if e != nil {
 		return e
 	}
-	pool, e := db.Open(ctx, dsn, db.OpenOptions{})
+	poolOptions, e := control.PoolOptions(c)
+	if e != nil {
+		return e
+	}
+	pool, e := db.Open(ctx, dsn, poolOptions)
 	if e != nil {
 		return e
 	}
