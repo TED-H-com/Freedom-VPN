@@ -251,7 +251,6 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         const parsedInterval = Number.parseInt(threatFeedIntervalInput.trim(), 10);
         const fe =
           err.fieldErrors.find((f) => f.field.includes('update_interval_seconds')) ??
-          err.fieldErrors[0] ??
           (extraSchemaType === 'threat_feed' &&
           (Number.isNaN(parsedInterval) ||
             parsedInterval < 300 ||
@@ -259,9 +258,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             ? { field: '/payload/update_interval_seconds', reason: 'out_of_bounds' }
             : undefined);
         if (fe) {
-          setIntervalFieldError(
-            `${t('admin.dns.threatFeedForm.intervalOutOfRange')} [${fe.field}: ${fe.reason}]`,
-          );
+          setIntervalFieldError(t('admin.dns.threatFeedForm.intervalOutOfRange'));
         }
       }
     }

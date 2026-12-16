@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { en, zhTW, type TranslateFn } from '../../i18n';
+import {
+  describeFieldError,
+  fieldNameOf,
+  fupLocation,
+  tierIndexOf,
+} from '../fieldErrors';
+
+function translator(dict: Readonly<Record<string, string>>): TranslateFn {
+  return (key, params) => {
+    let text = dict[key] ?? key;
+    for (const [k, v] of Object.entries(params ?? {})) {
+      text = text.replaceAll(`{${k}}`, String(v));
+    }
+    return text;
+  };
+}
+
+const tZh = translator(zhTW);
+const tEn = translator(en);
+
+describe('src/lib/fieldErrors', () => {
+  it('TestFieldErrors_FieldNameIsTheLastNamedSegment', () => {
+    expect(fieldNameOf('/payload/update_interval_seconds')).toBe(
+      'update_interval_seconds',
+    );
+    expect(fieldNameOf('tiers[1].threshold_bytes')).toBe('threshold_bytes');
+    expect(fieldNameOf('/payload/tiers/2/threshold_bytes')).toBe('threshold_bytes');
+    expect(fieldNameOf('/replay_unavailable/0/start_seq')).toBe('start_seq');
+    expect(fieldNameOf('/code')).toBe('code');
+    expect(fieldNameOf('')).toBe('');
+
+    expect(tierIndexOf('tiers[3].rates')).toBe(3);
+    expect(tierIndexOf('/payload/tiers/2/threshold_bytes')).toBe(2);
+    expect(tierIndexOf('/payload/minimum_rate')).toBeNull();
+    expect(tierIndexOf('tiers')).toBeNull();
+  });
+
+  it('TestFieldErrors_DescribeNamesTheFieldInTheChosenLanguage', () => {
+    expect(describeFieldError({ field: '/code', reason: 'invalid' }, tZh)).toBe(
+      '代碼：內容不符合規則',
+    );
+    expect(describeFieldError({ field: '/code', reason: 'invalid' }, tEn)).toBe(
+      'Code: Not valid',
+    );
+    expect(
+      describeFieldError(
+        { field: '/payload/tiers/2/threshold_bytes', reason: 'schema_invalid' },
+        tZh,
+      ),
+    ).toBe('級距 2 的門檻：內容不符合規則');
+    expect(
+      describeFieldError(
+        { field: '/payload/tiers/2/threshold_bytes', reason: 'schema_invalid' },
+        tEn,
+      ),
+    ).toBe('Threshold (tier 2): Not valid');
+    expect(
+      describeFieldError({ field: '/group_ids', reason: 'unknown group' }, tZh),
+    ).toBe('會員群組：找不到指定的項目');
+    expect(describeFieldError({ field: '/reason', reason: 'required' }, tEn)).toBe(
+      'Reason: Required',
+    );
+  });
+
+  it('TestFieldErrors_UnknownFieldsAndReasonsStillReadAsWords', () => {
+    // Field paths and reasons the server reports; none may reach the screen as is.
+    const reported = [
+      { field: '/payload/content_sha256', reason: 'schema_invalid' },
+      { field: '/replay_unavailable/0/end_seq', reason: 'range_too_large' },
+      { field: '/dns_policy_evidence/feeds', reason: 'feed_code values must be unique' },
+      {
+        field: '/payload/minimum_rate/down_bps',
+        reason: 'fair_use_rate_below_minimum_rate',
+      },
+      { field: '/clear_capacity', reason: 'conflicts_with_capacity' },
+      { field: '/interval_end', reason: 'interval_order' },
+      { field: '/publication_intent', reason: 'enum' },
+    ];
+    for (const fe of reported) {
+      for (const t of [tZh, tEn]) {
+        const text = describeFieldError(fe, t);
+        expect(text, fe.field).not.toMatch(/[/_]|\bfieldError\./);
+      }
+    }
+    const unknown = { field: '/payload/content_sha256', reason: 'schema_invalid' };
+    expect(describeFieldError(unknown, tZh)).toBe('其中一個欄位：內容不符合規則');
+    expect(describeFieldError(unknown, tEn)).toBe('One of the fields: Not valid');
+  });
+
+  it('TestFieldErrors_FupProblemsNameTheTier', () => {
+    expect(fupLocation('tiers[0].threshold_bytes', tZh)).toBe('級距 0');
+    expect(fupLocation('tiers[1].rates', tEn)).toBe('Tier 1');
+    expect(fupLocation('effective_at', tZh)).toBe('生效時間');
+    expect(fupLocation('minimum_rate_bps', tEn)).toBe('Minimum guaranteed rate');
+    expect(fupLocation('tiers', tZh)).toBe('級距');
+  });
+});

@@ -268,7 +268,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.type(tier0Threshold, '500');
     await user.click(screen.getByTestId('fup-submit-btn'));
 
-    expect(await screen.findByTestId('fup-validation-errors')).toBeInTheDocument();
+    expect(await screen.findByTestId('fup-validation-errors')).toHaveTextContent(
+      '級距 0：',
+    );
 
     await assertAccessible(container);
   });
@@ -423,9 +425,11 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.type(screen.getByTestId('group-name-input'), 'Invalid Code Group');
     await user.click(screen.getByTestId('group-create-submit-btn'));
     expect(await screen.findByTestId('group-validation-detail')).toHaveTextContent(
-      '/code: invalid',
+      '代碼：內容不符合規則',
     );
-    expect(screen.getByTestId('group-code-field-error')).toHaveTextContent('/code');
+    expect(screen.getByTestId('group-code-field-error')).toHaveTextContent(
+      '群組代碼格式不符',
+    );
 
     // duplicate code is refused
     await user.clear(screen.getByTestId('group-code-input'));
@@ -564,8 +568,11 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
     expect(
       await screen.findByTestId('threat-feed-interval-field-error'),
-    ).toHaveTextContent('/payload/update_interval_seconds: schema_invalid');
+    ).toHaveTextContent('Refresh interval out of range');
     expect(await screen.findByTestId('dns-api-error-fields')).toHaveTextContent(
+      'Refresh interval: Not valid',
+    );
+    expect(screen.getByTestId('dns-api-error-details')).toHaveTextContent(
       '/payload/update_interval_seconds',
     );
   });
@@ -730,7 +737,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.type(reasonInput, 'Test out of range');
     await user.click(screen.getByTestId('fleet-config-submit-btn'));
     expect(await screen.findByTestId('fleet-config-field-error')).toHaveTextContent(
-      'max_offline_lease_seconds',
+      '離線服務上限必須是 60 至 86400 之間的整數秒數',
     );
     expect(screen.getByTestId('fleet-config-seconds-field-error')).toBeInTheDocument();
 
@@ -1271,7 +1278,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
     await user.click(screen.getByTestId('confirm-reauthorize-btn'));
     const errorAlert = await screen.findByTestId('admin-device-authorize-error');
-    expect(errorAlert).toHaveTextContent('STATE_CONFLICT');
+    expect(screen.getByTestId('admin-device-authorize-error-details')).toHaveTextContent(
+      'STATE_CONFLICT',
+    );
     expect(errorAlert).toHaveTextContent(
       '目前的狀態不允許這項操作，請重新整理頁面查看最新狀態。',
     );

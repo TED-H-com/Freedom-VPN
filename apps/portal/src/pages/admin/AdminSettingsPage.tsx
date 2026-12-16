@@ -336,11 +336,6 @@ export const AdminSettingsPage: React.FC = () => {
               : validationField === 'reason'
                 ? t('admin.settings.fieldErrorReason')
                 : t('admin.settings.fieldErrorGeneric')}
-            {apiError?.serverMessage && (
-              <div style={{ marginTop: '0.25rem', fontSize: '0.82rem' }}>
-                <code>{apiError.serverMessage}</code>
-              </div>
-            )}
           </div>
         )}
 

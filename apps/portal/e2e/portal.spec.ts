@@ -617,7 +617,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await page.locator('#group-code-input').fill('valid-code');
     await page.locator('#group-name-input').fill('   ');
     await page.getByTestId('group-create-submit-btn').click();
-    await expect(page.getByTestId('group-validation-detail')).toContainText('/name');
+    await expect(page.getByTestId('group-validation-detail')).toContainText('名稱：');
     await expect(page.getByTestId('group-name-field-error')).toBeVisible();
 
     // 409 duplicate code/name conflict surfaced as field error in zh-TW and en
@@ -885,7 +885,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await page.getByTestId('threat-feed-bypass-client-check').check();
     await page.getByTestId('create-extra-policy-revision-btn').click();
     await expect(page.getByTestId('threat-feed-interval-field-error')).toContainText(
-      '/payload/update_interval_seconds',
+      '更新間隔超出範圍',
     );
     await expect(page.getByTestId('dns-api-error')).toBeVisible();
 

@@ -88,7 +88,7 @@ describe('src/lib/fup.ts (§11.1 Fair Use Policy Validation)', () => {
           threshold_bytes: '100', // Not strictly increasing!
           down_bps: '1000000', // Below minimum_rate_bps (5000000)
           up_bps: '', // Missing up_bps!
-          priority: 15, // Out of range 1..10
+          priority: 15, // Out of range 0..7
         },
       ],
     };
