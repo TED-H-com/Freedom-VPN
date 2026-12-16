@@ -347,7 +347,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       };
       await expect(page.getByTestId('saved-pending-apply-banner')).toBeVisible();
       await expect(page.getByTestId('node-detail-meta')).toContainText(
-        `ETag: "${postPatchNode.resource_version}"`,
+        `版本："${postPatchNode.resource_version}"`,
       );
 
       // 4. Bump node resource_version concurrently on the backend while browser holds stale ETag
@@ -487,10 +487,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       '0195f100-0000-7000-8000-000000000401',
     );
     await expect(page.getByTestId(`target-policy-gen-${secondaryNodeId}`)).toContainText(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
     await expect(page.getByTestId(`target-policy-refs-${secondaryNodeId}`)).toContainText(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
 
     // 4. Verify Target Detail panel (D-048, D-062, API 1.3.0) for confirmed live target, rolled-back target, and offline target
@@ -545,21 +545,17 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('target-detail-node-id')).toContainText(
       secondaryNodeId,
     );
-    await expect(page.getByTestId('target-detail-policy-gen')).toContainText(
-      '尚未回報 (not yet reported)',
-    );
-    await expect(page.getByTestId('target-detail-policy-refs')).toContainText(
-      '尚未回報 (not yet reported)',
-    );
+    await expect(page.getByTestId('target-detail-policy-gen')).toContainText('尚未回報');
+    await expect(page.getByTestId('target-detail-policy-refs')).toContainText('尚未回報');
     await expect(page.getByTestId('target-detail-no-receipt-evidence')).toBeVisible();
     await expect(page.getByTestId('target-detail-previous-release-id')).toContainText(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
     await expect(page.getByTestId('target-detail-restored-health-null')).toContainText(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
     await expect(page.getByTestId('target-detail-candidate-health-null')).toContainText(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
 
     // 5. Verify locale switching (zh-TW <-> en) on target rows and target detail panel
@@ -577,7 +573,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Not yet reported',
     );
     await expect(page.getByTestId('target-detail-no-receipt-evidence')).toContainText(
-      'No current update receipt evidence reported',
+      'No update receipt or health checks reported for this batch yet',
     );
     await expect(page.getByTestId('target-detail-previous-release-id')).toContainText(
       'Not yet reported',
@@ -634,7 +630,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     );
     await page.getByTestId('locale-switcher').selectOption('en');
     await expect(page.getByTestId('group-conflict-field-error')).toContainText(
-      'Duplicate group code or name (409 STATE_CONFLICT)',
+      'That group code or name already exists',
     );
     await page.getByTestId('locale-switcher').selectOption('zh-TW');
 
@@ -676,7 +672,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     // Verify NodeCheck.detail (D-058), DnsPolicyEvidence (D-056), IdentityConflict (D-072), and AT09-style provisional window (D-067/D-071) in zh-TW and en
     await expect(page.getByTestId('node-identity-conflict-section')).toBeVisible();
     await expect(page.getByTestId('node-identity-conflict-none')).toContainText(
-      '無身分映射衝突 (no identity conflict)',
+      '沒有身分對應衝突',
     );
     await expect(page.getByTestId('node-identity-conflict-frozen-badge')).toHaveCount(0);
 
@@ -695,7 +691,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     }
     await expect(page.getByTestId('node-lease-expired-failure-banner')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(
-      '節點服務租約 (serving lease) 已過期，已停止接受會員流量。',
+      '節點的服務租約已過期，已停止轉送會員流量。',
     );
 
     await expect(page.getByTestId('node-check-detail-internet_only')).toContainText(
@@ -734,7 +730,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       dnsEvidence.generation,
     );
     await expect(page.getByTestId('node-detail-meta')).toContainText(
-      `ETag: "${preBumpNode.resource_version}"`,
+      `版本："${preBumpNode.resource_version}"`,
     );
 
     const bumpRes = await request.post(`${BASE_URL}/__e2e/bump-node-version`, {
@@ -763,7 +759,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     expect(pubReloadGetRes.status()).toBe(200);
     await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
     await expect(page.getByTestId('node-detail-meta')).toContainText(
-      `ETag: "${bumpedBody.resource_version}"`,
+      `版本："${bumpedBody.resource_version}"`,
     );
     await expect(page.getByTestId('pub-group-checkbox-asia-premium')).not.toBeChecked();
 
@@ -828,7 +824,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('admin-node-detail-page')).toBeVisible();
     await expect(page.getByTestId('node-identity-conflict-section')).toHaveCount(0);
     await expect(page.getByTestId('node-dns-evidence-not-reported')).toContainText(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
     await page.getByTestId('locale-switcher').selectOption('en');
     await expect(page.getByTestId('node-dns-evidence-not-reported')).toContainText(
@@ -868,16 +864,12 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('threat-feed-status-section')).toBeVisible();
     await expect(
       page.getByTestId('threat-feed-state-malware-domains-default'),
-    ).toContainText(
-      '初始空白狀態（尚未完成首次抓取，bootstrap-empty / last_result=never）',
-    );
+    ).toContainText('尚未完成第一次下載，名單仍是空的');
 
     await page.getByTestId('locale-switcher').selectOption('en');
     await expect(
       page.getByTestId('threat-feed-state-malware-domains-default'),
-    ).toContainText(
-      'Bootstrap empty (initial fetch not yet completed, last_result=never)',
-    );
+    ).toContainText('First download not done yet; the feed is still empty');
     await page.getByTestId('locale-switcher').selectOption('zh-TW');
 
     // Verify contract default (21600) and client-side bounds (300-604800)
@@ -1031,7 +1023,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         '3600',
       );
       await expect(page.getByTestId('fleet-config-etag')).toHaveText(
-        `ETag: "${reloadedFleetConfig.resource_version}"`,
+        `版本："${reloadedFleetConfig.resource_version}"`,
       );
 
       // 5. Provoke a 412 RESOURCE_VERSION_CONFLICT by advancing the resource via API while the page holds the stale ETag
@@ -1087,7 +1079,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
       await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('1800 s');
       await expect(page.getByTestId('fleet-config-etag')).toHaveText(
-        `ETag: "${concurrentUpdated.resource_version}"`,
+        `版本："${concurrentUpdated.resource_version}"`,
       );
 
       // 6. Restore 86400 via the page and verify via both page and API

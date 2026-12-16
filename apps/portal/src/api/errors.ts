@@ -147,8 +147,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'The release archive is malformed or unsafe; installation was refused.',
   },
   DISK_SPACE_LOW: {
-    'zh-TW': '節點磁碟可用空間不足，無法下載並保留最後良好版本 (last_good)。',
-    en: 'Insufficient node disk space to stage release while preserving last_good.',
+    'zh-TW': '節點磁碟空間不足，無法在保留最後正常版本的同時下載新版本。',
+    en: 'The node does not have enough disk space to download the release and still keep the last good release.',
   },
   DOWNLOAD_TIMEOUT: {
     'zh-TW': '下載發行版套件逾時。',
@@ -167,16 +167,16 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Authorization or desired-state envelope has expired (fail-closed).',
   },
   STALE_GENERATION: {
-    'zh-TW': '世代序號 (generation) 過舊，已被拒絕。',
-    en: 'Stale generation rejected.',
+    'zh-TW': '設定世代已過舊，已被拒絕。',
+    en: 'This configuration generation is out of date and was rejected.',
   },
   IDENTITY_REVOKED: {
     'zh-TW': '此節點機器身分已被永久撤銷，必須使用新啟用碼重新註冊。',
     en: 'This node identity has been permanently revoked and must re-enroll.',
   },
   INCARNATION_MISMATCH: {
-    'zh-TW': '節點實例識別 (incarnation_id) 不一致，請重新同步節點狀態。',
-    en: 'Node incarnation mismatch detected. Please re-synchronize node state.',
+    'zh-TW': '節點的安裝識別碼不一致，請重新同步節點狀態。',
+    en: 'The node installation ID does not match. Please re-sync the node state.',
   },
   CHECKPOINT_FAILED: {
     'zh-TW': '更新前最終計量取樣或存檔失敗。',
@@ -195,24 +195,24 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Post-update local health check failed.',
   },
   MINIMUM_VERSION_VIOLATION: {
-    'zh-TW': '節點版本低於最低允許服務版本 (minimum_serving_version)。',
-    en: 'Node release is not in the minimum allowed serving version set.',
+    'zh-TW': '節點版本低於最低允許服務版本。',
+    en: 'The node release is below the minimum serving version.',
   },
   ROLLBACK_FAILED: {
-    'zh-TW': '自動回復至 last_good 失敗，節點已停止轉送並等待人工修復 (Fail-Closed)。',
-    en: 'Automatic rollback to last_good failed; node stopped forwarding (fail-closed).',
+    'zh-TW': '自動回復至最後正常版本失敗，節點已停止轉送並等待人工修復。',
+    en: 'Automatic rollback to the last good release failed; the node stopped forwarding and waits for a manual fix.',
   },
   ACK_CONFLICT: {
-    'zh-TW': '回報雜湊與既有紀錄衝突 (ACK_CONFLICT)。',
-    en: 'Result acknowledgment conflicts with an existing report hash.',
+    'zh-TW': '這份回報與先前收到的紀錄互相衝突。',
+    en: 'This report conflicts with one already received.',
   },
   USAGE_EVENT_CONFLICT: {
     'zh-TW': '用量事件序列或雜湊與帳本紀錄衝突。',
     en: 'Usage event sequence or payload hash conflicts with the ledger.',
   },
   LEDGER_EPOCH_MISMATCH: {
-    'zh-TW': '節點用量帳本世代 (ledger_epoch) 不一致，需管理員執行異常復原。',
-    en: 'Node usage ledger epoch mismatch; administrator recovery is required.',
+    'zh-TW': '節點用量帳本的世代不一致，需要管理員執行復原。',
+    en: 'The node usage ledger epoch does not match; an admin must run recovery.',
   },
   REPLAY_UNAVAILABLE: {
     'zh-TW': '節點本地重送緩衝區已無此區間事件。',
@@ -239,8 +239,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'The kernel ruleset does not match the requested generation.',
   },
   HOOK_PRIORITY_MISMATCH: {
-    'zh-TW': '基礎鏈的掛載點 (hook) 或優先順序發生偏移。',
-    en: 'A base chain hook or priority has drifted from the expected baseline.',
+    'zh-TW': '防火牆基礎鏈的掛載點或優先順序與預期不符。',
+    en: 'A firewall base chain hook or priority no longer matches the expected setup.',
   },
   COUNTER_ORDER_INVALID: {
     'zh-TW': '規則順序允許流量在租約檢查或裝置計數器前被放行。',
@@ -291,7 +291,7 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Enrollment retry public key does not match the bound key.',
   },
   LEASE_EXPIRED: {
-    'zh-TW': '節點服務租約 (serving lease) 已過期，已停止接受會員流量。',
+    'zh-TW': '節點的服務租約已過期，已停止轉送會員流量。',
     en: 'Node serving lease has expired; member forwarding has stopped.',
   },
   AWAITING_MEMBER_GRANTS: {
