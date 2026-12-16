@@ -80,7 +80,10 @@ same key retains the session UUID/provider idempotency key, including ambiguous
 provider timeouts. Concurrent requests wait briefly outside transactions or
 return retryable 503 if the winning call is still outstanding. Even an expired
 checkout replay returns the original URL/expiry; a new checkout requires a new
-key. No return page or session creation changes service rights.
+key. No return page or session creation changes service rights. While the
+member's primary subscription is active, a new checkout is refused with 409
+`STATE_CONFLICT` under the member lock, before any operation, audit event or
+provider call; the billing portal still opens (#677).
 
 The framework's durable command reference records the intended 201 before I/O
 (to satisfy DB F-06); `billing_sessions.fulfillment_state` records the separate
