@@ -407,6 +407,90 @@ describe('Admin DNS policy page (§12.4)', () => {
     }, 20000);
   }
 
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        block: 'Block',
+        allow: 'Allow',
+        yes: 'Yes',
+        no: 'No',
+        admin: 'Added by an admin',
+        falsePositive: 'A threat feed blocked it by mistake',
+        types: ['DNS profile', 'Threat feed', 'Release support'],
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        block: '封鎖',
+        allow: '允許',
+        yes: '是',
+        no: '否',
+        admin: '管理員新增',
+        falsePositive: '威脅名單誤擋',
+        types: ['DNS 設定檔', '威脅情報名單', '發行支援'],
+      },
+    ],
+  ] as const) {
+    it(`TestDNS_RulesAndPolicyTypesInWords_${locale}`, async () => {
+      const policies = buildInitialPolicyDefinitions();
+      const ruleSetDef = policies.items.find((d) => d.type === 'domain_rule_set');
+      const rev = ruleSetDef?.active_revision;
+      if (rev?.type !== 'domain_rule_set') throw new Error('the mock has no rule set');
+      const payload = rev.payload as DomainRuleSetPayload;
+      const first = payload.rules[0];
+      if (first === undefined) throw new Error('the mock rule set has no rules');
+      payload.rules = [
+        {
+          ...first,
+          domain: 'ads.example.com',
+          include_subdomains: true,
+          action: 'block',
+          reason: 'admin_rule',
+        },
+        {
+          ...first,
+          rule_id: '7c1e2f4a-9b3d-4e8f-a1c2-3d4e5f6a7b8c',
+          domain: 'shop.example.com',
+          include_subdomains: false,
+          action: 'allow',
+          reason: 'false_positive',
+        },
+        {
+          ...first,
+          rule_id: '8d2f3a5b-0c4e-4f9a-b2d3-4e5f6a7b8c9d',
+          domain: 'partner.example.com',
+          include_subdomains: true,
+          action: 'block',
+          reason: 'partner_request',
+        },
+      ];
+      server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+      const { container } = renderDnsPage(locale);
+      await screen.findByTestId('admin-dns-policy-page');
+
+      const rows = within(screen.getByTestId('dns-rules-table')).getAllByRole('row');
+      const cells = rows.slice(1).map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((c) => c.textContent),
+      );
+      expect(cells).toEqual([
+        ['ads.example.com', text.block, text.yes, text.admin],
+        ['shop.example.com', text.allow, text.no, text.falsePositive],
+        // A reason code the portal does not know stays as control reports it.
+        ['partner.example.com', text.block, text.yes, 'partner_request'],
+      ]);
+
+      const options = within(screen.getByTestId('extra-policy-schema-select'))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+      expect(options).toEqual([...text.types]);
+      await assertAccessible(container);
+    }, 15000);
+  }
+
   it('TestDNS_ThreatFeedFormStartsFromTheFeedAndSendsOnlyWhatChanged', async () => {
     const user = userEvent.setup();
     const policies = buildInitialPolicyDefinitions();

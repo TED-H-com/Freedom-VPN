@@ -10,6 +10,7 @@ import {
   type PolicyType,
 } from '../../api';
 import { useI18n } from '../../i18n';
+import { POLICY_TYPE_LABELS } from '../../lib/policyWords';
 import { ApiErrorAlert } from './ApiErrorAlert';
 import { ConflictDialog } from './ConflictDialog';
 import { OperationBanner } from './OperationBanner';
@@ -119,7 +120,7 @@ export function PolicyActivationCard({
             <div className="mono" style={{ fontSize: '0.82rem', marginBottom: '10px' }}>
               {t('admin.policies.confirmSummary', {
                 code: String(pending.definition.code),
-                type: String(pending.definition.type),
+                type: t(POLICY_TYPE_LABELS[pending.definition.type]),
                 etag: String(pending.definition.resource_version),
                 active: String(pending.definition.active_revision?.revision ?? '—'),
                 target: String(pending.targetSummary.revision),
@@ -262,10 +263,10 @@ export function PolicyActivationCard({
                   <td>
                     <div style={{ fontWeight: 600 }}>{def.code}</div>
                     <div
-                      className="mono"
                       style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
                     >
-                      {def.type} · {def.definition_id} ·{' '}
+                      {t(POLICY_TYPE_LABELS[def.type])} ·{' '}
+                      <span className="mono">{def.definition_id}</span> ·{' '}
                       {t('admin.policies.resourceVersion', {
                         version: String(def.resource_version),
                       })}
