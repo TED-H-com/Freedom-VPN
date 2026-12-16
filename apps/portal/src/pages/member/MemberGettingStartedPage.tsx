@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
+import { useCopyText } from '../../lib/copyText';
 
 type OsPlatform = 'Windows' | 'macOS' | 'iOS' | 'Android' | 'Linux';
 
@@ -10,7 +11,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
   const { t } = useI18n();
   const { persona } = useSession();
   const [selectedOs, setSelectedOs] = useState<OsPlatform>('Android');
-  const [copied, setCopied] = useState(false);
+  const urlCopy = useCopyText();
 
   const selfQuery = useQuery({
     queryKey: ['member', 'me', persona],
@@ -28,17 +29,6 @@ export function MemberGettingStartedPage(): React.ReactElement {
   // The operator's own NetBird management address; a server older than
   // contract revision 17 sends none (§7.3).
   const managementUrl = selfQuery.data.connection?.management_url;
-
-  const handleCopyUrl = async (url: string) => {
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(url);
-      }
-      setCopied(true);
-    } catch {
-      setCopied(true);
-    }
-  };
 
   return (
     <div data-testid="member-getting-started-page">
@@ -92,12 +82,22 @@ export function MemberGettingStartedPage(): React.ReactElement {
               type="button"
               className="btn btn-secondary"
               data-testid="copy-mgmt-url-btn"
-              onClick={() => void handleCopyUrl(managementUrl)}
+              onClick={() => void urlCopy.copy(managementUrl)}
             >
-              {copied
-                ? t('admin.enrollment.oneTime.copied')
+              {urlCopy.state === 'copied'
+                ? t('common.copied')
                 : t('member.gettingStarted.copyUrlBtn')}
             </button>
+            {urlCopy.state === 'failed' && (
+              <div
+                className="alert alert-warning"
+                role="alert"
+                style={{ flexBasis: '100%' }}
+                data-testid="copy-mgmt-url-failed"
+              >
+                {t('member.gettingStarted.copyUrlFailed')}
+              </div>
+            )}
           </div>
         ) : (
           <p data-testid="management-url-missing">

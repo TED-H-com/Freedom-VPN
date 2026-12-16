@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient, type EnrollmentCreateResponse } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
+import { useCopyText } from '../../lib/copyText';
 
 export function AdminAddNodePage(): React.ReactElement {
   const { t } = useI18n();
@@ -27,13 +28,22 @@ export function AdminAddNodePage(): React.ReactElement {
   // Held strictly in volatile component memory only (§18.2); never persisted to storage or URL.
   const [createdEnrollment, setCreatedEnrollment] =
     useState<EnrollmentCreateResponse | null>(null);
-  const [copied, setCopied] = useState(false);
+  const tokenCopy = useCopyText();
+  const bannerHeadingRef = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState<unknown>(null);
+
+  // A new code appears above the form; move focus to it so a keyboard or
+  // screen reader user hears that it exists and that it is shown only once.
+  useEffect(() => {
+    if (createdEnrollment) {
+      bannerHeadingRef.current?.focus();
+    }
+  }, [createdEnrollment]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setCopied(false);
+    tokenCopy.reset();
     try {
       const hours = Number(expiresHours) || (delivery === 'installer' ? 0.25 : 168);
       const clampedSeconds = Math.min(604800, Math.max(60, Math.round(hours * 3600)));
@@ -54,14 +64,7 @@ export function AdminAddNodePage(): React.ReactElement {
 
   const handleCopy = async () => {
     if (!createdEnrollment?.token) return;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(createdEnrollment.token);
-      }
-      setCopied(true);
-    } catch {
-      setCopied(true);
-    }
+    await tokenCopy.copy(createdEnrollment.token);
   };
 
   return (
@@ -81,7 +84,12 @@ export function AdminAddNodePage(): React.ReactElement {
           style={{ borderColor: 'var(--color-warning)', borderWidth: '2px' }}
           data-testid="one-time-enrollment-banner"
         >
-          <h2 style={{ color: 'var(--color-warning)' }}>
+          <h2
+            ref={bannerHeadingRef}
+            tabIndex={-1}
+            style={{ color: 'var(--color-warning)' }}
+            data-testid="one-time-enrollment-title"
+          >
             {t('admin.enrollment.oneTime.bannerTitle')}
           </h2>
           <p style={{ fontSize: '0.875rem', marginTop: '0.4rem' }}>
@@ -111,8 +119,8 @@ export function AdminAddNodePage(): React.ReactElement {
               data-testid="copy-enrollment-token-btn"
               onClick={() => void handleCopy()}
             >
-              {copied
-                ? t('admin.enrollment.oneTime.copied')
+              {tokenCopy.state === 'copied'
+                ? t('common.copied')
                 : t('admin.enrollment.oneTime.copyBtn')}
             </button>
 
@@ -125,6 +133,16 @@ export function AdminAddNodePage(): React.ReactElement {
               {t('admin.enrollment.oneTime.viewStatusBtn')}
             </Link>
           </div>
+          {tokenCopy.state === 'failed' && (
+            <div
+              className="alert alert-warning"
+              role="alert"
+              style={{ marginTop: '0.75rem' }}
+              data-testid="copy-enrollment-token-failed"
+            >
+              {t('admin.enrollment.oneTime.copyFailed')}
+            </div>
+          )}
         </section>
       )}
 

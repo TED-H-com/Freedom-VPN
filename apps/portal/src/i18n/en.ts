@@ -387,13 +387,13 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.notes': 'Notes (optional, for your own reference)',
   'admin.enrollment.form.submitBtn': 'Create One-Time Enrollment Token',
   'admin.enrollment.oneTime.bannerTitle':
-    'One-Time Enrollment Token Created (Shown once only; leaving this view hides plaintext forever)',
+    'Your enrollment code is ready. It is shown only this once.',
   'admin.enrollment.oneTime.securityNote':
     "Only a hash of the enrollment code is stored, and this page is never cached. The code is not written to browser storage, the address bar or logs. Copy it now into one node's config file; do not paste it into a command that stays in your shell history.",
-  'admin.enrollment.oneTime.copyBtn': 'Copy Enrollment Token Securely',
-  'admin.enrollment.oneTime.copied': 'Copied to clipboard',
-  'admin.enrollment.oneTime.viewStatusBtn':
-    'Simulate Leaving & Re-entering Enrollment View (Verify Token Hidden)',
+  'admin.enrollment.oneTime.copyBtn': 'Copy the code',
+  'admin.enrollment.oneTime.copyFailed':
+    'Copying did not work in this browser. Select the code above and copy it yourself.',
+  'admin.enrollment.oneTime.viewStatusBtn': 'Hide the code and show its status',
   'admin.enrollment.detail.title': 'Enrollment Status Record',
   'admin.enrollment.detail.secretGone':
     'The enrollment code is shown only once, when it is created, and cannot be read again. If it is lost, revoke this enrollment and create a new one.',
@@ -581,6 +581,7 @@ export const en: Record<TranslationKey, string> = {
   // Member Portal (§18.4)
   'common.none': 'None',
   'common.never': 'Never',
+  'common.copied': 'Copied to clipboard',
   'common.localTimeHint': 'On your clock: {time}',
   'common.duration.day.one': '{n} day',
   'common.duration.day.other': '{n} days',
@@ -668,6 +669,8 @@ export const en: Record<TranslationKey, string> = {
     'Freedom VPN uses the official NetBird app with our server address and your account sign-in. There are no keys to copy by hand.',
   'member.gettingStarted.mgmtUrlLabel': 'Server Address (Management URL)',
   'member.gettingStarted.copyUrlBtn': 'Copy Server Address',
+  'member.gettingStarted.copyUrlFailed':
+    'Copying did not work in this browser. Select the address above and copy it yourself.',
   'member.gettingStarted.mgmtUrlMissing':
     'The server address is not available yet. Please ask the team that runs this service for it.',
   'member.gettingStarted.osSelectLabel': 'Select Your Operating System',

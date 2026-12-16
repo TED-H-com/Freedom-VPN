@@ -363,14 +363,13 @@ export const zhTW = {
     '啟用碼有效時數（小時，建議預設：預裝出貨 168 小時 / 7 天）',
   'admin.enrollment.form.notes': '備註（可選，只供你自己參考）',
   'admin.enrollment.form.submitBtn': '產生單次節點啟用碼',
-  'admin.enrollment.oneTime.bannerTitle':
-    '單次啟用碼已建立（僅顯示這一次，離開本畫面後無法再次讀取明文）',
+  'admin.enrollment.oneTime.bannerTitle': '啟用碼已建立，只會顯示這一次。',
   'admin.enrollment.oneTime.securityNote':
     '控制台只保存啟用碼的雜湊值，此畫面也不會被快取。啟用碼不會寫入瀏覽器儲存空間、網址或日誌。請立即複製並寫入單台節點的設定檔，不要貼到會留在命令列歷史的指令中。',
-  'admin.enrollment.oneTime.copyBtn': '安全複製啟用碼',
-  'admin.enrollment.oneTime.copied': '已複製至剪貼簿',
-  'admin.enrollment.oneTime.viewStatusBtn':
-    '模擬離開並重新進入啟用碼狀態頁（驗證明文不再顯示）',
+  'admin.enrollment.oneTime.copyBtn': '複製啟用碼',
+  'admin.enrollment.oneTime.copyFailed':
+    '這個瀏覽器無法自動複製。請選取上方的啟用碼後自行複製。',
+  'admin.enrollment.oneTime.viewStatusBtn': '隱藏啟用碼並查看狀態',
   'admin.enrollment.detail.title': '啟用碼狀態查詢',
   'admin.enrollment.detail.secretGone':
     '啟用碼只在建立當下顯示一次，之後無法再讀取。若遺失，請撤銷此啟用碼並重新建立。',
@@ -538,6 +537,7 @@ export const zhTW = {
   // Member Portal (§18.4)
   'common.none': '無',
   'common.never': '從未',
+  'common.copied': '已複製至剪貼簿',
   'common.localTimeHint': '換算為你的時區：{time}',
   'common.duration.day.one': '{n} 天',
   'common.duration.day.other': '{n} 天',
@@ -611,6 +611,8 @@ export const zhTW = {
     '本服務使用官方 NetBird 應用程式，搭配本服務的伺服器網址與您的帳號登入，無需手動複製任何金鑰。',
   'member.gettingStarted.mgmtUrlLabel': '伺服器網址 (Management URL)',
   'member.gettingStarted.copyUrlBtn': '複製伺服器網址',
+  'member.gettingStarted.copyUrlFailed':
+    '這個瀏覽器無法自動複製。請選取上方的網址後自行複製。',
   'member.gettingStarted.mgmtUrlMissing':
     '目前尚無法取得伺服器網址，請向營運此服務的團隊索取。',
   'member.gettingStarted.osSelectLabel': '選擇您的作業系統平台',
