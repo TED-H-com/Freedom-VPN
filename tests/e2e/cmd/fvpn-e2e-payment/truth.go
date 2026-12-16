@@ -62,6 +62,11 @@ func (s *server) hook(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 404, map[string]string{"error": "checkout missing"})
 			return
 		}
+		// An expired checkout cannot be paid: its first snapshot is refused.
+		if _, paid := s.truth[c.ID]; !paid && c.Expired {
+			writeJSON(w, 409, map[string]string{"error": "checkout expired"})
+			return
+		}
 		_, currencyErr := billing.CurrencyDigits(v.Currency)
 		// past_due keeps the original paid invoice (SECOPS-17). Clearing Paid
 		// is rejected below with the other immutable-invoice changes.

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -163,6 +164,66 @@ func TestBILL03_StripeSessionIdempotencyAndCustomerMapping(t *testing.T) {
 	}
 	if readbacks != 1 {
 		t.Fatal("missing session readback")
+	}
+}
+
+// Ending a checkout reads the session first and asks Stripe to expire it only
+// while it is open. The outcome always comes from a read: a session paid
+// between the read and the expire call reports complete, and a session Stripe
+// still shows open is a provider failure, so the worker retries.
+func TestBILL01_StripeExpireCheckoutReportsHowTheSessionEnded(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		reads         []string
+		expireStatus  int
+		want          CheckoutState
+		wantErr       error
+		wantExpireHit int
+	}{
+		{name: "open then expired", reads: []string{"open", "expired"}, expireStatus: 200, want: CheckoutExpired, wantExpireHit: 1},
+		{name: "already complete", reads: []string{"complete"}, want: CheckoutComplete},
+		{name: "already expired", reads: []string{"expired"}, want: CheckoutExpired},
+		{name: "paid before the expire call", reads: []string{"open", "complete"}, expireStatus: 400, want: CheckoutComplete, wantExpireHit: 1},
+		{name: "still open", reads: []string{"open", "open"}, expireStatus: 500, wantErr: ErrProvider, wantExpireHit: 1},
+		{name: "unknown status", reads: []string{"pending"}, wantErr: ErrProvider},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, expires := 0, 0
+			s, _ := stripeTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions/test-session":
+					if reads >= len(tc.reads) {
+						t.Error("extra session read")
+						w.WriteHeader(500)
+						return
+					}
+					fmt.Fprintf(w, `{"id":"test-session","status":%q}`, tc.reads[reads])
+					reads++
+				case r.Method == http.MethodPost && r.URL.Path == "/v1/checkout/sessions/test-session/expire":
+					expires++
+					if r.Header.Get("Idempotency-Key") != "fvpn-expire-test-session" {
+						t.Error("missing stable idempotency key")
+					}
+					w.WriteHeader(tc.expireStatus)
+					fmt.Fprint(w, `{"id":"test-session","status":"expired"}`)
+				default:
+					w.WriteHeader(404)
+				}
+			}))
+			state, err := s.ExpireCheckout(context.Background(), "test-session")
+			if !errors.Is(err, tc.wantErr) || state != tc.want {
+				t.Fatalf("state %q err %v, want %q %v", state, err, tc.want, tc.wantErr)
+			}
+			if expires != tc.wantExpireHit || reads != len(tc.reads) {
+				t.Fatalf("expire calls %d reads %d", expires, reads)
+			}
+		})
+	}
+	s, _ := stripeTest(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"id":"other-session","status":"expired"}`)
+	}))
+	if _, err := s.ExpireCheckout(context.Background(), "test-session"); !errors.Is(err, ErrAnomaly) {
+		t.Fatal("a different session id was accepted", err)
 	}
 }
 func TestBILL01_StripeErrorsNeverExposeResponseOrSecrets(t *testing.T) {

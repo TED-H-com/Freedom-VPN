@@ -132,6 +132,8 @@ GRANT DELETE ON
   device_authorization_fences, external_bindings, node_subject_removals,
   usage_batch_replays
 TO fvpn_worker;
+-- Ending a checkout session the member can no longer use: only its expiry moves.
+GRANT UPDATE (expires_at) ON billing_sessions TO fvpn_worker;
 -- Row lock only; touch_updated_at rewrites it, and monotonic_fields rejects an UPDATE that does not advance resource_version.
 GRANT UPDATE (updated_at) ON fleet_config TO fvpn_worker;
 -- Row lock only; immutable_fields freezes it.

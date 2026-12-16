@@ -3023,6 +3023,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT id,external_session_id FROM billing_sessions WHERE member_id=$1 AND provider=$2 AND kind='checkout' AND external_session_id IS NOT NULL AND expires_at>clock_timestamp() ORDER BY id",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT id,external_subscription_id FROM subscriptions WHERE provider=$1 AND id>$2 ORDER BY id LIMIT $3",
    "roles": [
     "fvpn_worker"
@@ -3398,6 +3406,14 @@
   },
   {
    "sql": "SELECT member_id FROM entitlements WHERE next_transition_at<=$1 ORDER BY next_transition_at,member_id LIMIT $2",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT member_id FROM subscriptions WHERE id=$1 AND is_primary AND is_active",
    "roles": [
     "fvpn_worker"
    ],
@@ -4889,6 +4905,14 @@
    "sql": "UPDATE admin_sessions SET last_seen_at=clock_timestamp() WHERE token_hash=$1 AND absolute_expires_at>clock_timestamp() AND last_seen_at>clock_timestamp()-$2::bigint*interval '1 millisecond' RETURNING admin_id,display_label,mfa_verified,authenticated_at,id",
    "roles": [
     "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "UPDATE billing_sessions SET expires_at=clock_timestamp() WHERE id=$1 AND expires_at>clock_timestamp() RETURNING expires_at",
+   "roles": [
+    "fvpn_worker"
    ],
    "source": "literal",
    "plan": true

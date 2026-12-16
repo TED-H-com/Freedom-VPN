@@ -66,6 +66,8 @@ type session struct {
 	Expires                         int64
 	Created                         int64
 	Checkout, Price, Customer, Form string
+	// Expired is set by the expire call; a session also ends unpaid at Expires.
+	Expired bool
 }
 
 type server struct {
@@ -92,6 +94,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.createCheckout(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/checkout/sessions/"):
 		s.getCheckout(w, r, strings.TrimPrefix(path, "/v1/checkout/sessions/"))
+	case r.Method == http.MethodPost && strings.HasPrefix(path, "/v1/checkout/sessions/") && strings.HasSuffix(path, "/expire"):
+		s.expireCheckout(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "/v1/checkout/sessions/"), "/expire"))
 	case r.Method == http.MethodPost && path == "/v1/billing_portal/sessions":
 		s.createPortal(w, r)
 	case r.Method == http.MethodGet:
@@ -146,13 +150,46 @@ func (s *server) createCheckout(w http.ResponseWriter, r *http.Request) {
 func (s *server) getCheckout(w http.ResponseWriter, _ *http.Request, id string) {
 	id, _ = url.PathUnescape(id)
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	item, ok := s.sessions[id]
-	s.mu.Unlock()
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"message": "missing"}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": item.ID, "url": item.URL, "expires_at": item.Expires})
+	writeJSON(w, http.StatusOK, map[string]any{"id": item.ID, "url": item.URL, "expires_at": item.Expires, "status": s.status(item)})
+}
+
+// status is Stripe's checkout session status: complete once the lab has
+// recorded provider truth for it, expired once it was expired or its expiry
+// passed, open otherwise. The caller holds s.mu.
+func (s *server) status(item session) string {
+	if _, paid := s.truth[item.ID]; paid {
+		return "complete"
+	}
+	if item.Expired || time.Now().Unix() >= item.Expires {
+		return "expired"
+	}
+	return "open"
+}
+
+// expireCheckout ends an open session as Stripe's expire call does; like
+// Stripe, it refuses a session that is not open.
+func (s *server) expireCheckout(w http.ResponseWriter, _ *http.Request, id string) {
+	id, _ = url.PathUnescape(id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item, ok := s.sessions[id]
+	if !ok || strings.HasPrefix(id, "idem:") {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"message": "missing"}})
+		return
+	}
+	if s.status(item) != "open" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]string{"message": "not open"}})
+		return
+	}
+	item.Expired = true
+	s.sessions[id] = item
+	writeJSON(w, http.StatusOK, map[string]any{"id": item.ID, "url": item.URL, "expires_at": item.Expires, "status": "expired"})
 }
 
 func (s *server) createPortal(w http.ResponseWriter, r *http.Request) {

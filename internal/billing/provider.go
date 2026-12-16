@@ -74,9 +74,25 @@ type HostedSession struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
+
+// CheckoutState is how a hosted checkout session ended once it can no longer
+// be paid.
+type CheckoutState string
+
+const (
+	// CheckoutExpired means the session ended unpaid.
+	CheckoutExpired CheckoutState = "expired"
+	// CheckoutComplete means the member finished paying it.
+	CheckoutComplete CheckoutState = "complete"
+)
+
 type Provider interface {
 	Name() string
 	CreateCheckout(context.Context, CheckoutRequest) (HostedSession, error)
+	// ExpireCheckout makes an open hosted checkout session unpayable and
+	// reports how it ended. A session that is already complete or expired is
+	// left as it is.
+	ExpireCheckout(context.Context, string) (CheckoutState, error)
 	CreatePortal(context.Context, PortalRequest) (HostedSession, error)
 	FetchSubscription(context.Context, string) (Subscription, error)
 	FetchInvoices(context.Context, Subscription) ([]Invoice, error)

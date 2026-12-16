@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -217,6 +218,11 @@ func (s *Service) FulfillSession(ctx context.Context, id uuid.UUID) (retErr erro
 		if plan == nil {
 			return ErrPayload
 		}
+		// The checkout was reserved before the member's subscription became
+		// active; creating it now would only open a session that cannot bind.
+		if subscribed, e := s.subscribed(ctx, member); e != nil || subscribed {
+			return cmp.Or(e, ErrSubscribed)
+		}
 		if err = s.Pool.QueryRow(ctx, `SELECT provider_price_ref FROM plan_revisions WHERE id=$1 AND provider=$2`, plan, s.Provider.Name()).Scan(&price); err != nil {
 			return err
 		}
@@ -263,6 +269,81 @@ func (s *Service) FulfillSession(ctx context.Context, id uuid.UUID) (retErr erro
 	})
 }
 
+// subscribed reports whether the member's primary subscription is active, the
+// condition of subscriptions_primary_active_key.
+func (s *Service) subscribed(ctx context.Context, member uuid.UUID) (bool, error) {
+	var subscribed bool
+	err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE member_id=$1 AND is_primary AND is_active)`, member).Scan(&subscribed)
+	return subscribed, err
+}
+
+// closeCheckouts ends every checkout session the member could still pay once
+// the member's primary subscription is active. A subscription from such a
+// session could never bind (one primary active subscription per member), so
+// paying it would only charge the member twice. The worker runs it after a
+// subscription sync commits; it calls the provider outside any transaction,
+// and a provider failure fails the inbox event, which retries.
+func (s *Service) closeCheckouts(ctx context.Context, subscription uuid.UUID) error {
+	var member uuid.UUID
+	err := s.Pool.QueryRow(ctx, `SELECT member_id FROM subscriptions WHERE id=$1 AND is_primary AND is_active`, subscription).Scan(&member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	type open struct {
+		id       uuid.UUID
+		external string
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT id,external_session_id FROM billing_sessions WHERE member_id=$1 AND provider=$2 AND kind='checkout' AND external_session_id IS NOT NULL AND expires_at>clock_timestamp() ORDER BY id`, member, s.Provider.Name())
+	if err != nil {
+		return err
+	}
+	var sessions []open
+	for rows.Next() {
+		var o open
+		if err = rows.Scan(&o.id, &o.external); err != nil {
+			rows.Close()
+			return err
+		}
+		sessions = append(sessions, o)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	actor := entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: string(api.AuditEventActorTypeSystem)}
+	for _, o := range sessions {
+		state, err := s.Provider.ExpireCheckout(ctx, o.external)
+		if err != nil {
+			return err
+		}
+		if state != CheckoutExpired && state != CheckoutComplete {
+			return ErrProvider
+		}
+		err = db.InTx(ctx, s.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+			var closed time.Time
+			err := tx.QueryRow(ctx, `UPDATE billing_sessions SET expires_at=clock_timestamp() WHERE id=$1 AND expires_at>clock_timestamp() RETURNING expires_at`, o.id).Scan(&closed)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil || state == CheckoutComplete {
+				// A paid session, usually the one that created the subscription,
+				// only stops being listed as payable; nothing changed at the
+				// provider, so it gets no audit row.
+				return err
+			}
+			return entitlement.Audit(ctx, tx, actor, "billing.checkout_closed", api.ResourceTypeCheckoutSession, o.id, nil, map[string]any{"session_id": o.id, "state": string(state), "expires_at": closed.UTC()})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SessionResult is scoped to the authenticated member. HTTP adapters must use
 // Cache-Control: no-store for this secret-bearing hosted URL (§14.3, §16.2).
 func (s *Service) SessionResult(ctx context.Context, actor entitlement.Actor, id uuid.UUID) (HostedSession, error) {
@@ -278,6 +359,16 @@ func (s *Service) SessionResult(ctx context.Context, actor entitlement.Actor, id
 	}
 	if len(encrypted) == 0 {
 		return out, ErrBusy
+	}
+	// A checkout URL is never handed out once the member's subscription is
+	// active, including on a replay of the request that created it. A URL
+	// handed out earlier is expired by closeCheckouts when the subscription
+	// is synced.
+	if kind == "checkout" {
+		subscribed, e := s.subscribed(ctx, actor.ID)
+		if e != nil || subscribed {
+			return out, cmp.Or(e, ErrSubscribed)
+		}
 	}
 	raw, err := s.Vault.Open(encrypted, aad("session", id.String()))
 	if err != nil {

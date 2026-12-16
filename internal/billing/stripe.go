@@ -239,6 +239,35 @@ func (s *Stripe) CreateCheckout(ctx context.Context, r CheckoutRequest) (HostedS
 	}
 	return HostedSession{ID: wire.ID, URL: wire.URL, ExpiresAt: time.Unix(wire.ExpiresAt, 0).UTC()}, nil
 }
+func (s *Stripe) ExpireCheckout(ctx context.Context, id string) (CheckoutState, error) {
+	var wire struct{ ID, Status string }
+	path := "/v1/checkout/sessions/" + url.PathEscape(id)
+	if err := s.request(ctx, http.MethodGet, path, nil, "", &wire); err != nil {
+		return "", err
+	}
+	if wire.ID != id {
+		return "", ErrAnomaly
+	}
+	if wire.Status == "open" {
+		// Stripe refuses to expire a session that completed after the read
+		// above, so the outcome comes from a second read, not this response.
+		var expired struct{ ID, Status string }
+		_ = s.request(ctx, http.MethodPost, path+"/expire", url.Values{}, "fvpn-expire-"+id, &expired)
+		if err := s.request(ctx, http.MethodGet, path, nil, "", &wire); err != nil {
+			return "", err
+		}
+		if wire.ID != id {
+			return "", ErrAnomaly
+		}
+	}
+	switch wire.Status {
+	case "expired":
+		return CheckoutExpired, nil
+	case "complete":
+		return CheckoutComplete, nil
+	}
+	return "", ErrProvider
+}
 func (s *Stripe) CreatePortal(ctx context.Context, r PortalRequest) (HostedSession, error) {
 	var wire struct {
 		ID, URL string

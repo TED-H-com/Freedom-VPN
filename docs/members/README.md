@@ -83,7 +83,14 @@ checkout replay returns the original URL/expiry; a new checkout requires a new
 key. No return page or session creation changes service rights. While the
 member's primary subscription is active, a new checkout is refused with 409
 `STATE_CONFLICT` under the member lock, before any operation, audit event or
-provider call; the billing portal still opens (#677).
+provider call; the billing portal still opens (#677). A checkout started
+before the subscription became active stops working once it is active: a
+replay of its request or a read of its session is refused with the same 409
+instead of returning the URL, a reserved checkout not yet created at the
+provider is never created, and after the billing worker syncs the
+subscription it asks the provider to expire every checkout the member could
+still pay, records `billing.checkout_closed` for each one it expired, and
+retries the webhook event while the provider is unavailable.
 
 The framework's durable command reference records the intended 201 before I/O
 (to satisfy DB F-06); `billing_sessions.fulfillment_state` records the separate

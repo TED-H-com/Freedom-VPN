@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // FakeProvider is a sandbox only. It has no real network or card-processing
@@ -19,6 +21,8 @@ type FakeProvider struct {
 	subscriptions map[string]Subscription
 	invoices      map[string][]Invoice
 	sessions      map[string]HostedSession
+	ended         map[string]CheckoutState
+	expireErr     error
 	now           func() time.Time
 }
 
@@ -27,7 +31,7 @@ func NewFakeProvider() *FakeProvider {
 	if _, err := rand.Read(secret); err != nil {
 		panic("sandbox random source unavailable")
 	}
-	return &FakeProvider{secret: secret, subscriptions: map[string]Subscription{}, invoices: map[string][]Invoice{}, sessions: map[string]HostedSession{}, now: time.Now}
+	return &FakeProvider{secret: secret, subscriptions: map[string]Subscription{}, invoices: map[string][]Invoice{}, sessions: map[string]HostedSession{}, ended: map[string]CheckoutState{}, now: time.Now}
 }
 func (f *FakeProvider) Name() string { return "fake" }
 func (f *FakeProvider) SetState(s Subscription, invoices []Invoice) {
@@ -35,6 +39,10 @@ func (f *FakeProvider) SetState(s Subscription, invoices []Invoice) {
 	defer f.mu.Unlock()
 	f.subscriptions[s.ID] = s
 	f.invoices[s.ID] = cloneInvoices(invoices)
+	// A subscription that names a checkout came from paying that checkout.
+	if session, ok := f.sessions[s.CheckoutID.String()]; ok && s.CheckoutID != uuid.Nil {
+		f.ended[session.ID] = CheckoutComplete
+	}
 }
 func cloneInvoices(in []Invoice) []Invoice {
 	out := append([]Invoice{}, in...)
@@ -103,6 +111,53 @@ func (f *FakeProvider) session(ctx context.Context, id, kind string, expiry time
 }
 func (f *FakeProvider) CreateCheckout(ctx context.Context, r CheckoutRequest) (HostedSession, error) {
 	return f.session(ctx, r.ID.String(), "checkout", r.ExpiresAt)
+}
+
+// ExpireCheckout ends an open fake checkout session. A session marked paid
+// with CompleteCheckout stays complete, and FailExpire makes the call fail the
+// way a provider outage would.
+func (f *FakeProvider) ExpireCheckout(ctx context.Context, id string) (CheckoutState, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.expireErr != nil {
+		return "", f.expireErr
+	}
+	known := false
+	for _, s := range f.sessions {
+		known = known || s.ID == id
+	}
+	if !known {
+		return "", ErrProvider
+	}
+	if f.ended[id] == "" {
+		f.ended[id] = CheckoutExpired
+	}
+	return f.ended[id], nil
+}
+
+// CompleteCheckout marks a fake checkout session as paid.
+func (f *FakeProvider) CompleteCheckout(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ended[id] = CheckoutComplete
+}
+
+// CheckoutEnded reports how a fake checkout session ended, or "" while it is
+// still open.
+func (f *FakeProvider) CheckoutEnded(id string) CheckoutState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ended[id]
+}
+
+// FailExpire makes ExpireCheckout return err until it is called with nil.
+func (f *FakeProvider) FailExpire(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.expireErr = err
 }
 func (f *FakeProvider) CreatePortal(ctx context.Context, r PortalRequest) (HostedSession, error) {
 	if r.CustomerID == "" {
