@@ -14,6 +14,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
@@ -77,12 +78,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   const releasesQuery = useQuery({
     queryKey: ['admin', 'releases'],
-    queryFn: () => apiClient.listReleases(),
+    queryFn: () => readAllPages((cursor) => apiClient.listReleases(pageQuery(cursor))),
   });
 
   const nodesForBatchDiscoveryQuery = useQuery({
     queryKey: ['admin', 'nodes', 'all', 'all'],
-    queryFn: () => apiClient.listNodes(),
+    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
     enabled: !activeBatchId,
   });
 

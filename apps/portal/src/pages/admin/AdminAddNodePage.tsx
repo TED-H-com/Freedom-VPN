@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { apiClient, type EnrollmentCreateResponse } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 
 export function AdminAddNodePage(): React.ReactElement {
   const { t } = useI18n();
@@ -19,7 +20,7 @@ export function AdminAddNodePage(): React.ReactElement {
 
   const groupsQuery = useQuery({
     queryKey: ['admin', 'groups'],
-    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
   const groups = groupsQuery.data?.items ?? [];
 

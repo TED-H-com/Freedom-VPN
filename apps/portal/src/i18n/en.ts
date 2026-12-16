@@ -239,6 +239,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.overview.link.goNodes': 'View Nodes List',
   'admin.overview.link.goUpdates': 'View Fleet Updates',
   'admin.overview.link.goMembers': 'View Members',
+  'admin.overview.nodesCutShort':
+    'Node counts cover the first {count} nodes only. The nodes list shows every node.',
+  'admin.overview.membersCutShort':
+    'Member counts cover the first {count} members only. The members list shows every member.',
 
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.title': 'Nodes',

@@ -8,6 +8,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import {
   memberSettingsDraftFrom,
@@ -63,7 +64,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
   // The group choices come from the operator's own group list.
   const groupsQuery = useQuery({
     queryKey: ['admin', 'groups'],
-    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
 
   useEffect(() => {

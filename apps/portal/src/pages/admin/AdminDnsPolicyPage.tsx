@@ -21,6 +21,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
 import {
   DNS_BLOCK_RESPONSES,
@@ -287,12 +288,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
   const dnsQuery = useQuery({
     queryKey: ['admin', 'policies'],
-    queryFn: () => apiClient.listPolicies(),
+    queryFn: () => readAllPages((cursor) => apiClient.listPolicies(pageQuery(cursor))),
   });
 
   const releasesQuery = useQuery({
     queryKey: ['admin', 'releases'],
-    queryFn: () => apiClient.listReleases(),
+    queryFn: () => readAllPages((cursor) => apiClient.listReleases(pageQuery(cursor))),
     enabled: extraSchemaType === 'release_support',
   });
 

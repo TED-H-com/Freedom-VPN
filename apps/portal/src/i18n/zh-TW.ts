@@ -226,6 +226,10 @@ export const zhTW = {
   'admin.overview.link.goNodes': '前往節點列表',
   'admin.overview.link.goUpdates': '前往發行與更新',
   'admin.overview.link.goMembers': '前往會員管理',
+  'admin.overview.nodesCutShort':
+    '節點數字僅涵蓋前 {count} 個節點，完整清單請見節點列表。',
+  'admin.overview.membersCutShort':
+    '會員數字僅涵蓋前 {count} 位會員，完整清單請見會員管理。',
 
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.title': '節點列表',

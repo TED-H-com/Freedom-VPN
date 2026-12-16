@@ -16,6 +16,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatDurationWords, secondsBetween } from '../../lib/duration';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
@@ -72,7 +73,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
 
   const adminGroupsQuery = useQuery({
     queryKey: ['admin', 'groups'],
-    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
   const availableGroups = adminGroupsQuery.data?.items ?? [];
 

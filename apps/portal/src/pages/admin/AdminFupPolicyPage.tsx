@@ -20,6 +20,7 @@ import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 import {
@@ -78,12 +79,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
 
   const fupQuery = useQuery({
     queryKey: ['admin', 'policies'],
-    queryFn: () => apiClient.listPolicies(),
+    queryFn: () => readAllPages((cursor) => apiClient.listPolicies(pageQuery(cursor))),
   });
 
   const groupsQuery = useQuery({
     queryKey: ['admin', 'groups'],
-    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
 
   // The thresholds and speeds are the operator's business decision: with no

@@ -237,15 +237,31 @@ as listed below.
 On the Admin Overview (`AdminOverviewPage.tsx`, `buildAdminOverviewViewModel`),
 `as_of` is the latest `last_seen_at` among the listed nodes compared as instants
 (`Date.parse`, to the millisecond; the first in list order wins a tie; an
-unreadable value is skipped), shown as the string the API returned, with no
+unreadable value is skipped), shown in the chosen language's local format
+followed by the string the API returned (`formatLocaleWithUtc`), with no
 fixed floor, or `null` when no listed node has a readable report
-(`admin.overview.asOf`: `最近節點回報（UTC）：{asOf}` /
-`Latest node report (UTC): {asOf}`; `admin.overview.asOfNone`: `尚無節點回報` /
+(`admin.overview.asOf`: `最近節點回報：{asOf}` /
+`Latest node report: {asOf}`; `admin.overview.asOfNone`: `尚無節點回報` /
 `No node report yet`, `data-testid="admin-overview-as-of"`). The safety card
 description (`admin.overview.card.safetyFailedDesc`,
 `data-testid="card-safety-failed-desc"`) reads `隔離檢查結果為失敗或已過期的節點` /
 `Nodes whose isolation check failed or expired`, matching `safety_failed_nodes`
 without claiming that all counted nodes are online.
+
+The overview counts every node and member, not the first page of each list.
+`readAllPages` (`src/lib/allPages.ts`) follows `next_cursor` at `limit=100`,
+one GET per page in sequence, and stops after 20 pages (2,000 items) or when
+control repeats a cursor. When it stops early, the overview says the counts
+cover only the items it read (`admin.overview.nodesCutShort` /
+`admin.overview.membersCutShort`, `data-testid="admin-overview-nodes-cut-short"`
+and `admin-overview-members-cut-short`). The same reader fills the group
+pickers (add node, node detail, member detail, fair-use), the release pickers
+(fleet updates, DNS release support) and the policy definitions behind the
+fair-use and DNS pages, so a group, release or policy on a later page is
+offered too; the query keys are unchanged. Paged lists the operator browses
+(nodes, members, groups, devices, audit, update targets) still load one page
+at a time. `src/lib/__tests__/all_pages.test.ts` and
+`src/pages/__tests__/admin_read_all_pages.test.tsx` cover this.
 
 `src/pages/__tests__/node_summary.test.tsx` covers the 13-rule table, all
 207,360 state combinations, all 13 list badges, the detail badge, the overview

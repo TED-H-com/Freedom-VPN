@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient, buildAdminOverviewViewModel } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 
@@ -15,11 +16,11 @@ export function AdminOverviewPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const nodesQuery = useQuery({
     queryKey: ['admin', 'nodes', 'all', 'all'],
-    queryFn: () => apiClient.listNodes(),
+    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
   });
   const membersQuery = useQuery({
     queryKey: ['admin', 'members', 'all'],
-    queryFn: () => apiClient.listMembers(),
+    queryFn: () => readAllPages((cursor) => apiClient.listMembers(pageQuery(cursor))),
   });
   const activeBatchId =
     MOCK_FALLBACK_BATCH_ID ??
@@ -74,6 +75,25 @@ export function AdminOverviewPage(): React.ReactElement {
             : t('admin.overview.asOfNone')}
         </span>
       </div>
+
+      {listCutShort(nodesQuery.data) ? (
+        <div
+          className="alert alert-info"
+          role="note"
+          data-testid="admin-overview-nodes-cut-short"
+        >
+          {t('admin.overview.nodesCutShort', { count: nodesQuery.data.items.length })}
+        </div>
+      ) : null}
+      {listCutShort(membersQuery.data) ? (
+        <div
+          className="alert alert-info"
+          role="note"
+          data-testid="admin-overview-members-cut-short"
+        >
+          {t('admin.overview.membersCutShort', { count: membersQuery.data.items.length })}
+        </div>
+      ) : null}
 
       <div className="stat-grid">
         <div className="stat-card" data-testid="card-available-exits">
