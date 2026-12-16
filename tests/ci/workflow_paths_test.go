@@ -107,7 +107,7 @@ var indirectInputs = map[string]map[string]indirect{
 		"verify": {files: []string{"tests/installer/**", "deploy/node/**"}, sources: []string{"tests/installer/control-build.py"}, fixture: "tests/installer/cmd/fvpn-w5-control", pins: map[string]string{"tests/installer/control-build.py": "2e53816a71000b9ea41e0e02aca1e80bf634d4eec49c8da8a85f3cb484cf4933"}},
 	},
 	"portal": {
-		"portal": {packages: []string{"./apps/control/cmd/fvpn-control", "./apps/worker/cmd/fvpn-worker"}, files: []string{"apps/portal/**", "contracts/vectors/release-manifest-signing.json", "internal/fleetupdate/testdata/at26-direct-rollback.json", "internal/netbird/testdata/**"}, sources: []string{"apps/portal/e2e/dev-stack.mjs", "apps/portal/playwright.config.ts", "apps/portal/package.json"}, pins: map[string]string{"apps/portal/playwright.config.ts": "7e3fe2a53ad5e58ce94c4ca112c8fd8ba29151b542adca7afda8ee429ee8a383"}, npm: portalScripts},
+		"portal": {packages: []string{"./apps/control/cmd/fvpn-control", "./apps/worker/cmd/fvpn-worker"}, files: []string{"apps/portal/**", "contracts/vectors/release-manifest-signing.json", "internal/fleetupdate/testdata/at26-direct-rollback.json", "internal/netbird/testdata/**"}, sources: []string{"apps/portal/e2e/dev-stack.mjs", "apps/portal/playwright.config.ts", "apps/portal/e2e/readme-screenshots.config.ts", "apps/portal/package.json"}, pins: map[string]string{"apps/portal/playwright.config.ts": "7e3fe2a53ad5e58ce94c4ca112c8fd8ba29151b542adca7afda8ee429ee8a383", "apps/portal/e2e/readme-screenshots.config.ts": "9f1e25dff91664c117c31b3effa6b12061f57c9a376924f1d3c798b089c874d0"}, npm: portalScripts},
 	},
 }
 
