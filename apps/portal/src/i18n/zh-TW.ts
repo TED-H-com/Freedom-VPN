@@ -334,6 +334,9 @@ export const zhTW = {
   'admin.updates.restartRequiredYes': '需要重新啟動資料面服務，切換期間會短暫暫停轉送',
   'admin.updates.restartRequiredNo': '不需重新啟動資料面服務',
   'admin.updates.runAllBtn': '一次更新全部節點',
+  'admin.updates.runReasonLabel': '這次更新的原因',
+  'admin.updates.retryReasonLabel': '重試的原因',
+  'admin.updates.noApprovedRelease': '還沒有已核准的版本，所以沒有可以更新節點的版本。',
   'admin.updates.acceptedBanner':
     '已受理：已建立更新批次，正在追蹤各節點進度，尚未完成。',
   'admin.updates.batchTitle': '更新批次進度：{batchId}',
