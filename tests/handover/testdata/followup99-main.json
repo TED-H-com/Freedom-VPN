@@ -1,0 +1,25 @@
+{
+  "source_commit": "19f3607a4ed3e79c464c235f6532aa44e63d705e",
+  "merged_prs": [
+    667,
+    668
+  ],
+  "prs": [
+    {
+      "number": 667,
+      "title": "Handover cut 98: follow-up 98 records #665 and #666 and the control pool setting",
+      "merge_commit": "6ae402790e15971120b0389b548a4d0d7b11421c",
+      "pre_merge_head": "713936cf4ef1aa3229dfeba0eadf83365a59aae2",
+      "merged_at": "2026-12-16T01:56:09Z",
+      "roadmap_commit": "6ae402790e15971120b0389b548a4d0d7b11421c"
+    },
+    {
+      "number": 668,
+      "title": "Control: count the database connections each request holds at once",
+      "merge_commit": "19f3607a4ed3e79c464c235f6532aa44e63d705e",
+      "pre_merge_head": "fc95de58b2b34fd7b493bbc8be6cb16e348c8813",
+      "merged_at": "2026-12-16T02:29:37Z",
+      "roadmap_commit": "19f3607a4ed3e79c464c235f6532aa44e63d705e"
+    }
+  ]
+}

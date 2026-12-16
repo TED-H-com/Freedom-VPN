@@ -1,0 +1,116 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 98](docs/handover/follow-up-98.md), #665 and #666 at 75e890bc.\n**Previous archived checkpoint:** [follow-up 97](docs/handover/follow-up-97.md), #663 and #664 at b74f8356.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 99](docs/handover/follow-up-99.md), #667 and #668 at 19f3607a.\n**Previous archived checkpoint:** [follow-up 98](docs/handover/follow-up-98.md), #665 and #666 at 75e890bc.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 98](docs/handover/follow-up-98.md)，#665 與 #666，版本 75e890bc。\n**前次封存的交付切點：**[follow-up 97](docs/handover/follow-up-97.md)，#663 與 #664，版本 b74f8356。\n",
+    "after": "**最近封存的交付切點：**[follow-up 99](docs/handover/follow-up-99.md)，#667 與 #668，版本 19f3607a。\n**前次封存的交付切點：**[follow-up 98](docs/handover/follow-up-98.md)，#665 與 #666，版本 75e890bc。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 99](handover/follow-up-99.md) records #667 and #668 at `19f3607a`. Control now records, for every request on its public and agent listeners, the most connections from its database pool that the request held or waited for at once (#668): `fvpn_control_db_request_connections` is a histogram of those peaks, and `fvpn_control_db_multi_connection_requests_total` counts the requests that reached more than one by route. A request that holds one connection and waits for a second needs two free at once, so on a full pool such requests can wait for one another until they give up; until now nothing showed whether any route does that, which is why follow-up 98 left the bounds of `control_db_max_connections` unmeasured. The control guide describes both metrics, the walkthrough's Step 12 reads them back and says how to use them when control's pool alerts fire, the deployment guide's `control.json` section and the operator guide's daily check point to them. The worker's pool is not counted this way. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 46192,
+    "before": "[follow-up 98](handover/follow-up-98.md) preserves #665 and #666\nat `75e890bc`. The earlier [follow-up 97](handover/follow-up-97.md)\nretains #663 and #664 at `b74f8356`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 99](handover/follow-up-99.md) preserves #667 and #668\nat `19f3607a`. The earlier [follow-up 98](handover/follow-up-98.md)\nretains #665 and #666 at `75e890bc`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 99](handover/follow-up-99.md) 記錄 `19f3607a` 的 #667 與 #668。control 現在會為公開與 agent 監聽埠上的每個請求，記錄該請求同時持有或等待的資料庫連線池連線數最大值（#668）：`fvpn_control_db_request_connections` 是這些最大值的直方圖，`fvpn_control_db_multi_connection_requests_total` 依路由計算同時用到一條以上連線的請求。持有一條連線又在等第二條的請求需要同時有兩條空閒連線，所以連線池滿時，這類請求可能互相等待直到放棄；先前沒有任何指標顯示是否有路由這樣做，這也是 follow-up 98 說 `control_db_max_connections` 的範圍尚未量測的原因。control 指南說明這兩個指標，部署演練步驟 12 讀回它們並說明 control 連線池告警觸發時如何使用，部署指南的 `control.json` 章節與維運指南的每日檢查也指向它們。worker 的連線池不以此方式計算。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 43354,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 98](handover/follow-up-98.md)\n保存 `75e890bc` 的 #665 與 #666 交付切點；較早的\n[follow-up 97](handover/follow-up-97.md) 保留 `b74f8356` 的 #663 與 #664。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 99](handover/follow-up-99.md)\n保存 `19f3607a` 的 #667 與 #668 交付切點；較早的\n[follow-up 98](handover/follow-up-98.md) 保留 `75e890bc` 的 #665 與 #666。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 17913,
+    "before": "",
+    "after": "`fvpn_control_db_request_connections` is a histogram, with buckets 0, 1, 2, 3, 5 and\n10, of the most of those connections each request on either listener held or waited\nfor at once, observed when its handler returns, also when it panics, and\n`fvpn_control_db_multi_connection_requests_total{route}` counts the requests that\nreached more than one, by the route label of `fvpn_control_http_requests_total`\n(#668). Only acquires made with the request's context count. A request that holds\none connection and waits for a second needs two free at once, so on a full pool such\nrequests can wait for one another until they give up.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 98](follow-up-98.md).\n",
+    "after": "**Current cut:** [follow-up 99](follow-up-99.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 50511,
+    "before": "Control opens a PostgreSQL pool of `control_db_max_connections` connections, 10 unless the file sets it (#666). It accepts 10 to 60: 10 is the pool control opened before the setting existed, and 60 is the worker's pool limit below. Control and the worker both read this file and both refuse a value outside 10 to 60 at startup: each logs `invalid startup setting` naming `control_db_max_connections` and exits with status 1 before reading its database secret. The worker's own pool does not depend on it. `FVPN_CONTROL_DB_MAX_CONNECTIONS` in a unit's environment overrides the file. Each connection added to it adds one to the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations).\n",
+    "after": "Control opens a PostgreSQL pool of `control_db_max_connections` connections, 10 unless the file sets it (#666). It accepts 10 to 60: 10 is the pool control opened before the setting existed, and 60 is the worker's pool limit below. Control and the worker both read this file and both refuse a value outside 10 to 60 at startup: each logs `invalid startup setting` naming `control_db_max_connections` and exits with status 1 before reading its database secret. The worker's own pool does not depend on it. `FVPN_CONTROL_DB_MAX_CONNECTIONS` in a unit's environment overrides the file. Each connection added to it adds one to the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations). `fvpn_control_db_request_connections` and `fvpn_control_db_multi_connection_requests_total` show how many connections each control request holds at once and which routes hold more than one (#668, [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 73398,
+    "before": "",
+    "after": "**Connections per request.** Control also records how many of its pool's connections each request on its public and agent listeners held or waited for at once (`internal/db/heldconns`, #668):\n\n```sh\ncurl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_db_(request_connections|multi_connection_requests_total)'\n```\n\n`fvpn_control_db_request_connections` is a histogram observed when each request's handler returns: its `le=\"0\"` bucket counts the requests that took no connection, such as `/healthz`, and its `le=\"1\"` bucket those that took at most one at a time. `fvpn_control_db_multi_connection_requests_total{route}` counts the requests that reached more than one, by the route label of `fvpn_control_http_requests_total`, and has no series until one does. Only acquires made with the request's own context count, and the worker's pool is not counted this way. A request that holds one connection while it waits for a second needs two free at once, so when every connection is in use such requests can wait for one another until they give up and show as canceled acquires. When the pool alerts above fire for control, read the counter: the routes that grew in the same hour are the requests that needed more than one connection, which a larger `control_db_max_connections` gives room for. When the `le=\"1\"` bucket equals `_count`, every request took at most one connection, so control's waits come from how many requests run at once or how long their statements take.\n\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 21784,
+    "before": "   - Check that requests and jobs are not waiting for database connections: control on `127.0.0.1:9091/metrics` and each worker on `127.0.0.1:9092/metrics` export their own connection pool as `fvpn_control_db_pool_*` and `fvpn_worker_db_pool_*` (#664, `docs/control/README.md`, `docs/control/WORKER.md`). `_connections{state=\"acquired\"}` at `_max_connections` means every connection is in use, a growing `_acquire_wait_seconds_total` means requests or jobs are waiting for one, and a growing `_canceled_acquires_total` means some gave up before they reached the database. Look for long-running statements in `pg_stat_activity`, and check the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) before you raise `control_db_max_connections` for control (#666) or change `worker_concurrency` for a worker. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts.\n",
+    "after": "   - Check that requests and jobs are not waiting for database connections: control on `127.0.0.1:9091/metrics` and each worker on `127.0.0.1:9092/metrics` export their own connection pool as `fvpn_control_db_pool_*` and `fvpn_worker_db_pool_*` (#664, `docs/control/README.md`, `docs/control/WORKER.md`). `_connections{state=\"acquired\"}` at `_max_connections` means every connection is in use, a growing `_acquire_wait_seconds_total` means requests or jobs are waiting for one, and a growing `_canceled_acquires_total` means some gave up before they reached the database. Look for long-running statements in `pg_stat_activity`, and check the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) before you raise `control_db_max_connections` for control (#666) or change `worker_concurrency` for a worker. For control, `fvpn_control_db_multi_connection_requests_total{route}` names the routes whose requests held more than one connection at once (#668). The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alerts.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 97](follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 98](../handover/follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 97](../handover/follow-up-97.md), #663 and #664 at `b74f8356`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 99](../handover/follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 98](../handover/follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 98](../handover/follow-up-98.md), #665 and #666 at `75e890bc`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 97](../handover/follow-up-97.md), #663 and #664 at `b74f8356`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 99](../handover/follow-up-99.md), #667 and #668 at `19f3607a`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 98](../handover/follow-up-98.md), #665 and #666 at `75e890bc`; the registers below retain that cut's content.\n"
+  }
+]
