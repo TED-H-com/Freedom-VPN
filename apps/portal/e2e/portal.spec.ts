@@ -135,6 +135,18 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     );
     await expect(page.getByTestId('billing-entitlement-state')).toHaveText('待付款');
 
+    // MEM01: the page offers the operator's own plan as /member/me lists it, and
+    // the checkout goes through with that plan_id and a listed return URL.
+    const plan = page.getByTestId('billing-plan-standard-monthly');
+    await expect(plan).toContainText('標準月費方案');
+    await expect(plan).toContainText('可加入的裝置：3 台');
+    await expect(page.getByTestId('billing-plan-price-standard-monthly')).toContainText(
+      '每月',
+    );
+    await expect(page.getByTestId('billing-plan-price-standard-monthly')).toContainText(
+      '199.00',
+    );
+
     await page.getByTestId('start-hosted-checkout-btn').click();
     await expect(page.getByTestId('hosted-redirect-banner')).toBeVisible();
     await expect(page.getByTestId('hosted-redirect-url')).toContainText(

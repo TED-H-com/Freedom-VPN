@@ -643,6 +643,11 @@ export const en: Record<TranslationKey, string> = {
     "Your subscription is still open with the payment provider, but this period's payment hasn't gone through. Choose Manage Billing with the Payment Provider to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.",
   'member.billing.checkoutRefused':
     'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose Manage Billing with the Payment Provider to manage the subscription or pay what is due.',
+  'member.billing.planTitle': 'Choose a Plan',
+  'member.billing.planPriceMonth': '{price} per month',
+  'member.billing.planPriceYear': '{price} per year',
+  'member.billing.planDevices': 'Devices you can add: {count}',
+  'member.billing.noPlans': 'There is no plan to buy right now. Please contact support.',
 
   'member.dns.title': 'Web Protection Information',
   'member.dns.scopeTitle': 'What Web Protection Covers: Known Bad Domains Only',

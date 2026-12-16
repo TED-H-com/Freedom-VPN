@@ -136,6 +136,20 @@ box. `TestBILL01_BillingPageOffersOnlyFittingActions` in
 `src/pages/__tests__/member_service.test.tsx` covers every state with no
 subscription, an open one and an ended one, and both messages in both languages.
 
+Billing lists the plans that `GET /member/me` offers in `checkout.plans`, each
+with its name in the chosen language, its price (`formatOfferedPrice` in
+`src/lib/checkout.ts`, exact minor-unit digits matching the server's currency
+table) and its device limit, and sends the chosen `plan_id`. With more than one
+plan the member picks one; choosing another plan starts a new checkout request
+with a new idempotency key. The return URL comes from `checkout.return_urls`
+(`pickReturnUrl`): this portal's own `/member/billing` first, then any listed
+page on this origin, then the first listed URL; the provider's billing page uses
+the same URL. With no plan to buy, Billing says so (`billing-no-plans`) in place
+of the checkout button, and without `checkout` it sends neither request. The
+page never sends a plan or return URL the server did not list, and the mock API
+refuses one as the real API does. `TestMEM01_BillingPageOffersTheServersPlans`
+covers the list, the choice, the request bodies and the empty and missing cases.
+
 `TestAT19_FUP03_MemberFairUse_*` and `TestAT03_EntitlementBilling_*` in
 `src/pages/__tests__/member_fair_use.test.tsx` check exact bilingual text, date
 sources, tier-zero overrides, normal/applying combinations, all eight entitlement

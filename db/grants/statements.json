@@ -3885,6 +3885,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT p.id,p.code,r.device_limit,r.provider_price_ref,r.payload FROM plans p JOIN plan_revisions r ON r.id=p.active_revision_id WHERE r.provider=$1 AND r.provider_price_ref IS NOT NULL ORDER BY p.code",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT p.id,p.code,r.payload FROM plans p JOIN plan_revisions r ON r.plan_id=p.id WHERE r.id=$1",
    "roles": [
     "fvpn_control"

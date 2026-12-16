@@ -69,6 +69,14 @@ func TestAT01_AT03_LoginCheckoutWebhookDeviceAuthorizationHTTP(t *testing.T) {
 	if self.Entitlement.State != "pending_payment" || !self.Entitlement.EffectiveServiceEnd.IsNull() {
 		t.Fatal("first login granted service")
 	}
+	// The member is offered the plan and return URL that checkout accepts
+	// (revision 16), with the provider price reference left out.
+	if c := self.Checkout; c == nil || len(c.Plans) != 1 || c.Plans[0].PlanId != f.plan || c.Plans[0].DeviceLimit != 3 || c.Plans[0].Price.AmountMinor != 100 || len(c.ReturnUrls) != 1 || c.ReturnUrls[0] != "https://portal.example.invalid/billing/return" {
+		t.Fatalf("checkout options = %+v", self.Checkout)
+	}
+	if strings.Contains(w.Body.String(), "TEST-ONLY-price") {
+		t.Fatal("member self exposes the provider price reference")
+	}
 	checkout, key := f.checkout(member)
 	w = f.call(member, "GET", "/api/v1/member/me", "", nil)
 	requireStatus(t, w, 200)

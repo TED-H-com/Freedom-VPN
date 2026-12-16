@@ -223,6 +223,11 @@ func (h Handlers) GetMemberSelf(ctx context.Context, _ gen.GetMemberSelfRequestO
 	if e.State == "pending_payment" && pending {
 		out.NextActions = []api.NextAction{api.NextActionWaitForPaymentConfirmation}
 	}
+	offer, err := s.Billing.Offer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out.Checkout = &offer
 	return gen.GetMemberSelf200JSONResponse{Body: out}, nil
 }
 func (h Handlers) ListMemberDevices(ctx context.Context, r gen.ListMemberDevicesRequestObject) (gen.ListMemberDevicesResponseObject, error) {

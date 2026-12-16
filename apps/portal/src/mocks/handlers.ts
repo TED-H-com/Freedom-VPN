@@ -5,6 +5,8 @@
 
 import { http, HttpResponse } from 'msw';
 import type {
+  BillingPortalSessionRequest,
+  CheckoutSessionRequest,
   EnrollmentCreateRequest,
   FleetConfigUpdate,
   GrantCreateRequest,
@@ -1875,18 +1877,43 @@ export const handlers = [
     return HttpResponse.json(buildMemberUsageForPersona(state.persona));
   }),
 
-  http.post('/api/v1/member/checkout-sessions', ({ request }) => {
+  http.post('/api/v1/member/checkout-sessions', async ({ request }) => {
     const guard = checkSessionGuard(request, false);
     if (guard) return guard;
+    // Like the API, take only a listed plan and an exact listed return URL.
+    const offer = buildMemberSelfForPersona(state.persona).checkout;
+    const body = (await request.json()) as Partial<CheckoutSessionRequest>;
+    const planListed = offer?.plans.some((plan) => plan.plan_id === body.plan_id);
+    const returnListed = offer?.return_urls.includes(body.return_url ?? '');
+    if (!planListed || !returnListed) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'Invalid member or billing request.',
+        false,
+        { field: planListed ? 'return_url' : 'plan_id' },
+      );
+    }
     return HttpResponse.json(
       structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.CheckoutSession),
       { status: 201 },
     );
   }),
 
-  http.post('/api/v1/member/billing-portal-sessions', ({ request }) => {
+  http.post('/api/v1/member/billing-portal-sessions', async ({ request }) => {
     const guard = checkSessionGuard(request, false);
     if (guard) return guard;
+    const offer = buildMemberSelfForPersona(state.persona).checkout;
+    const body = (await request.json()) as Partial<BillingPortalSessionRequest>;
+    if (!offer?.return_urls.includes(body.return_url ?? '')) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'Invalid member or billing request.',
+        false,
+        { field: 'return_url' },
+      );
+    }
     return HttpResponse.json(
       structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.BillingPortalSession),
       { status: 201 },

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Freedom VPN Control API
-  version: 1.11.0
+  version: 1.12.0
   description: |
     Contract for the Freedom VPN central control API (Project Spec v1.0, §14).
     There are 50 endpoints, including D-015 bootstrap and D-056/D-057 delivery/groups.
@@ -30,6 +30,9 @@ info:
     retired-stream usage hand-off interval bound wording `sampling_interval_bound_seconds`
     (default 10 seconds, no per-stream historical sampling interval; D-112);
     finite-grant wording on `revokeMemberGrant` (D-117).
+    Revision 16 (1.12.0) adds optional `MemberSelf.checkout`
+    (`MemberCheckoutOptions`, `OfferedPlan`, `OfferedPrice`): the plans a member
+    checkout accepts and the exact return URL allowlist (§16.2, §18.4).
     The changelog is `docs/contracts/README.md`.
     This document is the single source of truth: Go types (`pkg/api`) and
     TypeScript types (`contracts/ts/openapi.d.ts`) are generated from it, and the
@@ -6619,6 +6622,77 @@ components:
           maxItems: 8
           items:
             $ref: '#/components/schemas/NextAction'
+        checkout:
+          $ref: '#/components/schemas/MemberCheckoutOptions'
+    MemberCheckoutOptions:
+      type: object
+      description: |
+        What a member checkout accepts (§16.2, §18.4). `plans` lists the active
+        plan revisions whose price the configured payment provider and the
+        server's price allowlist accept; `createCheckoutSession` takes one of
+        their `plan_id` values. `return_urls` is the exact return URL allowlist
+        that `createCheckoutSession` and `createBillingPortalSession` accept.
+        An empty `plans` list means no plan can be bought now. It describes what
+        the server accepts, not what this member may do: a checkout is still
+        refused while the member's subscription is open with the provider.
+        Absent on `MemberSelf` means the server does not project it yet
+        (before revision 16).
+      required: [plans, return_urls]
+      additionalProperties: false
+      properties:
+        plans:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OfferedPlan'
+        return_urls:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: string
+            format: uri
+            pattern: '^https://'
+            maxLength: 2048
+    OfferedPlan:
+      type: object
+      description: An active plan revision a member checkout accepts. The provider and its price reference are not shown to members.
+      required: [plan_id, code, display_name, device_limit, price]
+      additionalProperties: false
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+          description: 'Plan policy definition ID; the `plan_id` that `createCheckoutSession` takes.'
+        code:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_-]{0,63}$'
+        display_name:
+          $ref: '#/components/schemas/LocalizedText'
+        device_limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        price:
+          $ref: '#/components/schemas/OfferedPrice'
+    OfferedPrice:
+      type: object
+      required: [amount_minor, currency, billing_interval]
+      additionalProperties: false
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Price in minor units of `currency` (§14.1).
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code.
+        billing_interval:
+          type: string
+          enum: [month, year]
     DeviceStatus:
       type: string
       description: Member device authorization state (§9.4). New peers start without exit rights.

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ApiError,
   apiClient,
+  createUuidV4,
   deriveMemberServiceReason,
   deriveMemberServiceState,
   subscriptionIsOpen,
@@ -11,7 +12,13 @@ import {
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
+import { formatOfferedPrice, pickReturnUrl } from '../../lib/checkout';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+
+// Each logical checkout gets its own action id, and so its own idempotency key.
+function nextCheckoutActionId(): string {
+  return `checkout-${createUuidV4()}`;
+}
 
 export function MemberBillingPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -23,9 +30,8 @@ export function MemberBillingPage(): React.ReactElement {
   // The API refused a checkout because the state changed (most often a
   // subscription that is still open); the page rereads the member and says so.
   const [checkoutRefused, setCheckoutRefused] = useState(false);
-  const [checkoutActionId, setCheckoutActionId] = useState<string>(
-    () => `checkout-${Date.now()}`,
-  );
+  const [checkoutActionId, setCheckoutActionId] = useState<string>(nextCheckoutActionId);
+  const [chosenPlanId, setChosenPlanId] = useState<string | null>(null);
 
   const isCheckoutReturnParam = searchParams.get('checkout') === 'return';
 
@@ -85,12 +91,21 @@ export function MemberBillingPage(): React.ReactElement {
   // The billing portal needs a provider customer, which only a subscription has;
   // a closed account can open neither session.
   const canOpenPortal = me.subscription !== null && ent.state !== 'closed';
-  const showRefused = checkoutRefused && canOpenPortal;
+  // MEM01: the server lists the plans a checkout accepts and the exact return
+  // URLs it allows; the page never invents either.
+  const plans = me.checkout?.plans ?? [];
+  const returnUrl = pickReturnUrl(me.checkout?.return_urls, window.location.origin);
+  const chosenPlan = plans.find((plan) => plan.plan_id === chosenPlanId) ?? plans[0];
+  const showCheckoutButton =
+    canCheckout && chosenPlan !== undefined && returnUrl !== null;
+  const showNoPlans = canCheckout && !showCheckoutButton;
+  const showPortalButton = canOpenPortal && returnUrl !== null;
+  const showRefused = checkoutRefused && showPortalButton;
   const showSettleHint =
     !stateView.usable &&
     stateView.fallbackAction !== 'contact_support' &&
     subscriptionOpen &&
-    canOpenPortal &&
+    showPortalButton &&
     !showPendingConfirm &&
     !showRefused;
 
@@ -98,10 +113,14 @@ export function MemberBillingPage(): React.ReactElement {
     setActionError(null);
     setCheckoutRefused(false);
     try {
-      const res = await apiClient.createCheckoutSession(undefined, checkoutActionId);
+      if (!chosenPlan || returnUrl === null) return;
+      const res = await apiClient.createCheckoutSession(
+        { plan_id: chosenPlan.plan_id, return_url: returnUrl },
+        checkoutActionId,
+      );
       if ('checkout_url' in res) {
         setRedirectUrl(res.checkout_url);
-        setCheckoutActionId(`checkout-${Date.now()}`);
+        setCheckoutActionId(nextCheckoutActionId());
       }
     } catch (err) {
       setActionError(err);
@@ -116,7 +135,8 @@ export function MemberBillingPage(): React.ReactElement {
     setActionError(null);
     setCheckoutRefused(false);
     try {
-      const res = await apiClient.createBillingPortalSession();
+      if (returnUrl === null) return;
+      const res = await apiClient.createBillingPortalSession({ return_url: returnUrl });
       setRedirectUrl(res.portal_url);
     } catch (err) {
       setActionError(err);
@@ -237,9 +257,82 @@ export function MemberBillingPage(): React.ReactElement {
           </p>
         )}
 
-        {(canCheckout || canOpenPortal) && (
+        {showCheckoutButton && (
+          <fieldset
+            data-testid="billing-plan-choice"
+            style={{ border: 0, padding: 0, margin: '0 0 1rem' }}
+          >
+            <legend style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
+              {t('member.billing.planTitle')}
+            </legend>
+            {plans.map((plan) => {
+              const name =
+                plan.display_name[locale] ?? plan.display_name['zh-TW'] ?? plan.code;
+              const price = formatOfferedPrice(plan.price, locale);
+              const priceText = t(
+                plan.price.billing_interval === 'year'
+                  ? 'member.billing.planPriceYear'
+                  : 'member.billing.planPriceMonth',
+                { price },
+              );
+              const devicesText = t('member.billing.planDevices', {
+                count: plan.device_limit,
+              });
+              const details = (
+                <>
+                  <span style={{ fontWeight: 600 }}>{name}</span>
+                  <span data-testid={`billing-plan-price-${plan.code}`}>{priceText}</span>
+                  <span>{devicesText}</span>
+                </>
+              );
+              return (
+                <div
+                  key={plan.plan_id}
+                  data-testid={`billing-plan-${plan.code}`}
+                  style={{ marginBottom: '0.5rem' }}
+                >
+                  {plans.length > 1 ? (
+                    <label
+                      style={{
+                        display: 'flex',
+                        gap: '0.75rem',
+                        flexWrap: 'wrap',
+                        alignItems: 'baseline',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="billing-plan"
+                        value={plan.plan_id}
+                        checked={plan.plan_id === chosenPlan?.plan_id}
+                        onChange={() => {
+                          // A different plan is a different checkout request.
+                          setChosenPlanId(plan.plan_id);
+                          setCheckoutActionId(nextCheckoutActionId());
+                        }}
+                      />
+                      {details}
+                    </label>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      {details}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </fieldset>
+        )}
+
+        {showNoPlans && (
+          <p data-testid="billing-no-plans" style={{ marginTop: 0 }}>
+            {t('member.billing.noPlans')}
+          </p>
+        )}
+
+        {(showCheckoutButton || showPortalButton) && (
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-            {canCheckout && (
+            {showCheckoutButton && (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -249,10 +342,10 @@ export function MemberBillingPage(): React.ReactElement {
                 {t('member.billing.checkoutBtn')}
               </button>
             )}
-            {canOpenPortal && (
+            {showPortalButton && (
               <button
                 type="button"
-                className={`btn ${canCheckout ? 'btn-secondary' : 'btn-primary'}`}
+                className={`btn ${showCheckoutButton ? 'btn-secondary' : 'btn-primary'}`}
                 data-testid="open-billing-portal-btn"
                 onClick={() => void handlePortal()}
               >
