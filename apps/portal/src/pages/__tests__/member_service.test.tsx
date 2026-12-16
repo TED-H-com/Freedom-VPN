@@ -738,3 +738,56 @@ it('TestAT04_F404_ServerActionsTakePrecedenceWithoutChangingState', async () => 
   expect(screen.queryByTestId('member-next-renew_subscription')).not.toBeInTheDocument();
   expect(screen.queryByTestId('member-account-closed-banner')).not.toBeInTheDocument();
 });
+
+// Independent expectations: only states where paying restores service offer a checkout.
+const checkoutStates: ReadonlyArray<string> = ['pending_payment', 'past_due', 'expired'];
+
+describe('TestBILL01_BillingPageOffersOnlyFittingActions', () => {
+  for (const row of cases) {
+    for (const subscribed of [true, false]) {
+      it(`${row.name}_${subscribed ? 'subscribed' : 'no_subscription'}`, async () => {
+        const me = member(row.state, row.actions);
+        if (!subscribed) me.subscription = null;
+        renderMember(me, 'en', '/member/billing');
+        await screen.findByTestId('billing-entitlement-state');
+        const checkout = screen.queryByTestId('start-hosted-checkout-btn');
+        const portal = screen.queryByTestId('open-billing-portal-btn');
+        const wantCheckout = checkoutStates.includes(row.state);
+        expect(checkout !== null).toBe(wantCheckout);
+        expect(portal !== null).toBe(subscribed && row.state !== 'closed');
+        if (checkout) expect(checkout).toHaveClass('btn-primary');
+        if (portal) {
+          expect(portal).toHaveClass(wantCheckout ? 'btn-secondary' : 'btn-primary');
+        }
+        expect(
+          screen.queryByTestId('simulate-checkout-return-btn'),
+        ).not.toBeInTheDocument();
+      });
+    }
+  }
+
+  it('UnknownStateOffersNoCheckout', async () => {
+    renderMember(member('future_state' as EntitlementState, []), 'en', '/member/billing');
+    await screen.findByTestId('billing-entitlement-state');
+    expect(screen.queryByTestId('start-hosted-checkout-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('open-billing-portal-btn')).toBeVisible();
+  });
+
+  for (const locale of locales) {
+    it(`RedirectBannerIsLocalized_${locale}`, async () => {
+      renderMember(member('active', ['install_app']), locale, '/member/billing');
+      await userEvent.click(await screen.findByTestId('open-billing-portal-btn'));
+      const banner = await screen.findByTestId('hosted-redirect-banner');
+      expect(banner.textContent).toBe(
+        (locale === 'zh-TW'
+          ? '支付供應商頁面已就緒： '
+          : 'Your payment provider page is ready: ') +
+          'https://billing.example.com/p/TEST-ONLY',
+      );
+      expect(screen.getByTestId('hosted-redirect-url')).toHaveAttribute(
+        'href',
+        'https://billing.example.com/p/TEST-ONLY',
+      );
+    });
+  }
+});

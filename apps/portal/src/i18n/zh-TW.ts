@@ -504,7 +504,7 @@ export const zhTW = {
     '安全承諾：本平台絕不在自家網頁表單收集信用卡號或付款秘密。所有付款與訂閱管理均透過支付供應商的受託管安全頁面 (Hosted Checkout / Portal) 進行（§18.4）。',
   'member.billing.checkoutBtn': '前往支付供應商託管頁面付款 (Hosted Checkout)',
   'member.billing.portalBtn': '開啟支付供應商帳單管理入口 (Billing Portal)',
-  'member.billing.simulateReturnBtn': '模擬從支付商回跳頁返回 (?checkout=return, AT03)',
+  'member.billing.redirectReady': '支付供應商頁面已就緒：',
   'member.billing.returnPendingBadge': '確認中',
   'member.billing.returnPendingBody':
     '您已從支付供應商頁面返回，目前狀態為「確認中」。依據安全契約（BILL03, AT03, §18.4），瀏覽器回跳網址本身不作為開通依據；系統正在等待支付供應商簽章 Webhook 與後端對帳完成後，才會更新您的正式使用資格。',

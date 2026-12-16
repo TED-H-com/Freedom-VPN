@@ -4,12 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient, buildAdminOverviewViewModel } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 
-const MOCK_FALLBACK_BATCH_ID =
-  !import.meta.env.PROD &&
-  (import.meta.env.VITE_API_MOCK === '1' || import.meta.env.MODE === 'test')
-    ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
-    : null;
+const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
+  ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
+  : null;
 
 export function AdminOverviewPage(): React.ReactElement {
   const { t } = useI18n();
