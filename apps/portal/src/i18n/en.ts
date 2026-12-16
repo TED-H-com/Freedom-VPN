@@ -431,7 +431,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.title': 'Web & DNS Protection Policy',
   'admin.dns.subtitle':
     "Manage forced blocks, allow rules and threat feeds per domain. No DNS allow rule ever relaxes the nodes' internet-only isolation.",
-  'admin.dns.resolversTitle': 'Managed DNS Resolver Status',
+  'admin.dns.resolversTitle': 'Where Nodes Stand on This Policy',
+  'admin.dns.resolversNote':
+    "Each node assigned this policy reports which resolver document it applied and whether the apply succeeded. That report is on the node's own page.",
+  'admin.dns.resolversLink': 'Open the node list',
   'admin.dns.publishBtn': 'Compile & Publish Policy',
   'admin.dns.rollbackBtn': 'Roll Back to the Last Good Revision',
   'admin.dns.addRuleTitle':
@@ -986,7 +989,6 @@ export const en: Record<TranslationKey, string> = {
   'common.version': 'Version: {version}',
   'admin.audit.requestRef': 'Request {id}',
   'admin.audit.operationRef': 'Operation {id}',
-  'admin.dns.resolverRevisions': 'Applied revision {applied} · last good {lastGood}',
   'admin.dns.feed.ruleCount': 'Rules: {count}',
   'admin.dns.feed.age': 'Age: {age}',
   'admin.dns.feed.failures': 'Consecutive failures: {count}',
