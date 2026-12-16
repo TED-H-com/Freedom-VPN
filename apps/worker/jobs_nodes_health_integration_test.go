@@ -4,7 +4,6 @@ package worker
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"slices"
 	"strings"
@@ -19,14 +18,10 @@ import (
 )
 
 // runNodeGauges runs the production schedule loop with both node gauges for
-// one bounded cycle, as the built runner does.
+// one cycle, as the built runner does.
 func (f *d169Fixture) runNodeGauges(p *publishedExits, r *registeredNodes) {
 	f.t.Helper()
-	ctx, cancel := context.WithTimeout(f.t.Context(), 2*time.Second)
-	defer cancel()
-	if err := runNodeSchedule(ctx, f.r, p, r); err != nil {
-		f.t.Fatal("schedule:", err)
-	}
+	f.cycle(p, r)
 }
 
 // fromNodeAPI builds the counts the gauges should show from the admin node

@@ -18,16 +18,10 @@ import (
 )
 
 // runPublishedExits runs the production schedule loop with the gauges for
-// one bounded cycle. The deadline leaves a slow host time for the cycle and
-// the read; a read the deadline cancels would leave the gauges unset, which
-// the caller's checks report.
+// one cycle and waits for their read.
 func (f *d169Fixture) runPublishedExits(p *publishedExits) {
 	f.t.Helper()
-	ctx, cancel := context.WithTimeout(f.t.Context(), 2*time.Second)
-	defer cancel()
-	if err := runNodeSchedule(ctx, f.r, p); err != nil {
-		f.t.Fatal("schedule:", err)
-	}
+	f.cycle(p)
 }
 
 func (f *d169Fixture) safety(node uuid.UUID) string {
