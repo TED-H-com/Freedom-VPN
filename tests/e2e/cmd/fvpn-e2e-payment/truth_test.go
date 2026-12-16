@@ -191,9 +191,12 @@ func TestBIL01_ProviderExpiresOnlyOpenCheckouts(t *testing.T) {
 		}
 		return hosted
 	}
+	// One invoice period for every snapshot: the provider refuses a second
+	// snapshot whose period differs, so the times must not move between calls.
+	now := time.Now()
 	snapshotCode := func(id string) int {
 		t.Helper()
-		raw, _ := json.Marshal(snapshot{CheckoutID: id, Start: time.Now().Add(-time.Minute).Unix(), End: time.Now().Add(time.Hour).Unix(), Amount: 1000, Currency: "USD", Status: "active", Paid: true})
+		raw, _ := json.Marshal(snapshot{CheckoutID: id, Start: now.Add(-time.Minute).Unix(), End: now.Add(time.Hour).Unix(), Amount: 1000, Currency: "USD", Status: "active", Paid: true})
 		req, _ := http.NewRequest("POST", ts.URL+"/e2e/snapshot", bytes.NewReader(raw))
 		req.Header.Set("X-E2E-Secret", hook)
 		res, err := ts.Client().Do(req)
