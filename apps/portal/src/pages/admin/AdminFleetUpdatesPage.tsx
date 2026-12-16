@@ -11,6 +11,7 @@ import {
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { PageNumber } from '../../components/common/PageNumber';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
@@ -1090,11 +1091,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               >
                 {t('common.pagination.prev')}
               </button>
-              <span className="mono" style={{ fontSize: '0.8rem' }}>
-                {t('common.pagination.position', {
-                  cursor: targetsCursor ?? t('common.pagination.firstPage'),
-                })}
-              </span>
+              <PageNumber
+                pagesBack={targetsCursorHistory.length}
+                testId="batch-targets-page-number"
+              />
               <button
                 type="button"
                 className="btn btn-secondary"

@@ -8,6 +8,7 @@ import {
   type NodeSummaryItem,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n, type TranslationKey } from '../../i18n';
 import {
   CONTROL_STATUSES,
@@ -339,11 +340,7 @@ export function AdminNodesListPage(): React.ReactElement {
             >
               {t('common.pagination.prev')}
             </button>
-            <span className="mono" style={{ fontSize: '0.8rem' }}>
-              {t('common.pagination.position', {
-                cursor: cursor ?? t('common.pagination.firstPage'),
-              })}
-            </span>
+            <PageNumber pagesBack={cursorHistory.length} testId="nodes-page-number" />
             <button
               type="button"
               className="btn btn-secondary"

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiClient, createUuidV4, type MemberGroup } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
 import { describeFieldError } from '../../lib/fieldErrors';
 
@@ -255,6 +256,7 @@ export function AdminGroupsPage(): React.ReactElement {
             style={{
               display: 'flex',
               justifyContent: 'flex-end',
+              alignItems: 'center',
               gap: '0.5rem',
               marginTop: '1rem',
             }}
@@ -272,6 +274,7 @@ export function AdminGroupsPage(): React.ReactElement {
             >
               {t('common.pagination.prev')}
             </button>
+            <PageNumber pagesBack={cursorHistory.length} testId="groups-page-number" />
             <button
               type="button"
               className="btn btn-secondary"

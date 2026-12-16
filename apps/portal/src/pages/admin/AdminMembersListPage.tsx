@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
 import { formatBytesDual } from '../../lib/decimal';
 import {
@@ -174,11 +175,7 @@ export function AdminMembersListPage(): React.ReactElement {
             >
               {t('common.pagination.prev')}
             </button>
-            <span className="mono" style={{ fontSize: '0.8rem' }}>
-              {t('common.pagination.position', {
-                cursor: cursor ?? t('common.pagination.firstPage'),
-              })}
-            </span>
+            <PageNumber pagesBack={cursorHistory.length} testId="members-page-number" />
             <button
               type="button"
               className="btn btn-secondary"

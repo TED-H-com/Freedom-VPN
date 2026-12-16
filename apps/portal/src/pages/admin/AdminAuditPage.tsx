@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
@@ -209,11 +210,7 @@ export function AdminAuditPage(): React.ReactElement {
             >
               {t('common.pagination.prev')}
             </button>
-            <span className="mono" style={{ fontSize: '0.8rem' }}>
-              {t('common.pagination.position', {
-                cursor: cursor ?? t('common.pagination.firstPage'),
-              })}
-            </span>
+            <PageNumber pagesBack={cursorHistory.length} testId="audit-page-number" />
             <button
               type="button"
               className="btn btn-secondary"

@@ -9,6 +9,7 @@ import {
   type DeviceStatus,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { PageNumber } from '../../components/common/PageNumber';
 import {
   DeviceAuthorizationReceipt,
   type DeviceAuthorizationReceiptData,
@@ -468,6 +469,11 @@ export function AdminDevicesListPage(): React.ReactElement {
             >
               {t('common.pagination.prev')}
             </button>
+
+            <PageNumber
+              pagesBack={cursorHistory.length}
+              testId="admin-devices-page-number"
+            />
 
             <button
               type="button"
