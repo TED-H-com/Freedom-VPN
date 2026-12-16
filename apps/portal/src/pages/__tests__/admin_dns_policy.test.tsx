@@ -15,6 +15,7 @@ import { AppRoutes } from '../../App';
 import {
   type DnsProfilePayload,
   type DomainRuleSetPayload,
+  type PolicyActivateRequest,
   type PolicyDefinitionListResponse,
   type PolicyRevisionCreate,
   type Release,
@@ -28,6 +29,7 @@ import {
   buildInitialPolicyDefinitions,
   createInitialMockState,
   FALLBACK_RELEASE_ID,
+  PRIMARY_DNS_RULESET_DEFINITION_ID,
   PRIMARY_RELEASE_ID,
 } from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
@@ -89,6 +91,25 @@ function capturePolicyCreates(): {
         .clone()
         .json()
         .then((b) => bodies.push(b as PolicyRevisionCreate));
+    }
+  };
+  server.events.on('request:start', listener);
+  return { bodies, stop: () => server.events.removeListener('request:start', listener) };
+}
+
+function captureRuleSetActivations(): {
+  bodies: PolicyActivateRequest[];
+  stop: () => void;
+} {
+  const bodies: PolicyActivateRequest[] = [];
+  const path = `/api/v1/admin/policies/${PRIMARY_DNS_RULESET_DEFINITION_ID}/activate`;
+  const listener = ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === path) {
+      void request
+        .clone()
+        .json()
+        .then((b) => bodies.push(b as PolicyActivateRequest));
     }
   };
   server.events.on('request:start', listener);
@@ -614,4 +635,102 @@ describe('Admin DNS policy page (§12.4)', () => {
       await assertAccessible(container);
     }, 15000);
   }
+
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        nothing: 'No new revision to publish',
+        rollback: 'Roll back to revision 11',
+        required: 'Reason: Required',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        nothing: '沒有新的版本可以發布',
+        rollback: '回復至第 11 版',
+        required: '原因：必須填寫',
+      },
+    ],
+  ] as const) {
+    it(`TestDNS_RollBackGoesToTheRevisionBeforeTheActiveOneWithTheOperatorsReason_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = captureRuleSetActivations();
+      const { container } = renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        // Revision 12 is active and newest, so there is nothing to publish.
+        const publish = screen.getByTestId('dns-publish-bundle-btn');
+        expect(publish).toBeDisabled();
+        expect(publish).toHaveTextContent(text.nothing);
+        const rollback = screen.getByTestId('dns-rollback-btn');
+        expect(rollback).toHaveTextContent(text.rollback);
+        expect(screen.getByTestId('dns-activation-reason-input')).toHaveValue('');
+
+        await user.click(rollback);
+        expect(
+          await screen.findByTestId('dns-activation-reason-required'),
+        ).toHaveTextContent(text.required);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+
+        await replaceText(
+          user,
+          'dns-activation-reason-input',
+          'Revision 12 blocks a bank',
+        );
+        await user.click(screen.getByTestId('dns-rollback-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+        expect(capture.bodies[0]).toEqual({
+          revision_id: '1198841d-bd48-4a11-97a4-87c59517157a',
+          reason: 'Revision 12 blocks a bank',
+        });
+        expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
+        expect(screen.queryByTestId('dns-activation-reason-required')).toBeNull();
+        await assertAccessible(container);
+      } finally {
+        capture.stop();
+      }
+    }, 15000);
+  }
+
+  it('TestDNS_PublishSendsTheNewRuleSetRevision', async () => {
+    const user = userEvent.setup();
+    const activations = captureRuleSetActivations();
+    renderDnsPage('en');
+    try {
+      await screen.findByTestId('admin-dns-policy-page');
+      expect(screen.getByTestId('dns-publish-bundle-btn')).toBeDisabled();
+
+      await replaceText(user, 'dns-reason-input', 'Ad networks seen on the family plan');
+      await replaceText(user, 'dns-domain-input', 'tracker.example.org');
+      await user.click(screen.getByTestId('dns-add-rule-btn'));
+
+      const publish = await screen.findByRole('button', {
+        name: /^Publish revision \d+$/,
+      });
+      expect(publish).toBeEnabled();
+      const revision = /(\d+)$/.exec(publish.textContent ?? '')?.[1] ?? '';
+      // Rolling back still goes to the revision before the active one.
+      expect(screen.getByTestId('dns-rollback-btn')).toHaveTextContent(
+        'Roll back to revision 11',
+      );
+
+      await replaceText(
+        user,
+        'dns-activation-reason-input',
+        'Publish the family plan rules',
+      );
+      await user.click(publish);
+      await waitFor(() => expect(activations.bodies).toHaveLength(1));
+      expect(activations.bodies[0]?.reason).toBe('Publish the family plan rules');
+      expect(activations.bodies[0]?.revision_id).toBe(
+        `8d3b9d9a-d489-4583-a054-${revision.padStart(12, '0')}`,
+      );
+      expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
+    } finally {
+      activations.stop();
+    }
+  }, 15000);
 });
