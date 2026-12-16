@@ -176,11 +176,13 @@ npm run build
 
 Every word a screen shows comes from the locale dictionaries in `apps/portal/src/i18n/`: `zh-TW.ts` defines the keys and `en.ts` must translate each one, so a missing English key fails `npm run typecheck`. Screens call `t('key', { name: value })` from `useI18n()`; placeholders are written `{name}` and must match in both languages.
 
-`src/i18n/__tests__/screen_text.test.ts` reads every screen under `src/pages` and every component under `src/components` and fails on fixed English text: JSX text, `aria-label`, `title`, `placeholder` and `alt` values, and string literals that JSX renders. Identifiers (`snake_case` or with digits), acronyms, product and platform names, a slug or domain given as an example, a JSON example, and an `<option>` whose text is its own value pass. When the test lists a new line, add a key to both dictionaries rather than widening those exceptions.
+`src/i18n/__tests__/screen_text.test.ts` reads every screen under `src/pages` and every component under `src/components` and fails on fixed English text: JSX text, `aria-label`, `title`, `placeholder` and `alt` values (including the fixed parts of a template literal), and string literals that JSX renders. Identifiers (`snake_case` or with digits), acronyms, product and platform names, a slug or domain given as an example, a JSON example, and an `<option>` whose text is its own value pass. When the test lists a new line, add a key to both dictionaries rather than widening those exceptions.
 
 Admin and member text names no spec sections, decision numbers or acceptance test codes; those belong in comments and tests.
 
 Labels, notices and error messages say what a value means in everyday words. They do not show HTTP methods, API paths, status codes, request headers or API field names; the reference and the tests keep those. Chinese text carries no English gloss in parentheses, apart from product names and standard abbreviations such as DNS, VPN, MFA, ID, IP, UTC, SHA-256 and bps.
+
+A field error from the API names the field and the problem in words: `src/lib/fieldErrors.ts` turns the field path and reason into a line such as 「代碼：格式不符」 or "Code: Not in the expected format", and a field or reason it does not know reads as 「其中一個欄位」 or 「內容不符合規則」. Add a label there when a form starts sending a new field. The error box keeps the error code, the server's own message and the raw field paths under its technical details, for support; the request reference stays in view.
 
 ---
 

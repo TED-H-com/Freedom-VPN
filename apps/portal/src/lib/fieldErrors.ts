@@ -1,0 +1,126 @@
+import type { TranslateFn, TranslationKey } from '../i18n';
+
+/** A field error as the API reports it: a field path and a short reason token. */
+export interface FieldErrorLike {
+  field: string;
+  reason: string;
+}
+
+// Field names the API reports, keyed by the last segment of the field path.
+const FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
+  code: 'fieldError.field.code',
+  name: 'fieldError.field.name',
+  display_name: 'fieldError.field.name',
+  reason: 'fieldError.field.reason',
+  accept_waiting_reason: 'fieldError.field.reason',
+  actor: 'fieldError.field.actor',
+  member_id: 'fieldError.field.memberId',
+  group_ids: 'fieldError.field.memberGroups',
+  member_group_ids: 'fieldError.field.memberGroups',
+  max_offline_lease_seconds: 'fieldError.field.offlineLimit',
+  update_interval_seconds: 'fieldError.field.updateInterval',
+  region: 'fieldError.field.region',
+  publication_intent: 'fieldError.field.publication',
+  capacity: 'fieldError.field.capacity',
+  clear_capacity: 'fieldError.field.capacity',
+  effective_at: 'fieldError.field.effectiveAt',
+  minimum_rate_bps: 'fieldError.field.minimumRate',
+  tiers: 'fieldError.field.tiers',
+  threshold_bytes: 'fieldError.field.threshold',
+  rates: 'fieldError.field.rates',
+  down_bps: 'fieldError.field.rates',
+  up_bps: 'fieldError.field.rates',
+  priority: 'fieldError.field.priority',
+  valid_until: 'fieldError.field.validUntil',
+  period: 'fieldError.field.period',
+  granularity: 'fieldError.field.granularity',
+  affected_since: 'fieldError.field.startTime',
+  interval_end: 'fieldError.field.endTime',
+  revision: 'fieldError.field.revision',
+  mode: 'fieldError.field.mode',
+  device_limit: 'fieldError.field.deviceLimit',
+  exit_group_ids: 'fieldError.field.exitGroups',
+  source_url: 'fieldError.field.sourceUrl',
+  amount_minor: 'fieldError.field.price',
+  currency: 'fieldError.field.currency',
+};
+
+// Reason tokens the API reports. Anything else reads as "not valid".
+const REASON_TEXT: Readonly<Record<string, TranslationKey>> = {
+  required: 'fieldError.reason.required',
+  invalid: 'fieldError.reason.invalid',
+  schema_invalid: 'fieldError.reason.invalid',
+  positive_uint64: 'fieldError.reason.invalid',
+  format: 'fieldError.reason.format',
+  pattern: 'fieldError.reason.format',
+  enum: 'fieldError.reason.enum',
+  out_of_bounds: 'fieldError.reason.outOfRange',
+  out_of_range: 'fieldError.reason.outOfRange',
+  range: 'fieldError.reason.outOfRange',
+  range_too_large: 'fieldError.reason.outOfRange',
+  min: 'fieldError.reason.outOfRange',
+  max: 'fieldError.reason.outOfRange',
+  too_long: 'fieldError.reason.tooLong',
+  duplicate: 'fieldError.reason.duplicate',
+  not_found: 'fieldError.reason.notFound',
+  unknown_group: 'fieldError.reason.notFound',
+  'unknown group': 'fieldError.reason.notFound',
+  conflict: 'fieldError.reason.conflict',
+  conflicts_with_capacity: 'fieldError.reason.conflict',
+  interval_order: 'fieldError.reason.order',
+  range_order: 'fieldError.reason.order',
+};
+
+/**
+ * Returns the last named segment of a field path, so `/payload/update_interval_seconds`,
+ * `tiers[1].threshold_bytes` and `/replay_unavailable/0/start_seq` give
+ * `update_interval_seconds`, `threshold_bytes` and `start_seq`.
+ */
+export function fieldNameOf(path: string): string {
+  const segments = path
+    .replace(/\[\d+\]/g, '')
+    .split(/[/.]/)
+    .filter((s) => s !== '' && !/^\d+$/.test(s));
+  return segments.length > 0 ? segments[segments.length - 1] : '';
+}
+
+/** Returns the zero-based tier index a FUP field path points at, if any. */
+export function tierIndexOf(path: string): number | null {
+  const m = /(?:^|[/.])tiers(?:\[(\d+)\]|\/(\d+))/.exec(path);
+  if (!m) {
+    return null;
+  }
+  return Number.parseInt(m[1] ?? m[2], 10);
+}
+
+/** The field's name in everyday words, or "another field" when the name is not known. */
+export function fieldLabel(path: string, t: TranslateFn): string {
+  const key = FIELD_LABELS[fieldNameOf(path)];
+  return t(key ?? 'fieldError.field.other');
+}
+
+/** What is wrong with the field, in everyday words. */
+export function reasonText(reason: string, t: TranslateFn): string {
+  const key = REASON_TEXT[reason.trim().toLowerCase()];
+  return t(key ?? 'fieldError.reason.invalid');
+}
+
+/** One line naming the field and what is wrong with it, in the chosen language. */
+export function describeFieldError(fe: FieldErrorLike, t: TranslateFn): string {
+  const tier = tierIndexOf(fe.field);
+  const name = fieldNameOf(fe.field);
+  const field =
+    tier !== null && name !== 'tiers'
+      ? t('fieldError.tierField', { index: tier, field: fieldLabel(fe.field, t) })
+      : fieldLabel(fe.field, t);
+  return t('fieldError.line', { field, reason: reasonText(fe.reason, t) });
+}
+
+/** Where a FUP draft problem sits: a tier, or the field's own name. */
+export function fupLocation(path: string, t: TranslateFn): string {
+  const tier = tierIndexOf(path);
+  if (tier !== null) {
+    return t('fieldError.tier', { index: tier });
+  }
+  return fieldLabel(path, t);
+}

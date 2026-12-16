@@ -157,7 +157,7 @@ export function validateFupDraft(draft: FairUsePolicyDraft): FupValidationResult
       }
     }
 
-    if (!Number.isInteger(tier.priority) || tier.priority < 0 || tier.priority > 10) {
+    if (!Number.isInteger(tier.priority) || tier.priority < 0 || tier.priority > 7) {
       errors.push({
         field: `tiers[${i}].priority`,
         code: 'INVALID_PRIORITY',

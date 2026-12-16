@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ApiError, apiClient, createUuidV4, type MemberGroup } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { describeFieldError } from '../../lib/fieldErrors';
 
 export function AdminGroupsPage(): React.ReactElement {
   const { t } = useI18n();
@@ -72,12 +73,6 @@ export function AdminGroupsPage(): React.ReactElement {
             if (!name.trim() || name.length > 100) {
               inferred.push({ field: '/name', reason: 'invalid' });
             }
-            if (inferred.length === 0) {
-              inferred.push({
-                field: '/body',
-                reason: err.serverMessage ?? 'validation_failed',
-              });
-            }
             fields = inferred;
           }
           setValidationFields(fields);
@@ -128,9 +123,7 @@ export function AdminGroupsPage(): React.ReactElement {
             >
               <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
                 {validationFields.map((fe, idx) => (
-                  <li key={`${fe.field}-${idx}`}>
-                    <code>{fe.field}</code>: {fe.reason}
-                  </li>
+                  <li key={`${fe.field}-${idx}`}>{describeFieldError(fe, t)}</li>
                 ))}
               </ul>
             </div>
@@ -166,7 +159,7 @@ export function AdminGroupsPage(): React.ReactElement {
                   style={{ fontSize: '0.82rem', marginTop: '4px' }}
                   data-testid="group-code-field-error"
                 >
-                  {`${t('admin.groups.validationCodeError')} [${codeErrDetail.field}: ${codeErrDetail.reason}]`}
+                  {t('admin.groups.validationCodeError')}
                 </div>
               )}
             </div>
@@ -194,7 +187,7 @@ export function AdminGroupsPage(): React.ReactElement {
                   style={{ fontSize: '0.82rem', marginTop: '4px' }}
                   data-testid="group-name-field-error"
                 >
-                  {`${t('admin.groups.validationNameError')} [${nameErrDetail.field}: ${nameErrDetail.reason}]`}
+                  {t('admin.groups.validationNameError')}
                 </div>
               )}
             </div>

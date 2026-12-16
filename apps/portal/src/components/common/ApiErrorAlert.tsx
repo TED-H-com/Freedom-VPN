@@ -1,6 +1,7 @@
 import React from 'react';
 import { ApiError } from '../../api';
 import { useI18n } from '../../i18n';
+import { describeFieldError } from '../../lib/fieldErrors';
 
 interface ApiErrorAlertProps {
   error: unknown;
@@ -43,11 +44,6 @@ export function ApiErrorAlert({
         <div>
           <strong>{t('api.error.title')}: </strong>
           <span data-testid={`${testId}-message`}>{humanMessage}</span>
-          {apiErr?.serverMessage && apiErr.serverMessage !== humanMessage && (
-            <div style={{ fontSize: '0.85rem', marginTop: '4px' }}>
-              {apiErr.serverMessage}
-            </div>
-          )}
           {apiErr && apiErr.fieldErrors.length > 0 && (
             <ul
               style={{
@@ -59,20 +55,32 @@ export function ApiErrorAlert({
               data-testid={`${testId}-fields`}
             >
               {apiErr.fieldErrors.map((fe, idx) => (
-                <li key={`${fe.field}-${idx}`}>
-                  <code>{fe.field}</code>: {fe.reason}
-                </li>
+                <li key={`${fe.field}-${idx}`}>{describeFieldError(fe, t)}</li>
               ))}
             </ul>
           )}
           <div style={{ fontSize: '0.82rem', marginTop: '6px' }}>
-            <span data-testid={`${testId}-code`}>
-              {t('api.error.codeLabel', { code })}
-            </span>
-            <span style={{ marginLeft: '12px' }} data-testid={`${testId}-request-id`}>
+            <span data-testid={`${testId}-request-id`}>
               {t('api.error.requestIdLabel', { requestId })}
             </span>
           </div>
+          <details
+            style={{ fontSize: '0.8rem', marginTop: '6px' }}
+            data-testid={`${testId}-details`}
+          >
+            <summary>{t('api.error.detailsLabel')}</summary>
+            <div data-testid={`${testId}-code`}>{t('api.error.codeLabel', { code })}</div>
+            {apiErr?.serverMessage && apiErr.serverMessage !== humanMessage && (
+              <div data-testid={`${testId}-server-message`}>
+                {t('api.error.serverMessageLabel', { message: apiErr.serverMessage })}
+              </div>
+            )}
+            {apiErr?.fieldErrors.map((fe, idx) => (
+              <div key={`${fe.field}-${idx}`} className="mono">
+                {t('api.error.fieldPathLabel', { field: fe.field, reason: fe.reason })}
+              </div>
+            ))}
+          </details>
           {retryAfterSeconds !== null && (
             <div
               style={{ fontSize: '0.85rem', fontWeight: 700, marginTop: '6px' }}

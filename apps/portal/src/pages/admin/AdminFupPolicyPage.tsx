@@ -15,6 +15,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { fupLocation } from '../../lib/fieldErrors';
 import { validateFupPolicyDraft, type FupValidationError } from '../../lib/fup';
 
 type FairUseOverride = components['schemas']['FairUseOverride'];
@@ -318,8 +319,10 @@ export function AdminFupPolicyPage(): React.ReactElement {
           <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
             {validationErrors.map((err, idx) => (
               <li key={`${err.field}-${idx}`}>
-                <span className="mono">{err.field}</span>:{' '}
-                {t(err.messageKey as TranslationKey)}
+                {t('fieldError.line', {
+                  field: fupLocation(err.field, t),
+                  reason: t(err.messageKey as TranslationKey),
+                })}
               </li>
             ))}
           </ul>
@@ -421,20 +424,29 @@ export function AdminFupPolicyPage(): React.ReactElement {
                   <td className="mono">#{idx}</td>
                   <td>
                     <input
-                      aria-label={`Tier ${idx} zh-TW name`}
+                      aria-label={t('admin.fup.tierFieldAria', {
+                        index: idx,
+                        field: t('admin.fup.tierField.nameZh'),
+                      })}
                       value={tier.name_zh}
                       onChange={(e) => updateTier(idx, { name_zh: e.target.value })}
                       style={{ marginBottom: '0.25rem' }}
                     />
                     <input
-                      aria-label={`Tier ${idx} en name`}
+                      aria-label={t('admin.fup.tierFieldAria', {
+                        index: idx,
+                        field: t('admin.fup.tierField.nameEn'),
+                      })}
                       value={tier.name_en}
                       onChange={(e) => updateTier(idx, { name_en: e.target.value })}
                     />
                   </td>
                   <td>
                     <input
-                      aria-label={`Tier ${idx} threshold_bytes`}
+                      aria-label={t('admin.fup.tierFieldAria', {
+                        index: idx,
+                        field: t('fieldError.field.threshold'),
+                      })}
                       data-testid={`fup-tier-threshold-${idx}`}
                       className="mono"
                       value={tier.threshold_bytes}
@@ -447,14 +459,17 @@ export function AdminFupPolicyPage(): React.ReactElement {
                         try {
                           return formatBytesDual(tier.threshold_bytes);
                         } catch {
-                          return 'invalid';
+                          return t('fieldError.reason.invalid');
                         }
                       })()}
                     </div>
                   </td>
                   <td>
                     <input
-                      aria-label={`Tier ${idx} down_bps`}
+                      aria-label={t('admin.fup.tierFieldAria', {
+                        index: idx,
+                        field: t('admin.fup.tierField.down'),
+                      })}
                       data-testid={`fup-tier-down-${idx}`}
                       className="mono"
                       value={tier.down_bps}
@@ -465,14 +480,17 @@ export function AdminFupPolicyPage(): React.ReactElement {
                         try {
                           return formatBpsMbps(tier.down_bps);
                         } catch {
-                          return 'invalid';
+                          return t('fieldError.reason.invalid');
                         }
                       })()}
                     </div>
                   </td>
                   <td>
                     <input
-                      aria-label={`Tier ${idx} up_bps`}
+                      aria-label={t('admin.fup.tierFieldAria', {
+                        index: idx,
+                        field: t('admin.fup.tierField.up'),
+                      })}
                       data-testid={`fup-tier-up-${idx}`}
                       className="mono"
                       value={tier.up_bps}
@@ -481,7 +499,10 @@ export function AdminFupPolicyPage(): React.ReactElement {
                   </td>
                   <td>
                     <input
-                      aria-label={`Tier ${idx} priority`}
+                      aria-label={t('admin.fup.tierFieldAria', {
+                        index: idx,
+                        field: t('fieldError.field.priority'),
+                      })}
                       type="number"
                       min={0}
                       max={7}

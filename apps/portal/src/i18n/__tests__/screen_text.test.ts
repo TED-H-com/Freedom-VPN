@@ -51,6 +51,19 @@ function needsTranslation(text: string): boolean {
   return words.some((word) => word.length > 1 && !isTechnicalWord(word));
 }
 
+// The fixed text of a template literal, with an ellipsis where each value goes.
+function templateText(node: ts.Expression): string | undefined {
+  if (ts.isNoSubstitutionTemplateLiteral(node)) {
+    return node.text;
+  }
+  if (ts.isTemplateExpression(node)) {
+    return (
+      node.head.text + node.templateSpans.map((span) => `…${span.literal.text}`).join('')
+    );
+  }
+  return undefined;
+}
+
 function stringAttribute(
   element: ts.JsxOpeningElement,
   name: string,
@@ -130,6 +143,17 @@ function untranslatedText(fileName: string, source: string): string[] {
     ) {
       report(node, `${node.name.getText()}=${node.initializer.text}`);
     } else if (
+      ts.isJsxAttribute(node) &&
+      SHOWN_ATTRIBUTES.has(node.name.getText()) &&
+      node.initializer &&
+      ts.isJsxExpression(node.initializer) &&
+      node.initializer.expression
+    ) {
+      const text = templateText(node.initializer.expression);
+      if (text !== undefined && needsTranslation(text)) {
+        report(node, `${node.name.getText()}=${text}`);
+      }
+    } else if (
       ts.isStringLiteral(node) &&
       isRenderedLiteral(node) &&
       needsTranslation(node.text)
@@ -155,6 +179,7 @@ describe('TestLocaleParity_ScreensShowNoFixedEnglishText', () => {
       '      <option value="active">active</option>',
       '      <code>node_id: {id} · VPN: {id}</code>',
       '      <input placeholder="bad.example.com" aria-label="UUID" />',
+      '      <input aria-label={`Tier ${id} name`} title={`${id}_x`} />',
       '    </div>',
       '  );',
       '}',
@@ -164,6 +189,7 @@ describe('TestLocaleParity_ScreensShowNoFixedEnglishText', () => {
       'sample.tsx:4: Loading...',
       'sample.tsx:5: none',
       'sample.tsx:6: unknown',
+      'sample.tsx:11: aria-label=Tier … name',
     ]);
   });
 
