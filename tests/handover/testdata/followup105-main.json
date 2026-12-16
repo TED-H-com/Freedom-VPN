@@ -1,0 +1,97 @@
+{
+  "source_commit": "fe4401817fbe9d2dd4797aefc89bf082bcd05541",
+  "merged_prs": [
+    684,
+    683,
+    685,
+    686,
+    688,
+    687,
+    689,
+    690,
+    691,
+    692
+  ],
+  "prs": [
+    {
+      "number": 684,
+      "title": "Handover cut 104: follow-up 104 records #677 through #682 and the checkout and billing page changes",
+      "merge_commit": "c717b7fad2dad168d373c3ce76351f7174577491",
+      "pre_merge_head": "24ee978d6e71661fc20b4f014b0401b4fcf584f8",
+      "merged_at": "2026-12-16T08:32:42Z",
+      "roadmap_commit": "c717b7fad2dad168d373c3ce76351f7174577491"
+    },
+    {
+      "number": 683,
+      "title": "Member screens use plain words",
+      "merge_commit": "69527a09334ee3a6498ef1272cebf7626178c2a0",
+      "pre_merge_head": "9b3813b12eb5539e1b8008163fb7bc06f987ec5d",
+      "merged_at": "2026-12-16T08:34:24Z",
+      "roadmap_commit": "69527a09334ee3a6498ef1272cebf7626178c2a0"
+    },
+    {
+      "number": 685,
+      "title": "Member progress panel and error messages use plain words",
+      "merge_commit": "12dc06fc971d7270ad965ca4afd3e6e1a0c5bab8",
+      "pre_merge_head": "773c4f5bc1980d1451585c2029d9cf803c6d7841",
+      "merged_at": "2026-12-16T08:55:42Z",
+      "roadmap_commit": "12dc06fc971d7270ad965ca4afd3e6e1a0c5bab8"
+    },
+    {
+      "number": 686,
+      "title": "Portal CI captures the README screenshots from mock mode",
+      "merge_commit": "c9eb5d4bd448113b39233da0dc4755bb849c2dc7",
+      "pre_merge_head": "853c07a40c35fe6dd0f4ff929eb15c2f95e13b3c",
+      "merged_at": "2026-12-16T09:09:50Z",
+      "roadmap_commit": "c9eb5d4bd448113b39233da0dc4755bb849c2dc7"
+    },
+    {
+      "number": 688,
+      "title": "Node schedule tests wait for the first cycle to commit",
+      "merge_commit": "3210a338f6c7f364d622f3b2204abec31ecc5190",
+      "pre_merge_head": "1fc518cb0a726bf5281a299d6530a484c6187b41",
+      "merged_at": "2026-12-16T09:31:06Z",
+      "roadmap_commit": "3210a338f6c7f364d622f3b2204abec31ecc5190"
+    },
+    {
+      "number": 687,
+      "title": "Admin screens drop spec references from their text",
+      "merge_commit": "bc8a4aab3f637951ebbc5c667aadfb3b6270f588",
+      "pre_merge_head": "b24ac4f11f3a164f2d6a7d07f872689ffb96dca9",
+      "merged_at": "2026-12-16T09:52:11Z",
+      "roadmap_commit": "bc8a4aab3f637951ebbc5c667aadfb3b6270f588"
+    },
+    {
+      "number": 689,
+      "title": "Admin screens show every label in the chosen language",
+      "merge_commit": "654027af1e3c3c800da997e7c1a0ac8a68f23025",
+      "pre_merge_head": "1af6a47e374e091edfc898e84a21baed9ad93201",
+      "merged_at": "2026-12-16T10:13:51Z",
+      "roadmap_commit": "654027af1e3c3c800da997e7c1a0ac8a68f23025"
+    },
+    {
+      "number": 690,
+      "title": "Admin screens use plain words in both languages",
+      "merge_commit": "dd6ce55a035eb01a402234a1bd65541379664e97",
+      "pre_merge_head": "0410376ef495bcb0beecfb6d7d03318fafc3774a",
+      "merged_at": "2026-12-16T10:35:33Z",
+      "roadmap_commit": "dd6ce55a035eb01a402234a1bd65541379664e97"
+    },
+    {
+      "number": 691,
+      "title": "Form errors name the field in words",
+      "merge_commit": "a4311e07ef7dc8a30e38241bc432b64dede18680",
+      "pre_merge_head": "0396bdb478ddfe1b65e5f8f33db331708b251279",
+      "merged_at": "2026-12-16T10:58:16Z",
+      "roadmap_commit": "a4311e07ef7dc8a30e38241bc432b64dede18680"
+    },
+    {
+      "number": 692,
+      "title": "Billing stops offering a checkout the payment provider will refuse",
+      "merge_commit": "fe4401817fbe9d2dd4797aefc89bf082bcd05541",
+      "pre_merge_head": "8f59dd962e02b552c9d2305f29a6b004f97098f1",
+      "merged_at": "2026-12-16T11:20:19Z",
+      "roadmap_commit": "fe4401817fbe9d2dd4797aefc89bf082bcd05541"
+    }
+  ]
+}
