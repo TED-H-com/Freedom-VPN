@@ -20,7 +20,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatDurationWords, secondsBetween } from '../../lib/duration';
-import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
@@ -1727,8 +1727,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.unackedLabel')}</dt>
               <dd data-testid="node-usage-outbox-unacked">
-                {usageOutboxState.usageOutbox.unacked_event_count} /{' '}
-                {usageOutboxState.usageOutbox.unacked_payload_bytes} B (
+                {groupDigits(String(usageOutboxState.usageOutbox.unacked_event_count))} /{' '}
+                {groupDigits(usageOutboxState.usageOutbox.unacked_payload_bytes)} B (
                 {formatBytesDual(usageOutboxState.usageOutbox.unacked_payload_bytes)})
               </dd>
             </div>
@@ -1758,7 +1758,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.archiveBytesLabel')}</dt>
               <dd data-testid="node-usage-outbox-archive-bytes">
-                {usageOutboxState.usageOutbox.acked_archive_bytes} B (
+                {groupDigits(usageOutboxState.usageOutbox.acked_archive_bytes)} B (
                 {formatBytesDual(usageOutboxState.usageOutbox.acked_archive_bytes)})
               </dd>
             </div>

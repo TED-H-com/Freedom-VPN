@@ -311,7 +311,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.goto('/member/usage');
       await expect(page.getByTestId('member-usage-page')).toBeVisible();
       await expect(page.getByTestId('usage-total-card')).toContainText(
-        '18014398509481988',
+        '18,014,398,509,481,988',
       );
       await expect(page.getByTestId('usage-as-of-badge')).toContainText(/Z\)/);
       await expect(page.getByTestId('honest-metering-banner')).toBeVisible();
@@ -1477,7 +1477,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('admin-node-detail-page')).toBeVisible();
     await expect(page.getByTestId('node-usage-outbox-values')).toBeVisible();
     await expect(page.getByTestId('node-usage-outbox-unacked')).toContainText(
-      '2 / 1840 B',
+      '2 / 1,840 B',
     );
     await expect(page.getByTestId('node-usage-outbox-acked-through')).toContainText(
       '10 / 12',
@@ -1494,7 +1494,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       `${ageSeconds} 秒`,
     );
     await expect(page.getByTestId('node-usage-outbox-archive-bytes')).toContainText(
-      '4096 B',
+      '4,096 B',
     );
     await expect(page.getByTestId('node-usage-outbox-observed-at')).toContainText(
       usageOutbox.observed_at,

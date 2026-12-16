@@ -422,7 +422,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(await screen.findByTestId('member-usage-page')).toBeInTheDocument();
     expect(screen.getByTestId('honest-metering-banner')).toBeInTheDocument();
     expect(screen.getByTestId('usage-gap-warning-banner')).toBeInTheDocument();
-    expect(screen.getByTestId('usage-total-card')).toHaveTextContent('9007199255728647');
+    expect(screen.getByTestId('usage-total-card')).toHaveTextContent(
+      '9,007,199,255,728,647',
+    );
 
     // 6. AT03: Member Billing return redirect (?checkout=return) while pending_payment shows "確認中"
     renderAt('/member/billing?checkout=return', 'member_pending_payment');
@@ -1574,7 +1576,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(outboxSection).toBeInTheDocument();
     expect(screen.getByTestId('node-usage-outbox-values')).toBeInTheDocument();
     expect(screen.getByTestId('node-usage-outbox-unacked')).toHaveTextContent(
-      '2 / 1840 B',
+      '2 / 1,840 B',
     );
     expect(screen.getByTestId('node-usage-outbox-acked-through')).toHaveTextContent(
       '10 / 12',
@@ -1583,7 +1585,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '30 秒 (2026-10-28T14:06:00Z)',
     );
     expect(screen.getByTestId('node-usage-outbox-archive-bytes')).toHaveTextContent(
-      '4096 B',
+      '4,096 B',
     );
     expect(screen.getByTestId('node-usage-outbox-observed-at')).toHaveTextContent(
       '2026-10-28T14:06:30Z',

@@ -6,7 +6,7 @@ import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc, formatUtcCalendarMonth } from '../../lib/datetime';
-import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
 import { loadRetry } from '../../lib/loadRetry';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
@@ -122,7 +122,9 @@ export function MemberUsagePage(): React.ReactElement {
             {formatBytesDual(u.totals.total_bytes)}
           </span>
           <span className="stat-subtext mono">
-            {t('member.usage.exactBytes', { bytes: String(u.totals.total_bytes) })}
+            {t('member.usage.exactBytes', {
+              bytes: groupDigits(String(u.totals.total_bytes)),
+            })}
           </span>
         </div>
 
@@ -132,7 +134,9 @@ export function MemberUsagePage(): React.ReactElement {
             {formatBytesDual(u.totals.upload_bytes)}
           </span>
           <span className="stat-subtext mono">
-            {t('member.usage.exactBytes', { bytes: String(u.totals.upload_bytes) })}
+            {t('member.usage.exactBytes', {
+              bytes: groupDigits(String(u.totals.upload_bytes)),
+            })}
           </span>
         </div>
 
@@ -142,7 +146,9 @@ export function MemberUsagePage(): React.ReactElement {
             {formatBytesDual(u.totals.download_bytes)}
           </span>
           <span className="stat-subtext mono">
-            {t('member.usage.exactBytes', { bytes: String(u.totals.download_bytes) })}
+            {t('member.usage.exactBytes', {
+              bytes: groupDigits(String(u.totals.download_bytes)),
+            })}
           </span>
         </div>
 
