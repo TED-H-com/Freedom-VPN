@@ -19,7 +19,13 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
+import {
+  nodeSettingsDraftFrom,
+  nodeSettingsPatch,
+  type NodeSettingsDraft,
+} from '../../lib/nodeSettings';
 
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
@@ -34,13 +40,17 @@ export function AdminNodeDetailPage(): React.ReactElement {
     applied: string | null;
   } | null>(null);
 
-  const [name, setName] = useState('');
-  const [region, setRegion] = useState('');
-  const [groups, setGroups] = useState('');
-  const [upBps, setUpBps] = useState('');
-  const [downBps, setDownBps] = useState('');
-  const [clearCapacity, setClearCapacity] = useState(false);
-  const [notes, setNotes] = useState('');
+  const [settings, setSettings] = useState<NodeSettingsDraft>({
+    name: '',
+    region: '',
+    groupIds: [],
+    upBps: '',
+    downBps: '',
+    clearCapacity: false,
+    notes: '',
+  });
+  const [settingsProblems, setSettingsProblems] = useState<FieldErrorLike[]>([]);
+  const [settingsUnchanged, setSettingsUnchanged] = useState(false);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
 
   const nodeQuery = useQuery({
@@ -75,19 +85,14 @@ export function AdminNodeDetailPage(): React.ReactElement {
     : '';
   if (node && syncedNodeKey !== currentNodeKey) {
     setSyncedNodeKey(currentNodeKey);
-    setName(node.name ?? '');
-    setRegion(node.region ?? '');
-    setGroups(node.member_group_ids.join(', '));
+    setSettings(nodeSettingsDraftFrom(node));
+    setSettingsProblems([]);
     const rawAttached = node.group_ids ?? node.member_group_ids ?? [];
     const normalizedIds = rawAttached.map((idOrCode) => {
       const byCode = availableGroups.find((g) => g.code === idOrCode);
       return byCode ? byCode.group_id : idOrCode;
     });
     setSelectedGroupIds(normalizedIds);
-    setUpBps(String(node.capacity?.up_bps ?? 1000000000));
-    setDownBps(String(node.capacity?.down_bps ?? 1000000000));
-    setClearCapacity(false);
-    setNotes(node.notes ?? '');
   }
 
   if (nodeQuery.error) {
@@ -117,6 +122,21 @@ export function AdminNodeDetailPage(): React.ReactElement {
   };
 
   const attachedGroupIds = node.group_ids ?? node.member_group_ids ?? [];
+
+  const listedGroupIds = new Set(availableGroups.map((g) => g.group_id));
+  // A saved or chosen group missing from the list still shows, so unticking
+  // it can be undone. Until the list arrives, every group would look unlisted.
+  const unlistedSettingsGroupIds = adminGroupsQuery.data
+    ? [...new Set([...node.member_group_ids, ...settings.groupIds])].filter(
+        (id) => !listedGroupIds.has(id),
+      )
+    : [];
+  const toggleSettingsGroup = (groupId: string, checked: boolean) => {
+    setSettings((prev) => {
+      const rest = prev.groupIds.filter((id) => id !== groupId);
+      return { ...prev, groupIds: checked ? [...rest, groupId] : rest };
+    });
+  };
 
   const toggleGroupSelection = (groupId: string) => {
     setSelectedGroupIds((prev) =>
@@ -232,40 +252,23 @@ export function AdminNodeDetailPage(): React.ReactElement {
     }
   };
 
+  // Sends only what the operator changed: control recomputes the node's
+  // policy whenever the groups or the capacity are sent, so a new name or
+  // note alone must not send them.
   const handleSavePatch = async (overrideEtag?: string) => {
     setActionError(null);
     setSavedSnapshot(null);
+    const { patch, problems } = nodeSettingsPatch(settings, node);
+    setSettingsProblems(problems);
+    const unchanged = problems.length === 0 && Object.keys(patch).length === 0;
+    setSettingsUnchanged(unchanged);
+    if (problems.length > 0 || unchanged) {
+      return;
+    }
     try {
-      const parsedUp = Number.parseInt(upBps.trim(), 10);
-      const parsedDown = Number.parseInt(downBps.trim(), 10);
       const updated = await apiClient.updateNode(
         node.node_id,
-        clearCapacity
-          ? {
-              name,
-              region,
-              member_group_ids: groups
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
-              clear_capacity: true,
-              notes,
-            }
-          : {
-              name,
-              region,
-              member_group_ids: groups
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
-              capacity: {
-                up_bps: Number.isNaN(parsedUp) ? -1 : parsedUp,
-                down_bps: Number.isNaN(parsedDown) ? -1 : parsedDown,
-                member_up_bps_cap: node.capacity?.member_up_bps_cap ?? null,
-                member_down_bps_cap: node.capacity?.member_down_bps_cap ?? null,
-              },
-              notes,
-            },
+        patch,
         overrideEtag ?? etag ?? undefined,
         `patch:${node.node_id}:${overrideEtag ?? etag ?? 'none'}:${Date.now()}`,
       );
@@ -929,8 +932,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </label>
               <input
                 id="edit-node-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                data-testid="edit-node-name"
+                value={settings.name}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, name: e.target.value }))
+                }
               />
             </div>
             <div className="form-group">
@@ -939,28 +945,26 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </label>
               <input
                 id="edit-node-region"
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-              />
-            </div>
-            <div className="form-group">
-              <label htmlFor="edit-node-groups">
-                {t('admin.nodeDetail.editForm.groups')}
-              </label>
-              <input
-                id="edit-node-groups"
-                value={groups}
-                onChange={(e) => setGroups(e.target.value)}
+                data-testid="edit-node-region"
+                value={settings.region}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, region: e.target.value }))
+                }
               />
             </div>
             <div className="form-group">
               <label htmlFor="edit-node-up">{t('admin.nodeDetail.editForm.upBps')}</label>
               <input
                 id="edit-node-up"
+                data-testid="edit-node-up"
                 className="mono"
-                value={upBps}
-                disabled={clearCapacity}
-                onChange={(e) => setUpBps(e.target.value)}
+                inputMode="numeric"
+                aria-describedby="edit-node-capacity-hint"
+                value={settings.upBps}
+                disabled={settings.clearCapacity}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, upBps: e.target.value }))
+                }
               />
             </div>
             <div className="form-group">
@@ -969,11 +973,29 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </label>
               <input
                 id="edit-node-down"
+                data-testid="edit-node-down"
                 className="mono"
-                value={downBps}
-                disabled={clearCapacity}
-                onChange={(e) => setDownBps(e.target.value)}
+                inputMode="numeric"
+                aria-describedby="edit-node-capacity-hint"
+                value={settings.downBps}
+                disabled={settings.clearCapacity}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, downBps: e.target.value }))
+                }
               />
+            </div>
+            <div
+              id="edit-node-capacity-hint"
+              data-testid="edit-node-capacity-hint"
+              style={{
+                gridColumn: '1 / -1',
+                fontSize: '0.75rem',
+                color: 'var(--color-text-muted)',
+              }}
+            >
+              {node.capacity
+                ? t('admin.nodeDetail.editForm.capacityHint')
+                : t('admin.nodeDetail.editForm.noCapacityHint')}
             </div>
             <div className="form-group">
               <label htmlFor="edit-node-notes">
@@ -981,10 +1003,69 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </label>
               <input
                 id="edit-node-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                data-testid="edit-node-notes"
+                aria-describedby="edit-node-notes-hint"
+                value={settings.notes}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, notes: e.target.value }))
+                }
               />
+              <div
+                id="edit-node-notes-hint"
+                style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+              >
+                {t('admin.memberDetail.notesHint')}
+              </div>
             </div>
+            <fieldset
+              className="form-group"
+              style={{ gridColumn: '1 / -1' }}
+              data-testid="edit-node-groups"
+            >
+              <legend>{t('admin.nodeDetail.editForm.groups')}</legend>
+              <ApiErrorAlert
+                error={adminGroupsQuery.error}
+                testId="edit-node-groups-error"
+              />
+              {adminGroupsQuery.isLoading && (
+                <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
+              )}
+              {!adminGroupsQuery.isLoading &&
+                !adminGroupsQuery.error &&
+                availableGroups.length === 0 &&
+                unlistedSettingsGroupIds.length === 0 && (
+                  <div data-testid="edit-node-no-groups">
+                    {t('admin.memberDetail.noGroups')}{' '}
+                    <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
+                  </div>
+                )}
+              {availableGroups.map((g) => (
+                <div key={g.group_id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`edit-node-group-${g.group_id}`}
+                      checked={settings.groupIds.includes(g.group_id)}
+                      onChange={(e) => toggleSettingsGroup(g.group_id, e.target.checked)}
+                    />{' '}
+                    {g.name} <span className="mono">{g.code}</span>
+                  </label>
+                </div>
+              ))}
+              {unlistedSettingsGroupIds.map((id) => (
+                <div key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`edit-node-group-${id}`}
+                      checked={settings.groupIds.includes(id)}
+                      onChange={(e) => toggleSettingsGroup(id, e.target.checked)}
+                    />{' '}
+                    <span className="mono">{id}</span> {t('admin.fup.planGroupNotListed')}
+                  </label>
+                </div>
+              ))}
+            </fieldset>
           </div>
 
           <div className="form-group" style={{ marginBottom: '0.75rem' }}>
@@ -994,12 +1075,34 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <input
                 type="checkbox"
                 data-testid="clear-capacity-checkbox"
-                checked={clearCapacity}
-                onChange={(e) => setClearCapacity(e.target.checked)}
+                checked={settings.clearCapacity}
+                disabled={!node.capacity}
+                onChange={(e) =>
+                  setSettings((prev) => ({ ...prev, clearCapacity: e.target.checked }))
+                }
               />
               {t('admin.nodeDetail.editForm.clearCapacity')}
             </label>
           </div>
+
+          {settingsProblems.length > 0 && (
+            <div
+              className="alert alert-danger"
+              role="alert"
+              data-testid="node-settings-problems"
+            >
+              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                {settingsProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {settingsUnchanged && (
+            <div role="status" data-testid="node-settings-unchanged">
+              {t('admin.memberDetail.settingsUnchanged')}
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
             <button
