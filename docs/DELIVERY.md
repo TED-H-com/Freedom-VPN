@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 96](handover/follow-up-96.md) 記錄 `c76a8184` 的 #661 與 #662。每個 worker 現在以 `fvpn_worker_billing_inbox{status}` 依 `pending`、`processing` 與 `failed` 匯出尚未套用的金流供應商 webhook 事件數，並以 `fvpn_worker_billing_inbox_oldest_seconds{status}` 匯出各狀態中最早一筆事件收到至今的秒數（#662）。worker 無法套用的事件在派送進入 dead letter 後會一直停在 `failed`，先前監控系統讀不到任何數值可以看出這件事。worker 指南、部署演練步驟 12 與維運指南的每日檢查說明這些 gauge；步驟 12 提供事件超過一小時仍未套用及 gauge 消失時的告警，每日檢查列出尚未套用的事件，金流指南也為一直停在 failed 的事件指向這個 gauge。部署演練的產品尚未做到的事項列出這些 gauge，並補回切點 95 漏掉的逗號。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 95](handover/follow-up-95.md) 記錄 `64306b72` 的 #659 與 #660。每個 worker 現在以 `fvpn_worker_usage_ledger_mode{mode}` 匯出用量帳本目前的模式，並以 `fvpn_worker_usage_ledger_mode_seconds` 匯出自 freeze、`begin-recovery` 或 `complete-recovery` 最後一次設定帳本狀態以來的秒數（#660）。帳本處於 frozen 或 reconciling 時，worker 只處理復原允許的工作，公平使用掃描也不執行；先前監控系統讀不到任何數值，可以看出帳本在還原後一直沒有回到 `normal`。worker 指南、部署演練步驟 12，以及維運指南的每日檢查與帳本復原章節說明這些 gauge；步驟 12 提供帳本離開 `normal` 超過一天及 gauge 消失時的告警，並說明 outbox 積壓告警如何在復原期間保持安靜。還原指南說明 `complete-recovery` 成功後 gauge 的數值，部署演練的產品尚未做到的事項也列出它。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 94](handover/follow-up-94.md) 記錄 `26433456` 的 #657 與 #658。每個 worker 現在匯出每個已註冊節點，不論其出口是否已發布：`fvpn_worker_registered_nodes` 依控制狀態與安全狀態，`fvpn_worker_registered_nodes_data_health` 依資料健康狀態，`fvpn_worker_registered_node_checks` 依最新一次被接受回報中的每項檢查及其狀態（#658）。先前監控只看得到已發布出口的節點健康，所以出口尚未發布或已取消發布的節點，停止回報或安全檢查失敗時都無從察覺。維運指南的每日節點檢查讀取這些 gauge。worker 指南與部署演練步驟 15 說明它們，步驟 15 並提供節點不在線、安全狀態不是 `passed`、資料健康為 failed、檢查失敗，以及 gauge 消失時的告警，部署演練的產品尚未做到的事項也列出它們。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -127,9 +129,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 95](handover/follow-up-95.md)
-保存 `64306b72` 的 #659 與 #660 交付切點；較早的
-[follow-up 94](handover/follow-up-94.md) 保留 `26433456` 的 #657 與 #658。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 96](handover/follow-up-96.md)
+保存 `c76a8184` 的 #661 與 #662 交付切點；較早的
+[follow-up 95](handover/follow-up-95.md) 保留 `64306b72` 的 #659 與 #660。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

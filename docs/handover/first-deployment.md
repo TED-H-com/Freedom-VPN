@@ -759,6 +759,21 @@ absent(fvpn_worker_usage_ledger_mode)
 
 To keep the outbox backlog alert above quiet during a recovery, add `unless max(fvpn_worker_usage_ledger_mode{mode="normal"}) == 0` to its first expression. A failed read is logged once as `USAGE_LEDGER_READ_FAILED`.
 
+**Billing webhooks not applied.** Right after the usage ledger mode, the worker reads the billing provider webhook events it has not applied yet (#662):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_billing_inbox(_oldest_seconds)?[{]'
+```
+
+It prints six lines, two for each of `pending`, `processing` and `failed`: `fvpn_worker_billing_inbox` is the count of events in the status and `fvpn_worker_billing_inbox_oldest_seconds` how long ago the oldest of them was received; a status with no event reads `0` on both. Every worker exports the same values. A webhook the worker could not apply stays `failed` once its dispatch is dead-lettered, which the [billing guide](../billing/README.md) calls an anomaly to look into. Alert when an event has waited more than an hour in any status, and when no worker exports the gauge, which also happens while the read fails:
+
+```text
+max(fvpn_worker_billing_inbox_oldest_seconds) > 3600
+absent(fvpn_worker_billing_inbox)
+```
+
+An hour is well past the default retry budget of a worker event, as for the operations above. While the worker hold is set no webhook is applied, so the first alert can fire during a restore. The operator guide's daily check lists the events that are not applied. A failed read is logged once as `BILLING_INBOX_READ_FAILED`.
+
 **Audit rows omitted.** An administrator's audit read (`GET /admin/audit-events`) skips a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID and a fixed reason; the code that wrote the row owns the fix. Control counts each skip on its metrics listener (`apps/control/auditomitted.go`, #650):
 
 ```sh
@@ -1065,4 +1080,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends the targets of fleet update batches that need attention, wait for their node or are in progress, and the usage ledger's mode and how long since it was set (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends, the targets of fleet update batches that need attention, wait for their node or are in progress, the usage ledger's mode and how long since it was set, and the billing webhook events not yet applied (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

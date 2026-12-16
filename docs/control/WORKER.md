@@ -274,6 +274,21 @@ reads the backlog reads both after the update targets, under its own 5 second
 timeout. They are fleet-wide values, the same on every worker. While the read
 fails, or the ledger row is missing, neither is exported, and the worker logs
 `USAGE_LEDGER_READ_FAILED` once until a read succeeds.
+`fvpn_worker_billing_inbox{status}` counts the billing provider webhook events
+in the inbox that the worker has not applied yet, by `pending`, `processing` and
+`failed` (#662). Control stores each signed webhook as `pending` and queues a
+`billing.inbox_received` event for it. The worker's billing job claims the
+webhook as `processing` and applies it to the member's subscription and
+entitlement, or marks it `failed`. The dispatcher retries a failed event with
+backoff, and once its dispatch is dead-lettered the webhook stays `failed`; the
+billing guide calls one that stays failed an anomaly to look into.
+`fvpn_worker_billing_inbox_oldest_seconds{status}` is the seconds, by the
+database server's clock, since the oldest event in each status was received. A
+status with no event reads `0` on both. The claim loop that reads the backlog
+reads both after the usage ledger mode, under its own 5 second timeout, through
+the partial index on unapplied inbox events. They are fleet-wide values, the
+same on every worker. While the read fails, neither is exported, and the worker
+logs `BILLING_INBOX_READ_FAILED` once until a read succeeds.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

@@ -1,0 +1,122 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 95](docs/handover/follow-up-95.md), #659 and #660 at 64306b72.\n**Previous archived checkpoint:** [follow-up 94](docs/handover/follow-up-94.md), #657 and #658 at 26433456.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 96](docs/handover/follow-up-96.md), #661 and #662 at c76a8184.\n**Previous archived checkpoint:** [follow-up 95](docs/handover/follow-up-95.md), #659 and #660 at 64306b72.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 95](docs/handover/follow-up-95.md)，#659 與 #660，版本 64306b72。\n**前次封存的交付切點：**[follow-up 94](docs/handover/follow-up-94.md)，#657 與 #658，版本 26433456。\n",
+    "after": "**最近封存的交付切點：**[follow-up 96](docs/handover/follow-up-96.md)，#661 與 #662，版本 c76a8184。\n**前次封存的交付切點：**[follow-up 95](docs/handover/follow-up-95.md)，#659 與 #660，版本 64306b72。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 96](handover/follow-up-96.md) records #661 and #662 at `c76a8184`. Each worker now exports the billing provider webhook events it has not applied yet in `fvpn_worker_billing_inbox{status}`, by `pending`, `processing` and `failed`, and how long ago the oldest in each status was received in `fvpn_worker_billing_inbox_oldest_seconds{status}` (#662). An event the worker cannot apply stays `failed` once its dispatch is dead-lettered, and until now nothing a monitoring system could read showed it. The worker guide, walkthrough Step 12 and the operator guide's daily check describe the gauges; Step 12 gives alerts for an event not applied after an hour and for a missing gauge, the daily check lists the events that are not applied, and the billing guide points to the gauge for an event that stays failed. The walkthrough's list of what the product does not do names the gauges and gets back a comma cut 95 dropped. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 43036,
+    "before": "[follow-up 95](handover/follow-up-95.md) preserves #659 and #660\nat `64306b72`. The earlier [follow-up 94](handover/follow-up-94.md)\nretains #657 and #658 at `26433456`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 96](handover/follow-up-96.md) preserves #661 and #662\nat `c76a8184`. The earlier [follow-up 95](handover/follow-up-95.md)\nretains #659 and #660 at `64306b72`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 96](handover/follow-up-96.md) 記錄 `c76a8184` 的 #661 與 #662。每個 worker 現在以 `fvpn_worker_billing_inbox{status}` 依 `pending`、`processing` 與 `failed` 匯出尚未套用的金流供應商 webhook 事件數，並以 `fvpn_worker_billing_inbox_oldest_seconds{status}` 匯出各狀態中最早一筆事件收到至今的秒數（#662）。worker 無法套用的事件在派送進入 dead letter 後會一直停在 `failed`，先前監控系統讀不到任何數值可以看出這件事。worker 指南、部署演練步驟 12 與維運指南的每日檢查說明這些 gauge；步驟 12 提供事件超過一小時仍未套用及 gauge 消失時的告警，每日檢查列出尚未套用的事件，金流指南也為一直停在 failed 的事件指向這個 gauge。部署演練的產品尚未做到的事項列出這些 gauge，並補回切點 95 漏掉的逗號。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 40253,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 95](handover/follow-up-95.md)\n保存 `64306b72` 的 #659 與 #660 交付切點；較早的\n[follow-up 94](handover/follow-up-94.md) 保留 `26433456` 的 #657 與 #658。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 96](handover/follow-up-96.md)\n保存 `c76a8184` 的 #661 與 #662 交付切點；較早的\n[follow-up 95](handover/follow-up-95.md) 保留 `64306b72` 的 #659 與 #660。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 12105,
+    "before": "| `pending` | The inbox holds the event, but processing it has not succeeded yet; `inbox_status` is `pending`, `processing` or `failed`. | Wait for the worker. A `failed` line that stays failed is a billing anomaly to look into. |\n",
+    "after": "| `pending` | The inbox holds the event, but processing it has not succeeded yet; `inbox_status` is `pending`, `processing` or `failed`. | Wait for the worker. A `failed` line that stays failed is a billing anomaly to look into; the worker's `fvpn_worker_billing_inbox{status=\"failed\"}` counts such events (#662). |\n"
+  },
+  {
+    "path": "docs/control/WORKER.md",
+    "offset": 19168,
+    "before": "",
+    "after": "`fvpn_worker_billing_inbox{status}` counts the billing provider webhook events\nin the inbox that the worker has not applied yet, by `pending`, `processing` and\n`failed` (#662). Control stores each signed webhook as `pending` and queues a\n`billing.inbox_received` event for it. The worker's billing job claims the\nwebhook as `processing` and applies it to the member's subscription and\nentitlement, or marks it `failed`. The dispatcher retries a failed event with\nbackoff, and once its dispatch is dead-lettered the webhook stays `failed`; the\nbilling guide calls one that stays failed an anomaly to look into.\n`fvpn_worker_billing_inbox_oldest_seconds{status}` is the seconds, by the\ndatabase server's clock, since the oldest event in each status was received. A\nstatus with no event reads `0` on both. The claim loop that reads the backlog\nreads both after the usage ledger mode, under its own 5 second timeout, through\nthe partial index on unapplied inbox events. They are fleet-wide values, the\nsame on every worker. While the read fails, neither is exported, and the worker\nlogs `BILLING_INBOX_READ_FAILED` once until a read succeeds.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 95](follow-up-95.md).\n",
+    "after": "**Current cut:** [follow-up 96](follow-up-96.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 68460,
+    "before": "",
+    "after": "**Billing webhooks not applied.** Right after the usage ledger mode, the worker reads the billing provider webhook events it has not applied yet (#662):\n\n```sh\ncurl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_billing_inbox(_oldest_seconds)?[{]'\n```\n\nIt prints six lines, two for each of `pending`, `processing` and `failed`: `fvpn_worker_billing_inbox` is the count of events in the status and `fvpn_worker_billing_inbox_oldest_seconds` how long ago the oldest of them was received; a status with no event reads `0` on both. Every worker exports the same values. A webhook the worker could not apply stays `failed` once its dispatch is dead-lettered, which the [billing guide](../billing/README.md) calls an anomaly to look into. Alert when an event has waited more than an hour in any status, and when no worker exports the gauge, which also happens while the read fails:\n\n```text\nmax(fvpn_worker_billing_inbox_oldest_seconds) > 3600\nabsent(fvpn_worker_billing_inbox)\n```\n\nAn hour is well past the default retry budget of a worker event, as for the operations above. While the worker hold is set no webhook is applied, so the first alert can fire during a restore. The operator guide's daily check lists the events that are not applied. A failed read is logged once as `BILLING_INBOX_READ_FAILED`.\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 96443,
+    "before": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends the targets of fleet update batches that need attention, wait for their node or are in progress, and the usage ledger's mode and how long since it was set (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n",
+    "after": "  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends, the targets of fleet update batches that need attention, wait for their node or are in progress, the usage ledger's mode and how long since it was set, and the billing webhook events not yet applied (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 20736,
+    "before": "",
+    "after": "   - Check that billing webhooks are applied: `fvpn_worker_billing_inbox{status}` on `127.0.0.1:9092/metrics` counts the provider webhook events the worker has not applied yet, by `pending`, `processing` and `failed`, and `fvpn_worker_billing_inbox_oldest_seconds{status}` says how long ago the oldest in each status was received (#662, `docs/control/WORKER.md`). A webhook stays `failed` once its `billing.inbox_received` dispatch is dead-lettered, and the [billing guide](../billing/README.md) calls one that stays failed an anomaly to look into. The [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) gives the alert. List the events that are not applied, the oldest first:\n     ```sql\n     SELECT id, event_type, processing_status, attempt, received_at, last_error_code\n     FROM inbox_events\n     WHERE processing_status <> 'succeeded'\n     ORDER BY received_at, id;\n     ```\n     Neither gauge is exported while the worker cannot read them, and the worker logs `BILLING_INBOX_READ_FAILED` once.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 96](follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 96](../handover/follow-up-96.md), #661 and #662 at `c76a8184`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 94](../handover/follow-up-94.md), #657 and #658 at `26433456`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 96](../handover/follow-up-96.md), #661 and #662 at `c76a8184`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 95](../handover/follow-up-95.md), #659 and #660 at `64306b72`; the registers below retain that cut's content.\n"
+  }
+]
