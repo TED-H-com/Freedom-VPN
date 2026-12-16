@@ -1,0 +1,122 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 100](docs/handover/follow-up-100.md), #669 and #670 at 4465b914.\n**Previous archived checkpoint:** [follow-up 99](docs/handover/follow-up-99.md), #667 and #668 at 19f3607a.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 101](docs/handover/follow-up-101.md), #671 and #672 at 88938591.\n**Previous archived checkpoint:** [follow-up 100](docs/handover/follow-up-100.md), #669 and #670 at 4465b914.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 100](docs/handover/follow-up-100.md)，#669 與 #670，版本 4465b914。\n**前次封存的交付切點：**[follow-up 99](docs/handover/follow-up-99.md)，#667 與 #668，版本 19f3607a。\n",
+    "after": "**最近封存的交付切點：**[follow-up 101](docs/handover/follow-up-101.md)，#671 與 #672，版本 88938591。\n**前次封存的交付切點：**[follow-up 100](docs/handover/follow-up-100.md)，#669 與 #670，版本 4465b914。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 101](handover/follow-up-101.md) records #671 and #672 at `88938591`. CI now runs every package's tests under Go's race detector, and the control integration tests against PostgreSQL as well (#672). The detector found one data race, in a test fake for the NetBird adapter that counted its writes without holding its lock, and #672 fixes it. Three tests failed under the detector for other reasons and now pass or skip there: the node agent's two command lifecycle tests, whose helper process slept a second at exit under the detector and so outlasted the install bounds they measure, and an allocation bound that the detector's instrumentation changes, which skips under the detector and still runs in the normal test run. No product behaviour changes. The control guide's checks and the database guide's run section name `make go-test-race` and `make -f mk/control.mk control-test-integration-race` and say they need cgo and a C compiler. A clean run shows only that the detector saw no race in the code these tests reach; the services have not run under the detector on a real host. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 48640,
+    "before": "[follow-up 100](handover/follow-up-100.md) preserves #669 and #670\nat `4465b914`. The earlier [follow-up 99](handover/follow-up-99.md)\nretains #667 and #668 at `19f3607a`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 101](handover/follow-up-101.md) preserves #671 and #672\nat `88938591`. The earlier [follow-up 100](handover/follow-up-100.md)\nretains #669 and #670 at `4465b914`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 101](handover/follow-up-101.md) 記錄 `88938591` 的 #671 與 #672。CI 現在以 Go 的競態偵測器（race detector）執行所有套件的測試，也執行連接 PostgreSQL 的 control 整合測試（#672）。偵測器找到一個資料競態，位於 NetBird 轉接器的測試替身中：它計算寫入次數時沒有持有鎖，#672 已修正。另有三個測試在偵測器下因其他原因失敗，現在會通過或略過：節點代理程式的兩個命令生命週期測試，其輔助程序在偵測器下結束前會暫停一秒，因而超過測試量測的安裝時限；以及一個配置次數上限，偵測器的插樁會改變配置次數，所以它在偵測器下略過，在一般測試中照常執行。產品行為沒有變動。control 指南的檢查章節與資料庫指南的執行章節列出 `make go-test-race` 與 `make -f mk/control.mk control-test-integration-race`，並說明它們需要 cgo 與 C 編譯器。測試全數通過只表示偵測器在這些測試觸及的程式碼中沒有發現競態；服務尚未在實際主機上以偵測器執行。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 45705,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 100](handover/follow-up-100.md)\n保存 `4465b914` 的 #669 與 #670 交付切點；較早的\n[follow-up 99](handover/follow-up-99.md) 保留 `19f3607a` 的 #667 與 #668。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 101](handover/follow-up-101.md)\n保存 `88938591` 的 #671 與 #672 交付切點；較早的\n[follow-up 100](handover/follow-up-100.md) 保留 `4465b914` 的 #669 與 #670。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 24041,
+    "before": "",
+    "after": "make -f mk/control.mk control-test-integration-race\n"
+  },
+  {
+    "path": "docs/control/README.md",
+    "offset": 24301,
+    "before": "need no external network, root or Docker.\n",
+    "after": "need no external network, root or Docker. `control-test-integration-race` runs the\nsame integration tests under Go's race detector, which reports concurrent access\nto memory without synchronization (#672). It needs cgo and a C compiler, so it\nsets `CGO_ENABLED=1`, and it takes several times as long as the plain run. CI runs\nit in the control workflow's `race` job, and the Go workflow's `race` job runs\n`make go-test-race`, every package's tests under the detector.\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 558,
+    "before": "Use Go 1.27.3, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`. Supply connection strings\nthrough the environment/secret manager; never commit them or pass them as CLI\narguments. `FVPN_DATABASE_URL` is the migration/development database;\n`FVPN_TEST_DATABASE_URL` is an admin connection used only to create isolated\n`fvpn_t<unix-seconds hex>_<random>` databases. Neither tool prints a DSN.\n",
+    "after": "Use Go 1.27.3, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`. The race targets,\n`go-test-race` and `control-test-integration-race`, are the exception: they set\n`CGO_ENABLED=1`, because Go's race detector needs cgo and a C compiler (#672).\nSupply connection strings through the environment/secret manager; never commit\nthem or pass them as CLI arguments. `FVPN_DATABASE_URL` is the\nmigration/development database; `FVPN_TEST_DATABASE_URL` is an admin connection\nused only to create isolated `fvpn_t<unix-seconds hex>_<random>` databases.\nNeither tool prints a DSN.\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 1009,
+    "before": "",
+    "after": "make go-test-race\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 2036,
+    "before": "",
+    "after": "\nThe cleanup drops the test database with `DROP DATABASE … WITH (FORCE)` and\nallows it two minutes, because PostgreSQL makes the drop wait for a checkpoint\nthat it forces. A failed drop fails the test with the server's SQLSTATE and\nmessage, or with the timeout, and never prints the DSN (#672).\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 100](follow-up-100.md).\n",
+    "after": "**Current cut:** [follow-up 101](follow-up-101.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 100](../handover/follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 99](../handover/follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 100](../handover/follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 100](../handover/follow-up-100.md), #669 and #670 at `4465b914`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 99](../handover/follow-up-99.md), #667 and #668 at `19f3607a`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 100](../handover/follow-up-100.md), #669 and #670 at `4465b914`; the registers below retain that cut's content.\n"
+  }
+]

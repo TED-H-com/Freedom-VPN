@@ -10,17 +10,21 @@ release policy is explicitly configured.
 
 ## Running
 
-Use Go 1.27.3, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`. Supply connection strings
-through the environment/secret manager; never commit them or pass them as CLI
-arguments. `FVPN_DATABASE_URL` is the migration/development database;
-`FVPN_TEST_DATABASE_URL` is an admin connection used only to create isolated
-`fvpn_t<unix-seconds hex>_<random>` databases. Neither tool prints a DSN.
+Use Go 1.27.3, `GOTOOLCHAIN=local`, `CGO_ENABLED=0`. The race targets,
+`go-test-race` and `control-test-integration-race`, are the exception: they set
+`CGO_ENABLED=1`, because Go's race detector needs cgo and a C compiler (#672).
+Supply connection strings through the environment/secret manager; never commit
+them or pass them as CLI arguments. `FVPN_DATABASE_URL` is the
+migration/development database; `FVPN_TEST_DATABASE_URL` is an admin connection
+used only to create isolated `fvpn_t<unix-seconds hex>_<random>` databases.
+Neither tool prints a DSN.
 
 ```sh
 make go-verify
 make db-test
 make db-lint
 make -f mk/go.mk go-test
+make go-test-race
 make -f mk/db.mk db-test
 go run ./internal/db/cmd/fvpn-migrate up
 go run ./internal/db/cmd/fvpn-migrate status
@@ -38,6 +42,11 @@ method retains the original URL. The CLI prints a quoted `current_database`
 line for both `up` and `status`; the CLI regression checks that identity, the
 isolated migration versions, and the absence of public tables (including
 `goose_db_version`) in the admin database before and after running it.
+
+The cleanup drops the test database with `DROP DATABASE … WITH (FORCE)` and
+allows it two minutes, because PostgreSQL makes the drop wait for a checkpoint
+that it forces. A failed drop fails the test with the server's SQLSTATE and
+message, or with the timeout, and never prints the DSN (#672).
 
 With `FVPN_TEST_DB_SWEEP=1` (set by `make -f mk/db.mk db-test`), the first
 `dbtest.New` in a process drops idle databases named
