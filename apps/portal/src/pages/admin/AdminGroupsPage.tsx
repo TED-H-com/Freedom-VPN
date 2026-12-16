@@ -205,8 +205,8 @@ export function AdminGroupsPage(): React.ReactElement {
       </div>
 
       <div className="card">
-        <div className="table-wrap">
-          <table data-testid="groups-table">
+        <div className="table-wrapper">
+          <table className="data-table" data-testid="groups-table">
             <thead>
               <tr>
                 <th>{t('admin.groups.col.code')}</th>

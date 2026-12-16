@@ -22,6 +22,14 @@
   --info-bg: #eff6ff;
   --info-border: #93c5fd;
   --focus-ring: #2563eb;
+
+  /* Names that inline styles on some screens use for the same colours. */
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border-color);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --radius-sm: 4px;
 }
 
 * {
@@ -78,7 +86,7 @@ a:hover {
   flex-direction: column;
 }
 
-.app-header {
+.top-bar {
   background: #0f172a;
   color: #f8fafc;
   padding: 12px 24px;
@@ -90,24 +98,24 @@ a:hover {
   border-bottom: 1px solid #334155;
 }
 
-.app-header-brand {
+.top-bar-brand {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   font-size: 1.15rem;
   font-weight: 700;
   color: #ffffff;
-  text-decoration: none;
 }
 
-.app-header-controls {
+.top-bar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 
-.app-header-controls label {
+.top-bar-controls label {
   font-size: 0.875rem;
   color: #e2e8f0;
   display: inline-flex;
@@ -115,14 +123,18 @@ a:hover {
   gap: 6px;
 }
 
-.app-header-controls select,
-.app-header-controls button {
+.top-bar-controls select,
+.top-bar-controls button {
   font-size: 0.85rem;
   padding: 6px 10px;
   border-radius: 4px;
   border: 1px solid #64748b;
   background: #1e293b;
   color: #ffffff;
+}
+
+.top-bar-controls button:hover:not(:disabled) {
+  background: #334155;
 }
 
 /* Keep language and mock-persona controls inside narrow viewports. */
@@ -140,7 +152,7 @@ a:hover {
   flex: 1;
 }
 
-.app-sidebar {
+.sidebar {
   width: 260px;
   background: var(--bg-surface);
   border-right: 1px solid var(--border-color);
@@ -170,7 +182,7 @@ a:hover {
   gap: 4px;
 }
 
-.nav-link {
+.sidebar .nav-list a {
   display: block;
   padding: 8px 12px;
   border-radius: 6px;
@@ -180,22 +192,15 @@ a:hover {
   font-weight: 500;
 }
 
-.nav-link:hover {
+.sidebar .nav-list a:hover {
   background: var(--bg-subtle);
 }
 
-.nav-link.active {
+.sidebar .nav-list a[aria-current='page'] {
   background: var(--info-bg);
   color: var(--primary);
   font-weight: 700;
   border-left: 3px solid var(--primary);
-}
-
-.app-main {
-  flex: 1;
-  padding: 24px 32px;
-  max-width: 1360px;
-  width: 100%;
 }
 
 .app-footer {
@@ -211,7 +216,8 @@ a:hover {
   margin-bottom: 20px;
 }
 
-.page-header h1 {
+.page-header h1,
+.page-title {
   margin: 0 0 6px;
   font-size: 1.55rem;
 }
@@ -233,6 +239,12 @@ a:hover {
 .card h2,
 .card h3 {
   margin-top: 0;
+}
+
+.section-title,
+.card-title {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
 }
 
 .metrics-grid {
@@ -263,6 +275,43 @@ a:hover {
   font-size: 0.86rem;
   color: var(--text-secondary);
   margin: 0 0 10px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.stat-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.stat-subtext {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .badge {
@@ -304,14 +353,16 @@ a:hover {
   border-color: var(--border-color);
 }
 
-.alert {
+.alert,
+.banner {
   padding: 14px 16px;
   border-radius: 8px;
   margin-bottom: 16px;
   border: 1px solid var(--border-color);
 }
 
-.alert-info {
+.alert-info,
+.banner-info {
   background: var(--info-bg);
   color: var(--info);
   border-color: var(--info-border);
@@ -333,6 +384,10 @@ a:hover {
   background: var(--success-bg);
   color: var(--success);
   border-color: var(--success-border);
+}
+
+.alert-title {
+  font-weight: 700;
 }
 
 .table-wrapper {
@@ -366,21 +421,32 @@ a:hover {
   margin-bottom: 14px;
 }
 
-.form-field {
+.form-field,
+.form-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.form-field label {
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-field label,
+.form-group > label,
+.form-label {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.form-field input,
+.form-field input:not([type='checkbox']):not([type='radio']),
 .form-field select,
-.form-field textarea {
+.form-field textarea,
+.form-group input:not([type='checkbox']):not([type='radio']),
+.form-group select,
+.form-group textarea,
+.form-input {
   padding: 8px 10px;
   border: 1px solid #64748b;
   border-radius: 6px;
@@ -389,7 +455,22 @@ a:hover {
   color: var(--text-primary);
 }
 
-.btn-row {
+.grid-2,
+.grid-3 {
+  display: grid;
+  gap: 14px;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.btn-row,
+.btn-group {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -439,6 +520,33 @@ a:hover {
 
 .btn-danger:hover:not(:disabled) {
   background: #991b1b;
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: #64748b;
+}
+
+.btn-sm {
+  padding: 4px 10px;
+  font-size: 0.82rem;
+}
+
+/* Codes, addresses and identifiers. A long one breaks only where it would
+   otherwise run out of its box; a table with one scrolls sideways instead. */
+.mono {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  overflow-wrap: break-word;
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-danger {
+  color: var(--danger);
 }
 
 .code-box {
@@ -502,6 +610,9 @@ a:hover {
 .main-content {
   flex: 1;
   min-width: 0;
+  padding: 24px 32px;
+  max-width: 1360px;
+  width: 100%;
 }
 
 /* The main region takes focus when the page changes. It is not a control, so
@@ -554,6 +665,12 @@ a:hover {
     flex-direction: column;
   }
 
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+  }
+
   .sidebar .nav-list {
     flex-direction: row;
     flex-wrap: wrap;
@@ -562,9 +679,12 @@ a:hover {
 
   .main-content {
     width: 100%;
+    padding: 16px;
   }
 
-  .form-grid {
+  .form-grid,
+  .grid-2,
+  .grid-3 {
     grid-template-columns: minmax(0, 1fr);
   }
 
