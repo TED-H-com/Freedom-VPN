@@ -1,0 +1,98 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 102](docs/handover/follow-up-102.md), #673 and #674 at 32e8ca3d.\n**Previous archived checkpoint:** [follow-up 101](docs/handover/follow-up-101.md), #671 and #672 at 88938591.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 103](docs/handover/follow-up-103.md), #675 and #676 at 5ab03512.\n**Previous archived checkpoint:** [follow-up 102](docs/handover/follow-up-102.md), #673 and #674 at 32e8ca3d.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 102](docs/handover/follow-up-102.md)，#673 與 #674，版本 32e8ca3d。\n**前次封存的交付切點：**[follow-up 101](docs/handover/follow-up-101.md)，#671 與 #672，版本 88938591。\n",
+    "after": "**最近封存的交付切點：**[follow-up 103](docs/handover/follow-up-103.md)，#675 與 #676，版本 5ab03512。\n**前次封存的交付切點：**[follow-up 102](docs/handover/follow-up-102.md)，#673 與 #674，版本 32e8ca3d。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 103](handover/follow-up-103.md) records #675 and #676 at `5ab03512`. For a webhook event whose type billing does not route, the billing inbox now stores only the members that identify the event: `id`, `object`, `type`, `api_version`, `livemode` and `created`, each only with a value of the kind Stripe sends (#676). Billing already acknowledged such an event without reading its object, but it stored the whole scrubbed payload, and the scrub keeps card expiry fields that some of those event types carry, such as the `previous_attributes` of `customer.source.updated`. Routed events are stored as before, and the digest still covers the signed bytes, so a redelivery is still a duplicate and a changed body under the same event ID is still refused. The billing guide's payment pipeline and the sandbox guide describe the change. The scrub still runs first, so an unrouted event that carries a non-null `authorization` member is refused rather than reduced to its identity. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 51285,
+    "before": "[follow-up 102](handover/follow-up-102.md) preserves #673 and #674\nat `32e8ca3d`. The earlier [follow-up 101](handover/follow-up-101.md)\nretains #671 and #672 at `88938591`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 103](handover/follow-up-103.md) preserves #675 and #676\nat `5ab03512`. The earlier [follow-up 102](handover/follow-up-102.md)\nretains #673 and #674 at `32e8ca3d`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 103](handover/follow-up-103.md) 記錄 `5ab03512` 的 #675 與 #676。對於帳務不處理其類型的 webhook 事件，帳務收件匣現在只保存識別該事件的成員：`id`、`object`、`type`、`api_version`、`livemode` 與 `created`，且只在其值是 Stripe 送出的種類時保存（#676）。帳務原本就不讀取這類事件的物件而直接確認收到，但先前會保存整份清除後的內容，而清除程序會保留部分這類事件類型所帶的卡片到期欄位，例如 `customer.source.updated` 的 `previous_attributes`。會處理的事件仍照舊保存，摘要仍涵蓋簽署過的原始位元組，因此重送仍視為重複，同一事件 ID 下內容不同時仍會被拒絕。帳務指南的付款流程與沙盒指南描述此變更。清除程序仍會先執行，因此帶有非 null `authorization` 成員的未處理事件仍會被拒絕，而不是只保存其識別成員。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 48348,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 102](handover/follow-up-102.md)\n保存 `32e8ca3d` 的 #673 與 #674 交付切點；較早的\n[follow-up 101](handover/follow-up-101.md) 保留 `88938591` 的 #671 與 #672。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 103](handover/follow-up-103.md)\n保存 `5ab03512` 的 #675 與 #676 交付切點；較早的\n[follow-up 102](handover/follow-up-102.md) 保留 `32e8ca3d` 的 #673 與 #674。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 4293,
+    "before": "2. Encrypt the authenticated, minimized payload with AES-256-GCM. Raw bytes\n   are retained unchanged when no card metadata needs removal. The encrypted envelope has\n   a key ID, random nonce and ciphertext; provider/event identity is authenticated\n   associated data. `UNIQUE(source,external_event_id)` is the durable dedupe key.\n   Only return 2xx after the insert commits. A conflicting body under the same\n   event ID fails with idempotency conflict. The digest always covers the original authenticated raw bytes through a canonical\n   JSON base64 envelope, accommodating provider decimals without float parsing.\n",
+    "after": "2. Encrypt the authenticated, minimized payload with AES-256-GCM. Raw bytes are\n   retained unchanged when no card metadata needs removal. For an event whose type\n   billing does not route, only the members that identify the event are kept: `id`,\n   `object`, `type`, `api_version`, `livemode` and `created`, each only with a value\n   of the kind Stripe sends (#676). The encrypted envelope has a key ID, random\n   nonce and ciphertext; provider/event identity is authenticated associated data.\n   `UNIQUE(source,external_event_id)` is the durable dedupe key. Only return 2xx\n   after the insert commits. A conflicting body under the same event ID fails with\n   idempotency conflict. The digest always covers the original authenticated raw\n   bytes through a canonical JSON base64 envelope, accommodating provider decimals\n   without float parsing.\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 102](follow-up-102.md).\n",
+    "after": "**Current cut:** [follow-up 103](follow-up-103.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 101](../handover/follow-up-101.md), #671 and #672 at `88938591`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; the registers below retain that cut's content.\n"
+  }
+]

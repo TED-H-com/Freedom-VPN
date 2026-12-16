@@ -62,13 +62,17 @@ rights. Changing limits requires reviewing already issued grants/grace periods.
    decoder matches them, so no spelling the decoder accepts for a card member's name
    hides card data from the scrub (#674). Configure only the required event types
    and do not expand payment methods into webhooks.
-2. Encrypt the authenticated, minimized payload with AES-256-GCM. Raw bytes
-   are retained unchanged when no card metadata needs removal. The encrypted envelope has
-   a key ID, random nonce and ciphertext; provider/event identity is authenticated
-   associated data. `UNIQUE(source,external_event_id)` is the durable dedupe key.
-   Only return 2xx after the insert commits. A conflicting body under the same
-   event ID fails with idempotency conflict. The digest always covers the original authenticated raw bytes through a canonical
-   JSON base64 envelope, accommodating provider decimals without float parsing.
+2. Encrypt the authenticated, minimized payload with AES-256-GCM. Raw bytes are
+   retained unchanged when no card metadata needs removal. For an event whose type
+   billing does not route, only the members that identify the event are kept: `id`,
+   `object`, `type`, `api_version`, `livemode` and `created`, each only with a value
+   of the kind Stripe sends (#676). The encrypted envelope has a key ID, random
+   nonce and ciphertext; provider/event identity is authenticated associated data.
+   `UNIQUE(source,external_event_id)` is the durable dedupe key. Only return 2xx
+   after the insert commits. A conflicting body under the same event ID fails with
+   idempotency conflict. The digest always covers the original authenticated raw
+   bytes through a canonical JSON base64 envelope, accommodating provider decimals
+   without float parsing.
 3. `ProcessOne` claims pending/failed work with a recoverable lease, then fetches
    the provider's **current** subscription and invoice/refund state. Webhook event
    type and `created` never select a newer state or add a fixed number of days.

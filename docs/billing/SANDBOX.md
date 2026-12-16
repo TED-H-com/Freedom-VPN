@@ -43,7 +43,8 @@ Pin the account webhook destination to **snapshot** events and
 `customer.subscription.*`, `invoice.paid`, `invoice.payment_failed`,
 `checkout.session.completed`, and `charge.refunded`. Do not configure payment
 method expansions. Irrelevant authenticated events are durably acknowledged
-without granting access. Unsupported relevant API versions fail closed.
+without granting access, and the inbox keeps only the members that identify
+such an event (#676). Unsupported relevant API versions fail closed.
 
 Use a single recurring price, one subscription item, quantity one. Disable portal
 plan changes/prorations and multi-product invoices until explicit allocation and
