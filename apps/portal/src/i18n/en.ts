@@ -674,6 +674,9 @@ export const en: Record<TranslationKey, string> = {
   'member.exits.col.notes': 'Notes',
   'member.exits.availability.available': 'Available',
   'member.exits.availability.temporarily_unavailable': 'Temporarily unavailable',
+  'member.exits.loading': 'Loading exits…',
+  'member.exits.empty':
+    'No exit is available to you right now. Exits appear here while your service is active and the operator has published exits for your plan.',
 
   'member.devices.title': 'My Devices',
   'member.devices.quotaSummary': 'Authorized Device Quota: {used} / {limit} devices',

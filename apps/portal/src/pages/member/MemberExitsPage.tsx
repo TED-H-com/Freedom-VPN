@@ -38,41 +38,60 @@ export function MemberExitsPage(): React.ReactElement {
 
       <ApiErrorAlert error={exitsQuery.error} testId="member-exits-error" />
 
-      <div className="card">
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="member-exits-table">
-            <thead>
-              <tr>
-                <th>{t('member.exits.col.name')}</th>
-                <th>{t('member.exits.col.region')}</th>
-                <th>{t('member.exits.col.status')}</th>
-                <th>{t('member.exits.col.notes')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((exit) => (
-                <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
-                  <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
-                  <td className="mono">{exit.region}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        exit.availability === 'available'
-                          ? 'badge-success'
-                          : 'badge-warning'
-                      }`}
-                      data-availability={exit.availability}
-                    >
-                      {t(AVAILABILITY_LABEL[exit.availability])}
-                    </span>
-                  </td>
-                  <td>{exit.note ? (exit.note[locale] ?? exit.note['zh-TW']) : '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {exitsQuery.isLoading && (
+        <div className="card" role="status" data-testid="member-exits-loading">
+          {t('member.exits.loading')}
         </div>
-      </div>
+      )}
+
+      {exitsQuery.data && (
+        <div className="card">
+          <div className="table-wrapper">
+            <table className="data-table" data-testid="member-exits-table">
+              <thead>
+                <tr>
+                  <th>{t('member.exits.col.name')}</th>
+                  <th>{t('member.exits.col.region')}</th>
+                  <th>{t('member.exits.col.status')}</th>
+                  <th>{t('member.exits.col.notes')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.length === 0 && (
+                  <tr>
+                    <td colSpan={4} data-testid="member-exits-empty">
+                      {t('member.exits.empty')}
+                    </td>
+                  </tr>
+                )}
+                {items.map((exit) => (
+                  <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
+                    <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
+                    <td className="mono">{exit.region}</td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          exit.availability === 'available'
+                            ? 'badge-success'
+                            : 'badge-warning'
+                        }`}
+                        data-availability={exit.availability}
+                      >
+                        {t(AVAILABILITY_LABEL[exit.availability])}
+                      </span>
+                    </td>
+                    <td data-testid={`member-exit-note-${exit.exit_id}`}>
+                      {exit.note
+                        ? (exit.note[locale] ?? exit.note['zh-TW'])
+                        : t('common.none')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
