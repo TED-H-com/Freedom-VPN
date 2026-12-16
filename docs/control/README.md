@@ -247,6 +247,15 @@ with bounded normalized route labels and `fvpn_control_rate_limited_total{class,
 (`limiter` in `{"address","subject","concurrency"}`) for HTTP 429 responses (D-060).
 The per-class API concurrency gate uses `limiter="concurrency"`. Login and session
 concurrency refusals on `/auth/*` use `limiter="address"`.
+`fvpn_control_db_pool_max_connections` is the size of control's database connection
+pool, 10 (#664). `fvpn_control_db_pool_connections{state}` counts its connections
+`acquired`, `idle` and `constructing`, and `fvpn_control_db_pool_acquires_total`,
+`fvpn_control_db_pool_waited_acquires_total`,
+`fvpn_control_db_pool_acquire_wait_seconds_total` and
+`fvpn_control_db_pool_canceled_acquires_total` count the acquires, those that waited
+for a connection to be released or opened, the seconds they waited, and those that
+gave up before they got one. They are read from the pool at each scrape and describe
+this process only; `docs/control/WORKER.md` describes the worker's.
 `fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
 in Unix seconds, of the server chain both listeners serve (`server`) and of
 `agent_ca_file` (`agent_ca`) (#570). Control rereads `tls_certificate_file` and

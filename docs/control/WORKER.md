@@ -289,6 +289,20 @@ reads both after the usage ledger mode, under its own 5 second timeout, through
 the partial index on unapplied inbox events. They are fleet-wide values, the
 same on every worker. While the read fails, neither is exported, and the worker
 logs `BILLING_INBOX_READ_FAILED` once until a read succeeds.
+`fvpn_worker_db_pool_max_connections` is the size of the worker's database
+connection pool, 5 × `worker_concurrency` + 5 (#664).
+`fvpn_worker_db_pool_connections{state}` counts its connections in use
+(`acquired`), waiting in the pool (`idle`) and being opened (`constructing`).
+`fvpn_worker_db_pool_acquires_total` counts the connections the pool handed out,
+`fvpn_worker_db_pool_waited_acquires_total` those that found no idle connection
+and waited for one to be released or opened,
+`fvpn_worker_db_pool_acquire_wait_seconds_total` the seconds they waited, and
+`fvpn_worker_db_pool_canceled_acquires_total` the acquires whose caller's
+context ended before they got one, which never reached the database. Opening a
+connection counts as waiting, so the waits also grow while the pool fills after
+startup. They are read from the pool at each scrape, so each worker exports its
+own pool, and its counters start from `0` when it starts. Control exports the
+same metrics for its own pool as `fvpn_control_db_pool_*`.
 `fvpn_fup_mode_override{engine="policies",mode}` is 1 for the fair-use mode
 override the worker loaded from the policies file (#575).
 Dead letters are also visible through the Admin audit endpoint and this read-only

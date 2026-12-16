@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 97](handover/follow-up-97.md) 記錄 `b74f8356` 的 #663 與 #664。control 與每個 worker 現在會在各自的 metrics listener 匯出資料庫連線池的狀態（#664）：`fvpn_control_db_pool_max_connections` 與 `fvpn_worker_db_pool_max_connections` 是連線池大小，`fvpn_control_db_pool_connections{state}` 與 `fvpn_worker_db_pool_connections{state}` 依 `acquired`、`idle` 與 `constructing` 計算連線數，另有計數器記錄取得連線的次數、需要等待連線的次數與等待的秒數，以及在取得連線前就放棄的次數。先前監控系統讀不到任何數值可以分辨請求或工作是在等資料庫連線，還是資料庫本身變慢。control 與 worker 指南說明這些指標；部署演練步驟 12 為兩個服務讀回這些指標，並提供等待連線時間過長及放棄取得連線時的告警，步驟 4 的連線預算指向它們回報的連線池大小，維運指南的每日檢查也讀取它們，部署演練的產品尚未做到的事項列出它們。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 96](handover/follow-up-96.md) 記錄 `c76a8184` 的 #661 與 #662。每個 worker 現在以 `fvpn_worker_billing_inbox{status}` 依 `pending`、`processing` 與 `failed` 匯出尚未套用的金流供應商 webhook 事件數，並以 `fvpn_worker_billing_inbox_oldest_seconds{status}` 匯出各狀態中最早一筆事件收到至今的秒數（#662）。worker 無法套用的事件在派送進入 dead letter 後會一直停在 `failed`，先前監控系統讀不到任何數值可以看出這件事。worker 指南、部署演練步驟 12 與維運指南的每日檢查說明這些 gauge；步驟 12 提供事件超過一小時仍未套用及 gauge 消失時的告警，每日檢查列出尚未套用的事件，金流指南也為一直停在 failed 的事件指向這個 gauge。部署演練的產品尚未做到的事項列出這些 gauge，並補回切點 95 漏掉的逗號。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 95](handover/follow-up-95.md) 記錄 `64306b72` 的 #659 與 #660。每個 worker 現在以 `fvpn_worker_usage_ledger_mode{mode}` 匯出用量帳本目前的模式，並以 `fvpn_worker_usage_ledger_mode_seconds` 匯出自 freeze、`begin-recovery` 或 `complete-recovery` 最後一次設定帳本狀態以來的秒數（#660）。帳本處於 frozen 或 reconciling 時，worker 只處理復原允許的工作，公平使用掃描也不執行；先前監控系統讀不到任何數值，可以看出帳本在還原後一直沒有回到 `normal`。worker 指南、部署演練步驟 12，以及維運指南的每日檢查與帳本復原章節說明這些 gauge；步驟 12 提供帳本離開 `normal` 超過一天及 gauge 消失時的告警，並說明 outbox 積壓告警如何在復原期間保持安靜。還原指南說明 `complete-recovery` 成功後 gauge 的數值，部署演練的產品尚未做到的事項也列出它。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -129,9 +131,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 96](handover/follow-up-96.md)
-保存 `c76a8184` 的 #661 與 #662 交付切點；較早的
-[follow-up 95](handover/follow-up-95.md) 保留 `64306b72` 的 #659 與 #660。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 97](handover/follow-up-97.md)
+保存 `b74f8356` 的 #663 與 #664 交付切點；較早的
+[follow-up 96](handover/follow-up-96.md) 保留 `c76a8184` 的 #661 與 #662。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 
