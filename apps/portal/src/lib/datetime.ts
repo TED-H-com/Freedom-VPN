@@ -61,3 +61,49 @@ export function formatTypedTimeInLocalZone(
     return null;
   }
 }
+
+function isUtcMonthStart(date: Date): boolean {
+  return (
+    date.getUTCDate() === 1 &&
+    date.getUTCHours() === 0 &&
+    date.getUTCMinutes() === 0 &&
+    date.getUTCSeconds() === 0 &&
+    date.getUTCMilliseconds() === 0
+  );
+}
+
+/**
+ * The UTC calendar month an accounting period covers, named in the chosen
+ * language ("December 2026", "2026年12月"), or null when the period from
+ * `start` (inclusive) to `end` (exclusive) is not exactly one calendar month
+ * or either time does not parse.
+ */
+export function formatUtcCalendarMonth(
+  start: string,
+  end: string,
+  locale: 'zh-TW' | 'en',
+): string | null {
+  const from = new Date(start);
+  const until = new Date(end);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(until.getTime())) {
+    return null;
+  }
+  if (!isUtcMonthStart(from) || !isUtcMonthStart(until)) {
+    return null;
+  }
+  const months =
+    (until.getUTCFullYear() - from.getUTCFullYear()) * 12 +
+    (until.getUTCMonth() - from.getUTCMonth());
+  if (months !== 1) {
+    return null;
+  }
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      year: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(from);
+  } catch {
+    return null;
+  }
+}

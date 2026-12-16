@@ -10,6 +10,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { devicePlatformLabel } from '../../lib/memberWords';
 
 const DEVICE_STATUS_LABEL: Record<DeviceStatus, TranslationKey> = {
   pending: 'member.devices.state.pending',
@@ -47,6 +48,10 @@ export function MemberDevicesPage(): React.ReactElement {
   }
 
   const { items, device_limit, authorized_count } = devicesQuery.data;
+  const platformName = (platform: string | null | undefined): string => {
+    const key = devicePlatformLabel(platform ?? 'unknown');
+    return key ? t(key) : String(platform);
+  };
 
   const handleRevoke = async (deviceId: string) => {
     setError(null);
@@ -71,10 +76,12 @@ export function MemberDevicesPage(): React.ReactElement {
           <p className="page-subtitle">{t('member.devices.quotaHelp')}</p>
         </div>
         <span className="badge badge-info mono" data-testid="device-quota-badge">
-          {t('member.devices.quotaSummary', {
-            used: authorized_count,
-            limit: device_limit ?? '-',
-          })}
+          {device_limit === null
+            ? t('member.devices.authorizedCount', { used: authorized_count })
+            : t('member.devices.quotaSummary', {
+                used: authorized_count,
+                limit: device_limit,
+              })}
         </span>
       </div>
 
@@ -131,8 +138,11 @@ export function MemberDevicesPage(): React.ReactElement {
                 >
                   <td>
                     <div style={{ fontWeight: 600 }}>{dev.name}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      {dev.platform ?? '-'}
+                    <div
+                      style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}
+                      data-testid={`member-device-platform-${dev.device_id}`}
+                    >
+                      {platformName(dev.platform)}
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: '0.8rem' }}>

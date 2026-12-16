@@ -5,7 +5,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
-import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatLocaleWithUtc, formatUtcCalendarMonth } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
@@ -64,9 +64,14 @@ export function MemberUsagePage(): React.ReactElement {
       <div className="page-header">
         <div>
           <h1>{t('member.usage.title')}</h1>
-          <p className="page-subtitle mono">
+          <p className="page-subtitle" data-testid="usage-period">
             {t('member.usage.periodLabel', {
-              period: `${u.period_start} → ${u.period_end}`,
+              period:
+                formatUtcCalendarMonth(u.period_start, u.period_end, locale) ??
+                t('member.usage.periodRange', {
+                  start: formatLocaleWithUtc(u.period_start, locale),
+                  end: formatLocaleWithUtc(u.period_end, locale),
+                }),
             })}
           </p>
         </div>
@@ -74,7 +79,7 @@ export function MemberUsagePage(): React.ReactElement {
           {t('member.usage.asOfLabel', {
             asOf: u.aggregate_as_of
               ? formatLocaleWithUtc(u.aggregate_as_of, locale)
-              : '-',
+              : t('member.usage.notUpdatedYet'),
           })}
         </span>
       </div>

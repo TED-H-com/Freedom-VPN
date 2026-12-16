@@ -82,7 +82,7 @@ export function MemberServicePage(): React.ReactElement {
     ent.plan?.display_name[locale] ??
     ent.plan?.display_name['zh-TW'] ??
     ent.plan?.code ??
-    '-';
+    t('common.none');
   const reasonText = deriveMemberServiceReason(me, locale);
 
   return (
@@ -90,8 +90,8 @@ export function MemberServicePage(): React.ReactElement {
       <div className="page-header">
         <div>
           <h1>{t('member.service.title')}</h1>
-          <p className="page-subtitle mono">
-            {me.display_name} · {me.email ?? '-'}
+          <p className="page-subtitle mono" data-testid="member-identity">
+            {me.email ? `${me.display_name} · ${me.email}` : me.display_name}
           </p>
         </div>
         <span
@@ -154,7 +154,11 @@ export function MemberServicePage(): React.ReactElement {
 
         <div className="metric-card">
           <span className="stat-label">{t('member.service.planLabel')}</span>
-          <span className="metric-value" style={{ fontSize: '1.35rem' }}>
+          <span
+            className="metric-value"
+            style={{ fontSize: '1.35rem' }}
+            data-testid="member-plan-name"
+          >
             {planName}
           </span>
           <span className="metric-desc mono" data-testid="member-device-quota">

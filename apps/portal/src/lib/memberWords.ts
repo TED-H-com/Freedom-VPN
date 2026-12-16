@@ -3,6 +3,7 @@ import type {
   DnsPolicyEvidence,
   EntitlementState,
   GrantSource,
+  MemberDevice,
 } from '../api';
 import type { TranslationKey } from '../i18n';
 
@@ -53,6 +54,16 @@ const DEVICE_STATUS_LABELS: Readonly<Record<DeviceStatus, TranslationKey>> = {
 export const DEVICE_STATUSES = Object.entries(DEVICE_STATUS_LABELS) as ReadonlyArray<
   readonly [DeviceStatus, TranslationKey]
 >;
+
+const DEVICE_PLATFORM_LABELS: Readonly<Record<MemberDevice['platform'], TranslationKey>> =
+  {
+    windows: 'member.devices.platform.windows',
+    macos: 'member.devices.platform.macos',
+    ios: 'member.devices.platform.ios',
+    android: 'member.devices.platform.android',
+    linux: 'member.devices.platform.linux',
+    unknown: 'member.devices.platform.unknown',
+  };
 
 const GRANT_SOURCE_LABELS: Readonly<Record<GrantSource, TranslationKey>> = {
   admin_grant: 'admin.memberDetail.grants.source.adminGrant',
@@ -111,6 +122,14 @@ export function deviceStatusLabel(code: string): TranslationKey | null {
 export function deviceStatusFilter(value: string | null): DeviceStatus | null {
   if (value === null || !Object.hasOwn(DEVICE_STATUS_LABELS, value)) return null;
   return value as DeviceStatus;
+}
+
+/**
+ * The name of a device's operating system as people write it, or null for a
+ * value this build does not know.
+ */
+export function devicePlatformLabel(code: string): TranslationKey | null {
+  return lookup(DEVICE_PLATFORM_LABELS, code);
 }
 
 /** The words for where a manual access grant came from, or null when unknown. */

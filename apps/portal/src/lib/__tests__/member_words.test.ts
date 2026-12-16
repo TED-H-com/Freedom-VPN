@@ -4,10 +4,12 @@ import type {
   DnsPolicyEvidence,
   EntitlementState,
   GrantSource,
+  MemberDevice,
 } from '../../api';
 import { en, zhTW } from '../../i18n';
 import {
   DEVICE_STATUSES,
+  devicePlatformLabel,
   deviceStatusFilter,
   deviceStatusLabel,
   dnsApplyResultLabel,
@@ -43,6 +45,15 @@ const GRANT_SOURCES: Record<GrantSource, true> = {
   trial: true,
   compensation: true,
   migration: true,
+};
+
+const DEVICE_PLATFORMS: Record<MemberDevice['platform'], true> = {
+  windows: true,
+  macos: true,
+  ios: true,
+  android: true,
+  linux: true,
+  unknown: true,
 };
 
 const APPLY_RESULTS: Record<DnsPolicyEvidence['outcome'], true> = {
@@ -148,6 +159,27 @@ describe('src/lib/memberWords', () => {
     }
   });
 
+  it('TestMEM02_EveryDevicePlatformHasItsNameInBothLanguages', () => {
+    for (const dict of [en, zhTW]) {
+      const words = Object.keys(DEVICE_PLATFORMS).map((platform) => {
+        const key = devicePlatformLabel(platform);
+        expect(key, platform).not.toBeNull();
+        const text = dict[key!];
+        expect(text, platform).toBeTruthy();
+        expect(text).not.toBe(platform);
+        return text;
+      });
+      expect(new Set(words).size).toBe(words.length);
+    }
+    // Operating system names read the same in both languages, written the
+    // way their makers write them.
+    expect(en[devicePlatformLabel('macos')!]).toBe('macOS');
+    expect(zhTW[devicePlatformLabel('ios')!]).toBe('iOS');
+    expect(en[devicePlatformLabel('unknown')!]).not.toBe(
+      zhTW[devicePlatformLabel('unknown')!],
+    );
+  });
+
   it('TestENT01_UnknownCodesStayAsControlReportsThem', () => {
     expect(entitlementStateLabel('refunded')).toBeNull();
     expect(entitlementStateLabel('hasOwnProperty')).toBeNull();
@@ -156,5 +188,7 @@ describe('src/lib/memberWords', () => {
     expect(deviceStatusLabel('approved')).toBeNull();
     expect(grantSourceLabel('gift')).toBeNull();
     expect(grantSourceLabel('valueOf')).toBeNull();
+    expect(devicePlatformLabel('freebsd')).toBeNull();
+    expect(devicePlatformLabel('toString')).toBeNull();
   });
 });

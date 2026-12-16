@@ -18,6 +18,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   DEVICE_STATUSES,
+  devicePlatformLabel,
   deviceStatusFilter,
   deviceStatusLabel,
 } from '../../lib/memberWords';
@@ -374,7 +375,13 @@ export function AdminDevicesListPage(): React.ReactElement {
                             color: 'var(--text-muted)',
                           }}
                         >
-                          {dev.device_id} · {dev.platform ?? '-'}
+                          {dev.device_id} ·{' '}
+                          <span data-testid={`admin-device-platform-${dev.device_id}`}>
+                            {inWords(
+                              devicePlatformLabel(dev.platform ?? 'unknown'),
+                              String(dev.platform),
+                            )}
+                          </span>
                         </div>
                       </td>
                       <td>
