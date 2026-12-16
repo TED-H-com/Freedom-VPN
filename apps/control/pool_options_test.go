@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/db/heldconns"
 )
 
 // Control's pool is the size control_db_max_connections names, 10 unless the
@@ -15,6 +16,11 @@ func TestPoolOptions_SizesControlsPoolFromTheSetting(t *testing.T) {
 	opts, err := PoolOptions(config.Defaults())
 	if err != nil || opts.MaxConns != 10 {
 		t.Fatalf("default pool: %+v %v, want MaxConns 10", opts, err)
+	}
+	// The pool reports its acquires and releases to the tracer that counts
+	// the connections each request holds (fvpn_control_db_request_connections).
+	if _, ok := opts.Tracer.(*heldconns.Tracer); !ok {
+		t.Fatalf("PoolOptions tracer %T, want *heldconns.Tracer", opts.Tracer)
 	}
 	for value, ok := range map[int]bool{-1: false, 0: false, 9: false, 10: true, 11: true, 24: true, 59: true, 60: true, 61: false, 1 << 20: false} {
 		c := config.Defaults()

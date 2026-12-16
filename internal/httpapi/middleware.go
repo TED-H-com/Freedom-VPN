@@ -53,6 +53,18 @@ func RawBody(ctx context.Context) []byte {
 	}
 	return nil
 }
+
+// MatchedRoute is the normalized route label TransportWithMetrics records for
+// the request whose context this is: the API operation's method and path
+// template once the router matched it, a fixed label for the health and
+// browser authentication paths, and "unmatched" otherwise. Outside
+// TransportWithMetrics it is "".
+func MatchedRoute(ctx context.Context) string {
+	if m, ok := ctx.Value(metaKey{}).(*requestMeta); ok {
+		return m.route
+	}
+	return ""
+}
 func ClientTrace(ctx context.Context) string {
 	if m, ok := ctx.Value(metaKey{}).(*requestMeta); ok {
 		return m.trace
