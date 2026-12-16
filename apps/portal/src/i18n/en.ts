@@ -318,13 +318,17 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.title': 'Add Node & One-Time Enrollment Token',
   'admin.enrollment.subtitle':
     'A valid enrollment token authorizes joining; once automatic provisioning and isolation checks pass, an admin classifies and publishes the node without a second manual network-join approval.',
-  'admin.enrollment.form.name': 'Pre-filled Node Name (optional)',
-  'admin.enrollment.form.region': 'Pre-filled Region (optional)',
-  'admin.enrollment.form.groups': 'Pre-filled Member Groups (comma-separated)',
+  'admin.enrollment.form.name': 'Node name (optional)',
+  'admin.enrollment.form.region': 'Region (optional)',
+  'admin.enrollment.form.groups': 'Groups this node serves (optional)',
+  'admin.enrollment.form.groupsHint':
+    'You can leave these empty and add the node to groups later on its page.',
+  'admin.enrollment.form.groupsLoading': 'Loading groups…',
+  'admin.enrollment.form.noGroups':
+    'There are no groups yet. You can add this node to one later:',
   'admin.enrollment.form.expiresHours':
     'Token Validity (hours, recommended default: 168h / 7d for pre-installed box)',
-  'admin.enrollment.form.notes':
-    'Notes (e.g. pre-installed box / OCI VM; informational only)',
+  'admin.enrollment.form.notes': 'Notes (optional, for your own reference)',
   'admin.enrollment.form.submitBtn': 'Create One-Time Enrollment Token',
   'admin.enrollment.oneTime.bannerTitle':
     'One-Time Enrollment Token Created (Shown once only; leaving this view hides plaintext forever)',
