@@ -21,6 +21,7 @@ on:
       - internal/config/**
       - internal/db/*
       - internal/db/dbtest/**
+      - internal/db/poolmetrics/**
       - internal/desiredstate/**
       - internal/devices/**
       - internal/dnsfeeds/**

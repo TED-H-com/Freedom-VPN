@@ -14,6 +14,8 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/auth"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/db/poolmetrics"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func main() {
@@ -73,7 +75,11 @@ func run(log *slog.Logger) error {
 	if e != nil {
 		return e
 	}
-	app, e := control.Servers(ctx, control.Dependencies{Config: c, Pool: pool, Browser: browser, Logger: log})
+	metrics := prometheus.NewRegistry()
+	if e = poolmetrics.Register(metrics, "fvpn_control", pool); e != nil {
+		return e
+	}
+	app, e := control.Servers(ctx, control.Dependencies{Config: c, Pool: pool, Browser: browser, Metrics: metrics, Logger: log})
 	if e != nil {
 		return e
 	}

@@ -12,6 +12,8 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/apps/worker"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/db/poolmetrics"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func main() {
@@ -55,7 +57,11 @@ func run(log *slog.Logger) error {
 		return e
 	}
 	defer pool.Close()
-	app, e := worker.Open(ctx, worker.Dependencies{Config: c, Pool: pool, Logger: log})
+	metrics := prometheus.NewRegistry()
+	if e = poolmetrics.Register(metrics, "fvpn_worker", pool); e != nil {
+		return e
+	}
+	app, e := worker.Open(ctx, worker.Dependencies{Config: c, Pool: pool, Metrics: metrics, Logger: log})
 	if e != nil {
 		return e
 	}
