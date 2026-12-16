@@ -1,9 +1,11 @@
 package billing
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/url"
 	"strings"
 	"time"
@@ -72,11 +74,14 @@ func (s *Service) Ingest(ctx context.Context, raw []byte, signature string) (Ing
 
 // minimizePayload retains the exact bytes if no sensitive fields occur. Card
 // metadata is removed; unexpected credentials or full card inputs are rejected.
+// A payload must be one JSON value whose objects never repeat a member name:
+// the decoder keeps only the last of repeated members, so the scrub would not
+// see card data in an earlier copy that the retained bytes still hold.
 func minimizePayload(raw []byte) ([]byte, error) {
 	var value any
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.UseNumber()
-	if dec.Decode(&value) != nil {
+	if dec.Decode(&value) != nil || !singleValueUniqueMembers(raw) {
 		return nil, ErrPayload
 	}
 	changed := false
@@ -85,28 +90,24 @@ func minimizePayload(raw []byte) ([]byte, error) {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, v := range x {
-				switch strings.ToLower(k) {
-				case "card_number", "cvc", "cvv", "pan", "webhook_secret", "api_key", "authorization":
-					if v != nil {
-						return nil, ErrPayload
-					}
+				if v != nil && nameIn(k, "card_number", "cvc", "cvv", "pan", "webhook_secret", "api_key", "authorization") {
+					return nil, ErrPayload
 				}
 				child, err := scrub(v)
 				if err != nil {
 					return nil, err
 				}
 				x[k] = child
-				switch strings.ToLower(k) {
-				case "card", "payment_method_details", "last4", "fingerprint":
-					if card, ok := v.(map[string]any); ok && card["number"] != nil {
+				if nameIn(k, "card", "payment_method_details", "last4", "fingerprint") {
+					if card, ok := v.(map[string]any); ok && memberFold(card, "number") {
 						return nil, ErrPayload
 					}
 					delete(x, k)
 					changed = true
 				}
 			}
-			if x["object"] == "card" {
-				if x["number"] != nil {
+			if cardObject(x) {
+				if memberFold(x, "number") {
 					return nil, ErrPayload
 				}
 				changed = true
@@ -123,18 +124,103 @@ func minimizePayload(raw []byte) ([]byte, error) {
 		}
 		return v, nil
 	}
-	if _, err := scrub(value); err != nil {
+	scrubbed, err := scrub(value)
+	if err != nil {
 		return nil, err
+	}
+	if scrubbed == nil {
+		// The payload was itself a card object (or null): nothing is left to keep.
+		return nil, ErrPayload
 	}
 	if !changed {
 		return raw, nil
 	}
-	minimized, err := json.Marshal(value)
+	minimized, err := json.Marshal(scrubbed)
 	if err != nil {
 		return nil, ErrPayload
 	}
 	return minimized, nil
 }
+
+// nameIn reports whether the member name equals one of names under
+// strings.EqualFold, the comparison Go's JSON decoder uses to match member
+// names to struct fields. Unicode folding makes "laſt4" (with a long s) the
+// same name as "last4", which a lower-case comparison would miss.
+func nameIn(name string, names ...string) bool {
+	for _, n := range names {
+		if strings.EqualFold(name, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// memberFold reports whether m has a non-null member named name, compared as
+// nameIn compares names.
+func memberFold(m map[string]any, name string) bool {
+	for k, v := range m {
+		if v != nil && nameIn(k, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// cardObject reports whether m is a Stripe card object: a member named
+// "object", compared as nameIn compares names, whose value is "card" in any case.
+func cardObject(m map[string]any) bool {
+	for k, v := range m {
+		if s, ok := v.(string); ok && strings.EqualFold(s, "card") && nameIn(k, "object") {
+			return true
+		}
+	}
+	return false
+}
+
+// singleValueUniqueMembers reports whether raw holds exactly one JSON value
+// and no object in it names a member twice. Callers decode raw first, which
+// bounds its nesting depth.
+func singleValueUniqueMembers(raw []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var value func() bool
+	value = func() bool {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch tok {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for dec.More() {
+				key, err := dec.Token()
+				name, ok := key.(string)
+				if err != nil || !ok || seen[name] {
+					return false
+				}
+				seen[name] = true
+				if !value() {
+					return false
+				}
+			}
+		case json.Delim('['):
+			for dec.More() {
+				if !value() {
+					return false
+				}
+			}
+		default:
+			return true
+		}
+		_, err = dec.Token()
+		return err == nil
+	}
+	if !value() {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
+}
+
 func (s *Service) insertInbox(ctx context.Context, event Event, raw, digestSource []byte) (IngestResult, error) {
 	out := IngestResult{}
 	id, err := uuid.NewV7()

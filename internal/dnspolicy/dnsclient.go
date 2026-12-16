@@ -239,20 +239,23 @@ func parseDNSWireResponse(wire []byte, serverAddr string) (*DNSResponse, error) 
 		out.Answers = append(out.Answers, rec)
 	}
 
+	// The authority section only adds the SOA of a negative answer, so a
+	// malformed record ends the section rather than the response. A record
+	// that cannot be read also ends it: the parser keeps its place on the
+	// failed record, and reading the next header would return it again.
 	for {
 		authHdr, err := p.AuthorityHeader()
-		if errors.Is(err, dnsmessage.ErrSectionDone) {
-			break
-		}
 		if err != nil {
 			break
 		}
 		if authHdr.Type == dnsmessage.TypeSOA {
+			if _, err := p.SOAResource(); err != nil {
+				break
+			}
 			out.HasSOA = true
 			out.AuthorityTTL = authHdr.TTL
-			_, _ = p.SOAResource()
-		} else {
-			_ = p.SkipAuthority()
+		} else if err := p.SkipAuthority(); err != nil {
+			break
 		}
 	}
 

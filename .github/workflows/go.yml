@@ -28,3 +28,14 @@ jobs:
           go-version: "1.27.3"
           cache: true
       - run: make go-test-race
+  fuzz:
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.3"
+          cache: true
+      - run: make go-fuzz-smoke
