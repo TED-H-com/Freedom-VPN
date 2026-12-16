@@ -557,6 +557,8 @@ export const en: Record<TranslationKey, string> = {
     'Freedom VPN uses the official NetBird app with our server address and your account sign-in. There are no keys to copy by hand.',
   'member.gettingStarted.mgmtUrlLabel': 'Server Address (Management URL)',
   'member.gettingStarted.copyUrlBtn': 'Copy Server Address',
+  'member.gettingStarted.mgmtUrlMissing':
+    'The server address is not available yet. Please ask the team that runs this service for it.',
   'member.gettingStarted.osSelectLabel': 'Select Your Operating System',
   'member.gettingStarted.step1':
     '1. Download and install the official NetBird app for your OS.',
@@ -659,7 +661,9 @@ export const en: Record<TranslationKey, string> = {
     'If Android "Private DNS" is on, or your browser or an app uses its own encrypted DNS (DoH / DoT) or connects straight to an IP address, its lookups skip our DNS servers and web protection does not apply. After a rule change, existing system or browser caches and open connections may keep the old result until the cache expires or the app restarts.',
   'member.dns.falsePositiveTitle': 'Reporting False Positives',
   'member.dns.falsePositiveBody':
-    'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to our operator team at support@example.com for allowlist review.',
+    'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to our operator team at {email} for allowlist review.',
+  'member.dns.falsePositiveBodyNoEmail':
+    'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to the team that runs this service for allowlist review.',
 
   // Wave 3 Live Control Plane Additions
   'member.service.closedBanner':

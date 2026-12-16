@@ -3046,6 +3046,7 @@ async function main() {
           netbird_deployment: 'nb-dev',
           netbird_token_file: nbTokenFile,
           overlay_scope: 'nb-overlay',
+          support_email: 'support@example.invalid',
         },
         null,
         2,

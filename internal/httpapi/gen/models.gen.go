@@ -103,6 +103,7 @@ type ManifestComponents = api.ManifestComponents
 type ManifestEvidence = api.ManifestEvidence
 type ManifestRollback = api.ManifestRollback
 type MemberCheckoutOptions = api.MemberCheckoutOptions
+type MemberConnection = api.MemberConnection
 type MemberDetail = api.MemberDetail
 type MemberDetailAccountStatus = api.MemberDetailAccountStatus
 type MemberDevice = api.MemberDevice

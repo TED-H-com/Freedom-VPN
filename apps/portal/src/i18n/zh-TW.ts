@@ -503,6 +503,8 @@ export const zhTW = {
     '本服務使用官方 NetBird 應用程式，搭配本服務的伺服器網址與您的帳號登入，無需手動複製任何金鑰。',
   'member.gettingStarted.mgmtUrlLabel': '伺服器網址 (Management URL)',
   'member.gettingStarted.copyUrlBtn': '複製伺服器網址',
+  'member.gettingStarted.mgmtUrlMissing':
+    '目前尚無法取得伺服器網址，請向營運此服務的團隊索取。',
   'member.gettingStarted.osSelectLabel': '選擇您的作業系統平台',
   'member.gettingStarted.step1': '1. 下載並安裝該平台的官方 NetBird 客戶端程式。',
   'member.gettingStarted.step2':
@@ -602,7 +604,9 @@ export const zhTW = {
     '若您的手機開啟 Android「私人 DNS (Private DNS)」，或瀏覽器／應用程式自行使用加密 DNS (DoH / DoT) 或直接連線 IP 位址，查詢就不會經過本服務的 DNS 伺服器，網站防護也不會生效。此外，規則更新後，作業系統與瀏覽器的既有快取或連線可能要等快取到期或重新啟動應用程式後才會套用新規則。',
   'member.dns.falsePositiveTitle': '誤擋回報與協助',
   'member.dns.falsePositiveBody':
-    '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫管理團隊（support@example.com）進行允許清單審核。',
+    '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫管理團隊（{email}）進行允許清單審核。',
+  'member.dns.falsePositiveBodyNoEmail':
+    '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫營運此服務的團隊進行允許清單審核。',
 
   // Wave 3 Live Control Plane Additions
   'member.service.closedBanner':

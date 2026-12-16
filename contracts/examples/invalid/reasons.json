@@ -41,6 +41,24 @@
     "keyword": "minimum",
     "note": "An offered plan allows at least one device (MEM02)."
   },
+  "MemberConnection.http-management-url.json": {
+    "kind": "schema",
+    "pointer": "/management_url",
+    "keyword": "pattern",
+    "note": "Members connect to the NetBird management server over HTTPS (§7.3)."
+  },
+  "MemberConnection.management-url-path.json": {
+    "kind": "schema",
+    "pointer": "/management_url",
+    "keyword": "pattern",
+    "note": "The NetBird app takes the management server's scheme and host, not the API path (§7.3)."
+  },
+  "MemberConnection.missing-support-email.json": {
+    "kind": "schema",
+    "pointer": "",
+    "keyword": "required",
+    "note": "support_email is always present; null means the operator gave no contact address."
+  },
   "EnrollRequest.token-in-body.json": {
     "kind": "schema",
     "pointer": "",

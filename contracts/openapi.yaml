@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Freedom VPN Control API
-  version: 1.12.0
+  version: 1.13.0
   description: |
     Contract for the Freedom VPN central control API (Project Spec v1.0, §14).
     There are 50 endpoints, including D-015 bootstrap and D-056/D-057 delivery/groups.
@@ -33,6 +33,10 @@ info:
     Revision 16 (1.12.0) adds optional `MemberSelf.checkout`
     (`MemberCheckoutOptions`, `OfferedPlan`, `OfferedPrice`): the plans a member
     checkout accepts and the exact return URL allowlist (§16.2, §18.4).
+    Revision 17 (1.13.0) adds optional `MemberSelf.connection`
+    (`MemberConnection`): the self-hosted NetBird management URL that a member
+    enters in the official NetBird app, and the operator's member contact
+    address (§7.3, §9.4).
     The changelog is `docs/contracts/README.md`.
     This document is the single source of truth: Go types (`pkg/api`) and
     TypeScript types (`contracts/ts/openapi.d.ts`) are generated from it, and the
@@ -6624,6 +6628,32 @@ components:
             $ref: '#/components/schemas/NextAction'
         checkout:
           $ref: '#/components/schemas/MemberCheckoutOptions'
+        connection:
+          $ref: '#/components/schemas/MemberConnection'
+    MemberConnection:
+      type: object
+      description: |
+        How a member connects a device (§7.3, §9.4). `management_url` is the
+        self-hosted NetBird management address that the member enters in the
+        official NetBird app before signing in; the server derives it from the
+        NetBird API URL it uses, so it is that URL's scheme and host.
+        `support_email` is the address the operator gives members for help,
+        for example to report a domain that DNS protection blocks by mistake,
+        or null when the operator configured none. Absent on `MemberSelf`
+        means the server does not project it yet (before revision 17).
+      required: [management_url, support_email]
+      additionalProperties: false
+      properties:
+        management_url:
+          type: string
+          format: uri
+          pattern: '^https://[^/?#@]+$'
+          maxLength: 2048
+        support_email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
     MemberCheckoutOptions:
       type: object
       description: |

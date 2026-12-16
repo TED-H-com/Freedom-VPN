@@ -3697,6 +3697,19 @@ type MemberCheckoutOptions struct {
 	ReturnUrls []string      `json:"return_urls"`
 }
 
+// MemberConnection How a member connects a device (§7.3, §9.4). `management_url` is the
+// self-hosted NetBird management address that the member enters in the
+// official NetBird app before signing in; the server derives it from the
+// NetBird API URL it uses, so it is that URL's scheme and host.
+// `support_email` is the address the operator gives members for help,
+// for example to report a domain that DNS protection blocks by mistake,
+// or null when the operator configured none. Absent on `MemberSelf`
+// means the server does not project it yet (before revision 17).
+type MemberConnection struct {
+	ManagementUrl string                                 `json:"management_url"`
+	SupportEmail  nullable.Nullable[openapi_types.Email] `json:"support_email"`
+}
+
 // MemberDetail Member detail (§14.2). Payment, admin suspension and effective period are separate.
 type MemberDetail struct {
 	AccountStatus         MemberDetailAccountStatus    `json:"account_status"`
@@ -3875,7 +3888,17 @@ type MemberSelf struct {
 	// refused while the member's subscription is open with the provider.
 	// Absent on `MemberSelf` means the server does not project it yet
 	// (before revision 16).
-	Checkout    *MemberCheckoutOptions                 `json:"checkout,omitempty"`
+	Checkout *MemberCheckoutOptions `json:"checkout,omitempty"`
+
+	// Connection How a member connects a device (§7.3, §9.4). `management_url` is the
+	// self-hosted NetBird management address that the member enters in the
+	// official NetBird app before signing in; the server derives it from the
+	// NetBird API URL it uses, so it is that URL's scheme and host.
+	// `support_email` is the address the operator gives members for help,
+	// for example to report a domain that DNS protection blocks by mistake,
+	// or null when the operator configured none. Absent on `MemberSelf`
+	// means the server does not project it yet (before revision 17).
+	Connection  *MemberConnection                      `json:"connection,omitempty"`
 	DisplayName nullable.Nullable[string]              `json:"display_name"`
 	Email       nullable.Nullable[openapi_types.Email] `json:"email"`
 

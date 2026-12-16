@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/mail"
 	"net/url"
 	"os"
 	"strings"
@@ -41,6 +42,9 @@ type Members struct {
 	NetBirdDeployment   string               `json:"netbird_deployment"`
 	NetBirdTokenFile    string               `json:"netbird_token_file"`
 	OverlayScope        string               `json:"overlay_scope"`
+	// SupportEmail is the optional address members are given for help; the
+	// portal shows it, for example beside DNS protection.
+	SupportEmail string `json:"support_email"`
 }
 
 func (c Members) Entitlements() (entitlement.Config, error) {
@@ -82,7 +86,24 @@ func (c Members) Validate() error {
 	if strings.Trim(u.Path, "/") != "api" || u.RawQuery != "" {
 		return errors.New("invalid NetBird API URL")
 	}
+	if c.SupportEmail != "" {
+		a, e := mail.ParseAddress(c.SupportEmail)
+		if e != nil || a.Name != "" || a.Address != c.SupportEmail || len(c.SupportEmail) > 254 {
+			return errors.New("invalid member support email")
+		}
+	}
 	return nil
+}
+
+// ManagementURL is the NetBird management address that members enter in the
+// NetBird app: the scheme and host of netbird_url, whose path Validate fixes
+// to /api. It is empty when netbird_url does not parse.
+func (c Members) ManagementURL() string {
+	u, e := url.Parse(c.NetBirdURL)
+	if e != nil || u.Host == "" {
+		return ""
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }
 func LoadMembers(path string) (Members, error) {
 	var c Members
