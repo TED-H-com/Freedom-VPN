@@ -122,6 +122,20 @@ The separate checkout-confirmation indicator remains visible while awaiting
 confirmation. Missing paid-through and effective-service-end dates use `無` /
 `None`; present dates retain locale + UTC formatting (§9.2).
 
+Billing offers a new checkout only while service is not usable, paying could
+restore it, and the member has no subscription that is still open with the
+payment provider. `subscriptionIsOpen` treats every provider status except
+`canceled` and `incomplete_expired` as open, the same statuses the billing worker
+leaves out of `is_active`; the API refuses a checkout while the primary
+subscription is open. An overdue or unpaid open subscription is settled on the
+provider's billing page instead, so Billing makes that button the main one and
+says so (`billing-settle-with-provider`). If the API still refuses a checkout
+with `STATE_CONFLICT` (the subscription reopened after the page loaded), Billing
+rereads the member and shows `billing-checkout-refused` in place of the error
+box. `TestBILL01_BillingPageOffersOnlyFittingActions` in
+`src/pages/__tests__/member_service.test.tsx` covers every state with no
+subscription, an open one and an ended one, and both messages in both languages.
+
 `TestAT19_FUP03_MemberFairUse_*` and `TestAT03_EntitlementBilling_*` in
 `src/pages/__tests__/member_fair_use.test.tsx` check exact bilingual text, date
 sources, tier-zero overrides, normal/applying combinations, all eight entitlement

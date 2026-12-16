@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ApiError,
   apiClient,
   deriveMemberServiceReason,
   deriveMemberServiceState,
+  subscriptionIsOpen,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useSession } from '../../context/SessionContext';
@@ -18,6 +20,9 @@ export function MemberBillingPage(): React.ReactElement {
 
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+  // The API refused a checkout because the state changed (most often a
+  // subscription that is still open); the page rereads the member and says so.
+  const [checkoutRefused, setCheckoutRefused] = useState(false);
   const [checkoutActionId, setCheckoutActionId] = useState<string>(
     () => `checkout-${Date.now()}`,
   );
@@ -70,13 +75,28 @@ export function MemberBillingPage(): React.ReactElement {
     isCheckoutReturn && ent.state !== 'active' && ent.state !== 'cancel_at_period_end';
   // BILL01: a new checkout is offered only while there is no usable service and
   // paying could restore it; suspended, closed and unknown states go to support.
-  const canCheckout = !stateView.usable && stateView.fallbackAction !== 'contact_support';
+  // While the subscription is still open with the provider the API refuses a new
+  // checkout, so the overdue payment is settled on the provider's billing page.
+  const subscriptionOpen = subscriptionIsOpen(me.subscription);
+  const canCheckout =
+    !stateView.usable &&
+    stateView.fallbackAction !== 'contact_support' &&
+    !subscriptionOpen;
   // The billing portal needs a provider customer, which only a subscription has;
   // a closed account can open neither session.
   const canOpenPortal = me.subscription !== null && ent.state !== 'closed';
+  const showRefused = checkoutRefused && canOpenPortal;
+  const showSettleHint =
+    !stateView.usable &&
+    stateView.fallbackAction !== 'contact_support' &&
+    subscriptionOpen &&
+    canOpenPortal &&
+    !showPendingConfirm &&
+    !showRefused;
 
   const handleCheckout = async () => {
     setActionError(null);
+    setCheckoutRefused(false);
     try {
       const res = await apiClient.createCheckoutSession(undefined, checkoutActionId);
       if ('checkout_url' in res) {
@@ -85,11 +105,16 @@ export function MemberBillingPage(): React.ReactElement {
       }
     } catch (err) {
       setActionError(err);
+      if (err instanceof ApiError && err.code === 'STATE_CONFLICT') {
+        setCheckoutRefused(true);
+        void selfQuery.refetch();
+      }
     }
   };
 
   const handlePortal = async () => {
     setActionError(null);
+    setCheckoutRefused(false);
     try {
       const res = await apiClient.createBillingPortalSession();
       setRedirectUrl(res.portal_url);
@@ -132,7 +157,17 @@ export function MemberBillingPage(): React.ReactElement {
         {t('member.billing.noCardNotice')}
       </div>
 
-      <ApiErrorAlert error={actionError} testId="billing-action-error" />
+      {showRefused ? (
+        <div
+          className="alert alert-info"
+          role="status"
+          data-testid="billing-checkout-refused"
+        >
+          {t('member.billing.checkoutRefused')}
+        </div>
+      ) : (
+        <ApiErrorAlert error={actionError} testId="billing-action-error" />
+      )}
 
       {/* AT03: Checkout return redirect without verified webhook shows "確認中" */}
       {showPendingConfirm && (
@@ -195,6 +230,12 @@ export function MemberBillingPage(): React.ReactElement {
             <dd>{deriveMemberServiceReason(me, locale)}</dd>
           </div>
         </dl>
+
+        {showSettleHint && (
+          <p data-testid="billing-settle-with-provider" style={{ marginTop: 0 }}>
+            {t('member.billing.settleWithProvider')}
+          </p>
+        )}
 
         {(canCheckout || canOpenPortal) && (
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>

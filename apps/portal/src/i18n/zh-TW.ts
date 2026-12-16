@@ -583,6 +583,10 @@ export const zhTW = {
   'member.billing.returnPendingBody':
     '您已從支付供應商頁面返回，付款目前「確認中」。服務會在支付供應商向我們確認付款後開通，而不是在瀏覽器返回本頁時開通，因此可能需要稍候片刻。',
   'member.billing.loading': '正在載入付款狀態…',
+  'member.billing.settleWithProvider':
+    '您在支付供應商那邊的訂閱還沒有結束，只是這期款項還沒付清。請按「前往支付供應商管理帳單」補繳款項或更新付款方式，付款確認後服務就會恢復，不需要重新訂閱。',
+  'member.billing.checkoutRefused':
+    '這次沒有建立新的付款：您在支付供應商那邊的訂閱還沒有結束。頁面已更新為最新狀態，請按「前往支付供應商管理帳單」管理訂閱或補繳款項。',
 
   'member.dns.title': '網站防護說明',
   'member.dns.scopeTitle': '防護範圍：只阻擋已知風險網域',
