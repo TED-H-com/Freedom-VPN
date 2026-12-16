@@ -251,3 +251,55 @@ func TestPublicOriginTLSCheckSecondsSetting(t *testing.T) {
 		t.Fatal("a check every 10 seconds was accepted from the environment")
 	}
 }
+
+// control_db_max_connections defaults to the pool size control has always
+// used, loads from the file and the environment, and stays between 10 and 60.
+func TestControlDBMaxConnectionsSetting(t *testing.T) {
+	base := Defaults()
+	base.DatabaseURLFile = "database"
+	if base.ControlDBMaxConnections != 10 || base.Validate() != nil {
+		t.Fatal("the default must be 10 and validate", base.ControlDBMaxConnections, base.Validate())
+	}
+	if got := base.Effective()["control_db_max_connections"]; got != float64(10) {
+		t.Fatal("the effective configuration must show the pool size", got)
+	}
+	for value, ok := range map[int]bool{-1: false, 0: false, 9: false, 10: true, 32: true, 60: true, 61: false, 1 << 30: false} {
+		c := base
+		c.ControlDBMaxConnections = value
+		err := c.Validate()
+		if (err == nil) != ok {
+			t.Fatalf("control_db_max_connections=%d: error %v, want accepted=%v", value, err, ok)
+		}
+		if !ok && !strings.Contains(err.Error(), "control_db_max_connections") {
+			t.Fatalf("error %q does not name the setting", err)
+		}
+	}
+	p := filepath.Join(t.TempDir(), "config.json")
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(p, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"database_url_file":"database","control_db_max_connections":24}`)
+	if c, err := Load(p); err != nil || c.ControlDBMaxConnections != 24 || c.WorkerConcurrency != 4 {
+		t.Fatal("file setting", c.ControlDBMaxConnections, c.WorkerConcurrency, err)
+	}
+	write(`{"database_url_file":"database","control_db_max_connections":61}`)
+	if _, err := Load(p); err == nil || !strings.Contains(err.Error(), "control_db_max_connections") {
+		t.Fatal("a pool of 61 was accepted from the file", err)
+	}
+	write(`{"database_url_file":"database","control_db_max_connections":24}`)
+	t.Setenv("FVPN_CONTROL_DB_MAX_CONNECTIONS", "40")
+	c, err := Load(p)
+	if err != nil || c.ControlDBMaxConnections != 40 {
+		t.Fatal("environment override", c.ControlDBMaxConnections, err)
+	}
+	if got := c.Effective()["control_db_max_connections"]; got != float64(40) {
+		t.Fatal("the effective configuration must show the overridden pool size", got)
+	}
+	t.Setenv("FVPN_CONTROL_DB_MAX_CONNECTIONS", "5")
+	if _, err := Load(p); err == nil {
+		t.Fatal("a pool of 5 was accepted from the environment")
+	}
+}

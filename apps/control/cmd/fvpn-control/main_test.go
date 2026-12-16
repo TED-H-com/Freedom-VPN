@@ -70,3 +70,67 @@ func TestMain_ControlServesItsPoolMetrics(t *testing.T) {
 		t.Fatalf("run must call poolmetrics.Register(registry, %q, pool) and then pass that registry and pool to %s", "fvpn_control", "control.Servers")
 	}
 }
+
+// TestMain_ControlSizesItsPoolFromTheSetting reads run in main.go: the one
+// db.Open call must take the options control.PoolOptions returns for the loaded
+// configuration, so control_db_max_connections sizes the pool control serves
+// from. PoolOptions itself is tested in package control.
+func TestMain_ControlSizesItsPoolFromTheSetting(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run *ast.FuncDecl
+	for _, d := range file.Decls {
+		if f, ok := d.(*ast.FuncDecl); ok && f.Name.Name == "run" {
+			run = f
+		}
+	}
+	if run == nil {
+		t.Fatal("main.go has no run")
+	}
+	selector := func(e ast.Expr, pkg, name string) bool {
+		s, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		x, ok := s.X.(*ast.Ident)
+		return ok && x.Name == pkg && s.Sel.Name == name
+	}
+	ident := func(e ast.Expr) string {
+		if i, ok := e.(*ast.Ident); ok {
+			return i.Name
+		}
+		return ""
+	}
+	loaded := ""
+	options, optionsAt := "", token.NoPos
+	opens, sized := 0, false
+	ast.Inspect(run.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if len(n.Rhs) != 1 || len(n.Lhs) != 2 {
+				return true
+			}
+			call, ok := n.Rhs[0].(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if selector(call.Fun, "config", "Load") {
+				loaded = ident(n.Lhs[0])
+			}
+			if selector(call.Fun, "control", "PoolOptions") && len(call.Args) == 1 && loaded != "" && ident(call.Args[0]) == loaded {
+				options, optionsAt = ident(n.Lhs[0]), n.Pos()
+			}
+		case *ast.CallExpr:
+			if selector(n.Fun, "db", "Open") {
+				opens++
+				sized = len(n.Args) == 3 && options != "" && n.Pos() > optionsAt && ident(n.Args[2]) == options
+			}
+		}
+		return true
+	})
+	if opens != 1 || !sized {
+		t.Fatalf("run must open its one pool with db.Open(ctx, dsn, opts), where opts comes from control.PoolOptions on the configuration config.Load returned; found %d db.Open calls", opens)
+	}
+}

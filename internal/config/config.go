@@ -67,6 +67,7 @@ type Config struct {
 	LoginRate               Bucket   `json:"login_rate"`
 	LoginSubjectPerMinute   int      `json:"login_subject_per_minute"`
 	TrustedProxies          []string `json:"trusted_proxies"`
+	ControlDBMaxConnections int      `json:"control_db_max_connections"`
 	WorkerConcurrency       int      `json:"worker_concurrency"`
 	WorkerLeaseSeconds      int      `json:"worker_lease_seconds"`
 	WorkerJobSeconds        int      `json:"worker_job_seconds"`
@@ -85,6 +86,18 @@ type Config struct {
 	// check off; a pointer keeps it out of the positive-bound check below.
 	PublicOriginTLSCheckSeconds *int `json:"public_origin_tls_check_seconds"`
 }
+
+// MinControlDBMaxConnections and MaxControlDBMaxConnections bound
+// control_db_max_connections, the size of control's PostgreSQL pool. The
+// worker reads the same file and ignores the setting: its pool is sized from
+// worker_concurrency. The minimum is the size control has always run and been
+// tested at. Nothing counts how many connections one control request or runner
+// holds at once, so a smaller pool could leave a request waiting on itself.
+// The maximum matches the worker's pool limit.
+const (
+	MinControlDBMaxConnections = 10
+	MaxControlDBMaxConnections = 60
+)
 
 // MinPublicOriginTLSCheckSeconds and MaxPublicOriginTLSCheckSeconds bound how
 // often control checks the front's certificate: often enough to notice a bad
@@ -105,7 +118,7 @@ func Defaults() Config {
 		// reads (class read): audit events, nodes, incarnations, members, and
 		// devices. Calibration is in docs/control/AUTH.md (D-078, D-083).
 		IngressRate: Bucket{20, 60}, BrowserRate: Bucket{10, 30}, AgentRate: Bucket{5, 10}, HeartbeatRate: Bucket{1, 5}, LeaseRate: Bucket{1, 5}, UsageRate: Bucket{2, 10}, AnonymousRate: Bucket{2, 10}, ReadRate: Bucket{30, 60},
-		LoginRate: Bucket{1, 40}, LoginSubjectPerMinute: 10,
+		LoginRate: Bucket{1, 40}, LoginSubjectPerMinute: 10, ControlDBMaxConnections: MinControlDBMaxConnections,
 		WorkerConcurrency: 4, WorkerLeaseSeconds: 60, WorkerJobSeconds: 40, WorkerPollSeconds: 1, WorkerAttempts: 10, WorkerBackoffSeconds: 1, WorkerBackoffMaxSeconds: 300,
 	}
 }
@@ -208,6 +221,9 @@ func (c Config) Validate() error {
 	}
 	if n := c.PublicOriginTLSCheckSeconds; n != nil && (*n < MinPublicOriginTLSCheckSeconds || *n > MaxPublicOriginTLSCheckSeconds) {
 		return fmt.Errorf("public_origin_tls_check_seconds must be between %d and %d", MinPublicOriginTLSCheckSeconds, MaxPublicOriginTLSCheckSeconds)
+	}
+	if c.ControlDBMaxConnections < MinControlDBMaxConnections || c.ControlDBMaxConnections > MaxControlDBMaxConnections {
+		return fmt.Errorf("control_db_max_connections must be between %d and %d", MinControlDBMaxConnections, MaxControlDBMaxConnections)
 	}
 	if c.WorkerJobSeconds >= c.WorkerLeaseSeconds || c.WorkerLeaseSeconds > 86400 || c.WorkerBackoffSeconds > c.WorkerBackoffMaxSeconds || c.WorkerBackoffMaxSeconds > 86400 || c.WorkerConcurrency > 1000 || c.SessionIdleSeconds > c.SessionAbsoluteSeconds {
 		return errors.New("inconsistent timeout or worker bounds")
