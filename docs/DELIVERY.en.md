@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 98](handover/follow-up-98.md) records #665 and #666 at `75e890bc`. Control now sizes its database connection pool from `control_db_max_connections` in `control.json` (#666): 10 unless the file sets it, the pool it opened before, and at most 60, the worker's pool limit. Control and the worker both refuse a value outside 10 to 60 at startup and log `invalid startup setting` naming it; the worker's own pool does not depend on it. Until now an operator who saw control's requests waiting for a connection could only look for long-running statements. The deployment guide's `control.json` example sets it and gives its bounds, a handover test checks those bounds and that control's pool follows the example, the control guide names it as the source of the pool's size, the walkthrough's connection budget in Step 4 counts it, Step 12 and the operator guide's daily check name it as the setting to raise for control. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
+
 [Follow-up 97](handover/follow-up-97.md) records #663 and #664 at `b74f8356`. Control and each worker now export their database connection pool on their metrics listeners (#664): `fvpn_control_db_pool_max_connections` and `fvpn_worker_db_pool_max_connections` are the pool's size, `fvpn_control_db_pool_connections{state}` and `fvpn_worker_db_pool_connections{state}` its connections `acquired`, `idle` and `constructing`, and counters the acquires, the acquires that waited for a connection and the seconds they waited, and the acquires that gave up before they got one. Until now nothing a monitoring system could read told a request or job waiting for a database connection apart from a slow database. The control and worker guides describe the metrics; walkthrough Step 12 reads them back for both services and gives alerts for time spent waiting and for acquires that gave up, the connection budget in Step 4 points to the pool sizes they report, the operator guide's daily check reads them, and the walkthrough's list of what the product does not do names them. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 96](handover/follow-up-96.md) records #661 and #662 at `c76a8184`. Each worker now exports the billing provider webhook events it has not applied yet in `fvpn_worker_billing_inbox{status}`, by `pending`, `processing` and `failed`, and how long ago the oldest in each status was received in `fvpn_worker_billing_inbox_oldest_seconds{status}` (#662). An event the worker cannot apply stays `failed` once its dispatch is dead-lettered, and until now nothing a monitoring system could read showed it. The worker guide, walkthrough Step 12 and the operator guide's daily check describe the gauges; Step 12 gives alerts for an event not applied after an hour and for a missing gauge, the daily check lists the events that are not applied, and the billing guide points to the gauge for an event that stays failed. The walkthrough's list of what the product does not do names the gauges and gets back a comma cut 95 dropped. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -143,9 +145,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 97](handover/follow-up-97.md) preserves #663 and #664
-at `b74f8356`. The earlier [follow-up 96](handover/follow-up-96.md)
-retains #661 and #662 at `c76a8184`. Later results have their own acceptance records.
+[follow-up 98](handover/follow-up-98.md) preserves #665 and #666
+at `75e890bc`. The earlier [follow-up 97](handover/follow-up-97.md)
+retains #663 and #664 at `b74f8356`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

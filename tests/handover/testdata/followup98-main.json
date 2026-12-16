@@ -1,0 +1,25 @@
+{
+  "source_commit": "75e890bcbfc032ac325084abaf6f3b4e28bc581e",
+  "merged_prs": [
+    665,
+    666
+  ],
+  "prs": [
+    {
+      "number": 665,
+      "title": "Handover cut 97: follow-up 97 records #663 and #664 and the database pool metrics",
+      "merge_commit": "e4600bfb2f913e7c532e6bb8a78145f99e9cc6fa",
+      "pre_merge_head": "f86be1aec15f6b2458b66437e217ba3d4aa18d3f",
+      "merged_at": "2026-12-16T01:22:11Z",
+      "roadmap_commit": "e4600bfb2f913e7c532e6bb8a78145f99e9cc6fa"
+    },
+    {
+      "number": 666,
+      "title": "Control: size the database pool from control_db_max_connections",
+      "merge_commit": "75e890bcbfc032ac325084abaf6f3b4e28bc581e",
+      "pre_merge_head": "5c36721276f74aa29eb8cc5a96377b531a4b2d83",
+      "merged_at": "2026-12-16T01:41:20Z",
+      "roadmap_commit": "75e890bcbfc032ac325084abaf6f3b4e28bc581e"
+    }
+  ]
+}
