@@ -1,13 +1,23 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient, type EntitlementState } from '../../api';
+import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
 import { formatBytesDual } from '../../lib/decimal';
+import {
+  ENTITLEMENT_STATES,
+  entitlementBadgeClass,
+  entitlementStateFilter,
+  entitlementStateLabel,
+} from '../../lib/memberWords';
 
 export function AdminMembersListPage(): React.ReactElement {
   const { t } = useI18n();
+  const stateWords = (state: string): string => {
+    const label = entitlementStateLabel(state);
+    return label ? t(label) : state;
+  };
   const [stateFilter, setStateFilter] = useState('all');
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
@@ -16,8 +26,7 @@ export function AdminMembersListPage(): React.ReactElement {
     queryKey: ['admin', 'members', stateFilter, cursor],
     queryFn: () =>
       apiClient.listMembers({
-        entitlement_state:
-          stateFilter !== 'all' ? (stateFilter as EntitlementState) : undefined,
+        entitlement_state: entitlementStateFilter(stateFilter) ?? undefined,
         cursor,
       }),
   });
@@ -49,13 +58,11 @@ export function AdminMembersListPage(): React.ReactElement {
             }}
           >
             <option value="all">{t('admin.nodes.filter.all')}</option>
-            <option value="active">active</option>
-            <option value="pending_payment">pending_payment</option>
-            <option value="cancel_at_period_end">cancel_at_period_end</option>
-            <option value="past_due">past_due</option>
-            <option value="expired">expired</option>
-            <option value="suspended">suspended</option>
-            <option value="closed">closed</option>
+            {ENTITLEMENT_STATES.map(([state, label]) => (
+              <option key={state} value={state}>
+                {t(label)}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -87,16 +94,11 @@ export function AdminMembersListPage(): React.ReactElement {
                   </td>
                   <td>
                     <span
-                      className={`badge ${
-                        m.entitlement.state === 'active'
-                          ? 'badge-success'
-                          : m.entitlement.state === 'suspended' ||
-                              m.entitlement.state === 'expired'
-                            ? 'badge-danger'
-                            : 'badge-warning'
-                      }`}
+                      className={`badge ${entitlementBadgeClass(m.entitlement.state)}`}
+                      data-testid={`member-row-state-${m.member_id}`}
+                      data-state={m.entitlement.state}
                     >
-                      {m.entitlement.state}
+                      {stateWords(m.entitlement.state)}
                     </span>
                   </td>
                   <td className="mono" style={{ fontSize: '0.8rem' }}>

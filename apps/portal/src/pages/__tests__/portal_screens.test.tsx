@@ -254,7 +254,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('suspend-member-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('member-detail-entitlement-badge')).toHaveTextContent(
-        'suspended',
+        '停權',
       );
     });
 
@@ -623,7 +623,11 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('node-dns-evidence-generation')).toHaveTextContent(
       '9007199254740993',
     );
-    expect(screen.getByTestId('node-dns-evidence-outcome')).toHaveTextContent('applied');
+    expect(screen.getByTestId('node-dns-evidence-outcome')).toHaveTextContent('已套用');
+    expect(screen.getByTestId('node-dns-evidence-outcome')).toHaveAttribute(
+      'data-outcome',
+      'applied',
+    );
     expect(
       screen.getByTestId('node-dns-evidence-feed-malware-domains-default'),
     ).toHaveTextContent('1420 條規則');
@@ -816,6 +820,12 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     expect(await screen.findByTestId('fleet-config-conflict-banner')).toBeInTheDocument();
     expect(screen.getByTestId('fleet-config-conflict-version')).toHaveTextContent('3');
+    expect(screen.getByTestId('fleet-config-conflict-banner')).toHaveTextContent(
+      '伺服器上的版本：',
+    );
+    expect(screen.getByTestId('fleet-config-conflict-banner')).not.toHaveTextContent(
+      'current_resource_version',
+    );
     expect(screen.getByTestId('conflict-dialog')).toBeInTheDocument();
 
     // Reload from conflict dialog loads 1800 and ETag "3"

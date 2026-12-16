@@ -912,6 +912,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.dnsEvidence.contentSha256': 'Document Content SHA-256',
   'admin.nodeDetail.dnsEvidence.generation': 'DNS Policy Generation',
   'admin.nodeDetail.dnsEvidence.outcome': 'Apply Result',
+  'admin.nodeDetail.dnsEvidence.result.applied': 'Applied',
+  'admin.nodeDetail.dnsEvidence.result.partial': 'Partly applied',
+  'admin.nodeDetail.dnsEvidence.result.failed': 'Failed',
+  'admin.nodeDetail.dnsEvidence.result.notRun': 'Not run',
   'admin.nodeDetail.dnsEvidence.appliedAt': 'Applied At',
   'admin.nodeDetail.dnsEvidence.errorCode': 'Error Code',
   'admin.nodeDetail.dnsEvidence.feedsTitle': 'Node-Reported Threat Feed Summary',
@@ -965,6 +969,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.settings.conflictBanner':
     'Another admin changed this setting; reload to see the latest (current version {version}).',
   'admin.settings.conflictReloadBtn': 'Reload Latest Configuration',
+  'admin.settings.serverVersionLabel': 'Version on the server:',
   'admin.settings.fieldErrorSeconds':
     'The offline serving limit must be a whole number of seconds from 60 to 86400.',
   'admin.settings.fieldErrorReason':

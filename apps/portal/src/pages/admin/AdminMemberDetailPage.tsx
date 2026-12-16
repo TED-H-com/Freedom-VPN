@@ -6,18 +6,21 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import {
   memberSettingsDraftFrom,
   memberSettingsPatch,
   type MemberSettingsDraft,
 } from '../../lib/memberSettings';
+import { entitlementBadgeClass, entitlementStateLabel } from '../../lib/memberWords';
 import { toggleExitGroup } from '../../lib/planDraft';
 
 export function AdminMemberDetailPage(): React.ReactElement {
   const { memberId = '' } = useParams<{ memberId: string }>();
   const { t } = useI18n();
+  const inWords = (label: TranslationKey | null, code: string): string =>
+    label ? t(label) : code;
   const queryClient = useQueryClient();
 
   // Both reasons go into the audit log, so they start empty for the operator.
@@ -202,12 +205,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
           </p>
         </div>
         <span
-          className={`badge ${
-            m.entitlement.state === 'active' ? 'badge-success' : 'badge-danger'
-          }`}
+          className={`badge ${entitlementBadgeClass(m.entitlement.state)}`}
           data-testid="member-detail-entitlement-badge"
+          data-state={m.entitlement.state}
         >
-          {m.entitlement.state}
+          {inWords(entitlementStateLabel(m.entitlement.state), m.entitlement.state)}
         </span>
       </div>
 
