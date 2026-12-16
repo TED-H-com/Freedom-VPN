@@ -12,6 +12,8 @@ import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 const nextSteps: Record<NextAction, { label: TranslationKey; to?: string }> = {
   complete_payment: {
@@ -57,7 +59,12 @@ export function MemberServicePage(): React.ReactElement {
   if (selfQuery.error) {
     return (
       <div data-testid="member-service-page">
-        <ApiErrorAlert error={selfQuery.error} testId="member-service-error" />
+        <PageLoadFailed
+          title={t('member.service.title')}
+          error={selfQuery.error}
+          testId="member-service-error"
+          onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
+        />
       </div>
     );
   }
@@ -129,7 +136,11 @@ export function MemberServicePage(): React.ReactElement {
       />
 
       {usageQuery.error && (
-        <ApiErrorAlert error={usageQuery.error} testId="member-service-usage-error" />
+        <ApiErrorAlert
+          error={usageQuery.error}
+          testId="member-service-usage-error"
+          onRetry={loadRetry(usageQuery.error, usageQuery.refetch)}
+        />
       )}
 
       <div className="metrics-grid">

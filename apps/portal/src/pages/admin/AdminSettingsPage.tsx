@@ -7,6 +7,7 @@ import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatDurationWords } from '../../lib/duration';
+import { loadRetry } from '../../lib/loadRetry';
 
 const SUB_900_WARNING_THRESHOLD_SECONDS = 900;
 
@@ -169,7 +170,7 @@ export const AdminSettingsPage: React.FC = () => {
       <ApiErrorAlert
         error={fleetConfigQuery.error}
         testId="fleet-config-load-error"
-        onRetry={() => void fleetConfigQuery.refetch()}
+        onRetry={loadRetry(fleetConfigQuery.error, fleetConfigQuery.refetch)}
       />
     );
   }

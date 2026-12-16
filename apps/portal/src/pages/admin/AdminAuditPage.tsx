@@ -13,6 +13,7 @@ import {
   auditResourceLabel,
   auditResultLabel,
 } from '../../lib/auditWords';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminAuditPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -66,7 +67,11 @@ export function AdminAuditPage(): React.ReactElement {
         </div>
       </div>
 
-      <ApiErrorAlert error={auditQuery.error} testId="admin-audit-error" />
+      <ApiErrorAlert
+        error={auditQuery.error}
+        testId="admin-audit-error"
+        onRetry={loadRetry(auditQuery.error, auditQuery.refetch)}
+      />
 
       <div className="card">
         <div className="form-grid" style={{ marginBottom: '1rem' }}>

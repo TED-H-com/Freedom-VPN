@@ -26,6 +26,8 @@ import {
   grantStandingLabel,
 } from '../../lib/memberWords';
 import { toggleExitGroup } from '../../lib/planDraft';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminMemberDetailPage(): React.ReactElement {
   const { memberId = '' } = useParams<{ memberId: string }>();
@@ -86,7 +88,12 @@ export function AdminMemberDetailPage(): React.ReactElement {
   if (memberQuery.error) {
     return (
       <div data-testid="admin-member-detail-page">
-        <ApiErrorAlert error={memberQuery.error} testId="member-detail-error" />
+        <PageLoadFailed
+          title={t('pageTitle.adminMember')}
+          error={memberQuery.error}
+          testId="member-detail-error"
+          onRetry={loadRetry(memberQuery.error, memberQuery.refetch)}
+        />
       </div>
     );
   }
@@ -399,7 +406,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
               data-testid="member-groups"
             >
               <legend>{t('admin.memberDetail.groupsLabel')}</legend>
-              <ApiErrorAlert error={groupsQuery.error} testId="member-groups-error" />
+              <ApiErrorAlert
+                error={groupsQuery.error}
+                testId="member-groups-error"
+                onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
+              />
               {groupsQuery.isLoading && (
                 <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
               )}

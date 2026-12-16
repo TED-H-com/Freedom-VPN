@@ -5,6 +5,7 @@ import { useSession } from '../../context/SessionContext';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
 import { useCopyText } from '../../lib/copyText';
+import { loadRetry } from '../../lib/loadRetry';
 
 type OsPlatform = 'Windows' | 'macOS' | 'iOS' | 'Android' | 'Linux';
 
@@ -30,7 +31,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
         <ApiErrorAlert
           error={selfQuery.error}
           testId="member-getting-started-error"
-          onRetry={() => void selfQuery.refetch()}
+          onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
         />
       </div>
     );

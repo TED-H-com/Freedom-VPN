@@ -54,6 +54,8 @@ import {
   threatFeedDraftProblems,
   threatFeedPayloadFrom,
 } from '../../lib/threatFeedDraft';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 // The threat feed form's choice for a feed that does not exist yet.
 const NEW_FEED = 'new-feed';
@@ -358,7 +360,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   if (dnsQuery.error) {
     return (
       <div data-testid="admin-dns-policy-page">
-        <ApiErrorAlert error={dnsQuery.error} testId="admin-dns-error" />
+        <PageLoadFailed
+          title={t('admin.dns.title')}
+          error={dnsQuery.error}
+          testId="admin-dns-error"
+          onRetry={loadRetry(dnsQuery.error, dnsQuery.refetch)}
+        />
       </div>
     );
   }
@@ -1331,6 +1338,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                   <ApiErrorAlert
                     error={releasesQuery.error}
                     testId="release-support-releases-error"
+                    onRetry={loadRetry(releasesQuery.error, releasesQuery.refetch)}
                   />
                 ) : releasesQuery.isLoading ? (
                   <div role="status">{t('admin.dns.releaseSupportForm.loading')}</div>

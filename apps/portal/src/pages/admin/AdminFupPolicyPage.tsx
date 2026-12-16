@@ -37,6 +37,8 @@ import {
   toggleExitGroup,
   type PlanDraft,
 } from '../../lib/planDraft';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 type FairUseOverride = components['schemas']['FairUseOverride'];
 
@@ -144,7 +146,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
   if (fupQuery.error) {
     return (
       <div data-testid="admin-fup-policy-page">
-        <ApiErrorAlert error={fupQuery.error} testId="admin-fup-error" />
+        <PageLoadFailed
+          title={t('admin.fup.title')}
+          error={fupQuery.error}
+          testId="admin-fup-error"
+          onRetry={loadRetry(fupQuery.error, fupQuery.refetch)}
+        />
       </div>
     );
   }
@@ -974,7 +981,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
               data-testid="plan-exit-groups"
             >
               <legend>{t('admin.fup.planExitGroupsLabel')}</legend>
-              <ApiErrorAlert error={groupsQuery.error} testId="plan-exit-groups-error" />
+              <ApiErrorAlert
+                error={groupsQuery.error}
+                testId="plan-exit-groups-error"
+                onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
+              />
               {groupsQuery.isLoading && (
                 <div role="status">{t('admin.fup.planGroupsLoading')}</div>
               )}

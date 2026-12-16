@@ -38,6 +38,8 @@ import {
   type NodeSettingsDraft,
 } from '../../lib/nodeSettings';
 import { NodeInstallsSection } from './NodeInstallsSection';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
@@ -125,7 +127,12 @@ export function AdminNodeDetailPage(): React.ReactElement {
   if (nodeQuery.error) {
     return (
       <div data-testid="admin-node-detail-page">
-        <ApiErrorAlert error={nodeQuery.error} testId="node-detail-error" />
+        <PageLoadFailed
+          title={t('pageTitle.adminNode')}
+          error={nodeQuery.error}
+          testId="node-detail-error"
+          onRetry={loadRetry(nodeQuery.error, nodeQuery.refetch)}
+        />
       </div>
     );
   }
@@ -781,7 +788,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <ApiErrorAlert
                 error={nodeBatchQuery.error}
                 testId="node-update-batch-error"
-                onRetry={() => void nodeBatchQuery.refetch()}
+                onRetry={loadRetry(nodeBatchQuery.error, nodeBatchQuery.refetch)}
               />
             </div>
           )}
@@ -1233,6 +1240,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <ApiErrorAlert
                 error={adminGroupsQuery.error}
                 testId="edit-node-groups-error"
+                onRetry={loadRetry(adminGroupsQuery.error, adminGroupsQuery.refetch)}
               />
               {adminGroupsQuery.isLoading && (
                 <div role="status">{t('admin.memberDetail.groupsLoading')}</div>

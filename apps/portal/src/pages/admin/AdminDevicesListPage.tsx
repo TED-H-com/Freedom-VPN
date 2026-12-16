@@ -22,6 +22,7 @@ import {
   deviceStatusFilter,
   deviceStatusLabel,
 } from '../../lib/memberWords';
+import { loadRetry } from '../../lib/loadRetry';
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
 
@@ -175,7 +176,11 @@ export function AdminDevicesListPage(): React.ReactElement {
 
       <ApiErrorAlert error={actionError} testId="admin-device-authorize-error" />
 
-      <ApiErrorAlert error={devicesQuery.error} testId="admin-devices-query-error" />
+      <ApiErrorAlert
+        error={devicesQuery.error}
+        testId="admin-devices-query-error"
+        onRetry={loadRetry(devicesQuery.error, devicesQuery.refetch)}
+      />
 
       {confirmDevice && (
         <dialog

@@ -7,6 +7,7 @@ import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc, formatUtcCalendarMonth } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { loadRetry } from '../../lib/loadRetry';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
   {
@@ -40,7 +41,11 @@ export function MemberUsagePage(): React.ReactElement {
         >
           {t('member.usage.honestyBanner')}
         </div>
-        <ApiErrorAlert error={usageQuery.error} testId="member-usage-error" />
+        <ApiErrorAlert
+          error={usageQuery.error}
+          testId="member-usage-error"
+          onRetry={loadRetry(usageQuery.error, usageQuery.refetch)}
+        />
       </div>
     );
   }

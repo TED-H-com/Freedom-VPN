@@ -6,6 +6,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { useCopyText } from '../../lib/copyText';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminAddNodePage(): React.ReactElement {
   const { t } = useI18n();
@@ -226,7 +227,11 @@ export function AdminAddNodePage(): React.ReactElement {
             >
               {t('admin.enrollment.form.groupsHint')}
             </div>
-            <ApiErrorAlert error={groupsQuery.error} testId="enr-groups-error" />
+            <ApiErrorAlert
+              error={groupsQuery.error}
+              testId="enr-groups-error"
+              onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
+            />
             {groupsQuery.isLoading && (
               <div role="status">{t('admin.enrollment.form.groupsLoading')}</div>
             )}

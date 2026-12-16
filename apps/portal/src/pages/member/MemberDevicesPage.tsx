@@ -12,6 +12,8 @@ import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { devicePlatformLabel } from '../../lib/memberWords';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 const DEVICE_STATUS_LABEL: Record<DeviceStatus, TranslationKey> = {
   pending: 'member.devices.state.pending',
@@ -52,7 +54,12 @@ export function MemberDevicesPage(): React.ReactElement {
     // A later page that fails to load keeps the way back to the pages before.
     return (
       <div data-testid="member-devices-page">
-        <ApiErrorAlert error={devicesQuery.error} testId="member-devices-error" />
+        <PageLoadFailed
+          title={t('member.devices.title')}
+          error={devicesQuery.error}
+          testId="member-devices-error"
+          onRetry={loadRetry(devicesQuery.error, devicesQuery.refetch)}
+        />
         {cursorHistory.length > 0 && (
           <button
             type="button"

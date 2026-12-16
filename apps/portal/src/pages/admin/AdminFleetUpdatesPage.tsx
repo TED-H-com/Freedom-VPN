@@ -25,6 +25,8 @@ import {
   updateHealthResultLabel,
   updateStateLabel,
 } from '../../lib/updateWords';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
@@ -119,7 +121,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   if (releasesQuery.error) {
     return (
       <div data-testid="admin-fleet-updates-page">
-        <ApiErrorAlert error={releasesQuery.error} testId="admin-updates-error" />
+        <PageLoadFailed
+          title={t('admin.updates.title')}
+          error={releasesQuery.error}
+          testId="admin-updates-error"
+          onRetry={loadRetry(releasesQuery.error, releasesQuery.refetch)}
+        />
       </div>
     );
   }
@@ -282,7 +289,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         error={error ?? batchQuery.error}
         testId="admin-updates-action-error"
         onRetry={
-          error == null && batchQuery.error ? () => void batchQuery.refetch() : undefined
+          error == null ? loadRetry(batchQuery.error, batchQuery.refetch) : undefined
         }
       />
 
@@ -294,7 +301,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           <ApiErrorAlert
             error={nodesForBatchDiscoveryQuery.error}
             testId="admin-updates-discovery-error"
-            onRetry={() => void nodesForBatchDiscoveryQuery.refetch()}
+            onRetry={loadRetry(
+              nodesForBatchDiscoveryQuery.error,
+              nodesForBatchDiscoveryQuery.refetch,
+            )}
           />
         </div>
       )}

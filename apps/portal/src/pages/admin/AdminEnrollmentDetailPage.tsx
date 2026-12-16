@@ -7,6 +7,8 @@ import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { enrollmentBadgeClass, enrollmentStateLabel } from '../../lib/enrollmentWords';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminEnrollmentDetailPage(): React.ReactElement {
   const { enrollmentId = '' } = useParams<{ enrollmentId: string }>();
@@ -26,7 +28,12 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
   if (enrollmentQuery.error) {
     return (
       <div data-testid="admin-enrollment-detail-page">
-        <ApiErrorAlert error={enrollmentQuery.error} testId="enrollment-detail-error" />
+        <PageLoadFailed
+          title={t('admin.enrollment.detail.title')}
+          error={enrollmentQuery.error}
+          testId="enrollment-detail-error"
+          onRetry={loadRetry(enrollmentQuery.error, enrollmentQuery.refetch)}
+        />
       </div>
     );
   }

@@ -4,6 +4,7 @@ import { apiClient, type ExitAvailability } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
+import { loadRetry } from '../../lib/loadRetry';
 
 const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   available: 'member.exits.availability.available',
@@ -38,7 +39,11 @@ export function MemberExitsPage(): React.ReactElement {
         {t('member.exits.manualSelectionNotice')}
       </div>
 
-      <ApiErrorAlert error={exitsQuery.error} testId="member-exits-error" />
+      <ApiErrorAlert
+        error={exitsQuery.error}
+        testId="member-exits-error"
+        onRetry={loadRetry(exitsQuery.error, exitsQuery.refetch)}
+      />
 
       {exitsQuery.isLoading && (
         <div className="card" role="status" data-testid="member-exits-loading">

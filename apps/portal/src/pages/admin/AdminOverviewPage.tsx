@@ -7,6 +7,8 @@ import { useI18n } from '../../i18n';
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
@@ -35,9 +37,14 @@ export function AdminOverviewPage(): React.ReactElement {
   if (nodesQuery.error || membersQuery.error) {
     return (
       <div data-testid="admin-overview-page">
-        <ApiErrorAlert
+        <PageLoadFailed
+          title={t('admin.overview.title')}
           error={nodesQuery.error ?? membersQuery.error}
           testId="admin-overview-error"
+          onRetry={loadRetry(nodesQuery.error ?? membersQuery.error, () => {
+            if (nodesQuery.error) void nodesQuery.refetch();
+            if (membersQuery.error) void membersQuery.refetch();
+          })}
         />
       </div>
     );
@@ -106,7 +113,7 @@ export function AdminOverviewPage(): React.ReactElement {
           <ApiErrorAlert
             error={batchQuery.error}
             testId="admin-overview-batch-error"
-            onRetry={() => void batchQuery.refetch()}
+            onRetry={loadRetry(batchQuery.error, batchQuery.refetch)}
           />
         </div>
       ) : null}

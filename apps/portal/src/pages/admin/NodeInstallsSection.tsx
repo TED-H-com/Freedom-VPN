@@ -11,6 +11,7 @@ import {
   incarnationStateBadgeClass,
   incarnationStateLabel,
 } from '../../lib/nodeStateWords';
+import { loadRetry } from '../../lib/loadRetry';
 
 const INSTALLS_PAGE_LIMIT = 50;
 
@@ -44,7 +45,11 @@ export function NodeInstallsSection({ nodeId }: { nodeId: string }): React.React
     <section className="card" data-testid="node-installs-section">
       <h2>{t('admin.nodeDetail.installs.title')}</h2>
       <p style={{ fontSize: '0.85rem' }}>{t('admin.nodeDetail.installs.explain')}</p>
-      <ApiErrorAlert error={installsQuery.error} testId="node-installs-error" />
+      <ApiErrorAlert
+        error={installsQuery.error}
+        testId="node-installs-error"
+        onRetry={loadRetry(installsQuery.error, installsQuery.refetch)}
+      />
       {installsQuery.isLoading && (
         <div data-testid="node-installs-loading">
           {t('admin.nodeDetail.installs.loading')}

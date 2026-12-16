@@ -14,6 +14,8 @@ import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 import { formatOfferedPrice, pickReturnUrl } from '../../lib/checkout';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
 
 // Each logical checkout gets its own action id, and so its own idempotency key.
 function nextCheckoutActionId(): string {
@@ -59,7 +61,12 @@ export function MemberBillingPage(): React.ReactElement {
   if (selfQuery.error) {
     return (
       <div data-testid="member-billing-page">
-        <ApiErrorAlert error={selfQuery.error} testId="member-billing-error" />
+        <PageLoadFailed
+          title={t('member.billing.title')}
+          error={selfQuery.error}
+          testId="member-billing-error"
+          onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
+        />
       </div>
     );
   }

@@ -12,6 +12,7 @@ import {
   entitlementStateFilter,
   entitlementStateLabel,
 } from '../../lib/memberWords';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminMembersListPage(): React.ReactElement {
   const { t } = useI18n();
@@ -44,7 +45,11 @@ export function AdminMembersListPage(): React.ReactElement {
         </div>
       </div>
 
-      <ApiErrorAlert error={membersQuery.error} testId="admin-members-error" />
+      <ApiErrorAlert
+        error={membersQuery.error}
+        testId="admin-members-error"
+        onRetry={loadRetry(membersQuery.error, membersQuery.refetch)}
+      />
 
       <div className="card">
         <div className="form-group" style={{ maxWidth: '300px', marginBottom: '1rem' }}>

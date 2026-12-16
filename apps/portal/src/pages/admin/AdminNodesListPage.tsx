@@ -20,6 +20,7 @@ import {
   publicationObservedLabel,
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
+import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
@@ -104,7 +105,11 @@ export function AdminNodesListPage(): React.ReactElement {
         </div>
       </div>
 
-      <ApiErrorAlert error={nodesQuery.error} testId="admin-nodes-error" />
+      <ApiErrorAlert
+        error={nodesQuery.error}
+        testId="admin-nodes-error"
+        onRetry={loadRetry(nodesQuery.error, nodesQuery.refetch)}
+      />
 
       <div className="card">
         <div className="form-grid" style={{ marginBottom: '1rem' }}>
