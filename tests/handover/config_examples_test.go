@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TED-H-com/Freedom-VPN/apps/control"
 	"github.com/TED-H-com/Freedom-VPN/apps/worker"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
@@ -221,5 +222,82 @@ func TestHandover_DocumentedWorkerPoolBudget(t *testing.T) {
 	}
 	if budget.Maximum != largest {
 		t.Errorf("worker's largest accepted worker_concurrency is %d, guide says %d", budget.Maximum, largest)
+	}
+}
+
+var controlPoolSentence = regexp.MustCompile("Control opens a PostgreSQL pool of `control_db_max_connections` connections, ([0-9]+) unless the file sets it \\(#666\\)\\. It accepts ([0-9]+) to ([0-9]+): ([0-9]+) is the pool control opened before the setting existed, and ([0-9]+) is the worker's pool limit below\\. Control and the worker both read this file and both refuse a value outside ([0-9]+) to ([0-9]+) at startup")
+
+// TestHandover_DocumentedControlPoolSize checks the default and the bounds
+// that deploy.md §6.1 gives for control_db_max_connections against the ones
+// control and the worker enforce, and that control's pool follows the value
+// the control.json example sets.
+func TestHandover_DocumentedControlPoolSize(t *testing.T) {
+	clearFVPNEnvironment(t)
+	deploy := readOwnedDoc(t, repoRoot(t), "docs/handover/deploy.md")
+	m := controlPoolSentence.FindStringSubmatch(strings.Join(markdownSection(t, deploy, "### 6.1 "), "\n"))
+	if m == nil {
+		t.Fatal("deploy.md §6.1 no longer states control's pool size in the expected sentence")
+	}
+	n := make([]int, len(m))
+	for i := 1; i < len(m); i++ {
+		v, err := strconv.Atoi(m[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		n[i] = v
+	}
+	def, low, high := n[1], n[2], n[3]
+	if n[4] != low || n[6] != low || n[5] != high || n[7] != high {
+		t.Errorf("deploy.md §6.1 gives the bounds as %d to %d but also names %d, %d, %d and %d", low, high, n[4], n[5], n[6], n[7])
+	}
+	if got := config.Defaults().ControlDBMaxConnections; def != got {
+		t.Errorf("guide's default control_db_max_connections is %d, compiled default is %d", def, got)
+	}
+	if low != config.MinControlDBMaxConnections || high != config.MaxControlDBMaxConnections {
+		t.Errorf("guide's bounds are %d to %d, compiled bounds are %d to %d", low, high, config.MinControlDBMaxConnections, config.MaxControlDBMaxConnections)
+	}
+	// The upper bound is the worker's own pool limit, the pool the guide's
+	// largest accepted worker_concurrency gives.
+	largest := 0
+	if _, err := worker.PoolSize(1000); err != nil {
+		var budget *worker.PoolBudgetError
+		if !errors.As(err, &budget) {
+			t.Fatalf("worker_concurrency 1000: %v", err)
+		}
+		largest = budget.Maximum
+	}
+	if limit, err := worker.PoolSize(largest); err != nil || int(limit) != high {
+		t.Errorf("guide calls %d the worker's pool limit; the worker's largest pool is %d (%v)", high, limit, err)
+	}
+
+	// The example sets the setting, and control opens the pool it names.
+	path := writeExample(t, "control.json", sectionJSONExample(t, deploy, "### 6.1 "))
+	c, err := config.Load(path)
+	if err != nil {
+		t.Fatalf("deploy.md §6.1 control.json: %v", err)
+	}
+	if !strings.Contains(sectionJSONExample(t, deploy, "### 6.1 "), `"control_db_max_connections": `) {
+		t.Error("deploy.md §6.1 control.json example does not set control_db_max_connections")
+	}
+	options, err := control.PoolOptions(c)
+	if err != nil {
+		t.Fatalf("control refuses the example's control_db_max_connections: %v", err)
+	}
+	if int(options.MaxConns) != c.ControlDBMaxConnections {
+		t.Errorf("control opens a pool of %d for the example's %d", options.MaxConns, c.ControlDBMaxConnections)
+	}
+
+	// Both services load control.json with config.Load, so a value outside the
+	// bounds stops either one before it reads its database secret.
+	for _, v := range []int{low - 1, low, high, high + 1} {
+		c.ControlDBMaxConnections = v
+		want := v >= low && v <= high
+		var setting *config.SettingError
+		if err := c.Validate(); (err == nil) != want || (!want && (!errors.As(err, &setting) || setting.Setting() != "control_db_max_connections")) {
+			t.Errorf("control_db_max_connections %d: Validate returned %v", v, err)
+		}
+		if _, err := control.PoolOptions(c); (err == nil) != want {
+			t.Errorf("control_db_max_connections %d: PoolOptions returned %v", v, err)
+		}
 	}
 }

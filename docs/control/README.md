@@ -248,9 +248,11 @@ with bounded normalized route labels and `fvpn_control_rate_limited_total{class,
 The per-class API concurrency gate uses `limiter="concurrency"`. Login and session
 concurrency refusals on `/auth/*` use `limiter="address"`.
 `fvpn_control_db_pool_max_connections` is the size of control's database connection
-pool, 10 (#664). `fvpn_control_db_pool_connections{state}` counts its connections
-`acquired`, `idle` and `constructing`, and `fvpn_control_db_pool_acquires_total`,
-`fvpn_control_db_pool_waited_acquires_total`,
+pool, `control_db_max_connections` in `control.json`: 10 unless it is set, and at
+most 60 (#664, #666). Control refuses a value outside 10 to 60 at startup and logs
+`invalid startup setting` naming it. `fvpn_control_db_pool_connections{state}`
+counts its connections `acquired`, `idle` and `constructing`, and
+`fvpn_control_db_pool_acquires_total`, `fvpn_control_db_pool_waited_acquires_total`,
 `fvpn_control_db_pool_acquire_wait_seconds_total` and
 `fvpn_control_db_pool_canceled_acquires_total` count the acquires, those that waited
 for a connection to be released or opened, the seconds they waited, and those that
