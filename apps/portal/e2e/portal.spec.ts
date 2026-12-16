@@ -813,10 +813,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Node serving lease has expired; member forwarding has stopped.',
     );
     await expect(page.getByTestId('node-publication-groups-editor')).toContainText(
-      'Exit Attached Groups (D-057)',
+      'Exit Attached Groups',
     );
     await expect(page.getByTestId('node-checks-section')).toContainText(
-      'Node Local Safety & Health Checks (D-058)',
+      'Node Local Safety & Health Checks',
     );
     await expect(page.getByTestId('node-dns-evidence-disclaimer')).toContainText(
       'reported by the node and are never central proof of apply',

@@ -711,7 +711,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'Already issued leases keep their existing value until renewal',
     );
     expect(screen.getByTestId('fleet-config-semantics-copy')).toHaveTextContent(
-      '86400 seconds (24 hours) is the §16.3 ceiling, not a recommendation',
+      '86400 seconds (24 hours) is the ceiling, not a recommendation',
     );
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'zh-TW');
 
