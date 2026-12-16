@@ -380,6 +380,88 @@ func TestBILL01_NewSubscriptionRequiresServerCheckoutProof(t *testing.T) {
 	}
 }
 
+// TestBILL01_SecondPaidSubscriptionWaitsForTheFirst covers a member who paid
+// two checkouts before either subscription bound. The first binds. The second
+// is refused by name while the first is active: its inbox event stays failed
+// with MEMBER_ALREADY_SUBSCRIBED instead of the generic sync failure, and it
+// binds on a later retry once the first is canceled and refunded.
+func TestBILL01_SecondPaidSubscriptionWaitsForTheFirst(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	member := uuid.New()
+	if _, err := f.s.Pool.Exec(ctx, `INSERT INTO members(id) VALUES($1)`, member); err != nil {
+		t.Fatal(err)
+	}
+	var subs [2]Subscription
+	var invoices [2]Invoice
+	for i, id := range []string{"first-subscription", "second-subscription"} {
+		intent, err := f.s.Checkout(ctx, command("member", member), f.plan, f.s.Config.ReturnURLs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = f.s.FulfillSession(ctx, intent.ID); err != nil {
+			t.Fatal(err)
+		}
+		subs[i] = Subscription{ID: id, CustomerID: "twice-customer", PriceID: "test-price", Status: "active", CheckoutID: intent.ID}
+		invoices[i] = f.invoice
+		invoices[i].ID, invoices[i].SubscriptionID, invoices[i].CustomerID = id+"-invoice", id, "twice-customer"
+		f.fake.SetState(subs[i], []Invoice{invoices[i]})
+	}
+	f.deliver(t, Event{ID: "first-paid", Type: "invoice.paid", SubscriptionID: subs[0].ID})
+
+	raw, err := json.Marshal(Event{ID: "second-paid", Type: "invoice.paid", SubscriptionID: subs[1].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.s.Ingest(ctx, raw, f.fake.Sign(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := f.s.ProcessOne(ctx); !worked || !errors.Is(err, ErrSecondSubscription) {
+		t.Fatalf("second subscription worked=%v err=%v, want ErrSecondSubscription", worked, err)
+	}
+	inbox := func() (status, code string) {
+		t.Helper()
+		var c *string
+		if err := f.s.Pool.QueryRow(ctx, `SELECT processing_status,last_error_code FROM inbox_events WHERE external_event_id='second-paid'`).Scan(&status, &c); err != nil {
+			t.Fatal(err)
+		}
+		if c != nil {
+			code = *c
+		}
+		return status, code
+	}
+	if status, code := inbox(); status != "failed" || code != "MEMBER_ALREADY_SUBSCRIBED" {
+		t.Fatalf("inbox = %s %s, want failed MEMBER_ALREADY_SUBSCRIBED", status, code)
+	}
+	var bound int
+	if err = f.s.Pool.QueryRow(ctx, `SELECT count(*) FROM subscriptions WHERE external_subscription_id=$1`, subs[1].ID).Scan(&bound); err != nil || bound != 0 {
+		t.Fatalf("second subscription rows = %d err=%v", bound, err)
+	}
+
+	subs[0].Status = "canceled"
+	invoices[0].Refunds = []Refund{{ID: "first-refund", AmountMinor: invoices[0].AmountMinor, Currency: invoices[0].Currency, Status: "succeeded"}}
+	f.fake.SetState(subs[0], []Invoice{invoices[0]})
+	f.deliver(t, Event{ID: "first-refunded", Type: "charge.refunded", SubscriptionID: subs[0].ID})
+	var active bool
+	if err = f.s.Pool.QueryRow(ctx, `SELECT is_active FROM subscriptions WHERE external_subscription_id=$1`, subs[0].ID).Scan(&active); err != nil || active {
+		t.Fatalf("first subscription active=%v err=%v after cancel and refund", active, err)
+	}
+	// The failed event's backoff passes and the worker retries it.
+	if _, err = f.s.Pool.Exec(ctx, `UPDATE inbox_events SET lease_until=clock_timestamp() WHERE external_event_id='second-paid'`); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := f.s.ProcessOne(ctx); !worked || err != nil {
+		t.Fatalf("retry worked=%v err=%v", worked, err)
+	}
+	if status, code := inbox(); status != "succeeded" || code != "" {
+		t.Fatalf("inbox after retry = %s %q", status, code)
+	}
+	var state string
+	if err = f.s.Pool.QueryRow(ctx, `SELECT s.is_active,e.state FROM subscriptions s JOIN entitlements e ON e.member_id=s.member_id WHERE s.external_subscription_id=$1 AND s.member_id=$2`, subs[1].ID, member).Scan(&active, &state); err != nil || !active || state != "active" {
+		t.Fatalf("second subscription active=%v entitlement=%s err=%v", active, state, err)
+	}
+}
+
 type delayedProvider struct {
 	Provider
 	mu               sync.Mutex

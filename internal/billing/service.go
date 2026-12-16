@@ -358,6 +358,17 @@ func (s *Service) bindSubscription(ctx context.Context, sub Subscription) (uuid.
 		if status == "closed" {
 			return ErrAnomaly
 		}
+		// The same condition as subscriptions_primary_active_key, under the
+		// member lock above, so a second paid subscription is refused by name
+		// rather than by the index. This subscription itself is excluded: a
+		// concurrent delivery for it may have bound it since the lookup above.
+		var other bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE member_id=$1 AND is_primary AND is_active AND NOT (provider=$2 AND external_subscription_id=$3))`, member, s.Provider.Name(), sub.ID).Scan(&other); err != nil {
+			return err
+		}
+		if other {
+			return ErrSecondSubscription
+		}
 		customerID, err := uuid.NewV7()
 		if err != nil {
 			return err

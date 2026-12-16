@@ -75,7 +75,11 @@ func (s *Service) processInbox(ctx context.Context, target *uuid.UUID) (bool, er
 		if target != nil {
 			delay = 0
 		}
-		_, _ = s.Pool.Exec(cleanup, `UPDATE inbox_events SET processing_status='failed',last_error_code='BILLING_SYNC_FAILED',lease_token=NULL,lease_until=clock_timestamp()+$3*interval '1 second' WHERE id=$1 AND lease_token=$2`, id, token, delay)
+		code := "BILLING_SYNC_FAILED"
+		if errors.Is(err, ErrSecondSubscription) {
+			code = "MEMBER_ALREADY_SUBSCRIBED"
+		}
+		_, _ = s.Pool.Exec(cleanup, `UPDATE inbox_events SET processing_status='failed',last_error_code=$4,lease_token=NULL,lease_until=clock_timestamp()+$3*interval '1 second' WHERE id=$1 AND lease_token=$2`, id, token, delay, code)
 		return true, err
 	}
 	tag, err := s.Pool.Exec(ctx, `UPDATE inbox_events SET processing_status='succeeded',processed_at=clock_timestamp(),last_error_code=NULL,lease_token=NULL,lease_until=NULL WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp()`, id, token)

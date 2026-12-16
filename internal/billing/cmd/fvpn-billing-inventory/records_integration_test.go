@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,19 +15,21 @@ import (
 
 // TestReadRecordsAgainstSchema runs the records queries against the migrated
 // schema: stored subscriptions, checkout intents with their plan price and
-// member status, and customer mappings, only for the requested provider. It
-// then classifies a synthetic provider list with what it read.
+// member status, and customer mappings, only for the requested provider, and
+// the active primary subscriptions of every provider. It then classifies a
+// synthetic provider list with what it read: a member's second paid
+// subscription is manual while the first is active (TestBILL01).
 func TestReadRecordsAgainstSchema(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := context.Background()
-	open, closed := uuid.New(), uuid.New()
+	open, closed, fresh, elsewhere := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	group, plan, revision := uuid.New(), uuid.New(), uuid.New()
-	checkoutOpen, checkoutClosed, portal, otherProvider := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	checkoutOpen, checkoutClosed, portal, otherProvider, checkoutFresh := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO members (id, status) VALUES ($1, 'pending_payment'), ($2, 'closed')`, []any{open, closed}},
+		{`INSERT INTO members (id, status) VALUES ($1, 'pending_payment'), ($2, 'closed'), ($3, 'pending_payment'), ($4, 'pending_payment')`, []any{open, closed, fresh, elsewhere}},
 		{`INSERT INTO member_groups (id, code, name) VALUES ($1, $2, 'TEST ONLY')`, []any{group, "inventory-" + group.String()[:8]}},
 		{`INSERT INTO plans (id, code) VALUES ($1, $2)`, []any{plan, "inventory-" + plan.String()[:8]}},
 		{`INSERT INTO plan_revisions (id, plan_id, revision, device_limit, exit_group_ids, provider, provider_price_ref, schema_version, payload)
@@ -35,13 +38,15 @@ func TestReadRecordsAgainstSchema(t *testing.T) {
 			($1, $5, 'stripe', 'checkout', $7, 'https://portal.example.invalid/billing/return'),
 			($2, $6, 'stripe', 'checkout', $7, 'https://portal.example.invalid/billing/return'),
 			($3, $5, 'stripe', 'portal', NULL, 'https://portal.example.invalid/billing/return'),
-			($4, $5, 'fake', 'checkout', $7, 'https://portal.example.invalid/billing/return')`,
-			[]any{checkoutOpen, checkoutClosed, portal, otherProvider, open, closed, revision}},
+			($4, $5, 'fake', 'checkout', $7, 'https://portal.example.invalid/billing/return'),
+			($8, $9, 'stripe', 'checkout', $7, 'https://portal.example.invalid/billing/return')`,
+			[]any{checkoutOpen, checkoutClosed, portal, otherProvider, open, closed, revision, checkoutFresh, fresh}},
 		{`INSERT INTO billing_customers (id, member_id, provider, external_customer_id) VALUES
 			($1, $3, 'stripe', 'TEST-cus-open'), ($2, $3, 'fake', 'TEST-cus-fake')`, []any{uuid.New(), uuid.New(), open}},
 		{`INSERT INTO subscriptions (id, member_id, provider, external_subscription_id, external_customer_id, plan_revision_id, provider_status, is_active) VALUES
 			($1, $3, 'stripe', 'TEST-sub-stored', 'TEST-cus-open', $4, 'active', true),
-			($2, $3, 'fake', 'TEST-sub-fake', 'TEST-cus-fake', $4, 'active', false)`, []any{uuid.New(), uuid.New(), open, revision}},
+			($2, $3, 'fake', 'TEST-sub-fake', 'TEST-cus-fake', $4, 'active', false),
+			($5, $6, 'fake', 'TEST-sub-elsewhere', 'TEST-cus-elsewhere', $4, 'active', true)`, []any{uuid.New(), uuid.New(), open, revision, uuid.New(), elsewhere}},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatal(err)
@@ -54,8 +59,8 @@ func TestReadRecordsAgainstSchema(t *testing.T) {
 	if len(recs.Subscriptions) != 1 || recs.Subscriptions["TEST-sub-stored"] != (stored{SubscriptionID: "TEST-sub-stored", MemberID: open.String(), CustomerID: "TEST-cus-open", Status: "active"}) {
 		t.Fatalf("subscriptions = %+v", recs.Subscriptions)
 	}
-	if len(recs.Checkouts) != 2 {
-		t.Fatalf("checkouts = %+v, want the two stripe checkout intents only", recs.Checkouts)
+	if len(recs.Checkouts) != 3 {
+		t.Fatalf("checkouts = %+v, want the three stripe checkout intents only", recs.Checkouts)
 	}
 	if c := recs.Checkouts[checkoutOpen]; c != (checkout{MemberID: open.String(), PriceID: "TEST-price", MemberStatus: "pending_payment"}) {
 		t.Fatalf("open checkout = %+v", c)
@@ -66,21 +71,28 @@ func TestReadRecordsAgainstSchema(t *testing.T) {
 	if len(recs.Customers) != 1 || recs.Customers["TEST-cus-open"] != open.String() || recs.MemberCustomers[open.String()] != "TEST-cus-open" {
 		t.Fatalf("customers = %+v / %+v", recs.Customers, recs.MemberCustomers)
 	}
+	if len(recs.ActivePrimary) != 2 || recs.ActivePrimary[open.String()] != "TEST-sub-stored" || recs.ActivePrimary[elsewhere.String()] != "TEST-sub-elsewhere" {
+		t.Fatalf("active primary = %+v, want the active subscriptions of both providers", recs.ActivePrimary)
+	}
 
 	subs := []billing.ProviderSubscription{
 		{ID: "TEST-sub-stored", CustomerID: "TEST-cus-open", Status: "active", PriceID: "TEST-price", SingleItem: true, CheckoutRef: checkoutOpen.String()},
-		{ID: "TEST-sub-new", CustomerID: "TEST-cus-open", Status: "active", PriceID: "TEST-price", SingleItem: true, CheckoutRef: checkoutOpen.String()},
+		{ID: "TEST-sub-new", CustomerID: "TEST-cus-fresh", Status: "active", PriceID: "TEST-price", SingleItem: true, CheckoutRef: checkoutFresh.String()},
+		{ID: "TEST-sub-second", CustomerID: "TEST-cus-open", Status: "active", PriceID: "TEST-price", SingleItem: true, CheckoutRef: checkoutOpen.String()},
 		{ID: "TEST-sub-closed", CustomerID: "TEST-cus-closed", Status: "active", PriceID: "TEST-price", SingleItem: true, CheckoutRef: checkoutClosed.String()},
 		{ID: "TEST-sub-unknown", CustomerID: "TEST-cus-unknown", Status: "active", PriceID: "TEST-price", SingleItem: true, CheckoutRef: uuid.NewString()},
 	}
 	got := classify(subs, recs, time.Time{}, time.Now().UTC())
-	want := map[string]string{"TEST-sub-stored": actionExpected, "TEST-sub-new": actionReplay, "TEST-sub-closed": actionManual, "TEST-sub-unknown": actionManual}
+	want := map[string]string{"TEST-sub-stored": actionExpected, "TEST-sub-new": actionReplay, "TEST-sub-second": actionManual, "TEST-sub-closed": actionManual, "TEST-sub-unknown": actionManual}
 	for _, r := range got.Subscriptions {
 		if want[r.SubscriptionID] != r.Action {
 			t.Fatalf("%s = %s (%s), want %s", r.SubscriptionID, r.Action, r.Reason, want[r.SubscriptionID])
 		}
+		if r.SubscriptionID == "TEST-sub-second" && !strings.Contains(r.Reason, "another active subscription (TEST-sub-stored)") {
+			t.Fatalf("second subscription reason = %q", r.Reason)
+		}
 	}
-	if got.Summary.Expected != 1 || got.Summary.Replay != 1 || got.Summary.Manual != 2 {
+	if got.Summary.Expected != 1 || got.Summary.Replay != 1 || got.Summary.Manual != 3 {
 		t.Fatalf("summary = %+v", got.Summary)
 	}
 }

@@ -1556,6 +1556,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT EXISTS(SELECT 1 FROM subscriptions WHERE member_id=$1 AND is_primary AND is_active AND NOT (provider=$2 AND external_subscription_id=$3))",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT EXISTS(SELECT 1 FROM subscriptions WHERE member_id=$1 AND is_primary AND is_active)",
    "roles": [
     "fvpn_control"
@@ -3453,6 +3461,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT member_id::text, external_subscription_id FROM subscriptions WHERE is_primary AND is_active",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT member_id=$4 AND subscription_id=$5 AND amount_minor=$6 AND currency=$7 AND service_start=$8 AND service_end=$9 AND original_invoice_ref=$10 FROM billing_records WHERE provider=$1 AND record_type=$2 AND external_reference=$3",
    "roles": [
     "fvpn_worker"
@@ -5282,7 +5298,7 @@
    "plan": true
   },
   {
-   "sql": "UPDATE inbox_events SET processing_status='failed',last_error_code='BILLING_SYNC_FAILED',lease_token=NULL,lease_until=clock_timestamp()+$3*interval '1 second' WHERE id=$1 AND lease_token=$2",
+   "sql": "UPDATE inbox_events SET processing_status='failed',last_error_code=$4,lease_token=NULL,lease_until=clock_timestamp()+$3*interval '1 second' WHERE id=$1 AND lease_token=$2",
    "roles": [
     "fvpn_worker"
    ],
