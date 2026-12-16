@@ -7,7 +7,7 @@
  * small hand-written module per the contract boundary (§14.1, §16.1).
  */
 
-import { parseApiError } from './errors';
+import { NetworkError, parseApiError } from './errors';
 
 export type SessionRole = 'admin' | 'member';
 
@@ -162,15 +162,21 @@ export async function getAuthSession(
   const base = getAuthBaseUrl(authBaseUrl);
   const effectiveRole = role ?? inferRoleFromPath();
   const query = effectiveRole ? `?role=${encodeURIComponent(effectiveRole)}` : '';
-  const response = await fetchImpl(`${base}/session${query}`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetchImpl(`${base}/session${query}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+    text = await response.text();
+  } catch (cause) {
+    // No answer says nothing about whether the browser is signed in.
+    throw new NetworkError(cause);
+  }
   let parsed: unknown = null;
   if (text.trim().length > 0) {
     try {
@@ -238,11 +244,16 @@ export async function logoutAuthSession(
     headers.set(CSRF_HEADER_NAME, csrfToken);
   }
 
-  const response = await fetchImpl(`${base}/logout${query}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetchImpl(`${base}/logout${query}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+    });
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
 
   if (!response.ok) {
     const text = await response.text();

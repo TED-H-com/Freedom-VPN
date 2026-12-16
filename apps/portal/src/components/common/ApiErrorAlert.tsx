@@ -1,5 +1,5 @@
 import React from 'react';
-import { ApiError } from '../../api';
+import { ApiError, NetworkError } from '../../api';
 import { useI18n } from '../../i18n';
 import { describeFieldError } from '../../lib/fieldErrors';
 
@@ -21,10 +21,20 @@ export function ApiErrorAlert({
   }
 
   const apiErr = error instanceof ApiError ? error : null;
-  const code = apiErr?.code ?? 'INTERNAL_ERROR';
-  const requestId = apiErr?.requestId ?? 'unknown';
+  // Only the server's answer carries a reference support can look up.
+  const requestId =
+    apiErr && apiErr.requestId !== 'unknown' && apiErr.requestId.trim() !== ''
+      ? apiErr.requestId
+      : null;
+  // Without an answer the screen says so in the chosen language; the
+  // browser's own text, often English, is only kept for support.
   const humanMessage = apiErr
     ? apiErr.messageForLocale(locale)
+    : error instanceof NetworkError
+      ? t('api.error.unreachable')
+      : t('api.error.unexpected');
+  const browserMessage = apiErr
+    ? null
     : error instanceof Error
       ? error.message
       : String(error);
@@ -59,17 +69,28 @@ export function ApiErrorAlert({
               ))}
             </ul>
           )}
-          <div style={{ fontSize: '0.82rem', marginTop: '6px' }}>
-            <span data-testid={`${testId}-request-id`}>
-              {t('api.error.requestIdLabel', { requestId })}
-            </span>
-          </div>
+          {requestId !== null && (
+            <div style={{ fontSize: '0.82rem', marginTop: '6px' }}>
+              <span data-testid={`${testId}-request-id`}>
+                {t('api.error.requestIdLabel', { requestId })}
+              </span>
+            </div>
+          )}
           <details
             style={{ fontSize: '0.8rem', marginTop: '6px' }}
             data-testid={`${testId}-details`}
           >
             <summary>{t('api.error.detailsLabel')}</summary>
-            <div data-testid={`${testId}-code`}>{t('api.error.codeLabel', { code })}</div>
+            {apiErr && (
+              <div data-testid={`${testId}-code`}>
+                {t('api.error.codeLabel', { code: apiErr.code })}
+              </div>
+            )}
+            {browserMessage && (
+              <div data-testid={`${testId}-browser-message`}>
+                {t('api.error.browserMessageLabel', { message: browserMessage })}
+              </div>
+            )}
             {apiErr?.serverMessage && apiErr.serverMessage !== humanMessage && (
               <div data-testid={`${testId}-server-message`}>
                 {t('api.error.serverMessageLabel', { message: apiErr.serverMessage })}

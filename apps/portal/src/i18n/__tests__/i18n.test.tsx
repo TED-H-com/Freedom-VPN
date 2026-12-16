@@ -93,6 +93,8 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
       'auth.sessionExpired.',
       'auth.forbidden.',
       'auth.loadingSession',
+      'auth.sessionCheckFailed.',
+      'app.logoutFailed',
       'api.error.',
       'common.retry',
       'op.member.',

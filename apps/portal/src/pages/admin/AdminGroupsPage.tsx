@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ApiError, apiClient, createUuidV4, type MemberGroup } from '../../api';
+import {
+  ApiError,
+  answerEndsAction,
+  apiClient,
+  createUuidV4,
+  type MemberGroup,
+} from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
@@ -87,7 +93,11 @@ export function AdminGroupsPage(): React.ReactElement {
           }
         }
       }
-      setCreateActionId(`create-admin-group:${createUuidV4()}`);
+      // With no answer, or one that may be retried, the key stays so a second
+      // press replays the first request instead of creating the group twice.
+      if (err instanceof ApiError && answerEndsAction(err.status)) {
+        setCreateActionId(`create-admin-group:${createUuidV4()}`);
+      }
     }
   };
 

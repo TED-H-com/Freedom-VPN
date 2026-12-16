@@ -28,6 +28,7 @@ export const en: Record<TranslationKey, string> = {
   'app.mockSwitcher.memberSuspended': 'Member: Admin Suspended (suspended)',
   'app.mockSwitcher.trigger401': 'Simulate Session Expired (401)',
   'app.logout': 'Sign Out',
+  'app.logoutFailed': 'You are still signed in, because signing out did not finish.',
   'app.footer.securityNote':
     'This portal never stores payment card numbers or the keys that run the VPN service.',
 
@@ -69,6 +70,9 @@ export const en: Record<TranslationKey, string> = {
     'This page is for administrators. Your account is a member account, so it cannot open it.',
   'auth.forbidden.backToMember': 'Return to Member Area',
   'auth.loadingSession': 'Checking your sign-in…',
+  'auth.sessionCheckFailed.title': "We Couldn't Check Your Sign-In",
+  'auth.sessionCheckFailed.description':
+    'You may still be signed in. Try again once the connection is back.',
   'common.retry': 'Retry',
   'errorBoundary.title': 'Something went wrong on this screen',
   'errorBoundary.reset': 'Try again',
@@ -92,6 +96,11 @@ export const en: Record<TranslationKey, string> = {
   'api.error.detailsLabel': 'Technical details (for support)',
   'api.error.serverMessageLabel': 'Server message: {message}',
   'api.error.fieldPathLabel': 'Field: {field} ({reason})',
+  'api.error.unreachable':
+    "We couldn't reach the server. Check your internet connection and try again.",
+  'api.error.unexpected':
+    'This could not be completed. Try again, and if it keeps happening, contact support.',
+  'api.error.browserMessageLabel': 'Browser message: {message}',
   'fieldError.line': '{field}: {reason}',
   'fieldError.tier': 'Tier {index}',
   'fieldError.tierField': '{field} (tier {index})',
@@ -1034,6 +1043,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.settings.title': 'Fleet Configuration & Offline Lease Ceiling',
   'admin.settings.subtitle':
     'Set how long a node may keep serving while offline when the control service issues or renews its serving lease.',
+  'admin.settings.loading': 'Loading fleet configuration…',
   'admin.settings.currentCardTitle': 'Current Fleet Settings',
   'admin.settings.currentSecondsLabel': 'Current Offline Serving Limit',
   'admin.settings.defaultSecondsLabel': 'Recommended Default & Ceiling',

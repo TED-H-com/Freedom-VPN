@@ -25,6 +25,7 @@ export const zhTW = {
   'app.mockSwitcher.memberSuspended': '會員：人工停權 (suspended)',
   'app.mockSwitcher.trigger401': '模擬登入階段過期 (401)',
   'app.logout': '登出',
+  'app.logoutFailed': '登出未完成，您目前仍為登入狀態。',
   'app.footer.securityNote': '本網站不保存信用卡號，也不保存營運 VPN 服務所用的金鑰。',
 
   // Navigation items
@@ -63,6 +64,8 @@ export const zhTW = {
     '此頁面僅供管理員使用。您的帳號是會員帳號，因此無法開啟。',
   'auth.forbidden.backToMember': '返回會員中心',
   'auth.loadingSession': '正在確認登入狀態…',
+  'auth.sessionCheckFailed.title': '無法確認登入狀態',
+  'auth.sessionCheckFailed.description': '您可能仍在登入狀態，連線恢復後請再試一次。',
   'common.retry': '重試',
   'errorBoundary.title': '這個畫面出了問題',
   'errorBoundary.reset': '再試一次',
@@ -82,6 +85,9 @@ export const zhTW = {
   'api.error.detailsLabel': '技術細節（提供給支援人員）',
   'api.error.serverMessageLabel': '伺服器訊息：{message}',
   'api.error.fieldPathLabel': '欄位：{field}（{reason}）',
+  'api.error.unreachable': '無法連線到伺服器，請確認網路連線後再試一次。',
+  'api.error.unexpected': '操作無法完成，請再試一次；若仍無法完成，請聯繫客服。',
+  'api.error.browserMessageLabel': '瀏覽器訊息：{message}',
   'fieldError.line': '{field}：{reason}',
   'fieldError.tier': '級距 {index}',
   'fieldError.tierField': '級距 {index} 的{field}',
@@ -957,6 +963,7 @@ export const zhTW = {
   'admin.settings.title': '全艦隊設定與離線服務租約上限',
   'admin.settings.subtitle':
     '設定控制台簽發或續約節點服務租約時，節點離線後最多還能繼續服務多久。',
+  'admin.settings.loading': '正在載入全艦隊設定…',
   'admin.settings.currentCardTitle': '目前生效的全艦隊設定',
   'admin.settings.currentSecondsLabel': '目前離線服務上限',
   'admin.settings.defaultSecondsLabel': '建議預設值與最高上限',

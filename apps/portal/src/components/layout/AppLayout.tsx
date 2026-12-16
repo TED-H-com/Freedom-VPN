@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession, type MockPersona } from '../../context/SessionContext';
 import { useI18n, type Locale, type TranslationKey } from '../../i18n';
 import { documentTitle, pageTitleKey } from '../../lib/pageTitles';
+import { ApiErrorAlert } from '../common/ApiErrorAlert';
 
 // Typed, so every option names a persona the mock server knows.
 const PERSONA_OPTIONS: ReadonlyArray<readonly [MockPersona, TranslationKey]> = [
@@ -31,6 +32,15 @@ export function AppLayout(): React.ReactElement {
   } = useSession();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [logoutError, setLogoutError] = useState<unknown>(null);
+
+  // A sign-out that did not finish leaves the browser signed in, so it says so.
+  const handleLogout = (): void => {
+    setLogoutError(null);
+    logout().catch((err: unknown) => {
+      setLogoutError(err);
+    });
+  };
 
   // The browser tab names the page in the chosen language.
   useEffect(() => {
@@ -147,7 +157,7 @@ export function AppLayout(): React.ReactElement {
               type="button"
               className="btn btn-secondary"
               data-testid="logout-btn"
-              onClick={() => void logout()}
+              onClick={handleLogout}
               style={{ padding: '0.25rem 0.6rem', fontSize: '0.8rem' }}
             >
               {t('app.logout')}
@@ -155,6 +165,19 @@ export function AppLayout(): React.ReactElement {
           )}
         </div>
       </header>
+
+      {logoutError != null && (
+        <div data-testid="logout-failed" style={{ margin: '1rem 1.5rem 0' }}>
+          <p className="text-danger" style={{ margin: '0 0 0.5rem', fontWeight: 700 }}>
+            {t('app.logoutFailed')}
+          </p>
+          <ApiErrorAlert
+            error={logoutError}
+            testId="logout-error"
+            onRetry={handleLogout}
+          />
+        </div>
+      )}
 
       {sessionExpired && (
         <div

@@ -442,6 +442,18 @@ export class ApiError extends Error implements NormalizedApiError {
   }
 }
 
+/**
+ * The request got no answer from the server: the network failed, the server
+ * was down or a proxy dropped the connection. The browser's own message is
+ * kept for support, never shown as the user-facing text.
+ */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'NetworkError';
+  }
+}
+
 export function parseRetryAfterSeconds(headerValue: string | null): number | null {
   if (!headerValue) {
     return null;

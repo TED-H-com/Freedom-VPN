@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { useSession } from '../../context/SessionContext';
+import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
 import { useCopyText } from '../../lib/copyText';
 
@@ -17,6 +18,23 @@ export function MemberGettingStartedPage(): React.ReactElement {
     queryKey: ['member', 'me', persona],
     queryFn: () => apiClient.getMemberSelf(),
   });
+
+  if (!selfQuery.data && selfQuery.error) {
+    return (
+      <div data-testid="member-getting-started-page">
+        <div className="page-header">
+          <div>
+            <h1>{t('member.gettingStarted.title')}</h1>
+          </div>
+        </div>
+        <ApiErrorAlert
+          error={selfQuery.error}
+          testId="member-getting-started-error"
+          onRetry={() => void selfQuery.refetch()}
+        />
+      </div>
+    );
+  }
 
   if (selfQuery.isLoading || !selfQuery.data) {
     return (

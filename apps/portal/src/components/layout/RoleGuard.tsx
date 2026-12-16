@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import type { SessionRole } from '../../api';
+import { ApiError, type SessionRole } from '../../api';
+import { ApiErrorAlert } from '../common/ApiErrorAlert';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 
@@ -13,7 +14,8 @@ export function RoleGuard({
   requiredRole,
   children,
 }: RoleGuardProps): React.ReactElement {
-  const { session, isLoading, loginUrlForPath } = useSession();
+  const { session, isLoading, sessionError, retrySession, loginUrlForPath } =
+    useSession();
   const { t } = useI18n();
   const location = useLocation();
   const currentRelativePath = `${location.pathname}${location.search}${location.hash}`;
@@ -23,6 +25,29 @@ export function RoleGuard({
       <div className="card" role="status" aria-live="polite">
         {t('auth.loadingSession')}
       </div>
+    );
+  }
+
+  // Only a refused sign-in means the browser is signed out; no answer, or a
+  // server failure, says nothing either way, so the page does not ask for one.
+  const signInRefused = sessionError instanceof ApiError && sessionError.status === 401;
+  if (!session && sessionError && !signInRefused) {
+    return (
+      <section
+        className="card"
+        aria-labelledby="session-check-failed-heading"
+        data-testid="auth-session-check-failed"
+      >
+        <h1 id="session-check-failed-heading">{t('auth.sessionCheckFailed.title')}</h1>
+        <p style={{ marginTop: '0.5rem', marginBottom: '1rem' }}>
+          {t('auth.sessionCheckFailed.description')}
+        </p>
+        <ApiErrorAlert
+          error={sessionError}
+          testId="auth-session-check-error"
+          onRetry={retrySession}
+        />
+      </section>
     );
   }
 

@@ -20,7 +20,7 @@ import {
   type AuthSession,
   type SessionRole,
 } from './auth';
-import { ApiError, parseApiError } from './errors';
+import { ApiError, NetworkError, parseApiError } from './errors';
 import type {
   AdminDeviceListResponse,
   AuditEventListResponse,
@@ -262,6 +262,17 @@ export function answerEndsAction(status: number): boolean {
   return status !== 408 && status !== 429 && status < 500;
 }
 
+/**
+ * A request the caller cancelled rethrows as is; any other failure to get an
+ * answer becomes a NetworkError the screens can name in the chosen language.
+ */
+function noAnswerError(cause: unknown, signal: AbortSignal | undefined): unknown {
+  if (signal?.aborted || (cause instanceof Error && cause.name === 'AbortError')) {
+    return cause;
+  }
+  return new NetworkError(cause);
+}
+
 function deriveEtagFromData(data: unknown, headerEtag: string | null): string | null {
   if (headerEtag && headerEtag.trim().length > 0) {
     return headerEtag.trim();
@@ -338,13 +349,19 @@ export class FreedomVpnApiClient {
     }
 
     const url = `${this.baseUrl}${options.path}`;
-    const response = await this.fetchImpl(url, {
-      method: upperMethod,
-      credentials: 'include',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
-    });
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        method: upperMethod,
+        credentials: 'include',
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: options.signal,
+      });
+    } catch (cause) {
+      // No answer: the key stays so a retry replays this request.
+      throw noAnswerError(cause, options.signal);
+    }
 
     if (implicitActionKey !== null && answerEndsAction(response.status)) {
       this.idempotencyStore.clear(implicitActionKey);
@@ -353,7 +370,12 @@ export class FreedomVpnApiClient {
     const rawHeaderEtag = response.headers.get('ETag') ?? response.headers.get('etag');
 
     let parsedBody: unknown = null;
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (cause) {
+      throw noAnswerError(cause, options.signal);
+    }
     if (text.trim().length > 0) {
       try {
         parsedBody = JSON.parse(text);
