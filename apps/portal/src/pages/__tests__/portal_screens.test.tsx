@@ -698,7 +698,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '86400 s',
     );
     expect(screen.getByTestId('fleet-config-resource-version')).toHaveTextContent('1');
-    expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('ETag: "1"');
+    expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('版本："1"');
     expect(screen.getByTestId('fleet-config-semantics-copy')).toHaveTextContent('86400');
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
@@ -759,7 +759,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('fleet-config-current-seconds')).toHaveTextContent(
       '3600 s',
     );
-    expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('ETag: "2"');
+    expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('版本："2"');
 
     // 5. Concurrent update advances server resource_version to "3"; submitting the page form with stale ETag "2" triggers 412 with current_resource_version: "3"
     await apiClient.updateFleetConfig(
@@ -783,7 +783,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       expect(screen.getByTestId('fleet-config-current-seconds')).toHaveTextContent(
         '1800 s',
       );
-      expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('ETag: "3"');
+      expect(screen.getByTestId('fleet-config-etag')).toHaveTextContent('版本："3"');
     });
 
     // 6. Save 3600 again and click the audit link to verify /admin/audit filtered to fleet_config shows fleet_config.update with before/after values

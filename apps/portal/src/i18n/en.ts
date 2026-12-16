@@ -918,6 +918,7 @@ export const en: Record<TranslationKey, string> = {
   'common.unknown': 'Unknown',
   'common.yes': 'Yes',
   'common.no': 'No',
+  'common.version': 'Version: {version}',
   'admin.audit.requestRef': 'Request {id}',
   'admin.audit.operationRef': 'Operation {id}',
   'admin.dns.resolverRevisions': 'Applied revision {applied} · last good {lastGood}',

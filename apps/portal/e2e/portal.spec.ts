@@ -347,7 +347,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       };
       await expect(page.getByTestId('saved-pending-apply-banner')).toBeVisible();
       await expect(page.getByTestId('node-detail-meta')).toContainText(
-        `ETag: "${postPatchNode.resource_version}"`,
+        `版本："${postPatchNode.resource_version}"`,
       );
 
       // 4. Bump node resource_version concurrently on the backend while browser holds stale ETag
@@ -730,7 +730,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       dnsEvidence.generation,
     );
     await expect(page.getByTestId('node-detail-meta')).toContainText(
-      `ETag: "${preBumpNode.resource_version}"`,
+      `版本："${preBumpNode.resource_version}"`,
     );
 
     const bumpRes = await request.post(`${BASE_URL}/__e2e/bump-node-version`, {
@@ -759,7 +759,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     expect(pubReloadGetRes.status()).toBe(200);
     await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
     await expect(page.getByTestId('node-detail-meta')).toContainText(
-      `ETag: "${bumpedBody.resource_version}"`,
+      `版本："${bumpedBody.resource_version}"`,
     );
     await expect(page.getByTestId('pub-group-checkbox-asia-premium')).not.toBeChecked();
 
@@ -1023,7 +1023,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         '3600',
       );
       await expect(page.getByTestId('fleet-config-etag')).toHaveText(
-        `ETag: "${reloadedFleetConfig.resource_version}"`,
+        `版本："${reloadedFleetConfig.resource_version}"`,
       );
 
       // 5. Provoke a 412 RESOURCE_VERSION_CONFLICT by advancing the resource via API while the page holds the stale ETag
@@ -1079,7 +1079,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
       await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('1800 s');
       await expect(page.getByTestId('fleet-config-etag')).toHaveText(
-        `ETag: "${concurrentUpdated.resource_version}"`,
+        `版本："${concurrentUpdated.resource_version}"`,
       );
 
       // 6. Restore 86400 via the page and verify via both page and API

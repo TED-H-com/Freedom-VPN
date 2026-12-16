@@ -145,7 +145,8 @@ export function AdminMemberDetailPage(): React.ReactElement {
             {t('admin.memberDetail.title', { name: m.display_name ?? m.member_id })}
           </h1>
           <p className="page-subtitle mono">
-            {m.member_id} · {m.email ?? '-'} · ETag: {etag ?? `"${m.resource_version}"`}
+            {m.member_id} · {m.email ?? '-'} ·{' '}
+            {t('common.version', { version: etag ?? `"${m.resource_version}"` })}
           </p>
         </div>
         <span

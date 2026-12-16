@@ -837,6 +837,7 @@ export const zhTW = {
   'common.unknown': '未知',
   'common.yes': '是',
   'common.no': '否',
+  'common.version': '版本：{version}',
   'admin.audit.requestRef': '請求 {id}',
   'admin.audit.operationRef': '作業 {id}',
   'admin.dns.resolverRevisions': '已套用修訂 {applied} · 最後正常修訂 {lastGood}',

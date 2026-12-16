@@ -180,7 +180,9 @@ export const AdminSettingsPage: React.FC = () => {
           <p className="page-subtitle">{t('admin.settings.subtitle')}</p>
         </div>
         <span className="badge badge-neutral" data-testid="fleet-config-etag">
-          ETag: {effectiveIfMatch ?? `"${config.resource_version}"`}
+          {t('common.version', {
+            version: effectiveIfMatch ?? `"${config.resource_version}"`,
+          })}
         </span>
       </div>
 

@@ -18,7 +18,6 @@ const NAMES = new Set([
   'iOS',
   'Android',
   'Linux',
-  'ETag',
   'true',
   'false',
 ]);
@@ -154,7 +153,7 @@ describe('TestLocaleParity_ScreensShowNoFixedEnglishText', () => {
       "      <p>{id ?? 'unknown'}</p>",
       '      <option value="Linux">Linux</option>',
       '      <option value="active">active</option>',
-      '      <code>node_id: {id} · ETag: {id}</code>',
+      '      <code>node_id: {id} · VPN: {id}</code>',
       '      <input placeholder="bad.example.com" aria-label="UUID" />',
       '    </div>',
       '  );',
