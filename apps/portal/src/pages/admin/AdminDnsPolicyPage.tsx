@@ -217,7 +217,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   const [apiError, setApiError] = useState<unknown>(null);
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
 
-  const [previewQuery, setPreviewQuery] = useState('sub.example.com');
+  const [previewQuery, setPreviewQuery] = useState('');
 
   const [extraSchemaType, setExtraSchemaType] = useState<
     'dns_profile' | 'threat_feed' | 'release_support'
@@ -816,12 +816,25 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           />
         </div>
 
-        {previewResult && (
+        {previewQuery.trim() !== '' && !previewResult.validQuery && (
+          <div
+            className="alert alert-warning"
+            role="alert"
+            data-testid="dns-preview-invalid"
+          >
+            {t(
+              `dns.error.${previewResult.errorCode ?? 'INVALID_LABEL'}` as TranslationKey,
+            )}
+          </div>
+        )}
+        {previewResult.validQuery && (
           <div
             className={`alert ${
-              previewResult.outcome.startsWith('blocked')
+              previewResult.outcome === 'blocked_admin'
                 ? 'alert-danger'
-                : 'alert-success'
+                : previewResult.outcome === 'feeds_on_resolver'
+                  ? 'alert-info'
+                  : 'alert-success'
             }`}
             data-testid="dns-preview-result"
           >
@@ -829,12 +842,14 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               {t(`admin.dns.previewOutcome.${previewResult.outcome}` as TranslationKey)}
             </div>
             <div className="mono" style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
-              {t('admin.dns.previewDetail', {
-                query: String(previewResult.canonicalQuery),
-                source: String(
-                  previewResult.matchedRule?.domain ?? previewResult.outcome,
-                ),
-              })}
+              {previewResult.matchedRule
+                ? t('admin.dns.previewDetail', {
+                    query: previewResult.canonicalQuery,
+                    source: previewResult.matchedRule.domain,
+                  })
+                : t('admin.dns.previewQueryOnly', {
+                    query: previewResult.canonicalQuery,
+                  })}
             </div>
           </div>
         )}

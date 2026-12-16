@@ -168,7 +168,11 @@ describe('src/lib/dns.ts (§12.4 DNS Domain Rules & Priority Preview)', () => {
     expect(blockPreview.outcome).toBe('blocked_admin');
     expect(blockPreview.priorityLevel).toBe(1);
 
-    const notMatchedPreview = previewDnsMatch('notexample.com', INITIAL_DNS_POLICY.rules);
+    const notMatchedPreview = previewDnsMatch(
+      'notexample.com',
+      INITIAL_DNS_POLICY.rules,
+      false,
+    );
     expect(notMatchedPreview.outcome).toBe('resolved_normal');
     expect(notMatchedPreview.priorityLevel).toBe(4);
 
@@ -176,11 +180,13 @@ describe('src/lib/dns.ts (§12.4 DNS Domain Rules & Priority Preview)', () => {
     expect(allowPreview.outcome).toBe('allowed_admin');
     expect(allowPreview.priorityLevel).toBe(2);
 
-    const threatPreview = previewDnsMatch(
-      'login.phishing-login.example.invalid',
-      INITIAL_DNS_POLICY.rules,
-    );
-    expect(threatPreview.outcome).toBe('blocked_threat_feed');
-    expect(threatPreview.priorityLevel).toBe(3);
+    // The portal holds no threat feed list: with a feed enabled, any domain no
+    // admin rule matches is left to the resolvers, never guessed here.
+    for (const domain of ['notexample.com', 'login.phishing-login.example.invalid']) {
+      const feedPreview = previewDnsMatch(domain, INITIAL_DNS_POLICY.rules, true);
+      expect(feedPreview.outcome).toBe('feeds_on_resolver');
+      expect(feedPreview.priorityLevel).toBe(3);
+      expect(feedPreview.matchedRule).toBeUndefined();
+    }
   });
 });
