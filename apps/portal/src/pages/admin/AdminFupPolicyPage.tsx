@@ -16,6 +16,7 @@ import {
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
@@ -106,7 +107,9 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const [mode, setMode] = useState<PolicyMode>('shadow');
   const [effectiveAt, setEffectiveAt] = useState('2026-11-01T00:00:00Z');
   const [minimumRateBps, setMinimumRateBps] = useState('5000000');
-  const [reason, setReason] = useState('Adjust fair-use tiers for next period');
+  // Reasons go into the audit log, so they start empty for the operator.
+  const [reason, setReason] = useState('');
+  const [reasonMissing, setReasonMissing] = useState(false);
   const [tiers, setTiers] = useState<FupTierDraftViewModel[]>(DEFAULT_FALLBACK_TIERS);
   const [overrides, setOverrides] = useState<FairUseOverride[]>([]);
 
@@ -114,9 +117,8 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const [newOverrideDownBps, setNewOverrideDownBps] = useState('100000000');
   const [newOverrideUpBps, setNewOverrideUpBps] = useState('100000000');
   const [newOverrideValidUntil, setNewOverrideValidUntil] = useState(oneWeekFromToday);
-  const [newOverrideReason, setNewOverrideReason] = useState(
-    'Temporary support override',
-  );
+  const [newOverrideReason, setNewOverrideReason] = useState('');
+  const [overrideReasonMissing, setOverrideReasonMissing] = useState(false);
 
   const [overrideNeedsAdmin, setOverrideNeedsAdmin] = useState(false);
 
@@ -125,7 +127,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const [planDraftKey, setPlanDraftKey] = useState('');
   const [planProblems, setPlanProblems] = useState<FieldErrorLike[]>([]);
   const [planCreatedRevision, setPlanCreatedRevision] = useState<string | null>(null);
-  const [planReason, setPlanReason] = useState('Update plan revision');
+  const [planReason, setPlanReason] = useState('');
 
   const [validationErrors, setValidationErrors] = useState<FupValidationError[]>([]);
   const [validationPassed, setValidationPassed] = useState(false);
@@ -218,12 +220,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
 
   const handleAddOverride = () => {
     if (!newOverrideMemberId.trim()) return;
-    if (!adminId) {
-      // Record who added the override; never invent an admin ID.
-      setOverrideNeedsAdmin(true);
+    // Record who added the override and why; never invent either.
+    const overrideReason = newOverrideReason.trim();
+    setOverrideNeedsAdmin(!adminId);
+    setOverrideReasonMissing(overrideReason === '');
+    if (!adminId || overrideReason === '') {
       return;
     }
-    setOverrideNeedsAdmin(false);
     const actorId = adminId;
     setOverrides((prev) => [
       ...prev.filter((o) => o.member_id !== newOverrideMemberId.trim()),
@@ -233,11 +236,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
         up_bps: Number.parseInt(newOverrideUpBps, 10) || 100000000,
         priority: 1,
         valid_until: newOverrideValidUntil.trim(),
-        reason: newOverrideReason.trim() || 'Admin override',
+        reason: overrideReason,
         actor_id: actorId,
       },
     ]);
     setNewOverrideMemberId('');
+    setNewOverrideReason('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -252,12 +256,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
       tiers,
     });
 
-    if (!validation.valid) {
-      setValidationErrors(validation.errors);
+    setValidationErrors(validation.valid ? [] : validation.errors);
+    const revisionReason = reason.trim();
+    setReasonMissing(revisionReason === '');
+    if (!validation.valid || revisionReason === '') {
       return;
     }
 
-    setValidationErrors([]);
     setValidationPassed(true);
 
     try {
@@ -267,13 +272,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
             effective_at: effectiveAt,
             minimum_rate_bps: minimumRateBps,
             tiers,
-            reason,
+            reason: revisionReason,
           })
         : {
             code: 'standard-fup',
             type: 'fair_use',
             schema_version: 1,
-            reason,
+            reason: revisionReason,
             payload: {
               mode,
               effective_at: effectiveAt,
@@ -310,7 +315,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
           fupDef.definition_id,
           {
             revision_id: createdRev.revision_id,
-            reason,
+            reason: revisionReason,
           },
           `"${fupDef.resource_version}"`,
         );
@@ -331,7 +336,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
       fairUseRevisionId: fupPin?.id ?? null,
       dnsProfileRevisionId: dnsPin?.id ?? null,
     };
-    const problems = planDraftProblems(planDraft, refs, planDef ? undefined : planCode);
+    const revisionReason = planReason.trim();
+    const problems: FieldErrorLike[] = [
+      ...planDraftProblems(planDraft, refs, planDef ? undefined : planCode),
+      ...(revisionReason === '' ? [{ field: '/reason', reason: 'required' }] : []),
+    ];
     setPlanProblems(problems);
     if (problems.length > 0) {
       return;
@@ -343,7 +352,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
           : { code: planCode.trim() }),
         type: 'plan',
         schema_version: 1,
-        reason: planReason,
+        reason: revisionReason,
         payload: planPayloadFrom(planDraft, refs),
       });
       setPlanCreatedRevision(created.revision);
@@ -451,9 +460,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
             <label htmlFor="fup-reason">{t('admin.fup.reasonLabel')}</label>
             <input
               id="fup-reason"
+              data-testid="fup-reason"
               value={reason}
+              aria-required="true"
+              aria-invalid={reasonMissing}
               onChange={(e) => setReason(e.target.value)}
             />
+            <ReasonRequired show={reasonMissing} testId="fup-reason-required" />
           </div>
         </div>
 
@@ -654,8 +667,15 @@ export function AdminFupPolicyPage(): React.ReactElement {
               </label>
               <input
                 id="fup-override-reason"
+                data-testid="fup-override-reason"
                 value={newOverrideReason}
+                aria-required="true"
+                aria-invalid={overrideReasonMissing}
                 onChange={(e) => setNewOverrideReason(e.target.value)}
+              />
+              <ReasonRequired
+                show={overrideReasonMissing}
+                testId="fup-override-reason-required"
               />
             </div>
             <div>
@@ -871,6 +891,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <label htmlFor="plan-reason-input">{t('admin.policies.reasonLabel')}</label>
               <input
                 id="plan-reason-input"
+                data-testid="plan-reason-input"
                 value={planReason}
                 onChange={(e) => setPlanReason(e.target.value)}
               />

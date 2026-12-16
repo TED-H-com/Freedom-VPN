@@ -5,6 +5,7 @@ import { apiClient, ApiError, type OperationResource } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
 
 export function AdminMemberDetailPage(): React.ReactElement {
@@ -12,13 +13,14 @@ export function AdminMemberDetailPage(): React.ReactElement {
   const { t } = useI18n();
   const queryClient = useQueryClient();
 
-  const [suspendReason, setSuspendReason] = useState(
-    'Abuse ticket #991: terms violation review',
-  );
+  // Both reasons go into the audit log, so they start empty for the operator.
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendReasonMissing, setSuspendReasonMissing] = useState(false);
   const [grantValidUntil, setGrantValidUntil] = useState(() =>
     new Date(Date.now() + 14 * 86400_000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
   );
-  const [grantReason, setGrantReason] = useState('Migration parallel transition grant');
+  const [grantReason, setGrantReason] = useState('');
+  const [grantReasonMissing, setGrantReasonMissing] = useState(false);
 
   const [displayName, setDisplayName] = useState<string>('');
   const [memberGroups, setMemberGroups] = useState<string>('');
@@ -63,8 +65,13 @@ export function AdminMemberDetailPage(): React.ReactElement {
 
   const handleSuspend = async () => {
     setError(null);
+    const reason = suspendReason.trim();
+    setSuspendReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
     try {
-      const res = await apiClient.suspendMember(m.member_id, suspendReason, etag);
+      const res = await apiClient.suspendMember(m.member_id, reason, etag);
       if ('operation_id' in res.data) {
         setActiveOp(res.data);
       }
@@ -77,12 +84,13 @@ export function AdminMemberDetailPage(): React.ReactElement {
 
   const handleResume = async () => {
     setError(null);
+    const reason = suspendReason.trim();
+    setSuspendReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
     try {
-      const res = await apiClient.resumeMember(
-        m.member_id,
-        'Review cleared by admin',
-        etag,
-      );
+      const res = await apiClient.resumeMember(m.member_id, reason, etag);
       if ('operation_id' in res.data) {
         setActiveOp(res.data);
       }
@@ -120,6 +128,10 @@ export function AdminMemberDetailPage(): React.ReactElement {
   const handleCreateGrant = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setGrantReasonMissing(grantReason.trim() === '');
+    if (grantReason.trim() === '') {
+      return;
+    }
     try {
       const op = await apiClient.createMemberGrant(m.member_id, {
         source: 'admin_grant',
@@ -208,9 +220,13 @@ export function AdminMemberDetailPage(): React.ReactElement {
           </label>
           <input
             id="suspend-reason-input"
+            data-testid="suspend-reason-input"
             value={suspendReason}
+            aria-required="true"
+            aria-invalid={suspendReasonMissing}
             onChange={(e) => setSuspendReason(e.target.value)}
           />
+          <ReasonRequired show={suspendReasonMissing} testId="suspend-reason-required" />
         </div>
         <div style={{ display: 'flex', gap: '0.75rem' }}>
           <button
@@ -311,9 +327,13 @@ export function AdminMemberDetailPage(): React.ReactElement {
               <label htmlFor="grant-reason">{t('admin.memberDetail.grantReason')}</label>
               <input
                 id="grant-reason"
+                data-testid="grant-reason"
                 value={grantReason}
+                aria-required="true"
+                aria-invalid={grantReasonMissing}
                 onChange={(e) => setGrantReason(e.target.value)}
               />
+              <ReasonRequired show={grantReasonMissing} testId="grant-reason-required" />
             </div>
           </div>
           <button
