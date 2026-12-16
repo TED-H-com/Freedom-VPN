@@ -1,8 +1,13 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../../api';
+import { apiClient, type ExitAvailability } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
+
+const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
+  available: 'member.exits.availability.available',
+  temporarily_unavailable: 'member.exits.availability.temporarily_unavailable',
+};
 
 export function MemberExitsPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -56,8 +61,9 @@ export function MemberExitsPage(): React.ReactElement {
                           ? 'badge-success'
                           : 'badge-warning'
                       }`}
+                      data-availability={exit.availability}
                     >
-                      {exit.availability}
+                      {t(AVAILABILITY_LABEL[exit.availability])}
                     </span>
                   </td>
                   <td>{exit.note ? (exit.note[locale] ?? exit.note['zh-TW']) : '-'}</td>

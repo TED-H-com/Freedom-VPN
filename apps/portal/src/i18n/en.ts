@@ -29,7 +29,7 @@ export const en: Record<TranslationKey, string> = {
   'app.mockSwitcher.trigger401': 'Simulate Session Expired (401)',
   'app.logout': 'Sign Out',
   'app.footer.securityNote':
-    'This portal holds no NetBird management token, release signing key, or payment card data (§18.4, AGENTS.md §2).',
+    'This portal never stores payment card numbers or the keys that run the VPN service.',
 
   // Navigation items
   'nav.admin.heading': 'Admin Area (§18.1)',
@@ -42,7 +42,7 @@ export const en: Record<TranslationKey, string> = {
   'nav.admin.fup': 'Plans & Fair Use (FUP)',
   'nav.admin.dns': 'Web & DNS Policy',
   'nav.admin.audit': 'Operations & Audit',
-  'nav.member.heading': 'Member Area (§18.4)',
+  'nav.member.heading': 'Member Area',
   'nav.member.service': 'My Service',
   'nav.member.gettingStarted': 'Getting Started',
   'nav.member.exits': 'Available Exits',
@@ -52,22 +52,24 @@ export const en: Record<TranslationKey, string> = {
   'nav.member.dnsProtection': 'Web Protection Info',
 
   // Auth & Guards
-  'auth.anonymous.title': 'Sign In Required (Unauthenticated)',
+  'auth.anonymous.title': 'Sign In Required',
   'auth.anonymous.description':
-    'Please sign in via single sign-on (OIDC) to access the Admin or Member portal.',
-  'auth.anonymous.loginBtn': 'Sign In with OIDC',
+    'Sign in to your account to open the Member Area or the admin console.',
+  'auth.anonymous.loginBtn': 'Sign In',
   'auth.mfaRequired.title': 'Administrator MFA Required',
   'auth.mfaRequired.description':
     'Your account has the Admin role, but multi-factor authentication has not been verified for this session (mfa_verified: false). Per §16.1, all Admin access requires MFA.',
   'auth.mfaRequired.verifyBtn': 'Complete MFA Verification',
-  'auth.sessionExpired.title': 'Session Expired (401)',
+  'auth.sessionExpired.title': 'Session Expired',
   'auth.sessionExpired.description':
-    'Your OIDC session has expired or been invalidated. Please sign in again to continue.',
+    'Your sign-in has expired. Sign in again to continue.',
   'auth.sessionExpired.reloginBtn': 'Sign In Again',
-  'auth.forbidden.title': 'Access Denied: Insufficient Permissions (403)',
+  'auth.forbidden.title': 'Access Denied',
   'auth.forbidden.description':
-    'Your current account role is Member and cannot access Admin routes (/admin/*). This client-side route guard is defense in depth only; all backend /api/v1/admin/* endpoints enforce Admin role and MFA (§9.1, §16.1).',
-  'auth.forbidden.backToMember': 'Return to Member Area (/member)',
+    'This page is for administrators. Your account is a member account, so it cannot open it.',
+  'auth.forbidden.backToMember': 'Return to Member Area',
+  'auth.loadingSession': 'Checking your sign-in…',
+  'common.retry': 'Retry',
   'errorBoundary.title': 'An unexpected rendering error occurred',
   'errorBoundary.reset': 'Reset View State',
 
@@ -82,11 +84,11 @@ export const en: Record<TranslationKey, string> = {
   'op.superseded': 'Superseded by a newer operation',
   'op.routeWithdrawnDeviceUnconfirmed':
     'Central routes withdrawn; device revocation unconfirmed / bounded by lease',
-  'api.error.title': 'API Request Error',
-  'api.error.codeLabel': 'Error Code (code): {code}',
-  'api.error.requestIdLabel': 'Request ID (request_id): {requestId}',
+  'api.error.title': 'Something Went Wrong',
+  'api.error.codeLabel': 'Error code: {code}',
+  'api.error.requestIdLabel': 'Reference: {requestId}',
   'api.error.retryAfterNotice':
-    'Rate limited or dependency unavailable; please retry after {seconds} seconds (Retry-After: {seconds}s)',
+    'The service is busy right now. Please try again in {seconds} seconds.',
   'common.nextPage': 'Load Next Page (Next Cursor)',
   'common.resetPage': 'First Page',
   'op.idLabel': 'Operation ID (operation_id)',
@@ -438,20 +440,20 @@ export const en: Record<TranslationKey, string> = {
   'member.service.state.suspended': 'Suspended',
   'member.service.state.closed': 'Account closed',
   'member.service.state.unknown': 'Status unconfirmed',
-  'member.service.usable': 'Your entitlement currently allows exit access.',
-  'member.service.unusable': 'Your entitlement currently does not allow exit access.',
+  'member.service.usable': 'Your service currently includes exit access.',
+  'member.service.unusable': 'Your service does not include exit access right now.',
   'member.service.reason.pending_payment':
     'Payment has not been confirmed; service is not yet available.',
-  'member.service.reason.active': 'Your service entitlement is active.',
+  'member.service.reason.active': 'Your service is active.',
   'member.service.reason.cancel_at_period_end':
     'Cancellation is scheduled for period end; service continues until {end}.',
   'member.service.reason.grace':
-    'Renewal is pending; the grace deadline is {graceUntil}. Your service entitlement runs until {end}.',
+    'Renewal is pending; the grace deadline is {graceUntil}. Your service runs until {end}.',
   'member.service.reason.past_due': 'Payment is overdue and service is unavailable.',
   'member.service.reason.expiredWithoutDates':
-    'Your service entitlement is inactive; exit access is unavailable.',
+    'Your service is not active, so exit access is unavailable.',
   'member.service.reason.cancel_at_period_endWithoutDates':
-    'Cancellation is scheduled for period end; your service entitlement is currently active.',
+    'Cancellation is scheduled for the end of the period; your service stays active until then.',
   'member.service.reason.graceWithoutDates':
     'Renewal is pending; service remains available during the grace period.',
   'member.service.reason.expired':
@@ -460,7 +462,7 @@ export const en: Record<TranslationKey, string> = {
     'An administrator has suspended your service; payment or renewal does not lift the suspension.',
   'member.service.reason.closed': 'Your account is closed and service is unavailable.',
   'member.service.reason.unknown':
-    'Your entitlement could not be confirmed. Reload or contact support.',
+    'We could not confirm your service status. Reload or contact support.',
   'member.service.nextUnavailable':
     'The next step cannot be shown. Reload the page or contact support.',
   'member.service.nextLabel': 'Next step',
@@ -475,13 +477,13 @@ export const en: Record<TranslationKey, string> = {
   'member.service.next.renew_subscription':
     'Go to Billing & Subscription to renew service.',
   'member.service.next.contact_support': 'Contact support.',
-  'member.service.title': 'My Service (§18.4)',
-  'member.service.stateLabel': 'Current Entitlement State',
+  'member.service.title': 'My Service',
+  'member.service.stateLabel': 'Current Service Status',
   'member.service.reasonLabel': 'Status Reason & Details',
   'member.service.planLabel': 'Current Plan',
-  'member.service.effectiveEndLabel': 'Effective Service End (effective_service_end)',
-  'member.service.paidThroughLabel': 'Billing Paid Through (paid_through)',
-  'member.service.nextResetLabel': 'Next Fair-Use (FUP) Reset Time',
+  'member.service.effectiveEndLabel': 'Service Ends',
+  'member.service.paidThroughLabel': 'Paid Through',
+  'member.service.nextResetLabel': 'Next Fair-Use Reset',
   'member.service.fupThrottledWithoutDate':
     'High usage this period: speed has been adjusted under the Fair Use Policy.',
   'member.service.fupThrottledBanner':
@@ -498,94 +500,109 @@ export const en: Record<TranslationKey, string> = {
   'member.service.fupOverrideLabel': 'Temporarily adjusted by an administrator',
   'member.service.fupAdjustedLabel': 'Speed adjusted',
 
-  'member.gettingStarted.title': 'Getting Started & Per-OS Setup Guide (§7.3, §18.4)',
+  'member.gettingStarted.title': 'Getting Started & Setup Guide',
   'member.gettingStarted.subtitle':
-    'Freedom VPN uses the official NetBird client apps with our self-hosted management URL and OIDC SSO. You never need to manually copy WireGuard private keys.',
-  'member.gettingStarted.mgmtUrlLabel': 'Self-Hosted Management URL',
-  'member.gettingStarted.copyUrlBtn': 'Copy Management URL',
+    'Freedom VPN uses the official NetBird app with our server address and your account sign-in. There are no keys to copy by hand.',
+  'member.gettingStarted.mgmtUrlLabel': 'Server Address (Management URL)',
+  'member.gettingStarted.copyUrlBtn': 'Copy Server Address',
   'member.gettingStarted.osSelectLabel': 'Select Your Operating System',
   'member.gettingStarted.step1':
     '1. Download and install the official NetBird app for your OS.',
   'member.gettingStarted.step2':
-    '2. Open the app preferences and set the Management URL to the self-hosted URL above.',
+    '2. Open the app settings and set "Management URL" to the server address above.',
   'member.gettingStarted.step3':
     '3. Sign in with SSO using the same account as this portal to register and authorize your device.',
   'member.gettingStarted.step4':
     '4. Open the Exit Node selector in the app and manually select your desired exit region.',
   'member.gettingStarted.killSwitchWarningTitle':
-    'Important Limitation: No Complete Always-On / Kill-Switch Mode (§7.3)',
+    'Important Limitation: No Complete Always-On / Kill-Switch Mode',
   'member.gettingStarted.killSwitchWarningBody':
     'The official NetBird client does not provide a complete OS-level always-on / kill-switch mode. Server-side isolation protects traffic inside the VPN tunnel, but if the VPN tunnel disconnects or switches networks, your device may send traffic directly over your local ISP or Wi-Fi.',
   'member.gettingStarted.androidPrivateDnsWarning':
-    'Android Specific Note (§12.6): Android "Private DNS" bypasses the VPN DNS configuration. On Android, go to "Settings → Network & internet → Private DNS" and set it to "Off" so domain-level malware/phishing protection works properly.',
+    'Android note: the Android "Private DNS" setting bypasses the VPN DNS settings. Go to "Settings → Network & internet → Private DNS" and set it to "Off" so web protection works.',
+  'member.gettingStarted.loading': 'Loading setup instructions…',
 
-  'member.exits.title': 'Available Exit Nodes (§18.4, §18.5)',
+  'member.exits.title': 'Available Exit Nodes',
   'member.exits.manualSelectionNotice':
-    'Important: Exit selection must be performed manually inside the NetBird app on your device. This page shows exits available to your plan and their health, but does not remotely switch your app; list order is not an automatic fastest-node ranking (EXIT02, §18.4).',
+    'Important: you choose an exit by hand in the NetBird app on your device. This page shows the exits your plan includes and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',
   'member.exits.col.name': 'Exit Name',
   'member.exits.col.region': 'Region',
   'member.exits.col.status': 'Availability Status',
   'member.exits.col.notes': 'Notes',
+  'member.exits.availability.available': 'Available',
+  'member.exits.availability.temporarily_unavailable': 'Temporarily unavailable',
 
-  'member.devices.title': 'My Devices (§9.4, §18.4)',
+  'member.devices.title': 'My Devices',
   'member.devices.quotaSummary': 'Authorized Device Quota: {used} / {limit} devices',
   'member.devices.quotaHelp':
-    'If you reach your device limit, you can revoke an old or lost device here and then connect your new device once synchronization completes (§7.3, AT02). You can only view and revoke your own devices.',
+    'If you reach your device limit, you can revoke an old or lost device here and connect your new device once the revocation is done. You can only view and revoke your own devices.',
   'member.devices.col.name': 'Device Name / Platform',
   'member.devices.col.overlayIp': 'Device ID',
   'member.devices.col.status': 'Authorization Status',
   'member.devices.col.lastSeen': 'Last Activity / Authorized At',
   'member.devices.col.action': 'Action',
   'member.devices.revokeBtn': 'Revoke This Device',
+  'member.devices.state.pending': 'Pending',
+  'member.devices.state.authorized': 'Authorized',
+  'member.devices.state.rejected_over_limit': 'Over device limit',
+  'member.devices.state.revoked': 'Revoked',
+  'member.devices.lastSeenAt': 'Last seen: {time}',
+  'member.devices.authorizedAt': 'Authorized: {time}',
+  'member.devices.loading': 'Loading devices…',
 
-  'member.usage.title': 'Usage & Speed (§10.1, §11.6, §18.4)',
+  'member.usage.title': 'Usage & Speed',
   'member.usage.honestyBanner':
-    'Honest Metering Notice: This view shows "Recorded VPN Usage (forward_admission_v1)" and is NOT a live real-time speedometer. Counters update as nodes batch-upload usage events and central rollups advance (§10.1, §18.4).',
-  'member.usage.asOfLabel': 'Aggregate As Of (aggregate_as_of): {asOf}',
+    'About these numbers: this page shows your recorded VPN usage, not a live speed meter. It updates after the exit servers report usage, so it can lag a little behind.',
+  'member.usage.asOfLabel': 'Updated: {asOf}',
   'member.usage.periodLabel': 'Accounting Period (UTC Calendar Month): {period}',
   'member.usage.totalLabel': 'Monthly Recorded Total (Upload + Download)',
-  'member.usage.uploadLabel': 'Monthly Recorded Upload (upload_bytes)',
-  'member.usage.downloadLabel': 'Monthly Recorded Download (download_bytes)',
+  'member.usage.uploadLabel': 'Monthly Recorded Upload',
+  'member.usage.downloadLabel': 'Monthly Recorded Download',
   'member.usage.speedStatusLabel': 'Current Speed Status & Fair-Use Tier',
   'member.usage.rateCapsLabel':
     'Current Per-Exit Combined Rate Cap: Down {down} / Up {up}',
   'member.usage.nextResetLabel': 'Next Reset Time: {resetAt}',
-  'member.usage.gapWarningTitle': 'Metering Data Quality Notice ({quality})',
+  'member.usage.gapWarningTitle': 'Usage Data Notice ({quality})',
   'member.usage.gapWarningBody':
-    'This accounting period includes a metering gap or boundary estimate: {note}. Only verified events are summed; missing intervals are never hidden with fabricated numbers (§10.7, §18.4).',
+    "This period's record is incomplete or partly estimated: {note} We only count usage we could confirm and never fill gaps with made-up numbers.",
+  'member.usage.quality.gap': 'Incomplete',
+  'member.usage.quality.estimated': 'Estimated',
+  'member.usage.quality.reconciling': 'Being checked',
+  'member.usage.quality.ok': 'Complete',
+  'member.usage.loading': 'Loading usage…',
+  'member.usage.daily.title': 'Daily Breakdown (UTC, {count} days)',
+  'member.usage.daily.date': 'Date (UTC)',
+  'member.usage.daily.upload': 'Upload',
+  'member.usage.daily.download': 'Download',
+  'member.usage.daily.total': 'Total',
+  'member.usage.daily.quality': 'Data',
 
-  'member.billing.title': 'Billing & Subscription (§9.3, §18.4, AT03)',
+  'member.billing.title': 'Billing & Subscription',
   'member.billing.noCardNotice':
-    'Security Guarantee: Freedom VPN never collects payment card numbers in portal forms. All checkout and subscription changes happen exclusively on the payment provider’s hosted pages (§18.4).',
-  'member.billing.checkoutBtn': 'Proceed to Hosted Provider Checkout',
-  'member.billing.portalBtn': 'Open Hosted Billing Management Portal',
+    "Security promise: Freedom VPN never asks for card numbers on its own pages. Payment and subscription changes both happen on the payment provider's secure pages.",
+  'member.billing.checkoutBtn': 'Continue to Secure Checkout',
+  'member.billing.portalBtn': 'Manage Billing with the Payment Provider',
   'member.billing.redirectReady': 'Your payment provider page is ready:',
-  'member.billing.returnPendingBadge': 'Verifying (確認中)',
+  'member.billing.returnPendingBadge': 'Verifying',
   'member.billing.returnPendingBody':
-    'You have returned from the payment provider checkout page; status is currently "Verifying (確認中)". Per security contract (BILL03, AT03, §18.4), the browser return redirect never activates entitlement on its own; access updates only after the signed provider webhook or reconciliation is verified.',
+    'You are back from the payment page, and your payment is being verified. Your service starts once the payment provider confirms the payment to us, not when your browser returns here, so this can take a moment.',
+  'member.billing.loading': 'Loading billing status…',
 
-  'member.dns.title': 'Web Protection Information (§12.1, §12.6, §12.8, §18.4)',
-  'member.dns.scopeTitle': 'v1 Protection Scope: DNS Domain-Level Filtering Only',
+  'member.dns.title': 'Web Protection Information',
+  'member.dns.scopeTitle': 'What Web Protection Covers: Known Bad Domains Only',
   'member.dns.scopeBody':
     'Freedom VPN blocks known malware, phishing, and admin-blocked domains at the DNS resolution layer using controlled resolvers. We never perform TLS man-in-the-middle (MITM) decryption, and we do not inspect HTTPS page contents, downloaded files, or URL paths (/path).',
   'member.dns.limitationsTitle':
-    'Endpoint Limitations: Android Private DNS & DoH (DNS over HTTPS)',
+    'When Protection Does Not Apply: Private DNS & Encrypted DNS',
   'member.dns.limitationsBody':
-    'If Android "Private DNS" is enabled on your phone, or if your browser/application uses encrypted DNS (DoH / DoT) or connects to raw IP addresses directly, DNS queries bypass our controlled VPN resolvers and domain filtering will not apply (§12.6). Additionally, OS and browser DNS caches or existing HTTPS connections may delay rule changes until caches expire.',
+    'If Android "Private DNS" is on, or your browser or an app uses its own encrypted DNS (DoH / DoT) or connects straight to an IP address, its lookups skip our DNS servers and web protection does not apply. After a rule change, existing system or browser caches and open connections may keep the old result until the cache expires or the app restarts.',
   'member.dns.falsePositiveTitle': 'Reporting False Positives',
   'member.dns.falsePositiveBody':
     'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to our operator team at support@example.com for allowlist review.',
 
   // Wave 3 Live Control Plane Additions
   'member.service.closedBanner':
-    'Your account and service entitlement are closed. All device authorizations are revoked; billing and audit records are retained per policy.',
-  'member.service.usageUnavailableNotice':
-    'Latest usage rollup is currently unavailable (does not affect your service status view).',
-  'member.billing.planSelectLabel': 'Select Subscription Plan (Plan ID)',
-  'member.billing.retryCheckoutBtn': 'Retry Checkout with Same Idempotency-Key',
-  'member.devices.addGuideTitle': 'How to Add & Authorize a Device (§7.3, §9.4)',
-  'member.devices.addGuideBody':
-    'Install the official NetBird client on your new device and sign in with SSO using this account. Control plane creates an authorization operation (202 Accepted) and completes peer group synchronization in the background.',
+    'Your account is closed. All your device authorizations have been revoked, and billing records are kept as our records policy requires.',
   'admin.nodeDetail.pubActions.unpublishBtn': 'Set Unpublished (Unpublish)',
   'admin.nodeDetail.retireSectionTitle': 'Retire Node from Service (DELETE)',
   'admin.nodeDetail.retireNote':
@@ -628,7 +645,7 @@ export const en: Record<TranslationKey, string> = {
   'common.pagination.prev': '← Previous Page',
   'common.pagination.next': 'Next Page →',
   'member.devices.addGuide':
-    'How to Add & Authorize a Device (§7.3, §9.4): Install the official NetBird client on your new device and sign in with SSO using this account. Control plane creates an authorization operation (202 Accepted) and completes peer group synchronization in the background.',
+    'How to add a device: install the official NetBird app on the new device and sign in with this account. The device appears here once it is authorized, which can take a moment.',
   'admin.nodeDetail.pubActions.retireBtn': 'Retire Node',
   'admin.memberDetail.deviceLimitLabel': 'Display Name (display_name)',
   'admin.memberDetail.clearDeviceLimit': 'Member Group IDs (comma-separated)',

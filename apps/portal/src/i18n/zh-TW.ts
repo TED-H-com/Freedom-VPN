@@ -25,8 +25,7 @@ export const zhTW = {
   'app.mockSwitcher.memberSuspended': '會員：人工停權 (suspended)',
   'app.mockSwitcher.trigger401': '模擬登入階段過期 (401)',
   'app.logout': '登出',
-  'app.footer.securityNote':
-    '本前端不保存任何 NetBird 管理 Token、發行簽章私鑰或支付卡號資料（§18.4, AGENTS.md §2）。',
+  'app.footer.securityNote': '本網站不保存信用卡號，也不保存營運 VPN 服務所用的金鑰。',
 
   // Navigation items
   'nav.admin.heading': '管理後台 (§18.1)',
@@ -39,7 +38,7 @@ export const zhTW = {
   'nav.admin.fup': '方案與公平使用 (FUP)',
   'nav.admin.dns': '網站與 DNS 政策',
   'nav.admin.audit': '操作與稽核紀錄',
-  'nav.member.heading': '會員中心 (§18.4)',
+  'nav.member.heading': '會員中心',
   'nav.member.service': '我的服務',
   'nav.member.gettingStarted': '開始使用',
   'nav.member.exits': '可用出口',
@@ -49,22 +48,22 @@ export const zhTW = {
   'nav.member.dnsProtection': '網站防護說明',
 
   // Auth & Guards
-  'auth.anonymous.title': '尚未登入 (Unauthenticated)',
-  'auth.anonymous.description':
-    '請透過單一登入 (OIDC) 驗證身分後再進入控制台或會員中心。',
-  'auth.anonymous.loginBtn': '前往 OIDC 單一登入',
+  'auth.anonymous.title': '請先登入',
+  'auth.anonymous.description': '請先登入您的帳號，才能進入會員中心或管理控制台。',
+  'auth.anonymous.loginBtn': '登入',
   'auth.mfaRequired.title': '需要完成管理員多因素驗證 (MFA Required)',
   'auth.mfaRequired.description':
     '您的帳號具備管理員角色，但尚未完成本階段的多因素驗證 (mfa_verified: false)。依安全契約（§16.1），所有管理後台操作均強制要求 MFA。',
   'auth.mfaRequired.verifyBtn': '前往完成 MFA 驗證',
-  'auth.sessionExpired.title': '登入階段已過期 (401)',
-  'auth.sessionExpired.description':
-    '您的 OIDC 登入階段已失效或過期，請重新驗證身分後再繼續操作。',
-  'auth.sessionExpired.reloginBtn': '重新登入恢復階段',
-  'auth.forbidden.title': '存取遭拒：權限不足 (403)',
+  'auth.sessionExpired.title': '登入已過期',
+  'auth.sessionExpired.description': '您的登入已過期，請重新登入後再繼續。',
+  'auth.sessionExpired.reloginBtn': '重新登入',
+  'auth.forbidden.title': '無法開啟此頁面',
   'auth.forbidden.description':
-    '您目前的帳號角色為會員 (Member)，無權進入管理員專用路徑 (/admin/*)。此前端路由守衛僅為縱深防禦，所有後端 /api/v1/admin/* 端點均強制驗證 Admin 角色與 MFA（§9.1, §16.1）。',
-  'auth.forbidden.backToMember': '返回會員中心 (/member)',
+    '此頁面僅供管理員使用。您的帳號是會員帳號，因此無法開啟。',
+  'auth.forbidden.backToMember': '返回會員中心',
+  'auth.loadingSession': '正在確認登入狀態…',
+  'common.retry': '重試',
   'errorBoundary.title': '畫面發生非預期錯誤',
   'errorBoundary.reset': '重新載入頁面狀態',
 
@@ -76,11 +75,10 @@ export const zhTW = {
   'op.failed': '套用失敗',
   'op.superseded': '已被較新操作取代 (Superseded)',
   'op.routeWithdrawnDeviceUnconfirmed': '中央已撤銷路由；設備撤權尚未確認／受租約限制',
-  'api.error.title': 'API 請求錯誤',
-  'api.error.codeLabel': '錯誤代碼 (code)：{code}',
-  'api.error.requestIdLabel': '請求追蹤 ID (request_id)：{requestId}',
-  'api.error.retryAfterNotice':
-    '請求頻率或相依服務受限，請於 {seconds} 秒後重試 (Retry-After: {seconds}s)',
+  'api.error.title': '操作未完成',
+  'api.error.codeLabel': '錯誤代碼：{code}',
+  'api.error.requestIdLabel': '追蹤編號：{requestId}',
+  'api.error.retryAfterNotice': '服務暫時忙碌，請於 {seconds} 秒後再試。',
   'common.nextPage': '載入下一頁 (Next Cursor)',
   'common.resetPage': '回到第一頁',
   'op.idLabel': '操作 ID (operation_id)',
@@ -426,13 +424,13 @@ export const zhTW = {
   'member.service.next.free_device_slot': '前往我的裝置頁面釋出裝置名額。',
   'member.service.next.renew_subscription': '前往付款與訂閱頁面續訂服務。',
   'member.service.next.contact_support': '請聯絡客服。',
-  'member.service.title': '我的服務 (§18.4)',
-  'member.service.stateLabel': '目前服務資格狀態',
+  'member.service.title': '我的服務',
+  'member.service.stateLabel': '目前服務狀態',
   'member.service.reasonLabel': '狀態說明與原因',
   'member.service.planLabel': '目前方案',
-  'member.service.effectiveEndLabel': '有效服務到期日 (effective_service_end)',
-  'member.service.paidThroughLabel': '已付費期間截止 (paid_through)',
-  'member.service.nextResetLabel': '下一次公平使用 (FUP) 重置時間',
+  'member.service.effectiveEndLabel': '服務到期日',
+  'member.service.paidThroughLabel': '已付費至',
+  'member.service.nextResetLabel': '下一次公平使用重置時間',
   'member.service.fupThrottledWithoutDate': '本期大量使用，速度已依公平使用政策調整。',
   'member.service.fupThrottledBanner':
     '本期大量使用，速度已依公平使用政策調整；下次重置為 {resetAt}',
@@ -445,91 +443,106 @@ export const zhTW = {
   'member.service.fupOverrideLabel': '管理員暫時調整',
   'member.service.fupAdjustedLabel': '速度已調整',
 
-  'member.gettingStarted.title': '開始使用與平台安裝指引 (§7.3, §18.4)',
+  'member.gettingStarted.title': '開始使用與安裝指引',
   'member.gettingStarted.subtitle':
-    '本服務使用官方 NetBird 應用程式搭配自架管理端點與單一登入 (OIDC)，首次使用無需人工傳送 WireGuard 私鑰。',
-  'member.gettingStarted.mgmtUrlLabel': '自架管理伺服器網址 (Self-hosted Management URL)',
-  'member.gettingStarted.copyUrlBtn': '複製管理網址',
+    '本服務使用官方 NetBird 應用程式，搭配本服務的伺服器網址與您的帳號登入，無需手動複製任何金鑰。',
+  'member.gettingStarted.mgmtUrlLabel': '伺服器網址 (Management URL)',
+  'member.gettingStarted.copyUrlBtn': '複製伺服器網址',
   'member.gettingStarted.osSelectLabel': '選擇您的作業系統平台',
   'member.gettingStarted.step1': '1. 下載並安裝該平台的官方 NetBird 客戶端程式。',
   'member.gettingStarted.step2':
-    '2. 打開應用程式設定，將 Management URL 改為上方自架網址。',
+    '2. 打開應用程式設定，將「Management URL」改為上方的伺服器網址。',
   'member.gettingStarted.step3':
     '3. 點選 SSO 登入，使用與本入口網站相同的帳號完成驗證與裝置授權。',
   'member.gettingStarted.step4':
     '4. 在應用程式的出口選單中，手動選擇您要使用的地區出口節點。',
   'member.gettingStarted.killSwitchWarningTitle':
-    '重要限制說明：無完整 Always-on ／ Kill-Switch 保證 (§7.3)',
+    '重要限制說明：無完整 Always-on／Kill Switch 保護',
   'member.gettingStarted.killSwitchWarningBody':
     '官方 NetBird 客戶端目前不提供完整的系統級 always-on／kill-switch 模式。本平台的伺服器端隔離僅保護經過 VPN 隧道的流量；若 VPN 隧道斷線或切換網路，您的裝置可能會直接使用原本的本地 ISP 或 Wi-Fi 網路連線。',
   'member.gettingStarted.androidPrivateDnsWarning':
-    'Android 特別注意事項（§12.6）：Android 系統的「私人 DNS (Private DNS)」功能會繞過 VPN 的受控 DNS 設定。請於 Android「設定 → 網路和網際網路 → 私人 DNS」將其設為「關閉」，以確保網站惡意網域防護正常生效。',
+    'Android 特別注意事項：Android 的「私人 DNS (Private DNS)」功能會略過 VPN 的 DNS 設定。請到 Android「設定 → 網路和網際網路 → 私人 DNS」將其設為「關閉」，網站防護才會生效。',
+  'member.gettingStarted.loading': '正在載入安裝說明…',
 
-  'member.exits.title': '可用出口節點 (§18.4, §18.5)',
+  'member.exits.title': '可用出口節點',
   'member.exits.manualSelectionNotice':
-    '重要提示：出口切換必須在您裝置上的 NetBird 應用程式內手動選擇。本網站僅顯示您的方案目前可用的出口清單與健康狀態，不會也無法從網頁遠端替您的應用程式切換出口；清單順序亦不代表自動最快節點（EXIT02, §18.4）。',
+    '重要提示：出口必須在您裝置上的 NetBird 應用程式內手動選擇。本頁面只顯示您的方案可使用的出口與目前狀態，無法從網頁替您的應用程式切換出口；清單順序也不代表速度快慢。',
   'member.exits.col.name': '出口名稱',
   'member.exits.col.region': '地區',
   'member.exits.col.status': '目前可用狀態',
   'member.exits.col.notes': '連線與使用說明',
+  'member.exits.availability.available': '可使用',
+  'member.exits.availability.temporarily_unavailable': '暫時無法使用',
 
-  'member.devices.title': '我的裝置 (§9.4, §18.4)',
+  'member.devices.title': '我的裝置',
   'member.devices.quotaSummary': '已授權裝置名額使用量：{used} / {limit} 台',
   'member.devices.quotaHelp':
-    '若已達方案裝置上限，您可在此撤銷不再使用或遺失的舊裝置，待同步完成後即可登錄新裝置（§7.3, AT02）。您只能管理及撤銷自己的裝置。',
+    '若已達方案裝置上限，您可在此撤銷不再使用或遺失的舊裝置，待撤銷完成後即可登錄新裝置。您只能管理及撤銷自己的裝置。',
   'member.devices.col.name': '裝置名稱 ／ 平台',
   'member.devices.col.overlayIp': '裝置識別碼 (Device ID)',
   'member.devices.col.status': '授權狀態',
   'member.devices.col.lastSeen': '最近活動 ／ 授權時間',
   'member.devices.col.action': '操作',
   'member.devices.revokeBtn': '撤銷此裝置',
+  'member.devices.state.pending': '等待授權',
+  'member.devices.state.authorized': '已授權',
+  'member.devices.state.rejected_over_limit': '超過裝置上限',
+  'member.devices.state.revoked': '已撤銷',
+  'member.devices.lastSeenAt': '最近活動：{time}',
+  'member.devices.authorizedAt': '授權時間：{time}',
+  'member.devices.loading': '正在載入裝置…',
 
-  'member.usage.title': '用量與速度 (§10.1, §11.6, §18.4)',
+  'member.usage.title': '用量與速度',
   'member.usage.honestyBanner':
-    '誠實計量說明：此畫面顯示「已記錄的 VPN 用量 (forward_admission_v1)」，並非即時跳動的流量儀表。資料隨節點批次上報與中央彙總更新（§10.1, §18.4）。',
-  'member.usage.asOfLabel': '彙總資料時間 (aggregate_as_of)：{asOf}',
+    '用量說明：此畫面顯示目前已記錄的 VPN 用量，並非即時的流量儀表。出口伺服器回報用量後才會更新，因此可能稍有延遲。',
+  'member.usage.asOfLabel': '資料更新時間：{asOf}',
   'member.usage.periodLabel': '計量期間 (UTC 自然月)：{period}',
   'member.usage.totalLabel': '本期累計總用量 (上行 + 下行)',
-  'member.usage.uploadLabel': '本期上行用量 (upload_bytes)',
-  'member.usage.downloadLabel': '本期下行用量 (download_bytes)',
+  'member.usage.uploadLabel': '本期上行用量',
+  'member.usage.downloadLabel': '本期下行用量',
   'member.usage.speedStatusLabel': '目前速度狀態與公平使用級距',
   'member.usage.rateCapsLabel': '目前同一出口合計速率上限：下行 {down} ／ 上行 {up}',
   'member.usage.nextResetLabel': '下次重置時間：{resetAt}',
-  'member.usage.gapWarningTitle': '計量資料品質提醒 ({quality})',
+  'member.usage.gapWarningTitle': '用量資料提醒（{quality}）',
   'member.usage.gapWarningBody':
-    '本期間記錄含計量缺口或跨界估算：{note}。系統僅呈現已驗證事件，不會以虛構數字填補缺口（§10.7, §18.4）。',
+    '本期間的紀錄不完整或含部分估算：{note} 系統只計入已確認的用量，不會以虛構數字填補缺口。',
+  'member.usage.quality.gap': '不完整',
+  'member.usage.quality.estimated': '含估算',
+  'member.usage.quality.reconciling': '核對中',
+  'member.usage.quality.ok': '完整',
+  'member.usage.loading': '正在載入用量…',
+  'member.usage.daily.title': '每日明細（UTC，共 {count} 天）',
+  'member.usage.daily.date': '日期 (UTC)',
+  'member.usage.daily.upload': '上行',
+  'member.usage.daily.download': '下行',
+  'member.usage.daily.total': '合計',
+  'member.usage.daily.quality': '資料狀態',
 
-  'member.billing.title': '付款與訂閱 (§9.3, §18.4, AT03)',
+  'member.billing.title': '付款與訂閱',
   'member.billing.noCardNotice':
-    '安全承諾：本平台絕不在自家網頁表單收集信用卡號或付款秘密。所有付款與訂閱管理均透過支付供應商的受託管安全頁面 (Hosted Checkout / Portal) 進行（§18.4）。',
-  'member.billing.checkoutBtn': '前往支付供應商託管頁面付款 (Hosted Checkout)',
-  'member.billing.portalBtn': '開啟支付供應商帳單管理入口 (Billing Portal)',
+    '安全承諾：本平台絕不在自家網頁收集信用卡號或付款資料。付款與訂閱管理都在支付供應商的安全頁面上進行。',
+  'member.billing.checkoutBtn': '前往支付供應商頁面付款',
+  'member.billing.portalBtn': '前往支付供應商管理帳單',
   'member.billing.redirectReady': '支付供應商頁面已就緒：',
   'member.billing.returnPendingBadge': '確認中',
   'member.billing.returnPendingBody':
-    '您已從支付供應商頁面返回，目前狀態為「確認中」。依據安全契約（BILL03, AT03, §18.4），瀏覽器回跳網址本身不作為開通依據；系統正在等待支付供應商簽章 Webhook 與後端對帳完成後，才會更新您的正式使用資格。',
+    '您已從支付供應商頁面返回，付款目前「確認中」。服務會在支付供應商向我們確認付款後開通，而不是在瀏覽器返回本頁時開通，因此可能需要稍候片刻。',
+  'member.billing.loading': '正在載入付款狀態…',
 
-  'member.dns.title': '網站防護說明 (§12.1, §12.6, §12.8, §18.4)',
-  'member.dns.scopeTitle': '第一版防護範圍：僅限 DNS 網域層級保護',
+  'member.dns.title': '網站防護說明',
+  'member.dns.scopeTitle': '防護範圍：只阻擋已知風險網域',
   'member.dns.scopeBody':
     '本服務透過受控 DNS 解析器比對惡意、釣魚與自訂封鎖網域名單，於名稱解析階段阻擋已知風險網域。本服務不進行 TLS 中間人解密 (MITM)，不會掃描 HTTPS 加密連線內的網頁內容、下載檔案或完整網址路徑 (/path)。',
-  'member.dns.limitationsTitle': '終端設備限制：Private DNS 與 DoH (DNS over HTTPS)',
+  'member.dns.limitationsTitle': '防護不生效的情況：私人 DNS 與加密 DNS',
   'member.dns.limitationsBody':
-    '若您的手機開啟 Android「私人 DNS (Private DNS)」，或瀏覽器／應用程式自行使用加密 DNS (DoH / DoT) 或直接連線 IP 位址，查詢將不會經過本服務的受控 DNS 解析器，網域防護亦不會生效（§12.6）。此外，規則更新後，作業系統與瀏覽器既有快取或長連線可能需待快取到期或重新啟動應用後才會生效。',
+    '若您的手機開啟 Android「私人 DNS (Private DNS)」，或瀏覽器／應用程式自行使用加密 DNS (DoH / DoT) 或直接連線 IP 位址，查詢就不會經過本服務的 DNS 伺服器，網站防護也不會生效。此外，規則更新後，作業系統與瀏覽器的既有快取或連線可能要等快取到期或重新啟動應用程式後才會套用新規則。',
   'member.dns.falsePositiveTitle': '誤擋回報與協助',
   'member.dns.falsePositiveBody':
     '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫管理團隊（support@example.com）進行允許清單審核。',
 
   // Wave 3 Live Control Plane Additions
   'member.service.closedBanner':
-    '您的帳號與服務資格已結清關閉。所有裝置授權已撤銷，歷史帳務與稽核紀錄依保留政策封存。',
-  'member.service.usageUnavailableNotice':
-    '目前無法載入最新彙總用量（將不會阻斷您的服務狀態檢視）。',
-  'member.billing.planSelectLabel': '選擇訂閱方案 (Plan ID)',
-  'member.billing.retryCheckoutBtn': '使用相同冪等鍵重試前往付款 (Retry Checkout)',
-  'member.devices.addGuideTitle': '如何新增與授權裝置 (§7.3, §9.4)',
-  'member.devices.addGuideBody':
-    '請在新裝置安裝官方 NetBird 客戶端並使用本帳號單一登入 (SSO)。控制平面收到登入後會建立待授權操作 (202 Accepted) 並在背景完成群組與對等節點授權。',
+    '您的帳號已關閉。所有裝置授權都已撤銷，帳務紀錄依保存政策保留。',
   'admin.nodeDetail.pubActions.unpublishBtn': '設為未上架 (Unpublish)',
   'admin.nodeDetail.retireSectionTitle': '退役並移除節點服務 (Retire Node, DELETE)',
   'admin.nodeDetail.retireNote':
@@ -575,7 +588,7 @@ export const zhTW = {
   'common.pagination.prev': '← 上一頁',
   'common.pagination.next': '下一頁 →',
   'member.devices.addGuide':
-    '如何新增與授權裝置 (§7.3, §9.4)：請在新裝置安裝官方 NetBird 客戶端並使用本帳號單一登入 (SSO)。控制平面收到登入後會建立待授權操作 (202 Accepted) 並在背景完成群組與對等節點授權。',
+    '如何新增裝置：請在新裝置安裝官方 NetBird 應用程式，並以本帳號登入。裝置授權完成後就會出現在這裡，可能需要稍候片刻。',
   'admin.nodeDetail.pubActions.retireBtn': '執行節點退役 (Retire Node)',
   'admin.memberDetail.deviceLimitLabel': '顯示名稱 (display_name)',
   'admin.memberDetail.clearDeviceLimit': '會員群組 (member_group_ids，逗號分隔)',

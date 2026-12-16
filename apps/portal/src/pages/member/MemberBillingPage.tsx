@@ -56,7 +56,7 @@ export function MemberBillingPage(): React.ReactElement {
   if (selfQuery.isLoading || !selfQuery.data) {
     return (
       <div className="card" role="status">
-        Loading billing status...
+        {t('member.billing.loading')}
       </div>
     );
   }

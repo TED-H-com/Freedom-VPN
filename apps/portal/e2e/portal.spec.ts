@@ -239,7 +239,8 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       expect(revokePoll.finalOp.status).toBe('succeeded');
       expect(revokePoll.finalOp.steps?.map((s) => s.status)).not.toContain('failed');
       await expect(page.getByTestId('device-quota-badge')).toContainText('2 / 3');
-      await expect(page.getByTestId(`device-status-${firstDeviceId}`)).toHaveText(
+      await expect(page.getByTestId(`device-status-${firstDeviceId}`)).toHaveAttribute(
+        'data-status',
         'revoked',
       );
 
@@ -1165,7 +1166,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     // (a) Authorized device
     await expect(
       page.getByTestId(`device-status-${setup.authorized_device_id}`),
-    ).toHaveText('authorized');
+    ).toHaveAttribute('data-status', 'authorized');
     await expect(
       page.getByTestId(`device-auth-unconfirmed-badge-${setup.authorized_device_id}`),
     ).toHaveCount(0);
@@ -1174,9 +1175,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     ).toBeVisible();
 
     // (b) Fenced pending device (authorization_unconfirmed: true)
-    await expect(page.getByTestId(`device-status-${setup.fenced_device_id}`)).toHaveText(
-      'pending',
-    );
+    await expect(
+      page.getByTestId(`device-status-${setup.fenced_device_id}`),
+    ).toHaveAttribute('data-status', 'pending');
     await expect(
       page.getByTestId(`device-auth-unconfirmed-badge-${setup.fenced_device_id}`),
     ).toBeVisible();
@@ -1193,7 +1194,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     // (c) Fresh pending device (authorization_unconfirmed: false)
     await expect(
       page.getByTestId(`device-status-${setup.fresh_pending_device_id}`),
-    ).toHaveText('pending');
+    ).toHaveAttribute('data-status', 'pending');
     await expect(
       page.getByTestId(`device-pending-waiting-${setup.fresh_pending_device_id}`),
     ).toContainText('等待授權中');
@@ -1383,9 +1384,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     );
     await page.goto('/member/devices');
     await memberReloadGetPromise;
-    await expect(page.getByTestId(`device-status-${setup.fenced_device_id}`)).toHaveText(
-      'authorized',
-    );
+    await expect(
+      page.getByTestId(`device-status-${setup.fenced_device_id}`),
+    ).toHaveAttribute('data-status', 'authorized');
     await expect(
       page.getByTestId(`device-auth-unconfirmed-badge-${setup.fenced_device_id}`),
     ).toHaveCount(0);
@@ -1562,7 +1563,7 @@ async function assertInactiveScreen(
         await expect(page.getByTestId('member-service-usable-now')).toHaveText(
           zh
             ? '目前服務資格不允許使用出口。'
-            : 'Your entitlement currently does not allow exit access.',
+            : 'Your service does not include exit access right now.',
         );
         await expect(page.getByTestId('member-account-closed-banner')).toHaveCount(0);
         const service = page.getByTestId('member-service-page');

@@ -22,7 +22,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
   if (selfQuery.isLoading || !selfQuery.data) {
     return (
       <div className="card" role="status">
-        Loading setup instructions...
+        {t('member.gettingStarted.loading')}
       </div>
     );
   }

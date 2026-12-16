@@ -240,7 +240,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
       );
       expect(notice).not.toHaveTextContent(periodEnd);
       const card = screen.getByText(
-        i === 0 ? '下一次公平使用 (FUP) 重置時間' : 'Next Fair-Use (FUP) Reset Time',
+        i === 0 ? '下一次公平使用重置時間' : 'Next Fair-Use Reset',
       ).parentElement!;
       expect(
         within(card).getByText(formatLocaleWithUtc(periodEnd, locale), {
@@ -262,7 +262,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
         notices[0].dated[i]!.replace('{date}', formatLocaleWithUtc(overrideEnd, locale)),
       );
       const card = screen.getByText(
-        i === 0 ? '下一次公平使用 (FUP) 重置時間' : 'Next Fair-Use (FUP) Reset Time',
+        i === 0 ? '下一次公平使用重置時間' : 'Next Fair-Use Reset',
       ).parentElement!;
       expect(
         within(card).getByText(i === 0 ? '無' : 'None', { exact: true }),
@@ -359,7 +359,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
         badge.textContent,
       );
       expect(screen.getByTestId('billing-return-pending-badge').textContent).toBe(
-        i === 0 ? '確認中' : 'Verifying (確認中)',
+        i === 0 ? '確認中' : 'Verifying',
       );
       expect(screen.getByTestId('checkout-return-pending-banner')).toBeVisible();
     });
@@ -378,7 +378,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
           expect(element).toHaveAttribute('data-state', row.state);
         if (row.actions.includes('wait_for_payment_confirmation')) {
           expect(screen.getByTestId('billing-return-pending-badge').textContent).toBe(
-            i === 0 ? '確認中' : 'Verifying (確認中)',
+            i === 0 ? '確認中' : 'Verifying',
           );
         }
         await assertAccessible(billing.container);
@@ -398,18 +398,8 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
         renderPage('/member/billing', locale, undefined, me);
         await screen.findByTestId('billing-entitlement-state');
         for (const [label, date] of [
-          [
-            i === 0
-              ? '已付費期間截止 (paid_through)'
-              : 'Billing Paid Through (paid_through)',
-            overrideEnd,
-          ],
-          [
-            i === 0
-              ? '有效服務到期日 (effective_service_end)'
-              : 'Effective Service End (effective_service_end)',
-            periodEnd,
-          ],
+          [i === 0 ? '已付費至' : 'Paid Through', overrideEnd],
+          [i === 0 ? '服務到期日' : 'Service Ends', periodEnd],
         ]) {
           const value = screen.getByText(label!, { exact: true }).nextElementSibling!;
           expect(value.textContent).toBe(

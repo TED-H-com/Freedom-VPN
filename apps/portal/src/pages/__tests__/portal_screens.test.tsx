@@ -323,11 +323,13 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '/auth/login?return_to=%2Fadmin%2Fnodes%3Ffilter%3Donline',
     );
 
-    // 2. Member bootstrap state on /admin/* -> 403 Forbidden
+    // 2. Member bootstrap state on /admin/* -> forbidden card in plain words
     const { container } = renderAt('/admin/nodes', 'member_active');
     const forbiddenCard = await screen.findByTestId('role-guard-forbidden');
     expect(forbiddenCard).toBeInTheDocument();
-    expect(forbiddenCard).toHaveTextContent('403');
+    expect(within(forbiddenCard).getByRole('heading', { level: 1 })).toHaveTextContent(
+      '無法開啟此頁面',
+    );
     expect(screen.queryByTestId('nodes-table')).not.toBeInTheDocument();
     await assertAccessible(container);
 
@@ -1136,8 +1138,12 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(await screen.findByTestId('member-devices-page')).toBeInTheDocument();
 
     // 1. Authorized device
-    expect(screen.getByTestId(`device-status-${PRIMARY_DEVICE_ID}`)).toHaveTextContent(
+    expect(screen.getByTestId(`device-status-${PRIMARY_DEVICE_ID}`)).toHaveAttribute(
+      'data-status',
       'authorized',
+    );
+    expect(screen.getByTestId(`device-status-${PRIMARY_DEVICE_ID}`)).toHaveTextContent(
+      '已授權',
     );
     expect(
       screen.queryByTestId(`device-auth-unconfirmed-badge-${PRIMARY_DEVICE_ID}`),
@@ -1149,7 +1155,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     // 2. Fenced pending device (authorization_unconfirmed: true)
     expect(
       screen.getByTestId(`device-status-${FENCED_PENDING_DEVICE_ID}`),
-    ).toHaveTextContent('pending');
+    ).toHaveAttribute('data-status', 'pending');
     expect(
       screen.getByTestId(`device-auth-unconfirmed-badge-${FENCED_PENDING_DEVICE_ID}`),
     ).toHaveTextContent('待管理員重新授權');
@@ -1167,7 +1173,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     // 3. Fresh pending device (authorization_unconfirmed: false)
     expect(
       screen.getByTestId(`device-status-${FRESH_PENDING_DEVICE_ID}`),
-    ).toHaveTextContent('pending');
+    ).toHaveAttribute('data-status', 'pending');
     expect(
       screen.queryByTestId(`device-auth-unconfirmed-badge-${FRESH_PENDING_DEVICE_ID}`),
     ).toBeNull();

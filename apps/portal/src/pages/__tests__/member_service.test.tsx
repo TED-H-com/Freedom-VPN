@@ -28,11 +28,11 @@ const graceEnd = '2026-10-03T00:00:00Z';
 const locales = ['zh-TW', 'en'] as const;
 const usableText = [
   '目前服務資格允許使用出口。',
-  'Your entitlement currently allows exit access.',
+  'Your service currently includes exit access.',
 ] as const;
 const unusableText = [
   '目前服務資格不允許使用出口。',
-  'Your entitlement currently does not allow exit access.',
+  'Your service does not include exit access right now.',
 ] as const;
 
 // Independent expected copy: do not derive expectations from the dictionaries or view model.
@@ -72,7 +72,7 @@ const cases: Array<{
     actions: ['install_app', 'register_device'],
     usable: true,
     labels: ['有效', 'Active'],
-    reasons: ['您的服務資格有效。', 'Your service entitlement is active.'],
+    reasons: ['您的服務資格有效。', 'Your service is active.'],
   },
   {
     name: 'cancel_at_period_end',
@@ -93,7 +93,7 @@ const cases: Array<{
     labels: ['寬限期', 'Grace period'],
     reasons: [
       '續費待確認，寬限期限為 {graceUntil}；有效服務期限至 {end}。',
-      'Renewal is pending; the grace deadline is {graceUntil}. Your service entitlement runs until {end}.',
+      'Renewal is pending; the grace deadline is {graceUntil}. Your service runs until {end}.',
     ],
   },
   {
@@ -262,11 +262,11 @@ async function renderedReason(path: string, locale: Locale): Promise<HTMLElement
 const reasonsWithoutDates = {
   expired: [
     '目前無有效的服務資格，無法使用出口。',
-    'Your service entitlement is inactive; exit access is unavailable.',
+    'Your service is not active, so exit access is unavailable.',
   ],
   cancel_at_period_end: [
     '已設定期末取消，目前服務資格仍有效。',
-    'Cancellation is scheduled for period end; your service entitlement is currently active.',
+    'Cancellation is scheduled for the end of the period; your service stays active until then.',
   ],
   grace: [
     '續費待確認，目前仍可在寬限期內使用服務。',
@@ -666,7 +666,7 @@ for (const locale of locales) {
       const expected =
         locale === 'zh-TW'
           ? `續費待確認，寬限期限為 ${deadline}；有效服務期限至 ${effectiveEnd}。`
-          : `Renewal is pending; the grace deadline is ${deadline}. Your service entitlement runs until ${effectiveEnd}.`;
+          : `Renewal is pending; the grace deadline is ${deadline}. Your service runs until ${effectiveEnd}.`;
       renderMember(me, locale);
       expect((await screen.findByTestId('member-state-reason')).textContent).toBe(
         expected,
@@ -709,7 +709,7 @@ for (const locale of locales) {
       expect(screen.getByTestId('member-state-reason').textContent).toBe(
         i === 0
           ? '目前無法確認服務資格，請重新載入或聯絡客服。'
-          : 'Your entitlement could not be confirmed. Reload or contact support.',
+          : 'We could not confirm your service status. Reload or contact support.',
       );
     });
   });
