@@ -61,6 +61,7 @@ var registry = map[string]func() any{
 	"MemberPatch":                 func() any { return new(MemberPatch) },
 	"MemberSelf":                  func() any { return new(MemberSelf) },
 	"MemberCheckoutOptions":       func() any { return new(MemberCheckoutOptions) },
+	"MemberConnection":            func() any { return new(MemberConnection) },
 	"MemberUsage":                 func() any { return new(MemberUsage) },
 	"NodeDetail":                  func() any { return new(NodeDetail) },
 	"NodeIncarnationList":         func() any { return new(NodeIncarnationList) },

@@ -90,7 +90,10 @@ describe('Member connection details (§7.3, §9.4)', () => {
       );
       expect(screen.queryByTestId('management-url-code')).not.toBeInTheDocument();
       expect(screen.queryByTestId('copy-mgmt-url-btn')).not.toBeInTheDocument();
-      expect(container).not.toHaveTextContent('example.com');
+      // The page body only: the header shows the signed-in member's own address.
+      expect(screen.getByTestId('member-getting-started-page')).not.toHaveTextContent(
+        'example.com',
+      );
       await assertAccessible(container);
     });
   }
@@ -129,13 +132,8 @@ describe('Member connection details (§7.3, §9.4)', () => {
         { management_url: 'https://vpn-mgmt.example.net', support_email: null },
       ]) {
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const { container } = renderPage(
-          '/member/dns-protection',
-          locale,
-          withConnection(connection),
-          client,
-        );
-        await screen.findByTestId('member-dns-protection-page');
+        renderPage('/member/dns-protection', locale, withConnection(connection), client);
+        const page = await screen.findByTestId('member-dns-protection-page');
         // The text is checked once the member read has answered, not while it loads.
         await waitFor(() => {
           const reads = client.getQueryCache().findAll({ queryKey: ['member', 'me'] });
@@ -145,7 +143,7 @@ describe('Member connection details (§7.3, §9.4)', () => {
         expect(screen.getByTestId('dns-false-positive-body')).toHaveTextContent(
           withoutEmail,
         );
-        expect(container).not.toHaveTextContent('example.com');
+        expect(page).not.toHaveTextContent('example.com');
       }
     });
   }
