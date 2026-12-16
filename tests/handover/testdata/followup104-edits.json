@@ -1,0 +1,110 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 103](docs/handover/follow-up-103.md), #675 and #676 at 5ab03512.\n**Previous archived checkpoint:** [follow-up 102](docs/handover/follow-up-102.md), #673 and #674 at 32e8ca3d.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 104](docs/handover/follow-up-104.md), #677 through #682 at 4630ba3f.\n**Previous archived checkpoint:** [follow-up 103](docs/handover/follow-up-103.md), #675 and #676 at 5ab03512.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 103](docs/handover/follow-up-103.md)，#675 與 #676，版本 5ab03512。\n**前次封存的交付切點：**[follow-up 102](docs/handover/follow-up-102.md)，#673 與 #674，版本 32e8ca3d。\n",
+    "after": "**最近封存的交付切點：**[follow-up 104](docs/handover/follow-up-104.md)，#677 至 #682，版本 4630ba3f。\n**前次封存的交付切點：**[follow-up 103](docs/handover/follow-up-103.md)，#675 與 #676，版本 5ab03512。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 104](handover/follow-up-104.md) records #677 through #682 at `4630ba3f`. A member whose primary subscription is still active can no longer start a checkout: `POST /api/v1/member/checkout-sessions` answers 409 `STATE_CONFLICT` and writes no session, operation or audit row (#677). Before, such a member could pay a second checkout, whose subscription could never bind because a member has at most one primary active subscription, so its webhook event was dead-lettered while the provider charged for both. Once the subscription is active, the billing worker also asks the provider to expire every older checkout the member could still pay, and a read or replay of such a checkout answers the same 409 (#682). The member billing page shows checkout only while paying could restore service and the billing portal only once there is a subscription, and it points suspended and closed accounts to support (#679). Two tests leave more time for a loaded runner (#680, #681). The billing guide describes the refusal and the closing of older checkouts, and the member guide says in both languages which billing button appears when. Two checkouts paid before either subscription binds can still both be charged. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 52348,
+    "before": "[follow-up 103](handover/follow-up-103.md) preserves #675 and #676\nat `5ab03512`. The earlier [follow-up 102](handover/follow-up-102.md)\nretains #673 and #674 at `32e8ca3d`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 104](handover/follow-up-104.md) preserves #677 through #682\nat `4630ba3f`. The earlier [follow-up 103](handover/follow-up-103.md)\nretains #675 and #676 at `5ab03512`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 104](handover/follow-up-104.md) 記錄 `4630ba3f` 的 #677 至 #682。主要訂閱仍有效的會員不能再開始結帳：`POST /api/v1/member/checkout-sessions` 會回傳 409 `STATE_CONFLICT`，且不寫入任何結帳工作階段、操作或稽核紀錄（#677）。先前這類會員可以再付一次結帳，但因為每位會員最多只有一個有效的主要訂閱，新訂閱永遠無法綁定，其 webhook 事件會進入死信，而供應商仍向兩個訂閱收費。訂閱生效後，帳務 worker 也會請供應商讓該會員仍可付款的較早結帳全部失效，讀取或重送這類結帳也會得到同樣的 409（#682）。會員帳務頁只在付款可以恢復服務時顯示結帳按鈕，只在已有訂閱時顯示帳單管理入口，並引導停權與已關閉的帳號聯絡客服（#679）。兩項測試為負載較高的執行環境保留更多時間（#680、#681）。帳務指南描述此拒絕與較早結帳的關閉，會員指南以兩種語言說明各帳務按鈕何時出現。在任一訂閱綁定前就付款的兩筆結帳仍可能都被收費。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 49376,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 103](handover/follow-up-103.md)\n保存 `5ab03512` 的 #675 與 #676 交付切點；較早的\n[follow-up 102](handover/follow-up-102.md) 保留 `32e8ca3d` 的 #673 與 #674。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 104](handover/follow-up-104.md)\n保存 `4630ba3f` 的 #677 至 #682 交付切點；較早的\n[follow-up 103](handover/follow-up-103.md) 保留 `5ab03512` 的 #675 與 #676。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 7496,
+    "before": "",
+    "after": "\nA member whose primary subscription is active (`is_primary AND is_active`, the\ncondition of `subscriptions_primary_active_key`) cannot start a checkout: the\nrequest answers 409 `STATE_CONFLICT` and writes no session, operation or audit row\n(#677). The check runs under the member row lock, because the subscription a\nsecond checkout created could never bind while the provider still charged for it.\nSuch a member manages the subscription in the billing portal; once the\nsubscription stops being active, a checkout works again.\n\nA checkout started before the subscription became active stops working once it is:\na read of its session or a replay of its request answers the same 409, and a\ncheckout reserved but not yet created at the provider is never created. After the\nworker syncs the subscription, it asks the provider to expire every checkout\nsession the member could still pay, ends each session row, and records\n`billing.checkout_closed` for each session the provider expired; while the\nprovider is unavailable, the webhook event fails and is retried (#682).\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 103](follow-up-103.md).\n",
+    "after": "**Current cut:** [follow-up 104](follow-up-104.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 6142,
+    "before": "2. 若尚未啟用訂閱，請至 **帳單與方案（Billing）** 分頁選擇方案並點擊 **前往結帳（Checkout）**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。\n",
+    "after": "2. 若尚未啟用訂閱，請至 **帳單與方案（Billing）** 分頁選擇方案並點擊 **前往結帳（Checkout）**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。**前往結帳** 只在您目前無法使用服務、且付款可以恢復服務時出現（待付款、付款逾期或到期）。有訂閱後，請用 **開啟支付供應商帳單管理入口 (Billing Portal)** 管理；若 **前往結帳** 回傳 `409 Conflict`，表示訂閱仍有效，請改用該按鈕（#677、#679）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 48833,
+    "before": "2. Under **Billing**, select a subscription plan and click **Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`).\n",
+    "after": "2. Under **Billing**, select a subscription plan and click **Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). **Checkout** appears only while you have no usable service and paying can restore it (awaiting payment, payment overdue or expired). Once you have a subscription, manage it with **Open Hosted Billing Management Portal**; if **Checkout** answers `409 Conflict`, your subscription is still active, so use that button instead (#677, #679). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 104](../handover/follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 102](../handover/follow-up-102.md), #673 and #674 at `32e8ca3d`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 104](../handover/follow-up-104.md), #677 through #682 at `4630ba3f`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; the registers below retain that cut's content.\n"
+  }
+]

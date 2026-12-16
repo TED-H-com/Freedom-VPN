@@ -106,6 +106,22 @@ session creation derives the customer exclusively from this table. Return URLs
 match an explicit HTTPS URL allowlist exactly; return pages only poll the central
 state and cannot create billing evidence or entitlement.
 
+A member whose primary subscription is active (`is_primary AND is_active`, the
+condition of `subscriptions_primary_active_key`) cannot start a checkout: the
+request answers 409 `STATE_CONFLICT` and writes no session, operation or audit row
+(#677). The check runs under the member row lock, because the subscription a
+second checkout created could never bind while the provider still charged for it.
+Such a member manages the subscription in the billing portal; once the
+subscription stops being active, a checkout works again.
+
+A checkout started before the subscription became active stops working once it is:
+a read of its session or a replay of its request answers the same 409, and a
+checkout reserved but not yet created at the provider is never created. After the
+worker syncs the subscription, it asks the provider to expire every checkout
+session the member could still pay, ends each session row, and records
+`billing.checkout_closed` for each session the provider expired; while the
+provider is unavailable, the webhook event fails and is retried (#682).
+
 Checkout intents and their operation references commit before calling the provider;
 new sessions do not emit an outbox event. The response is synchronous 201 only
 after the encrypted hosted result is persisted.
