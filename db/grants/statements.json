@@ -4066,6 +4066,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT processing_status,count(*),extract(epoch FROM statement_timestamp()-min(received_at))::float8 FROM inbox_events WHERE processing_status<>'succeeded' GROUP BY 1",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT processing_status='succeeded' FROM inbox_events WHERE id=$1 AND source=$2",
    "roles": [
     "fvpn_worker"

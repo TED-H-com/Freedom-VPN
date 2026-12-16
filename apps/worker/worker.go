@@ -105,6 +105,12 @@ type Dispatcher struct {
 	ledgerMode        *prometheus.GaugeVec
 	ledgerModeAge     *growingAge
 	ledgerModeFailing atomic.Bool
+	// The billing inbox gauges describe the provider webhook events not yet
+	// applied, by processing status, read with the backlog; a failed read
+	// resets them.
+	billingInbox        *prometheus.GaugeVec
+	billingInboxOldest  *prometheus.GaugeVec
+	billingInboxFailing atomic.Bool
 	// wasHeld is the last hold state this dispatcher logged, so a hold or a
 	// release is logged once and not on every poll.
 	holdMu  sync.Mutex
@@ -162,12 +168,16 @@ func New(pool *pgxpool.Pool, r Registry, c Config, metrics prometheus.Registerer
 			Help: "1 for the usage ledger's current mode and 0 for the other two: frozen from fvpn-usage-admin freeze, reconciling from begin-recovery until complete-recovery, normal otherwise; while it is not normal, workers claim only the outbox work that recovery allows and fair-use sweeps and the scheduled member work that waits for recovery do not run; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"mode"}),
 		ledgerModeAge: &growingAge{desc: prometheus.NewDesc("fvpn_worker_usage_ledger_mode_seconds",
 			"Seconds since the usage ledger state was last set, by freeze, begin-recovery or complete-recovery (a repeated freeze sets it again), or since the migration that created the ledger when none has run, by the database server's clock: the age at the last read, read with the outbox backlog, plus the time since that read, so it keeps growing if reads stop; no series while the read fails.", nil, nil)},
+		billingInbox: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_billing_inbox",
+			Help: "Billing provider webhook events in the inbox that have not been applied, by processing status: pending until a worker claims one, processing while a worker holds its claim, failed after an attempt failed, until a retry applies it; an event whose billing.inbox_received dispatch was dead-lettered stays failed; 0 when no event is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"}),
+		billingInboxOldest: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "fvpn_worker_billing_inbox_oldest_seconds",
+			Help: "Seconds, by the database server's clock, since the oldest billing provider webhook event in each status that has not been applied was received; 0 when no event is in the status; read with the outbox backlog; the same on every worker; no series while the read fails."}, []string{"status"}),
 		feedCodes: map[string]bool{}}
 	// The read age counts from startup, so a worker whose reads fail from the
 	// start shows a growing age and not a missing series.
 	d.backlogReadAge.set(0)
 	if metrics != nil {
-		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil, d.updateTargets, d.updateTargetsOldest, d.ledgerMode, d.ledgerModeAge} {
+		for _, m := range []prometheus.Collector{d.results, d.active, d.duration, d.dead, d.held, d.due, d.oldest, d.backlogReadAge, d.walArchiving, d.walArchivedAge, d.walArchiveFailing, d.walArchiveFailures, d.retentionPurged, d.operations, d.operationsOldest, d.operationsLast, d.dnsProfiles, d.feedValidUntil, d.updateTargets, d.updateTargetsOldest, d.ledgerMode, d.ledgerModeAge, d.billingInbox, d.billingInboxOldest} {
 			if e := metrics.Register(m); e != nil {
 				return nil, e
 			}
@@ -421,17 +431,33 @@ const usageLedgerModeSQL = `SELECT mode,extract(epoch FROM statement_timestamp()
 // deadline like the WAL archiver read.
 const usageLedgerModeTimeout = 5 * time.Second
 
+// BillingInboxStatuses are the statuses fvpn_worker_billing_inbox exports, the
+// processing statuses the inbox_events CHECK constraint allows other than
+// succeeded.
+var BillingInboxStatuses = []string{"pending", "processing", "failed"}
+
+// billingInboxSQL counts the inbox events not yet applied by processing status,
+// with the seconds since the oldest in each was received, by the server's
+// clock. Its filter is the predicate of billing_inbox_pending_idx, the index
+// the billing worker claims through.
+const billingInboxSQL = `SELECT processing_status,count(*),extract(epoch FROM statement_timestamp()-min(received_at))::float8 FROM inbox_events WHERE processing_status<>'succeeded' GROUP BY 1`
+
+// billingInboxTimeout bounds the billing inbox read, which has its own
+// deadline like the WAL archiver read.
+const billingInboxTimeout = 5 * time.Second
+
 // observeBacklog exports the outbox backlog, then the WAL archiver, the
 // retention purges, the operations that need attention, the DNS publication
-// state, the fleet update targets still in progress and the usage ledger
-// mode, at most once per backlogEvery for the whole dispatcher, with one read
-// in flight at a time. A failed read never fails the claim that follows: it
-// removes that read's series and logs once until a read succeeds, and the
-// backlog read age keeps growing. A read cancelled by shutdown changes
-// nothing, and a read that takes longer than its deadline (backlogEvery, then
-// walArchiverTimeout, retentionPurgeTimeout, operationsAttentionTimeout,
-// dnsPublicationTimeout, updateTargetsTimeout and usageLedgerModeTimeout)
-// fails, so it cannot hold up a claim.
+// state, the fleet update targets still in progress, the usage ledger mode
+// and the billing inbox events not yet applied, at most once per backlogEvery
+// for the whole dispatcher, with one read in flight at a time. A failed read
+// never fails the claim that follows: it removes that read's series and logs
+// once until a read succeeds, and the backlog read age keeps growing. A read
+// cancelled by shutdown changes nothing, and a read that takes longer than its
+// deadline (backlogEvery, then walArchiverTimeout, retentionPurgeTimeout,
+// operationsAttentionTimeout, dnsPublicationTimeout, updateTargetsTimeout,
+// usageLedgerModeTimeout and billingInboxTimeout) fails, so it cannot hold up
+// a claim.
 func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	now := int64(time.Since(d.started))
 	next := d.backlogNext.Load()
@@ -461,8 +487,54 @@ func (d *Dispatcher) observeBacklog(ctx context.Context) {
 	d.readUpdateTargets(ctx, targetsCtx)
 	cancel()
 	ledgerCtx, cancel := context.WithTimeout(ctx, usageLedgerModeTimeout)
-	defer cancel()
 	d.readUsageLedgerMode(ctx, ledgerCtx)
+	cancel()
+	inboxCtx, cancel := context.WithTimeout(ctx, billingInboxTimeout)
+	defer cancel()
+	d.readBillingInbox(ctx, inboxCtx)
+}
+
+// readBillingInbox exports the billing inbox events not yet applied. Every
+// status has its two series after a successful read, at 0 when no event is in
+// it. A failed read, or one that returns a status outside the list or a status
+// twice, removes every series and logs once until a read succeeds.
+func (d *Dispatcher) readBillingInbox(ctx, readCtx context.Context) {
+	type read struct {
+		count  int64
+		oldest float64
+	}
+	byStatus := make(map[string]read, len(BillingInboxStatuses))
+	rows, err := d.pool.Query(readCtx, billingInboxSQL)
+	if err == nil {
+		var status string
+		var r read
+		_, err = pgx.ForEachRow(rows, []any{&status, &r.count, &r.oldest}, func() error {
+			if _, seen := byStatus[status]; seen || !slices.Contains(BillingInboxStatuses, status) {
+				return errors.New("billing inbox read returned an unexpected status")
+			}
+			byStatus[status] = r
+			return nil
+		})
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		d.billingInbox.Reset()
+		d.billingInboxOldest.Reset()
+		if !d.billingInboxFailing.Swap(true) && d.log != nil {
+			d.log.Warn("billing inbox read failed; fvpn_worker_billing_inbox is not exported until a read succeeds", "error_code", "BILLING_INBOX_READ_FAILED")
+		}
+		return
+	}
+	if d.billingInboxFailing.Swap(false) && d.log != nil {
+		d.log.Info("billing inbox read recovered")
+	}
+	for _, status := range BillingInboxStatuses {
+		r := byStatus[status]
+		d.billingInbox.WithLabelValues(status).Set(float64(r.count))
+		d.billingInboxOldest.WithLabelValues(status).Set(max(r.oldest, 0))
+	}
 }
 
 // readUsageLedgerMode exports the usage ledger's mode and the age of its state.
