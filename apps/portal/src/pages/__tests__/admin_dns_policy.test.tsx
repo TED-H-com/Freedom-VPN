@@ -252,8 +252,9 @@ describe('Admin DNS policy page (§12.4)', () => {
       expect(screen.getByTestId('threat-feed-valid-until-input')).toHaveValue(
         original.valid_until.slice(0, 10),
       );
+      // A number input reports its value as a number.
       expect(screen.getByTestId('threat-feed-update-interval-input')).toHaveValue(
-        String(original.update_interval_seconds),
+        original.update_interval_seconds,
       );
 
       await replaceText(
@@ -293,9 +294,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         'new-feed',
       );
       expect(screen.getByTestId('threat-feed-provider-input')).toHaveValue('');
-      expect(screen.getByTestId('threat-feed-update-interval-input')).toHaveValue(
-        '21600',
-      );
+      expect(screen.getByTestId('threat-feed-update-interval-input')).toHaveValue(21600);
 
       await replaceText(user, 'threat-feed-code-input', 'urlhaus-domains');
       await replaceText(user, 'threat-feed-provider-input', 'Example Intel Co');
