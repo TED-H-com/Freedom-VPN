@@ -198,12 +198,10 @@ export const AdminSettingsPage: React.FC = () => {
             })}
           </div>
           <div style={{ marginTop: '0.35rem', fontSize: '0.85rem' }}>
-            <code>
-              current_resource_version:{' '}
-              <span data-testid="fleet-config-conflict-version">
-                {conflictError.currentResourceVersion ?? t('common.unknown')}
-              </span>
-            </code>
+            {t('admin.settings.serverVersionLabel')}{' '}
+            <span className="mono" data-testid="fleet-config-conflict-version">
+              {conflictError.currentResourceVersion ?? t('common.unknown')}
+            </span>
           </div>
           <div className="btn-group" style={{ marginTop: '0.5rem' }}>
             <button

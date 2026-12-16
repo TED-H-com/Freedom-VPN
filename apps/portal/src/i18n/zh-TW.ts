@@ -842,6 +842,10 @@ export const zhTW = {
   'admin.nodeDetail.dnsEvidence.contentSha256': '文件內容 SHA-256',
   'admin.nodeDetail.dnsEvidence.generation': 'DNS 政策世代',
   'admin.nodeDetail.dnsEvidence.outcome': '套用結果',
+  'admin.nodeDetail.dnsEvidence.result.applied': '已套用',
+  'admin.nodeDetail.dnsEvidence.result.partial': '部分套用',
+  'admin.nodeDetail.dnsEvidence.result.failed': '失敗',
+  'admin.nodeDetail.dnsEvidence.result.notRun': '未執行',
   'admin.nodeDetail.dnsEvidence.appliedAt': '套用時間',
   'admin.nodeDetail.dnsEvidence.errorCode': '錯誤碼',
   'admin.nodeDetail.dnsEvidence.feedsTitle': '節點回報的威脅名單摘要',
@@ -888,6 +892,7 @@ export const zhTW = {
   'admin.settings.conflictBanner':
     '其他管理員已變更這項設定，請重新載入最新內容（目前版本 {version}）。',
   'admin.settings.conflictReloadBtn': '重新載入最新設定',
+  'admin.settings.serverVersionLabel': '伺服器上的版本：',
   'admin.settings.fieldErrorSeconds': '離線服務上限必須是 60 至 86400 之間的整數秒數。',
   'admin.settings.fieldErrorReason': '變更原因為必填，長度須介於 1 至 500 個字元。',
   'admin.settings.fieldErrorGeneric':

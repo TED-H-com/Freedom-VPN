@@ -20,6 +20,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
+import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import {
   nodeSettingsDraftFrom,
@@ -30,6 +31,8 @@ import {
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
   const { t, locale } = useI18n();
+  const inWords = (label: TranslationKey | null, code: string): string =>
+    label ? t(label) : code;
   const queryClient = useQueryClient();
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
@@ -1399,8 +1402,12 @@ export function AdminNodeDetailPage(): React.ReactElement {
                           : 'badge-warning'
                     }`}
                     data-testid="node-dns-evidence-outcome"
+                    data-outcome={node.dns_policy_evidence.outcome}
                   >
-                    {node.dns_policy_evidence.outcome}
+                    {inWords(
+                      dnsApplyResultLabel(node.dns_policy_evidence.outcome),
+                      node.dns_policy_evidence.outcome,
+                    )}
                   </span>
                 </div>
               </div>

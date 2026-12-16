@@ -286,6 +286,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       expect(suspendPoll.finalOp.status).toBe('succeeded');
       expect(suspendPoll.finalOp.steps?.map((s) => s.status)).not.toContain('failed');
       await expect(page.getByTestId('member-detail-entitlement-badge')).toHaveText(
+        '停權',
+      );
+      await expect(page.getByTestId('member-detail-entitlement-badge')).toHaveAttribute(
+        'data-state',
         'suspended',
       );
 
@@ -736,7 +740,11 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('node-dns-evidence-disclaimer')).toContainText(
       '絕非中央驗證已套用之證明',
     );
-    await expect(page.getByTestId('node-dns-evidence-outcome')).toContainText('applied');
+    await expect(page.getByTestId('node-dns-evidence-outcome')).toHaveText('已套用');
+    await expect(page.getByTestId('node-dns-evidence-outcome')).toHaveAttribute(
+      'data-outcome',
+      'applied',
+    );
     // D093-10: the seeded profile references no feeds; do not invent a row/count.
     await expect(page.getByTestId(/^node-dns-evidence-feed-/)).toHaveCount(0);
 
