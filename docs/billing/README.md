@@ -152,7 +152,7 @@ It prints one JSON line per subscription and then a summary. Each line has an
 |---|---|---|
 | `expected` | The database holds the subscription. | Nothing; `billing.reconcile` reads its current state. |
 | `replay` | The database lacks the subscription, but holds the checkout intent that its `fvpn_checkout_id` metadata names, with the same price, for a member that is not closed and has no other provider customer. | Run it again with `-replay`, below. Processing the queued event binds the subscription to that member through the normal path. |
-| `manual` | The database lacks the subscription and cannot bind it: it has no checkout reference, its checkout intent was created after the restore point, its price or item shape differs, its member is closed, or its customer is mapped to another member. | Decide which member it belongs to. `member_id` names the checkout's member, or the member already mapped to its customer, when the database knows one. |
+| `manual` | The database lacks the subscription and cannot bind it: it has no checkout reference, its checkout intent was created after the restore point, its price or item shape differs, its member is closed, its member already has another active subscription, or its customer is mapped to another member. | Decide which member it belongs to. `member_id` names the checkout's member, or the member already mapped to its customer, when the database knows one. A member with another active subscription paid twice; the reason names the active subscription, and the line reads `replay` once that one is no longer active ([a second paid subscription](#a-second-paid-subscription)). |
 | `review` | Nothing to grant: its first payment never completed (`incomplete_expired`), it is stored with another provider customer, or it is stored but Stripe's list for this key and mode does not include it. | Check the API key's account and mode, then the subscription itself. |
 
 With `-replay`, the command also queues one synthetic billing event for each
@@ -218,6 +218,26 @@ until the worker has processed them and they read `expected`.
 Exit status 3 means at least one `replay` or `pending` line; `review` lines do
 not set it. A list longer than 100,000 events, or an event from the other mode,
 fails the run before anything is printed or queued.
+
+## A second paid subscription
+
+A member has at most one active primary subscription. Checkout refuses a member
+whose subscription is active, and binding a subscription expires the member's
+other open checkouts, but two checkouts paid before either subscription binds
+still create two subscriptions at Stripe, and Stripe takes both payments. The
+worker binds the first. It refuses the second while the first is active
+(`billing.ErrSecondSubscription`): the webhook stays `failed` with
+`last_error_code` `MEMBER_ALREADY_SUBSCRIBED`, the dispatcher retries it like any
+other failure, and it binds on a retry once the first is no longer active. The
+subscription inventory lists the second subscription as `manual`, naming the
+active one, while the first is active, and as `replay` after.
+
+Nothing refunds either payment. Decide with the member which subscription to
+keep, and cancel and refund the other at Stripe. If you end the first, the
+second binds on a retry, or with `-replay` once its dispatch was dead-lettered.
+If you end the second, it stays unbound while the first is active: its webhooks
+stay `failed` with this code, and `fvpn_worker_billing_inbox{status="failed"}`
+keeps counting them.
 
 ## Plan prices against Stripe
 

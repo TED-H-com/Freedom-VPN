@@ -281,7 +281,16 @@ in the inbox that the worker has not applied yet, by `pending`, `processing` and
 webhook as `processing` and applies it to the member's subscription and
 entitlement, or marks it `failed`. The dispatcher retries a failed event with
 backoff, and once its dispatch is dead-lettered the webhook stays `failed`; the
-billing guide calls one that stays failed an anomaly to look into.
+billing guide calls one that stays failed an anomaly to look into. A failed
+webhook's `last_error_code` says why: `MEMBER_ALREADY_SUBSCRIBED` when it would
+bind a second paid subscription while the member's primary subscription is
+active, for example after the member paid two checkouts before either
+subscription bound, and `BILLING_SYNC_FAILED` for any other failure (#697). The
+dispatcher retries the first kind like any other failure, so it binds on a
+retry if the other subscription stops being active first, for example after it
+is canceled and refunded. `fvpn-billing-inventory` lists such a subscription as
+`manual` while the other one is active, and as `replay` once it is not, so
+`-replay` can queue its binding after the dispatch was dead-lettered.
 `fvpn_worker_billing_inbox_oldest_seconds{status}` is the seconds, by the
 database server's clock, since the oldest event in each status was received. A
 status with no event reads `0` on both. The claim loop that reads the backlog
