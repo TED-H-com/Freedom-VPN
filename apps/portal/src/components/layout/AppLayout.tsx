@@ -1,7 +1,21 @@
 import React from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useSession, type MockPersona } from '../../context/SessionContext';
-import { useI18n, type Locale } from '../../i18n';
+import { useI18n, type Locale, type TranslationKey } from '../../i18n';
+
+// Typed, so every option names a persona the mock server knows.
+const PERSONA_OPTIONS: ReadonlyArray<readonly [MockPersona, TranslationKey]> = [
+  ['admin', 'app.mockSwitcher.admin'],
+  ['admin_no_mfa', 'app.mockSwitcher.adminNoMfa'],
+  ['anonymous', 'app.mockSwitcher.anonymous'],
+  ['member_active', 'app.mockSwitcher.memberActive'],
+  ['member_throttled', 'app.mockSwitcher.memberThrottled'],
+  ['member_pending_payment', 'app.mockSwitcher.memberPending'],
+  ['member_cancel_at_period_end', 'app.mockSwitcher.memberCancelEnd'],
+  ['member_grace', 'app.mockSwitcher.memberGrace'],
+  ['member_expired', 'app.mockSwitcher.memberExpired'],
+  ['member_suspended', 'app.mockSwitcher.memberSuspended'],
+];
 
 export function AppLayout(): React.ReactElement {
   const { t, locale, setLocale } = useI18n();
@@ -71,30 +85,11 @@ export function AppLayout(): React.ReactElement {
                   onChange={(e) => void handlePersonaChange(e)}
                   style={{ width: 'auto', padding: '0.25rem 0.5rem', fontSize: '0.8rem' }}
                 >
-                  <option value="admin">{t('app.mockSwitcher.admin')}</option>
-                  <option value="admin_no_mfa">{t('app.mockSwitcher.adminNoMfa')}</option>
-                  <option value="anonymous">{t('app.mockSwitcher.anonymous')}</option>
-                  <option value="member_active">
-                    {t('app.mockSwitcher.memberActive')}
-                  </option>
-                  <option value="member_throttled">
-                    {t('app.mockSwitcher.memberThrottled')}
-                  </option>
-                  <option value="member_pending">
-                    {t('app.mockSwitcher.memberPending')}
-                  </option>
-                  <option value="member_cancel_at_period_end">
-                    {t('app.mockSwitcher.memberCancelEnd')}
-                  </option>
-                  <option value="member_grace">
-                    {t('app.mockSwitcher.memberGrace')}
-                  </option>
-                  <option value="member_expired">
-                    {t('app.mockSwitcher.memberExpired')}
-                  </option>
-                  <option value="member_suspended">
-                    {t('app.mockSwitcher.memberSuspended')}
-                  </option>
+                  {PERSONA_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {t(label)}
+                    </option>
+                  ))}
                 </select>
                 <button
                   type="button"

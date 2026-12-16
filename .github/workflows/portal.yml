@@ -104,6 +104,19 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+      - name: Capture the README screenshots from mock mode
+        env:
+          PORTAL_SCREENSHOT_DIR: ${{ runner.temp }}/portal-screenshots
+        run: npx playwright test -c e2e/readme-screenshots.config.ts
+
+      - name: Upload the README screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-readme-screenshots
+          path: ${{ runner.temp }}/portal-screenshots
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run Playwright E2E against live fvpn-control and fvpn-worker
         working-directory: .
         run: make -f mk/portal.mk portal-e2e

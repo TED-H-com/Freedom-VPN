@@ -132,6 +132,18 @@ npm run dev
 - MSW intercepts `/auth/session`, `POST /auth/logout`, and `/api/v1/*` using fixtures imported from `contracts/examples/valid/*.json`.
 - A top-bar **Mock Persona Switcher (TEST ONLY)** allows switching between `admin`, `admin_no_mfa`, `anonymous`, and member entitlement personas (`member_active`, `member_throttled`, `member_pending_payment`, `member_cancel_at_period_end`, `member_grace`, `member_expired`, `member_suspended`), as well as simulating `401 SESSION_EXPIRED`.
 
+### README screenshots
+
+The screenshots in `apps/portal/docs/screenshots`, four of which the repository README shows, come from this mode. To capture them again after a screen changes:
+
+```bash
+cd apps/portal
+npx playwright install chromium
+npx playwright test -c e2e/readme-screenshots.config.ts
+```
+
+The capture starts its own mock-mode dev server on port 5174 and writes one 1440x960 PNG per screen in Traditional Chinese, overwriting the committed files so `git diff` shows what changed. Set `PORTAL_SCREENSHOT_DIR` to write them somewhere else. The script fails if its list of screens and the PNGs in `apps/portal/docs/screenshots` differ, so a new or removed screenshot changes both. Portal CI runs the same capture on every run and keeps the PNGs for 14 days as the `portal-readme-screenshots` artifact.
+
 ---
 
 ## Mode 2: Running Against a Local `fvpn-control` Service
