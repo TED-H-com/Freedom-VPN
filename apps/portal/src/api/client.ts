@@ -519,9 +519,9 @@ export class FreedomVpnApiClient {
 
   publishNode(
     nodeId: string,
+    reason: string,
     ifMatch?: string,
     actionId?: string,
-    reason = 'Publish node to member service',
     groupIds?: string[],
   ): Promise<OperationResource> {
     return this.setNodePublication(
@@ -538,9 +538,9 @@ export class FreedomVpnApiClient {
 
   disableNode(
     nodeId: string,
+    reason: string,
     ifMatch?: string,
     actionId?: string,
-    reason = 'Disable node from member service',
     groupIds?: string[],
   ): Promise<OperationResource> {
     return this.setNodePublication(
@@ -557,9 +557,9 @@ export class FreedomVpnApiClient {
 
   unpublishNode(
     nodeId: string,
+    reason: string,
     ifMatch?: string,
     actionId?: string,
-    reason = 'Unpublish node from member service',
     groupIds?: string[],
   ): Promise<OperationResource> {
     return this.setNodePublication(
@@ -634,7 +634,7 @@ export class FreedomVpnApiClient {
 
   revokeEnrollment(
     enrollmentId: string,
-    reason = 'Revoked by administrator',
+    reason: string,
     actionId?: string,
   ): Promise<EnrollmentRecord> {
     return this.callOperation({

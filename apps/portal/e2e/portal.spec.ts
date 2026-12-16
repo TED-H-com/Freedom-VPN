@@ -461,6 +461,8 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
 
     // 5. Revoke the unused enrollment token
     await page.getByTestId('revoke-enrollment-btn').click();
+    await page.getByTestId('enrollment-revoke-reason').fill('Install was cancelled');
+    await page.getByTestId('enrollment-revoke-confirm').click();
     await expect(page.getByTestId('enrollment-state-badge')).toContainText('已撤銷');
     await expect(page.getByTestId('enrollment-state-badge')).toHaveAttribute(
       'data-state',

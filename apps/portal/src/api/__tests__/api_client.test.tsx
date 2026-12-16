@@ -225,14 +225,29 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     );
 
     const actionId = `publish:${PRIMARY_NODE_ID}:attempt`;
-    await apiClient.publishNode(PRIMARY_NODE_ID, '"42"', actionId);
-    await apiClient.publishNode(PRIMARY_NODE_ID, '"42"', actionId);
+    await apiClient.publishNode(
+      PRIMARY_NODE_ID,
+      'New exit for members',
+      '"42"',
+      actionId,
+    );
+    await apiClient.publishNode(
+      PRIMARY_NODE_ID,
+      'New exit for members',
+      '"42"',
+      actionId,
+    );
 
     expect(receivedKeys).toHaveLength(2);
     expect(receivedKeys[0]).toBeTruthy();
     expect(receivedKeys[0]).toBe(receivedKeys[1]);
 
-    await apiClient.publishNode(PRIMARY_NODE_ID, '"42"', 'publish:different-action');
+    await apiClient.publishNode(
+      PRIMARY_NODE_ID,
+      'New exit for members',
+      '"42"',
+      'publish:different-action',
+    );
     expect(receivedKeys[2]).not.toBe(receivedKeys[0]);
   });
 
@@ -262,6 +277,7 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     const detail = await apiClient.getNode(PRIMARY_NODE_ID);
     const opInitial = await apiClient.publishNode(
       PRIMARY_NODE_ID,
+      'New exit for members',
       detail.etag ?? undefined,
     );
     expect(opInitial.status).toBe('running');

@@ -179,6 +179,8 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     // Revoke unused enrollment token
     await user.click(screen.getByTestId('revoke-enrollment-btn'));
+    await user.type(screen.getByTestId('enrollment-revoke-reason'), '安裝已取消');
+    await user.click(screen.getByTestId('enrollment-revoke-confirm'));
     await waitFor(() => {
       expect(screen.getByTestId('enrollment-state-badge')).toHaveTextContent('已撤銷');
       expect(screen.getByTestId('enrollment-state-badge')).toHaveAttribute(

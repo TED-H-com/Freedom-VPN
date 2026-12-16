@@ -62,6 +62,11 @@ describe('admin enrollment words', () => {
       await assertAccessible(container);
 
       await user.click(screen.getByTestId('revoke-enrollment-btn'));
+      await user.type(
+        screen.getByTestId('enrollment-revoke-reason'),
+        'Install was cancelled',
+      );
+      await user.click(screen.getByTestId('enrollment-revoke-confirm'));
       await waitFor(() =>
         expect(screen.getByTestId('enrollment-state-badge')).toHaveAttribute(
           'data-state',

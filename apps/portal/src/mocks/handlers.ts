@@ -1120,19 +1120,46 @@ export const handlers = [
     });
   }),
 
-  http.post('/api/v1/admin/enrollments/:enrollmentId/revoke', ({ request, params }) => {
-    const guard = checkSessionGuard(request, true);
-    if (guard) return guard;
+  http.post(
+    '/api/v1/admin/enrollments/:enrollmentId/revoke',
+    async ({ request, params }) => {
+      const guard = checkSessionGuard(request, true);
+      if (guard) return guard;
 
-    const enrollmentId = String(params.enrollmentId);
-    const record = state.enrollments[enrollmentId];
-    if (!record) {
-      return makeErrorResponse(404, 'NOT_FOUND', `Enrollment ${enrollmentId} not found.`);
-    }
-    record.state = 'revoked';
-    record.revoked_at = '2026-10-28T15:06:00Z';
-    return HttpResponse.json(record);
-  }),
+      const enrollmentId = String(params.enrollmentId);
+      const record = state.enrollments[enrollmentId];
+      if (!record) {
+        return makeErrorResponse(
+          404,
+          'NOT_FOUND',
+          `Enrollment ${enrollmentId} not found.`,
+        );
+      }
+      // Control takes the operator's reason for the audit log and revokes only
+      // an enrollment nobody has used yet.
+      const body = (await request.json()) as { reason?: unknown };
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length < 1 || reason.length > 500) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'reason must be 1..500 characters',
+          false,
+          { field: 'reason' },
+        );
+      }
+      if (record.state !== 'pending') {
+        return makeErrorResponse(
+          409,
+          'STATE_CONFLICT',
+          'Only an unused enrollment can be revoked; revoke the node after consumption.',
+        );
+      }
+      record.state = 'revoked';
+      record.revoked_at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      return HttpResponse.json(record);
+    },
+  ),
 
   // --- Admin Releases & Fleet Updates (§13.12) ---
   http.get('/api/v1/admin/releases', ({ request }) => {

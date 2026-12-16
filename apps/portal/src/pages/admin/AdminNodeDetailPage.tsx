@@ -184,9 +184,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.publishNode(
         node.node_id,
+        reason,
         effectiveEtag,
         `publish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
-        reason,
         selectedGroupIds,
       );
       setActiveOp(op);
@@ -212,9 +212,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.unpublishNode(
         node.node_id,
+        reason,
         effectiveEtag,
         `unpublish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
-        reason,
         selectedGroupIds,
       );
       setActiveOp(op);
@@ -240,9 +240,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.disableNode(
         node.node_id,
+        reason,
         effectiveEtag,
         `disable:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
-        reason,
         selectedGroupIds,
       );
       setActiveOp(op);
