@@ -13,8 +13,13 @@ import {
   DeviceAuthorizationReceipt,
   type DeviceAuthorizationReceiptData,
 } from '../../components/common/DeviceAuthorizationReceipt';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import {
+  DEVICE_STATUSES,
+  deviceStatusFilter,
+  deviceStatusLabel,
+} from '../../lib/memberWords';
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
 
@@ -29,19 +34,13 @@ function parseInitialUnconfirmedFilter(raw: string | null): UnconfirmedFilterVal
 }
 
 function parseInitialStatusFilter(raw: string | null): 'all' | DeviceStatus {
-  if (
-    raw === 'pending' ||
-    raw === 'authorized' ||
-    raw === 'revoked' ||
-    raw === 'rejected_over_limit'
-  ) {
-    return raw;
-  }
-  return 'all';
+  return deviceStatusFilter(raw) ?? 'all';
 }
 
 export function AdminDevicesListPage(): React.ReactElement {
   const { t, locale } = useI18n();
+  const inWords = (label: TranslationKey | null, code: string): string =>
+    label ? t(label) : code;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -267,10 +266,11 @@ export function AdminDevicesListPage(): React.ReactElement {
               }}
             >
               <option value="all">{t('admin.devices.filter.unconfirmedAll')}</option>
-              <option value="pending">pending</option>
-              <option value="authorized">authorized</option>
-              <option value="revoked">revoked</option>
-              <option value="rejected_over_limit">rejected_over_limit</option>
+              {DEVICE_STATUSES.map(([status, label]) => (
+                <option key={status} value={status}>
+                  {t(label)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -394,8 +394,9 @@ export function AdminDevicesListPage(): React.ReactElement {
                                   : 'badge-danger'
                             }`}
                             data-testid={`admin-device-status-${dev.device_id}`}
+                            data-status={dev.status}
                           >
-                            {dev.status}
+                            {inWords(deviceStatusLabel(dev.status), dev.status)}
                           </span>
                           {unconfirmed && (
                             <span

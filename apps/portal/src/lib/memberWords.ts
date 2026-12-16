@@ -1,4 +1,9 @@
-import type { DnsPolicyEvidence, EntitlementState } from '../api';
+import type {
+  DeviceStatus,
+  DnsPolicyEvidence,
+  EntitlementState,
+  GrantSource,
+} from '../api';
 import type { TranslationKey } from '../i18n';
 
 // Record makes a contract state added later fail typecheck until it has words.
@@ -33,6 +38,28 @@ const ENTITLEMENT_ATTENTION: ReadonlySet<string> = new Set([
   'past_due',
   'grace',
 ]);
+
+const DEVICE_STATUS_LABELS: Readonly<Record<DeviceStatus, TranslationKey>> = {
+  pending: 'member.devices.state.pending',
+  authorized: 'member.devices.state.authorized',
+  rejected_over_limit: 'member.devices.state.rejected_over_limit',
+  revoked: 'member.devices.state.revoked',
+};
+
+/**
+ * Every device status control reports, in contract order, with the words
+ * members already see for it. The admin device filter offers exactly these.
+ */
+export const DEVICE_STATUSES = Object.entries(DEVICE_STATUS_LABELS) as ReadonlyArray<
+  readonly [DeviceStatus, TranslationKey]
+>;
+
+const GRANT_SOURCE_LABELS: Readonly<Record<GrantSource, TranslationKey>> = {
+  admin_grant: 'admin.memberDetail.grants.source.adminGrant',
+  trial: 'admin.memberDetail.grants.source.trial',
+  compensation: 'admin.memberDetail.grants.source.compensation',
+  migration: 'admin.memberDetail.grants.source.migration',
+};
 
 const DNS_APPLY_LABELS: Readonly<Record<DnsPolicyEvidence['outcome'], TranslationKey>> = {
   applied: 'admin.nodeDetail.dnsEvidence.result.applied',
@@ -73,4 +100,20 @@ export function entitlementBadgeClass(code: string): string {
 /** The words for the node's DNS apply result, or null for an unknown result. */
 export function dnsApplyResultLabel(code: string): TranslationKey | null {
   return lookup(DNS_APPLY_LABELS, code);
+}
+
+/** The words for a device status, or null for a status this build does not know. */
+export function deviceStatusLabel(code: string): TranslationKey | null {
+  return lookup(DEVICE_STATUS_LABELS, code);
+}
+
+/** The status to filter by, or null when the value is not a contract status. */
+export function deviceStatusFilter(value: string | null): DeviceStatus | null {
+  if (value === null || !Object.hasOwn(DEVICE_STATUS_LABELS, value)) return null;
+  return value as DeviceStatus;
+}
+
+/** The words for where a manual access grant came from, or null when unknown. */
+export function grantSourceLabel(code: string): TranslationKey | null {
+  return lookup(GRANT_SOURCE_LABELS, code);
 }

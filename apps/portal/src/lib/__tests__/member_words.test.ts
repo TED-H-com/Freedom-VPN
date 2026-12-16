@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import type { DnsPolicyEvidence, EntitlementState } from '../../api';
+import type {
+  DeviceStatus,
+  DnsPolicyEvidence,
+  EntitlementState,
+  GrantSource,
+} from '../../api';
 import { en, zhTW } from '../../i18n';
 import {
+  DEVICE_STATUSES,
+  deviceStatusFilter,
+  deviceStatusLabel,
   dnsApplyResultLabel,
   ENTITLEMENT_STATES,
   entitlementBadgeClass,
   entitlementStateFilter,
   entitlementStateLabel,
+  grantSourceLabel,
 } from '../memberWords';
 
 // Typed as full records so the type check fails when the contract adds or
@@ -20,6 +29,20 @@ const CONTRACT_STATES: Record<EntitlementState, true> = {
   expired: true,
   suspended: true,
   closed: true,
+};
+
+const DEVICE_STATUS_CODES: Record<DeviceStatus, true> = {
+  pending: true,
+  authorized: true,
+  rejected_over_limit: true,
+  revoked: true,
+};
+
+const GRANT_SOURCES: Record<GrantSource, true> = {
+  admin_grant: true,
+  trial: true,
+  compensation: true,
+  migration: true,
 };
 
 const APPLY_RESULTS: Record<DnsPolicyEvidence['outcome'], true> = {
@@ -94,10 +117,44 @@ describe('src/lib/memberWords', () => {
     }
   });
 
+  it('TestMEM01_DeviceFilterOffersExactlyTheContractStatuses', () => {
+    const offered = DEVICE_STATUSES.map(([status]) => status);
+    expect([...offered].sort()).toEqual(Object.keys(DEVICE_STATUS_CODES).sort());
+    expect(new Set(offered).size).toBe(offered.length);
+    expect(deviceStatusFilter('revoked')).toBe('revoked');
+    expect(deviceStatusFilter('rejected_over_limit')).toBe('rejected_over_limit');
+    expect(deviceStatusFilter('approved')).toBeNull();
+    expect(deviceStatusFilter('all')).toBeNull();
+    expect(deviceStatusFilter(null)).toBeNull();
+    expect(deviceStatusFilter('constructor')).toBeNull();
+  });
+
+  it('TestMEM01_EveryDeviceStatusAndGrantSourceHasDistinctWordsInBothLanguages', () => {
+    for (const dict of [en, zhTW]) {
+      for (const [codes, label] of [
+        [Object.keys(DEVICE_STATUS_CODES), deviceStatusLabel],
+        [Object.keys(GRANT_SOURCES), grantSourceLabel],
+      ] as const) {
+        const words = codes.map((code) => {
+          const key = label(code);
+          expect(key, code).not.toBeNull();
+          const text = dict[key!];
+          expect(text, code).toBeTruthy();
+          expect(text).not.toBe(code);
+          return text;
+        });
+        expect(new Set(words).size).toBe(words.length);
+      }
+    }
+  });
+
   it('TestENT01_UnknownCodesStayAsControlReportsThem', () => {
     expect(entitlementStateLabel('refunded')).toBeNull();
     expect(entitlementStateLabel('hasOwnProperty')).toBeNull();
     expect(dnsApplyResultLabel('skipped')).toBeNull();
     expect(dnsApplyResultLabel('__proto__')).toBeNull();
+    expect(deviceStatusLabel('approved')).toBeNull();
+    expect(grantSourceLabel('gift')).toBeNull();
+    expect(grantSourceLabel('valueOf')).toBeNull();
   });
 });
