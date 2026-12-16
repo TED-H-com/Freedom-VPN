@@ -45,6 +45,7 @@ import type {
   MemberSelf,
   MemberUsageResponse,
   NodeDetail,
+  NodeIncarnationList,
   NodeListResponse,
   NodePatchRequest,
   OperationResource,
@@ -441,6 +442,19 @@ export class FreedomVpnApiClient {
     return this.callOperation({
       method: 'get',
       path: '/admin/nodes',
+      query,
+    });
+  }
+
+  /** Every install the node has had, newest first, one cursor page at a time. */
+  listNodeIncarnations(
+    nodeId: string,
+    query?: operations['listNodeIncarnations']['parameters']['query'],
+  ): Promise<NodeIncarnationList> {
+    return this.callOperation({
+      method: 'get',
+      path: '/admin/nodes/{node_id}/incarnations',
+      pathParams: { node_id: nodeId },
       query,
     });
   }

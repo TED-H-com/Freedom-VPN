@@ -28,6 +28,7 @@ import memberUsageJson from '../../../../contracts/examples/valid/MemberUsage.js
 import nodeDetailJson from '../../../../contracts/examples/valid/NodeDetail.json';
 import nodeDetailDnsEvidenceJson from '../../../../contracts/examples/valid/NodeDetail.dns-evidence.json';
 import nodeDetailDnsEvidenceNullJson from '../../../../contracts/examples/valid/NodeDetail.dns-evidence-null.json';
+import nodeIncarnationListJson from '../../../../contracts/examples/valid/NodeIncarnationList.json';
 import nodeListJson from '../../../../contracts/examples/valid/NodeList.json';
 import operationJson from '../../../../contracts/examples/valid/Operation.json';
 import policyDefinitionListJson from '../../../../contracts/examples/valid/PolicyDefinitionList.json';
@@ -66,6 +67,8 @@ import type {
   MemberSelf,
   MemberUsageResponse,
   NodeDetail,
+  NodeIncarnation,
+  NodeIncarnationList,
   NodeListResponse,
   OperationResource,
   PolicyDefinition,
@@ -107,6 +110,7 @@ export const CONTRACT_EXAMPLES_USED_BY_MOCKS = {
   NodeDetail: nodeDetailJson as unknown as NodeDetail,
   NodeDetailDnsEvidence: nodeDetailDnsEvidenceJson as unknown as NodeDetail,
   NodeDetailDnsEvidenceNull: nodeDetailDnsEvidenceNullJson as unknown as NodeDetail,
+  NodeIncarnationList: nodeIncarnationListJson as unknown as NodeIncarnationList,
   NodeList: nodeListJson as unknown as NodeListResponse,
   Operation: operationJson as unknown as OperationResource,
   PolicyDefinitionList:
@@ -828,6 +832,8 @@ export interface MockState {
   persona: MockPersona;
   forceSession401: boolean;
   nodes: Record<string, NodeDetail>;
+  /** Installs per node id, newest first; a node without an entry has none. */
+  nodeIncarnations: Record<string, NodeIncarnation[]>;
   groups: MemberGroup[];
   fleetConfig: FleetConfig;
   enrollments: Record<string, EnrollmentRecord>;
@@ -845,12 +851,26 @@ export interface MockState {
   idempotencyRecords: Record<string, { status: number; body: unknown }>;
 }
 
+// The seeded nodes start from the contract's node example, so each carries
+// that example's current install and the install it replaced.
+function buildInitialNodeIncarnations(
+  nodes: Record<string, NodeDetail>,
+): Record<string, NodeIncarnation[]> {
+  const out: Record<string, NodeIncarnation[]> = {};
+  for (const nodeId of Object.keys(nodes)) {
+    out[nodeId] = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.NodeIncarnationList.items);
+  }
+  return out;
+}
+
 export function createInitialMockState(persona: MockPersona = 'admin'): MockState {
   const baseOp = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.Operation);
+  const nodes = buildInitialNodeDetails();
   return {
     persona,
     forceSession401: false,
-    nodes: buildInitialNodeDetails(),
+    nodes,
+    nodeIncarnations: buildInitialNodeIncarnations(nodes),
     groups: [
       {
         group_id: PRIMARY_GROUP_ID,

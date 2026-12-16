@@ -3,6 +3,9 @@ import { en, type TranslationKey, zhTW } from '../../i18n';
 import {
   CONTROL_STATUSES,
   controlStatusLabel,
+  incarnationRetireReasonLabel,
+  incarnationStateBadgeClass,
+  incarnationStateLabel,
   LIFECYCLE_STATES,
   lifecycleStateLabel,
   PUBLICATION_INTENTS,
@@ -32,6 +35,12 @@ const CASES: Array<[string, (code: string) => TranslationKey | null, string[]]> 
     'lifecycle state',
     lifecycleStateLabel,
     ['enrolling', 'registered', 'revoked', 'retired'],
+  ],
+  ['install state', incarnationStateLabel, ['active', 'retired']],
+  [
+    'install retire reason',
+    incarnationRetireReasonLabel,
+    ['reinstall', 'revocation', 'supersession'],
   ],
 ];
 
@@ -76,5 +85,11 @@ describe('node state words', () => {
     for (const v of PUBLICATION_INTENTS) expect(publicationIntentLabel(v)).not.toBeNull();
     for (const v of CONTROL_STATUSES) expect(controlStatusLabel(v)).not.toBeNull();
     for (const v of LIFECYCLE_STATES) expect(lifecycleStateLabel(v)).not.toBeNull();
+  });
+
+  it('TestNODE02_InstallStatesHaveTheirOwnBadges', () => {
+    expect(incarnationStateBadgeClass('active')).toBe('badge-success');
+    expect(incarnationStateBadgeClass('retired')).toBe('badge-neutral');
+    expect(incarnationStateBadgeClass('constructor')).toBe('badge-neutral');
   });
 });

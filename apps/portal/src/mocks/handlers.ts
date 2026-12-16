@@ -15,6 +15,7 @@ import type {
   MemberPatchRequest,
   NodeDetail,
   NodeIdentityConflict,
+  NodeIncarnation,
   NodePatchRequest,
   NodeSummaryItem,
   OperationResource,
@@ -116,6 +117,22 @@ export const REVOKED_DEVICE_ID = '55555555-e7e8-4bd4-9f2c-a5836dd0d8ed';
 export const OVER_LIMIT_DEVICE_ID = '66666666-e7e8-4bd4-9f2c-a5836dd0d8ee';
 
 /** Replaces the primary member's manual access grants. */
+// Revoking or retiring a node ends its install in service, as control does;
+// the install stays current until a reinstall replaces it.
+function retireActiveInstall(nodeId: string, at: string): void {
+  for (const install of state.nodeIncarnations[nodeId] ?? []) {
+    if (install.state === 'active') {
+      install.state = 'retired';
+      install.retired_at = at;
+      install.retire_reason = 'revocation';
+    }
+  }
+}
+
+export function setMockNodeIncarnations(nodeId: string, items: NodeIncarnation[]): void {
+  state.nodeIncarnations[nodeId] = structuredClone(items);
+}
+
 export function setMockMemberGrants(grants: EntitlementGrant[]): void {
   state.memberDetail.grants = structuredClone(grants);
 }
@@ -647,6 +664,43 @@ export const handlers = [
     });
   }),
 
+  http.get('/api/v1/admin/nodes/:nodeId/incarnations', ({ request, params }) => {
+    const guard = checkSessionGuard(request, true);
+    if (guard) return guard;
+
+    const nodeId = String(params.nodeId);
+    if (!state.nodes[nodeId]) {
+      return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', `Node ${nodeId} not found.`);
+    }
+    // Control pages a node's installs newest first; the mock's cursor is the
+    // last install ID of the page before.
+    const url = new URL(request.url);
+    const cursorParam = url.searchParams.get('cursor');
+    const limitParam = Number(url.searchParams.get('limit') ?? '50');
+    if (!Number.isInteger(limitParam) || limitParam < 1 || limitParam > 100) {
+      return makeErrorResponse(400, 'VALIDATION_FAILED', 'limit must be 1..100', false, {
+        field: 'limit',
+      });
+    }
+    const items = state.nodeIncarnations[nodeId] ?? [];
+    let startIdx = 0;
+    if (cursorParam) {
+      const idx = items.findIndex((i) => i.incarnation_id === cursorParam);
+      if (idx >= 0) {
+        startIdx = idx + 1;
+      }
+    }
+    const pageItems = items.slice(startIdx, startIdx + limitParam);
+    const hasMore = startIdx + limitParam < items.length;
+    return HttpResponse.json({
+      items: pageItems,
+      next_cursor:
+        hasMore && pageItems.length > 0
+          ? (pageItems[pageItems.length - 1]?.incarnation_id ?? null)
+          : null,
+    });
+  }),
+
   http.patch('/api/v1/admin/nodes/:nodeId', async ({ request, params }) => {
     const guard = checkSessionGuard(request, true);
     if (guard) return guard;
@@ -746,6 +800,7 @@ export const handlers = [
     node.publication_observed = 'withdrawn';
     node.member_forwarding_observed = false;
     node.retired_at = '2026-10-28T15:05:00Z';
+    retireActiveInstall(nodeId, node.retired_at);
     const nextVer = String(BigInt(node.resource_version) + 1n);
     node.resource_version = nextVer;
 
@@ -943,6 +998,7 @@ export const handlers = [
     node.publication_intent = 'disabled';
     node.publication_observed = 'withdrawn';
     node.member_forwarding_observed = false;
+    retireActiveInstall(nodeId, new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
     node.config_generation.desired = nextGen;
     node.resource_version = nextVer;
     node.notes = `${node.notes ?? ''} [Revoked: ${body.reason}]`.trim();

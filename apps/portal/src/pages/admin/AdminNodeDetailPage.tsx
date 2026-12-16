@@ -36,6 +36,7 @@ import {
   nodeSettingsPatch,
   type NodeSettingsDraft,
 } from '../../lib/nodeSettings';
+import { NodeInstallsSection } from './NodeInstallsSection';
 
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
@@ -1587,6 +1588,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
           </dl>
         )}
       </section>
+
+      <NodeInstallsSection nodeId={node.node_id} />
 
       {/* Recent Errors & Diagnostics */}
       <section className="card" data-testid="node-recent-errors-section">

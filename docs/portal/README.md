@@ -80,6 +80,9 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
     1. Field absent (`!('usage_outbox' in node)` / `undefined`): `此伺服器尚未提供此欄位` / `Not projected by this server` (`node-usage-outbox-absent`).
     2. `null`: `尚無回報紀錄` / `No report yet` (`node-usage-outbox-null`).
     3. Object (`NodeUsageOutbox`): unacked count / bytes (`unacked_event_count` / `unacked_payload_bytes`), acked-through / last durable seq (`central_acked_through` / `last_durable_event_seq`), oldest unacked age computed relative to `observed_at`, archive bytes (`acked_archive_bytes`), and `observed_at` (`node-usage-outbox-values`).
+- **Installs of a node (`NodeInstallsSection.tsx` on `AdminNodeDetailPage.tsx`, `GET /api/v1/admin/nodes/{node_id}/incarnations`):**
+  - Lists every install (incarnation) newest first, 50 to a page with a page number: whether it is in service or retired and, in words, why it was retired (replaced by a reinstall, the node revoked or retired, or replaced by a newer install), which one is current, its enrollment, install and retire times in locale + UTC, the full node key fingerprint, and its own upload and download with the time of its last usage report (`incarnationStateLabel` and `incarnationRetireReasonLabel` in `src/lib/nodeStateWords.ts`).
+  - A node never installed says so. A read error shows in `node-installs-error` and the rest of the node page stays. Revoking or retiring the node refetches the list, so the install in service shows as retired (tests `TestNODE02_*` in `src/pages/__tests__/admin_node_installs.test.tsx` and `src/lib/__tests__/node_state_words.test.ts`).
 
 ---
 

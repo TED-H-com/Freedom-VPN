@@ -1,6 +1,8 @@
 import type {
   ControlStatus,
   LifecycleState,
+  NodeIncarnationRetireReason,
+  NodeIncarnationState,
   PublicationIntent,
   PublicationObserved,
   SafetyStatus,
@@ -42,6 +44,24 @@ const LIFECYCLE_LABELS: Readonly<Record<LifecycleState, TranslationKey>> = {
   registered: 'node.lifecycle.registered',
   revoked: 'node.lifecycle.revoked',
   retired: 'node.lifecycle.retired',
+};
+
+const INCARNATION_STATE_LABELS: Readonly<Record<NodeIncarnationState, TranslationKey>> = {
+  active: 'node.incarnationState.active',
+  retired: 'node.incarnationState.retired',
+};
+
+const INCARNATION_STATE_BADGES: Readonly<Record<NodeIncarnationState, string>> = {
+  active: 'badge-success',
+  retired: 'badge-neutral',
+};
+
+const INCARNATION_RETIRE_REASON_LABELS: Readonly<
+  Record<NodeIncarnationRetireReason, TranslationKey>
+> = {
+  reinstall: 'node.incarnationRetireReason.reinstall',
+  revocation: 'node.incarnationRetireReason.revocation',
+  supersession: 'node.incarnationRetireReason.supersession',
 };
 
 /** The publication settings the node list can filter by, in contract order. */
@@ -96,4 +116,21 @@ export function safetyStatusLabel(code: string): TranslationKey | null {
 /** The words for whether a node's identity is valid. */
 export function lifecycleStateLabel(code: string): TranslationKey | null {
   return lookup(LIFECYCLE_LABELS, code);
+}
+
+/** The words for whether one install of a node is still in service. */
+export function incarnationStateLabel(code: string): TranslationKey | null {
+  return lookup(INCARNATION_STATE_LABELS, code);
+}
+
+/** The badge colour for an install's state; an unknown state stays neutral. */
+export function incarnationStateBadgeClass(code: string): string {
+  return Object.hasOwn(INCARNATION_STATE_BADGES, code)
+    ? INCARNATION_STATE_BADGES[code as NodeIncarnationState]
+    : 'badge-neutral';
+}
+
+/** The words for why an install stopped. */
+export function incarnationRetireReasonLabel(code: string): TranslationKey | null {
+  return lookup(INCARNATION_RETIRE_REASON_LABELS, code);
 }
