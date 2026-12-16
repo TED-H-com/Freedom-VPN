@@ -380,8 +380,8 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
           update: makeUpdateWithState('rolled_back'),
         }),
         expectedKey: 'rolled_back_serving',
-        expectedZh: '在線，上次更新已回復至最後良好版本 (last_good)',
-        expectedEn: 'Online, update rolled back to verified last_good release',
+        expectedZh: '在線，上次更新已回復至最後正常版本',
+        expectedEn: 'Online; the last update was rolled back to the last good release',
       },
       {
         name: 'rule 12a: serviceable node with different release ids and update downloading',
@@ -848,8 +848,8 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
         nodeId: ROLLED_BACK_SERVING_NODE_ID,
         key: 'rolled_back_serving',
         badgeClass: 'badge-warning',
-        zh: '在線，上次更新已回復至最後良好版本 (last_good)',
-        en: 'Online, update rolled back to verified last_good release',
+        zh: '在線，上次更新已回復至最後正常版本',
+        en: 'Online; the last update was rolled back to the last good release',
       },
     ];
 
@@ -942,7 +942,7 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
       screen.queryByTestId('admin-overview-as-of') ??
       overview.querySelector('.page-header .badge');
     expect(asOfBadge).not.toBeNull();
-    expect(asOfBadge!.textContent).toBe('最近節點回報 (UTC)：2026-10-28T14:06:30Z');
+    expect(asOfBadge!.textContent).toBe('最近節點回報（UTC）：2026-10-28T14:06:30Z');
     expect(asOfBadge!.textContent).not.toContain('15:00:00Z');
     expect(screen.getByTestId('admin-overview-as-of')).toBe(asOfBadge);
 
@@ -1031,7 +1031,7 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
       screen.queryByTestId('admin-overview-as-of') ??
       overview.querySelector('.page-header .badge');
     expect(asOfBadge).not.toBeNull();
-    expect(asOfBadge!.textContent).toBe('最近節點回報 (UTC)：2026-10-28T14:06:30.5Z');
+    expect(asOfBadge!.textContent).toBe('最近節點回報（UTC）：2026-10-28T14:06:30.5Z');
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
     expect(asOfBadge!.textContent).toBe(

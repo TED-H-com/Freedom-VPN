@@ -180,6 +180,8 @@ Every word a screen shows comes from the locale dictionaries in `apps/portal/src
 
 Admin and member text names no spec sections, decision numbers or acceptance test codes; those belong in comments and tests.
 
+Labels, notices and error messages say what a value means in everyday words. They do not show HTTP methods, API paths, status codes, request headers or API field names; the reference and the tests keep those. Chinese text carries no English gloss in parentheses, apart from product names and standard abbreviations such as DNS, VPN, MFA, ID, IP, UTC, SHA-256 and bps.
+
 ---
 
 ## Development dependency advisory — 2026-10-31, Follow-up 19

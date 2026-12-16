@@ -50,10 +50,10 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
   - During the AT09-style provisional enrollment/publish window—when a node holds a valid signed `ServingLease` with `members: []` while desired `device_bindings` is non-empty—`AdminNodeDetailPage.tsx` renders `forwarding_block_reasons` containing `awaiting_member_grants` and the `lease`, `qos`, and `source_binding` checks carrying `error_code: "AWAITING_MEMBER_GRANTS"` as a **waiting state** (`badge-warning` / `banner-info`), never as a failure (`badge-danger` / `failed`):
     - `zh-TW`: `等待會員授權；節點會自動續租（最長 60 秒）`
     - `en`: `Waiting for member grants; the node renews automatically (within 60 s)`
-  - True lease expiration (`lease_expired` / `LEASE_EXPIRED`) retains its failure badge (`badge-danger`) and failure copy (`節點服務租約 (serving lease) 已過期，已停止接受會員流量。` / `Node serving lease has expired; member forwarding has stopped.`).
+  - True lease expiration (`lease_expired` / `LEASE_EXPIRED`) retains its failure badge (`badge-danger`) and failure copy (`節點的服務租約已過期，已停止轉送會員流量。` / `Node serving lease has expired; member forwarding has stopped.`).
 - **Node identity conflict projection (`NodeDetail.identity_conflict`, D-072):**
   - Absent (`undefined`) or `null` (for example on an offline node that has not yet submitted an mTLS observation): nothing is rendered (no placeholder text).
-  - `{ mapping_frozen: false, conflict_count: 0 }`: renders a quiet line in the node identity header (`無身分映射衝突 (no identity conflict)` / `No identity conflict`).
+  - `{ mapping_frozen: false, conflict_count: 0 }`: renders a quiet line in the node identity header (`沒有身分對應衝突` / `No identity conflict`).
   - `mapping_frozen: true`: renders a prominent `badge-danger` badge (`身分映射已凍結` / `Identity mapping frozen`), `conflict_count`, `last_conflict_at` formatted in the operator's locale with UTC, and the resolution link (`請撤銷此節點並重新註冊；系統不會自動解除凍結` / `Revoke this node and enrol it again; there is no automatic unfreeze`) pointing directly to the existing `#revoke-node-identity-btn` action. No unfreeze button exists, and endpoint hashes or addresses are never shown.
 
 ### 7. Contract Revision 12 Consumers: Device Restore Fences, `/admin/devices` Re-authorize, and Node `usage_outbox` (D-076, D-077, D-081, SECOPS-19)
@@ -201,7 +201,7 @@ as listed below.
 | 8 | `publication_intent` is `disabled` | `online_disabled_not_serving` | 在線，管理員已停用出口，未提供服務 | Online, disabled by admin, not serving traffic | `badge-danger` |
 | 9 | `publication_intent` is `unpublished` and `provisioning_state` is `ready` | `ready_unpublished_not_serving` | 已就緒，尚未上架，未提供服務 | Provisioned ready, unpublished, not serving traffic | `badge-danger` |
 | 10 | `publication_intent` is `unpublished` | `online_unpublished_not_ready_not_serving` | 在線，本機配置未就緒，尚未上架，未提供服務 | Online, provisioning not ready, unpublished, not serving traffic | `badge-danger` |
-| 11 | `isNodeServiceable(node)` and `update?.state === 'rolled_back'` | `rolled_back_serving` | 在線，上次更新已回復至最後良好版本 (last_good) | Online, update rolled back to verified last_good release | `badge-warning` |
+| 11 | `isNodeServiceable(node)` and `update?.state === 'rolled_back'` | `rolled_back_serving` | 在線，上次更新已回復至最後正常版本 | Online; the last update was rolled back to the last good release | `badge-warning` |
 | 12 | `isNodeServiceable(node)` | `online_serving` | 在線，正常提供出口服務 | Online, actively serving exit traffic | `badge-success` |
 | 13 | otherwise (`online`, `published`, not serviceable) | `online_published_not_serviceable` | 在線，已上架，服務條件未全部符合 | Online, published, not all serving conditions met | `badge-danger` |
 
@@ -210,7 +210,7 @@ On the Admin Overview (`AdminOverviewPage.tsx`, `buildAdminOverviewViewModel`),
 (`Date.parse`, to the millisecond; the first in list order wins a tie; an
 unreadable value is skipped), shown as the string the API returned, with no
 fixed floor, or `null` when no listed node has a readable report
-(`admin.overview.asOf`: `最近節點回報 (UTC)：{asOf}` /
+(`admin.overview.asOf`: `最近節點回報（UTC）：{asOf}` /
 `Latest node report (UTC): {asOf}`; `admin.overview.asOfNone`: `尚無節點回報` /
 `No node report yet`, `data-testid="admin-overview-as-of"`). The safety card
 description (`admin.overview.card.safetyFailedDesc`,

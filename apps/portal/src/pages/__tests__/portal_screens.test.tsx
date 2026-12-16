@@ -200,10 +200,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       PRIMARY_FUP_DEFINITION_ID,
     );
     expect(screen.getByTestId(`target-policy-gen-${OFFLINE_NODE_ID}`)).toHaveTextContent(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
     expect(screen.getByTestId(`target-policy-refs-${OFFLINE_NODE_ID}`)).toHaveTextContent(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
 
     // Target detail panel defaults to first target (PRIMARY_NODE_ID) and switches on Inspect Target click
@@ -214,12 +214,8 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
 
     await user.click(screen.getByTestId(`inspect-target-${OFFLINE_NODE_ID}`));
-    expect(screen.getByTestId('target-detail-policy-gen')).toHaveTextContent(
-      '尚未回報 (not yet reported)',
-    );
-    expect(screen.getByTestId('target-detail-policy-refs')).toHaveTextContent(
-      '尚未回報 (not yet reported)',
-    );
+    expect(screen.getByTestId('target-detail-policy-gen')).toHaveTextContent('尚未回報');
+    expect(screen.getByTestId('target-detail-policy-refs')).toHaveTextContent('尚未回報');
 
     // Run one-action Update All Nodes -> 202 accepted banner
     await user.click(screen.getByTestId('run-all-nodes-update-btn'));
@@ -258,7 +254,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     const { container } = renderAt('/admin/policies/fup', 'admin');
 
     expect(await screen.findByTestId('admin-fup-policy-page')).toBeInTheDocument();
-    expect(screen.getByTestId('fup-test-only-banner')).toHaveTextContent('TEST ONLY');
+    expect(screen.getByTestId('fup-test-only-banner')).toHaveTextContent(
+      '僅供測試（待決策）',
+    );
 
     // Valid submit
     await user.click(screen.getByTestId('fup-submit-btn'));
@@ -520,25 +518,25 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     // zh-TW wording for bootstrap-empty, last-good, and failing-retaining-last-good
     expect(screen.getByTestId('threat-feed-state-phishing-bootstrap')).toHaveTextContent(
-      '初始空白狀態',
+      '尚未完成第一次下載',
     );
     expect(screen.getByTestId('threat-feed-state-standard')).toHaveTextContent(
-      '正常運作：使用最新驗證通過之最後良好版本',
+      '正常：使用最近一次驗證通過的版本',
     );
     expect(screen.getByTestId('threat-feed-state-botnet-c2-feed')).toHaveTextContent(
-      '重新整理失敗：持續保留並使用上一版已驗證之最後良好版本',
+      '更新失敗：繼續使用上一個驗證通過的版本',
     );
 
     // Switch to English and verify en wording
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
     expect(screen.getByTestId('threat-feed-state-phishing-bootstrap')).toHaveTextContent(
-      'Bootstrap empty',
+      'First download not done yet',
     );
     expect(screen.getByTestId('threat-feed-state-standard')).toHaveTextContent(
-      'Healthy: serving verified last-good content',
+      'Healthy: serving the latest verified copy',
     );
     expect(screen.getByTestId('threat-feed-state-botnet-c2-feed')).toHaveTextContent(
-      'Refresh failing: retaining and serving verified last-good content',
+      'Refresh failing: still serving the last verified copy',
     );
 
     // ThreatFeedPayload.update_interval_seconds default 21600 + client bounds 300-604800 + server 422 field detail
@@ -609,7 +607,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'zh-TW');
     expect(screen.getByTestId('node-dns-evidence-not-reported')).toHaveTextContent(
-      '尚未回報 (not yet reported)',
+      '尚未回報',
     );
   });
 
@@ -666,7 +664,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'passed',
     );
     expect(screen.getByTestId('target-detail-candidate-health-null')).toHaveTextContent(
-      'candidate_health: null',
+      '尚未回報候選版本的健康檢查',
     );
 
     // 3. Target with no current receipt (waiting_online) shows explicit "no evidence" state rather than blanks
@@ -705,7 +703,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
     expect(screen.getByTestId('fleet-config-semantics-copy')).toHaveTextContent(
-      'applies only to serving leases issued or renewed after the change',
+      'applies only to serving leases issued or renewed after you save it',
     );
     expect(screen.getByTestId('fleet-config-semantics-copy')).toHaveTextContent(
       'Already issued leases keep their existing value until renewal',
@@ -813,7 +811,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(await screen.findByTestId('admin-node-detail-page')).toBeInTheDocument();
     expect(screen.getByTestId('node-identity-conflict-section')).toBeInTheDocument();
     expect(screen.getByTestId('node-identity-conflict-none')).toHaveTextContent(
-      '無身分映射衝突 (no identity conflict)',
+      '沒有身分對應衝突',
     );
     expect(screen.queryByTestId('node-identity-conflict-frozen-badge')).toBeNull();
 
@@ -847,7 +845,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'Identity mapping frozen',
     );
     expect(screen.getByTestId('node-identity-conflict-count')).toHaveTextContent(
-      'Conflict count (conflict_count): 2',
+      'Conflict count: 2',
     );
     expect(screen.getByTestId('node-identity-conflict-last-at')).toHaveTextContent(
       '2026-10-30T18:00:00Z',
@@ -897,7 +895,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-warning');
       expect(statusBadge).not.toHaveClass('badge-danger');
-      expect(statusBadge).toHaveTextContent('等待中 (waiting)');
+      expect(statusBadge).toHaveTextContent('等待中');
       expect(statusBadge).not.toHaveTextContent('failed');
       expect(screen.getByTestId(`node-check-error-code-${checkName}`)).toHaveTextContent(
         'AWAITING_MEMBER_GRANTS',
@@ -951,10 +949,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'zh-TW');
     expect(screen.getByTestId('node-lease-expired-failure-copy')).toHaveTextContent(
-      '節點服務租約 (serving lease) 已過期，已停止接受會員流量。',
+      '節點的服務租約已過期，已停止轉送會員流量。',
     );
     expect(screen.getByTestId('node-check-detail-lease')).toHaveTextContent(
-      '節點服務租約 (serving lease) 已過期，已停止接受會員流量。',
+      '節點的服務租約已過期，已停止轉送會員流量。',
     );
   });
 
