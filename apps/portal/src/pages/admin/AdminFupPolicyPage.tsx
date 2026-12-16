@@ -26,6 +26,7 @@ import {
   type FieldErrorLike,
 } from '../../lib/fieldErrors';
 import { validateFupPolicyDraft, type FupValidationError } from '../../lib/fup';
+import { fupOverrideProblems } from '../../lib/fupOverride';
 import {
   planDraftFrom,
   planDraftProblems,
@@ -67,27 +68,6 @@ function oneWeekFromToday(): string {
   return d.toISOString().replace('.000Z', 'Z');
 }
 
-const DEFAULT_FALLBACK_TIERS: FupTierDraftViewModel[] = [
-  {
-    tier_index: 0,
-    name_zh: '標準速率',
-    name_en: 'Normal Speed',
-    threshold_bytes: '0',
-    down_bps: '300000000',
-    up_bps: '300000000',
-    priority: 1,
-  },
-  {
-    tier_index: 1,
-    name_zh: '公平使用調整級距 1',
-    name_en: 'Fair Use Adjusted Tier 1',
-    threshold_bytes: '1000000000000',
-    down_bps: '25000000',
-    up_bps: '10000000',
-    priority: 3,
-  },
-];
-
 export function AdminFupPolicyPage(): React.ReactElement {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -104,18 +84,23 @@ export function AdminFupPolicyPage(): React.ReactElement {
     queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
   });
 
+  // The thresholds and speeds are the operator's business decision: with no
+  // fair-use policy yet the form starts empty, and otherwise from the policy.
   const [mode, setMode] = useState<PolicyMode>('shadow');
-  const [effectiveAt, setEffectiveAt] = useState('2026-11-01T00:00:00Z');
-  const [minimumRateBps, setMinimumRateBps] = useState('5000000');
+  const [fupCode, setFupCode] = useState('');
+  const [fupCodeProblem, setFupCodeProblem] = useState<FieldErrorLike | null>(null);
+  const [effectiveAt, setEffectiveAt] = useState('');
+  const [minimumRateBps, setMinimumRateBps] = useState('');
   // Reasons go into the audit log, so they start empty for the operator.
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
-  const [tiers, setTiers] = useState<FupTierDraftViewModel[]>(DEFAULT_FALLBACK_TIERS);
+  const [tiers, setTiers] = useState<FupTierDraftViewModel[]>([]);
   const [overrides, setOverrides] = useState<FairUseOverride[]>([]);
 
   const [newOverrideMemberId, setNewOverrideMemberId] = useState('');
-  const [newOverrideDownBps, setNewOverrideDownBps] = useState('100000000');
-  const [newOverrideUpBps, setNewOverrideUpBps] = useState('100000000');
+  const [newOverrideDownBps, setNewOverrideDownBps] = useState('');
+  const [newOverrideUpBps, setNewOverrideUpBps] = useState('');
+  const [overrideProblems, setOverrideProblems] = useState<FieldErrorLike[]>([]);
   const [newOverrideValidUntil, setNewOverrideValidUntil] = useState(oneWeekFromToday);
   const [newOverrideReason, setNewOverrideReason] = useState('');
   const [overrideReasonMissing, setOverrideReasonMissing] = useState(false);
@@ -200,13 +185,14 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const handleAddTier = () => {
     setTiers((prev) => [
       ...prev,
+      // A new tier starts empty; only tier 0's start at 0 bytes is fixed.
       {
         tier_index: prev.length,
-        name_zh: '新公平使用級距',
-        name_en: 'New Fair Use Tier',
-        threshold_bytes: '2500000000000',
-        down_bps: '10000000',
-        up_bps: '5000000',
+        name_zh: '',
+        name_en: '',
+        threshold_bytes: prev.length === 0 ? '0' : '',
+        down_bps: '',
+        up_bps: '',
         priority: Math.min(7, prev.length + 1),
       },
     ]);
@@ -219,21 +205,29 @@ export function AdminFupPolicyPage(): React.ReactElement {
   };
 
   const handleAddOverride = () => {
-    if (!newOverrideMemberId.trim()) return;
-    // Record who added the override and why; never invent either.
+    // Record who added the override, why, and the speeds the operator chose;
+    // never invent any of them.
+    const problems = fupOverrideProblems({
+      memberId: newOverrideMemberId,
+      downBps: newOverrideDownBps,
+      upBps: newOverrideUpBps,
+      validUntil: newOverrideValidUntil,
+    });
     const overrideReason = newOverrideReason.trim();
+    setOverrideProblems(problems);
     setOverrideNeedsAdmin(!adminId);
     setOverrideReasonMissing(overrideReason === '');
-    if (!adminId || overrideReason === '') {
+    if (problems.length > 0 || !adminId || overrideReason === '') {
       return;
     }
     const actorId = adminId;
+    const memberId = newOverrideMemberId.trim();
     setOverrides((prev) => [
-      ...prev.filter((o) => o.member_id !== newOverrideMemberId.trim()),
+      ...prev.filter((o) => o.member_id !== memberId),
       {
-        member_id: newOverrideMemberId.trim(),
-        down_bps: Number.parseInt(newOverrideDownBps, 10) || 100000000,
-        up_bps: Number.parseInt(newOverrideUpBps, 10) || 100000000,
+        member_id: memberId,
+        down_bps: Number(newOverrideDownBps.trim()),
+        up_bps: Number(newOverrideUpBps.trim()),
         priority: 1,
         valid_until: newOverrideValidUntil.trim(),
         reason: overrideReason,
@@ -241,6 +235,8 @@ export function AdminFupPolicyPage(): React.ReactElement {
       },
     ]);
     setNewOverrideMemberId('');
+    setNewOverrideDownBps('');
+    setNewOverrideUpBps('');
     setNewOverrideReason('');
   };
 
@@ -259,7 +255,16 @@ export function AdminFupPolicyPage(): React.ReactElement {
     setValidationErrors(validation.valid ? [] : validation.errors);
     const revisionReason = reason.trim();
     setReasonMissing(revisionReason === '');
-    if (!validation.valid || revisionReason === '') {
+    // The first fair-use policy needs the operator's own code.
+    const code = fupCode.trim();
+    let codeProblem: FieldErrorLike | null = null;
+    if (!fupDef && code === '') {
+      codeProblem = { field: '/code', reason: 'required' };
+    } else if (!fupDef && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(code)) {
+      codeProblem = { field: '/code', reason: 'format' };
+    }
+    setFupCodeProblem(codeProblem);
+    if (!validation.valid || revisionReason === '' || codeProblem) {
       return;
     }
 
@@ -275,7 +280,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
             reason: revisionReason,
           })
         : {
-            code: 'standard-fup',
+            code,
             type: 'fair_use',
             schema_version: 1,
             reason: revisionReason,
@@ -376,10 +381,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
         </div>
       </div>
 
-      {/* Mandatory TEST ONLY notice (AGENTS.md §1) */}
-      <div className="alert alert-warning" role="note" data-testid="fup-test-only-banner">
-        {t('admin.fup.testOnlyBanner')}
-      </div>
+      {/* No policy yet: every threshold and speed is the operator's own. */}
+      {!fupDef && (
+        <div className="alert alert-info" role="note" data-testid="fup-no-policy-note">
+          {t('admin.fup.noPolicyNote')}
+        </div>
+      )}
 
       <ApiErrorAlert error={apiError} testId="fup-api-error" />
 
@@ -422,6 +429,32 @@ export function AdminFupPolicyPage(): React.ReactElement {
 
       <form className="card" onSubmit={(e) => void handleSubmit(e)}>
         <div className="form-grid">
+          {!fupDef && (
+            <div className="form-group">
+              <label htmlFor="fup-code-input">{t('admin.fup.policyCodeLabel')}</label>
+              <input
+                id="fup-code-input"
+                data-testid="fup-code-input"
+                className="mono"
+                value={fupCode}
+                aria-required="true"
+                aria-invalid={fupCodeProblem !== null}
+                aria-describedby={fupCodeProblem ? 'fup-code-problem' : undefined}
+                onChange={(e) => setFupCode(e.target.value)}
+              />
+              {fupCodeProblem && (
+                <div
+                  id="fup-code-problem"
+                  className="text-danger"
+                  role="alert"
+                  style={{ fontSize: '0.85rem' }}
+                  data-testid="fup-code-problem"
+                >
+                  {describeFieldError(fupCodeProblem, t)}
+                </div>
+              )}
+            </div>
+          )}
           <div className="form-group">
             <label htmlFor="fup-mode">{t('admin.fup.modeLabel')}</label>
             <select
@@ -439,6 +472,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
             <label htmlFor="fup-effective-at">{t('admin.fup.effectiveAtLabel')}</label>
             <input
               id="fup-effective-at"
+              data-testid="fup-effective-at-input"
               className="mono"
               value={effectiveAt}
               onChange={(e) => setEffectiveAt(e.target.value)}
@@ -541,6 +575,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
                     />
                     <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
                       {(() => {
+                        if (tier.threshold_bytes.trim() === '') return null;
                         try {
                           return formatBytesDual(tier.threshold_bytes);
                         } catch {
@@ -562,6 +597,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
                     />
                     <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
                       {(() => {
+                        if (tier.down_bps.trim() === '') return null;
                         try {
                           return formatBpsMbps(tier.down_bps);
                         } catch {
@@ -611,6 +647,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
                   </td>
                 </tr>
               ))}
+              {tiers.length === 0 && (
+                <tr data-testid="fup-no-tiers">
+                  <td colSpan={7}>{t('admin.fup.noTiers')}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -636,6 +677,8 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <label htmlFor="fup-override-down">{t('admin.fup.col.down')}</label>
               <input
                 id="fup-override-down"
+                data-testid="fup-override-down-input"
+                inputMode="numeric"
                 className="mono"
                 value={newOverrideDownBps}
                 onChange={(e) => setNewOverrideDownBps(e.target.value)}
@@ -645,6 +688,8 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <label htmlFor="fup-override-up">{t('admin.fup.col.up')}</label>
               <input
                 id="fup-override-up"
+                data-testid="fup-override-up-input"
+                inputMode="numeric"
                 className="mono"
                 value={newOverrideUpBps}
                 onChange={(e) => setNewOverrideUpBps(e.target.value)}
@@ -689,6 +734,20 @@ export function AdminFupPolicyPage(): React.ReactElement {
               </button>
             </div>
           </div>
+          {overrideProblems.length > 0 && (
+            <div
+              className="alert alert-danger"
+              role="alert"
+              style={{ marginTop: '0.5rem' }}
+              data-testid="fup-override-problems"
+            >
+              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                {overrideProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {overrideNeedsAdmin && (
             <div
               className="text-danger"

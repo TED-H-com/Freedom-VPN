@@ -141,6 +141,28 @@ async function typeInto(
   await user.paste(text);
 }
 
+async function typeOverrideSpeeds(
+  user: ReturnType<typeof userEvent.setup>,
+  down: string,
+  up: string,
+) {
+  await typeInto(user, screen.getByTestId('fup-override-down-input'), down);
+  await typeInto(user, screen.getByTestId('fup-override-up-input'), up);
+}
+
+/** The mock policies without a fair-use policy, as before the first one. */
+function withoutFairUsePolicy() {
+  server.use(
+    http.get('/api/v1/admin/policies', () => {
+      const list = buildInitialPolicyDefinitions();
+      return HttpResponse.json({
+        items: list.items.filter((d) => d.type !== 'fair_use'),
+        next_cursor: null,
+      });
+    }),
+  );
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -300,11 +322,15 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
     const { container } = renderFupPage('en');
     try {
       await screen.findByTestId('admin-fup-policy-page');
+      expect(screen.getByTestId('fup-override-down-input')).toHaveValue('');
+      expect(screen.getByTestId('fup-override-up-input')).toHaveValue('');
       await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeOverrideSpeeds(user, '50000000', '20000000');
       await typeInto(user, screen.getByTestId('fup-override-reason'), 'Exam week');
       await user.click(screen.getByTestId('fup-add-override-btn'));
       expect(screen.getByTestId(`fup-override-row-${MEMBER_ID}`)).toBeInTheDocument();
       expect(screen.queryByTestId('fup-override-needs-admin')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('fup-override-problems')).not.toBeInTheDocument();
 
       await typeInto(user, screen.getByTestId('fup-reason'), 'Exam week override');
       await user.click(screen.getByTestId('fup-submit-btn'));
@@ -315,6 +341,8 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
       const added = overrides.find((o) => o.member_id === MEMBER_ID);
       expect(added?.actor_id).toBe(MOCK_ADMIN_ID);
       expect(added?.reason).toBe('Exam week');
+      expect(added?.down_bps).toBe(50000000);
+      expect(added?.up_bps).toBe(20000000);
       expect(sent?.reason).toBe('Exam week override');
       expect(added?.valid_until).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/);
       expect(Date.parse(added?.valid_until ?? '')).toBeGreaterThan(Date.now());
@@ -346,6 +374,7 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
       renderFupPage(locale);
       await screen.findByTestId('admin-fup-policy-page');
       await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeOverrideSpeeds(user, '50000000', '20000000');
       await typeInto(user, screen.getByTestId('fup-override-reason'), 'Exam week');
       await user.click(screen.getByTestId('fup-add-override-btn'));
       expect(screen.getByTestId('fup-override-needs-admin')).toHaveTextContent(text);
@@ -373,6 +402,7 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
           screen.getByTestId('fup-override-member-id-input'),
           MEMBER_ID,
         );
+        await typeOverrideSpeeds(user, '50000000', '20000000');
         await user.click(screen.getByTestId('fup-add-override-btn'));
         expect(screen.getByTestId('fup-override-reason-required')).toHaveTextContent(
           line,
@@ -394,5 +424,177 @@ describe('Admin fair-use page: overrides name the admin (§11.1)', () => {
         capture.stop();
       }
     }, 15000);
+  }
+});
+
+describe("Admin fair-use page: the operator's own thresholds and speeds", () => {
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        note: 'No fair-use policy is published yet',
+        noTiers: 'No tiers yet.',
+        emptyTiers: 'Define at least one tier (tier 0).',
+        codeRequired: 'Code: Required',
+        codeFormat: 'Code: Not in the expected format',
+        nameZh: 'Tier 0: Chinese name',
+        nameEn: 'Tier 0: English name',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        note: '目前還沒有發布公平使用政策',
+        noTiers: '還沒有級距。',
+        emptyTiers: '至少必須定義一個級距（級距 0）。',
+        codeRequired: '代碼：必須填寫',
+        codeFormat: '代碼：格式不符',
+        nameZh: '級距 0：中文名稱',
+        nameEn: '級距 0：英文名稱',
+      },
+    ],
+  ] as const) {
+    it(`TestFUP_FirstPolicyStartsEmptyAndTakesTheOperatorsCode_${locale}`, async () => {
+      const user = userEvent.setup();
+      withoutFairUsePolicy();
+      const capture = capturePolicyCreates();
+      const { container } = renderFupPage(locale);
+      try {
+        await screen.findByTestId('admin-fup-policy-page');
+        expect(screen.getByTestId('fup-no-policy-note')).toHaveTextContent(text.note);
+        expect(screen.getByTestId('fup-no-tiers')).toHaveTextContent(text.noTiers);
+        expect(screen.queryByTestId('fup-tier-row-0')).not.toBeInTheDocument();
+        expect(screen.getByTestId('fup-code-input')).toHaveValue('');
+        expect(screen.getByTestId('fup-effective-at-input')).toHaveValue('');
+        expect(screen.getByTestId('fup-min-rate-input')).toHaveValue('');
+
+        // Nothing is sent while the policy is empty or has no code.
+        await typeInto(user, screen.getByTestId('fup-reason'), 'First fair-use policy');
+        await user.click(screen.getByTestId('fup-submit-btn'));
+        expect(await screen.findByTestId('fup-validation-errors')).toHaveTextContent(
+          text.emptyTiers,
+        );
+        expect(screen.getByTestId('fup-code-problem')).toHaveTextContent(
+          text.codeRequired,
+        );
+        expect(screen.getByTestId('fup-code-input')).toHaveAttribute(
+          'aria-invalid',
+          'true',
+        );
+
+        // A new tier starts blank; only tier 0's start at 0 bytes is filled.
+        await user.click(screen.getByTestId('fup-add-tier-btn'));
+        expect(screen.queryByTestId('fup-no-tiers')).not.toBeInTheDocument();
+        expect(screen.getByTestId('fup-tier-threshold-0')).toHaveValue('0');
+        expect(screen.getByTestId('fup-tier-down-0')).toHaveValue('');
+        expect(screen.getByTestId('fup-tier-up-0')).toHaveValue('');
+        expect(screen.getByLabelText(text.nameZh)).toHaveValue('');
+        expect(screen.getByLabelText(text.nameEn)).toHaveValue('');
+
+        await typeInto(user, screen.getByLabelText(text.nameZh), '一般');
+        await typeInto(user, screen.getByLabelText(text.nameEn), 'Standard');
+        await typeInto(user, screen.getByTestId('fup-tier-down-0'), '300000000');
+        await typeInto(user, screen.getByTestId('fup-tier-up-0'), '100000000');
+        await typeInto(
+          user,
+          screen.getByTestId('fup-effective-at-input'),
+          '2027-01-01T00:00:00Z',
+        );
+        await typeInto(user, screen.getByTestId('fup-min-rate-input'), '1000000');
+        await typeInto(user, screen.getByTestId('fup-code-input'), 'Home Plan');
+        await user.click(screen.getByTestId('fup-submit-btn'));
+        expect(await screen.findByTestId('fup-code-problem')).toHaveTextContent(
+          text.codeFormat,
+        );
+        expect(screen.queryByTestId('fup-validation-errors')).not.toBeInTheDocument();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+
+        await typeInto(user, screen.getByTestId('fup-code-input'), 'home-fair-use');
+        await user.click(screen.getByTestId('fup-submit-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+        expect(screen.queryByTestId('fup-code-problem')).not.toBeInTheDocument();
+        const sent = capture.bodies[0];
+        expect(sent).toMatchObject({
+          code: 'home-fair-use',
+          type: 'fair_use',
+          reason: 'First fair-use policy',
+        });
+        const payload = sent?.type === 'fair_use' ? sent.payload : undefined;
+        expect(payload?.effective_at).toBe('2027-01-01T00:00:00Z');
+        expect(payload?.minimum_rate).toEqual({ down_bps: 1000000, up_bps: 1000000 });
+        expect(payload?.tiers).toEqual([
+          {
+            threshold_bytes: '0',
+            down_bps: 300000000,
+            up_bps: 100000000,
+            priority: 1,
+            display_name: { 'zh-TW': '一般', en: 'Standard' },
+          },
+        ]);
+        await assertAccessible(container);
+      } finally {
+        capture.stop();
+      }
+    }, 20000);
+  }
+
+  for (const [locale, lines] of [
+    [
+      'en',
+      {
+        down: 'Download speed: Required',
+        up: 'Upload speed: Required',
+        invalid: 'Download speed: Not valid',
+        member: 'Member ID: Not in the expected format',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        down: '下行速率：必須填寫',
+        up: '上行速率：必須填寫',
+        invalid: '下行速率：內容不符合規則',
+        member: '會員 ID：格式不符',
+      },
+    ],
+  ] as const) {
+    it(`TestFUP_OverrideNeedsTheOperatorsOwnSpeeds_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderFupPage(locale);
+      await screen.findByTestId('admin-fup-policy-page');
+      await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeInto(user, screen.getByTestId('fup-override-reason'), 'Exam week');
+      await user.click(screen.getByTestId('fup-add-override-btn'));
+      const problems = screen.getByTestId('fup-override-problems');
+      expect(problems).toHaveTextContent(lines.down);
+      expect(problems).toHaveTextContent(lines.up);
+      expect(
+        screen.queryByTestId(`fup-override-row-${MEMBER_ID}`),
+      ).not.toBeInTheDocument();
+
+      await typeOverrideSpeeds(user, '50 Mbps', '20000000');
+      await typeInto(
+        user,
+        screen.getByTestId('fup-override-member-id-input'),
+        'member-a',
+      );
+      await user.click(screen.getByTestId('fup-add-override-btn'));
+      expect(screen.getByTestId('fup-override-problems')).toHaveTextContent(
+        lines.invalid,
+      );
+      expect(screen.getByTestId('fup-override-problems')).toHaveTextContent(lines.member);
+      expect(screen.getByTestId('fup-override-problems')).not.toHaveTextContent(lines.up);
+
+      await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeOverrideSpeeds(user, '50000000', '20000000');
+      await user.click(screen.getByTestId('fup-add-override-btn'));
+      expect(screen.queryByTestId('fup-override-problems')).not.toBeInTheDocument();
+      expect(screen.getByTestId(`fup-override-row-${MEMBER_ID}`)).toBeInTheDocument();
+      // The fields clear for the next override.
+      expect(screen.getByTestId('fup-override-down-input')).toHaveValue('');
+      expect(screen.getByTestId('fup-override-up-input')).toHaveValue('');
+      await assertAccessible(container);
+    }, 20000);
   }
 });
