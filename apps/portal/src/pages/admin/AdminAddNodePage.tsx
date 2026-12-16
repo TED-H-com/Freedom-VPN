@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient, type EnrollmentCreateResponse } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -8,35 +9,19 @@ export function AdminAddNodePage(): React.ReactElement {
   const { t } = useI18n();
   const [delivery, setDelivery] = useState<'preinstalled' | 'installer'>('preinstalled');
   const [reinstallNodeId, setReinstallNodeId] = useState('');
-  const [name, setName] = useState('Taichung Edge 01');
-  const [region, setRegion] = useState('tw-taichung');
-  const [groups, setGroups] = useState('63575bae-2d23-45c0-ae11-ba6bb9ace34a');
+  // Every field starts empty: the node's name, region and groups are the
+  // operator's to choose, and an enrollment needs none of them.
+  const [name, setName] = useState('');
+  const [region, setRegion] = useState('');
+  const [groupIds, setGroupIds] = useState<readonly string[]>([]);
   const [expiresHours, setExpiresHours] = useState(168);
-  const [notes, setNotes] = useState('Pre-installed appliance box (TEST ONLY)');
+  const [notes, setNotes] = useState('');
 
-  useEffect(() => {
-    void apiClient
-      .listAdminGroups({ limit: 50 })
-      .then((res) => {
-        const firstGroup = res.items[0];
-        if (firstGroup) {
-          const validIds = new Set(res.items.map((g) => g.group_id));
-          setGroups((prev) => {
-            const currentIds = prev
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean);
-            if (currentIds.length === 0 || !currentIds.every((id) => validIds.has(id))) {
-              return firstGroup.group_id;
-            }
-            return prev;
-          });
-        }
-      })
-      .catch(() => {
-        // Keep default if group list is unavailable
-      });
-  }, []);
+  const groupsQuery = useQuery({
+    queryKey: ['admin', 'groups'],
+    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+  });
+  const groups = groupsQuery.data?.items ?? [];
 
   // Held strictly in volatile component memory only (§18.2); never persisted to storage or URL.
   const [createdEnrollment, setCreatedEnrollment] =
@@ -49,25 +34,6 @@ export function AdminAddNodePage(): React.ReactElement {
     setError(null);
     setCopied(false);
     try {
-      let groupIds = groups
-        .split(',')
-        .map((g) => g.trim())
-        .filter(Boolean);
-      if (
-        groupIds.length === 1 &&
-        groupIds[0] === '63575bae-2d23-45c0-ae11-ba6bb9ace34a'
-      ) {
-        try {
-          const grpRes = await apiClient.listAdminGroups({ limit: 50 });
-          const firstGroup = grpRes.items[0];
-          if (firstGroup && !grpRes.items.some((g) => g.group_id === groupIds[0])) {
-            groupIds = [firstGroup.group_id];
-            setGroups(firstGroup.group_id);
-          }
-        } catch {
-          // Keep current groupIds
-        }
-      }
       const hours = Number(expiresHours) || (delivery === 'installer' ? 0.25 : 168);
       const clampedSeconds = Math.min(604800, Math.max(60, Math.round(hours * 3600)));
       const response = await apiClient.createEnrollment({
@@ -76,7 +42,7 @@ export function AdminAddNodePage(): React.ReactElement {
         expires_in_seconds: clampedSeconds,
         name: name.trim() || undefined,
         region: region.trim() || undefined,
-        member_group_ids: groupIds,
+        member_group_ids: [...groupIds],
         notes: notes.trim() || undefined,
       });
       setCreatedEnrollment(response);
@@ -218,15 +184,6 @@ export function AdminAddNodePage(): React.ReactElement {
             </div>
 
             <div className="form-group">
-              <label htmlFor="enr-groups">{t('admin.enrollment.form.groups')}</label>
-              <input
-                id="enr-groups"
-                value={groups}
-                onChange={(e) => setGroups(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
               <label htmlFor="enr-expires">
                 {t('admin.enrollment.form.expiresHours')}
               </label>
@@ -241,6 +198,46 @@ export function AdminAddNodePage(): React.ReactElement {
               />
             </div>
           </div>
+
+          <fieldset className="form-group" data-testid="enr-groups">
+            <legend>{t('admin.enrollment.form.groups')}</legend>
+            <div
+              id="enr-groups-hint"
+              style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+            >
+              {t('admin.enrollment.form.groupsHint')}
+            </div>
+            <ApiErrorAlert error={groupsQuery.error} testId="enr-groups-error" />
+            {groupsQuery.isLoading && (
+              <div role="status">{t('admin.enrollment.form.groupsLoading')}</div>
+            )}
+            {groupsQuery.data && groups.length === 0 && (
+              <div data-testid="enr-no-groups">
+                {t('admin.enrollment.form.noGroups')}{' '}
+                <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
+              </div>
+            )}
+            {groups.map((g) => (
+              <div key={g.group_id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    data-testid={`enr-group-${g.group_id}`}
+                    aria-describedby="enr-groups-hint"
+                    checked={groupIds.includes(g.group_id)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setGroupIds((prev) => {
+                        const rest = prev.filter((id) => id !== g.group_id);
+                        return checked ? [...rest, g.group_id] : rest;
+                      });
+                    }}
+                  />{' '}
+                  {g.name} <span className="mono">{g.code}</span>
+                </label>
+              </div>
+            ))}
+          </fieldset>
 
           <div className="form-group">
             <label htmlFor="enr-notes">{t('admin.enrollment.form.notes')}</label>
