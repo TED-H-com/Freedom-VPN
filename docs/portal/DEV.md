@@ -172,6 +172,16 @@ VITE_AUTH_BASE_URL=/auth \
 npm run build
 ```
 
+## Screen text and translations
+
+Every word a screen shows comes from the locale dictionaries in `apps/portal/src/i18n/`: `zh-TW.ts` defines the keys and `en.ts` must translate each one, so a missing English key fails `npm run typecheck`. Screens call `t('key', { name: value })` from `useI18n()`; placeholders are written `{name}` and must match in both languages.
+
+`src/i18n/__tests__/screen_text.test.ts` reads every screen under `src/pages` and every component under `src/components` and fails on fixed English text: JSX text, `aria-label`, `title`, `placeholder` and `alt` values, and string literals that JSX renders. Identifiers (`snake_case` or with digits), acronyms, product and platform names, a slug or domain given as an example, a JSON example, and an `<option>` whose text is its own value pass. When the test lists a new line, add a key to both dictionaries rather than widening those exceptions.
+
+Admin and member text names no spec sections, decision numbers or acceptance test codes; those belong in comments and tests.
+
+---
+
 ## Development dependency advisory — 2026-10-31, Follow-up 19
 
 Dependabot alert #22 reports `minimatch < 11.0.1`,

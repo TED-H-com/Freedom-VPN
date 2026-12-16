@@ -194,7 +194,7 @@ export function AdminAddNodePage(): React.ReactElement {
                 data-testid="enr-reinstall-node-id-input"
                 className="mono"
                 value={reinstallNodeId}
-                placeholder="Optional UUID for existing node reinstall"
+                placeholder={t('admin.enrollment.form.reinstallNodeIdPlaceholder')}
                 onChange={(e) => setReinstallNodeId(e.target.value)}
               />
             </div>

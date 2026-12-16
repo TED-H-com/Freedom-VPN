@@ -112,7 +112,9 @@ export function MemberUsagePage(): React.ReactElement {
           <span className="stat-value mono" style={{ fontSize: '1.35rem' }}>
             {formatBytesDual(u.totals.total_bytes)}
           </span>
-          <span className="stat-subtext mono">raw: {u.totals.total_bytes} B</span>
+          <span className="stat-subtext mono">
+            {t('member.usage.exactBytes', { bytes: String(u.totals.total_bytes) })}
+          </span>
         </div>
 
         <div className="stat-card">
@@ -120,7 +122,9 @@ export function MemberUsagePage(): React.ReactElement {
           <span className="stat-value mono" style={{ fontSize: '1.25rem' }}>
             {formatBytesDual(u.totals.upload_bytes)}
           </span>
-          <span className="stat-subtext mono">raw: {u.totals.upload_bytes} B</span>
+          <span className="stat-subtext mono">
+            {t('member.usage.exactBytes', { bytes: String(u.totals.upload_bytes) })}
+          </span>
         </div>
 
         <div className="stat-card">
@@ -128,7 +132,9 @@ export function MemberUsagePage(): React.ReactElement {
           <span className="stat-value mono" style={{ fontSize: '1.25rem' }}>
             {formatBytesDual(u.totals.download_bytes)}
           </span>
-          <span className="stat-subtext mono">raw: {u.totals.download_bytes} B</span>
+          <span className="stat-subtext mono">
+            {t('member.usage.exactBytes', { bytes: String(u.totals.download_bytes) })}
+          </span>
         </div>
 
         <div className="stat-card" data-testid="usage-speed-status-card">

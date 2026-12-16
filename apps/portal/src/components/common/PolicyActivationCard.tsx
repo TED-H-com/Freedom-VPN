@@ -114,11 +114,14 @@ export function PolicyActivationCard({
               {t('admin.policies.confirmDialogTitle')}
             </h3>
             <div className="mono" style={{ fontSize: '0.82rem', marginBottom: '10px' }}>
-              Definition: {pending.definition.code} ({pending.definition.type}) ｜ ETag:
-              &quot;
-              {pending.definition.resource_version}&quot; ｜ Active Revision:{' '}
-              {pending.definition.active_revision?.revision ?? '—'} → Target Revision: #
-              {pending.targetSummary.revision} ({pending.targetSummary.revision_id})
+              {t('admin.policies.confirmSummary', {
+                code: String(pending.definition.code),
+                type: String(pending.definition.type),
+                etag: String(pending.definition.resource_version),
+                active: String(pending.definition.active_revision?.revision ?? '—'),
+                target: String(pending.targetSummary.revision),
+                targetId: String(pending.targetSummary.revision_id),
+              })}
             </div>
 
             <div
@@ -130,11 +133,11 @@ export function PolicyActivationCard({
                 <div
                   style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}
                 >
-                  Current Active Revision (
-                  {pending.definition.active_revision
-                    ? `#${pending.definition.active_revision.revision}`
-                    : 'none'}
-                  )
+                  {t('admin.policies.currentRevisionTitle', {
+                    revision: pending.definition.active_revision
+                      ? `#${pending.definition.active_revision.revision}`
+                      : t('common.none'),
+                  })}
                 </div>
                 <pre
                   className="mono"
@@ -157,7 +160,9 @@ export function PolicyActivationCard({
                 <div
                   style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}
                 >
-                  Target Revision (#{pending.targetSummary.revision})
+                  {t('admin.policies.targetRevisionTitle', {
+                    revision: String(pending.targetSummary.revision),
+                  })}
                 </div>
                 <pre
                   className="mono"
@@ -179,7 +184,9 @@ export function PolicyActivationCard({
             </div>
 
             <div className="form-group">
-              <label htmlFor="policy-activate-reason-input">Activation Reason</label>
+              <label htmlFor="policy-activate-reason-input">
+                {t('admin.policies.activationReasonLabel')}
+              </label>
               <input
                 id="policy-activate-reason-input"
                 data-testid="policy-activate-reason-input"
@@ -223,10 +230,10 @@ export function PolicyActivationCard({
         <table className="data-table" data-testid="policy-definitions-table">
           <thead>
             <tr>
-              <th>Definition / Schema</th>
-              <th>Active / Generation</th>
-              <th>Revisions</th>
-              <th>Action</th>
+              <th>{t('admin.policies.col.definition')}</th>
+              <th>{t('admin.policies.col.active')}</th>
+              <th>{t('admin.policies.col.revisions')}</th>
+              <th>{t('admin.policies.col.action')}</th>
             </tr>
           </thead>
           <tbody>
@@ -244,11 +251,17 @@ export function PolicyActivationCard({
                       className="mono"
                       style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
                     >
-                      {def.type} · {def.definition_id} · rv={def.resource_version}
+                      {def.type} · {def.definition_id} ·{' '}
+                      {t('admin.policies.resourceVersion', {
+                        version: String(def.resource_version),
+                      })}
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: '0.82rem' }}>
-                    active: #{def.active_revision?.revision ?? '—'} (gen {def.generation})
+                    {t('admin.policies.activeSummary', {
+                      revision: String(def.active_revision?.revision ?? '—'),
+                      generation: String(def.generation),
+                    })}
                   </td>
                   <td className="mono" style={{ fontSize: '0.8rem' }}>
                     {revisions.map((r) => `#${r.revision}`).join(', ') || '—'}

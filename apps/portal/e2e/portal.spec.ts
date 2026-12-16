@@ -284,7 +284,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.goto('/member/usage');
       await expect(page.getByTestId('member-usage-page')).toBeVisible();
       await expect(page.getByTestId('usage-total-card')).toContainText(
-        'raw: 18014398509481988 B',
+        '18014398509481988',
       );
       await expect(page.getByTestId('usage-as-of-badge')).toContainText(/Z\)/);
       await expect(page.getByTestId('honest-metering-banner')).toBeVisible();

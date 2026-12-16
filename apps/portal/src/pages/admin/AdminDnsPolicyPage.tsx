@@ -55,7 +55,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   if (dnsQuery.isLoading || !dns || !dnsQuery.data) {
     return (
       <div className="card" role="status">
-        Loading DNS policy...
+        {t('admin.dns.loading')}
       </div>
     );
   }
@@ -318,7 +318,10 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             <div key={res.resolver_id} className="stat-card">
               <div style={{ fontWeight: 600 }}>{res.name}</div>
               <div className="mono" style={{ fontSize: '0.8rem' }}>
-                Applied: {res.applied_revision} / Last Good: {res.last_good_revision}
+                {t('admin.dns.resolverRevisions', {
+                  applied: String(res.applied_revision),
+                  lastGood: String(res.last_good_revision),
+                })}
               </div>
               <div>
                 <span className="badge badge-success">{res.status}</span>
@@ -405,10 +408,16 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                       >
                         <div>sha256: {st?.last_good_content_sha256 ?? '—'}</div>
                         <div>
-                          rules: {st?.last_good_rule_count ?? '—'} · age:{' '}
-                          {st?.last_good_age_seconds != null
-                            ? `${st.last_good_age_seconds}s`
-                            : '—'}
+                          {t('admin.dns.feed.ruleCount', {
+                            count: String(st?.last_good_rule_count ?? '—'),
+                          })}{' '}
+                          ·{' '}
+                          {t('admin.dns.feed.age', {
+                            age:
+                              st?.last_good_age_seconds != null
+                                ? `${st.last_good_age_seconds}s`
+                                : '—',
+                          })}
                         </div>
                       </td>
                       <td
@@ -416,7 +425,11 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                         style={{ fontSize: '0.78rem' }}
                         data-testid={`threat-feed-failures-${def.code}`}
                       >
-                        <div>failures: {st?.consecutive_failures ?? 0}</div>
+                        <div>
+                          {t('admin.dns.feed.failures', {
+                            count: String(st?.consecutive_failures ?? 0),
+                          })}
+                        </div>
                         {st?.last_error_code && (
                           <div className="text-danger">
                             {st.last_error_code}
@@ -429,8 +442,16 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                         style={{ fontSize: '0.78rem' }}
                         data-testid={`threat-feed-schedule-${def.code}`}
                       >
-                        <div>attempt: {st?.last_attempt_at ?? '—'}</div>
-                        <div>next: {st?.next_due_at ?? '—'}</div>
+                        <div>
+                          {t('admin.dns.feed.lastAttempt', {
+                            at: String(st?.last_attempt_at ?? '—'),
+                          })}
+                        </div>
+                        <div>
+                          {t('admin.dns.feed.nextDue', {
+                            at: String(st?.next_due_at ?? '—'),
+                          })}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -539,8 +560,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               {t(`admin.dns.previewOutcome.${previewResult.outcome}` as TranslationKey)}
             </div>
             <div className="mono" style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
-              Normalized query: {previewResult.canonicalQuery} · Source:{' '}
-              {previewResult.matchedRule?.domain ?? previewResult.outcome}
+              {t('admin.dns.previewDetail', {
+                query: String(previewResult.canonicalQuery),
+                source: String(
+                  previewResult.matchedRule?.domain ?? previewResult.outcome,
+                ),
+              })}
             </div>
           </div>
         )}
@@ -552,15 +577,15 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
       {/* Current Rules List */}
       <section className="card">
-        <h2>Active & Draft Rules ({dns.rules.length})</h2>
+        <h2>{t('admin.dns.rulesTitle', { count: dns.rules.length })}</h2>
         <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
           <table className="data-table" data-testid="dns-rules-table">
             <thead>
               <tr>
-                <th>Domain (Normalized)</th>
-                <th>Action</th>
-                <th>include_subdomains</th>
-                <th>Reason</th>
+                <th>{t('admin.dns.rules.col.domain')}</th>
+                <th>{t('admin.dns.rules.col.action')}</th>
+                <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
+                <th>{t('admin.dns.rules.col.reason')}</th>
               </tr>
             </thead>
             <tbody>
@@ -587,7 +612,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
       {/* Create Revision for dns_profile / threat_feed / release_support */}
       <section className="card" data-testid="extra-policy-creator-card">
-        <h2>Create DNS Profile / Threat Feed / Release Support Revision</h2>
+        <h2>{t('admin.dns.otherSchemasTitle')}</h2>
         <form
           onSubmit={(e) => void handleCreateExtraPolicyRevision(e)}
           noValidate
@@ -614,7 +639,9 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               </select>
             </div>
             <div className="form-group">
-              <label htmlFor="extra-policy-reason-input">Reason</label>
+              <label htmlFor="extra-policy-reason-input">
+                {t('admin.policies.reasonLabel')}
+              </label>
               <input
                 id="extra-policy-reason-input"
                 value={extraReason}

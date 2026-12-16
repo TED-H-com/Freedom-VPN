@@ -1,8 +1,39 @@
 import React from 'react';
+import { useI18n } from '../../i18n';
 
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+}
+
+function ErrorFallback({
+  message,
+  onReset,
+}: {
+  message: string;
+  onReset: () => void;
+}): React.ReactElement {
+  const { t } = useI18n();
+  return (
+    <div
+      className="card alert-danger"
+      role="alert"
+      style={{ margin: '24px' }}
+      data-testid="error-boundary-fallback"
+    >
+      <h2>{t('errorBoundary.title')}</h2>
+      <p>{t('errorBoundary.body')}</p>
+      {message && (
+        <details style={{ marginBottom: '1rem' }}>
+          <summary>{t('errorBoundary.details')}</summary>
+          <p className="mono">{message}</p>
+        </details>
+      )}
+      <button type="button" className="btn btn-primary" onClick={onReset}>
+        {t('errorBoundary.reset')}
+      </button>
+    </div>
+  );
 }
 
 export class ErrorBoundary extends React.Component<
@@ -17,24 +48,17 @@ export class ErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error.message || 'Unexpected error',
+      errorMessage: error.message,
     };
   }
 
   override render(): React.ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="card alert-danger" role="alert" style={{ margin: '24px' }}>
-          <h2>畫面發生非預期錯誤 / Unexpected Error</h2>
-          <p>{this.state.errorMessage}</p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => this.setState({ hasError: false, errorMessage: '' })}
-          >
-            重新載入狀態 / Reset
-          </button>
-        </div>
+        <ErrorFallback
+          message={this.state.errorMessage}
+          onReset={() => this.setState({ hasError: false, errorMessage: '' })}
+        />
       );
     }
     return this.props.children;
