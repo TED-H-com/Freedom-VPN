@@ -75,7 +75,7 @@ func newDatabase(t testing.TB, migrate bool) (*pgxpool.Pool, string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	admin, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 2})
+	admin, err := db.Open(ctx, dsn, adminOptions())
 	if err != nil {
 		t.Fatal("open test database admin connection:", err)
 	}
@@ -98,17 +98,10 @@ func newDatabase(t testing.TB, migrate bool) (*pgxpool.Pool, string) {
 		}
 		admin.Close()
 	})
-	cfg, err := pgxpool.ParseConfig(isolated)
+	cfg, err := isolatedConfig(isolated)
 	if err != nil {
 		t.Fatal("invalid test database config")
 	}
-	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
-	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
-	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "10000"
-	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "30000"
-	cfg.MaxConns = 10
-	db.ConfigureUTC(cfg)
 	pool, err = pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal("open isolated database failed")
@@ -119,6 +112,38 @@ func newDatabase(t testing.TB, migrate bool) (*pgxpool.Pool, string) {
 		}
 	}
 	return pool, isolated
+}
+
+// connectTimeout bounds each attempt to connect to a test database, the admin
+// database and the isolated one. The services' own 5 second default is too
+// short on a CI runner busy with many integration packages at once, where
+// password authentication has taken longer and failed a test before it ran. The
+// one minute context that creates and migrates the database still bounds the
+// whole setup.
+const connectTimeout = 30 * time.Second
+
+// adminOptions opens the admin connection that creates and drops isolated
+// databases.
+func adminOptions() db.OpenOptions {
+	return db.OpenOptions{MaxConns: 2, ConnectTimeout: connectTimeout}
+}
+
+// isolatedConfig is the pool configuration for an isolated test database: UTC,
+// the statement, lock and idle transaction timeouts tests rely on, and
+// connectTimeout in place of any connect_timeout the DSN carries.
+func isolatedConfig(isolated string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(isolated)
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnConfig.ConnectTimeout = connectTimeout
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "10000"
+	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "30000"
+	cfg.MaxConns = 10
+	db.ConfigureUTC(cfg)
+	return cfg, nil
 }
 
 // dropTimeout bounds the DROP DATABASE that cleans up after a test. PostgreSQL

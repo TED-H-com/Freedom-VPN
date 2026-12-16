@@ -52,6 +52,40 @@ func Test15_5_IsolatedDSN(t *testing.T) {
 	}
 }
 
+// Test15_5_ConnectTimeout checks that both test database connections wait
+// connectTimeout for a busy server to authenticate them, also when the admin
+// DSN asks for less, while the isolated pool keeps its session settings.
+func Test15_5_ConnectTimeout(t *testing.T) {
+	if connectTimeout < 30*time.Second {
+		t.Fatalf("connectTimeout = %s, want at least 30s", connectTimeout)
+	}
+	if got := adminOptions(); got.ConnectTimeout != connectTimeout || got.MaxConns != 2 {
+		t.Fatalf("admin options = %+v", got)
+	}
+	isolated, err := isolatedDSN("postgres://test@db.example.invalid/admin?sslmode=disable&connect_timeout=5", "fvpn_test_timeout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := isolatedConfig(isolated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ConnConfig.ConnectTimeout != connectTimeout {
+		t.Fatalf("isolated connect timeout = %s, want %s", cfg.ConnConfig.ConnectTimeout, connectTimeout)
+	}
+	if cfg.MaxConns != 10 || cfg.ConnConfig.Database != "fvpn_test_timeout" {
+		t.Fatalf("isolated pool = %d connections to %q", cfg.MaxConns, cfg.ConnConfig.Database)
+	}
+	for k, v := range map[string]string{"timezone": "UTC", "statement_timeout": "30000", "lock_timeout": "10000", "idle_in_transaction_session_timeout": "30000"} {
+		if got := cfg.ConnConfig.RuntimeParams[k]; got != v {
+			t.Fatalf("%s = %q, want %q", k, got, v)
+		}
+	}
+	if _, err := isolatedConfig("postgres://db.example.invalid/admin?sslmode=bogus"); err == nil {
+		t.Fatal("accepted an invalid isolated DSN")
+	}
+}
+
 func TestDatabaseNameRoundTrip(t *testing.T) {
 	created := time.Unix(1_700_000_000, 123).UTC()
 	first, err := databaseName(created)
