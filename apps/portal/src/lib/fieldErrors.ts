@@ -41,6 +41,17 @@ const FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
   device_limit: 'fieldError.field.deviceLimit',
   exit_group_ids: 'fieldError.field.exitGroups',
   source_url: 'fieldError.field.sourceUrl',
+  feed_code: 'fieldError.field.code',
+  provider: 'fieldError.field.provider',
+  license_name: 'fieldError.field.licenseName',
+  license_url: 'fieldError.field.licenseUrl',
+  commercial_use_basis: 'fieldError.field.commercialUseBasis',
+  attribution: 'fieldError.field.attribution',
+  format: 'fieldError.field.fileFormat',
+  categories: 'fieldError.field.categories',
+  content_sha256: 'fieldError.field.contentSha256',
+  max_size_bytes: 'fieldError.field.maxSize',
+  valid_from: 'fieldError.field.validFrom',
   amount_minor: 'fieldError.field.price',
   currency: 'fieldError.field.currency',
 };
@@ -69,6 +80,11 @@ const REASON_TEXT: Readonly<Record<string, TranslationKey>> = {
   conflicts_with_capacity: 'fieldError.reason.conflict',
   interval_order: 'fieldError.reason.order',
   range_order: 'fieldError.reason.order',
+  threat_feed_invalid_url: 'fieldError.reason.httpsAddress',
+  threat_feed_unconfirmed_commercial_basis: 'fieldError.reason.commercialBasis',
+  threat_feed_invalid_validity_window: 'fieldError.reason.order',
+  threat_feed_invalid_digest: 'fieldError.reason.format',
+  threat_feed_invalid_max_size: 'fieldError.reason.outOfRange',
 };
 
 /**

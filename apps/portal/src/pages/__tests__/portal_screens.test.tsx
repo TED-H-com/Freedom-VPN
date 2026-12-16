@@ -543,7 +543,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'Refresh failing: still serving the last verified copy',
     );
 
-    // ThreatFeedPayload.update_interval_seconds default 21600 + client bounds 300-604800 + server 422 field detail
+    // The form starts from the first feed's own refresh interval; client bounds 300-604800 + server 422 field detail
     await user.selectOptions(
       screen.getByTestId('extra-policy-schema-select'),
       'threat_feed',
@@ -551,7 +551,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     const intervalInput = screen.getByTestId(
       'threat-feed-update-interval-input',
     ) as HTMLInputElement;
-    expect(intervalInput.value).toBe('21600');
+    expect(intervalInput.value).toBe('3600');
 
     // Client-side bounds enforcement (< 300)
     await user.clear(intervalInput);

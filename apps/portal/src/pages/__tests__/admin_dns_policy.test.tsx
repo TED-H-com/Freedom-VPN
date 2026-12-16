@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,6 +17,7 @@ import {
   type DomainRuleSetPayload,
   type PolicyDefinitionListResponse,
   type PolicyRevisionCreate,
+  type ThreatFeedPayload,
 } from '../../api';
 import { SessionProvider } from '../../context/SessionContext';
 import { I18nProvider, type Locale } from '../../i18n';
@@ -82,6 +90,26 @@ function capturePolicyCreates(): {
 afterEach(() => {
   cleanup();
 });
+
+// Replaces a text field's value the way an operator pastes one in.
+async function replaceText(
+  user: ReturnType<typeof userEvent.setup>,
+  testId: string,
+  text: string,
+) {
+  const field = screen.getByTestId(testId);
+  await user.clear(field);
+  await user.click(field);
+  await user.paste(text);
+}
+
+async function openThreatFeedForm(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByTestId('admin-dns-policy-page');
+  await user.selectOptions(
+    screen.getByTestId('extra-policy-schema-select'),
+    'threat_feed',
+  );
+}
 
 describe('Admin DNS policy page (§12.4)', () => {
   for (const [locale, invented, link] of [
@@ -195,4 +223,172 @@ describe('Admin DNS policy page (§12.4)', () => {
     ]);
     expect(payload.threat_feed_revision_ids).toEqual(pinnedFeeds);
   });
+
+  it('TestDNS_ThreatFeedFormStartsFromTheFeedAndSendsOnlyWhatChanged', async () => {
+    const user = userEvent.setup();
+    const policies = buildInitialPolicyDefinitions();
+    const feedDef = policies.items.find((d) => d.type === 'threat_feed');
+    const rev = feedDef?.latest_revision ?? feedDef?.active_revision;
+    if (feedDef === undefined || rev?.type !== 'threat_feed') {
+      throw new Error('the mock has no threat feed');
+    }
+    const original = rev.payload as ThreatFeedPayload;
+    server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+    const capture = capturePolicyCreates();
+    try {
+      renderDnsPage('en');
+      await openThreatFeedForm(user);
+
+      expect(screen.getByTestId('threat-feed-target-select')).toHaveValue(
+        feedDef.definition_id,
+      );
+      expect(screen.queryByTestId('threat-feed-code-input')).toBeNull();
+      expect(screen.getByTestId('threat-feed-provider-input')).toHaveValue(
+        original.provider,
+      );
+      expect(screen.getByTestId('threat-feed-source-url-input')).toHaveValue(
+        original.source_url,
+      );
+      expect(screen.getByTestId('threat-feed-valid-until-input')).toHaveValue(
+        original.valid_until.slice(0, 10),
+      );
+      // A number input reports its value as a number.
+      expect(screen.getByTestId('threat-feed-update-interval-input')).toHaveValue(
+        original.update_interval_seconds,
+      );
+
+      await replaceText(
+        user,
+        'threat-feed-source-url-input',
+        'https://intel.example.org/domains.txt',
+      );
+      await replaceText(user, 'threat-feed-content-sha256-input', 'AB'.repeat(32));
+      await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+      await waitFor(() => expect(capture.bodies).toHaveLength(1));
+    } finally {
+      capture.stop();
+    }
+
+    const body = capture.bodies[0];
+    if (body === undefined) throw new Error('no revision was created');
+    expect(body.type).toBe('threat_feed');
+    expect(body.definition_id).toBe(feedDef.definition_id);
+    expect(body.code).toBeUndefined();
+    expect(body.payload).toEqual({
+      ...original,
+      source_url: 'https://intel.example.org/domains.txt',
+      content_sha256: 'ab'.repeat(32),
+    });
+  }, 15000);
+
+  it('TestDNS_ThreatFeedFormCreatesANewFeedFromWhatTheOperatorTyped', async () => {
+    const user = userEvent.setup();
+    const policies = buildInitialPolicyDefinitions();
+    server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+    const capture = capturePolicyCreates();
+    try {
+      renderDnsPage('en');
+      await openThreatFeedForm(user);
+      await user.selectOptions(
+        screen.getByTestId('threat-feed-target-select'),
+        'new-feed',
+      );
+      expect(screen.getByTestId('threat-feed-provider-input')).toHaveValue('');
+      expect(screen.getByTestId('threat-feed-update-interval-input')).toHaveValue(21600);
+
+      await replaceText(user, 'threat-feed-code-input', 'urlhaus-domains');
+      await replaceText(user, 'threat-feed-provider-input', 'Example Intel Co');
+      await replaceText(
+        user,
+        'threat-feed-source-url-input',
+        'https://intel.example.org/urlhaus.txt',
+      );
+      await user.selectOptions(screen.getByTestId('threat-feed-format-select'), 'hosts');
+      await user.click(screen.getByTestId('threat-feed-category-malware'));
+      await replaceText(user, 'threat-feed-content-sha256-input', 'cd'.repeat(32));
+      await replaceText(user, 'threat-feed-max-size-input', '1048576');
+      fireEvent.change(screen.getByTestId('threat-feed-valid-from-input'), {
+        target: { value: '2027-01-01' },
+      });
+      fireEvent.change(screen.getByTestId('threat-feed-valid-until-input'), {
+        target: { value: '2027-03-31' },
+      });
+      await replaceText(user, 'threat-feed-license-name-input', 'CC-BY-4.0');
+      await replaceText(
+        user,
+        'threat-feed-license-url-input',
+        'https://creativecommons.org/licenses/by/4.0/',
+      );
+      await replaceText(
+        user,
+        'threat-feed-commercial-basis-input',
+        'Permitted under CC-BY-4.0 with attribution',
+      );
+      await replaceText(user, 'threat-feed-attribution-input', 'Example Intel Co');
+      await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+      await waitFor(() => expect(capture.bodies).toHaveLength(1));
+    } finally {
+      capture.stop();
+    }
+
+    const body = capture.bodies[0];
+    if (body === undefined) throw new Error('no revision was created');
+    expect(body.type).toBe('threat_feed');
+    expect(body.definition_id).toBeUndefined();
+    expect(body.code).toBe('urlhaus-domains');
+    expect(body.payload).toEqual({
+      provider: 'Example Intel Co',
+      feed_code: 'urlhaus-domains',
+      license_name: 'CC-BY-4.0',
+      license_url: 'https://creativecommons.org/licenses/by/4.0/',
+      commercial_use_basis: 'Permitted under CC-BY-4.0 with attribution',
+      attribution: 'Example Intel Co',
+      source_url: 'https://intel.example.org/urlhaus.txt',
+      format: 'hosts',
+      categories: ['malware'],
+      content_sha256: 'cd'.repeat(32),
+      max_size_bytes: '1048576',
+      valid_from: '2027-01-01T00:00:00Z',
+      valid_until: '2027-03-31T23:59:59Z',
+      update_interval_seconds: 21600,
+    });
+  }, 15000);
+
+  for (const [locale, lines] of [
+    [
+      'en',
+      [
+        'Code: Required',
+        'Provider: Required',
+        'Source address: Required',
+        'Categories: Required',
+        'File SHA-256: Required',
+        'Commercial use basis: Required',
+      ],
+    ],
+    ['zh-TW', ['代碼：必須填寫', '提供者：必須填寫', '授權網址：必須填寫']],
+  ] as const) {
+    it(`TestDNS_ThreatFeedFormNamesMissingFieldsAndSendsNothing_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await openThreatFeedForm(user);
+        await user.selectOptions(
+          screen.getByTestId('threat-feed-target-select'),
+          'new-feed',
+        );
+        await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+        const problems = await screen.findByTestId('threat-feed-form-problems');
+        for (const line of lines) {
+          expect(problems).toHaveTextContent(line);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+      } finally {
+        capture.stop();
+      }
+      await assertAccessible(container);
+    }, 15000);
+  }
 });

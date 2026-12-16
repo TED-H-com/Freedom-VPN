@@ -10,12 +10,107 @@ import {
   type OperationResource,
   type PolicyDefinition,
   type PolicyRevisionCreate,
+  type ThreatFeedPayload,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
+import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
+import {
+  EMPTY_THREAT_FEED_DRAFT,
+  THREAT_FEED_CATEGORIES,
+  THREAT_FEED_FORMATS,
+  type ThreatFeedCategory,
+  type ThreatFeedDraft,
+  type ThreatFeedFormat,
+  threatFeedDraftFrom,
+  threatFeedDraftProblems,
+  threatFeedPayloadFrom,
+} from '../../lib/threatFeedDraft';
+
+// The threat feed form's choice for a feed that does not exist yet.
+const NEW_FEED = 'new-feed';
+
+const FEED_FORMAT_LABELS: Readonly<Record<ThreatFeedFormat, TranslationKey>> = {
+  domain_list: 'admin.dns.threatFeedForm.format.domainList',
+  hosts: 'admin.dns.threatFeedForm.format.hosts',
+  adblock: 'admin.dns.threatFeedForm.format.adblock',
+};
+
+const FEED_CATEGORY_LABELS: Readonly<Record<ThreatFeedCategory, TranslationKey>> = {
+  malware: 'admin.dns.threatFeedForm.category.malware',
+  phishing: 'admin.dns.threatFeedForm.category.phishing',
+  ads: 'admin.dns.threatFeedForm.category.ads',
+  family: 'admin.dns.threatFeedForm.category.family',
+};
+
+type FeedTextKey = Exclude<keyof ThreatFeedDraft, 'categories' | 'format'>;
+
+// The text fields after the feed choice, in the order the form shows them.
+const FEED_TEXT_FIELDS: ReadonlyArray<{
+  key: FeedTextKey;
+  slug: string;
+  label: TranslationKey;
+  type?: 'date';
+  mono?: boolean;
+  multiline?: boolean;
+}> = [
+  { key: 'provider', slug: 'provider', label: 'admin.dns.threatFeedForm.providerLabel' },
+  {
+    key: 'sourceUrl',
+    slug: 'source-url',
+    label: 'admin.dns.threatFeedForm.sourceUrlLabel',
+    mono: true,
+  },
+  {
+    key: 'contentSha256',
+    slug: 'content-sha256',
+    label: 'admin.dns.threatFeedForm.contentSha256Label',
+    mono: true,
+  },
+  {
+    key: 'maxSizeBytes',
+    slug: 'max-size',
+    label: 'admin.dns.threatFeedForm.maxSizeLabel',
+    mono: true,
+  },
+  {
+    key: 'validFrom',
+    slug: 'valid-from',
+    label: 'admin.dns.threatFeedForm.validFromLabel',
+    type: 'date',
+  },
+  {
+    key: 'validUntil',
+    slug: 'valid-until',
+    label: 'admin.dns.threatFeedForm.validUntilLabel',
+    type: 'date',
+  },
+  {
+    key: 'licenseName',
+    slug: 'license-name',
+    label: 'admin.dns.threatFeedForm.licenseNameLabel',
+  },
+  {
+    key: 'licenseUrl',
+    slug: 'license-url',
+    label: 'admin.dns.threatFeedForm.licenseUrlLabel',
+    mono: true,
+  },
+  {
+    key: 'commercialUseBasis',
+    slug: 'commercial-basis',
+    label: 'admin.dns.threatFeedForm.commercialBasisLabel',
+    multiline: true,
+  },
+  {
+    key: 'attribution',
+    slug: 'attribution',
+    label: 'admin.dns.threatFeedForm.attributionLabel',
+  },
+];
 
 // The active revision of each pinned definition, so a new profile revision
 // pins the same rule sets and feeds at their current revisions. Without a
@@ -61,11 +156,42 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   const [threatFeedIntervalInput, setThreatFeedIntervalInput] = useState('21600');
   const [bypassClientIntervalCheck, setBypassClientIntervalCheck] = useState(false);
   const [intervalFieldError, setIntervalFieldError] = useState<string | null>(null);
+  // The feed the form edits: a definition ID, NEW_FEED, or '' for the first feed.
+  const [feedTarget, setFeedTarget] = useState('');
+  const [feedDraft, setFeedDraft] = useState<ThreatFeedDraft>(EMPTY_THREAT_FEED_DRAFT);
+  const [feedDraftKey, setFeedDraftKey] = useState<string | null>(null);
+  const [feedProblems, setFeedProblems] = useState<FieldErrorLike[]>([]);
 
   const dnsQuery = useQuery({
     queryKey: ['admin', 'policies'],
     queryFn: () => apiClient.listPolicies(),
   });
+
+  const feedDefs = (dnsQuery.data?.items ?? []).filter((d) => d.type === 'threat_feed');
+  const feedDef =
+    feedTarget === NEW_FEED
+      ? undefined
+      : (feedDefs.find((d) => d.definition_id === feedTarget) ?? feedDefs[0]);
+  const feedRev = feedDef?.latest_revision ?? feedDef?.active_revision;
+  const feedCurrent =
+    feedRev?.type === 'threat_feed' ? (feedRev.payload as ThreatFeedPayload) : undefined;
+  // The form starts from the chosen feed's newest revision, and starts again
+  // when the choice or that revision changes; edits in between stay.
+  const nextFeedDraftKey = feedDef
+    ? `${feedDef.definition_id}:${feedRev?.revision_id ?? ''}`
+    : NEW_FEED;
+  if (dnsQuery.data && feedDraftKey !== nextFeedDraftKey) {
+    setFeedDraftKey(nextFeedDraftKey);
+    setFeedProblems([]);
+    setIntervalFieldError(null);
+    if (feedDef && feedCurrent) {
+      setFeedDraft(threatFeedDraftFrom(feedCurrent, feedDef.code));
+      setThreatFeedIntervalInput(String(feedCurrent.update_interval_seconds));
+    } else {
+      setFeedDraft({ ...EMPTY_THREAT_FEED_DRAFT, code: feedDef?.code ?? '' });
+      setThreatFeedIntervalInput('21600');
+    }
+  }
 
   if (dnsQuery.error) {
     return (
@@ -222,39 +348,33 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         };
       } else if (extraSchemaType === 'threat_feed') {
         const parsedInterval = Number.parseInt(threatFeedIntervalInput.trim(), 10);
-        if (
+        const intervalOutOfRange =
           !bypassClientIntervalCheck &&
           (Number.isNaN(parsedInterval) ||
             parsedInterval < 300 ||
-            parsedInterval > 604800)
-        ) {
+            parsedInterval > 604800);
+        if (intervalOutOfRange) {
           setIntervalFieldError(t('admin.dns.threatFeedForm.intervalOutOfRange'));
+        }
+        const problems = threatFeedDraftProblems(feedDraft, feedDef === undefined);
+        setFeedProblems(problems);
+        if (intervalOutOfRange || problems.length > 0) {
           return;
         }
+        // The form sends what the operator sees: the chosen feed's own values,
+        // or what they typed for a new feed.
         req = {
-          ...(existingDef
-            ? { definition_id: existingDef.definition_id }
-            : { code: 'urlhaus-malware' }),
+          ...(feedDef
+            ? { definition_id: feedDef.definition_id }
+            : { code: feedDraft.code.trim() }),
           type: 'threat_feed',
           schema_version: 1,
           reason: extraReason,
-          payload: {
-            provider: 'abuse-ch-mirror',
-            feed_code: 'urlhaus-malware',
-            license_name: 'CC0-1.0',
-            license_url: 'https://creativecommons.org/publicdomain/zero/1.0/',
-            commercial_use_basis: 'Public domain dedication (CC0 1.0)',
-            attribution: 'URLhaus / abuse.ch',
-            source_url: 'https://feeds.example.com/threat/urlhaus-domains.txt',
-            format: 'domain_list',
-            categories: ['malware', 'phishing'],
-            content_sha256:
-              'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-            max_size_bytes: '10485760',
-            valid_from: '2026-10-01T00:00:00Z',
-            valid_until: '2026-12-31T23:59:59Z',
-            update_interval_seconds: Number.isNaN(parsedInterval) ? 0 : parsedInterval,
-          },
+          payload: threatFeedPayloadFrom(
+            feedDraft,
+            Number.isNaN(parsedInterval) ? 0 : parsedInterval,
+            feedCurrent,
+          ),
         };
       } else {
         const currentPayload =
@@ -671,6 +791,128 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             </div>
             {extraSchemaType === 'threat_feed' && (
               <div className="form-group">
+                <label htmlFor="threat-feed-target-select">
+                  {t('admin.dns.threatFeedForm.feedLabel')}
+                </label>
+                <select
+                  id="threat-feed-target-select"
+                  data-testid="threat-feed-target-select"
+                  value={feedDef?.definition_id ?? NEW_FEED}
+                  onChange={(e) => setFeedTarget(e.target.value)}
+                >
+                  {feedDefs.map((d) => (
+                    <option key={d.definition_id} value={d.definition_id}>
+                      {d.code}
+                    </option>
+                  ))}
+                  <option value={NEW_FEED}>
+                    {t('admin.dns.threatFeedForm.newFeedOption')}
+                  </option>
+                </select>
+              </div>
+            )}
+            {extraSchemaType === 'threat_feed' && feedDef === undefined && (
+              <div className="form-group">
+                <label htmlFor="threat-feed-code-input">
+                  {t('admin.dns.threatFeedForm.codeLabel')}
+                </label>
+                <input
+                  id="threat-feed-code-input"
+                  data-testid="threat-feed-code-input"
+                  className="mono"
+                  value={feedDraft.code}
+                  onChange={(e) => setFeedDraft((d) => ({ ...d, code: e.target.value }))}
+                />
+              </div>
+            )}
+            {extraSchemaType === 'threat_feed' && (
+              <div className="form-group">
+                <label htmlFor="threat-feed-format-select">
+                  {t('admin.dns.threatFeedForm.formatLabel')}
+                </label>
+                <select
+                  id="threat-feed-format-select"
+                  data-testid="threat-feed-format-select"
+                  value={feedDraft.format}
+                  onChange={(e) =>
+                    setFeedDraft((d) => ({
+                      ...d,
+                      format: e.target.value as ThreatFeedFormat,
+                    }))
+                  }
+                >
+                  {THREAT_FEED_FORMATS.map((f) => (
+                    <option key={f} value={f}>
+                      {t(FEED_FORMAT_LABELS[f])}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {extraSchemaType === 'threat_feed' && (
+              <fieldset className="form-group" data-testid="threat-feed-categories">
+                <legend>{t('admin.dns.threatFeedForm.categoriesLabel')}</legend>
+                {THREAT_FEED_CATEGORIES.map((c) => (
+                  <label
+                    key={c}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      marginRight: '1rem',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid={`threat-feed-category-${c}`}
+                      checked={feedDraft.categories.includes(c)}
+                      onChange={(e) =>
+                        setFeedDraft((d) => ({
+                          ...d,
+                          categories: e.target.checked
+                            ? [...d.categories, c]
+                            : d.categories.filter((x) => x !== c),
+                        }))
+                      }
+                      style={{ width: 'auto' }}
+                    />
+                    {t(FEED_CATEGORY_LABELS[c])}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {extraSchemaType === 'threat_feed' &&
+              FEED_TEXT_FIELDS.map((field) => {
+                const id = `threat-feed-${field.slug}-input`;
+                const onChange = (
+                  e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+                ) => setFeedDraft((d) => ({ ...d, [field.key]: e.target.value }));
+                return (
+                  <div className="form-group" key={field.key}>
+                    <label htmlFor={id}>{t(field.label)}</label>
+                    {field.multiline ? (
+                      <textarea
+                        id={id}
+                        data-testid={id}
+                        rows={2}
+                        value={feedDraft[field.key]}
+                        onChange={onChange}
+                      />
+                    ) : (
+                      <input
+                        id={id}
+                        data-testid={id}
+                        type={field.type ?? 'text'}
+                        className={field.mono ? 'mono' : undefined}
+                        value={feedDraft[field.key]}
+                        onChange={onChange}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            {extraSchemaType === 'threat_feed' && (
+              <div className="form-group">
                 <label htmlFor="threat-feed-update-interval-input">
                   {t('admin.dns.threatFeedForm.updateIntervalLabel')}
                 </label>
@@ -715,6 +957,21 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               </div>
             )}
           </div>
+          {extraSchemaType === 'threat_feed' && feedProblems.length > 0 && (
+            <div
+              className="text-danger"
+              role="alert"
+              style={{ fontSize: '0.85rem', margin: '0.5rem 0' }}
+              data-testid="threat-feed-form-problems"
+            >
+              {t('admin.dns.threatFeedForm.problemsTitle')}
+              <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                {feedProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <button
             type="submit"
             className="btn btn-secondary"

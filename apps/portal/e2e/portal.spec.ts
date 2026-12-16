@@ -895,10 +895,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     ).toContainText('First download not done yet; the feed is still empty');
     await page.getByTestId('locale-switcher').selectOption('zh-TW');
 
-    // Verify contract default (21600) and client-side bounds (300-604800)
+    // The form starts from the seeded feed's own interval; client-side bounds (300-604800)
     await page.getByTestId('extra-policy-schema-select').selectOption('threat_feed');
     await expect(page.getByTestId('threat-feed-update-interval-input')).toHaveValue(
-      '21600',
+      '86400',
     );
     await page.getByTestId('threat-feed-update-interval-input').fill('120');
     await page.getByTestId('create-extra-policy-revision-btn').click();
