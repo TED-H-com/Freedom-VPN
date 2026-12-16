@@ -131,3 +131,88 @@ func TestMEM01_OfferBoundsReturnURLs(t *testing.T) {
 		t.Fatalf("return URLs %d, want the first %d in configured order", len(offer.ReturnUrls), MaxOfferedReturnURLs)
 	}
 }
+
+// TestMEM01_CheckoutCandidatesSayWhyAPlanIsLeftOut checks that every active
+// priced plan is listed in code order, that each one Offer leaves out says
+// why, and that the member's page stops at MaxOfferedPlans.
+func TestMEM01_CheckoutCandidatesSayWhyAPlanIsLeftOut(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	seed := func(code, price string, limit int, payload string) {
+		t.Helper()
+		plan, revision := uuid.New(), uuid.New()
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO plans(id,code) VALUES($1,$2)`, []any{plan, code}},
+			{`INSERT INTO plan_revisions(id,plan_id,revision,device_limit,provider,provider_price_ref,schema_version,payload) VALUES($1,$2,1,$3,'fake',$4,1,$5)`, []any{revision, plan, limit, price, payload}},
+			{`UPDATE plans SET resource_version=resource_version+1,active_revision_id=$2 WHERE id=$1`, []any{plan, revision}},
+		} {
+			if _, err := f.s.Pool.Exec(ctx, q.sql, q.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	price := func(name string, amount int64, currency, interval string) string {
+		return fmt.Sprintf(`{"display_name":{"zh-TW":%q},"price":{"amount_minor":%d,"currency":%q,"billing_interval":%q,"provider":"fake","provider_price_ref":"x"}}`, name, amount, currency, interval)
+	}
+	seed("a-unreadable", "price-a", 3, `{"price":"TEST ONLY"}`)
+	seed("b-no-device", "price-b", 0, price("測試", 100, "TWD", "month"))
+	seed("c-negative", "price-c", 3, price("測試", -1, "TWD", "month"))
+	seed("d-weekly", "price-d", 3, price("測試", 100, "TWD", "week"))
+	seed("e-no-name", "price-e", 3, price("", 100, "TWD", "month"))
+	seed("f-krona", "price-f", 3, price("測試", 100, "ISK", "month"))
+	seed("g-outside", "price-outside", 3, price("測試", 100, "TWD", "month"))
+	for i := range MaxOfferedPlans + 1 {
+		seed(fmt.Sprintf("h-%02d", i), fmt.Sprintf("price-h-%02d", i), 3, price("測試", int64(100+i), "TWD", "month"))
+	}
+	f.s.Config.AllowedPriceIDs = nil
+	allowed := []string{"price-a", "price-b", "price-c", "price-d", "price-e", "price-f", "test-price"}
+	for i := range MaxOfferedPlans + 1 {
+		allowed = append(allowed, fmt.Sprintf("price-h-%02d", i))
+	}
+	got, err := CheckoutCandidates(ctx, f.s.Pool, "fake", allowed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"a-unreadable": "its stored plan cannot be read",
+		"b-no-device":  "its device limit is outside 1 to 100",
+		"c-negative":   "its stored amount is negative",
+		"d-weekly":     "its stored billing interval is neither month nor year",
+		"e-no-name":    "it has no zh-TW name",
+		"f-krona":      "its stored currency is not one billing supports",
+		"g-outside":    "its price is not in the members configuration's price_ids",
+		"h-50":         "the member's page lists the first 50 offered plans in code order only",
+		// The fixture's own plan stores an empty payload.
+		"test": "its stored billing interval is neither month nor year",
+	}
+	var codes []string
+	offered := 0
+	for _, c := range got {
+		codes = append(codes, c.Plan.Code)
+		if c.Excluded != want[c.Plan.Code] {
+			t.Fatalf("%s: excluded %q, want %q", c.Plan.Code, c.Excluded, want[c.Plan.Code])
+		}
+		if c.Excluded == "" {
+			offered++
+		}
+	}
+	if !slices.IsSorted(codes) || len(codes) != 7+MaxOfferedPlans+1+1 || offered != MaxOfferedPlans {
+		t.Fatalf("listed %d plans, %d offered, sorted %t: %v", len(codes), offered, slices.IsSorted(codes), codes)
+	}
+	if c := got[slices.Index(codes, "h-07")]; c.PriceRef != "price-h-07" || c.Plan.Price != (api.OfferedPrice{AmountMinor: 107, Currency: "TWD", BillingInterval: api.OfferedPriceBillingIntervalMonth}) {
+		t.Fatalf("h-07 = %+v", c)
+	}
+
+	// Offer lists exactly the candidates without a reason.
+	f.s.Config.AllowedPriceIDs = allowed
+	offer, err := f.s.Offer(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(offer.Plans) != MaxOfferedPlans || slices.ContainsFunc(offer.Plans, func(p api.OfferedPlan) bool { return p.Code == "h-50" }) {
+		t.Fatalf("offered %d plans, want the first %d", len(offer.Plans), MaxOfferedPlans)
+	}
+}

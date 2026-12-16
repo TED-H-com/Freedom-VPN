@@ -81,6 +81,13 @@ func NewStripe(c StripeConfig) (*Stripe, error) {
 }
 func (s *Stripe) Name() string { return "stripe" }
 func (s *Stripe) request(ctx context.Context, method, path string, values url.Values, key string, out any) error {
+	_, err := s.send(ctx, method, path, values, key, out)
+	return err
+}
+
+// send is request that also returns the HTTP status Stripe answered with, or 0
+// when no answer arrived.
+func (s *Stripe) send(ctx context.Context, method, path string, values url.Values, key string, out any) (int, error) {
 	var body io.Reader
 	endpoint := s.base + path
 	if method == http.MethodGet {
@@ -92,7 +99,7 @@ func (s *Stripe) request(ctx context.Context, method, path string, values url.Va
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return ErrProvider
+		return 0, ErrProvider
 	}
 	req.Header.Set("Authorization", "Bearer "+s.key)
 	req.Header.Set("Stripe-Version", StripeAPIVersion)
@@ -104,17 +111,17 @@ func (s *Stripe) request(ctx context.Context, method, path string, values url.Va
 	}
 	response, err := s.client.Do(req)
 	if err != nil {
-		return ErrProvider
+		return 0, ErrProvider
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return ErrProvider
+		return response.StatusCode, ErrProvider
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<20+1))
 	if err != nil || len(raw) > 4<<20 || json.Unmarshal(raw, out) != nil {
-		return ErrPayload
+		return response.StatusCode, ErrPayload
 	}
-	return nil
+	return response.StatusCode, nil
 }
 
 // VerifyWebhook implements Stripe's raw-body HMAC protocol, which is distinct

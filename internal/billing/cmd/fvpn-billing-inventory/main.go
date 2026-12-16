@@ -37,6 +37,17 @@
 // replay line through the same inbox, under an ID of its own, so Stripe's own
 // late delivery of the event is still accepted. Exit status 3 then means at
 // least one event is marked replay or pending.
+//
+// With -prices, it checks plan prices instead of subscriptions: every active
+// plan priced with Stripe, as the member's checkout page sees it. For each plan
+// the page offers it reads the Stripe price the plan names and marks the plan
+// match, or mismatch with every way a checkout would charge something other
+// than the page shows: another amount, currency or billing interval, an
+// archived or missing price, or a price without one fixed amount. A plan the
+// page leaves out is marked not_offered with the reason. The summary also
+// lists price_ids no active plan uses. It changes nothing at Stripe or in the
+// database. Exit status 3 means at least one offered plan is marked mismatch,
+// or the page offers no plan at all.
 package main
 
 import (
@@ -61,7 +72,8 @@ import (
 )
 
 const usage = `usage: fvpn-billing-inventory -config FILE [-restore-point RFC3339] [-replay]
-       fvpn-billing-inventory -config FILE -restore-point RFC3339 -events [-replay]`
+       fvpn-billing-inventory -config FILE -restore-point RFC3339 -events [-replay]
+       fvpn-billing-inventory -config FILE -prices`
 
 // Actions, in increasing order of concern.
 const (
@@ -104,6 +116,11 @@ type source interface {
 	// QueueEvent queues a synthetic billing event for one provider event. Only
 	// a source opened for replay supports it.
 	QueueEvent(context.Context, billing.ProviderEvent) (billing.IngestResult, error)
+	// Plans reads every active plan priced with the provider, as member
+	// checkout sees it, and the configured price_ids.
+	Plans(context.Context) (planSet, error)
+	// FetchPrice reads one price from the provider.
+	FetchPrice(context.Context, string) (billing.ProviderPrice, error)
 }
 
 type opener func(ctx context.Context, configFile string, replay bool) (source, func(), error)
@@ -133,7 +150,7 @@ func main() {
 	case errors.As(err, &u):
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
-	case errors.Is(err, errFindings), errors.Is(err, errEventFindings):
+	case errors.Is(err, errFindings), errors.Is(err, errEventFindings), errors.Is(err, errPriceFindings), errors.Is(err, errNoOffer):
 		os.Exit(3)
 	default:
 		os.Exit(1)
@@ -147,6 +164,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	restorePoint := fs.String("restore-point", "", "restore point, RFC 3339")
 	replay := fs.Bool("replay", false, "queue a billing event for each replay subscription or event")
 	events := fs.Bool("events", false, "check provider events after the restore point against the inbox")
+	prices := fs.Bool("prices", false, "check each offered plan's price against the provider")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err.Error()}
 	}
@@ -163,6 +181,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 			return usageError{"-restore-point must be an RFC 3339 time, for example 2027-01-15T03:00:00Z"}
 		}
 		point = t.UTC()
+	}
+	if *prices && (*events || *replay || *restorePoint != "") {
+		return usageError{"-prices takes no other flag than -config"}
 	}
 	now := clock()
 	if *events {
@@ -181,6 +202,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		return err
 	}
 	defer closeSource()
+	if *prices {
+		return runPrices(ctx, src, now, stdout)
+	}
 	if *events {
 		return runEvents(ctx, src, point, now, *replay, stdout)
 	}
@@ -368,9 +392,10 @@ func classify(subs []billing.ProviderSubscription, recs records, point, now time
 }
 
 type dbSource struct {
-	stripe  *billing.Stripe
-	pool    queryer
-	billing *billing.Service // nil unless opened for replay
+	stripe   *billing.Stripe
+	pool     queryer
+	billing  *billing.Service // nil unless opened for replay
+	priceIDs []string         // the members configuration's price_ids, never nil
 }
 
 // queryer is the part of a pgx pool Records needs.
@@ -503,7 +528,9 @@ func openSource(ctx context.Context, configFile string, replay bool) (source, fu
 	if err != nil {
 		return nil, nil, err
 	}
-	src := dbSource{stripe: stripe, pool: pool}
+	// Control refuses to start without price_ids; an empty list here offers
+	// nothing, where nil would allow every price.
+	src := dbSource{stripe: stripe, pool: pool, priceIDs: append([]string{}, m.PriceIDs...)}
 	if replay {
 		if err := m.Validate(); err != nil {
 			pool.Close()

@@ -447,6 +447,42 @@ payloads are excluded from operation/audit/access logs. Raw minimized payment
 payloads and hosted responses are encrypted. Payment retention remains a
 business/legal decision, not the usage retention default (§16.4).
 
+### Checking plan prices against Stripe
+
+The member's page shows the amount, currency and billing interval stored in
+the plan revision, while Stripe charges what the named price says. Nothing at
+checkout compares the two, so after creating or activating a plan revision, and
+after changing a price at Stripe, run the read-only check as the control user:
+
+```sh
+runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -prices
+```
+
+It lists every active plan priced with Stripe through
+`billing.CheckoutCandidates`, the query and `price_ids` allowlist that
+`Offer` and checkout use, and reads each offered plan's price with
+`GET /v1/prices/{id}`. Each plan is one JSON line:
+
+- `match`: Stripe charges exactly the shown amount, in the shown currency, once
+  every shown month or year.
+- `mismatch`: `reasons` names every difference, such as another amount,
+  currency or interval, an archived or missing price, a one-time, metered or
+  tiered price, or a price that divides the quantity.
+- `not_offered`: the member's page leaves the plan out, and `reasons` says why,
+  for example a price outside `price_ids` or a stored plan it cannot read. Its
+  Stripe price is not read.
+
+The summary counts each action and lists `unused_price_ids`, the configured
+`price_ids` no active plan names. Exit status 3 means at least one offered plan
+is marked `mismatch`, or the page offers no plan at all. The check changes
+nothing at Stripe or in the database. It compares the plan with the price
+itself; Stripe settings that change what a customer pays at checkout, such as
+tax, coupons or presenting another currency, stay to review in the Stripe
+dashboard. `TestBILL01_ComparePriceNamesEveryDifference` and
+`TestBILL01_PricesMarksEachOfferedPlan` cover the comparison and the command,
+and `TestMEM01_CheckoutCandidatesSayWhyAPlanIsLeftOut` covers why a plan is
+left out.
+
 ## Closing an account (`fvpn-member-admin`)
 
 The §9.2 state table gives an account a `closed` state that ends its device
