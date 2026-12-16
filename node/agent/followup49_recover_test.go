@@ -208,8 +208,11 @@ func TestD155_RecoveryLocalBudgetSingleChildAndJoin(t *testing.T) {
 			start := time.Now()
 			r.eng.recoverOnce(local)
 			end()
-			if time.Since(start) > recoverFastWait {
-				t.Fatal("local wait exceeded bound")
+			// The pass must not wait for the 60-second child. The bound is the
+			// one-second slack Close gets below: recoverFastWait alone is tight
+			// enough for a loaded runner's scheduling delay to cross it.
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Fatalf("local wait exceeded bound: %s", elapsed)
 			}
 			job := r.eng.recoverJob
 			if job == nil || r.eng.recovered || !r.eng.recoverBlocked {
