@@ -629,7 +629,7 @@ max(fvpn_worker_outbox_oldest_due_seconds) > 300 unless max(fvpn_worker_held) ==
 absent(fvpn_worker_outbox_due)
 ```
 
-A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery.
+A failed read is logged once as `OUTBOX_BACKLOG_READ_FAILED`. During a restore's recovery modes the worker claims only recovery work, so other events wait and the first alert fires until `complete-recovery`; silence it for the recovery, or leave the recovery out with the usage ledger mode below.
 
 `fvpn_worker_outbox_backlog_read_age_seconds` is each worker's own time since it last read the backlog successfully, or since it started (#644). It stays below about a minute with the default poll and job times, keeps growing while the read fails, and keeps growing when every claim loop is stuck in a job and the two gauges above keep their last values. The read continues while the hold is set and during recovery. Alert for each worker when it has not read its backlog for five minutes. The five minutes leave room for the default times; when `worker_poll_seconds` or `worker_job_seconds` is set higher, raise the threshold by their sum:
 
@@ -743,6 +743,21 @@ absent(fvpn_worker_update_targets)
 ```
 
 Downloading and verifying are not covered by the stuck window, so the second alert is the one that catches an update that stops partway. A target that has waited a day means its node has stayed offline that long, and the batch stays open until the node comes back. The operator guide's handling of `needs_attention` lists what to look at on the target. A failed read is logged once as `UPDATE_TARGETS_READ_FAILED`.
+
+**Usage ledger mode.** Right after the update targets, the worker reads the usage ledger's mode and how long since it was last set (#660):
+
+```sh
+curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_usage_ledger_mode(_seconds)?([{]| )'
+```
+
+On a new deployment `fvpn_worker_usage_ledger_mode` reads `1` for `normal` and `0` for `frozen` and `reconciling`, and `fvpn_worker_usage_ledger_mode_seconds` counts from the migration that created the ledger. A freeze, `begin-recovery` and `complete-recovery` each restart the age from `0`. While the ledger is not `normal` the workers claim only recovery work and fair-use sweeps do not run, and nodes keep their usage events locally while it is frozen. Every worker exports the same values. Alert when the ledger has stayed out of `normal` mode for a day, and when no worker exports the gauge, which also happens while the read fails. Once a restore drill has measured how long your recovery takes, a shorter threshold can replace the day:
+
+```text
+max(fvpn_worker_usage_ledger_mode{mode!="normal"}) > 0 and min(fvpn_worker_usage_ledger_mode_seconds) > 86400
+absent(fvpn_worker_usage_ledger_mode)
+```
+
+To keep the outbox backlog alert above quiet during a recovery, add `unless max(fvpn_worker_usage_ledger_mode{mode="normal"}) == 0` to its first expression. A failed read is logged once as `USAGE_LEDGER_READ_FAILED`.
 
 **Audit rows omitted.** An administrator's audit read (`GET /admin/audit-events`) skips a stored row whose value does not fit the API contract, and control logs `audit row omitted` with the row ID and a fixed reason; the code that wrote the row owns the fix. Control counts each skip on its metrics listener (`apps/control/auditomitted.go`, #650):
 
@@ -1050,4 +1065,4 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
   - It has no relay to an off-host resolver (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
-  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends and the targets of fleet update batches that need attention, wait for their node or are in progress (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
+  - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends the targets of fleet update batches that need attention, wait for their node or are in progress, and the usage ledger's mode and how long since it was set (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).
