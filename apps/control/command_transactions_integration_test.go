@@ -16,7 +16,7 @@ import (
 // The command transaction limit control exports is one fewer than the pool
 // fvpn-control really opens with PoolOptions, for the smallest and largest
 // pool control_db_max_connections allows.
-func TestCommandTransactions_LimitIsOneBelowTheOpenedPool(t *testing.T) {
+func TestAPI01_ControlCommandTransactionLimitIsOneBelowTheOpenedPool(t *testing.T) {
 	_, dsn := dbtest.NewUnmigratedWithDSN(t)
 	for _, n := range []int{config.MinControlDBMaxConnections, config.MaxControlDBMaxConnections} {
 		c, _ := metricsConfig(t)

@@ -79,7 +79,7 @@ func smallPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 	return pool
 }
 
-func TestCommandSlots_CommandsThatNestASecondConnectionFinishOnAFullPool(t *testing.T) {
+func TestAPI01_CommandsThatNestASecondConnectionFinishOnAFullPool(t *testing.T) {
 	const maxConns = 3
 	pool := smallPool(t, maxConns)
 	p := principal(auth.Admin)
@@ -143,7 +143,7 @@ func TestCommandSlots_CommandsThatNestASecondConnectionFinishOnAFullPool(t *test
 
 // A command whose handler panics gives its slot back with its transaction,
 // so the next command still runs.
-func TestCommandSlots_APanickingCommandGivesItsSlotBack(t *testing.T) {
+func TestAPI01_APanickingCommandGivesItsTransactionSlotBack(t *testing.T) {
 	pool := smallPool(t, 2)
 	p := principal(auth.Admin)
 	f := &nestingFixture{commandFixture: &commandFixture{pool: pool}}

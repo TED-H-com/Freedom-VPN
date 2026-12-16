@@ -30,7 +30,7 @@ func lazyPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 
 // Command transactions leave one of the pool's connections for the second
 // connection some commands take while their transaction is open.
-func TestCommandSlots_LimitIsOneBelowThePoolSize(t *testing.T) {
+func TestAPI01_CommandTransactionLimitIsOneBelowThePoolSize(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		commands *Commands
@@ -54,7 +54,7 @@ func TestCommandSlots_LimitIsOneBelowThePoolSize(t *testing.T) {
 // A command that finds every slot taken waits; when its request ends first
 // it answers DEPENDENCY_UNAVAILABLE, which tells the caller to retry with
 // the same Idempotency-Key, and takes no slot.
-func TestCommandSlots_AWaitingCommandGivesUpWithItsRequest(t *testing.T) {
+func TestAPI01_ACommandWaitingForASlotGivesUpWithItsRequest(t *testing.T) {
 	c := &Commands{MaxTransactions: 1}
 	release, err := c.openTransactionSlot(t.Context())
 	if err != nil {
@@ -88,7 +88,7 @@ func TestCommandSlots_AWaitingCommandGivesUpWithItsRequest(t *testing.T) {
 }
 
 // A waiting command takes the slot the moment another command gives it back.
-func TestCommandSlots_AWaitingCommandTakesTheFreedSlot(t *testing.T) {
+func TestAPI01_ACommandWaitingForASlotTakesTheFreedSlot(t *testing.T) {
 	c := &Commands{MaxTransactions: 1}
 	release, err := c.openTransactionSlot(t.Context())
 	if err != nil {

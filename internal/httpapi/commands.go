@@ -38,18 +38,25 @@ type ReplayHandler interface {
 // when the command rolls back (D-105), and node certificate and device
 // revocation commands read through the pool. Without the limit, commands can
 // hold every connection and each wait for a second until their request
-// deadline ends them. With it, a second acquire waits only for a connection
-// held by work that needs no further one, as long as no command holds more
-// than two connections at once; control's
-// fvpn_control_db_request_connections histogram shows the most any request
-// held. A command that finds every slot taken waits for one, in arrival
-// order, until its request context ends.
+// deadline ends them. With it, at least one connection is never held by a
+// command transaction, so a command's second acquire waits only for work
+// outside the limit: reads, agent posts sent without an Idempotency-Key and
+// control's own background loops. That holds while no command holds more
+// than two connections at once, which control's
+// fvpn_control_db_request_connections histogram shows, and while no work
+// outside the limit waits for a row lock that a command transaction holds as
+// it waits for its second connection. No such path is known; PostgreSQL could
+// not see that wait, and it would last until the request deadline. A command
+// that finds every slot taken waits for one, in arrival order, until its
+// request context ends.
 type Commands struct {
 	Pool      *pgxpool.Pool
 	Retention time.Duration
 	// MaxTransactions is TransactionLimit when it is positive; otherwise the
-	// limit is one fewer than Pool's MaxConns, and at least one. Control sets
-	// it from control_db_max_connections, which sizes its pool.
+	// limit is one fewer than Pool's MaxConns, and at least one. It is read
+	// once, when the first command or limit read needs it, so set it before
+	// serving. Control sets it from control_db_max_connections, which sizes
+	// its pool.
 	MaxTransactions int
 
 	slotsOnce sync.Once

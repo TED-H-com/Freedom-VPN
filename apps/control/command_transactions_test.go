@@ -12,7 +12,7 @@ import (
 // Control opens at most one command transaction fewer than
 // control_db_max_connections and exports that limit beside how many are open
 // and how many commands waited.
-func TestCommandTransactions_ControlLimitsCommandsToOneBelowItsPool(t *testing.T) {
+func TestAPI01_ControlLimitsCommandTransactionsToOneBelowItsPool(t *testing.T) {
 	c, _ := metricsConfig(t)
 	c.ControlDBMaxConnections = 14
 	registry := prometheus.NewRegistry()
