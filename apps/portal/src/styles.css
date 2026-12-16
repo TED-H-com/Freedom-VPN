@@ -108,6 +108,17 @@ a:hover {
   color: #ffffff;
 }
 
+.brand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
 .top-bar-controls {
   display: flex;
   flex-wrap: wrap;

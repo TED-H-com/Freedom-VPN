@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession, type MockPersona } from '../../context/SessionContext';
 import { useI18n, type Locale, type TranslationKey } from '../../i18n';
-import { documentTitle, pageTitleKey } from '../../lib/pageTitles';
+import { documentTitle, pageTitleKey, PRODUCT_NAME } from '../../lib/pageTitles';
 import { ApiErrorAlert } from '../common/ApiErrorAlert';
+import { BrandMark } from './BrandMark';
 
 // Typed, so every option names a persona the mock server knows.
 const PERSONA_OPTIONS: ReadonlyArray<readonly [MockPersona, TranslationKey]> = [
@@ -83,7 +84,10 @@ export function AppLayout(): React.ReactElement {
 
       <header className="top-bar">
         <div className="top-bar-brand">
-          <span>Freedom VPN</span>
+          <span className="brand-name" data-testid="brand-name">
+            <BrandMark />
+            {PRODUCT_NAME}
+          </span>
           {session?.authenticated && session.role && (
             <span
               className={`badge ${isAdmin ? 'badge-info' : 'badge-success'}`}
