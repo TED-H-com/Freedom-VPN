@@ -10,6 +10,8 @@ import {
   type OperationResource,
   type PolicyDefinition,
   type PolicyRevisionCreate,
+  type Release,
+  type ReleaseSupportPayload,
   type ThreatFeedPayload,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -18,6 +20,13 @@ import { PolicyActivationCard } from '../../components/common/PolicyActivationCa
 import { useI18n, type TranslationKey } from '../../i18n';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
+import {
+  RELEASE_SUPPORT_CHOICES,
+  type ReleaseSupportChoice,
+  releaseSupportChoicesFrom,
+  releaseSupportPayloadFrom,
+  releaseSupportProblems,
+} from '../../lib/releaseSupportDraft';
 import {
   EMPTY_THREAT_FEED_DRAFT,
   THREAT_FEED_CATEGORIES,
@@ -44,6 +53,21 @@ const FEED_CATEGORY_LABELS: Readonly<Record<ThreatFeedCategory, TranslationKey>>
   phishing: 'admin.dns.threatFeedForm.category.phishing',
   ads: 'admin.dns.threatFeedForm.category.ads',
   family: 'admin.dns.threatFeedForm.category.family',
+};
+
+const RELEASE_CHOICE_LABELS: Readonly<Record<ReleaseSupportChoice, TranslationKey>> = {
+  approved: 'admin.dns.releaseSupportForm.choice.approved',
+  serving: 'admin.dns.releaseSupportForm.choice.serving',
+  revoked: 'admin.dns.releaseSupportForm.choice.revoked',
+  unlisted: 'admin.dns.releaseSupportForm.choice.unlisted',
+};
+
+const RELEASE_VERIFICATION_LABELS: Readonly<
+  Record<Release['verification_state'], TranslationKey>
+> = {
+  verifying: 'admin.dns.releaseSupportForm.verification.verifying',
+  verified: 'admin.dns.releaseSupportForm.verification.verified',
+  rejected: 'admin.dns.releaseSupportForm.verification.rejected',
 };
 
 type FeedTextKey = Exclude<keyof ThreatFeedDraft, 'categories' | 'format'>;
@@ -161,10 +185,23 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   const [feedDraft, setFeedDraft] = useState<ThreatFeedDraft>(EMPTY_THREAT_FEED_DRAFT);
   const [feedDraftKey, setFeedDraftKey] = useState<string | null>(null);
   const [feedProblems, setFeedProblems] = useState<FieldErrorLike[]>([]);
+  // The operator's choice for each release, by release ID; a release that is
+  // not here yet reads as unlisted.
+  const [releaseChoices, setReleaseChoices] = useState<
+    Record<string, ReleaseSupportChoice>
+  >({});
+  const [releaseDraftKey, setReleaseDraftKey] = useState<string | null>(null);
+  const [releaseProblems, setReleaseProblems] = useState<FieldErrorLike[]>([]);
 
   const dnsQuery = useQuery({
     queryKey: ['admin', 'policies'],
     queryFn: () => apiClient.listPolicies(),
+  });
+
+  const releasesQuery = useQuery({
+    queryKey: ['admin', 'releases'],
+    queryFn: () => apiClient.listReleases(),
+    enabled: extraSchemaType === 'release_support',
   });
 
   const feedDefs = (dnsQuery.data?.items ?? []).filter((d) => d.type === 'threat_feed');
@@ -192,6 +229,30 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       setThreatFeedIntervalInput('21600');
     }
   }
+
+  const relDef = (dnsQuery.data?.items ?? []).find((d) => d.type === 'release_support');
+  const relRev = relDef?.latest_revision ?? relDef?.active_revision;
+  const relCurrent =
+    relRev?.type === 'release_support'
+      ? (relRev.payload as ReleaseSupportPayload)
+      : undefined;
+  // The form starts from the policy's newest revision and starts again when
+  // that revision changes; releases registered meanwhile join as unlisted.
+  const nextReleaseDraftKey = `${relDef?.definition_id ?? ''}:${relRev?.revision_id ?? ''}`;
+  if (dnsQuery.data && releaseDraftKey !== nextReleaseDraftKey) {
+    setReleaseDraftKey(nextReleaseDraftKey);
+    setReleaseProblems([]);
+    setReleaseChoices(releaseSupportChoicesFrom(relCurrent, []));
+  }
+  const releaseItems = releasesQuery.data?.items ?? [];
+  const releaseRowIds = [
+    ...new Set([
+      ...releaseItems.map((r) => r.release_id),
+      ...Object.keys(releaseChoices),
+    ]),
+  ];
+  const releaseChoiceOf = (id: string): ReleaseSupportChoice =>
+    releaseChoices[id] ?? 'unlisted';
 
   if (dnsQuery.error) {
     return (
@@ -377,24 +438,24 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           ),
         };
       } else {
-        const currentPayload =
-          existingDef?.active_revision?.type === 'release_support'
-            ? existingDef.active_revision.payload
-            : {
-                approved_release_ids: ['0195f100-0000-7000-8000-000000000010'],
-                revoked_release_ids: [],
-                minimum_serving_version: {
-                  serving_release_ids: ['0195f100-0000-7000-8000-000000000010'],
-                },
-              };
+        // The form sends the operator's choice for every release it shows,
+        // and never a release ID that control did not report.
+        const choices = Object.fromEntries(
+          releaseRowIds.map((id) => [id, releaseChoiceOf(id)]),
+        );
+        const problems = releaseSupportProblems(choices);
+        setReleaseProblems(problems);
+        if (problems.length > 0) {
+          return;
+        }
         req = {
-          ...(existingDef
-            ? { definition_id: existingDef.definition_id }
+          ...(relDef
+            ? { definition_id: relDef.definition_id }
             : { code: 'fleet-release-support' }),
           type: 'release_support',
           schema_version: 1,
           reason: extraReason,
-          payload: currentPayload,
+          payload: releaseSupportPayloadFrom(choices, relCurrent),
         };
       }
       await apiClient.createPolicyRevision(req);
@@ -956,6 +1017,71 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                 </label>
               </div>
             )}
+            {extraSchemaType === 'release_support' && (
+              <fieldset
+                className="form-group"
+                data-testid="release-support-releases"
+                style={{ gridColumn: '1 / -1' }}
+              >
+                <legend>{t('admin.dns.releaseSupportForm.releasesLabel')}</legend>
+                {releasesQuery.error ? (
+                  <ApiErrorAlert
+                    error={releasesQuery.error}
+                    testId="release-support-releases-error"
+                  />
+                ) : releasesQuery.isLoading ? (
+                  <div role="status">{t('admin.dns.releaseSupportForm.loading')}</div>
+                ) : releaseRowIds.length === 0 ? (
+                  <p data-testid="release-support-no-releases">
+                    {t('admin.dns.releaseSupportForm.noReleases')}{' '}
+                    <Link to="/admin/updates">{t('nav.admin.updates')}</Link>
+                  </p>
+                ) : (
+                  <div className="form-grid">
+                    {releaseRowIds.map((id) => {
+                      const item = releaseItems.find((r) => r.release_id === id);
+                      const selectId = `release-support-choice-${id}`;
+                      return (
+                        <div className="form-group" key={id}>
+                          <label htmlFor={selectId}>
+                            {item ? (
+                              t('admin.dns.releaseSupportForm.release', {
+                                version: item.product_version,
+                                sequence: item.release_sequence,
+                              })
+                            ) : (
+                              <span className="mono">{id}</span>
+                            )}
+                          </label>
+                          <select
+                            id={selectId}
+                            data-testid={selectId}
+                            value={releaseChoiceOf(id)}
+                            onChange={(e) =>
+                              setReleaseChoices((c) => ({
+                                ...c,
+                                [id]: e.target.value as ReleaseSupportChoice,
+                              }))
+                            }
+                          >
+                            {RELEASE_SUPPORT_CHOICES.map((c) => (
+                              <option key={c} value={c}>
+                                {t(RELEASE_CHOICE_LABELS[c])}
+                              </option>
+                            ))}
+                          </select>
+                          <div style={{ fontSize: '0.8rem', marginTop: '4px' }}>
+                            {item
+                              ? t(RELEASE_VERIFICATION_LABELS[item.verification_state])
+                              : t('admin.dns.releaseSupportForm.notRegistered')}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </fieldset>
+            )}
           </div>
           {extraSchemaType === 'threat_feed' && feedProblems.length > 0 && (
             <div
@@ -967,6 +1093,21 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               {t('admin.dns.threatFeedForm.problemsTitle')}
               <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
                 {feedProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {extraSchemaType === 'release_support' && releaseProblems.length > 0 && (
+            <div
+              className="text-danger"
+              role="alert"
+              style={{ fontSize: '0.85rem', margin: '0.5rem 0' }}
+              data-testid="release-support-form-problems"
+            >
+              {t('admin.dns.threatFeedForm.problemsTitle')}
+              <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                {releaseProblems.map((fe) => (
                   <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
                 ))}
               </ul>

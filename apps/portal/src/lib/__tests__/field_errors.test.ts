@@ -158,6 +158,60 @@ describe('src/lib/fieldErrors', () => {
     }
   });
 
+  it('TestUPD_ReleaseSupportProblemsNameTheListAndWhatIsWrong', () => {
+    expect(
+      describeFieldError(
+        {
+          field: '/payload/minimum_serving_version/serving_release_ids',
+          reason: 'release_serving_empty',
+        },
+        tEn,
+      ),
+    ).toBe('Releases nodes may run: At least one release is needed');
+    expect(
+      describeFieldError(
+        {
+          field: '/payload/minimum_serving_version/serving_release_ids',
+          reason: 'release_serving_empty',
+        },
+        tZh,
+      ),
+    ).toBe('節點可執行的版本：至少需要一個版本');
+    expect(
+      describeFieldError(
+        { field: '/payload/approved_release_ids/0', reason: 'release_unknown_id' },
+        tEn,
+      ),
+    ).toBe('Releases approved for updates: Not found');
+    expect(
+      describeFieldError(
+        {
+          field: '/payload/revoked_release_ids/1',
+          reason: 'release_revoked_overlaps_active_set',
+        },
+        tZh,
+      ),
+    ).toBe('已撤銷的版本：與其他欄位的設定衝突');
+    expect(
+      describeFieldError(
+        {
+          field: '/payload/approved_release_ids/2',
+          reason: 'release_approved_not_subset_of_serving',
+        },
+        tEn,
+      ),
+    ).toBe('Releases approved for updates: Conflicts with another setting');
+    expect(
+      describeFieldError(
+        {
+          field: '/payload/minimum_serving_version/serving_release_ids/3',
+          reason: 'release_duplicate_id',
+        },
+        tEn,
+      ),
+    ).toBe('Releases nodes may run: Already in use');
+  });
+
   it('TestFieldErrors_FupProblemsNameTheTier', () => {
     expect(fupLocation('tiers[0].threshold_bytes', tZh)).toBe('級距 0');
     expect(fupLocation('tiers[1].rates', tEn)).toBe('Tier 1');

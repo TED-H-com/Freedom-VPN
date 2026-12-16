@@ -17,11 +17,19 @@ import {
   type DomainRuleSetPayload,
   type PolicyDefinitionListResponse,
   type PolicyRevisionCreate,
+  type Release,
+  type ReleaseListResponse,
+  type ReleaseSupportPayload,
   type ThreatFeedPayload,
 } from '../../api';
 import { SessionProvider } from '../../context/SessionContext';
 import { I18nProvider, type Locale } from '../../i18n';
-import { buildInitialPolicyDefinitions } from '../../mocks/data';
+import {
+  buildInitialPolicyDefinitions,
+  createInitialMockState,
+  FALLBACK_RELEASE_ID,
+  PRIMARY_RELEASE_ID,
+} from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
@@ -109,6 +117,22 @@ async function openThreatFeedForm(user: ReturnType<typeof userEvent.setup>) {
     screen.getByTestId('extra-policy-schema-select'),
     'threat_feed',
   );
+}
+
+async function openReleaseSupportForm(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByTestId('admin-dns-policy-page');
+  await user.selectOptions(
+    screen.getByTestId('extra-policy-schema-select'),
+    'release_support',
+  );
+}
+
+// The mock fleet's releases: 1.1.0 (approved) and 1.0.9 (may keep running),
+// plus any extra release a test registers.
+function releaseList(...extra: Release[]): ReleaseListResponse {
+  const list = createInitialMockState('admin').releaseList;
+  list.items.push(...extra);
+  return list;
 }
 
 describe('Admin DNS policy page (§12.4)', () => {
@@ -388,6 +412,149 @@ describe('Admin DNS policy page (§12.4)', () => {
       } finally {
         capture.stop();
       }
+      await assertAccessible(container);
+    }, 15000);
+  }
+  it('TestDNS_ReleaseSupportFormStartsFromThePolicyAndSendsTheOperatorsChoice', async () => {
+    const user = userEvent.setup();
+    const policies = buildInitialPolicyDefinitions();
+    const relDef = policies.items.find((d) => d.type === 'release_support');
+    const rev = relDef?.latest_revision ?? relDef?.active_revision;
+    if (relDef === undefined || rev?.type !== 'release_support') {
+      throw new Error('the mock has no release support policy');
+    }
+    const original = rev.payload as ReleaseSupportPayload;
+    expect(original.approved_release_ids).toEqual([PRIMARY_RELEASE_ID]);
+    const base = releaseList().items[0];
+    if (base === undefined) throw new Error('the mock has no release');
+    const newRelease: Release = {
+      ...base,
+      release_id: '4a1f6c2e-8d3b-4f7a-9c1e-2b5d7e9f0a13',
+      product_version: '1.2.0',
+      release_sequence: '43',
+      support_state: 'not_approved',
+      serving_allowed: false,
+      is_fleet_default: false,
+    };
+    server.use(
+      http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)),
+      http.get('/api/v1/admin/releases', () =>
+        HttpResponse.json(releaseList(newRelease)),
+      ),
+    );
+    const capture = capturePolicyCreates();
+    try {
+      renderDnsPage('en');
+      await openReleaseSupportForm(user);
+
+      const rows = await screen.findByTestId('release-support-releases');
+      const primary = await within(rows).findByLabelText('1.1.0 (sequence 42)');
+      expect(primary).toHaveValue('approved');
+      expect(within(rows).getByLabelText('1.0.9 (sequence 41)')).toHaveValue('serving');
+      expect(within(rows).getByLabelText('1.2.0 (sequence 43)')).toHaveValue('unlisted');
+      expect(rows).toHaveTextContent('Signature checked');
+      expect(rows).not.toHaveTextContent('Not in the release list');
+
+      await user.selectOptions(
+        screen.getByTestId(`release-support-choice-${FALLBACK_RELEASE_ID}`),
+        'revoked',
+      );
+      await user.selectOptions(
+        screen.getByTestId(`release-support-choice-${newRelease.release_id}`),
+        'approved',
+      );
+      await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+      await waitFor(() => expect(capture.bodies).toHaveLength(1));
+    } finally {
+      capture.stop();
+    }
+
+    const body = capture.bodies[0];
+    if (body === undefined) throw new Error('no revision was created');
+    expect(body.type).toBe('release_support');
+    expect(body.definition_id).toBe(relDef.definition_id);
+    expect(body.payload).toEqual({
+      approved_release_ids: [PRIMARY_RELEASE_ID, newRelease.release_id],
+      revoked_release_ids: [FALLBACK_RELEASE_ID],
+      minimum_serving_version: {
+        serving_release_ids: [PRIMARY_RELEASE_ID, newRelease.release_id],
+      },
+    });
+  }, 15000);
+
+  it('TestDNS_ReleaseSupportFormKeepsAPolicyReleaseMissingFromTheList', async () => {
+    const user = userEvent.setup();
+    const policies = buildInitialPolicyDefinitions();
+    const capture = capturePolicyCreates();
+    // The list shows only 1.1.0; the policy also names 1.0.9.
+    const onlyPrimary = releaseList();
+    onlyPrimary.items = onlyPrimary.items.filter(
+      (r) => r.release_id === PRIMARY_RELEASE_ID,
+    );
+    server.use(
+      http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)),
+      http.get('/api/v1/admin/releases', () => HttpResponse.json(onlyPrimary)),
+    );
+    try {
+      renderDnsPage('en');
+      await openReleaseSupportForm(user);
+      const rows = await screen.findByTestId('release-support-releases');
+      await within(rows).findByLabelText('1.1.0 (sequence 42)');
+      expect(within(rows).getByLabelText(FALLBACK_RELEASE_ID)).toHaveValue('serving');
+      expect(rows).toHaveTextContent('Not in the release list');
+      await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+      await waitFor(() => expect(capture.bodies).toHaveLength(1));
+    } finally {
+      capture.stop();
+    }
+    const body = capture.bodies[0];
+    if (body === undefined) throw new Error('no revision was created');
+    // Nothing changed, so the lists go back as the policy has them.
+    expect(body.payload).toEqual({
+      approved_release_ids: [PRIMARY_RELEASE_ID],
+      revoked_release_ids: [],
+      minimum_serving_version: {
+        serving_release_ids: [FALLBACK_RELEASE_ID, PRIMARY_RELEASE_ID],
+      },
+    });
+  }, 15000);
+
+  for (const [locale, link, line] of [
+    [
+      'en',
+      'Releases & Fleet Update',
+      'Releases nodes may run: At least one release is needed',
+    ],
+    ['zh-TW', '發行與全部更新', '節點可執行的版本：至少需要一個版本'],
+  ] as const) {
+    it(`TestDNS_ReleaseSupportFormWithoutReleasesSendsNothing_${locale}`, async () => {
+      const user = userEvent.setup();
+      const policies = buildInitialPolicyDefinitions();
+      policies.items = policies.items.filter((d) => d.type !== 'release_support');
+      const empty = releaseList();
+      empty.items = [];
+      server.use(
+        http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)),
+        http.get('/api/v1/admin/releases', () => HttpResponse.json(empty)),
+      );
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await openReleaseSupportForm(user);
+        const note = await screen.findByTestId('release-support-no-releases');
+        expect(within(note).getByRole('link', { name: link })).toHaveAttribute(
+          'href',
+          '/admin/updates',
+        );
+        await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+        const problems = await screen.findByTestId('release-support-form-problems');
+        expect(problems).toHaveTextContent(line);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+      } finally {
+        capture.stop();
+      }
+      expect(container).not.toHaveTextContent('0195f100');
       await assertAccessible(container);
     }, 15000);
   }
