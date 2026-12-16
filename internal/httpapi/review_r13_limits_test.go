@@ -206,6 +206,9 @@ func TestReviewR13_Q3_EvictIdleTailOnlyHeadOfLineBlockingAndAnonSweep(t *testing
 // two any trees before the handler. The allocation of the whole ServeHTTP stays
 // within six times the body.
 func TestReviewR13_Q4_MatchingIdentityUnmarshalsFullMultiMiBBodyIntoAny(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector's instrumentation changes allocation counts; the normal test run measures this bound")
+	}
 	c := wideRates(config.Defaults())
 	c.PublicOrigin = "https://portal.example.invalid"
 	agentP := principal(auth.Agent)

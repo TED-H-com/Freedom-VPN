@@ -62,6 +62,15 @@ func newFake(t *testing.T) (*fake, *Client) {
 	}
 	return f, c
 }
+
+// writeCount reads the write counter under f.mu. A lost response closes the
+// connection while the handler still holds f.mu, so the client can return
+// before the handler does; the lock orders this read after that handler.
+func (f *fake) writeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.writes
+}
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -211,10 +220,10 @@ func TestAT08_PublicationReadBackAndNoop(t *testing.T) {
 	if route.Masquerade || !route.SkipAutoApply || route.Network != "0.0.0.0/0" || route.Peer != "TEST-node" {
 		t.Fatal("unsafe route")
 	}
-	before := f.writes
+	before := f.writeCount()
 	_, e = c.PublishExit(ctx, testExit(g))
 	require(t, e)
-	if before != f.writes {
+	if before != f.writeCount() {
 		t.Fatal("repeat publication wrote upstream")
 	}
 	require(t, c.WithdrawExit(ctx, "TEST-exit"))
@@ -254,9 +263,9 @@ func TestAT02_MappingIsNotAuthorization(t *testing.T) {
 		t.Fatal("mapping granted access")
 	}
 	require(t, c.ApplyDeviceAuthorization(ctx, testDevice(), []string{g}))
-	n := f.writes
+	n := f.writeCount()
 	require(t, c.ApplyDeviceAuthorization(ctx, testDevice(), []string{g}))
-	if n != f.writes {
+	if n != f.writeCount() {
 		t.Fatal("repeat authorization wrote")
 	}
 	require(t, c.ApplyDeviceAuthorization(ctx, testDevice(), nil))
@@ -429,9 +438,9 @@ func TestAT08_DNSAndOpsAreNarrow(t *testing.T) {
 	require(t, e)
 	a := AccessConfig{PaidGroupIDs: []string{g}, ResolverPeerIDs: []string{"TEST-device", "TEST-device-b"}, ResolverIPs: []string{"100.64.0.11", "100.64.0.12"}, AdminPeerIDs: []string{}, OpsPeerIDs: []string{"TEST-node"}, OpsPorts: []string{"9443"}}
 	require(t, c.BootstrapAccess(ctx, a))
-	n := f.writes
+	n := f.writeCount()
 	require(t, c.BootstrapAccess(ctx, a))
-	if n != f.writes {
+	if n != f.writeCount() {
 		t.Fatal("bootstrap not idempotent")
 	}
 	for _, p := range f.objects["policies"] {
@@ -520,18 +529,18 @@ func TestMEM03_LostAuthorizationWrite(t *testing.T) {
 	if e = c.ApplyDeviceAuthorization(ctx, testDevice(), []string{g}); !IsKind(e, Unavailable) {
 		t.Fatal(e)
 	}
-	writes := f.writes
+	writes := f.writeCount()
 	require(t, c.ApplyDeviceAuthorization(ctx, testDevice(), []string{g}))
-	if f.writes != writes {
+	if f.writeCount() != writes {
 		t.Fatal("lost PUT retry wrote again")
 	}
 	f.lose = "groups"
 	if e = c.ApplyDeviceAuthorization(ctx, testDevice(), nil); !IsKind(e, Unavailable) {
 		t.Fatal(e)
 	}
-	writes = f.writes
+	writes = f.writeCount()
 	require(t, c.ApplyDeviceAuthorization(ctx, testDevice(), nil))
-	if f.writes != writes {
+	if f.writeCount() != writes {
 		t.Fatal("lost revocation retry wrote again")
 	}
 }

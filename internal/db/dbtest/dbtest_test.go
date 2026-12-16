@@ -1,11 +1,15 @@
 package dbtest
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -112,6 +116,29 @@ func TestSweepCandidate(t *testing.T) {
 	} {
 		if sweepCandidate(foreign, now, 0, true) {
 			t.Fatalf("non-matching name was eligible: %s", foreign)
+		}
+	}
+}
+
+// A failed cleanup says why the database was not dropped, and never prints the
+// DSN it connected with.
+func TestDropFailure_SaysWhyWithoutTheDSN(t *testing.T) {
+	const dsn = "postgres://test:secret@db.example.invalid/admin"
+	busy := &pgconn.PgError{Code: "55006", Message: `database "fvpn_t0_x" is being accessed by other users`}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("drop: %w", busy), `server answered 55006: database "fvpn_t0_x" is being accessed by other users`},
+		{fmt.Errorf("timeout: %w", context.DeadlineExceeded), "no answer within 2m0s"},
+		{errors.New("failed to connect to " + dsn), "the admin connection failed"},
+	} {
+		got := dropFailure(tc.err)
+		if got != tc.want {
+			t.Errorf("dropFailure(%v) = %q, want %q", tc.err, got, tc.want)
+		}
+		if strings.Contains(got, "secret") || strings.Contains(got, "db.example.invalid") {
+			t.Errorf("dropFailure(%v) = %q prints the DSN", tc.err, got)
 		}
 	}
 }

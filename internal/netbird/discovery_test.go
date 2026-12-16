@@ -60,10 +60,10 @@ func TestAT06_DiscoverNodePeerManagementCorrelation(t *testing.T) {
 	if !exists || bound.ExternalID != peer.ID || bound.LastObservedAt.IsZero() {
 		t.Fatal("missing read-back binding", bound)
 	}
-	writes := f.writes
+	writes := f.writeCount()
 	again, err := c.DiscoverNodePeer(ctx, "TEST-enrollment", node)
 	require(t, err)
-	if again != peer || f.writes != writes {
+	if again != peer || f.writeCount() != writes {
 		t.Fatal("discovery replay mutated management")
 	}
 }

@@ -90,8 +90,8 @@ func TestAT08_NoDistributionGroupsRejectedBeforeManagement(t *testing.T) {
 	exit := testExit("")
 	exit.PaidGroupIDs = nil
 	_, err := c.PublishExit(t.Context(), exit)
-	if !IsKind(err, Invalid) || f.writes != 0 {
-		t.Fatal("empty distribution reached management", err, f.writes)
+	if !IsKind(err, Invalid) || f.writeCount() != 0 {
+		t.Fatal("empty distribution reached management", err, f.writeCount())
 	}
 }
 

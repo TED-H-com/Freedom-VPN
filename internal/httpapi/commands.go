@@ -45,10 +45,11 @@ type ReplayHandler interface {
 // than two connections at once, which control's
 // fvpn_control_db_request_connections histogram shows, and while no work
 // outside the limit waits for a row lock that a command transaction holds as
-// it waits for its second connection. No such path is known; PostgreSQL could
-// not see that wait, and it would last until the request deadline. A command
-// that finds every slot taken waits for one, in arrival order, until its
-// request context ends.
+// it waits for its second connection. No such path is known. PostgreSQL could
+// not see that wait as a deadlock, so it would last until the waiting work's
+// lock_timeout (five seconds in control) or its own deadline ended the row
+// lock wait and freed that connection. A command that finds every slot taken
+// waits for one, in arrival order, until its request context ends.
 type Commands struct {
 	Pool      *pgxpool.Pool
 	Retention time.Duration

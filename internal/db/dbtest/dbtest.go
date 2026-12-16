@@ -12,6 +12,7 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -90,10 +91,10 @@ func newDatabase(t testing.TB, migrate bool) (*pgxpool.Pool, string) {
 		if pool != nil {
 			pool.Close()
 		}
-		cleanup, done := context.WithTimeout(context.Background(), 30*time.Second)
+		cleanup, done := context.WithTimeout(context.Background(), dropTimeout)
 		defer done()
 		if _, err := admin.Exec(cleanup, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Error("drop isolated test database failed:", name)
+			t.Errorf("drop isolated test database failed: %s: %s", name, dropFailure(err))
 		}
 		admin.Close()
 	})
@@ -118,6 +119,28 @@ func newDatabase(t testing.TB, migrate bool) (*pgxpool.Pool, string) {
 		}
 	}
 	return pool, isolated
+}
+
+// dropTimeout bounds the DROP DATABASE that cleans up after a test. PostgreSQL
+// makes DROP DATABASE wait for a checkpoint it forces (wait event
+// CheckpointDone), and on a server that many test packages share under the race
+// detector that wait has run past 30 seconds in CI. The longer bound does not
+// hide a leaked connection: WITH (FORCE) gives up within about five seconds on
+// a session it cannot end, and the server says so.
+const dropTimeout = 2 * time.Minute
+
+// dropFailure says why the cleanup's DROP DATABASE failed without printing the
+// DSN: the server's SQLSTATE and message, the timeout, or that no answer came.
+func dropFailure(err error) string {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr):
+		return "server answered " + pgErr.Code + ": " + pgErr.Message
+	case errors.Is(err, context.DeadlineExceeded):
+		return "no answer within " + dropTimeout.String()
+	default:
+		return "the admin connection failed"
+	}
 }
 
 // maybeSweep runs Sweep at most once per process. A failure is reported on the

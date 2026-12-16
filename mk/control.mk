@@ -9,7 +9,7 @@ BUILD_TARGETS += control-build
 TEST_TARGETS += control-test
 LINT_TARGETS += control-lint
 VERIFY_TARGETS += control-verify
-.PHONY: control-generate control-drift control-test control-test-integration control-build control-lint control-verify
+.PHONY: control-generate control-drift control-test control-test-integration control-test-integration-race control-build control-lint control-verify
 control-generate:
 	@$(control-with-disk-tmp) go run $(CONTROL_CODEGEN) -config internal/httpapi/gen/oapi-codegen.yaml contracts/openapi.yaml; go run ./internal/httpapi/cmd/controlgen
 control-drift:
@@ -25,6 +25,11 @@ control-test:
 	@$(control-with-disk-tmp) go test $(CONTROL_PACKAGES)
 control-test-integration:
 	@$(control-with-disk-tmp) go test -tags integration $(CONTROL_PACKAGES)
+# The race detector needs cgo, so this recipe turns it on for its own command.
+# Instrumented integration tests run about five times slower, so each test
+# binary gets 30 minutes instead of the default 10.
+control-test-integration-race:
+	@$(control-with-disk-tmp) CGO_ENABLED=1 go test -race -timeout 30m -tags integration $(CONTROL_PACKAGES)
 control-build:
 	@$(control-with-disk-tmp) for arch in amd64 arm64; do GOOS=linux GOARCH=$$arch go build $(CONTROL_PACKAGES); echo "control: linux/$$arch build passed"; done
 control-lint:
