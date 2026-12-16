@@ -323,11 +323,13 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '/auth/login?return_to=%2Fadmin%2Fnodes%3Ffilter%3Donline',
     );
 
-    // 2. Member bootstrap state on /admin/* -> 403 Forbidden
+    // 2. Member bootstrap state on /admin/* -> forbidden card in plain words
     const { container } = renderAt('/admin/nodes', 'member_active');
     const forbiddenCard = await screen.findByTestId('role-guard-forbidden');
     expect(forbiddenCard).toBeInTheDocument();
-    expect(forbiddenCard).toHaveTextContent('403');
+    expect(within(forbiddenCard).getByRole('heading', { level: 1 })).toHaveTextContent(
+      '無法開啟此頁面',
+    );
     expect(screen.queryByTestId('nodes-table')).not.toBeInTheDocument();
     await assertAccessible(container);
 
