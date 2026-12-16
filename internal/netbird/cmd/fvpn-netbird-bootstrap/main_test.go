@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"slices"
 	"strings"
 	"testing"
@@ -115,5 +116,25 @@ func TestAT08_BootstrapCommandNeedsPaidGroups(t *testing.T) {
 	}
 	if len(s.access) != 0 {
 		t.Fatal("BootstrapAccess ran without paid groups")
+	}
+}
+
+// TestBootstrapHelp proves -h, before the subcommand or after access, asks for
+// the usage without opening NetBird or writing anything; main prints the usage
+// on stderr and exits 0.
+func TestBootstrapHelp(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"-config", "/etc/fvpn/control.json", "access", "-h"}} {
+		opened := false
+		open := func(context.Context, string) (bootstrapper, func(), error) {
+			opened = true
+			return &stub{}, func() {}, nil
+		}
+		var out bytes.Buffer
+		if err := run(t.Context(), args, &out, open); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("args %v: error = %v, want flag.ErrHelp", args, err)
+		}
+		if opened || out.Len() != 0 {
+			t.Fatalf("args %v: opened %v, output %q", args, opened, out.String())
+		}
 	}
 }

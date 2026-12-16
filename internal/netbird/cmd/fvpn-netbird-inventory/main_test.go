@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -315,5 +316,24 @@ func TestRunUsageAndErrors(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatal("NetBird read after a database error")
+	}
+}
+
+// TestRunHelp proves -h asks for the usage without opening the configuration
+// or writing anything; main prints the usage on stderr and exits 0.
+func TestRunHelp(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"-config", "control.json", "-h"}} {
+		var out bytes.Buffer
+		opened := false
+		open := func(context.Context, string, bool) (source, func(), error) {
+			opened = true
+			return nil, nil, errors.New("TEST ONLY opened")
+		}
+		if err := run(context.Background(), args, &out, open); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("args %v: err = %v, want flag.ErrHelp", args, err)
+		}
+		if opened || out.Len() != 0 {
+			t.Fatalf("args %v: opened %v, output %q", args, opened, out.String())
+		}
 	}
 }

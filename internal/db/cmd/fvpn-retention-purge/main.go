@@ -96,6 +96,10 @@ func main() {
 	cancel()
 	stop()
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, usageText)
+			return
+		}
 		fmt.Fprintf(os.Stderr, "fvpn-retention-purge: %v\n", err)
 		var u usageError
 		if errors.As(err, &u) {
@@ -112,6 +116,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, now time.Time, op
 	configFile := fs.String("config", "", "central JSON configuration file (control.json)")
 	dryRun := fs.Bool("dry-run", false, "print each target's cutoff without connecting to the database")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{err.Error()}
 	}
 	if fs.NArg() != 0 {

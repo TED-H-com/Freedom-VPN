@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -434,5 +435,20 @@ func TestRunReplayFailurePrintsNothing(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("output after a queue failure: %s", out.String())
+	}
+}
+
+// TestRunHelp proves -h asks for the usage without opening the configuration
+// or writing anything; main prints the usage on stderr and exits 0.
+func TestRunHelp(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"-config", "c.json", "-events", "-h"}} {
+		var cfg string
+		var out bytes.Buffer
+		if err := run(context.Background(), args, &out, openFake(fakeSource{}, &cfg)); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("args %v: err = %v, want flag.ErrHelp", args, err)
+		}
+		if cfg != "" || out.Len() != 0 {
+			t.Fatalf("args %v: opened %q, output %q", args, cfg, out.String())
+		}
 	}
 }

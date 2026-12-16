@@ -113,6 +113,10 @@ func main() {
 	if err == nil {
 		return
 	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, usage)
+		return
+	}
 	fmt.Fprintf(os.Stderr, "fvpn-netbird-inventory: %v\n", err)
 	var u usageError
 	switch {
@@ -149,6 +153,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	actor := fs.String("actor", "", "administrator identity UUID, for a withdrawal")
 	reason := fs.String("reason", "", "why, for a withdrawal")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{err.Error()}
 	}
 	if fs.NArg() != 0 {

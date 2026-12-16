@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -263,5 +264,22 @@ func TestRefusesBadInvocations(t *testing.T) {
 	bad := writeConfigs(t, 29, 24, 365)
 	if err := run(t.Context(), []string{"-config", bad}, &bytes.Buffer{}, runAt, noOpen); err == nil || !strings.Contains(err.Error(), "raw_usage_retention_days") {
 		t.Fatalf("invalid usage config: %v", err)
+	}
+}
+
+// TestHelpAsksForTheUsage proves -h asks for the usage without reading the
+// configuration or opening the database; main prints the usage on stderr and
+// exits 0.
+func TestHelpAsksForTheUsage(t *testing.T) {
+	noOpen := func(context.Context, config.Config) (purger, func(), error) {
+		t.Fatal("opened the database")
+		return nil, nil, nil
+	}
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"-config", missing, "-dry-run", "-h"}} {
+		var out bytes.Buffer
+		if err := run(t.Context(), args, &out, runAt, noOpen); !errors.Is(err, flag.ErrHelp) || out.Len() != 0 {
+			t.Fatalf("run(%v) = %v, output %q; want flag.ErrHelp and no output", args, err, out.String())
+		}
 	}
 }

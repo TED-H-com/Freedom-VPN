@@ -77,8 +77,8 @@ each one:
 
 `-restore-point RFC3339` adds `created_after_restore_point` to each peer whose
 NetBird creation time is known. Exit status 3 means at least one `withdraw`
-line, 2 a usage error and 1 any other failure. Without the flags below the
-command only reports.
+line, 2 a usage error and 1 any other failure; `-h` prints the usage on
+stderr and exits 0. Without the flags below the command only reports.
 
 The operator withdraws what a fresh run marks `withdraw` by naming it:
 `-withdraw-peer PEER_ID` removes that peer from every paid group

@@ -133,6 +133,10 @@ func main() {
 	if err == nil {
 		return
 	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, usage)
+		return
+	}
 	fmt.Fprintf(os.Stderr, "fvpn-member-admin: %v\n", err)
 	var u usageError
 	if errors.As(err, &u) {
@@ -147,6 +151,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, open open
 	fs.SetOutput(io.Discard)
 	configFile := fs.String("config", "", "control configuration file")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{err.Error()}
 	}
 	if *configFile == "" {
@@ -187,6 +194,9 @@ func newFlags(name string) *flag.FlagSet {
 
 func parseFlags(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{fs.Name() + ": " + err.Error()}
 	}
 	if fs.NArg() != 0 {

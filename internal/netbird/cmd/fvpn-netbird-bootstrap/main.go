@@ -53,6 +53,10 @@ func main() {
 	err := run(ctx, os.Args[1:], os.Stdout, openClient)
 	cancel()
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, usage)
+			return
+		}
 		fmt.Fprintf(os.Stderr, "fvpn-netbird-bootstrap: %v\n", err)
 		var u usageError
 		if errors.As(err, &u) {
@@ -74,6 +78,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	global.SetOutput(io.Discard)
 	configFile := global.String("config", "", "central JSON configuration file (control.json)")
 	if err := global.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{err.Error()}
 	}
 	if *configFile == "" {
@@ -139,6 +146,9 @@ func parseAccess(args []string) (netbird.AccessConfig, error) {
 	fs.Var(&admins, "admin-peer", "NetBird peer ID of an admin workstation (repeatable)")
 	fs.Var(&ops, "ops-peer", "NetBird peer ID of a host the admins may reach (repeatable)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return netbird.AccessConfig{}, flag.ErrHelp
+		}
 		return netbird.AccessConfig{}, usageError{err.Error()}
 	}
 	if fs.NArg() != 0 {

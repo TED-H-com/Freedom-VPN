@@ -145,6 +145,10 @@ func main() {
 	if err == nil {
 		return
 	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, usage)
+		return
+	}
 	fmt.Fprintf(os.Stderr, "fvpn-billing-inventory: %v\n", err)
 	var u usageError
 	switch {
@@ -167,6 +171,9 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	events := fs.Bool("events", false, "check provider events after the restore point against the inbox")
 	prices := fs.Bool("prices", false, "check each offered plan's price against the provider")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{err.Error()}
 	}
 	if fs.NArg() != 0 {

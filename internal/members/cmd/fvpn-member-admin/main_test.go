@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -282,5 +283,23 @@ func TestCloseReportsAConcurrentChange(t *testing.T) {
 	f.store.closeErr = errors.New("connection reset")
 	if err := f.run(f.closeArgs()...); err == nil || err.Error() != "connection reset" {
 		t.Fatalf("other error: %v", err)
+	}
+}
+
+// TestHelpAsksForTheUsage proves -h, before or after the command, asks for the
+// usage without opening the database or writing anything; main prints the
+// usage on stderr and exits 0.
+func TestHelpAsksForTheUsage(t *testing.T) {
+	f := newFixture()
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"admins", "-h"}, {"show", "-h"}, {"close", "-member", f.member.String(), "-help"}} {
+		if err := f.run(args...); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("%q: got %v, want flag.ErrHelp", args, err)
+		}
+		if f.opened || f.stdout.Len() != 0 || f.stderr.Len() != 0 {
+			t.Fatalf("%q: opened %v, stdout %q, stderr %q", args, f.opened, f.stdout.String(), f.stderr.String())
+		}
+	}
+	if err := run(context.Background(), []string{"-h"}, &f.stdout, &f.stderr, nil); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("-h without -config: %v", err)
 	}
 }
