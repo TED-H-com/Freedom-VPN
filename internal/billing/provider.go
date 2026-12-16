@@ -27,6 +27,10 @@ type Event struct {
 	CustomerID     string    `json:"customer_id,omitempty"`
 	InvoiceID      string    `json:"invoice_id,omitempty"`
 	CheckoutID     uuid.UUID `json:"checkout_id,omitempty"`
+	// Routed reports that billing processes events of this type. Ingest
+	// stores only the identity of an event that is not routed. The field is
+	// never stored.
+	Routed bool `json:"-"`
 }
 type Subscription struct {
 	ID                string    `json:"id"`

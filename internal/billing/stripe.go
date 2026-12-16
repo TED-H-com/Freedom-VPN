@@ -185,6 +185,7 @@ func (s *Stripe) ParseEvent(raw []byte) (Event, error) {
 	if !relevant {
 		return out, nil
 	}
+	out.Routed = true
 	if wire.APIVersion != StripeAPIVersion {
 		return out, ErrPayload
 	}
