@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const d169Sweep = "node.staleness.sweep"
@@ -104,11 +105,42 @@ func (f *d169Fixture) sql(query string, args ...any) {
 
 func (f *d169Fixture) seed() {
 	f.t.Helper()
-	// The scheduler seeds immediately. This bounded run lets its first
-	// transaction complete, then checks shutdown; it does not age any node.
-	ctx, cancel := context.WithTimeout(f.t.Context(), 250*time.Millisecond)
+	// The scheduler seeds immediately; one cycle does not age any node.
+	f.cycle()
+}
+
+// cycleSignal is a gauge whose refresh reports that a schedule cycle has
+// committed and every gauge before it has refreshed.
+type cycleSignal chan struct{}
+
+func (c cycleSignal) refresh(context.Context, *pgxpool.Pool) {
+	select {
+	case c <- struct{}{}:
+	default:
+	}
+}
+
+// cycle runs the production schedule loop with the given gauges until its
+// first cycle has committed and the gauges have refreshed, then stops it and
+// checks that it shuts down cleanly. A fixed time bound could stop a slow
+// runner mid-commit, so the seeded jobs would appear after the test moved on.
+func (f *d169Fixture) cycle(gauges ...nodeGauges) {
+	f.t.Helper()
+	ctx, cancel := context.WithCancel(f.t.Context())
 	defer cancel()
-	if err := RunNodeSchedule(ctx, f.r); err != nil {
+	cycled := make(cycleSignal, 1)
+	done := make(chan error, 1)
+	go func() { done <- runNodeSchedule(ctx, f.r, append(gauges, cycled)...) }()
+	select {
+	case <-cycled:
+	case err := <-done:
+		f.t.Fatal("schedule stopped before its first cycle:", err)
+	case <-time.After(time.Minute):
+		cancel()
+		f.t.Fatal("schedule did not finish its first cycle within a minute:", <-done)
+	}
+	cancel()
+	if err := <-done; err != nil {
 		f.t.Fatal("schedule:", err)
 	}
 }
