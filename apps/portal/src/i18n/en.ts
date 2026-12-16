@@ -482,17 +482,16 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.includeSubdomains': 'Include All Subdomains (matches whole name parts only)',
   'admin.dns.reasonInput': 'Rule Reason',
   'admin.dns.addRuleSubmit': 'Add Rule to Draft',
-  'admin.dns.previewTitle': 'Rule Match & Priority Preview Tool',
-  'admin.dns.previewInput':
-    'Enter a domain to test (for example sub.tracker.example.com or nottracker.example.com)',
+  'admin.dns.previewTitle': 'Check a domain against the rules in use',
+  'admin.dns.previewInput': 'Domain to check',
   'admin.dns.previewOutcome.blocked_admin':
-    'Result: blocked, the lookup answers that the domain does not exist (matched priority 1: admin force block)',
+    'Blocked by a rule in use: the lookup answers that the domain does not exist.',
   'admin.dns.previewOutcome.allowed_admin':
-    'Outcome: Allowed — Matched Priority 2: Admin Explicit Allow',
-  'admin.dns.previewOutcome.blocked_threat_feed':
-    'Result: blocked, the lookup answers that the domain does not exist (matched priority 3: enabled threat feed)',
+    'Allowed by a rule in use, even if an enabled threat feed lists the domain.',
+  'admin.dns.previewOutcome.feeds_on_resolver':
+    'No rule in use matches. Each resolver checks the enabled threat feeds, which this page cannot see, so the domain may still be blocked there.',
   'admin.dns.previewOutcome.resolved_normal':
-    'Outcome: Normal Resolution — Priority 4: Forwarded to upstream resolver',
+    'No rule in use matches and no threat feed is enabled, so the lookup goes to the upstream resolver.',
   'admin.dns.previewIsolationWarning':
     "Reminder: even when a domain resolves or is allowed, traffic to private network ranges, the host's local network or cloud metadata addresses is always blocked by the node's internet-only firewall.",
   'dns.error.EMPTY_DOMAIN': 'Please enter a domain name.',
@@ -1095,7 +1094,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.feed.failures': 'Consecutive failures: {count}',
   'admin.dns.feed.lastAttempt': 'Last attempt: {at}',
   'admin.dns.feed.nextDue': 'Next attempt: {at}',
-  'admin.dns.previewDetail': 'Normalized query: {query} · matched: {source}',
+  'admin.dns.previewDetail': 'Checked as {query}, matched by the rule for {source}',
+  'admin.dns.previewQueryOnly': 'Checked as {query}',
   'admin.dns.rulesTitle': 'Rules in use ({count})',
   'admin.dns.pendingRulesTitle':
     'Revision {revision} is waiting to be published ({count} rules)',

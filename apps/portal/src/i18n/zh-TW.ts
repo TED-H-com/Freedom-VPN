@@ -442,17 +442,15 @@ export const zhTW = {
   'admin.dns.includeSubdomains': '涵蓋所有子網域（只比對完整的網域層級）',
   'admin.dns.reasonInput': '規則原因',
   'admin.dns.addRuleSubmit': '新增規則至草稿',
-  'admin.dns.previewTitle': '規則匹配與優先序預覽工具',
-  'admin.dns.previewInput':
-    '輸入要測試的網域（例如 sub.tracker.example.com 或 nottracker.example.com）',
-  'admin.dns.previewOutcome.blocked_admin':
-    '結果：阻擋，查詢會回報網域不存在（命中優先序 1：管理員強制封鎖）',
+  'admin.dns.previewTitle': '用使用中的規則檢查網域',
+  'admin.dns.previewInput': '要檢查的網域',
+  'admin.dns.previewOutcome.blocked_admin': '使用中的規則會阻擋：查詢會回報網域不存在。',
   'admin.dns.previewOutcome.allowed_admin':
-    '結果：放行解析 — 命中優先序 2：管理員明確允許',
-  'admin.dns.previewOutcome.blocked_threat_feed':
-    '結果：阻擋，查詢會回報網域不存在（命中優先序 3：安全與惡意網域名單）',
+    '使用中的規則會放行，即使已啟用的威脅名單列出這個網域。',
+  'admin.dns.previewOutcome.feeds_on_resolver':
+    '沒有使用中的規則符合。已啟用的威脅名單由各解析器檢查，本頁看不到名單內容，所以這個網域仍可能在那裡被阻擋。',
   'admin.dns.previewOutcome.resolved_normal':
-    '結果：一般解析 — 優先序 4：轉送安全上游解析器',
+    '沒有使用中的規則符合，也沒有啟用威脅名單，所以查詢會交給上游解析器。',
   'admin.dns.previewIsolationWarning':
     '提醒：即使網域可以解析或已允許，連往私人網段、主機區域網路或雲端中繼資料位址的流量，仍會被節點的僅限網際網路防火牆一律擋下。',
   'dns.error.EMPTY_DOMAIN': '請輸入網域名稱。',
@@ -1008,7 +1006,8 @@ export const zhTW = {
   'admin.dns.feed.failures': '連續失敗：{count}',
   'admin.dns.feed.lastAttempt': '上次嘗試：{at}',
   'admin.dns.feed.nextDue': '下次嘗試：{at}',
-  'admin.dns.previewDetail': '正規化查詢：{query} · 比對來源：{source}',
+  'admin.dns.previewDetail': '以 {query} 檢查，符合 {source} 的規則',
+  'admin.dns.previewQueryOnly': '以 {query} 檢查',
   'admin.dns.rulesTitle': '使用中的規則（{count}）',
   'admin.dns.pendingRulesTitle': '第 {revision} 版等待發布（{count} 條規則）',
   'admin.dns.pendingRulesNote':

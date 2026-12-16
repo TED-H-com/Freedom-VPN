@@ -287,7 +287,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
 
     expect(await screen.findByTestId('admin-dns-policy-page')).toBeInTheDocument();
 
-    // Preview tool matches subdomain of blocked example.com
+    // The domain check starts empty and matches a subdomain of blocked example.com
+    expect(screen.getByTestId('dns-preview-input')).toHaveValue('');
+    expect(screen.queryByTestId('dns-preview-result')).toBeNull();
+    await user.type(screen.getByTestId('dns-preview-input'), 'sub.example.com');
     expect(screen.getByTestId('dns-preview-result')).toHaveTextContent('阻擋');
 
     // Reject URL with path in domain input
