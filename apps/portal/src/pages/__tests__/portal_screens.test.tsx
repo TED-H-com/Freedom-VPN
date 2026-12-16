@@ -254,14 +254,14 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
   });
 
-  it('TestAdminFupPolicy_TestOnlyBannerAndClientValidation', async () => {
+  it('TestAdminFupPolicy_StartsFromThePolicyAndValidates', async () => {
     const user = userEvent.setup();
     const { container } = renderAt('/admin/policies/fup', 'admin');
 
     expect(await screen.findByTestId('admin-fup-policy-page')).toBeInTheDocument();
-    expect(screen.getByTestId('fup-test-only-banner')).toHaveTextContent(
-      '僅供測試（待決策）',
-    );
+    // A published policy fills the form, so the empty-policy note stays away.
+    expect(screen.queryByTestId('fup-no-policy-note')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('fup-code-input')).not.toBeInTheDocument();
 
     // Valid submit
     await user.type(screen.getByTestId('fup-reason'), 'Quarterly fair-use review');
