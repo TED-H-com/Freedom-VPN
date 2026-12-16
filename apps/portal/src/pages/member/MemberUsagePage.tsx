@@ -54,6 +54,7 @@ export function MemberUsagePage(): React.ReactElement {
   }
 
   const u = usageQuery.data;
+  const calendarMonth = formatUtcCalendarMonth(u.period_start, u.period_end, locale);
   const qualitySummary = deriveUsageQualitySummary(u, locale);
   const tierLabel = u.fair_use.tier_name
     ? (u.fair_use.tier_name[locale] ?? u.fair_use.tier_name['zh-TW'])
@@ -65,14 +66,12 @@ export function MemberUsagePage(): React.ReactElement {
         <div>
           <h1>{t('member.usage.title')}</h1>
           <p className="page-subtitle" data-testid="usage-period">
-            {t('member.usage.periodLabel', {
-              period:
-                formatUtcCalendarMonth(u.period_start, u.period_end, locale) ??
-                t('member.usage.periodRange', {
+            {calendarMonth
+              ? t('member.usage.periodLabel', { period: calendarMonth })
+              : t('member.usage.periodRangeLabel', {
                   start: formatLocaleWithUtc(u.period_start, locale),
                   end: formatLocaleWithUtc(u.period_end, locale),
-                }),
-            })}
+                })}
           </p>
         </div>
         <span className="badge badge-neutral mono" data-testid="usage-as-of-badge">

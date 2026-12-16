@@ -91,7 +91,7 @@ export function MemberServicePage(): React.ReactElement {
         <div>
           <h1>{t('member.service.title')}</h1>
           <p className="page-subtitle mono" data-testid="member-identity">
-            {me.email ? `${me.display_name} · ${me.email}` : me.display_name}
+            {[me.display_name, me.email].filter(Boolean).join(' · ')}
           </p>
         </div>
         <span

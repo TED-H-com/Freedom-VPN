@@ -704,7 +704,8 @@ export const en: Record<TranslationKey, string> = {
     'About these numbers: this page shows your recorded VPN usage, not a live speed meter. It updates after the exit servers report usage, so it can lag a little behind.',
   'member.usage.asOfLabel': 'Updated: {asOf}',
   'member.usage.periodLabel': 'Accounting Period (UTC Calendar Month): {period}',
-  'member.usage.periodRange': 'from {start} up to {end}',
+  'member.usage.periodRangeLabel':
+    'Accounting Period: from {start} until just before {end}',
   'member.usage.notUpdatedYet': 'not yet',
   'member.usage.totalLabel': 'Monthly Recorded Total (Upload + Download)',
   'member.usage.uploadLabel': 'Monthly Recorded Upload',

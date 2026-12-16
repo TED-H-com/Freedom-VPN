@@ -22,12 +22,26 @@ describe('src/lib/datetime accounting month', () => {
   it('TestMTR04_TheMonthIsTheUtcMonthOnEveryClock', () => {
     // The first instant of a UTC month is still the previous month west of
     // UTC; the name follows the period's UTC month, not the reader's clock.
-    const name = formatUtcCalendarMonth(
-      '2026-01-01T00:00:00Z',
-      '2026-02-01T00:00:00Z',
-      'en',
-    );
-    expect(name).toBe('January 2026');
+    const saved = process.env.TZ;
+    try {
+      for (const zone of ['America/Los_Angeles', 'Pacific/Honolulu', 'Asia/Taipei']) {
+        process.env.TZ = zone;
+        expect(
+          formatUtcCalendarMonth('2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z', 'en'),
+          zone,
+        ).toBe('January 2026');
+        expect(
+          formatUtcCalendarMonth('2026-01-01T00:00:00Z', '2026-02-01T00:00:00Z', 'zh-TW'),
+          zone,
+        ).toBe('2026年1月');
+      }
+    } finally {
+      if (saved === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = saved;
+      }
+    }
   });
 
   it('TestMTR04_APeriodThatIsNotOneWholeMonthIsNotNamedAsOne', () => {

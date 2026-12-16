@@ -32,6 +32,8 @@ const COPY = {
     macos: 'macOS',
     unknown: 'Unknown system',
     month: 'October 2026',
+    calendarMonthLabel: 'Calendar Month',
+    rangeWords: 'until just before',
     authorizedTwo: 'Authorized devices: 2',
     notYet: 'Updated: not yet',
     none: 'None',
@@ -41,6 +43,8 @@ const COPY = {
     macos: 'macOS',
     unknown: '未知系統',
     month: '2026年10月',
+    calendarMonthLabel: '自然月',
+    rangeWords: '前',
     authorizedTwo: '已授權裝置：2 台',
     notYet: '資料更新時間：尚未更新',
     none: '無',
@@ -158,6 +162,10 @@ describe('member screens in words', () => {
       );
       expect(period.textContent).toContain(formatLocaleWithUtc(usage.period_end, locale));
       expect(period.textContent).not.toContain(copy.month);
+      // A period that is not one month is not labelled as one, and says its
+      // end is not part of it.
+      expect(period.textContent).not.toContain(copy.calendarMonthLabel);
+      expect(period.textContent).toContain(copy.rangeWords);
     });
 
     it(`TestMTR04_UsageNotYetCountedSaysSoInWords_${locale}`, async () => {
@@ -178,6 +186,16 @@ describe('member screens in words', () => {
       expect(identity.textContent).toBe(me.display_name);
       expect(screen.getByTestId('member-plan-name').textContent).toBe(copy.none);
       await assertAccessible(container);
+    });
+
+    it(`TestMEM01_ServicePageWithoutANameShowsOnlyTheEmail_${locale}`, async () => {
+      const me = buildMemberSelfForPersona('member_active');
+      me.display_name = null;
+      server.use(http.get('/api/v1/member/me', () => HttpResponse.json(me)));
+      renderAt(locale, '/member/service');
+      const identity = await screen.findByTestId('member-identity');
+      expect(identity.textContent).toBe(me.email);
+      expect(identity.textContent).not.toContain('null');
     });
   }
 });

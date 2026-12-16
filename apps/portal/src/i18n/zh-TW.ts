@@ -646,7 +646,7 @@ export const zhTW = {
     '用量說明：此畫面顯示目前已記錄的 VPN 用量，並非即時的流量儀表。出口伺服器回報用量後才會更新，因此可能稍有延遲。',
   'member.usage.asOfLabel': '資料更新時間：{asOf}',
   'member.usage.periodLabel': '計量期間 (UTC 自然月)：{period}',
-  'member.usage.periodRange': '自 {start} 起至 {end} 前',
+  'member.usage.periodRangeLabel': '計量期間：自 {start} 起至 {end} 前',
   'member.usage.notUpdatedYet': '尚未更新',
   'member.usage.totalLabel': '本期累計總用量 (上行 + 下行)',
   'member.usage.uploadLabel': '本期上行用量',
