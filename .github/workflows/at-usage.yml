@@ -22,6 +22,7 @@ on:
       - internal/db/*
       - internal/db/dbtest/**
       - internal/db/poolmetrics/**
+      - internal/db/heldconns/**
       - internal/desiredstate/**
       - internal/devices/**
       - internal/dnsfeeds/**

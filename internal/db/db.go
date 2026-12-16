@@ -20,6 +20,10 @@ type OpenOptions struct {
 	StatementTimeout       time.Duration
 	LockTimeout            time.Duration
 	IdleTransactionTimeout time.Duration
+	// Tracer, when set, becomes the pool's connection tracer. pgxpool also
+	// reports acquires and releases to it when it implements
+	// pgxpool.AcquireTracer and pgxpool.ReleaseTracer.
+	Tracer pgx.QueryTracer
 }
 
 // Open validates configuration and pings before returning. Errors intentionally
@@ -56,6 +60,9 @@ func Open(ctx context.Context, dsn string, opts OpenOptions) (*pgxpool.Pool, err
 		cfg.ConnConfig.RuntimeParams[key] = strconv.FormatInt(max(1, value.Milliseconds()), 10)
 	}
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	if opts.Tracer != nil {
+		cfg.ConnConfig.Tracer = opts.Tracer
+	}
 	ConfigureUTC(cfg)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
