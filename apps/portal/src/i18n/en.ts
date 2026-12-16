@@ -815,7 +815,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.checks.col.name': 'Check',
   'admin.nodeDetail.checks.col.status': 'Status',
   'admin.nodeDetail.checks.col.errorCode': 'Error Code',
-  'admin.nodeDetail.checks.col.detail': 'Diagnostic Detail (up to 500 characters)',
+  'admin.nodeDetail.checks.col.detail': 'Details',
   'admin.nodeDetail.checks.col.observedAt': 'Observed At',
   'admin.nodeDetail.checks.empty': 'No node checks reported yet',
   'admin.nodeDetail.servingRead.title': 'Retained verification result',
@@ -984,7 +984,7 @@ export const en: Record<TranslationKey, string> = {
   // Follow-up 14: Provisional Lease Waiting Copy (D-067, D-071) & Identity Conflict (D-072)
   'admin.nodeDetail.provisionalLease.waitingCopy':
     'Waiting for member grants; the node renews automatically (within 60 s)',
-  'admin.nodeDetail.provisionalLease.waitingStatus': 'waiting',
+  'admin.nodeDetail.provisionalLease.waitingStatus': 'Waiting',
   'admin.nodeDetail.leaseExpired.failureCopy':
     'Node serving lease has expired; member forwarding has stopped.',
   'admin.nodeDetail.identityConflict.none': 'No identity conflict',
@@ -1230,6 +1230,15 @@ export const en: Record<TranslationKey, string> = {
     'Batch {batch} · generation {generation} · state {state}',
   'admin.nodeDetail.feedEvidence': '{feed} ({rules} rules, sha256 {sha}…)',
   'admin.nodeDetail.checksLabel': 'Checks:',
+  'admin.nodeDetail.checkResult': '{check}: {result}',
+  'admin.nodeDetail.checkResultSeparator': ', ',
+  'admin.nodeDetail.checkName.sourceBinding': 'Member address binding',
+  'admin.nodeDetail.checkName.meterPath': 'Usage metering',
+  'admin.nodeDetail.checkName.qos': 'Speed limits',
+  'admin.nodeDetail.checkName.lease': 'Serving lease',
+  'admin.nodeDetail.checkName.policySignature': 'Signed policy',
+  'admin.nodeDetail.checkName.releaseSupported': 'Supported release',
+  'admin.nodeDetail.checkName.storage': 'Storage',
   'admin.nodes.publicationDesired': 'Desired:',
   'admin.nodes.publicationObserved': 'Observed:',
   'admin.policies.confirmSummary':

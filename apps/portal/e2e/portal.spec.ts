@@ -723,6 +723,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       );
     } else {
       await expect(page.getByTestId('node-check-status-internet_only')).toHaveText(
+        '通過',
+      );
+      await expect(page.getByTestId('node-check-status-internet_only')).toHaveAttribute(
+        'data-status',
         'passed',
       );
     }
@@ -842,7 +846,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       );
     } else {
       await expect(page.getByTestId('node-check-status-internet_only')).toHaveText(
-        'passed',
+        'Passed',
       );
     }
     await expect(page.getByTestId('node-lease-expired-failure-banner')).toHaveCount(0);
