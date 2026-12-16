@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 101](handover/follow-up-101.md) 記錄 `88938591` 的 #671 與 #672。CI 現在以 Go 的競態偵測器（race detector）執行所有套件的測試，也執行連接 PostgreSQL 的 control 整合測試（#672）。偵測器找到一個資料競態，位於 NetBird 轉接器的測試替身中：它計算寫入次數時沒有持有鎖，#672 已修正。另有三個測試在偵測器下因其他原因失敗，現在會通過或略過：節點代理程式的兩個命令生命週期測試，其輔助程序在偵測器下結束前會暫停一秒，因而超過測試量測的安裝時限；以及一個配置次數上限，偵測器的插樁會改變配置次數，所以它在偵測器下略過，在一般測試中照常執行。產品行為沒有變動。control 指南的檢查章節與資料庫指南的執行章節列出 `make go-test-race` 與 `make -f mk/control.mk control-test-integration-race`，並說明它們需要 cgo 與 C 編譯器。測試全數通過只表示偵測器在這些測試觸及的程式碼中沒有發現競態；服務尚未在實際主機上以偵測器執行。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
+
 [Follow-up 100](handover/follow-up-100.md) 記錄 `4465b914` 的 #669 與 #670。control 現在同時開啟的命令交易最多比資料庫連線池大小少一（#670）。有些命令在交易開啟期間會再取用第二條連線：用量上傳要記錄被拒絕的批次，節點憑證與裝置撤銷命令要讀取資料，所以一陣這類命令可能佔滿所有連線，各自等待第二條直到請求放棄；本機以三條連線的連線池測試時，加上限制前十二個這類命令全部因此失敗，加上限制後全部完成。`fvpn_control_command_transactions`、`fvpn_control_command_transactions_limit` 與 `fvpn_control_command_transaction_waits_total` 顯示開啟中的命令交易、上限，以及等待名額的命令；請求結束時仍在等待的命令會回應 `DEPENDENCY_UNAVAILABLE`，且沒有寫入任何資料。control 指南、部署演練步驟 12、部署指南的 `control.json` 章節與維運指南的每日檢查都說明此上限與它的指標。此上限只在沒有請求同時持有超過兩條連線時，才能防止這種停滯，`fvpn_control_db_request_connections` 會顯示這點；此行為只在本機測試過，尚未在實際負載下驗證。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 99](handover/follow-up-99.md) 記錄 `19f3607a` 的 #667 與 #668。control 現在會為公開與 agent 監聽埠上的每個請求，記錄該請求同時持有或等待的資料庫連線池連線數最大值（#668）：`fvpn_control_db_request_connections` 是這些最大值的直方圖，`fvpn_control_db_multi_connection_requests_total` 依路由計算同時用到一條以上連線的請求。持有一條連線又在等第二條的請求需要同時有兩條空閒連線，所以連線池滿時，這類請求可能互相等待直到放棄；先前沒有任何指標顯示是否有路由這樣做，這也是 follow-up 98 說 `control_db_max_connections` 的範圍尚未量測的原因。control 指南說明這兩個指標，部署演練步驟 12 讀回它們並說明 control 連線池告警觸發時如何使用，部署指南的 `control.json` 章節與維運指南的每日檢查也指向它們。worker 的連線池不以此方式計算。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -137,9 +139,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 100](handover/follow-up-100.md)
-保存 `4465b914` 的 #669 與 #670 交付切點；較早的
-[follow-up 99](handover/follow-up-99.md) 保留 `19f3607a` 的 #667 與 #668。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 101](handover/follow-up-101.md)
+保存 `88938591` 的 #671 與 #672 交付切點；較早的
+[follow-up 100](handover/follow-up-100.md) 保留 `4465b914` 的 #669 與 #670。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

@@ -346,13 +346,19 @@ recorded load/device evaluation.
 ```sh
 make -f mk/control.mk control-verify
 make -f mk/control.mk control-test-integration
+make -f mk/control.mk control-test-integration-race
 make go-lint
 ```
 
 Integration tests use `internal/db/dbtest`, require `FVPN_TEST_DATABASE_URL`, and
 create/drop only random isolated databases. Make recipes use disk scratch under
 `.agent/tmp` and remove it on exit. Unit tests use local httptest providers and
-need no external network, root or Docker.
+need no external network, root or Docker. `control-test-integration-race` runs the
+same integration tests under Go's race detector, which reports concurrent access
+to memory without synchronization (#672). It needs cgo and a C compiler, so it
+sets `CGO_ENABLED=1`, and it takes several times as long as the plain run. CI runs
+it in the control workflow's `race` job, and the Go workflow's `race` job runs
+`make go-test-race`, every package's tests under the detector.
 
 ## Toolchain security
 

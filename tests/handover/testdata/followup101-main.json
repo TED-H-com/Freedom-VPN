@@ -1,0 +1,25 @@
+{
+  "source_commit": "88938591054563b80d6058779c3bda9a00f4ed47",
+  "merged_prs": [
+    671,
+    672
+  ],
+  "prs": [
+    {
+      "number": 671,
+      "title": "Handover cut 100: follow-up 100 records #669 and #670 and the command transaction limit",
+      "merge_commit": "39b6630f1988462d58f1a510762819790e9da8f5",
+      "pre_merge_head": "b222b5fca85318846ee1d6acfddaab563a2d32f5",
+      "merged_at": "2026-12-16T03:24:55Z",
+      "roadmap_commit": "39b6630f1988462d58f1a510762819790e9da8f5"
+    },
+    {
+      "number": 672,
+      "title": "CI: run the tests under Go's race detector",
+      "merge_commit": "88938591054563b80d6058779c3bda9a00f4ed47",
+      "pre_merge_head": "49e53f1d24004a16482ed8d9d3d0c0350c3d2bce",
+      "merged_at": "2026-12-16T04:42:39Z",
+      "roadmap_commit": "88938591054563b80d6058779c3bda9a00f4ed47"
+    }
+  ]
+}
