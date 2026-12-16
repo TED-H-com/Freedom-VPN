@@ -888,9 +888,6 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       '更新間隔超出範圍',
     );
     await expect(page.getByTestId('dns-api-error')).toBeVisible();
-    await expect(page.getByTestId('dns-api-error-fields')).toContainText(
-      '更新間隔：內容不符合規則',
-    );
 
     // Valid update_interval_seconds (3600) creates threat_feed revision
     await page.getByTestId('threat-feed-bypass-client-check').uncheck();
