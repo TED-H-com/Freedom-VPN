@@ -289,7 +289,7 @@ export const zhTW = {
   'admin.nodeDetail.editForm.title': '修改節點分類與容量設定',
   'admin.nodeDetail.editForm.name': '顯示名稱',
   'admin.nodeDetail.editForm.region': '地區標示',
-  'admin.nodeDetail.editForm.groups': '允許會員群組 (逗號分隔)',
+  'admin.nodeDetail.editForm.groups': '允許會員群組',
   'admin.nodeDetail.editForm.upBps': '上行容量上限（bps）',
   'admin.nodeDetail.editForm.downBps': '下行容量上限（bps）',
   'admin.nodeDetail.editForm.notes': '來源與維運備註 (不影響權限)',
@@ -662,6 +662,10 @@ export const zhTW = {
   'admin.nodeDetail.retireReasonLabel': '退役原因說明',
   'admin.nodeDetail.retireBtn': '執行節點退役',
   'admin.nodeDetail.editForm.clearCapacity': '清除節點容量上限',
+  'admin.nodeDetail.editForm.capacityHint':
+    '以每秒位元數填寫整數，例如 1 Gbps 填 1000000000。要移除容量設定，請勾選下方選項。',
+  'admin.nodeDetail.editForm.noCapacityHint':
+    '這個節點還沒有設定容量。兩欄都留空就維持不設定；要設定時，兩個方向都以每秒位元數填寫整數，例如 1 Gbps 填 1000000000。',
   'admin.enrollment.form.delivery': '交付方式',
   'admin.enrollment.form.deliveryInstaller': '一鍵安裝腳本（預設 15 分鐘內有效）',
   'admin.enrollment.form.deliveryPreinstalled': '預裝設備出貨（預設 7 天內有效）',

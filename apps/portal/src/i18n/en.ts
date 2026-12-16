@@ -308,7 +308,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.editForm.title': 'Edit Node Classification & Capacity',
   'admin.nodeDetail.editForm.name': 'Display Name',
   'admin.nodeDetail.editForm.region': 'Region',
-  'admin.nodeDetail.editForm.groups': 'Allowed Member Groups (comma-separated)',
+  'admin.nodeDetail.editForm.groups': 'Allowed Member Groups',
   'admin.nodeDetail.editForm.upBps': 'Upload Capacity Cap (bps)',
   'admin.nodeDetail.editForm.downBps': 'Download Capacity Cap (bps)',
   'admin.nodeDetail.editForm.notes':
@@ -722,6 +722,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.retireReasonLabel': 'Retirement Reason',
   'admin.nodeDetail.retireBtn': 'Retire Node',
   'admin.nodeDetail.editForm.clearCapacity': 'Clear Node Capacity Cap',
+  'admin.nodeDetail.editForm.capacityHint':
+    'Whole bits per second, for example 1000000000 for 1 Gbps. To remove the capacity, tick the box below.',
+  'admin.nodeDetail.editForm.noCapacityHint':
+    'This node has no capacity set. Leave both empty to keep it that way, or enter both speeds in whole bits per second, for example 1000000000 for 1 Gbps.',
   'admin.enrollment.form.delivery': 'Delivery',
   'admin.enrollment.form.deliveryInstaller':
     'Install script (valid 15 minutes by default)',
