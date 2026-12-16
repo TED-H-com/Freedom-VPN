@@ -429,7 +429,12 @@ export interface DnsPolicyViewModel {
   // The newest revision older than the active one, or null.
   rollback_target: DnsRuleSetTarget | null;
   desired_revision: string;
+  // The rules of the active revision: what the resolvers use now.
   rules: DomainRule[];
+  // The rules of the newest revision when it is waiting to be published, or
+  // null. A new rule goes on top of these, so rules added one after another
+  // all stay in the next revision.
+  pending_rules: DomainRule[] | null;
   threat_feeds: DnsThreatFeedViewModel[];
   // The DNS profile the page's rules target: the profile's own code, or
   // `standard`, the code the page creates a profile with.
@@ -506,6 +511,11 @@ export function buildDnsPolicyViewModel(
   const dnsProfileRev = dnsProfileDef?.active_revision ?? dnsProfileDef?.latest_revision;
   const appliedRevStr = activeRuleRev?.revision ?? '1';
   const { publish, rollback } = dnsRuleSetTargets(ruleSetDef);
+  const pendingRev = ruleSetDef.latest_revision;
+  const pendingRules: DomainRule[] | null =
+    publish && pendingRev && pendingRev.type === 'domain_rule_set'
+      ? (pendingRev.payload as DomainRuleSetPayload).rules
+      : null;
 
   const profileCode =
     dnsProfileRev && dnsProfileRev.type === 'dns_profile'
@@ -522,6 +532,7 @@ export function buildDnsPolicyViewModel(
     rollback_target: rollback,
     desired_revision: ruleSetDef.latest_revision?.revision ?? appliedRevStr,
     rules,
+    pending_rules: pendingRules,
     threat_feeds: threatFeeds,
     profile_code: profileCode,
   };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildInitialPolicyDefinitions } from '../../mocks/data';
-import type { PolicyDefinition, PolicyRevision } from '../types';
-import { dnsRuleSetTargets } from '../view-models';
+import type { DomainRuleSetPayload, PolicyDefinition, PolicyRevision } from '../types';
+import { buildDnsPolicyViewModel, dnsRuleSetTargets } from '../view-models';
 
 const REV_10 = '0a98841d-bd48-4a11-97a4-87c59517157a';
 const REV_11 = '1198841d-bd48-4a11-97a4-87c59517157a';
@@ -72,5 +72,26 @@ describe('src/api/view-models dnsRuleSetTargets', () => {
     const def = ruleSet();
     def.revisions = def.revisions.filter((r) => r.revision_id === REV_12);
     expect(dnsRuleSetTargets(def)).toEqual({ publish: null, rollback: null });
+  });
+});
+
+describe('src/api/view-models buildDnsPolicyViewModel', () => {
+  it('TestDNS_PendingRulesComeFromTheRevisionWaitingToBePublished', () => {
+    const policies = buildInitialPolicyDefinitions();
+    const plain = buildDnsPolicyViewModel(policies);
+    expect(plain?.pending_rules).toBeNull();
+
+    const def = policies.items.find((d) => d.type === 'domain_rule_set');
+    if (!def) throw new Error('the mock has no domain rule set');
+    withPendingRevision13(def);
+    const pending = def.latest_revision?.payload as DomainRuleSetPayload;
+    const first = pending.rules[0];
+    if (!first) throw new Error('the mock rule set has no rules');
+    pending.rules = [{ ...first, rule_id: REV_13, domain: 'tracker.example.org' }];
+
+    const vm = buildDnsPolicyViewModel(policies);
+    expect(vm?.pending_rules?.map((r) => r.domain)).toEqual(['tracker.example.org']);
+    // The rules in use stay those of the active revision.
+    expect(vm?.rules.map((r) => r.domain)).not.toContain('tracker.example.org');
   });
 });

@@ -1009,7 +1009,10 @@ export const zhTW = {
   'admin.dns.feed.lastAttempt': '上次嘗試：{at}',
   'admin.dns.feed.nextDue': '下次嘗試：{at}',
   'admin.dns.previewDetail': '正規化查詢：{query} · 比對來源：{source}',
-  'admin.dns.rulesTitle': '生效與草稿規則（{count}）',
+  'admin.dns.rulesTitle': '使用中的規則（{count}）',
+  'admin.dns.pendingRulesTitle': '第 {revision} 版等待發布（{count} 條規則）',
+  'admin.dns.pendingRulesNote':
+    '新增的規則會加到這個版本。發布之前，解析器仍使用下方的規則。',
   'admin.updates.releaseOption': '{version}（序號 {sequence} · {arch}）',
   'admin.updates.resultPending': '等待中',
   'admin.updates.targetSummary': '節點 {node} · 世代 {generation} · 狀態',

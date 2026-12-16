@@ -8,6 +8,7 @@ import {
   createUuidV4,
   type DnsProfilePayload,
   type DnsRuleSetTarget,
+  type DomainRule,
   type OperationResource,
   type PolicyDefinition,
   type PolicyRevisionCreate,
@@ -159,6 +160,46 @@ function pinActiveRevisions(
   return [...new Set(ids)];
 }
 
+function DomainRulesTable({
+  rules,
+  testId,
+}: {
+  rules: DomainRule[];
+  testId: string;
+}): React.ReactElement {
+  const { t } = useI18n();
+  return (
+    <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
+      <table className="data-table" data-testid={testId}>
+        <thead>
+          <tr>
+            <th>{t('admin.dns.rules.col.domain')}</th>
+            <th>{t('admin.dns.rules.col.action')}</th>
+            <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
+            <th>{t('admin.dns.rules.col.reason')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rules.map((r) => (
+            <tr key={r.rule_id}>
+              <td className="mono">{r.domain}</td>
+              <td>
+                <span
+                  className={`badge ${r.action === 'block' ? 'badge-danger' : 'badge-success'}`}
+                >
+                  {r.action}
+                </span>
+              </td>
+              <td className="mono">{String(r.include_subdomains)}</td>
+              <td>{r.reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function AdminDnsPolicyPage(): React.ReactElement {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -308,7 +349,9 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             action === 'allow' ? ('false_positive' as const) : ('admin_rule' as const),
           revision: String(BigInt(dns.desired_revision) + 1n),
         },
-        ...dns.rules,
+        // On top of the revision waiting to be published, if there is one, so
+        // a rule added earlier is not dropped from the next revision.
+        ...(dns.pending_rules ?? dns.rules),
       ];
 
       await apiClient.createPolicyRevision({
@@ -801,39 +844,24 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         </div>
       </section>
 
-      {/* Current Rules List */}
+      {/* Rules waiting to be published */}
+      {dns.publish_target && dns.pending_rules && (
+        <section className="card" data-testid="dns-pending-rules">
+          <h2>
+            {t('admin.dns.pendingRulesTitle', {
+              revision: dns.publish_target.revision,
+              count: dns.pending_rules.length,
+            })}
+          </h2>
+          <p style={{ color: 'var(--text-muted)' }}>{t('admin.dns.pendingRulesNote')}</p>
+          <DomainRulesTable rules={dns.pending_rules} testId="dns-pending-rules-table" />
+        </section>
+      )}
+
+      {/* Rules in use */}
       <section className="card">
         <h2>{t('admin.dns.rulesTitle', { count: dns.rules.length })}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="dns-rules-table">
-            <thead>
-              <tr>
-                <th>{t('admin.dns.rules.col.domain')}</th>
-                <th>{t('admin.dns.rules.col.action')}</th>
-                <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
-                <th>{t('admin.dns.rules.col.reason')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dns.rules.map((r) => (
-                <tr key={r.rule_id}>
-                  <td className="mono">{r.domain}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        r.action === 'block' ? 'badge-danger' : 'badge-success'
-                      }`}
-                    >
-                      {r.action}
-                    </span>
-                  </td>
-                  <td className="mono">{String(r.include_subdomains)}</td>
-                  <td>{r.reason}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DomainRulesTable rules={dns.rules} testId="dns-rules-table" />
       </section>
 
       {/* Create Revision for dns_profile / threat_feed / release_support */}
