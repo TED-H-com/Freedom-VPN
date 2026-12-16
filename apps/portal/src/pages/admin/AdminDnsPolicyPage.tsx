@@ -22,6 +22,15 @@ import { PolicyActivationCard } from '../../components/common/PolicyActivationCa
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
+import {
+  DNS_BLOCK_RESPONSES,
+  type DnsBlockResponse,
+  type DnsProfileDraft,
+  dnsProfileDraftProblems,
+  dnsProfilePayloadFrom,
+  EMPTY_DNS_PROFILE_DRAFT,
+  MAX_BLOCKED_TTL_SECONDS,
+} from '../../lib/dnsProfileDraft';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import {
   RELEASE_SUPPORT_CHOICES,
@@ -44,6 +53,12 @@ import {
 
 // The threat feed form's choice for a feed that does not exist yet.
 const NEW_FEED = 'new-feed';
+
+const BLOCK_RESPONSE_LABELS: Readonly<Record<DnsBlockResponse, TranslationKey>> = {
+  nxdomain: 'admin.dns.profileForm.blockResponse.nxdomain',
+  refused: 'admin.dns.profileForm.blockResponse.refused',
+  null_address: 'admin.dns.profileForm.blockResponse.nullAddress',
+};
 
 const FEED_FORMAT_LABELS: Readonly<Record<ThreatFeedFormat, TranslationKey>> = {
   domain_list: 'admin.dns.threatFeedForm.format.domainList',
@@ -239,6 +254,11 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   >({});
   const [releaseDraftKey, setReleaseDraftKey] = useState<string | null>(null);
   const [releaseProblems, setReleaseProblems] = useState<FieldErrorLike[]>([]);
+  // The first DNS profile, before control has one, is what the operator types.
+  const [profileDraft, setProfileDraft] = useState<DnsProfileDraft>(
+    EMPTY_DNS_PROFILE_DRAFT,
+  );
+  const [profileProblems, setProfileProblems] = useState<FieldErrorLike[]>([]);
 
   const dnsQuery = useQuery({
     queryKey: ['admin', 'policies'],
@@ -250,6 +270,14 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     queryFn: () => apiClient.listReleases(),
     enabled: extraSchemaType === 'release_support',
   });
+
+  const profileDef = (dnsQuery.data?.items ?? []).find((d) => d.type === 'dns_profile');
+  const profileRev = profileDef?.active_revision ?? profileDef?.latest_revision;
+  const profileCurrent =
+    profileRev?.type === 'dns_profile'
+      ? (profileRev.payload as DnsProfilePayload)
+      : undefined;
+  const profileProblemFields = new Set(profileProblems.map((p) => p.field));
 
   const feedDefs = (dnsQuery.data?.items ?? []).filter((d) => d.type === 'threat_feed');
   const feedDef =
@@ -406,46 +434,45 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     const revisionReason = extraReason.trim();
     setExtraReasonMissing(revisionReason === '');
     try {
-      const existingDef = dnsQuery.data?.items.find((d) => d.type === extraSchemaType);
       let req: PolicyRevisionCreate;
       if (extraSchemaType === 'dns_profile') {
-        if (revisionReason === '') {
+        // The first profile is what the operator typed; control has no
+        // profile code, names or blocked answer lifetime to start from.
+        const problems = profileCurrent ? [] : dnsProfileDraftProblems(profileDraft);
+        setProfileProblems(problems);
+        if (problems.length > 0 || revisionReason === '') {
           return;
         }
         // A new revision keeps the profile's own code, names and block
         // settings, and moves its pins to the current active revisions.
         const defs = dnsQuery.data?.items ?? [];
-        const currentRev = existingDef?.active_revision ?? existingDef?.latest_revision;
-        const current =
-          currentRev?.type === 'dns_profile'
-            ? (currentRev.payload as DnsProfilePayload)
-            : undefined;
+        const ruleSetIds = pinActiveRevisions(
+          defs,
+          'domain_rule_set',
+          profileCurrent?.domain_rule_set_revision_ids,
+        );
+        const feedIds = pinActiveRevisions(
+          defs,
+          'threat_feed',
+          profileCurrent?.threat_feed_revision_ids,
+        );
         req = {
-          ...(existingDef
-            ? { definition_id: existingDef.definition_id }
-            : { code: 'standard' }),
+          ...(profileDef
+            ? { definition_id: profileDef.definition_id }
+            : { code: profileDraft.code.trim() }),
           type: 'dns_profile',
           schema_version: 1,
           reason: revisionReason,
-          payload: {
-            profile_code: current?.profile_code ?? 'standard',
-            display_name: current?.display_name ?? {
-              'zh-TW': '標準 DNS 防護設定檔',
-              en: 'Standard DNS Protection Profile',
-            },
-            domain_rule_set_revision_ids: pinActiveRevisions(
-              defs,
-              'domain_rule_set',
-              current?.domain_rule_set_revision_ids,
-            ),
-            threat_feed_revision_ids: pinActiveRevisions(
-              defs,
-              'threat_feed',
-              current?.threat_feed_revision_ids,
-            ),
-            block_response: current?.block_response ?? 'nxdomain',
-            blocked_ttl_seconds: current?.blocked_ttl_seconds ?? 60,
-          },
+          payload: profileCurrent
+            ? {
+                profile_code: profileCurrent.profile_code,
+                display_name: profileCurrent.display_name,
+                domain_rule_set_revision_ids: ruleSetIds,
+                threat_feed_revision_ids: feedIds,
+                block_response: profileCurrent.block_response,
+                blocked_ttl_seconds: profileCurrent.blocked_ttl_seconds,
+              }
+            : dnsProfilePayloadFrom(profileDraft, ruleSetIds, feedIds),
         };
       } else if (extraSchemaType === 'threat_feed') {
         const parsedInterval = Number.parseInt(threatFeedIntervalInput.trim(), 10);
@@ -924,6 +951,119 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                 testId="extra-policy-reason-required"
               />
             </div>
+            {extraSchemaType === 'dns_profile' && profileCurrent && (
+              <p
+                data-testid="dns-profile-keeps-settings"
+                style={{ gridColumn: '1 / -1', color: 'var(--text-muted)' }}
+              >
+                {t('admin.dns.profileForm.keepsSettings', {
+                  code: profileCurrent.profile_code,
+                })}
+              </p>
+            )}
+            {extraSchemaType === 'dns_profile' && !profileCurrent && (
+              <fieldset
+                className="form-group"
+                data-testid="dns-profile-new-fields"
+                style={{ gridColumn: '1 / -1' }}
+              >
+                <legend>{t('admin.dns.profileForm.newTitle')}</legend>
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label htmlFor="dns-profile-code-input">
+                      {t('admin.dns.profileForm.codeLabel')}
+                    </label>
+                    <input
+                      id="dns-profile-code-input"
+                      data-testid="dns-profile-code-input"
+                      className="mono"
+                      value={profileDraft.code}
+                      aria-required="true"
+                      aria-invalid={profileProblemFields.has('/payload/profile_code')}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, code: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="dns-profile-name-zh-input">
+                      {t('admin.dns.profileForm.nameZhLabel')}
+                    </label>
+                    <input
+                      id="dns-profile-name-zh-input"
+                      data-testid="dns-profile-name-zh-input"
+                      value={profileDraft.nameZh}
+                      aria-required="true"
+                      aria-invalid={profileProblemFields.has(
+                        '/payload/display_name/zh-TW',
+                      )}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, nameZh: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="dns-profile-name-en-input">
+                      {t('admin.dns.profileForm.nameEnLabel')}
+                    </label>
+                    <input
+                      id="dns-profile-name-en-input"
+                      data-testid="dns-profile-name-en-input"
+                      value={profileDraft.nameEn}
+                      aria-invalid={profileProblemFields.has('/payload/display_name/en')}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({ ...d, nameEn: e.target.value }))
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="dns-profile-block-response-select">
+                      {t('admin.dns.profileForm.blockResponseLabel')}
+                    </label>
+                    <select
+                      id="dns-profile-block-response-select"
+                      data-testid="dns-profile-block-response-select"
+                      value={profileDraft.blockResponse}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({
+                          ...d,
+                          blockResponse: e.target.value as DnsBlockResponse,
+                        }))
+                      }
+                    >
+                      {DNS_BLOCK_RESPONSES.map((r) => (
+                        <option key={r} value={r}>
+                          {t(BLOCK_RESPONSE_LABELS[r])}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="dns-profile-blocked-ttl-input">
+                      {t('admin.dns.profileForm.blockedTtlLabel', {
+                        max: String(MAX_BLOCKED_TTL_SECONDS),
+                      })}
+                    </label>
+                    <input
+                      id="dns-profile-blocked-ttl-input"
+                      data-testid="dns-profile-blocked-ttl-input"
+                      inputMode="numeric"
+                      value={profileDraft.blockedTtlSeconds}
+                      aria-required="true"
+                      aria-invalid={profileProblemFields.has(
+                        '/payload/blocked_ttl_seconds',
+                      )}
+                      onChange={(e) =>
+                        setProfileDraft((d) => ({
+                          ...d,
+                          blockedTtlSeconds: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+              </fieldset>
+            )}
             {extraSchemaType === 'threat_feed' && (
               <div className="form-group">
                 <label htmlFor="threat-feed-target-select">
@@ -1167,6 +1307,21 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               {t('admin.dns.threatFeedForm.problemsTitle')}
               <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
                 {feedProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {extraSchemaType === 'dns_profile' && profileProblems.length > 0 && (
+            <div
+              className="text-danger"
+              role="alert"
+              style={{ fontSize: '0.85rem', margin: '0.5rem 0' }}
+              data-testid="dns-profile-form-problems"
+            >
+              {t('admin.dns.threatFeedForm.problemsTitle')}
+              <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                {profileProblems.map((fe) => (
                   <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
                 ))}
               </ul>
