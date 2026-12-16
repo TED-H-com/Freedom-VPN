@@ -195,6 +195,12 @@ type fakeSource struct {
 	received    map[string]string
 	receivedErr error
 	asked       *[]string // inbox IDs Received was asked about
+
+	plans     planSet
+	plansErr  error
+	prices    map[string]billing.ProviderPrice // a price absent here is missing at the provider
+	priceErr  error
+	priceRead *[]string // price IDs FetchPrice was asked for
 }
 
 func (f fakeSource) ListSubscriptions(context.Context) ([]billing.ProviderSubscription, error) {
@@ -231,6 +237,21 @@ func (f fakeSource) QueueEvent(_ context.Context, e billing.ProviderEvent) (bill
 		return billing.IngestResult{}, f.queueErr
 	}
 	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(e.ID)), Duplicate: f.seen[e.ID]}, nil
+}
+
+func (f fakeSource) Plans(context.Context) (planSet, error) { return f.plans, f.plansErr }
+func (f fakeSource) FetchPrice(_ context.Context, id string) (billing.ProviderPrice, error) {
+	if f.priceRead != nil {
+		*f.priceRead = append(*f.priceRead, id)
+	}
+	if f.priceErr != nil {
+		return billing.ProviderPrice{}, f.priceErr
+	}
+	p, ok := f.prices[id]
+	if !ok {
+		return billing.ProviderPrice{}, billing.ErrNoSuchPrice
+	}
+	return p, nil
 }
 
 func openFake(f fakeSource, gotConfig *string) opener {

@@ -112,3 +112,45 @@ func TestReadReceivedAgainstSchema(t *testing.T) {
 		t.Fatalf("empty list = %v, %v", got, err)
 	}
 }
+
+// TestReadPlansAgainstSchema runs the price check's plan read against the
+// migrated schema: only the requested provider's active priced plans, with
+// the configured price_ids narrowing what is offered.
+func TestReadPlansAgainstSchema(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	payload := `{"display_name":{"zh-TW":"TEST ONLY"},"price":{"amount_minor":15000,"currency":"TWD","billing_interval":"month","provider":"stripe","provider_price_ref":"x"}}`
+	plans := map[string]uuid.UUID{}
+	for _, p := range []struct{ code, provider, price string }{
+		{"prices-a-offered", "stripe", "TEST-price-a"},
+		{"prices-b-outside", "stripe", "TEST-price-b"},
+		{"prices-c-other", "fake", "TEST-price-c"},
+	} {
+		plan, revision := uuid.New(), uuid.New()
+		plans[p.code] = plan
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO plans (id, code) VALUES ($1, $2)`, []any{plan, p.code}},
+			{`INSERT INTO plan_revisions (id, plan_id, revision, device_limit, provider, provider_price_ref, schema_version, payload)
+				VALUES ($1, $2, 1, 3, $3, $4, 1, $5)`, []any{revision, plan, p.provider, p.price, payload}},
+			{`UPDATE plans SET resource_version = resource_version + 1, active_revision_id = $2 WHERE id = $1`, []any{plan, revision}},
+		} {
+			if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	set, err := readPlans(ctx, pool, "stripe", []string{"TEST-price-a", "TEST-price-unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Candidates) != 2 || set.Candidates[0].Plan.PlanId != plans["prices-a-offered"] || set.Candidates[0].Excluded != "" ||
+		set.Candidates[0].Plan.Price.AmountMinor != 15000 || set.Candidates[1].Plan.Code != "prices-b-outside" || set.Candidates[1].Excluded == "" {
+		t.Fatalf("plans = %+v", set.Candidates)
+	}
+	if len(set.PriceIDs) != 2 {
+		t.Fatalf("price IDs = %v", set.PriceIDs)
+	}
+}
