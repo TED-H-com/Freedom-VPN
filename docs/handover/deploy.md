@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 98](follow-up-98.md), #665 and #666 at `75e890bc`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 100](follow-up-100.md), #669 and #670 at `4465b914`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 99](follow-up-99.md), #667 and #668 at `19f3607a`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -445,7 +445,7 @@ Carried gap: provisioning the OIDC client-secret file consumed by this control c
 }
 ```
 
-Control opens a PostgreSQL pool of `control_db_max_connections` connections, 10 unless the file sets it (#666). It accepts 10 to 60: 10 is the pool control opened before the setting existed, and 60 is the worker's pool limit below. Control and the worker both read this file and both refuse a value outside 10 to 60 at startup: each logs `invalid startup setting` naming `control_db_max_connections` and exits with status 1 before reading its database secret. The worker's own pool does not depend on it. `FVPN_CONTROL_DB_MAX_CONNECTIONS` in a unit's environment overrides the file. Each connection added to it adds one to the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations). `fvpn_control_db_request_connections` and `fvpn_control_db_multi_connection_requests_total` show how many connections each control request holds at once and which routes hold more than one (#668, [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)).
+Control opens a PostgreSQL pool of `control_db_max_connections` connections, 10 unless the file sets it (#666). It accepts 10 to 60: 10 is the pool control opened before the setting existed, and 60 is the worker's pool limit below. Control and the worker both read this file and both refuse a value outside 10 to 60 at startup: each logs `invalid startup setting` naming `control_db_max_connections` and exits with status 1 before reading its database secret. The worker's own pool does not depend on it. `FVPN_CONTROL_DB_MAX_CONNECTIONS` in a unit's environment overrides the file. Each connection added to it adds one to the [connection budget](first-deployment.md#step-4-provision-postgresql-roles-and-migrations). `fvpn_control_db_request_connections` and `fvpn_control_db_multi_connection_requests_total` show how many connections each control request holds at once and which routes hold more than one (#668, [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). Control opens at most one command transaction fewer than this size, so commands that take a second connection cannot hold every connection and wait on one another for one (#670).
 
 The worker sizes its PostgreSQL pool using `worker_concurrency`, the largest connection peak registered by its event types, the peaks of its scheduled runners, and one connection for readiness. With the current registrations the maximum is 5 × `worker_concurrency` + 5: 25 at the default of 4. The pool limit is 60, so the largest accepted concurrency is 11 (a pool of 60). Configuration validation accepts larger values up to 1000, but the worker refuses 12 through 1000 at startup: it logs the budget error and exits with status 1 before reading its database secret.
 

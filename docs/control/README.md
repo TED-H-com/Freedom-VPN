@@ -264,8 +264,20 @@ for at once, observed when its handler returns, also when it panics, and
 `fvpn_control_db_multi_connection_requests_total{route}` counts the requests that
 reached more than one, by the route label of `fvpn_control_http_requests_total`
 (#668). Only acquires made with the request's context count. A request that holds
-one connection and waits for a second needs two free at once, so on a full pool such
-requests can wait for one another until they give up.
+one connection and waits for a second needs two free at once. Every admin or member
+change, and every agent post sent with an `Idempotency-Key`, is a command that runs
+in one transaction, and some commands take a second connection while it is open: a
+usage upload records a rejected batch, and the node certificate and device
+revocation commands read. Control therefore opens at most one command transaction
+fewer than its pool size, so those commands cannot hold every connection and wait on
+one another for a second (#670). `fvpn_control_command_transactions_limit` is that
+limit, `fvpn_control_command_transactions` counts the command transactions open now,
+and `fvpn_control_command_transaction_waits_total` counts the commands that found
+every slot taken and waited for one. Waiting commands take slots in arrival order,
+and one still waiting when its request ends answers `DEPENDENCY_UNAVAILABLE` without
+having written anything. The limit prevents that stall only while no request holds
+more than two connections at once, which `fvpn_control_db_request_connections`
+shows.
 `fvpn_control_tls_certificate_not_after_seconds{certificate}` is the earliest expiry,
 in Unix seconds, of the server chain both listeners serve (`server`) and of
 `agent_ca_file` (`agent_ca`) (#570). Control rereads `tls_certificate_file` and

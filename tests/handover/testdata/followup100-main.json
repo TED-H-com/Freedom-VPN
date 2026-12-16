@@ -1,0 +1,25 @@
+{
+  "source_commit": "4465b914131b0c30a1c0834f7f273891782aa65f",
+  "merged_prs": [
+    669,
+    670
+  ],
+  "prs": [
+    {
+      "number": 669,
+      "title": "Handover cut 99: follow-up 99 records #667 and #668 and the per-request connection metrics",
+      "merge_commit": "4b8ffdaff4b11303996e39e270cf8dbf7f9094c9",
+      "pre_merge_head": "ef1db17cab4045668fe6cec4bc31f0a23140aafe",
+      "merged_at": "2026-12-16T02:45:02Z",
+      "roadmap_commit": "4b8ffdaff4b11303996e39e270cf8dbf7f9094c9"
+    },
+    {
+      "number": 670,
+      "title": "Control: keep a database connection free for commands that need a second",
+      "merge_commit": "4465b914131b0c30a1c0834f7f273891782aa65f",
+      "pre_merge_head": "16563377d7dddbaa85a843a3a69b2f754f18e66f",
+      "merged_at": "2026-12-16T03:10:32Z",
+      "roadmap_commit": "4465b914131b0c30a1c0834f7f273891782aa65f"
+    }
+  ]
+}
