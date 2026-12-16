@@ -99,8 +99,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Too many requests. Please wait a moment and try again.',
   },
   INTERNAL_ERROR: {
-    'zh-TW': '系統發生錯誤，請稍後再試；若仍無法完成，請附上參考編號聯繫客服。',
-    en: 'Something went wrong on our side. Try again later, and if it keeps happening, contact support with the reference number.',
+    'zh-TW': '系統發生錯誤，請稍後再試；若仍無法完成，請在尋求協助時附上參考編號。',
+    en: 'Something went wrong on our side. Try again later, and if it keeps happening, ask for help and give the reference number.',
   },
   NOT_IMPLEMENTED: {
     'zh-TW': '此功能目前無法使用。',
@@ -325,8 +325,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
 };
 
 const GENERIC_MESSAGES: Record<'zh-TW' | 'en', string> = {
-  'zh-TW': '操作無法完成，請稍後再試；若仍無法完成，請附上參考編號聯繫客服。',
-  en: 'This could not be completed. Try again later, and if it keeps happening, contact support with the reference number.',
+  'zh-TW': '操作無法完成，請稍後再試；若仍無法完成，請在尋求協助時附上參考編號。',
+  en: 'This could not be completed. Try again later, and if it keeps happening, ask for help and give the reference number.',
 };
 
 export function containsSensitiveLeak(text: string): boolean {
@@ -371,6 +371,15 @@ export const KNOWN_API_ERROR_CODES = Object.keys(ERROR_CODE_MESSAGES) as ApiErro
 
 export function isKnownErrorCode(code: string): code is ApiErrorCode {
   return Object.prototype.hasOwnProperty.call(ERROR_CODE_MESSAGES, code);
+}
+
+/**
+ * Whether the message for this code tells the reader to ask for help: a
+ * failure on the server's side, or a code this portal does not know. The
+ * other codes say what to change or when to try again.
+ */
+export function errorAsksForHelp(code: string): boolean {
+  return code === 'INTERNAL_ERROR' || !isKnownErrorCode(code);
 }
 
 export function getUserErrorMessage(

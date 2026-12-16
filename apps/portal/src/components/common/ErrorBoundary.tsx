@@ -1,5 +1,7 @@
 import React from 'react';
+import { useOptionalSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
+import { MemberSupportLine } from './MemberSupportContact';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -14,6 +16,7 @@ function ErrorFallback({
   onReset: () => void;
 }): React.ReactElement {
   const { t } = useI18n();
+  const isMember = useOptionalSession()?.session?.role === 'member';
   return (
     <div
       className="card alert-danger"
@@ -23,6 +26,11 @@ function ErrorFallback({
     >
       <h2>{t('errorBoundary.title')}</h2>
       <p>{t('errorBoundary.body')}</p>
+      {isMember && (
+        <p data-testid="error-boundary-support">
+          <MemberSupportLine />
+        </p>
+      )}
       {message && (
         <details style={{ marginBottom: '1rem' }}>
           <summary>{t('errorBoundary.details')}</summary>

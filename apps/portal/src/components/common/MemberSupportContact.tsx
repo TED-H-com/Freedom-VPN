@@ -11,13 +11,17 @@ const EMAIL_PLACEHOLDER = '{email}';
  * The address the operator gives members for help (`connection.support_email`
  * on GET /member/me), or null when the operator configured none or the
  * server does not send it yet. It shares the member read the other member
- * pages make.
+ * pages make. It reads only when nothing has been read yet: a help line shown
+ * because that read failed must not start it again, or the page would go back
+ * to loading and the failure would show, and read, once more.
  */
 export function useMemberSupportEmail(): string | null {
   const { persona } = useSession();
   const selfQuery = useQuery({
     queryKey: ['member', 'me', persona],
     queryFn: () => apiClient.getMemberSelf(),
+    refetchOnMount: false,
+    retryOnMount: false,
   });
   return selfQuery.data?.connection?.support_email ?? null;
 }
@@ -62,4 +66,9 @@ export function MemberSupportContact({
   ) : (
     <>{t('member.support.noEmail')}</>
   );
+}
+
+/** The help line with the address from the member read, for any member screen. */
+export function MemberSupportLine(): React.ReactElement {
+  return <MemberSupportContact email={useMemberSupportEmail()} />;
 }

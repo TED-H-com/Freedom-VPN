@@ -149,6 +149,11 @@ export function SessionProvider({
   );
 }
 
+/** The session, or null outside a SessionProvider (a component rendered alone). */
+export function useOptionalSession(): SessionContextValue | null {
+  return useContext(SessionContext);
+}
+
 export function useSession(): SessionContextValue {
   const ctx = useContext(SessionContext);
   if (!ctx) {

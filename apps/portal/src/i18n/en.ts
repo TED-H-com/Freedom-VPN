@@ -99,7 +99,7 @@ export const en: Record<TranslationKey, string> = {
   'api.error.unreachable':
     "We couldn't reach the server. Check your internet connection and try again.",
   'api.error.unexpected':
-    'This could not be completed. Try again, and if it keeps happening, contact support.',
+    'This could not be completed. Try again, and if it keeps happening, ask for help and give the technical details below.',
   'api.error.browserMessageLabel': 'Browser message: {message}',
   'fieldError.line': '{field}: {reason}',
   'fieldError.tier': 'Tier {index}',
@@ -1222,7 +1222,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.usageOutbox.archiveBytesLabel': 'Archive bytes',
   'admin.nodeDetail.usageOutbox.observedAtLabel': 'Observed at',
   'errorBoundary.body':
-    'Try again. If it keeps happening, reload the page or contact support.',
+    'Try again. If it keeps happening, reload the page, and ask for help if that does not fix it.',
   'errorBoundary.details': 'Technical details',
   'app.nav.primary': 'Primary navigation',
   'admin.overview.loading': 'Loading the overview…',

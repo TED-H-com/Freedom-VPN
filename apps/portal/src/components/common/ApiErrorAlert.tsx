@@ -1,7 +1,9 @@
 import React from 'react';
-import { ApiError, NetworkError } from '../../api';
+import { ApiError, NetworkError, errorAsksForHelp } from '../../api';
+import { useOptionalSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 import { describeFieldError } from '../../lib/fieldErrors';
+import { MemberSupportLine } from './MemberSupportContact';
 
 interface ApiErrorAlertProps {
   error: unknown;
@@ -15,6 +17,7 @@ export function ApiErrorAlert({
   onRetry,
 }: ApiErrorAlertProps): React.ReactElement | null {
   const { t, locale } = useI18n();
+  const isMember = useOptionalSession()?.session?.role === 'member';
 
   if (!error) {
     return null;
@@ -39,6 +42,10 @@ export function ApiErrorAlert({
       ? error.message
       : String(error);
   const retryAfterSeconds = apiErr?.retryAfterSeconds ?? null;
+  // A member told to ask for help is told where; an admin runs the service.
+  const showMemberHelp =
+    isMember &&
+    (apiErr ? errorAsksForHelp(apiErr.code) : !(error instanceof NetworkError));
 
   return (
     <div className="alert alert-danger" role="alert" data-testid={testId}>
@@ -74,6 +81,11 @@ export function ApiErrorAlert({
               <span data-testid={`${testId}-request-id`}>
                 {t('api.error.requestIdLabel', { requestId })}
               </span>
+            </div>
+          )}
+          {showMemberHelp && (
+            <div style={{ marginTop: '6px' }} data-testid={`${testId}-support`}>
+              <MemberSupportLine />
             </div>
           )}
           <details
