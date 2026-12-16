@@ -349,6 +349,10 @@ export const en: Record<TranslationKey, string> = {
     'The enrollment code is shown only once, when it is created, and cannot be read again. If it is lost, revoke this enrollment and create a new one.',
   'admin.enrollment.detail.stateLabel': 'Current State: {state}',
   'admin.enrollment.detail.revokeBtn': 'Revoke Unused Enrollment Token',
+  'admin.enrollment.state.pending': 'Not used yet',
+  'admin.enrollment.state.consumed': 'Used by a node',
+  'admin.enrollment.state.expired': 'Expired',
+  'admin.enrollment.state.revoked': 'Revoked',
 
   // Admin Fleet Update (§13.12)
   'admin.updates.title': 'Releases & Fleet Update All Nodes',
@@ -1063,7 +1067,7 @@ export const en: Record<TranslationKey, string> = {
     'Optional: node ID of an existing node you are reinstalling',
   'admin.enrollment.detail.plannedName': 'Planned name',
   'admin.enrollment.detail.plannedRegion': 'Planned region',
-  'admin.enrollment.detail.expiresAt': 'Expires (UTC)',
+  'admin.enrollment.detail.expiresAt': 'Expires',
   'admin.enrollment.detail.secretAvailable': 'Secret still viewable',
   'admin.dns.rules.col.domain': 'Domain',
   'admin.dns.rules.col.action': 'Action',

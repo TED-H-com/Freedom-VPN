@@ -4,10 +4,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
+import { enrollmentBadgeClass, enrollmentStateLabel } from '../../lib/enrollmentWords';
 
 export function AdminEnrollmentDetailPage(): React.ReactElement {
   const { enrollmentId = '' } = useParams<{ enrollmentId: string }>();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<unknown>(null);
 
@@ -34,6 +36,7 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
   }
 
   const record = enrollmentQuery.data;
+  const stateKey = enrollmentStateLabel(record.state);
 
   const handleRevoke = async () => {
     setActionError(null);
@@ -58,8 +61,14 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
           <h1>{t('admin.enrollment.detail.title')}</h1>
           <p className="page-subtitle mono">ID: {record.enrollment_id}</p>
         </div>
-        <span className="badge badge-info" data-testid="enrollment-state-badge">
-          {t('admin.enrollment.detail.stateLabel', { state: record.state })}
+        <span
+          className={`badge ${enrollmentBadgeClass(record.state)}`}
+          data-testid="enrollment-state-badge"
+          data-state={record.state}
+        >
+          {t('admin.enrollment.detail.stateLabel', {
+            state: stateKey ? t(stateKey) : record.state,
+          })}
         </span>
       </div>
 
@@ -89,14 +98,16 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
           </div>
           <div>
             <dt style={{ fontWeight: 600 }}>{t('admin.enrollment.detail.expiresAt')}</dt>
-            <dd className="mono">{record.expires_at}</dd>
+            <dd data-testid="enrollment-expires-at">
+              {formatLocaleWithUtc(record.expires_at, locale)}
+            </dd>
           </div>
           <div>
             <dt style={{ fontWeight: 600 }}>
               {t('admin.enrollment.detail.secretAvailable')}
             </dt>
-            <dd className="mono" data-testid="secret-available-flag">
-              false
+            <dd data-testid="secret-available-flag" data-value="false">
+              {t('common.no')}
             </dd>
           </div>
         </dl>
