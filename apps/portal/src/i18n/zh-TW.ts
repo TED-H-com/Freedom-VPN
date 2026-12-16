@@ -297,12 +297,15 @@ export const zhTW = {
   'admin.enrollment.title': '新增節點與單次啟用碼',
   'admin.enrollment.subtitle':
     '有效啟用碼代表加入已獲授權，設備自動完成配置與隔離檢查後即可由管理員上架，無需第二次人工入網核准。',
-  'admin.enrollment.form.name': '預填節點名稱（可選）',
-  'admin.enrollment.form.region': '預填地區（可選）',
-  'admin.enrollment.form.groups': '預填會員群組（逗號分隔）',
+  'admin.enrollment.form.name': '節點名稱（可選）',
+  'admin.enrollment.form.region': '地區（可選）',
+  'admin.enrollment.form.groups': '這個節點服務的群組（可選）',
+  'admin.enrollment.form.groupsHint': '可以先不選，之後再到節點頁面把它加入群組。',
+  'admin.enrollment.form.groupsLoading': '正在載入群組…',
+  'admin.enrollment.form.noGroups': '目前還沒有群組。之後可以再把這個節點加入群組：',
   'admin.enrollment.form.expiresHours':
     '啟用碼有效時數（小時，建議預設：預裝出貨 168 小時 / 7 天）',
-  'admin.enrollment.form.notes': '備註（例如：預裝盒子／OCI VM，只供參考）',
+  'admin.enrollment.form.notes': '備註（可選，只供你自己參考）',
   'admin.enrollment.form.submitBtn': '產生單次節點啟用碼',
   'admin.enrollment.oneTime.bannerTitle':
     '單次啟用碼已建立（僅顯示這一次，離開本畫面後無法再次讀取明文）',
