@@ -107,16 +107,13 @@ export interface DnsMatchPreviewResult {
   validQuery: boolean;
   canonicalQuery: string;
   errorCode?: DomainValidationResult['errorCode'];
-  outcome: 'blocked_admin' | 'allowed_admin' | 'blocked_threat_feed' | 'resolved_normal';
+  // feeds_on_resolver: no admin rule matches and a threat feed is enabled.
+  // The portal does not hold the feeds' domain lists; each resolver checks them.
+  outcome: 'blocked_admin' | 'allowed_admin' | 'feeds_on_resolver' | 'resolved_normal';
   priorityLevel: 1 | 2 | 3 | 4;
   matchedRule?: DnsRule;
   isolationNoteApplies: boolean;
 }
-
-const SIMULATED_THREAT_FEED_DOMAINS = [
-  'phishing-login.example.invalid',
-  'malware-drop.example.invalid',
-];
 
 export function previewDnsMatch(
   rawQuery: string,
@@ -169,15 +166,12 @@ export function previewDnsMatch(
     };
   }
 
-  // Priority 3: Enabled threat feed
-  if (
-    enableThreatFeed &&
-    SIMULATED_THREAT_FEED_DOMAINS.some((td) => matchesDomainRule(q, td, true))
-  ) {
+  // Priority 3: enabled threat feeds, whose lists only the resolvers hold.
+  if (enableThreatFeed) {
     return {
       validQuery: true,
       canonicalQuery: q,
-      outcome: 'blocked_threat_feed',
+      outcome: 'feeds_on_resolver',
       priorityLevel: 3,
       isolationNoteApplies,
     };

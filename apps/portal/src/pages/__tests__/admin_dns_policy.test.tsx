@@ -807,4 +807,53 @@ describe('Admin DNS policy page (§12.4)', () => {
       await assertAccessible(container);
     }, 20000);
   }
+
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        invalid: 'Enter a domain name only, without https://, a port, a path or a query.',
+        feeds: 'No rule in use matches. Each resolver checks the enabled threat feeds',
+        blocked: 'Blocked by a rule in use',
+        matched: 'Checked as sub.example.com, matched by the rule for example.com',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        invalid: '只輸入網域名稱',
+        feeds: '沒有使用中的規則符合。已啟用的威脅名單由各解析器檢查',
+        blocked: '使用中的規則會阻擋',
+        matched: '以 sub.example.com 檢查，符合 example.com 的規則',
+      },
+    ],
+  ] as const) {
+    it(`TestDNS_DomainCheckUsesOnlyTheRulesInUse_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderDnsPage(locale);
+      await screen.findByTestId('admin-dns-policy-page');
+      expect(screen.getByTestId('dns-preview-input')).toHaveValue('');
+      expect(screen.queryByTestId('dns-preview-result')).toBeNull();
+      expect(screen.queryByTestId('dns-preview-invalid')).toBeNull();
+
+      await replaceText(user, 'dns-preview-input', 'https://bad.example.com/login');
+      expect(screen.getByTestId('dns-preview-invalid')).toHaveTextContent(text.invalid);
+      expect(screen.queryByTestId('dns-preview-result')).toBeNull();
+
+      // No rule matches and a feed is enabled: the page does not guess the feed.
+      await replaceText(
+        user,
+        'dns-preview-input',
+        'login.phishing-login.example.invalid',
+      );
+      expect(screen.queryByTestId('dns-preview-invalid')).toBeNull();
+      expect(screen.getByTestId('dns-preview-result')).toHaveTextContent(text.feeds);
+
+      await replaceText(user, 'dns-preview-input', 'Sub.Example.COM.');
+      const result = screen.getByTestId('dns-preview-result');
+      expect(result).toHaveTextContent(text.blocked);
+      expect(result).toHaveTextContent(text.matched);
+      await assertAccessible(container);
+    }, 15000);
+  }
 });
