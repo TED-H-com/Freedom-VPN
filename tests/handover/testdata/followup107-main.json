@@ -1,0 +1,25 @@
+{
+  "source_commit": "175709a795160db03e428ce06dbe37ac4515938d",
+  "merged_prs": [
+    694,
+    695
+  ],
+  "prs": [
+    {
+      "number": 694,
+      "title": "Member checkout uses the operator's plans and the portal's own return address",
+      "merge_commit": "542170689b48a3fe495cffb04f48f49d3d1ff7ec",
+      "pre_merge_head": "62e34c80eb38b4922165f940d66d4b744e37d86f",
+      "merged_at": "2026-12-16T12:25:47Z",
+      "roadmap_commit": "542170689b48a3fe495cffb04f48f49d3d1ff7ec"
+    },
+    {
+      "number": 695,
+      "title": "Operators can check each offered plan's price against Stripe",
+      "merge_commit": "175709a795160db03e428ce06dbe37ac4515938d",
+      "pre_merge_head": "382536e98e2d970b75cf96271c3c703aee10af94",
+      "merged_at": "2026-12-16T12:46:13Z",
+      "roadmap_commit": "175709a795160db03e428ce06dbe37ac4515938d"
+    }
+  ]
+}

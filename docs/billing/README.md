@@ -219,6 +219,18 @@ Exit status 3 means at least one `replay` or `pending` line; `review` lines do
 not set it. A list longer than 100,000 events, or an event from the other mode,
 fails the run before anything is printed or queued.
 
+## Plan prices against Stripe
+
+The member billing page shows the amount, currency and interval stored in the
+plan revision; Stripe charges what the plan's `provider_price_ref` says, and
+nothing at activation or checkout compares the two. `fvpn-billing-inventory
+-prices` is the read-only check: it reads each offered plan's price with
+`GET /v1/prices/{id}` and marks the plan `match` or `mismatch` with every
+difference, using the same candidate query and `price_ids` allowlist as
+checkout (`billing.CheckoutCandidates`). Exit status 3 means a mismatch or no
+plan to offer. [Checking plan prices against Stripe](../members/README.md#checking-plan-prices-against-stripe)
+gives the command and each line's meaning.
+
 ## Refund policy — 待決策
 
 `billing.Config.FullRefundPolicy` is required. `revoke_original_period` removes a

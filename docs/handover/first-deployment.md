@@ -484,18 +484,18 @@ NetBird starts with a built-in `Default` policy that lets every peer reach every
 
 ## Step 9. Set up the payment provider in test mode
 
-This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:57`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:179`). Start with `live_mode: false`.
+This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:61`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:186`). Start with `live_mode: false`.
 
-1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`.
-2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:232`, `:249`, `:274`, `:362`, `:385`, `:419`). Give a restricted key exactly those permissions.
-3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:188`). Subscribe to:
+1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`, and the plan you activate in Step 13 names it as `provider_price_ref` with the same amount, currency and interval.
+2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:240`, `:286`, `:311`, `:405`, `:428`, `:462`). `fvpn-billing-inventory` uses the same key and also reads Events and Prices (`internal/billing/events.go:62`, `internal/billing/prices.go:58`). Give a restricted key exactly those permissions; Events and Prices need read access only.
+3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:196`). Subscribe to:
    - the `customer.subscription.*` events;
    - the `invoice.*` events;
    - `checkout.session.completed`;
    - `charge.refunded`.
    
-   These are the events the runtime acts on (`internal/billing/stripe.go:184`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:153`). Keep the central clock synchronized.
-4. Set `return_urls` to `["https://vpn.example.com/member/billing"]`. That is the portal's billing route (`apps/portal/src/components/layout/AppLayout.tsx:248`).
+   These are the events the runtime acts on (`internal/billing/stripe.go:191`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:160`). Keep the central clock synchronized.
+4. Set `return_urls` to `["https://vpn.example.com/member/billing"]`. That is the portal's billing route (`apps/portal/src/App.tsx:216`).
 
 Moving to live mode is the operator's decision, made after the test-mode read-back passes. It uses a live key, a live webhook endpoint with its own secret, live price ids and `live_mode: true`, followed by a restart of both services. For later key and secret rotation, see [rotating webhook secrets and vault keys](operator-guide.md#83-rotating-stripe-webhook-secrets-and-billing-vault-keys-membersjson).
 
@@ -855,6 +855,7 @@ Read-back:
 - `fvpn-release verify -envelope manifest.envelope.json -trust <release-trust.json> -artifact amd64=dist/node-ubuntu2404-amd64.tar.zst -artifact arm64=dist/node-ubuntu2404-arm64.tar.zst` succeeds.
 - `curl -fsSI https://releases.example.com/<release_id>/sbom.spdx.json` returns `200`.
 - After the worker reconciles the plan, a group whose name starts with `fvpn-paid-` exists in NetBird (`internal/netbird/operations.go:234`).
+- `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -prices` prints the plan with `"action":"match"` and exits with status 0. A `mismatch` line names each difference between the plan and the Stripe price from Step 9 ([checking plan prices against Stripe](../members/README.md#checking-plan-prices-against-stripe)).
 
 ## Step 14. Prepare the exit host's real datapath
 
