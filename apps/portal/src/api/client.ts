@@ -927,10 +927,7 @@ export class FreedomVpnApiClient {
   }
 
   createCheckoutSession(
-    body: CheckoutSessionRequest = {
-      plan_id: 'b4fe029a-ecbf-4b1a-9ee7-de399791ae6e',
-      return_url: 'https://portal.example.com/member/billing',
-    },
+    body: CheckoutSessionRequest,
     actionId?: string,
   ): Promise<CheckoutSessionResponse | OperationResource> {
     return this.callOperation({
@@ -942,9 +939,7 @@ export class FreedomVpnApiClient {
   }
 
   createBillingPortalSession(
-    body: BillingPortalSessionRequest = {
-      return_url: 'https://portal.example.com/member/billing',
-    },
+    body: BillingPortalSessionRequest,
     actionId?: string,
   ): Promise<BillingPortalSessionResponse> {
     return this.callOperation({

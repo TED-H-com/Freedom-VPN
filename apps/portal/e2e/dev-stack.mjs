@@ -64,7 +64,6 @@ const AT26_DIRECT_ROLLBACK = JSON.parse(
 );
 
 // Deterministic UUID constants for seeded test data
-const PLAN_ID = 'b4fe029a-ecbf-4b1a-9ee7-de399791ae6e';
 const RELEASE_100_ID = 'cdb25ffa-5395-400c-ad3e-b32899f14bb8';
 const RELEASE_110_ID = RELEASE_VECTOR.envelope.signed.release_id; // 6d2797d0-b9a5-4724-96af-9b3039d351b1
 const HEARTBEAT_MS = 250;
@@ -3990,22 +3989,9 @@ async function main() {
                 forwardHeaders['If-Match'] = req.headers['if-match'];
               }
 
-              let upstreamBody = reqBody ? reqBody : undefined;
-              if (
-                req.method === 'POST' &&
-                reqUrl.pathname === '/api/v1/member/checkout-sessions' &&
-                reqBody
-              ) {
-                try {
-                  const parsed = JSON.parse(reqBody);
-                  if (parsed.plan_id === PLAN_ID && seededPlan?.definitionId) {
-                    parsed.plan_id = seededPlan.definitionId;
-                    upstreamBody = JSON.stringify(parsed);
-                  }
-                } catch {
-                  // Keep original body if not valid JSON
-                }
-              }
+              // The portal sends the plan and return URL the API lists on
+              // /member/me, so the body goes upstream unchanged.
+              const upstreamBody = reqBody ? reqBody : undefined;
 
               const upstreamRes = await httpsRequest(
                 `${controlBaseUrl}${reqUrl.pathname}${reqUrl.search}`,

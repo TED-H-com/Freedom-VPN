@@ -1397,6 +1397,24 @@ func (e ObservationReportNetbirdBackend) Valid() bool {
 	}
 }
 
+// Defines values for OfferedPriceBillingInterval.
+const (
+	OfferedPriceBillingIntervalMonth OfferedPriceBillingInterval = "month"
+	OfferedPriceBillingIntervalYear  OfferedPriceBillingInterval = "year"
+)
+
+// Valid indicates whether the value is a known member of the OfferedPriceBillingInterval enum.
+func (e OfferedPriceBillingInterval) Valid() bool {
+	switch e {
+	case OfferedPriceBillingIntervalMonth:
+		return true
+	case OfferedPriceBillingIntervalYear:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OperationKind.
 const (
 	OperationKindCheckoutCreate        OperationKind = "checkout.create"
@@ -3664,6 +3682,21 @@ type ManifestRollback struct {
 	StateReadableByPrevious bool `json:"state_readable_by_previous"`
 }
 
+// MemberCheckoutOptions What a member checkout accepts (§16.2, §18.4). `plans` lists the active
+// plan revisions whose price the configured payment provider and the
+// server's price allowlist accept; `createCheckoutSession` takes one of
+// their `plan_id` values. `return_urls` is the exact return URL allowlist
+// that `createCheckoutSession` and `createBillingPortalSession` accept.
+// An empty `plans` list means no plan can be bought now. It describes what
+// the server accepts, not what this member may do: a checkout is still
+// refused while the member's subscription is open with the provider.
+// Absent on `MemberSelf` means the server does not project it yet
+// (before revision 16).
+type MemberCheckoutOptions struct {
+	Plans      []OfferedPlan `json:"plans"`
+	ReturnUrls []string      `json:"return_urls"`
+}
+
 // MemberDetail Member detail (§14.2). Payment, admin suspension and effective period are separate.
 type MemberDetail struct {
 	AccountStatus         MemberDetailAccountStatus    `json:"account_status"`
@@ -3832,6 +3865,17 @@ type MemberRatePolicyReason string
 
 // MemberSelf defines model for MemberSelf.
 type MemberSelf struct {
+	// Checkout What a member checkout accepts (§16.2, §18.4). `plans` lists the active
+	// plan revisions whose price the configured payment provider and the
+	// server's price allowlist accept; `createCheckoutSession` takes one of
+	// their `plan_id` values. `return_urls` is the exact return URL allowlist
+	// that `createCheckoutSession` and `createBillingPortalSession` accept.
+	// An empty `plans` list means no plan can be bought now. It describes what
+	// the server accepts, not what this member may do: a checkout is still
+	// refused while the member's subscription is open with the provider.
+	// Absent on `MemberSelf` means the server does not project it yet
+	// (before revision 16).
+	Checkout    *MemberCheckoutOptions                 `json:"checkout,omitempty"`
 	DisplayName nullable.Nullable[string]              `json:"display_name"`
 	Email       nullable.Nullable[openapi_types.Email] `json:"email"`
 
@@ -4465,6 +4509,32 @@ type ObservationReport struct {
 
 // ObservationReportNetbirdBackend Actual forwarding backend; unverified userspace paths never claim valid metering (§10.3).
 type ObservationReportNetbirdBackend string
+
+// OfferedPlan An active plan revision a member checkout accepts. The provider and its price reference are not shown to members.
+type OfferedPlan struct {
+	Code        string `json:"code"`
+	DeviceLimit int    `json:"device_limit"`
+
+	// DisplayName User-facing text. zh-TW is the default UI language; English is second.
+	DisplayName LocalizedText `json:"display_name"`
+
+	// PlanId Plan policy definition ID; the `plan_id` that `createCheckoutSession` takes.
+	PlanId openapi_types.UUID `json:"plan_id"`
+	Price  OfferedPrice       `json:"price"`
+}
+
+// OfferedPrice defines model for OfferedPrice.
+type OfferedPrice struct {
+	// AmountMinor Price in minor units of `currency` (§14.1).
+	AmountMinor     int64                       `json:"amount_minor"`
+	BillingInterval OfferedPriceBillingInterval `json:"billing_interval"`
+
+	// Currency ISO 4217 currency code.
+	Currency string `json:"currency"`
+}
+
+// OfferedPriceBillingInterval defines model for OfferedPrice.BillingInterval.
+type OfferedPriceBillingInterval string
 
 // Operation Asynchronous operation (§14.5, §14.8). `succeeded` requires observed
 // evidence for every required step. Desired and observed generations are

@@ -12,9 +12,9 @@ import (
 
 func TestAPI01_Revision8VersionAndEnforcementReasons(t *testing.T) {
 	doc := loadDoc(t)
-	// Revision 15 advances info.version to 1.11.0. This test still pins revision 8's decisions.
-	if doc.Info.Version != "1.11.0" {
-		t.Fatal("API version must be 1.11.0")
+	// Revision 16 advances info.version to 1.12.0. This test still pins revision 8's decisions.
+	if doc.Info.Version != "1.12.0" {
+		t.Fatal("API version must be 1.12.0")
 	}
 	// The twelve verification reasons. Literal list; see node/enforce/reason.go.
 	// This test does not read that source.

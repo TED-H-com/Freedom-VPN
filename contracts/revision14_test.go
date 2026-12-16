@@ -14,8 +14,8 @@ import (
 
 func TestAT29_ManualGrantWithdrawalContract(t *testing.T) {
 	doc := loadDoc(t)
-	if doc.Info.Version != "1.11.0" || len(operations(t)) != 50 {
-		t.Fatal("revision 15 must be API 1.11.0 with 50 operations")
+	if doc.Info.Version != "1.12.0" || len(operations(t)) != 50 {
+		t.Fatal("revision 16 must be API 1.12.0 with 50 operations")
 	}
 	op := doc.Paths.Value("/admin/members/{member_id}/grants/{grant_id}/revoke").Post
 	if op.OperationID != "revokeMemberGrant" || !slices.Equal(securityNames(op), []string{"adminSession+csrfToken"}) || !hasParam(op, "header", "Idempotency-Key", true) {

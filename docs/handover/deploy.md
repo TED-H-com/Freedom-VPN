@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -492,6 +492,8 @@ Carried gap: production payment-provider/webhook setup and provisioning of the A
 ```
 
 `full_refund_policy`, `grace_seconds`, `trial_max_seconds` and `billing_lease_seconds` in this example are owner decisions, not compiled defaults. [Prices, plans, and billing entitlements](calibration.md#11-prices-plans-and-billing-entitlements-51-9-21) names each one. `full_refund_policy` is `revoke_original_period` or `keep_original_period`; this example keeps `revoke_original_period`. Calibration's `test only` status means the repository example is not a silent default, and it leaves this choice in place. `grace_seconds` `259200` is Ted's `待決策` choice, the same duration as `72 * time.Hour` in `entitlement.TestConfig`; the accepted range is `0..31622400` seconds and `0` disables grace. `trial_max_seconds` `0` disables trials and is Ted's `待決策` choice for this production example. The [repository inventory](#2-repository-test-only-inventory-and-production-replacements-1-agentsmd-1-3-8) lists the TEST ONLY durations in `docs/members/config.example.json`, which are a different set from this choice. `billing_lease_seconds` `120` is the core team's choice within `1..600`. Calibration marks that setting `test only` because the repository fixture is a placeholder; this example's `120` is the chosen value.
+
+The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. With no `return_urls` the page shows neither billing button, and with no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price`; nothing compares it with the price the payment provider charges for that `provider_price_ref`, so keep the two equal when you activate a plan (contract revision 16).
 
 ### 6.3 `/etc/fvpn/nodes.json` (`nodes_config_file`)
 

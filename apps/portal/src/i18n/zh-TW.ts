@@ -587,6 +587,11 @@ export const zhTW = {
     '您在支付供應商那邊的訂閱還沒有結束，只是這期款項還沒付清。請按「前往支付供應商管理帳單」補繳款項或更新付款方式，付款確認後服務就會恢復，不需要重新訂閱。',
   'member.billing.checkoutRefused':
     '這次沒有建立新的付款：您在支付供應商那邊的訂閱還沒有結束。頁面已更新為最新狀態，請按「前往支付供應商管理帳單」管理訂閱或補繳款項。',
+  'member.billing.planTitle': '選擇方案',
+  'member.billing.planPriceMonth': '每月 {price}',
+  'member.billing.planPriceYear': '每年 {price}',
+  'member.billing.planDevices': '可加入的裝置：{count} 台',
+  'member.billing.noPlans': '目前沒有可以購買的方案，請聯絡客服。',
 
   'member.dns.title': '網站防護說明',
   'member.dns.scopeTitle': '防護範圍：只阻擋已知風險網域',

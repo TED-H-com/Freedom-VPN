@@ -125,7 +125,7 @@ func newFixture(t *testing.T) *fixture {
 	f.services = &membersruntime.Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: pay}, Adapter: adapter, Compiler: desiredstate.NewCompiler(pool, nil), ReconcileInterval: time.Hour, DeviceInterval: time.Second}
 	f.exec(`INSERT INTO member_groups(id,code,name) VALUES($1,'test-members','TEST ONLY')`, f.group)
 	f.exec(`INSERT INTO plans(id,code) VALUES($1,'test-plan')`, f.plan)
-	f.exec(`INSERT INTO plan_revisions(id,plan_id,revision,device_limit,exit_group_ids,provider,provider_price_ref,schema_version,payload) VALUES($1,$2,1,3,$3,'fake','TEST-ONLY-price',1,'{"display_name":{"zh-TW":"測試方案"}}')`, f.revision, f.plan, []uuid.UUID{f.group})
+	f.exec(`INSERT INTO plan_revisions(id,plan_id,revision,device_limit,exit_group_ids,provider,provider_price_ref,schema_version,payload) VALUES($1,$2,1,3,$3,'fake','TEST-ONLY-price',1,'{"display_name":{"zh-TW":"測試方案"},"price":{"amount_minor":100,"currency":"USD","billing_interval":"month","provider":"fake","provider_price_ref":"TEST-ONLY-price"}}')`, f.revision, f.plan, []uuid.UUID{f.group})
 	f.exec(`UPDATE plans SET active_revision_id=$2,resource_version=resource_version+1 WHERE id=$1`, f.plan, f.revision)
 	f.idp = newIDP(t)
 	f.identityMetrics = prometheus.NewRegistry()

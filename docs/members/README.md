@@ -55,7 +55,7 @@ The node/desired-state/lease owners must adopt these helpers in their follow-ups
 | `RevokeMemberGrant` | `POST /admin/members/{member_id}/grants/{grant_id}/revoke` | Admin session, CSRF, required reason and `Idempotency-Key`; 202 `member.grant_revoke` receipt. |
 | `ListAdminDevices` | `GET /admin/devices` | Admin page of every member device. Opaque cursor, stable ascending (`member_id`, `device_id`), limit default 50 maximum 100. Optional `member_id`, `authorization_unconfirmed`, and `status` select the page and do not change the order. |
 | `AuthorizeMemberDevice` | `POST /admin/members/{member_id}/devices/{device_id}/authorize` | Admin session, CSRF, `Idempotency-Key`, no body. 202 `member.device_authorize`. Re-grants a fenced device and authorizes an ordinary pending device. |
-| `GetMemberSelf` | `GET /member/me` | Principal-owned account, entitlement, subscription, limits and next actions. |
+| `GetMemberSelf` | `GET /member/me` | Principal-owned account, entitlement, subscription, limits and next actions, plus `checkout`: the plans a checkout accepts and the exact return URL allowlist (`billing.Service.Offer`, revision 16). |
 | `ListMemberDevices` | `GET /member/devices` | Principal-owned devices. Unobserved authorization appears pending. Every item sets `authorization_unconfirmed`, `false` included. |
 | `RevokeMemberDevice` | `DELETE /member/devices/{device_id}` | Ownership in SQL, local slot release, tombstone and 202 read-back operation. |
 | `CreateCheckoutSession` | `POST /member/checkout-sessions` | Reserve intent, call provider after commit, persist encrypted result and return 201 with checkout_url. |
@@ -91,6 +91,18 @@ provider is never created, and after the billing worker syncs the
 subscription it asks the provider to expire every checkout the member could
 still pay, records `billing.checkout_closed` for each one it expired, and
 retries the webhook event while the provider is unavailable (#682).
+
+`GET /member/me` lists what a checkout accepts in `checkout` (contract revision
+16). `billing.Service.Offer` builds `checkout.plans` from the same query and
+`price_ids` allowlist that `createCheckoutSession` uses, so every listed
+`plan_id` checks out and no other plan does; a plan whose stored price it cannot
+read is left out, and the provider's price reference is never shown.
+`checkout.return_urls` is the first 16 configured `return_urls`, the exact
+allowlist both session endpoints accept. The list says what the server accepts,
+not what this member may do: the open-subscription refusal above still applies.
+`TestMEM01_OfferListsExactlyWhatCheckoutAccepts` in
+`internal/billing/offer_integration_test.go` checks the offer against checkout
+for every plan it seeds.
 
 The framework's durable command reference records the intended 201 before I/O
 (to satisfy DB F-06); `billing_sessions.fulfillment_state` records the separate

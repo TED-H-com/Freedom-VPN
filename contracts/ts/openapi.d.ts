@@ -2973,6 +2973,46 @@ export interface components {
              */
             fair_use_reset_at: string | null;
             next_actions: components["schemas"]["NextAction"][];
+            checkout?: components["schemas"]["MemberCheckoutOptions"];
+        };
+        /**
+         * @description What a member checkout accepts (§16.2, §18.4). `plans` lists the active
+         *     plan revisions whose price the configured payment provider and the
+         *     server's price allowlist accept; `createCheckoutSession` takes one of
+         *     their `plan_id` values. `return_urls` is the exact return URL allowlist
+         *     that `createCheckoutSession` and `createBillingPortalSession` accept.
+         *     An empty `plans` list means no plan can be bought now. It describes what
+         *     the server accepts, not what this member may do: a checkout is still
+         *     refused while the member's subscription is open with the provider.
+         *     Absent on `MemberSelf` means the server does not project it yet
+         *     (before revision 16).
+         */
+        MemberCheckoutOptions: {
+            plans: components["schemas"]["OfferedPlan"][];
+            return_urls: string[];
+        };
+        /** @description An active plan revision a member checkout accepts. The provider and its price reference are not shown to members. */
+        OfferedPlan: {
+            /**
+             * Format: uuid
+             * @description Plan policy definition ID; the `plan_id` that `createCheckoutSession` takes.
+             */
+            plan_id: string;
+            code: string;
+            display_name: components["schemas"]["LocalizedText"];
+            device_limit: number;
+            price: components["schemas"]["OfferedPrice"];
+        };
+        OfferedPrice: {
+            /**
+             * Format: int64
+             * @description Price in minor units of `currency` (§14.1).
+             */
+            amount_minor: number;
+            /** @description ISO 4217 currency code. */
+            currency: string;
+            /** @enum {string} */
+            billing_interval: "month" | "year";
         };
         /**
          * @description Member device authorization state (§9.4). New peers start without exit rights.

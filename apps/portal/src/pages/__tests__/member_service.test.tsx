@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { AppRoutes } from '../../App';
 import {
+  apiClient,
   deriveMemberServiceReason,
   deriveMemberServiceState,
   type EntitlementState,
@@ -15,6 +16,7 @@ import { SessionProvider } from '../../context/SessionContext';
 import { I18nProvider, type Locale } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
+  CONTRACT_EXAMPLES_USED_BY_MOCKS,
   buildMemberSelfForPersona,
   buildMemberUsageForPersona,
   type MockPersona,
@@ -895,4 +897,225 @@ describe('TestBILL01_BillingPageOffersOnlyFittingActions', () => {
       );
     });
   }
+});
+
+// Independent expected copy for the plan choice (§16.2, §18.4).
+const planText = {
+  'zh-TW': {
+    standard: ['標準方案', '每月 $150.00', '可加入的裝置：3 台'],
+    yearly: ['標準方案（年繳）', '每年 $1,500.00', '可加入的裝置：3 台'],
+    noPlans: '目前沒有可以購買的方案，請聯絡客服。',
+    legend: '選擇方案',
+  },
+  en: {
+    standard: ['Standard', 'NT$150.00 per month', 'Devices you can add: 3'],
+    yearly: ['Standard, yearly', 'NT$1,500.00 per year', 'Devices you can add: 3'],
+    noPlans: 'There is no plan to buy right now. Please contact support.',
+    legend: 'Choose a Plan',
+  },
+} as const;
+
+const STANDARD_PLAN_ID = 'b4fe029a-ecbf-4b1a-9ee7-de399791ae6e';
+const YEARLY_PLAN_ID = '0e6f0c1f-4a5f-4f43-9d48-3c1b7f7c2a10';
+const LISTED_RETURN_URL = 'https://portal.example.com/member/billing';
+
+// A member who can pay to restore service and has no subscription with the provider.
+function payable(): MemberSelf {
+  const me = member('expired', ['renew_subscription']);
+  me.subscription = null;
+  return me;
+}
+
+function captureCheckouts(): Array<Record<string, unknown>> {
+  const bodies: Array<Record<string, unknown>> = [];
+  server.use(
+    http.post('/api/v1/member/checkout-sessions', async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json(
+        structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.CheckoutSession),
+        { status: 201 },
+      );
+    }),
+  );
+  return bodies;
+}
+
+function capturePortalSessions(): Array<Record<string, unknown>> {
+  const bodies: Array<Record<string, unknown>> = [];
+  server.use(
+    http.post('/api/v1/member/billing-portal-sessions', async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json(
+        structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.BillingPortalSession),
+        { status: 201 },
+      );
+    }),
+  );
+  return bodies;
+}
+
+function planRowText(code: string): string[] {
+  const row = screen.getByTestId(`billing-plan-${code}`);
+  return Array.from(row.querySelectorAll('span')).map((span) => span.textContent ?? '');
+}
+
+describe('TestMEM01_BillingPageOffersTheServersPlans', () => {
+  for (const locale of locales) {
+    it(`ListsEveryPlanWithPriceAndDevices_${locale}`, async () => {
+      renderMember(payable(), locale, '/member/billing');
+      const choice = await screen.findByTestId('billing-plan-choice');
+      expect(within(choice).getByText(planText[locale].legend).tagName).toBe('LEGEND');
+      expect(planRowText('standard')).toEqual(planText[locale].standard);
+      expect(planRowText('standard-yearly')).toEqual(planText[locale].yearly);
+      const radios = within(choice).getAllByRole('radio');
+      expect(radios).toHaveLength(2);
+      // The server lists monthly plans first; the first plan starts chosen.
+      expect(radios[0]).toBeChecked();
+      expect(radios[1]).not.toBeChecked();
+      expect(screen.queryByTestId('billing-no-plans')).not.toBeInTheDocument();
+      await assertAccessible(choice);
+    });
+
+    it(`NoPlansMeansNoCheckout_${locale}`, async () => {
+      const me = member('expired', ['renew_subscription']);
+      me.subscription!.provider_status = 'canceled';
+      me.checkout!.plans = [];
+      renderMember(me, locale, '/member/billing');
+      expect((await screen.findByTestId('billing-no-plans')).textContent).toBe(
+        planText[locale].noPlans,
+      );
+      expect(screen.queryByTestId('start-hosted-checkout-btn')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('billing-plan-choice')).not.toBeInTheDocument();
+      // The provider's billing page still opens, now as the main action.
+      expect(screen.getByTestId('open-billing-portal-btn')).toHaveClass('btn-primary');
+    });
+  }
+
+  it('CheckoutSendsTheChosenPlanAndAListedReturnUrl', async () => {
+    renderMember(payable(), 'en', '/member/billing');
+    const bodies = captureCheckouts();
+    const yearly = await screen.findByTestId('billing-plan-standard-yearly');
+    await userEvent.click(within(yearly).getByRole('radio'));
+    expect(within(yearly).getByRole('radio')).toBeChecked();
+    await userEvent.click(screen.getByTestId('start-hosted-checkout-btn'));
+    await screen.findByTestId('hosted-redirect-banner');
+    expect(bodies).toEqual([{ plan_id: YEARLY_PLAN_ID, return_url: LISTED_RETURN_URL }]);
+  });
+
+  it('ChangingThePlanStartsANewCheckoutRequest', async () => {
+    renderMember(payable(), 'en', '/member/billing');
+    const keys: Array<string | null> = [];
+    server.use(
+      http.post('/api/v1/member/checkout-sessions', ({ request }) => {
+        keys.push(request.headers.get('Idempotency-Key'));
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'DEPENDENCY_UNAVAILABLE',
+              message: 'Billing is temporarily unavailable.',
+              request_id: 'req-503',
+              retryable: true,
+            },
+          },
+          { status: 503 },
+        );
+      }),
+    );
+    await userEvent.click(await screen.findByTestId('start-hosted-checkout-btn'));
+    await screen.findByTestId('billing-action-error');
+    const yearly = screen.getByTestId('billing-plan-standard-yearly');
+    await userEvent.click(within(yearly).getByRole('radio'));
+    await userEvent.click(screen.getByTestId('start-hosted-checkout-btn'));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    // A different plan is a different request, so it must not reuse the key the
+    // API already tied to the first plan.
+    expect(keys[0]).not.toBeNull();
+    expect(keys[1]).not.toBeNull();
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it('OneOfferedPlanNeedsNoChoice', async () => {
+    const me = payable();
+    me.checkout!.plans = me.checkout!.plans.slice(0, 1);
+    renderMember(me, 'en', '/member/billing');
+    const bodies = captureCheckouts();
+    await screen.findByTestId('billing-plan-standard');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(planRowText('standard')).toEqual(planText.en.standard);
+    await userEvent.click(screen.getByTestId('start-hosted-checkout-btn'));
+    await screen.findByTestId('hosted-redirect-banner');
+    expect(bodies).toEqual([
+      { plan_id: STANDARD_PLAN_ID, return_url: LISTED_RETURN_URL },
+    ]);
+  });
+
+  it('ReturnUrlPrefersThisPortalsBillingPage', async () => {
+    // The test page runs at https://portal.example.com.
+    const urls = [
+      'https://other.example.com/member/billing',
+      'https://portal.example.com/elsewhere',
+      'https://portal.example.com/member/billing',
+    ];
+    const me = payable();
+    me.checkout!.return_urls = urls;
+    renderMember(me, 'en', '/member/billing');
+    const bodies = captureCheckouts();
+    await userEvent.click(await screen.findByTestId('start-hosted-checkout-btn'));
+    await screen.findByTestId('hosted-redirect-banner');
+    expect(bodies[0]?.return_url).toBe('https://portal.example.com/member/billing');
+  });
+
+  it('PortalUsesTheSameListedReturnUrl', async () => {
+    const me = member('active', ['install_app']);
+    me.checkout!.return_urls = [
+      'https://other.example.com/member/billing',
+      'https://portal.example.com/elsewhere',
+    ];
+    renderMember(me, 'en', '/member/billing');
+    const bodies = capturePortalSessions();
+    await userEvent.click(await screen.findByTestId('open-billing-portal-btn'));
+    await screen.findByTestId('hosted-redirect-banner');
+    expect(bodies).toEqual([{ return_url: 'https://portal.example.com/elsewhere' }]);
+  });
+
+  it('MissingCheckoutOptionsOfferNeitherSession', async () => {
+    // A server that does not list checkout options yet gives the page no plan
+    // and no return URL to send, so it offers neither request.
+    const me = member('expired', ['renew_subscription']);
+    me.subscription!.provider_status = 'canceled';
+    delete me.checkout;
+    renderMember(me, 'en', '/member/billing');
+    expect((await screen.findByTestId('billing-no-plans')).textContent).toBe(
+      planText.en.noPlans,
+    );
+    expect(screen.queryByTestId('start-hosted-checkout-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('open-billing-portal-btn')).not.toBeInTheDocument();
+  });
+
+  it('MockCheckoutRefusesAPlanTheServerDidNotList', async () => {
+    // The mock API, like the real one, refuses a plan or return URL it did not
+    // list, so a page that invented either would fail here.
+    setMockPersona('member_expired');
+    await expect(
+      apiClient.createCheckoutSession(
+        {
+          plan_id: '00000000-0000-4000-8000-000000000000',
+          return_url: LISTED_RETURN_URL,
+        },
+        'mock-unlisted-plan',
+      ),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_FAILED' });
+    await expect(
+      apiClient.createBillingPortalSession(
+        { return_url: 'https://portal.example.com/elsewhere' },
+        'mock-unlisted-return',
+      ),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_FAILED' });
+    await expect(
+      apiClient.createCheckoutSession(
+        { plan_id: STANDARD_PLAN_ID, return_url: LISTED_RETURN_URL },
+        'mock-listed-plan',
+      ),
+    ).resolves.toHaveProperty('checkout_url');
+  });
 });

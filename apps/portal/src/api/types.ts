@@ -172,6 +172,9 @@ export type AuditEventListResponse = components['schemas']['AuditEventList'];
 // Member Self-Service (§14.3, §18.4)
 export type NextAction = components['schemas']['NextAction'];
 export type MemberSelf = components['schemas']['MemberSelf'];
+export type MemberCheckoutOptions = components['schemas']['MemberCheckoutOptions'];
+export type OfferedPlan = components['schemas']['OfferedPlan'];
+export type OfferedPrice = components['schemas']['OfferedPrice'];
 export type DeviceStatus = components['schemas']['DeviceStatus'];
 export type MemberDevice = components['schemas']['MemberDevice'];
 export type MemberDeviceList = components['schemas']['MemberDeviceList'];

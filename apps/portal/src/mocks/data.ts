@@ -22,6 +22,7 @@ import memberDeviceListJson from '../../../../contracts/examples/valid/MemberDev
 import memberExitListJson from '../../../../contracts/examples/valid/MemberExitList.json';
 import memberListJson from '../../../../contracts/examples/valid/MemberList.json';
 import memberSelfJson from '../../../../contracts/examples/valid/MemberSelf.json';
+import memberSelfCheckoutJson from '../../../../contracts/examples/valid/MemberSelf.checkout.json';
 import memberUsageJson from '../../../../contracts/examples/valid/MemberUsage.json';
 import nodeDetailJson from '../../../../contracts/examples/valid/NodeDetail.json';
 import nodeDetailDnsEvidenceJson from '../../../../contracts/examples/valid/NodeDetail.dns-evidence.json';
@@ -99,6 +100,7 @@ export const CONTRACT_EXAMPLES_USED_BY_MOCKS = {
   MemberExitList: memberExitListJson as unknown as MemberExitListResponse,
   MemberList: memberListJson as unknown as MemberListResponse,
   MemberSelf: memberSelfJson as unknown as MemberSelf,
+  MemberSelfCheckout: memberSelfCheckoutJson as unknown as MemberSelf,
   MemberUsage: memberUsageJson as unknown as MemberUsageResponse,
   NodeDetail: nodeDetailJson as unknown as NodeDetail,
   NodeDetailDnsEvidence: nodeDetailDnsEvidenceJson as unknown as NodeDetail,
@@ -192,6 +194,8 @@ export function buildPersonaSession(persona: MockPersona): AuthSession {
 export function buildMemberSelfForPersona(persona: MockPersona): MemberSelf {
   const base = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberSelf);
   base.next_actions = ['install_app', 'register_device'];
+  // The plans and return URLs a checkout accepts (§16.2, §18.4).
+  base.checkout = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberSelfCheckout.checkout);
   switch (persona) {
     case 'member_pending_payment':
       base.entitlement.state = 'pending_payment';

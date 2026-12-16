@@ -17,6 +17,30 @@
     "keyword": "pattern",
     "note": "Return URLs are HTTPS and allowlisted."
   },
+  "MemberCheckoutOptions.http-return-url.json": {
+    "kind": "schema",
+    "pointer": "/return_urls/0",
+    "keyword": "pattern",
+    "note": "Return URLs are HTTPS (\u00a716.2)."
+  },
+  "MemberCheckoutOptions.no-return-urls.json": {
+    "kind": "schema",
+    "pointer": "/return_urls",
+    "keyword": "minItems",
+    "note": "A server always has at least one allowlisted return URL (\u00a716.2)."
+  },
+  "MemberCheckoutOptions.provider-price-ref.json": {
+    "kind": "schema",
+    "pointer": "/plans/0/price",
+    "keyword": "additionalProperties",
+    "note": "Members never see the provider price reference."
+  },
+  "MemberCheckoutOptions.zero-device-limit.json": {
+    "kind": "schema",
+    "pointer": "/plans/0/device_limit",
+    "keyword": "minimum",
+    "note": "An offered plan allows at least one device (MEM02)."
+  },
   "EnrollRequest.token-in-body.json": {
     "kind": "schema",
     "pointer": "",
