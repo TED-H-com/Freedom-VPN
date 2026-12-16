@@ -25,6 +25,16 @@ func TestLifecycleHelper(t *testing.T) {
 	}
 }
 
+// setLifecycleHelper selects the helper process mode. A race-detector build
+// sleeps a second before it exits unless GORACE sets atexit_sleep_ms, and that
+// sleep would outlast the install bounds these tests measure. Other builds
+// ignore GORACE.
+func setLifecycleHelper(t *testing.T, mode string) {
+	t.Helper()
+	t.Setenv("FVPN_TEST_COMMAND_HELPER", mode)
+	t.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
+}
+
 func helperCommand(ctx context.Context) *exec.Cmd {
 	return exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLifecycleHelper$")
 }
@@ -32,7 +42,7 @@ func helperCommand(ctx context.Context) *exec.Cmd {
 func TestD133_CommandLifecycleOutcomes(t *testing.T) {
 	for _, mode := range []string{"ok", "exit", "wait", "canceled", "missing"} {
 		t.Run(mode, func(t *testing.T) {
-			t.Setenv("FVPN_TEST_COMMAND_HELPER", mode)
+			setLifecycleHelper(t, mode)
 			ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
 			defer cancel()
 			if mode == "canceled" {
@@ -105,7 +115,7 @@ func TestD133_CommandLifecycleOutcomes(t *testing.T) {
 }
 
 func TestD133_CommandLifecycleDisabledAndDetached(t *testing.T) {
-	t.Setenv("FVPN_TEST_COMMAND_HELPER", "ok")
+	setLifecycleHelper(t, "ok")
 	ctx := t.Context()
 	var records []CommandLifecycle
 	if beginCommandMeasurement(ctx, &records) != ctx || commandPhase(ctx, "install") != ctx {
@@ -158,7 +168,7 @@ func (e *lifecycleApplyExec) Output(ctx context.Context, name string, args ...st
 	return e.fakeExec.Output(ctx, name, args...)
 }
 func TestD133_AT02_CommandLifecycleJoinsApplyAndRollback(t *testing.T) {
-	t.Setenv("FVPN_TEST_COMMAND_HELPER", "ok")
+	setLifecycleHelper(t, "ok")
 	for _, fail := range []bool{false, true} {
 		m := smallModel()
 		e := &lifecycleApplyExec{fakeExec: servingExec(m), failInstall: fail}
@@ -189,7 +199,7 @@ func TestD133_WallOnlyContextDeadlineUnavailable(t *testing.T) {
 }
 
 func TestReviewR18_ResourceSampleAvailability(t *testing.T) {
-	t.Setenv("FVPN_TEST_COMMAND_HELPER", "ok")
+	setLifecycleHelper(t, "ok")
 	for _, phase := range []string{"prepare", "shape", "install", "release", "verify", "rollback"} {
 		for _, canceled := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/canceled=%t", phase, canceled), func(t *testing.T) {

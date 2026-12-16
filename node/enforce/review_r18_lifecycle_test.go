@@ -108,7 +108,7 @@ func TestReviewR18_EnabledSampleIgnoresInstallDeadline(t *testing.T) {
 }
 
 func TestReviewR18_EnabledCancelReapsChild(t *testing.T) {
-	t.Setenv("FVPN_TEST_COMMAND_HELPER", "wait")
+	setLifecycleHelper(t, "wait")
 	before := runtime.NumGoroutine()
 	ctx, cancel := context.WithCancel(context.Background())
 	var records []CommandLifecycle

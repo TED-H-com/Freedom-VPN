@@ -52,11 +52,11 @@ func TestWithdrawPaidGroupsRemovesOnlyThePeer(t *testing.T) {
 		t.Fatal("peer deleted")
 	}
 
-	writes := f.writes
+	writes := f.writeCount()
 	left, e = c.WithdrawPaidGroups(ctx, "TEST-device")
 	require(t, e)
-	if left != nil || f.writes != writes {
-		t.Fatalf("repeat withdrawal: left = %v, writes %d -> %d", left, writes, f.writes)
+	if left != nil || f.writeCount() != writes {
+		t.Fatalf("repeat withdrawal: left = %v, writes %d -> %d", left, writes, f.writeCount())
 	}
 	if _, e = c.WithdrawPaidGroups(ctx, ""); !IsKind(e, Invalid) {
 		t.Fatalf("empty peer: %v", e)
@@ -98,10 +98,10 @@ func TestDisableRouteKeepsTheRestOfTheRoute(t *testing.T) {
 		t.Fatalf("other route fields changed:\nbefore %v\nafter  %v", before, after)
 	}
 
-	writes := f.writes
+	writes := f.writeCount()
 	changed, e = c.DisableRoute(ctx, route.ID)
 	require(t, e)
-	if changed || f.writes != writes {
+	if changed || f.writeCount() != writes {
 		t.Fatal("disabled route written again")
 	}
 	// The binding is kept, so publishing the exit again turns the route back on.
