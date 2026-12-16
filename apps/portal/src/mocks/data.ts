@@ -803,7 +803,7 @@ export const INITIAL_FUP_POLICY = {
   current: buildFupPolicyViewModel(initialPolicies)!,
 };
 
-export const INITIAL_DNS_POLICY = buildDnsPolicyViewModel(initialPolicies)!;
+export const INITIAL_DNS_POLICY = buildDnsPolicyViewModel(initialPolicies);
 
 // D-074 / D-107: a polling timeout leaves publication running with a pending gate.
 export const PUBLICATION_GATE_OPERATION: OperationResource = {

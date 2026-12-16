@@ -348,6 +348,65 @@ describe('Admin DNS policy page (§12.4)', () => {
     }, 20000);
   }
 
+  for (const [locale, codeRequired] of [
+    ['en', 'Code: Required'],
+    ['zh-TW', '代碼：必須填寫'],
+  ] as const) {
+    it(`TestDNS_FreshInstallCreatesTheRuleSetFromTheFirstRule_${locale}`, async () => {
+      const user = userEvent.setup();
+      const policies = buildInitialPolicyDefinitions();
+      policies.items = policies.items.filter(
+        (d) => d.type !== 'domain_rule_set' && d.type !== 'dns_profile',
+      );
+      server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        // The page opens with nothing to publish or roll back.
+        await screen.findByTestId('admin-dns-policy-page');
+        expect(screen.getByTestId('dns-no-rule-set-note')).toBeInTheDocument();
+        expect(screen.getByTestId('dns-publish-bundle-btn')).toBeDisabled();
+        expect(screen.getByTestId('dns-rollback-btn')).toBeDisabled();
+        expect(screen.getByTestId('dns-rule-set-code-input')).toHaveValue('');
+
+        await replaceText(user, 'dns-domain-input', 'tracker.example.com');
+        await replaceText(user, 'dns-reason-input', 'First block');
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        expect(await screen.findByTestId('dns-rule-set-code-problem')).toHaveTextContent(
+          codeRequired,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(capture.bodies).toHaveLength(0);
+
+        await replaceText(user, 'dns-rule-set-code-input', 'family-rules');
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+      } finally {
+        capture.stop();
+      }
+
+      const body = capture.bodies[0];
+      if (body === undefined) throw new Error('no revision was created');
+      expect(body.type).toBe('domain_rule_set');
+      expect(body.definition_id).toBeUndefined();
+      expect(body.code).toBe('family-rules');
+      const rules = (body.payload as DomainRuleSetPayload).rules;
+      expect(rules).toHaveLength(1);
+      // With no profile yet the rule applies to every profile, and it is the
+      // first revision of the new rule set.
+      expect(rules[0]).toMatchObject({
+        profile_id: null,
+        domain: 'tracker.example.com',
+        include_subdomains: true,
+        action: 'block',
+        reason: 'admin_rule',
+        revision: '1',
+      });
+      expect(rules[0]?.rule_id).toMatch(UUID);
+      await assertAccessible(container);
+    }, 20000);
+  }
+
   it('TestDNS_ThreatFeedFormStartsFromTheFeedAndSendsOnlyWhatChanged', async () => {
     const user = userEvent.setup();
     const policies = buildInitialPolicyDefinitions();

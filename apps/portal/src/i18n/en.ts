@@ -489,6 +489,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.includeSubdomains': 'Include All Subdomains (matches whole name parts only)',
   'admin.dns.reasonInput': 'Rule Reason',
   'admin.dns.addRuleSubmit': 'Add Rule to Draft',
+  'admin.dns.noRuleSetNote':
+    'There is no domain rule set yet. The first rule you add creates it under the code you choose.',
+  'admin.dns.ruleSetCodeLabel': 'Rule set code (lowercase letters, digits, - and _)',
   'admin.dns.previewTitle': 'Check a domain against the rules in use',
   'admin.dns.previewInput': 'Domain to check',
   'admin.dns.previewOutcome.blocked_admin':

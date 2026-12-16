@@ -175,6 +175,8 @@ function pinActiveRevisions(
   return [...new Set(ids)];
 }
 
+const RULE_SET_CODE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
 function DomainRulesTable({
   rules,
   testId,
@@ -225,6 +227,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   // Reasons go into the audit log, so they start empty for the operator.
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
+  // On a fresh install the first rule creates the rule set, under a code the
+  // operator chooses.
+  const [ruleSetCode, setRuleSetCode] = useState('');
+  const [ruleSetCodeProblem, setRuleSetCodeProblem] = useState<FieldErrorLike | null>(
+    null,
+  );
   // Publishing or rolling back the rule set is audited with its own reason.
   const [activationReason, setActivationReason] = useState('');
   const [activationReasonMissing, setActivationReasonMissing] = useState(false);
@@ -338,6 +346,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   }
 
   const dns = dnsQuery.data ? buildDnsPolicyViewModel(dnsQuery.data) : null;
+  const ruleSetDefinitionId = dns?.rule_set_definition_id ?? null;
 
   if (dnsQuery.isLoading || !dns || !dnsQuery.data) {
     return (
@@ -358,12 +367,21 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     }
     const ruleReason = reason.trim();
     setReasonMissing(ruleReason === '');
-    if (!validation.valid || ruleReason === '') {
+    const firstRuleSetCode = ruleSetCode.trim();
+    const codeProblem: FieldErrorLike | null =
+      ruleSetDefinitionId !== null
+        ? null
+        : firstRuleSetCode === ''
+          ? { field: '/code', reason: 'required' }
+          : RULE_SET_CODE.test(firstRuleSetCode)
+            ? null
+            : { field: '/code', reason: 'format' };
+    setRuleSetCodeProblem(codeProblem);
+    if (!validation.valid || ruleReason === '' || codeProblem) {
       return;
     }
 
     try {
-      const ruleSetDef = dnsQuery.data.items.find((d) => d.type === 'domain_rule_set');
       const nextRules = [
         {
           // A fresh random ID: control refuses a rule ID that another rule
@@ -375,7 +393,11 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           action,
           reason:
             action === 'allow' ? ('false_positive' as const) : ('admin_rule' as const),
-          revision: String(BigInt(dns.desired_revision) + 1n),
+          // The first revision of a new rule set is 1.
+          revision:
+            dns.desired_revision === null
+              ? '1'
+              : String(BigInt(dns.desired_revision) + 1n),
         },
         // On top of the revision waiting to be published, if there is one, so
         // a rule added earlier is not dropped from the next revision.
@@ -383,9 +405,9 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       ];
 
       await apiClient.createPolicyRevision({
-        ...(ruleSetDef
-          ? { definition_id: ruleSetDef.definition_id }
-          : { code: 'standard-domain-rules' }),
+        ...(ruleSetDefinitionId !== null
+          ? { definition_id: ruleSetDefinitionId }
+          : { code: firstRuleSetCode }),
         type: 'domain_rule_set',
         schema_version: 1,
         reason: ruleReason,
@@ -394,6 +416,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         },
       });
       setDomainInput('');
+      setRuleSetCode('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
     } catch (err) {
       setApiError(err);
@@ -407,7 +430,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     setApiError(null);
     const activationReasonText = activationReason.trim();
     setActivationReasonMissing(activationReasonText === '');
-    if (!target || activationReasonText === '') {
+    if (
+      !target ||
+      activationReasonText === '' ||
+      dns.rule_set_definition_id === null ||
+      dns.rule_set_resource_version === null
+    ) {
       return;
     }
     try {
@@ -768,7 +796,42 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         )}
 
         <form onSubmit={(e) => void handleAddRule(e)} style={{ marginTop: '0.75rem' }}>
+          {ruleSetDefinitionId === null && (
+            <p style={{ color: 'var(--text-muted)' }} data-testid="dns-no-rule-set-note">
+              {t('admin.dns.noRuleSetNote')}
+            </p>
+          )}
           <div className="form-grid">
+            {ruleSetDefinitionId === null && (
+              <div className="form-group">
+                <label htmlFor="dns-rule-set-code-input">
+                  {t('admin.dns.ruleSetCodeLabel')}
+                </label>
+                <input
+                  id="dns-rule-set-code-input"
+                  data-testid="dns-rule-set-code-input"
+                  className="mono"
+                  value={ruleSetCode}
+                  aria-required="true"
+                  aria-invalid={ruleSetCodeProblem !== null}
+                  aria-describedby={
+                    ruleSetCodeProblem ? 'dns-rule-set-code-problem' : undefined
+                  }
+                  onChange={(e) => setRuleSetCode(e.target.value)}
+                />
+                {ruleSetCodeProblem && (
+                  <div
+                    id="dns-rule-set-code-problem"
+                    className="text-danger"
+                    role="alert"
+                    style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}
+                    data-testid="dns-rule-set-code-problem"
+                  >
+                    {describeFieldError(ruleSetCodeProblem, t)}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="dns-domain-input">{t('admin.dns.domainInput')}</label>
               <input
