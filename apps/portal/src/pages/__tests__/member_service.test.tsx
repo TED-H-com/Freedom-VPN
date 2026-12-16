@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -742,29 +742,134 @@ it('TestAT04_F404_ServerActionsTakePrecedenceWithoutChangingState', async () => 
 // Independent expectations: only states where paying restores service offer a checkout.
 const checkoutStates: ReadonlyArray<string> = ['pending_payment', 'past_due', 'expired'];
 
+// The provider's own subscription status: an overdue subscription is still open
+// and the API refuses a new checkout for it; a cancelled one has ended.
+const subscriptionKinds = [
+  ['no_subscription', null],
+  ['open_subscription', 'past_due'],
+  ['ended_subscription', 'canceled'],
+] as const;
+
+const settleText = {
+  'zh-TW':
+    '您在支付供應商那邊的訂閱還沒有結束，只是這期款項還沒付清。請按「前往支付供應商管理帳單」補繳款項或更新付款方式，付款確認後服務就會恢復，不需要重新訂閱。',
+  en: "Your subscription is still open with the payment provider, but this period's payment hasn't gone through. Choose Manage Billing with the Payment Provider to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.",
+} as const;
+
+const refusedText = {
+  'zh-TW':
+    '這次沒有建立新的付款：您在支付供應商那邊的訂閱還沒有結束。頁面已更新為最新狀態，請按「前往支付供應商管理帳單」管理訂閱或補繳款項。',
+  en: 'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose Manage Billing with the Payment Provider to manage the subscription or pay what is due.',
+} as const;
+
 describe('TestBILL01_BillingPageOffersOnlyFittingActions', () => {
   for (const row of cases) {
-    for (const subscribed of [true, false]) {
-      it(`${row.name}_${subscribed ? 'subscribed' : 'no_subscription'}`, async () => {
+    for (const [kind, providerStatus] of subscriptionKinds) {
+      it(`${row.name}_${kind}`, async () => {
         const me = member(row.state, row.actions);
-        if (!subscribed) me.subscription = null;
+        if (providerStatus === null) {
+          me.subscription = null;
+        } else {
+          me.subscription!.provider_status = providerStatus;
+        }
         renderMember(me, 'en', '/member/billing');
         await screen.findByTestId('billing-entitlement-state');
         const checkout = screen.queryByTestId('start-hosted-checkout-btn');
         const portal = screen.queryByTestId('open-billing-portal-btn');
-        const wantCheckout = checkoutStates.includes(row.state);
+        const paysToRestore = checkoutStates.includes(row.state);
+        const open = kind === 'open_subscription';
+        const wantCheckout = paysToRestore && !open;
         expect(checkout !== null).toBe(wantCheckout);
-        expect(portal !== null).toBe(subscribed && row.state !== 'closed');
+        expect(portal !== null).toBe(providerStatus !== null && row.state !== 'closed');
         if (checkout) expect(checkout).toHaveClass('btn-primary');
         if (portal) {
           expect(portal).toHaveClass(wantCheckout ? 'btn-secondary' : 'btn-primary');
         }
+        const confirming = row.actions.includes('wait_for_payment_confirmation');
+        const hint = screen.queryByTestId('billing-settle-with-provider');
+        expect(hint !== null).toBe(paysToRestore && open && !confirming);
+        if (hint) expect(hint.textContent).toBe(settleText.en);
         expect(
           screen.queryByTestId('simulate-checkout-return-btn'),
         ).not.toBeInTheDocument();
       });
     }
   }
+
+  for (const locale of locales) {
+    it(`OpenSubscriptionSettlesWithProvider_${locale}`, async () => {
+      const me = member('past_due', ['renew_subscription']);
+      me.subscription!.provider_status = 'past_due';
+      renderMember(me, locale, '/member/billing');
+      expect(
+        (await screen.findByTestId('billing-settle-with-provider')).textContent,
+      ).toBe(settleText[locale]);
+      expect(screen.queryByTestId('start-hosted-checkout-btn')).not.toBeInTheDocument();
+      expect(screen.getByTestId('open-billing-portal-btn')).toHaveClass('btn-primary');
+    });
+
+    it(`RefusedCheckoutSaysTheSubscriptionIsOpen_${locale}`, async () => {
+      // The page last saw an ended subscription; by the time the member presses
+      // pay, the provider has reopened it and the API refuses the checkout.
+      const me = member('expired', ['renew_subscription']);
+      me.subscription!.provider_status = 'canceled';
+      renderMember(me, locale, '/member/billing');
+      server.use(
+        http.post('/api/v1/member/checkout-sessions', () => {
+          me.subscription!.provider_status = 'past_due';
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'STATE_CONFLICT',
+                message:
+                  'A subscription is already active; manage it in the billing portal.',
+                request_id: 'req-409',
+                retryable: false,
+              },
+            },
+            { status: 409 },
+          );
+        }),
+      );
+      await userEvent.click(await screen.findByTestId('start-hosted-checkout-btn'));
+      expect((await screen.findByTestId('billing-checkout-refused')).textContent).toBe(
+        refusedText[locale],
+      );
+      expect(screen.queryByTestId('billing-action-error')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId('open-billing-portal-btn')).toHaveClass('btn-primary'),
+      );
+      expect(screen.queryByTestId('start-hosted-checkout-btn')).not.toBeInTheDocument();
+      // The refusal already says what to do, so the standing hint stays hidden.
+      expect(
+        screen.queryByTestId('billing-settle-with-provider'),
+      ).not.toBeInTheDocument();
+    });
+  }
+
+  it('OtherCheckoutRefusalsKeepTheErrorBox', async () => {
+    const me = member('expired', ['renew_subscription']);
+    me.subscription = null;
+    renderMember(me, 'en', '/member/billing');
+    server.use(
+      http.post('/api/v1/member/checkout-sessions', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'IDEMPOTENCY_CONFLICT',
+              message: 'Idempotency key has a different payload.',
+              request_id: 'req-409',
+              retryable: false,
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    await userEvent.click(await screen.findByTestId('start-hosted-checkout-btn'));
+    expect(await screen.findByTestId('billing-action-error')).toBeVisible();
+    expect(screen.queryByTestId('billing-checkout-refused')).not.toBeInTheDocument();
+  });
 
   it('UnknownStateOffersNoCheckout', async () => {
     renderMember(member('future_state' as EntitlementState, []), 'en', '/member/billing');

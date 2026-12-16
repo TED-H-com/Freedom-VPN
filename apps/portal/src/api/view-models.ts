@@ -31,6 +31,7 @@ import type {
   PolicyMode,
   PolicyRevisionCreate,
   ReleaseSupportPayload,
+  SubscriptionSummary,
   ThreatFeedPayload,
   UpdateBatchDetail,
   UpdateHealth,
@@ -619,6 +620,29 @@ export function deriveMemberServiceState(self: MemberSelf): MemberServiceStateVi
     return { ...view, label: 'member.service.state.confirming' };
   }
   return view;
+}
+
+/**
+ * Provider statuses after which a subscription no longer counts as open. The
+ * billing worker marks every other status open (`is_active`), and keeps an
+ * ended one open while it still has a future service period. The API refuses a
+ * new checkout while the member's primary subscription is open, so an overdue
+ * or unpaid subscription is settled with the payment provider instead.
+ */
+const endedSubscriptionStatuses: ReadonlySet<string> = new Set([
+  'canceled',
+  'incomplete_expired',
+]);
+
+/**
+ * True while the member's subscription is still open with the payment provider,
+ * so paying again would be refused and the provider's billing page is the way to
+ * settle it.
+ */
+export function subscriptionIsOpen(subscription: SubscriptionSummary | null): boolean {
+  return (
+    subscription !== null && !endedSubscriptionStatuses.has(subscription.provider_status)
+  );
 }
 
 export function deriveMemberServiceReason(

@@ -639,6 +639,10 @@ export const en: Record<TranslationKey, string> = {
   'member.billing.returnPendingBody':
     'You are back from the payment page, and your payment is being verified. Your service starts once the payment provider confirms the payment to us, not when your browser returns here, so this can take a moment.',
   'member.billing.loading': 'Loading billing status…',
+  'member.billing.settleWithProvider':
+    "Your subscription is still open with the payment provider, but this period's payment hasn't gone through. Choose Manage Billing with the Payment Provider to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.",
+  'member.billing.checkoutRefused':
+    'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose Manage Billing with the Payment Provider to manage the subscription or pay what is due.',
 
   'member.dns.title': 'Web Protection Information',
   'member.dns.scopeTitle': 'What Web Protection Covers: Known Bad Domains Only',
