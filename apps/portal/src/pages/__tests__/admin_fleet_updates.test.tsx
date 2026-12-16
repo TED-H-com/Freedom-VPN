@@ -269,3 +269,46 @@ describe('Admin fleet updates page: update and retry record the operator reason 
     }, 15000);
   }
 });
+
+describe('Admin fleet updates page: the fleet in words', () => {
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        fallback: 'Fleet default release: 1.0.9',
+        serving: 'Releases nodes may serve: 1.0.9, 1.1.0',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        fallback: '目前全艦隊預設版本：1.0.9',
+        serving: '節點可以服務的版本：1.0.9, 1.1.0',
+      },
+    ],
+  ] as const) {
+    it(`TestUPD_FleetReleasesNamedByVersion_${locale}`, async () => {
+      const { container } = renderUpdatesPage(locale);
+      await screen.findByTestId('admin-fleet-updates-page');
+      expect(screen.getByTestId('fleet-default-release')).toHaveTextContent(
+        text.fallback,
+      );
+      expect(screen.getByTestId('min-serving-version')).toHaveTextContent(text.serving);
+      await assertAccessible(container);
+    }, 15000);
+  }
+
+  it('TestUPD_ServingReleaseMissingFromTheListKeepsItsID', async () => {
+    const list = createInitialMockState().releaseList;
+    list.items = list.items.filter((r) => r.release_id !== FALLBACK_RELEASE_ID);
+    server.use(http.get('/api/v1/admin/releases', () => HttpResponse.json(list)));
+    renderUpdatesPage('en');
+    await screen.findByTestId('admin-fleet-updates-page');
+    expect(screen.getByTestId('fleet-default-release')).toHaveTextContent(
+      FALLBACK_RELEASE_ID,
+    );
+    expect(screen.getByTestId('min-serving-version')).toHaveTextContent(
+      `${FALLBACK_RELEASE_ID}, 1.1.0`,
+    );
+  });
+});
