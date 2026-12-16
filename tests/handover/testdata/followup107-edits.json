@@ -1,0 +1,128 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 106](docs/handover/follow-up-106.md), #693 at f624cfb8.\n**Previous archived checkpoint:** [follow-up 105](docs/handover/follow-up-105.md), #683 through #692 at fe440181.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 107](docs/handover/follow-up-107.md), #694 and #695 at 175709a7.\n**Previous archived checkpoint:** [follow-up 106](docs/handover/follow-up-106.md), #693 at f624cfb8.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 106](docs/handover/follow-up-106.md)，#693，版本 f624cfb8。\n**前次封存的交付切點：**[follow-up 105](docs/handover/follow-up-105.md)，#683 至 #692，版本 fe440181。\n",
+    "after": "**最近封存的交付切點：**[follow-up 107](docs/handover/follow-up-107.md)，#694 與 #695，版本 175709a7。\n**前次封存的交付切點：**[follow-up 106](docs/handover/follow-up-106.md)，#693，版本 f624cfb8。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 107](handover/follow-up-107.md) records #694 and #695 at `175709a7`. #694 published follow-up 106 with contract revision 16 and the member billing page's plan list. #695 adds a read-only price check: `fvpn-billing-inventory -prices` reads the Stripe price of each plan the member billing page offers and marks the plan `match`, or `mismatch` with every difference in amount, currency, interval or price type, says why a plan is left out, and exits with status 3 on a mismatch or when no plan is offered. The deploy guide and the first deployment walkthrough now run that check after a plan is activated, in place of the earlier advice to keep the two prices equal by hand, and the walkthrough adds Events and Prices to the restricted Stripe key and cites the current billing code lines. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 56187,
+    "before": "[follow-up 106](handover/follow-up-106.md) preserves #693\nat `f624cfb8`. The earlier [follow-up 105](handover/follow-up-105.md)\nretains #683 through #692 at `fe440181`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 107](handover/follow-up-107.md) preserves #694 and #695\nat `175709a7`. The earlier [follow-up 106](handover/follow-up-106.md)\nretains #693 at `f624cfb8`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 107](handover/follow-up-107.md) 記錄 `175709a7` 的 #694 與 #695。#694 發布 follow-up 106，帶來合約修訂 16 與會員付款頁的方案清單。#695 新增唯讀的價格檢查：`fvpn-billing-inventory -prices` 讀取會員付款頁提供的每個方案在 Stripe 的價格，價格一致時標示 `match`，不一致時標示 `mismatch` 並列出金額、幣別、計費週期或價格類型的每一項差異，也說明某個方案為何沒有列出；有任何 `mismatch` 或沒有可提供的方案時，結束狀態為 3。部署指南與首次部署逐步指南改為在啟用方案後執行這項檢查，取代先前請營運者自行保持兩邊價格一致的說明；逐步指南也把 Events 與 Prices 加入受限 Stripe 金鑰的權限，並更新所引用的帳單程式碼行號。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 52955,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 106](handover/follow-up-106.md)\n保存 `f624cfb8` 的 #693 交付切點；較早的\n[follow-up 105](handover/follow-up-105.md) 保留 `fe440181` 的 #683 至 #692。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 107](handover/follow-up-107.md)\n保存 `175709a7` 的 #694 與 #695 交付切點；較早的\n[follow-up 106](handover/follow-up-106.md) 保留 `f624cfb8` 的 #693。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/billing/README.md",
+    "offset": 15622,
+    "before": "",
+    "after": "## Plan prices against Stripe\n\nThe member billing page shows the amount, currency and interval stored in the\nplan revision; Stripe charges what the plan's `provider_price_ref` says, and\nnothing at activation or checkout compares the two. `fvpn-billing-inventory\n-prices` is the read-only check: it reads each offered plan's price with\n`GET /v1/prices/{id}` and marks the plan `match` or `mismatch` with every\ndifference, using the same candidate query and `price_ids` allowlist as\ncheckout (`billing.CheckoutCandidates`). Exit status 3 means a mismatch or no\nplan to offer. [Checking plan prices against Stripe](../members/README.md#checking-plan-prices-against-stripe)\ngives the command and each line's meaning.\n\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 106](follow-up-106.md).\n",
+    "after": "**Current cut:** [follow-up 107](follow-up-107.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 55070,
+    "before": "The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. With no `return_urls` the page shows neither billing button, and with no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price`; nothing compares it with the price the payment provider charges for that `provider_price_ref`, so keep the two equal when you activate a plan (contract revision 16).\n",
+    "after": "The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. With no `return_urls` the page shows neither billing button, and with no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price` (contract revision 16). Activating a plan does not compare it with the price the payment provider charges for that `provider_price_ref`, so after you activate or change a plan, and after you change a price at the payment provider, run the read-only check:\n\n```sh\nrunuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -prices\n```\n\nIt reads the provider's price for each plan the page offers and marks the plan `match`, or `mismatch` with every difference in amount, currency, billing interval or price type. It also says why a plan the page leaves out is not offered and lists `price_ids` no active plan uses. Exit status 3 means a mismatch or no plan to offer; [checking plan prices against Stripe](../members/README.md#checking-plan-prices-against-stripe) describes each line. The check reads the price itself, so tax, coupons and currency presentation set in the Stripe dashboard stay to review there.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 43231,
+    "before": "This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: \"stripe\"` and an explicit `live_mode` (`internal/config/members.go:57`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:179`). Start with `live_mode: false`.\n",
+    "after": "This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: \"stripe\"` and an explicit `live_mode` (`internal/config/members.go:61`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:186`). Start with `live_mode: false`.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 43524,
+    "before": "1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`.\n2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:232`, `:249`, `:274`, `:362`, `:385`, `:419`). Give a restricted key exactly those permissions.\n3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:188`). Subscribe to:\n",
+    "after": "1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`, and the plan you activate in Step 13 names it as `provider_price_ref` with the same amount, currency and interval.\n2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:240`, `:286`, `:311`, `:405`, `:428`, `:462`). `fvpn-billing-inventory` uses the same key and also reads Events and Prices (`internal/billing/events.go:62`, `internal/billing/prices.go:58`). Give a restricted key exactly those permissions; Events and Prices need read access only.\n3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:196`). Subscribe to:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 44480,
+    "before": "   These are the events the runtime acts on (`internal/billing/stripe.go:184`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:153`). Keep the central clock synchronized.\n4. Set `return_urls` to `[\"https://vpn.example.com/member/billing\"]`. That is the portal's billing route (`apps/portal/src/components/layout/AppLayout.tsx:248`).\n",
+    "after": "   These are the events the runtime acts on (`internal/billing/stripe.go:191`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:160`). Keep the central clock synchronized.\n4. Set `return_urls` to `[\"https://vpn.example.com/member/billing\"]`. That is the portal's billing route (`apps/portal/src/App.tsx:216`).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 79437,
+    "before": "",
+    "after": "- `runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -prices` prints the plan with `\"action\":\"match\"` and exits with status 0. A `mismatch` line names each difference between the plan and the Stripe price from Step 9 ([checking plan prices against Stripe](../members/README.md#checking-plan-prices-against-stripe)).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 107](follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 106](../handover/follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 105](../handover/follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 107](../handover/follow-up-107.md), #694 and #695 at `175709a7`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 106](../handover/follow-up-106.md), #693 at `f624cfb8`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 106](../handover/follow-up-106.md), #693 at `f624cfb8`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 105](../handover/follow-up-105.md), #683 through #692 at `fe440181`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 107](../handover/follow-up-107.md), #694 and #695 at `175709a7`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 106](../handover/follow-up-106.md), #693 at `f624cfb8`; the registers below retain that cut's content.\n"
+  }
+]
