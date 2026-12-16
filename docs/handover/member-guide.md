@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.
 
 **2026-10-31 服務通知（#351 截止）：** DNS 的 TTL 是快取最長有效時間，
 不保證期間內每次查詢答案相同；較早送出的上游請求若較晚完成，可能覆蓋較新的
@@ -72,11 +72,11 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 ### 2.1 第一步：登入會員入口網站並確認有效方案 (`/member`, `/member/billing`)
 
 1. 開啟瀏覽器前往 `https://vpn.example.com/member`，點擊 **登入（Sign In）** 並透過您的 OIDC 帳號完成驗證（`§9.1`、`§16.1`、`ID01`）。
-2. 若尚未啟用訂閱，請至 **帳單與方案（Billing）** 分頁選擇方案並點擊 **前往結帳（Checkout）**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。**前往結帳** 只在您目前無法使用服務、且付款可以恢復服務時出現（待付款、付款逾期或到期）。有訂閱後，請用 **開啟支付供應商帳單管理入口 (Billing Portal)** 管理；若 **前往結帳** 回傳 `409 Conflict`，表示訂閱仍有效，請改用該按鈕（#677、#679）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。
+2. 若尚未啟用訂閱，請至 **付款與訂閱** 頁面點擊 **前往支付供應商頁面付款**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。**前往支付供應商頁面付款** 只在您目前無法使用服務、付款可以恢復服務（待付款、付款逾期或到期），且您在支付供應商那邊沒有仍未結束的訂閱時出現。有訂閱後，請用 **前往支付供應商管理帳單** 管理；訂閱仍未結束但這期款項未付清時，該按鈕會成為主要按鈕，付款確認後服務就會恢復，不需要重新訂閱。若付款時頁面說明這次沒有建立新的付款，表示訂閱仍未結束，請改用該按鈕（#677、#679、#692）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。
 
 ### 2.2 第二步：設定 NetBird 管理網址、登入 OIDC 並由中央自動授權裝置 (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
-> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 `pending`（套用中）自動變為 **`authorized`（已授權）**。
+> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 `pending`（等待授權）自動變為 **`authorized`（已授權）**。
 
 會員身分由相同的標準化 Issuer 與 Subject 決定（`internal/members/issuer/issuer.go` 的 `issuer.Canonical` 僅移除未編碼路徑尾端的字面值 `/`，保留 `%2F` / `%2f`，`docs/members/README.md`）；管理員更換入口網站的 OIDC Client ID 時會沿用原會員，不會建立新會員。若身分比對遭拒，請聯絡支援人員，勿改用相同 Email 的另一帳號嘗試合併（[身分規則](../control/AUTH.md)）。
 
@@ -85,7 +85,7 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 2. 點擊系統列（System Tray）的 NetBird 圖示 -> **Settings（設定）** -> **Advanced（進階）**。
 3. 在 **Management URL** 輸入 `https://netbird.example.com` 並儲存（或於 PowerShell 執行 `netbird up --management-url https://netbird.example.com`）。
 4. 系統會開啟瀏覽器，請使用您的 Freedom VPN OIDC 帳號完成 SSO 登入。
-5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 `pending`（套用中）轉為 **`authorized`（已授權）**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。
+5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 `pending`（等待授權）轉為 **`authorized`（已授權）**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。
 6. 在系統列 NetBird 圖示點擊 **Connect**，並於 **Exit Node / Networks** 選單手動勾選欲使用的出口節點（例如 `tw-tpe-01`，或於 CLI 執行 `netbird networks select <fvpn-exit-…>`；所有獨立出口預設關閉自動套用 `skip_auto_apply = true`，**裝置僅在手動選取出口後才會透過該出口轉發流量**——在 NetBird `0.82.0` 上 `netbird networks select all` 不會自動選取出口，`§7.2`、`§18.4`、`EXIT02`、[`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace"）。
 
 #### B. macOS（候選版本 `v0.82.0`，待實測 `AT01`）
@@ -200,9 +200,9 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 1. **預設裝置上限（`§9.4`、`§21`、`MEM02`）**：每位會員建議預設最多可同時擁有 **3 台已授權裝置**（`device_limit = 3`，實際上限依您的訂閱方案或管理員設定顯示於 `/member/devices` 的已用/上限配額）。
 2. **達到上限時的行為（`409 DEVICE_LIMIT_REACHED`，`AT02`）**：當您在新裝置登入 NetBird 而已授權裝置數已達上限時，中央自動授權交易會在資料庫列鎖定下拒絕授予新裝置出口權限（紀錄 `DEVICE_LIMIT_REACHED`），該新裝置將停留在未授權狀態而無法使用 VPN 出口轉發（`§7.3`、`§9.4`、`AT02`）。
 3. **自助撤銷舊裝置與生效時效（`§9.4`、`§16.3`、`§16.5`、`AT02`、`AT04`、`AT29`）**：
-   - 前往 `https://vpn.example.com/member/devices`，找到不再使用的舊裝置，點擊 **撤銷（Revoke）**（呼叫 `DELETE /api/v1/member/devices/{device_id}`，建立非同步 `member.device_revoke` 操作）。
+   - 前往 `https://vpn.example.com/member/devices`，找到不再使用的舊裝置，點擊 **撤銷此裝置**（呼叫 `DELETE /api/v1/member/devices/{device_id}`，建立非同步 `member.device_revoke` 操作）。
    - **撤銷生效時間說明**：點擊撤銷**並非瞬間在全球所有節點同步斷線**。在中央與出口節點皆在線的正常路徑下，系統會非同步撤除 NetBird 權限並下發新政策版本以終止既有與新連線（規格在線撤權目標以 **60 秒**為起點，`§16.5`；實際端到端切斷時間 **尚未實測 / not yet measured**，待執行 `AT02`、`AT04`、`AT29`）。若某台出口節點當時與控制面失聯，該節點上的轉發最長受既有核心租約/服務截止期限（`min(effective_service_end, node_lease_end, signed_server_time + max_offline_seconds)`，預設最長 `86,400` 秒，`§16.3`、`AT29`）約束。
-   - 待 `/member/devices` 頁面上的撤銷操作狀態完成並釋出配額後，即可讓新裝置取得授權。
+   - 頁面上的處理進度會先顯示 **已收到您的要求，正在處理中。**，完成後顯示 **已完成，變更已生效。**；此時配額已釋出，即可讓新裝置取得授權。若處理進度說明有一台出口伺服器尚未確認，該伺服器最遲會在目前授權到期時停止為此裝置提供服務（#685）。
 
 方案降低裝置名額時，中央保留最早授權的裝置，超額裝置轉為 `pending` 並撤除權限；資格恢復後，只會在現有名額內重新授權先前已授權且未撤銷、身分證明有效的裝置。在服務備份還原後，若某台裝置的授權狀態尚待營運人員確認，該裝置亦可能暫時顯示為 `pending`，直到營運人員完成確認為止，會員端的任何操作均不會改變此狀態。`D-077`（`#238`、`#244`；2026-10-30 EDT）新增 `authorization_unconfirmed` 標記，表示「需營運人員重新授權」。合約中此欄位為選填；省略表示伺服器尚未投影此資訊，不代表已確認。當日 `main` 的 `GET /api/v1/member/devices` 每筆都回傳此布林值：受還原圍欄保護者為 `pending` + `authorization_unconfirmed: true`，其他裝置為 `false`。會員無法自行重新授權；可聯絡營運人員或撤銷裝置（`D-076`、`#227`）。請在 `/member/devices` 確認目前狀態；詳見[會員與裝置規則](../members/README.md#quota-withdrawals-and-finite-binding-history)。
 
@@ -255,7 +255,7 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
   - 受控 AdGuard Home 解析器在組態上關閉查詢日誌與統計功能（`querylog.enabled: false`、`querylog.file_enabled: false`、`statistics.enabled: false`），且一般服務日誌、指標（metrics）與中央資料庫**不記錄**您查詢過的完整網域名稱（qname）、造訪的完整網址（URL）或封包內容（`§12.7`）。
   - **誠實揭露（`§16.4`）**：本服務**不宣稱完全無日誌（not a complete no-log service）**——系統仍會保存必要的會員資格、裝置授權狀態、匿名化流量計量（`usage_events` / `usage_rollups`）與管理/安全稽核紀錄（`audit_events`）。
 - **關閉帳號與保留內容（`§9.2`、`§16.4`）**：
-  - 會員入口網站沒有關閉帳號的按鈕；請聯絡客服（第 7 節）代為關閉。請先在 `/member/billing` 點選 **開啟支付供應商帳單管理入口 (Billing Portal)** 取消訂閱，或請客服取消：支付供應商回報訂閱已取消後，客服才能關閉帳號。若您的取消在帳單週期結束時才生效，就要等到那天之後，除非客服立即取消訂閱。
+  - 會員入口網站沒有關閉帳號的按鈕；請聯絡客服（第 7 節）代為關閉。請先在 `/member/billing` 點選 **前往支付供應商管理帳單** 取消訂閱，或請客服取消：支付供應商回報訂閱已取消後，客服才能關閉帳號。若您的取消在帳單週期結束時才生效，就要等到那天之後，除非客服立即取消訂閱。
   - 關閉後所有裝置的資格都會撤銷，出口節點會像停權時一樣停止轉發您的流量，您也無法再登入或開始結帳。關閉無法復原。
   - 帳號關閉滿部署設定的期限（預設 30 日，不會更短）後，每日的保留清除作業會清除您的電子郵件、顯示名稱、客服在帳號上的備註、停權原因、裝置名稱與瀏覽器工作階段。
   - 仍會保留：帳號識別碼、登入提供者的身分與 NetBird 使用者連結，以及不含名稱的裝置紀錄；每台裝置每段期間的用量紀錄，以及您裝置 VPN 位址的歷史，沒有任何保留期會刪除它們；原始用量回報、用量彙總與稽核紀錄依服務營運者設定的保留期處理（規格訂為 35 日、13 個月與 180 日）；帳務紀錄，包括支付供應商通知的加密副本（其中可能含有您的電子郵件地址與姓名），以及支付供應商的客戶與訂閱識別碼，目前沒有設定保留期，會保留至支付紀錄保留期定案為止。關閉會將您裝置的 NetBird 項目移出存取群組，但不會刪除這些項目或您的 NetBird 使用者。資料庫備份在到期前仍保有較早的副本。
@@ -278,7 +278,7 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 當您遇到連線異常、帳單問題或認為某個正常網站被誤攔截時：
 1. **收集診斷識別碼（請勿提供密碼或私鑰，`§16.2`、`§18.3`）**：
-   - 在會員入口網站（`/member`）發生錯誤時，請複製畫面錯誤訊息中的 **`Request ID`**（或操作紀錄中的 **`Operation ID`**）與發生時間（UTC）。
+   - 在會員入口網站（`/member`）發生錯誤時，請複製錯誤訊息中的 **追蹤編號**（或 `/member/devices` 處理進度中的 **參考編號**）與發生時間（UTC）；錯誤代碼在 **技術細節（提供給支援人員）** 內（#683、#685、#691）。
    - **安全警告**：支援人員**永遠不會**向您索取 OIDC 密碼、工作階段 Cookie（`__Host-fvpn_session`）或任何私鑰檔案。
 2. **回報誤攔截網域（False Positive）與生效時間說明（`§12.5`、`§12.6`、`D-054`、`D-056`、`AT20`、`AT22`）**：
    - 請提供完整網域名稱（例如 `sub.example.com`）與發生時間（UTC）。管理員確認後可於 `domain_rule_set` 政策新增白名單覆寫（`action: "allow"`，可覆蓋一般威脅清單誤擋，但不會解除強制 deny 或內網 IP 隔離，`§12.4`）。
@@ -311,7 +311,7 @@ Freedom VPN v1 is designed to use the official **NetBird Client** paired with th
 ### 2.1 Step 1: Sign In to the Member Portal and Confirm an Active Entitlement (`/member`, `/member/billing`)
 
 1. Open `https://vpn.example.com/member` in your browser, click **Sign In**, and authenticate with your OIDC account (`§9.1`, `§16.1`, `ID01`).
-2. Under **Billing**, select a subscription plan and click **Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). **Checkout** appears only while you have no usable service and paying can restore it (awaiting payment, payment overdue or expired). Once you have a subscription, manage it with **Open Hosted Billing Management Portal**; if **Checkout** answers `409 Conflict`, your subscription is still active, so use that button instead (#677, #679). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).
+2. On **Billing & Subscription**, click **Continue to Secure Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). **Continue to Secure Checkout** appears only while you have no usable service, paying can restore it (awaiting payment, payment overdue or expired) and you have no subscription that is still open with the payment provider. Once you have a subscription, manage it with **Manage Billing with the Payment Provider**; while the subscription is open but this period's payment has not gone through, that button is the main one, and service comes back once the payment is confirmed, with no need to subscribe again. If the page says no new payment was started, your subscription is still open, so use that button instead (#677, #679, #692). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).
 
 ### 2.2 Step 2: Point NetBird to the Management URL, Sign In via SSO, and Verify Automatic Central Authorization (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
@@ -437,9 +437,9 @@ Your member identity is the same canonical issuer and subject across a portal OI
 1. **Default Device Limit (`§9.4`, `§21`, `MEM02`)**: By recommended default, each member can have up to **3 authorized devices** (`device_limit = 3`, configurable per plan and shown as `used / limit` on `/member/devices`).
 2. **Limit Reached (`409 DEVICE_LIMIT_REACHED`, `AT02`)**: If you sign into NetBird on a new device when all of your device slots are already occupied, central automatic device authorization rejects the new peer under a row lock (`DEVICE_LIMIT_REACHED`, `AT02`) and does not grant it exit forwarding permissions (`§7.3`, `§9.4`).
 3. **Self-Service Revocation and Cutoff Timing (`§9.4`, `§16.3`, `§16.5`, `AT02`, `AT04`, `AT29`)**:
-   - Visit `https://vpn.example.com/member/devices` and click **Revoke** next to the device you want to remove (`DELETE /api/v1/member/devices/{device_id}`, which creates an asynchronous `member.device_revoke` operation).
+   - Visit `https://vpn.example.com/member/devices` and click **Revoke This Device** next to the device you want to remove (`DELETE /api/v1/member/devices/{device_id}`, which creates an asynchronous `member.device_revoke` operation).
    - **Propagation Timing (Not Instantaneous)**: Revoking a device is an asynchronous control-plane and node-policy operation, **not** an instantaneous global disconnect. When the control plane and exit nodes are online, the spec design target for revoking existing and new flows starts at **60 seconds** (`§16.5`; actual end-to-end cutoff timing is **not yet measured**, pending `AT02`, `AT04`, `AT29`). If an exit node is unreachable from the control plane, forwarding on that node remains bounded by the earliest kernel lease/service deadline (`min(effective_service_end, node_lease_end, signed_server_time + max_offline_seconds)`, default `86,400s`, `§16.3`, `AT29`).
-   - Once the revocation operation reaches **`succeeded`**, the device slot is released for a new device.
+   - The progress panel first shows **We received your request and are working on it.** and then **Done. The change is in effect.**; the device slot is then released for a new device. If the panel says an exit server has not confirmed yet, that server stops serving the device by the time its current authorization expires (#685).
 
 When a plan reduces your device allowance, central keeps the oldest authorizations and moves excess devices to `pending` while withdrawing access. Restored entitlement readmits previously authorized, non-revoked devices with valid identity proof within the current quota. After a service restore, a device may show as `pending` until an operator confirms it, and nothing you do on the member side changes that. Under `D-077` (`#238`, `#244`; 2026-10-30 EDT), `authorization_unconfirmed: true` is the “needs operator re-authorization” mark on a `pending` device. The field is optional in the contract: absent means the server does not project it yet, not that authorization is confirmed. On that day, `main` always emits the boolean on `GET /api/v1/member/devices`, including `false` for devices without a fence. Members cannot re-authorize themselves; contact an operator or revoke the device (`D-076`, `#227`). Check `/member/devices` for current status; see [member and device rules](../members/README.md#quota-withdrawals-and-finite-binding-history).
 
@@ -490,7 +490,7 @@ The Member Portal's `/member/dns-protection` page explains filtering scope, limi
   - AdGuard Home query logs and statistics are disabled in the candidate configuration (`querylog.enabled: false`, `querylog.file_enabled: false`, `statistics.enabled: false`). Service logs, metrics, and the central database never record full queried domain names (qnames), full URLs, or packet payloads (`§12.7`).
   - **Honest Scope (`§16.4`)**: Freedom VPN **does not claim to be a complete no-log service**—the platform retains necessary entitlement records, device authorization state, anonymized usage accounting (`usage_events` / `usage_rollups`), and administrative/security audit trails (`audit_events`).
 - **Closing Your Account and What Is Kept (`§9.2`, `§16.4`)**:
-  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Open Hosted Billing Management Portal**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.
+  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Manage Billing with the Payment Provider**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.
   - Closing withdraws every device, so exits stop forwarding your traffic as they do for a suspension, and you can no longer sign in or start a checkout. Closing cannot be undone.
   - Once the account has been closed for the deployment's closed-member period (30 days by default, never fewer), the daily retention purge clears your email address, display name, the notes support kept on the account, any suspension reason, your device names and your browser sessions.
   - Kept: the account identifier, your sign-in provider identity and NetBird user link, your device records without their names, and the per-device usage records and the history of your devices' VPN addresses, which no retention period removes. Raw usage reports, usage totals and audit records follow the retention periods the service operator sets (the specification calls for 35 days, 13 months and 180 days). Billing records, including encrypted copies of the payment provider's notifications, which can hold your email address and name, and the provider's customer and subscription identifiers have no retention period yet and stay until the payment-record retention period is decided. Closing takes your devices' NetBird entries out of the access groups but does not delete them or your NetBird user. Database backups keep earlier copies until they expire.
@@ -511,7 +511,7 @@ The Member Portal's `/member/dns-protection` page explains filtering scope, limi
 ## 7. Support Contact Flow and False-Positive Unblocking (`§12.5`, `§12.6`, `§18.3`, `§18.4`, `AT20`, `AT22`)
 
 1. **Include Diagnostic IDs (Never Share Secrets, `§16.2`, `§18.3`)**:
-   - When contacting support about an error in the Member Portal, include the **`Request ID`** shown in the error banner (or the **`Operation ID`** from `/member/devices`) along with the approximate UTC timestamp.
+   - When contacting support about an error in the Member Portal, include the **Reference** shown in the error banner (or the **Reference** in the progress panel on `/member/devices`) along with the approximate UTC timestamp; the error code is under **Technical details (for support)** (#683, #685, #691).
    - **Never** send your OIDC password, session cookies (`__Host-fvpn_session`), or private keys to support.
 2. **Reporting False Positives and Unblock Propagation Timing (`§12.5`, `§12.6`, `D-054`, `D-056`, `AT20`, `AT22`)**:
    - Send the exact domain name (e.g., `app.example.com`) and UTC timestamp to support. Once approved, an administrator activates a new `domain_rule_set` policy revision with an `allow` rule (which overrides general threat-feed false positives, but never overrides an explicit admin `block` rule or IP-layer private-network isolation, `§12.4`).

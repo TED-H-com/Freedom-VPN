@@ -1,0 +1,164 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 104](docs/handover/follow-up-104.md), #677 through #682 at 4630ba3f.\n**Previous archived checkpoint:** [follow-up 103](docs/handover/follow-up-103.md), #675 and #676 at 5ab03512.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 105](docs/handover/follow-up-105.md), #683 through #692 at fe440181.\n**Previous archived checkpoint:** [follow-up 104](docs/handover/follow-up-104.md), #677 through #682 at 4630ba3f.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 104](docs/handover/follow-up-104.md)，#677 至 #682，版本 4630ba3f。\n**前次封存的交付切點：**[follow-up 103](docs/handover/follow-up-103.md)，#675 與 #676，版本 5ab03512。\n",
+    "after": "**最近封存的交付切點：**[follow-up 105](docs/handover/follow-up-105.md)，#683 至 #692，版本 fe440181。\n**前次封存的交付切點：**[follow-up 104](docs/handover/follow-up-104.md)，#677 至 #682，版本 4630ba3f。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 105](handover/follow-up-105.md) records #683 through #692 at `fe440181`. Member screens use plain words in both languages: device and exit status, usage, billing, loading and sign-in text, the progress panel after a device change and the error messages a member can meet no longer name spec sections, API fields, HTTP codes or internal states (#683, #685). Admin screens drop spec references, show every label in the chosen language and say what each value means instead of naming the API (#687, #689, #690). A refused form names each field and its problem in words, and the error box keeps the reference in view and moves the error code and the server's message into a technical details section (#691). Billing no longer offers a new checkout while the member's subscription is still open with the payment provider, which the API would refuse; the payment provider's billing button becomes the main action, and a checkout refused for that reason says so (#692). Portal CI captures the README screenshots from mock mode (#686), and three worker tests wait for the node schedule's first cycle to commit (#688). The member guide uses the new button names in both languages and describes the progress panel, the reference numbers for support and the open-subscription rule. No product behaviour outside the portal changes, and no dated passage changes. Carried gaps remain as follow-up 80 recorded them.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 53639,
+    "before": "[follow-up 104](handover/follow-up-104.md) preserves #677 through #682\nat `4630ba3f`. The earlier [follow-up 103](handover/follow-up-103.md)\nretains #675 and #676 at `5ab03512`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 105](handover/follow-up-105.md) preserves #683 through #692\nat `fe440181`. The earlier [follow-up 104](handover/follow-up-104.md)\nretains #677 through #682 at `4630ba3f`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 105](handover/follow-up-105.md) 記錄 `fe440181` 的 #683 至 #692。會員畫面以兩種語言的白話文字呈現：裝置與出口狀態、用量、付款、載入與登入文字、裝置變更後的處理進度，以及會員可能遇到的錯誤訊息，都不再出現規格章節、API 欄位、HTTP 狀態碼或內部狀態名稱（#683、#685）。管理畫面移除規格引用、所有標籤都以所選語言顯示，並說明各數值的意義而非 API 名稱（#687、#689、#690）。表單被拒時會以文字說明每個欄位及其問題，錯誤框保留追蹤編號，並把錯誤代碼與伺服器訊息移到技術細節區塊（#691）。會員在支付供應商那邊的訂閱仍未結束時，付款頁不再提供 API 會拒絕的新結帳；支付供應商帳單管理按鈕成為主要操作，若結帳因此被拒，頁面也會說明原因（#692）。入口網站 CI 會在模擬模式下擷取 README 截圖（#686），三項 worker 測試會等待節點排程的第一輪提交完成（#688）。會員指南以兩種語言使用新的按鈕名稱，並說明處理進度、提供給客服的編號與訂閱未結束時的規則。入口網站以外的產品行為沒有變動，有日期的紀錄也沒有變動。其他既有缺口維持 follow-up 80 的紀錄。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 50571,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 104](handover/follow-up-104.md)\n保存 `4630ba3f` 的 #677 至 #682 交付切點；較早的\n[follow-up 103](handover/follow-up-103.md) 保留 `5ab03512` 的 #675 與 #676。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 105](handover/follow-up-105.md)\n保存 `fe440181` 的 #683 至 #692 交付切點；較早的\n[follow-up 104](handover/follow-up-104.md) 保留 `4630ba3f` 的 #677 至 #682。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 104](follow-up-104.md).\n",
+    "after": "**Current cut:** [follow-up 105](follow-up-105.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 6146,
+    "before": "2. 若尚未啟用訂閱，請至 **帳單與方案（Billing）** 分頁選擇方案並點擊 **前往結帳（Checkout）**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。**前往結帳** 只在您目前無法使用服務、且付款可以恢復服務時出現（待付款、付款逾期或到期）。有訂閱後，請用 **開啟支付供應商帳單管理入口 (Billing Portal)** 管理；若 **前往結帳** 回傳 `409 Conflict`，表示訂閱仍有效，請改用該按鈕（#677、#679）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。\n",
+    "after": "2. 若尚未啟用訂閱，請至 **付款與訂閱** 頁面點擊 **前往支付供應商頁面付款**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。**前往支付供應商頁面付款** 只在您目前無法使用服務、付款可以恢復服務（待付款、付款逾期或到期），且您在支付供應商那邊沒有仍未結束的訂閱時出現。有訂閱後，請用 **前往支付供應商管理帳單** 管理；訂閱仍未結束但這期款項未付清時，該按鈕會成為主要按鈕，付款確認後服務就會恢復，不需要重新訂閱。若付款時頁面說明這次沒有建立新的付款，表示訂閱仍未結束，請改用該按鈕（#677、#679、#692）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 7230,
+    "before": "> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = \"shared_issuer_public_subject:\" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 `pending`（套用中）自動變為 **`authorized`（已授權）**。\n",
+    "after": "> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = \"shared_issuer_public_subject:\" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 `pending`（等待授權）自動變為 **`authorized`（已授權）**。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 9450,
+    "before": "5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 `pending`（套用中）轉為 **`authorized`（已授權）**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。\n",
+    "after": "5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 `pending`（等待授權）轉為 **`authorized`（已授權）**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 29545,
+    "before": "   - 前往 `https://vpn.example.com/member/devices`，找到不再使用的舊裝置，點擊 **撤銷（Revoke）**（呼叫 `DELETE /api/v1/member/devices/{device_id}`，建立非同步 `member.device_revoke` 操作）。\n",
+    "after": "   - 前往 `https://vpn.example.com/member/devices`，找到不再使用的舊裝置，點擊 **撤銷此裝置**（呼叫 `DELETE /api/v1/member/devices/{device_id}`，建立非同步 `member.device_revoke` 操作）。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 30449,
+    "before": "   - 待 `/member/devices` 頁面上的撤銷操作狀態完成並釋出配額後，即可讓新裝置取得授權。\n",
+    "after": "   - 頁面上的處理進度會先顯示 **已收到您的要求，正在處理中。**，完成後顯示 **已完成，變更已生效。**；此時配額已釋出，即可讓新裝置取得授權。若處理進度說明有一台出口伺服器尚未確認，該伺服器最遲會在目前授權到期時停止為此裝置提供服務（#685）。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 40700,
+    "before": "  - 會員入口網站沒有關閉帳號的按鈕；請聯絡客服（第 7 節）代為關閉。請先在 `/member/billing` 點選 **開啟支付供應商帳單管理入口 (Billing Portal)** 取消訂閱，或請客服取消：支付供應商回報訂閱已取消後，客服才能關閉帳號。若您的取消在帳單週期結束時才生效，就要等到那天之後，除非客服立即取消訂閱。\n",
+    "after": "  - 會員入口網站沒有關閉帳號的按鈕；請聯絡客服（第 7 節）代為關閉。請先在 `/member/billing` 點選 **前往支付供應商管理帳單** 取消訂閱，或請客服取消：支付供應商回報訂閱已取消後，客服才能關閉帳號。若您的取消在帳單週期結束時才生效，就要等到那天之後，除非客服立即取消訂閱。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 44907,
+    "before": "   - 在會員入口網站（`/member`）發生錯誤時，請複製畫面錯誤訊息中的 **`Request ID`**（或操作紀錄中的 **`Operation ID`**）與發生時間（UTC）。\n",
+    "after": "   - 在會員入口網站（`/member`）發生錯誤時，請複製錯誤訊息中的 **追蹤編號**（或 `/member/devices` 處理進度中的 **參考編號**）與發生時間（UTC）；錯誤代碼在 **技術細節（提供給支援人員）** 內（#683、#685、#691）。\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 49339,
+    "before": "2. Under **Billing**, select a subscription plan and click **Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). **Checkout** appears only while you have no usable service and paying can restore it (awaiting payment, payment overdue or expired). Once you have a subscription, manage it with **Open Hosted Billing Management Portal**; if **Checkout** answers `409 Conflict`, your subscription is still active, so use that button instead (#677, #679). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).\n",
+    "after": "2. On **Billing & Subscription**, click **Continue to Secure Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). **Continue to Secure Checkout** appears only while you have no usable service, paying can restore it (awaiting payment, payment overdue or expired) and you have no subscription that is still open with the payment provider. Once you have a subscription, manage it with **Manage Billing with the Payment Provider**; while the subscription is open but this period's payment has not gone through, that button is the main one, and service comes back once the payment is confirmed, with no need to subscribe again. If the page says no new payment was started, your subscription is still open, so use that button instead (#677, #679, #692). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 71611,
+    "before": "   - Visit `https://vpn.example.com/member/devices` and click **Revoke** next to the device you want to remove (`DELETE /api/v1/member/devices/{device_id}`, which creates an asynchronous `member.device_revoke` operation).\n",
+    "after": "   - Visit `https://vpn.example.com/member/devices` and click **Revoke This Device** next to the device you want to remove (`DELETE /api/v1/member/devices/{device_id}`, which creates an asynchronous `member.device_revoke` operation).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 72507,
+    "before": "   - Once the revocation operation reaches **`succeeded`**, the device slot is released for a new device.\n",
+    "after": "   - The progress panel first shows **We received your request and are working on it.** and then **Done. The change is in effect.**; the device slot is then released for a new device. If the panel says an exit server has not confirmed yet, that server stops serving the device by the time its current authorization expires (#685).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 82238,
+    "before": "  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Open Hosted Billing Management Portal**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.\n",
+    "after": "  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Manage Billing with the Payment Provider**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 86228,
+    "before": "   - When contacting support about an error in the Member Portal, include the **`Request ID`** shown in the error banner (or the **`Operation ID`** from `/member/devices`) along with the approximate UTC timestamp.\n",
+    "after": "   - When contacting support about an error in the Member Portal, include the **Reference** shown in the error banner (or the **Reference** in the progress panel on `/member/devices`) along with the approximate UTC timestamp; the error code is under **Technical details (for support)** (#683, #685, #691).\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 105](follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 104](follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 104](../handover/follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 105](../handover/follow-up-105.md), #683 through #692 at `fe440181`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 104](../handover/follow-up-104.md), #677 through #682 at `4630ba3f`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 104](../handover/follow-up-104.md), #677 through #682 at `4630ba3f`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 103](../handover/follow-up-103.md), #675 and #676 at `5ab03512`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 105](../handover/follow-up-105.md), #683 through #692 at `fe440181`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 104](../handover/follow-up-104.md), #677 through #682 at `4630ba3f`; the registers below retain that cut's content.\n"
+  }
+]
