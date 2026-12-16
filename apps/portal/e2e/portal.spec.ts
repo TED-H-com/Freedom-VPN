@@ -290,15 +290,14 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       );
 
       // 5. Issue a finite entitlement grant on the member and verify 202 operation banner and grant row
+      await page.locator('#grant-reason').fill('AT04 E2E grant while suspended');
       await page.getByTestId('create-grant-btn').click();
       await expect(page.getByTestId('operation-banner')).toBeVisible();
       await expect(page.getByTestId('operation-status-headline')).toBeVisible();
       const grantRows = page.locator('[data-testid^="admin-grant-row-"]');
       await expect(grantRows.first()).toBeVisible();
       await expect(grantRows).not.toHaveCount(0);
-      await expect(grantRows.first()).toContainText(
-        'Migration parallel transition grant',
-      );
+      await expect(grantRows.first()).toContainText('AT04 E2E grant while suspended');
 
       // 6. Restore default seeded active member and verify /member/usage decimal precision (> 2^53) & watermark
       const restoreRes = await request.post(`${BASE_URL}/__e2e/restore-default-member`);
@@ -900,6 +899,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('threat-feed-update-interval-input')).toHaveValue(
       '86400',
     );
+    await page
+      .locator('#extra-policy-reason-input')
+      .fill('E2E threat feed interval check');
     await page.getByTestId('threat-feed-update-interval-input').fill('120');
     await page.getByTestId('create-extra-policy-revision-btn').click();
     await expect(page.getByTestId('threat-feed-interval-field-error')).toBeVisible();
@@ -930,12 +932,14 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await page
       .getByTestId('fup-override-member-id-input')
       .fill('0195f100-0000-7000-8000-000000000101');
+    await page.locator('#fup-override-reason').fill('E2E override check');
     await page.getByTestId('fup-add-override-btn').click();
     await expect(page.getByTestId('fup-overrides-table')).toContainText(
       '0195f100-0000-7000-8000-000000000101',
     );
 
     // 2. Validate, create immutable revision, and activate with If-Match (202 operation)
+    await page.locator('#fup-reason').fill('E2E fair-use activation check');
     await page.getByTestId('fup-submit-btn').click();
     await expect(page.getByTestId('fup-validation-passed')).toBeVisible();
     await waitForOperationHeadline(

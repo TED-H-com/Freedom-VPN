@@ -17,6 +17,7 @@ import {
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
@@ -164,7 +165,9 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   const [domainInput, setDomainInput] = useState('');
   const [action, setAction] = useState<'block' | 'allow'>('block');
   const [includeSubdomains, setIncludeSubdomains] = useState(true);
-  const [reason, setReason] = useState('Reported phishing domain');
+  // Reasons go into the audit log, so they start empty for the operator.
+  const [reason, setReason] = useState('');
+  const [reasonMissing, setReasonMissing] = useState(false);
   const [domainErrorKey, setDomainErrorKey] = useState<string | null>(null);
   const [apiError, setApiError] = useState<unknown>(null);
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
@@ -174,9 +177,8 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   const [extraSchemaType, setExtraSchemaType] = useState<
     'dns_profile' | 'threat_feed' | 'release_support'
   >('dns_profile');
-  const [extraReason, setExtraReason] = useState(
-    'Operator created policy revision from portal',
-  );
+  const [extraReason, setExtraReason] = useState('');
+  const [extraReasonMissing, setExtraReasonMissing] = useState(false);
   const [threatFeedIntervalInput, setThreatFeedIntervalInput] = useState('21600');
   const [bypassClientIntervalCheck, setBypassClientIntervalCheck] = useState(false);
   const [intervalFieldError, setIntervalFieldError] = useState<string | null>(null);
@@ -280,6 +282,10 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     const validation = normalizeAndValidateDomainInput(domainInput);
     if (!validation.valid) {
       setDomainErrorKey(`dns.error.${validation.errorCode}`);
+    }
+    const ruleReason = reason.trim();
+    setReasonMissing(ruleReason === '');
+    if (!validation.valid || ruleReason === '') {
       return;
     }
 
@@ -307,7 +313,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           : { code: 'standard-domain-rules' }),
         type: 'domain_rule_set',
         schema_version: 1,
-        reason,
+        reason: ruleReason,
         payload: {
           rules: nextRules,
         },
@@ -368,10 +374,15 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     e.preventDefault();
     setApiError(null);
     setIntervalFieldError(null);
+    const revisionReason = extraReason.trim();
+    setExtraReasonMissing(revisionReason === '');
     try {
       const existingDef = dnsQuery.data?.items.find((d) => d.type === extraSchemaType);
       let req: PolicyRevisionCreate;
       if (extraSchemaType === 'dns_profile') {
+        if (revisionReason === '') {
+          return;
+        }
         // A new revision keeps the profile's own code, names and block
         // settings, and moves its pins to the current active revisions.
         const defs = dnsQuery.data?.items ?? [];
@@ -386,7 +397,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             : { code: 'standard' }),
           type: 'dns_profile',
           schema_version: 1,
-          reason: extraReason,
+          reason: revisionReason,
           payload: {
             profile_code: current?.profile_code ?? 'standard',
             display_name: current?.display_name ?? {
@@ -419,7 +430,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         }
         const problems = threatFeedDraftProblems(feedDraft, feedDef === undefined);
         setFeedProblems(problems);
-        if (intervalOutOfRange || problems.length > 0) {
+        if (intervalOutOfRange || problems.length > 0 || revisionReason === '') {
           return;
         }
         // The form sends what the operator sees: the chosen feed's own values,
@@ -430,7 +441,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             : { code: feedDraft.code.trim() }),
           type: 'threat_feed',
           schema_version: 1,
-          reason: extraReason,
+          reason: revisionReason,
           payload: threatFeedPayloadFrom(
             feedDraft,
             Number.isNaN(parsedInterval) ? 0 : parsedInterval,
@@ -445,7 +456,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         );
         const problems = releaseSupportProblems(choices);
         setReleaseProblems(problems);
-        if (problems.length > 0) {
+        if (problems.length > 0 || revisionReason === '') {
           return;
         }
         req = {
@@ -454,7 +465,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             : { code: 'fleet-release-support' }),
           type: 'release_support',
           schema_version: 1,
-          reason: extraReason,
+          reason: revisionReason,
           payload: releaseSupportPayloadFrom(choices, relCurrent),
         };
       }
@@ -707,9 +718,13 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               <label htmlFor="dns-reason-input">{t('admin.dns.reasonInput')}</label>
               <input
                 id="dns-reason-input"
+                data-testid="dns-reason-input"
                 value={reason}
+                aria-required="true"
+                aria-invalid={reasonMissing}
                 onChange={(e) => setReason(e.target.value)}
               />
+              <ReasonRequired show={reasonMissing} testId="dns-reason-required" />
             </div>
           </div>
 
@@ -846,8 +861,15 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               </label>
               <input
                 id="extra-policy-reason-input"
+                data-testid="extra-policy-reason-input"
                 value={extraReason}
+                aria-required="true"
+                aria-invalid={extraReasonMissing}
                 onChange={(e) => setExtraReason(e.target.value)}
+              />
+              <ReasonRequired
+                show={extraReasonMissing}
+                testId="extra-policy-reason-required"
               />
             </div>
             {extraSchemaType === 'threat_feed' && (

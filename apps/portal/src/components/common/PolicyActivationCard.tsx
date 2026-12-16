@@ -13,6 +13,7 @@ import { useI18n } from '../../i18n';
 import { ApiErrorAlert } from './ApiErrorAlert';
 import { ConflictDialog } from './ConflictDialog';
 import { OperationBanner } from './OperationBanner';
+import { ReasonRequired } from './ReasonRequired';
 
 type PolicyRevisionSummary = components['schemas']['PolicyRevisionSummary'];
 
@@ -36,7 +37,8 @@ export function PolicyActivationCard({
   const queryClient = useQueryClient();
 
   const [pending, setPending] = useState<PendingActivation | null>(null);
-  const [reason, setReason] = useState('Operator confirmed activation after diff review');
+  const [reason, setReason] = useState('');
+  const [reasonMissing, setReasonMissing] = useState(false);
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
 
@@ -63,6 +65,7 @@ export function PolicyActivationCard({
     onSuccess: (op) => {
       setActiveOp(op);
       setPending(null);
+      setReason('');
       void queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
     },
     onError: (err) => {
@@ -192,7 +195,13 @@ export function PolicyActivationCard({
                 data-testid="policy-activate-reason-input"
                 type="text"
                 value={reason}
+                aria-required="true"
+                aria-invalid={reasonMissing}
                 onChange={(e) => setReason(e.target.value)}
+              />
+              <ReasonRequired
+                show={reasonMissing}
+                testId="policy-activate-reason-required"
               />
             </div>
 
@@ -209,15 +218,20 @@ export function PolicyActivationCard({
                 type="button"
                 className="btn btn-primary"
                 data-testid="policy-activate-confirm-btn"
-                disabled={activateMutation.isPending || !reason.trim()}
-                onClick={() =>
+                disabled={activateMutation.isPending}
+                onClick={() => {
+                  const activationReason = reason.trim();
+                  setReasonMissing(activationReason === '');
+                  if (activationReason === '') {
+                    return;
+                  }
                   activateMutation.mutate({
                     definitionId: pending.definition.definition_id,
                     revisionId: pending.targetSummary.revision_id,
-                    reason: reason.trim(),
+                    reason: activationReason,
                     resourceVersion: pending.definition.resource_version,
-                  })
-                }
+                  });
+                }}
               >
                 {t('admin.policies.confirmActivateBtn')}
               </button>
@@ -281,14 +295,15 @@ export function PolicyActivationCard({
                             type="button"
                             className="btn btn-secondary"
                             data-testid={`prepare-activate-${def.definition_id}-${rev.revision}`}
-                            onClick={() =>
+                            onClick={() => {
+                              setReasonMissing(false);
                               setPending({
                                 definition: def,
                                 targetSummary: rev,
                                 targetRevision: fullRev,
                                 currentRevision: currentRev,
-                              })
-                            }
+                              });
+                            }}
                           >
                             {t('admin.policies.activateBtn')} #{rev.revision}
                           </button>

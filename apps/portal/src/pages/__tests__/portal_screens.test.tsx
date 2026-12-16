@@ -237,6 +237,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(await screen.findByTestId('admin-member-detail-page')).toBeInTheDocument();
 
     // Suspend member
+    await user.type(
+      screen.getByTestId('suspend-reason-input'),
+      'Card dispute under review',
+    );
     await user.click(screen.getByTestId('suspend-member-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('member-detail-entitlement-badge')).toHaveTextContent(
@@ -245,6 +249,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     });
 
     // Create finite grant
+    await user.type(screen.getByTestId('grant-reason'), 'Moved from the old service');
     await user.click(screen.getByTestId('create-grant-btn'));
     expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
   });
@@ -259,6 +264,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
 
     // Valid submit
+    await user.type(screen.getByTestId('fup-reason'), 'Quarterly fair-use review');
     await user.click(screen.getByTestId('fup-submit-btn'));
     expect(await screen.findByTestId('fup-validation-passed')).toBeInTheDocument();
 
@@ -562,6 +568,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     ).toHaveTextContent('300');
 
     // Server-side 422 field error detail (> 604800 with client check bypassed)
+    await user.type(
+      screen.getByTestId('extra-policy-reason-input'),
+      'Weekly feed review',
+    );
     await user.click(screen.getByTestId('threat-feed-bypass-client-check'));
     await user.clear(intervalInput);
     await user.type(intervalInput, '700000');

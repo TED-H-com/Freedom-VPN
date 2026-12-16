@@ -376,7 +376,7 @@ export const zhTW = {
   'admin.memberDetail.effectiveEnd': '服務截止：{time}',
   'admin.memberDetail.reconciledAt': '最後供應商對帳時間：{time}',
   'admin.memberDetail.suspendSection': '人工停權與恢復 (優先於付款成功)',
-  'admin.memberDetail.suspendReasonLabel': '停權原因說明',
+  'admin.memberDetail.suspendReasonLabel': '停權或恢復的原因',
   'admin.memberDetail.suspendBtn': '立即人工停權',
   'admin.memberDetail.resumeBtn': '解除人工停權',
   'admin.memberDetail.grantSection': '新增有限期人工授權',
