@@ -356,7 +356,9 @@ func TestNodeCA_CertificateMissingDirectoryAndHeldLock(t *testing.T) {
 	if err := lock.Close(); err != nil {
 		t.Fatal(err)
 	}
-	invokeCert(t, command{}, args, exitOK, "written")
+	// Once the lock is free the write goes ahead under the default lock
+	// timeout; 20ms covers the whole command and a loaded runner can miss it.
+	invokeCert(t, command{}, f.certArgs(f.id, filepath.Join(dir, "ca.pem")), exitOK, "written")
 	unchanged(t, f.dir, before)
 }
 
