@@ -8,6 +8,7 @@ import {
   type NextAction,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { MemberSupportContact } from '../../components/common/MemberSupportContact';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
@@ -15,7 +16,10 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 
-const nextSteps: Record<NextAction, { label: TranslationKey; to?: string }> = {
+// Each next step is a page the member can go to, or, for help, where to write.
+type NextStep = { label: TranslationKey; to?: string } | { support: true };
+
+const nextSteps: Record<NextAction, NextStep> = {
   complete_payment: {
     label: 'member.service.next.complete_payment',
     to: '/member/billing',
@@ -39,7 +43,7 @@ const nextSteps: Record<NextAction, { label: TranslationKey; to?: string }> = {
     label: 'member.service.next.renew_subscription',
     to: '/member/billing',
   },
-  contact_support: { label: 'member.service.next.contact_support' },
+  contact_support: { support: true },
 };
 
 export function MemberServicePage(): React.ReactElement {
@@ -91,6 +95,7 @@ export function MemberServicePage(): React.ReactElement {
     ent.plan?.code ??
     t('common.none');
   const reasonText = deriveMemberServiceReason(me, locale);
+  const supportEmail = me.connection?.support_email ?? null;
 
   return (
     <div data-testid="member-service-page">
@@ -225,15 +230,26 @@ export function MemberServicePage(): React.ReactElement {
       >
         <h2 id="member-next-step-title">{t('member.service.nextLabel')}</h2>
         {knownActions.length === 0 && (
-          <p data-testid="member-next-unavailable">
-            {t('member.service.nextUnavailable')}
-          </p>
+          <>
+            <p data-testid="member-next-unavailable">
+              {t('member.service.nextUnavailable')}
+            </p>
+            <p data-testid="member-next-support">
+              <MemberSupportContact email={supportEmail} />
+            </p>
+          </>
         )}
         {knownActions.map((action) => {
           const step = nextSteps[action];
           return (
             <p key={action} data-testid={`member-next-${action}`}>
-              {step.to ? <Link to={step.to}>{t(step.label)}</Link> : t(step.label)}
+              {'support' in step ? (
+                <MemberSupportContact email={supportEmail} />
+              ) : step.to ? (
+                <Link to={step.to}>{t(step.label)}</Link>
+              ) : (
+                t(step.label)
+              )}
             </p>
           );
         })}

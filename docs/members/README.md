@@ -449,7 +449,10 @@ member's system and, on Linux, the `netbird up --management-url` command that
 uses it. Its `support_email`
 is `support_email`, or `null` when it is not set; the web protection page tells
 members to send a wrongly blocked domain there, or to the team that runs the
-service when it is `null`.
+service when it is `null`. Every other member screen that tells members to get
+help names the same address as a mail link, or the team that runs the service:
+the help next step, the billing page when it offers nothing to pay, a device
+waiting for an operator to authorize it again, and a change that failed.
 
 Prices must also be pinned in offered immutable plan revisions created through
 the policy area. `price_ids` restricts checkout without inventing prices.

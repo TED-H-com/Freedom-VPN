@@ -1658,8 +1658,16 @@ async function assertInactiveScreen(
             : 'An administrator has suspended your service; payment or renewal does not lift the suspension.';
           await expect(page.getByTestId('member-state-reason')).toHaveText(reason);
           await expect(page.getByTestId('member-suspended-notice')).toHaveText(reason);
+          // The help step names the operator's address when the server sends one.
+          const supportEmail = displayedMe.connection?.support_email ?? null;
           await expect(page.getByTestId('member-next-contact_support')).toHaveText(
-            zh ? '請聯絡客服。' : 'Contact support.',
+            supportEmail
+              ? zh
+                ? `如需協助，請寄電子郵件至 ${supportEmail}。`
+                : `For help, write to ${supportEmail}.`
+              : zh
+                ? '如需協助，請洽詢營運此服務的團隊。'
+                : 'For help, ask the team that runs this service.',
           );
           await expect(page.getByTestId('member-expired-notice')).toHaveCount(0);
         } else {

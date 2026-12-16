@@ -185,10 +185,16 @@ const steps = {
     to: '/member/billing',
     page: 'member-billing-page',
   },
-  contact_support: { text: ['請聯絡客服。', 'Contact support.'] },
+  contact_support: {
+    text: [
+      '如需協助，請寄電子郵件至 support@example.com。',
+      'For help, write to support@example.com.',
+    ],
+    mailto: 'mailto:support@example.com',
+  },
 } satisfies Record<
   MemberSelf['next_actions'][number],
-  { text: [string, string]; to?: string; page?: string }
+  { text: [string, string]; to?: string; page?: string; mailto?: string }
 >;
 
 function assertStep(action: keyof typeof steps, locale: Locale) {
@@ -199,6 +205,8 @@ function assertStep(action: keyof typeof steps, locale: Locale) {
   expect(element).not.toHaveTextContent(step.text[1 - index]!);
   if ('to' in step)
     expect(within(element).getByRole('link')).toHaveAttribute('href', step.to);
+  else if ('mailto' in step)
+    expect(within(element).getByRole('link')).toHaveAttribute('href', step.mailto);
   else expect(within(element).queryByRole('link')).not.toBeInTheDocument();
   return element;
 }
@@ -358,7 +366,10 @@ for (const locale of locales) {
                   '前往付款與訂閱頁面續訂服務。',
                   'Go to Billing & Subscription to renew service.',
                 ]
-              : (['請聯絡客服。', 'Contact support.'] as const);
+              : ([
+                  '如需協助，請寄電子郵件至 support@example.com。',
+                  'For help, write to support@example.com.',
+                ] as const);
           expect(next.textContent).toBe(nextText[i]);
           expect(next).not.toHaveTextContent(nextText[j]!);
           if (row.state === 'expired') {
@@ -436,17 +447,25 @@ for (const locale of locales) {
         );
         const unavailable = await screen.findByTestId('member-next-unavailable');
         const texts = [
-          '目前無法顯示下一步，請重新載入頁面或聯絡客服。',
-          'The next step cannot be shown. Reload the page or contact support.',
+          '目前無法顯示下一步，請重新載入頁面。',
+          'The next step cannot be shown. Reload the page.',
         ];
         expect(unavailable.textContent).toBe(texts[i]);
         expect(unavailable).not.toHaveTextContent(texts[j]!);
+        const support = [
+          '如需協助，請寄電子郵件至 support@example.com。',
+          'For help, write to support@example.com.',
+        ];
+        expect(screen.getByTestId('member-next-support').textContent).toBe(support[i]);
         expect(
           screen.queryByTestId('member-next-renew_subscription'),
         ).not.toBeInTheDocument();
+        // The only link is the operator's mail address; no page is invented.
         expect(
-          within(screen.getByTestId('member-service-next-steps')).queryByRole('link'),
-        ).not.toBeInTheDocument();
+          within(screen.getByTestId('member-service-next-steps'))
+            .getAllByRole('link')
+            .map((link) => link.getAttribute('href')),
+        ).toEqual(['mailto:support@example.com']);
         if (unknown === 'future_action') await assertAccessible(container);
       });
     }
@@ -710,8 +729,8 @@ for (const locale of locales) {
       );
       expect(screen.getByTestId('member-state-reason').textContent).toBe(
         i === 0
-          ? '目前無法確認服務資格，請重新載入或聯絡客服。'
-          : 'We could not confirm your service status. Reload or contact support.',
+          ? '目前無法確認服務資格，請重新載入頁面。'
+          : 'We could not confirm your service status. Reload the page.',
       );
     });
   });
@@ -904,13 +923,13 @@ const planText = {
   'zh-TW': {
     standard: ['標準方案', '每月 $150.00', '可加入的裝置：3 台'],
     yearly: ['標準方案（年繳）', '每年 $1,500.00', '可加入的裝置：3 台'],
-    noPlans: '目前沒有可以購買的方案，請聯絡客服。',
+    noPlans: '目前沒有可以購買的方案。',
     legend: '選擇方案',
   },
   en: {
     standard: ['Standard', 'NT$150.00 per month', 'Devices you can add: 3'],
     yearly: ['Standard, yearly', 'NT$1,500.00 per year', 'Devices you can add: 3'],
-    noPlans: 'There is no plan to buy right now. Please contact support.',
+    noPlans: 'There is no plan to buy right now.',
     legend: 'Choose a Plan',
   },
 } as const;

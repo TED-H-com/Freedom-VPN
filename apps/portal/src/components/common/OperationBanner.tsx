@@ -9,6 +9,7 @@ import {
   type OperationStep,
 } from '../../api';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { MemberSupportContact } from './MemberSupportContact';
 
 interface OperationBannerProps {
   operation: OperationResource | null;
@@ -18,6 +19,8 @@ interface OperationBannerProps {
   receiptOnly?: boolean;
   onDismiss?: () => void;
   onTerminal?: (op: OperationResource) => void;
+  /** The operator's address for member help, named when a member's change fails. */
+  supportEmail?: string | null;
 }
 
 // Members see what each step means for them, never an internal step name.
@@ -71,6 +74,7 @@ export function OperationBanner({
   receiptOnly = false,
   onDismiss,
   onTerminal,
+  supportEmail = null,
 }: OperationBannerProps): React.ReactElement | null {
   const { t } = useI18n();
   const [polledOp, setPolledOp] = useState<OperationResource | null>(operation);
@@ -129,6 +133,13 @@ export function OperationBanner({
   const isSucceeded = current.status === 'succeeded' && !isPolling;
 
   const isMember = scope === 'member';
+  const isMemberFailure =
+    isMember &&
+    !receiptOnly &&
+    !isRunningOrPending &&
+    !isSucceeded &&
+    !isPartial &&
+    !isSuperseded;
   const memberHeadline = receiptOnly
     ? t('op.member.receipt')
     : isRunningOrPending
@@ -183,6 +194,11 @@ export function OperationBanner({
                         ? t('op.superseded')
                         : t('op.failed')}
           </strong>
+          {isMemberFailure && (
+            <p style={{ margin: '6px 0 0' }} data-testid="operation-support">
+              <MemberSupportContact email={supportEmail} />
+            </p>
+          )}
           {hasOfflineRouteWithdrawnWarning(current) && (
             <p
               style={{ margin: '6px 0 0', fontWeight: 700 }}

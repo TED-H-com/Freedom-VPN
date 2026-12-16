@@ -191,7 +191,7 @@ export const zhTW = {
   'op.member.partiallySucceeded': '部分完成：有些步驟尚未完成。',
   'op.member.superseded': '這項要求已由較新的要求取代。',
   'op.member.failed':
-    '無法完成這項變更。請再試一次；若仍無法完成，請附上下方參考編號聯繫客服。',
+    '無法完成這項變更。請再試一次；若仍無法完成，請在尋求協助時附上下方參考編號。',
   'op.member.receipt': '這是您先前要求的紀錄，不代表變更已生效。',
   'op.member.routeWithdrawnDeviceUnconfirmed':
     '此裝置已從網路移除，但有一台出口伺服器尚未確認。該伺服器最遲會在目前授權到期時停止為此裝置提供服務。',
@@ -594,8 +594,8 @@ export const zhTW = {
   'member.service.reason.expired': '服務期間已於 {end} 結束，無法再使用出口。',
   'member.service.reason.suspended': '管理員已暫停您的服務；付款或續費不會解除停權。',
   'member.service.reason.closed': '您的帳號已關閉，無法使用服務。',
-  'member.service.reason.unknown': '目前無法確認服務資格，請重新載入或聯絡客服。',
-  'member.service.nextUnavailable': '目前無法顯示下一步，請重新載入頁面或聯絡客服。',
+  'member.service.reason.unknown': '目前無法確認服務資格，請重新載入頁面。',
+  'member.service.nextUnavailable': '目前無法顯示下一步，請重新載入頁面。',
   'member.service.nextLabel': '下一步',
   'member.service.next.complete_payment': '前往付款與訂閱頁面完成付款。',
   'member.service.next.wait_for_payment_confirmation':
@@ -604,7 +604,8 @@ export const zhTW = {
   'member.service.next.register_device': '前往我的裝置頁面查看裝置授權。',
   'member.service.next.free_device_slot': '前往我的裝置頁面釋出裝置名額。',
   'member.service.next.renew_subscription': '前往付款與訂閱頁面續訂服務。',
-  'member.service.next.contact_support': '請聯絡客服。',
+  'member.support.email': '如需協助，請寄電子郵件至 {email}。',
+  'member.support.noEmail': '如需協助，請洽詢營運此服務的團隊。',
   'member.service.title': '我的服務',
   'member.service.stateLabel': '目前服務狀態',
   'member.service.reasonLabel': '狀態說明與原因',
@@ -787,7 +788,7 @@ export const zhTW = {
   'member.billing.planPriceMonth': '每月 {price}',
   'member.billing.planPriceYear': '每年 {price}',
   'member.billing.planDevices': '可加入的裝置：{count} 台',
-  'member.billing.noPlans': '目前沒有可以購買的方案，請聯絡客服。',
+  'member.billing.noPlans': '目前沒有可以購買的方案。',
 
   'member.dns.title': '網站防護說明',
   'member.dns.scopeTitle': '防護範圍：只阻擋已知風險網域',
@@ -1068,7 +1069,7 @@ export const zhTW = {
   'member.devices.status.pendingWaiting': '等待授權中',
   'member.devices.status.authorizationUnconfirmedBadge': '待管理員重新授權',
   'member.devices.status.authorizationUnconfirmedNote':
-    '服務還原後需由管理員重新確認此裝置授權。您無法自行解除此狀態，請聯繫客服支援。',
+    '服務還原後需由管理員重新確認此裝置授權。您無法自行解除此狀態。',
   'nav.admin.devices': '裝置授權管理',
   'admin.devices.title': '會員裝置',
   'admin.devices.subtitle': '檢視裝置狀態，並重新授權服務還原後待確認的裝置。',

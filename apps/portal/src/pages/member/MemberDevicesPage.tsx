@@ -7,6 +7,10 @@ import {
   type OperationResource,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import {
+  MemberSupportContact,
+  useMemberSupportEmail,
+} from '../../components/common/MemberSupportContact';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n, type TranslationKey } from '../../i18n';
@@ -25,6 +29,7 @@ const DEVICE_STATUS_LABEL: Record<DeviceStatus, TranslationKey> = {
 export function MemberDevicesPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
+  const supportEmail = useMemberSupportEmail();
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -154,6 +159,7 @@ export function MemberDevicesPage(): React.ReactElement {
       <OperationBanner
         operation={activeOp}
         scope="member"
+        supportEmail={supportEmail}
         onDismiss={() => setActiveOp(null)}
         onTerminal={() => {
           void queryClient.invalidateQueries({ queryKey: ['member', 'devices'] });
@@ -274,14 +280,22 @@ export function MemberDevicesPage(): React.ReactElement {
                     </div>
                     {isDeviceAuthorizationUnconfirmed(dev) ? (
                       <div
-                        data-testid={`device-auth-unconfirmed-note-${dev.device_id}`}
                         style={{
                           marginTop: '0.35rem',
                           fontSize: '0.8rem',
                           color: 'var(--text-muted)',
                         }}
                       >
-                        {t('member.devices.status.authorizationUnconfirmedNote')}
+                        <div
+                          data-testid={`device-auth-unconfirmed-note-${dev.device_id}`}
+                        >
+                          {t('member.devices.status.authorizationUnconfirmedNote')}
+                        </div>
+                        <div
+                          data-testid={`device-auth-unconfirmed-support-${dev.device_id}`}
+                        >
+                          <MemberSupportContact email={supportEmail} />
+                        </div>
                       </div>
                     ) : dev.status === 'pending' ? (
                       <div

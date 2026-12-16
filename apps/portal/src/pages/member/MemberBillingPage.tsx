@@ -10,6 +10,7 @@ import {
   subscriptionIsOpen,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { MemberSupportContact } from '../../components/common/MemberSupportContact';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 import { formatOfferedPrice, pickReturnUrl } from '../../lib/checkout';
@@ -106,6 +107,8 @@ export function MemberBillingPage(): React.ReactElement {
   const showCheckoutButton =
     canCheckout && chosenPlan !== undefined && returnUrl !== null;
   const showNoPlans = canCheckout && !showCheckoutButton;
+  // Where the page offers nothing to pay, it says where the member gets help.
+  const showSupport = showNoPlans || stateView.fallbackAction === 'contact_support';
   const showPortalButton = canOpenPortal && returnUrl !== null;
   const showRefused = checkoutRefused && showPortalButton;
   const showSettleHint =
@@ -334,6 +337,12 @@ export function MemberBillingPage(): React.ReactElement {
         {showNoPlans && (
           <p data-testid="billing-no-plans" style={{ marginTop: 0 }}>
             {t('member.billing.noPlans')}
+          </p>
+        )}
+
+        {showSupport && (
+          <p data-testid="billing-support" style={{ marginTop: 0 }}>
+            <MemberSupportContact email={me.connection?.support_email ?? null} />
           </p>
         )}
 

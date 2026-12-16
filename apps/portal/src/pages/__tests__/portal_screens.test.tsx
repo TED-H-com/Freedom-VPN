@@ -1274,7 +1274,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(
       screen.getByTestId(`device-auth-unconfirmed-note-${FENCED_PENDING_DEVICE_ID}`),
     ).toHaveTextContent(
-      'An operator must re-authorize this device after a service restore. You cannot clear this state yourself; contact support.',
+      'An operator must re-authorize this device after a service restore. You cannot clear this state yourself.',
     );
     expect(
       screen.getByTestId(`device-pending-waiting-${FRESH_PENDING_DEVICE_ID}`),

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
+import { TextWithEmail } from '../../components/common/MemberSupportContact';
 
 export function MemberDnsProtectionPage(): React.ReactElement {
   const { t } = useI18n();
@@ -41,9 +42,14 @@ export function MemberDnsProtectionPage(): React.ReactElement {
       <section className="card" aria-labelledby="dns-false-positive-heading">
         <h2 id="dns-false-positive-heading">{t('member.dns.falsePositiveTitle')}</h2>
         <p data-testid="dns-false-positive-body">
-          {supportEmail
-            ? t('member.dns.falsePositiveBody', { email: supportEmail })
-            : t('member.dns.falsePositiveBodyNoEmail')}
+          {supportEmail ? (
+            <TextWithEmail
+              text={t('member.dns.falsePositiveBody')}
+              email={supportEmail}
+            />
+          ) : (
+            t('member.dns.falsePositiveBodyNoEmail')
+          )}
         </p>
       </section>
     </div>

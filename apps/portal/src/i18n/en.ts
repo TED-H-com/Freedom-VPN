@@ -204,7 +204,7 @@ export const en: Record<TranslationKey, string> = {
   'op.member.partiallySucceeded': 'Partly done: some steps have not finished.',
   'op.member.superseded': 'A newer request replaced this one.',
   'op.member.failed':
-    'This change could not be completed. Try again, and if it still fails, contact support with the reference below.',
+    'This change could not be completed. Try again, and if it still fails, ask for help and give the reference below.',
   'op.member.receipt':
     'This is a record of your earlier request. It does not mean the change is in effect.',
   'op.member.routeWithdrawnDeviceUnconfirmed':
@@ -648,9 +648,8 @@ export const en: Record<TranslationKey, string> = {
     'An administrator has suspended your service; payment or renewal does not lift the suspension.',
   'member.service.reason.closed': 'Your account is closed and service is unavailable.',
   'member.service.reason.unknown':
-    'We could not confirm your service status. Reload or contact support.',
-  'member.service.nextUnavailable':
-    'The next step cannot be shown. Reload the page or contact support.',
+    'We could not confirm your service status. Reload the page.',
+  'member.service.nextUnavailable': 'The next step cannot be shown. Reload the page.',
   'member.service.nextLabel': 'Next step',
   'member.service.next.complete_payment':
     'Go to Billing & Subscription to complete payment.',
@@ -662,7 +661,8 @@ export const en: Record<TranslationKey, string> = {
   'member.service.next.free_device_slot': 'Go to My Devices to free a device slot.',
   'member.service.next.renew_subscription':
     'Go to Billing & Subscription to renew service.',
-  'member.service.next.contact_support': 'Contact support.',
+  'member.support.email': 'For help, write to {email}.',
+  'member.support.noEmail': 'For help, ask the team that runs this service.',
   'member.service.title': 'My Service',
   'member.service.stateLabel': 'Current Service Status',
   'member.service.reasonLabel': 'Status Reason & Details',
@@ -855,7 +855,7 @@ export const en: Record<TranslationKey, string> = {
   'member.billing.planPriceMonth': '{price} per month',
   'member.billing.planPriceYear': '{price} per year',
   'member.billing.planDevices': 'Devices you can add: {count}',
-  'member.billing.noPlans': 'There is no plan to buy right now. Please contact support.',
+  'member.billing.noPlans': 'There is no plan to buy right now.',
 
   'member.dns.title': 'Web Protection Information',
   'member.dns.scopeTitle': 'What Web Protection Covers: Known Bad Domains Only',
@@ -1157,7 +1157,7 @@ export const en: Record<TranslationKey, string> = {
   'member.devices.status.authorizationUnconfirmedBadge':
     'Needs operator re-authorization',
   'member.devices.status.authorizationUnconfirmedNote':
-    'An operator must re-authorize this device after a service restore. You cannot clear this state yourself; contact support.',
+    'An operator must re-authorize this device after a service restore. You cannot clear this state yourself.',
   'nav.admin.devices': 'Member devices',
   'admin.devices.title': 'Member devices',
   'admin.devices.subtitle':
