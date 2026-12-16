@@ -137,6 +137,12 @@ export const en: Record<TranslationKey, string> = {
   'fieldError.field.servingReleases': 'Releases nodes may run',
   'fieldError.field.approvedReleases': 'Releases approved for updates',
   'fieldError.field.revokedReleases': 'Revoked releases',
+  'fieldError.field.nameZh': 'Chinese name',
+  'fieldError.field.nameEn': 'English name',
+  'fieldError.field.billingInterval': 'How often members pay',
+  'fieldError.field.stripePrice': 'Stripe price ID',
+  'fieldError.field.fairUsePolicy': 'Fair-use policy',
+  'fieldError.field.dnsProfile': 'DNS profile',
   'fieldError.field.other': 'One of the fields',
   'fieldError.reason.required': 'Required',
   'fieldError.reason.invalid': 'Not valid',
@@ -151,6 +157,7 @@ export const en: Record<TranslationKey, string> = {
   'fieldError.reason.httpsAddress': 'Must be a plain https address',
   'fieldError.reason.commercialBasis': 'Must say what allows commercial use',
   'fieldError.reason.servingEmpty': 'At least one release is needed',
+  'fieldError.reason.publishFirst': 'Publish one first',
   'admin.fup.tierFieldAria': 'Tier {index}: {field}',
   'admin.fup.tierField.nameZh': 'Chinese name',
   'admin.fup.tierField.nameEn': 'English name',
@@ -406,7 +413,7 @@ export const en: Record<TranslationKey, string> = {
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.title': 'Plans & Fair Use Policy Draft Editor',
   'admin.fup.testOnlyBanner':
-    'For testing only (pending a business decision): every threshold, speed cap and plan figure below is a placeholder, not a production commitment.',
+    'For testing only (pending a business decision): until you publish your own fair-use policy, the thresholds and speed caps below are placeholders, not a production commitment.',
   'admin.fup.modeLabel': 'Enforcement Mode',
   'admin.fup.mode.shadow':
     'Shadow mode (computes the tier each member would get and the impact; speeds stay as they are)',
@@ -715,7 +722,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.savePatchBtn': 'Save Member Settings',
   'admin.fup.overridesTitle': 'Per-Member Temporary Fair-Use Overrides',
   'admin.fup.addOverrideBtn': '+ Add Temporary Override',
-  'admin.fup.planSectionTitle': 'Create a plan revision (test only)',
+  'admin.fup.planSectionTitle': 'New plan revision',
   'admin.fup.createPlanBtn': 'Create plan revision',
   'admin.policies.listTitle': 'Registered Policy Revisions & Activation',
   'admin.policies.activateBtn': 'Preview Diff & Activate',
@@ -1029,8 +1036,33 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.overrideCol.validUntil': 'Valid until (UTC)',
   'admin.fup.planCodeLabel': 'Plan code',
   'admin.fup.planDeviceLimitLabel': 'Device limit',
-  'admin.fup.planPriceLabel': 'Price in minor units, such as cents (test only)',
+  'admin.fup.planPriceLabel': 'Price in minor units, such as cents',
   'admin.fup.planCurrencyLabel': 'Currency',
+  'admin.fup.planStartsFrom':
+    'Starts from revision {revision} of plan {code}. Members see a change only after you activate the new revision below.',
+  'admin.fup.planFirst':
+    'No plan yet. Fill in every field to create the first one, then activate it below.',
+  'admin.fup.planPins':
+    'Uses fair-use policy revision {fairUse} and DNS profile revision {dns}.',
+  'admin.fup.planNameZhLabel': 'Plan name in Chinese',
+  'admin.fup.planNameEnLabel': 'Plan name in English (optional)',
+  'admin.fup.planIntervalLabel': 'How often members pay',
+  'admin.fup.planInterval.choose': 'Choose',
+  'admin.fup.planInterval.month': 'Every month',
+  'admin.fup.planInterval.year': 'Every year',
+  'admin.fup.planPriceRefLabel': 'Stripe price ID',
+  'admin.fup.planPriceRefHint':
+    'The ID of the price you created in Stripe for this plan. It starts with price_.',
+  'admin.fup.planExitGroupsLabel': 'Exit groups members on this plan may use',
+  'admin.fup.planGroupNotListed': 'Not in the group list',
+  'admin.fup.planGroupsLoading': 'Loading exit groups…',
+  'admin.fup.planNoGroups': 'There are no exit groups yet. Create one first:',
+  'admin.fup.planRateKept': 'Keeps the plan speed limit of {down} down and {up} up.',
+  'admin.fup.planCreated':
+    'Plan revision {revision} is created. Activate it below so members see it.',
+  'admin.fup.planProblemsTitle': 'Check these fields:',
+  'admin.fup.overrideNoAdmin':
+    'This sign-in does not say which admin you are, so the override cannot record who added it. Sign out and sign in again.',
   'admin.memberDetail.grants.col.id': 'Grant ID',
   'admin.memberDetail.grants.col.source': 'Source',
   'admin.memberDetail.grants.col.reason': 'Reason',

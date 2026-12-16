@@ -38,10 +38,11 @@ The server responds with HTTP `200 OK` and `Cache-Control: no-store`:
   "authenticated": true,
   "role": "admin",
   "display_label": "ops-admin@example.com",
-  "mfa_verified": true
+  "mfa_verified": true,
+  "admin_id": "6a7d5389-5347-41a4-9cd7-768e07072254"
 }
 ```
-For members, `member_id` (UUID) is also included when linked.
+Admins get `admin_id` (UUID), the admin identity that audit events name as the actor; the fair-use page records it as each new override's `actor_id`. Members get `member_id` (UUID) instead. A session never carries both.
 
 ### UI Guard Behavior (`RoleGuard.tsx`)
 1. **`anonymous` (`authenticated: false`):** Renders the sign-in prompt (`data-testid="auth-anonymous-prompt"`) with a full-page link to `/auth/login?return_to=<current relative path>`.

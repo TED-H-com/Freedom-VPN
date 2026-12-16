@@ -56,7 +56,15 @@ const FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
   approved_release_ids: 'fieldError.field.approvedReleases',
   revoked_release_ids: 'fieldError.field.revokedReleases',
   amount_minor: 'fieldError.field.price',
+  price: 'fieldError.field.price',
   currency: 'fieldError.field.currency',
+  'zh-TW': 'fieldError.field.nameZh',
+  en: 'fieldError.field.nameEn',
+  billing_interval: 'fieldError.field.billingInterval',
+  provider_price_ref: 'fieldError.field.stripePrice',
+  rate_limit: 'fieldError.field.rates',
+  fair_use_revision_id: 'fieldError.field.fairUsePolicy',
+  dns_profile_revision_id: 'fieldError.field.dnsProfile',
 };
 
 // Reason tokens the API reports. Anything else reads as "not valid".
@@ -94,6 +102,16 @@ const REASON_TEXT: Readonly<Record<string, TranslationKey>> = {
   release_invalid_id: 'fieldError.reason.invalid',
   release_approved_not_subset_of_serving: 'fieldError.reason.conflict',
   release_revoked_overlaps_active_set: 'fieldError.reason.conflict',
+  publish_first: 'fieldError.reason.publishFirst',
+  plan_display_name_empty: 'fieldError.reason.required',
+  plan_device_limit_invalid: 'fieldError.reason.outOfRange',
+  plan_exit_groups_empty: 'fieldError.reason.required',
+  plan_exit_group_duplicate: 'fieldError.reason.duplicate',
+  plan_unknown_exit_group: 'fieldError.reason.notFound',
+  plan_price_invalid: 'fieldError.reason.invalid',
+  plan_rate_limit_invalid: 'fieldError.reason.outOfRange',
+  plan_missing_fair_use_revision: 'fieldError.reason.publishFirst',
+  plan_missing_dns_profile_revision: 'fieldError.reason.publishFirst',
 };
 
 /**

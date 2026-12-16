@@ -212,6 +212,49 @@ describe('src/lib/fieldErrors', () => {
     ).toBe('Releases nodes may run: Already in use');
   });
 
+  it('TestMEM02_PlanProblemsNameTheFieldInWords', () => {
+    const cases: [string, string, typeof tEn, string][] = [
+      ['/payload/display_name/zh-TW', 'required', tEn, 'Chinese name: Required'],
+      ['/payload/display_name/en', 'too_long', tZh, '英文名稱：太長'],
+      ['/payload/price/provider_price_ref', 'required', tZh, 'Stripe 價格 ID：必須填寫'],
+      ['/payload/price/amount_minor', 'plan_price_invalid', tEn, 'Price: Not valid'],
+      ['/payload/price/billing_interval', 'required', tZh, '收費週期：必須填寫'],
+      [
+        '/payload/exit_group_ids/1',
+        'plan_exit_group_duplicate',
+        tEn,
+        'Exit groups: Already in use',
+      ],
+      [
+        '/payload/exit_group_ids/0',
+        'plan_unknown_exit_group',
+        tZh,
+        '出口群組：找不到指定的項目',
+      ],
+      [
+        '/payload/device_limit',
+        'plan_device_limit_invalid',
+        tEn,
+        'Device limit: Outside the allowed range',
+      ],
+      [
+        '/payload/fair_use_revision_id',
+        'publish_first',
+        tEn,
+        'Fair-use policy: Publish one first',
+      ],
+      [
+        '/payload/dns_profile_revision_id',
+        'plan_missing_dns_profile_revision',
+        tZh,
+        'DNS 設定檔：請先發布一份',
+      ],
+    ];
+    for (const [field, reason, t, want] of cases) {
+      expect(describeFieldError({ field, reason }, t), `${field} ${reason}`).toBe(want);
+    }
+  });
+
   it('TestFieldErrors_FupProblemsNameTheTier', () => {
     expect(fupLocation('tiers[0].threshold_bytes', tZh)).toBe('級距 0');
     expect(fupLocation('tiers[1].rates', tEn)).toBe('Tier 1');
