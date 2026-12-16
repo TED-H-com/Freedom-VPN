@@ -52,6 +52,9 @@ const FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
   content_sha256: 'fieldError.field.contentSha256',
   max_size_bytes: 'fieldError.field.maxSize',
   valid_from: 'fieldError.field.validFrom',
+  serving_release_ids: 'fieldError.field.servingReleases',
+  approved_release_ids: 'fieldError.field.approvedReleases',
+  revoked_release_ids: 'fieldError.field.revokedReleases',
   amount_minor: 'fieldError.field.price',
   currency: 'fieldError.field.currency',
 };
@@ -85,6 +88,12 @@ const REASON_TEXT: Readonly<Record<string, TranslationKey>> = {
   threat_feed_invalid_validity_window: 'fieldError.reason.order',
   threat_feed_invalid_digest: 'fieldError.reason.format',
   threat_feed_invalid_max_size: 'fieldError.reason.outOfRange',
+  release_serving_empty: 'fieldError.reason.servingEmpty',
+  release_unknown_id: 'fieldError.reason.notFound',
+  release_duplicate_id: 'fieldError.reason.duplicate',
+  release_invalid_id: 'fieldError.reason.invalid',
+  release_approved_not_subset_of_serving: 'fieldError.reason.conflict',
+  release_revoked_overlaps_active_set: 'fieldError.reason.conflict',
 };
 
 /**
