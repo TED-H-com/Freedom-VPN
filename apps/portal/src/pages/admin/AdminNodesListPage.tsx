@@ -5,29 +5,39 @@ import {
   apiClient,
   deriveNodeHealthDimensions,
   deriveNodeSummaryPhrase,
-  type ControlPlaneStatus,
   type NodeSummaryItem,
-  type PublicationIntent,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
+import {
+  CONTROL_STATUSES,
+  controlStatusLabel,
+  LIFECYCLE_STATES,
+  lifecycleStateLabel,
+  PUBLICATION_INTENTS,
+  publicationIntentLabel,
+  publicationObservedLabel,
+  safetyStatusLabel,
+} from '../../lib/nodeStateWords';
 
 export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
+  const inWords = (label: TranslationKey | null, code: string): string =>
+    label ? t(label) : code;
   const [search, setSearch] = useState('');
   const [pubFilter, setPubFilter] = useState<string>('all');
   const [controlFilter, setControlFilter] = useState<string>('all');
+  const [lifecycleFilter, setLifecycleFilter] = useState<string>('all');
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
 
   const nodesQuery = useQuery({
-    queryKey: ['admin', 'nodes', pubFilter, controlFilter, cursor],
+    queryKey: ['admin', 'nodes', pubFilter, controlFilter, lifecycleFilter, cursor],
     queryFn: () =>
       apiClient.listNodes({
-        publication_intent:
-          pubFilter !== 'all' ? (pubFilter as PublicationIntent) : undefined,
-        control_status:
-          controlFilter !== 'all' ? (controlFilter as ControlPlaneStatus) : undefined,
+        publication_intent: PUBLICATION_INTENTS.find((v) => v === pubFilter),
+        control_status: CONTROL_STATUSES.find((v) => v === controlFilter),
+        lifecycle_state: LIFECYCLE_STATES.find((v) => v === lifecycleFilter),
         cursor,
       }),
   });
@@ -44,8 +54,16 @@ export function AdminNodesListPage(): React.ReactElement {
     );
   });
 
-  const renderDimensionBadge = (ok: boolean, labelTrue: string, labelFalse: string) => (
-    <span className={`badge ${ok ? 'badge-success' : 'badge-danger'}`}>
+  const renderDimensionBadge = (
+    testId: string,
+    ok: boolean,
+    labelTrue: string,
+    labelFalse: string,
+  ) => (
+    <span
+      className={`badge ${ok ? 'badge-success' : 'badge-danger'}`}
+      data-testid={testId}
+    >
       {ok ? labelTrue : labelFalse}
     </span>
   );
@@ -112,9 +130,11 @@ export function AdminNodesListPage(): React.ReactElement {
               }}
             >
               <option value="all">{t('admin.nodes.filter.all')}</option>
-              <option value="published">published</option>
-              <option value="unpublished">unpublished</option>
-              <option value="disabled">disabled</option>
+              {PUBLICATION_INTENTS.map((v) => (
+                <option key={v} value={v}>
+                  {inWords(publicationIntentLabel(v), v)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -130,10 +150,33 @@ export function AdminNodesListPage(): React.ReactElement {
               }}
             >
               <option value="all">{t('admin.nodes.filter.all')}</option>
-              <option value="online">online</option>
-              <option value="stale">stale</option>
-              <option value="offline">offline</option>
-              <option value="revoked">revoked</option>
+              {CONTROL_STATUSES.map((v) => (
+                <option key={v} value={v}>
+                  {inWords(controlStatusLabel(v), v)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="node-lifecycle-filter">
+              {t('admin.nodes.filter.lifecycle')}
+            </label>
+            <select
+              id="node-lifecycle-filter"
+              value={lifecycleFilter}
+              onChange={(e) => {
+                setLifecycleFilter(e.target.value);
+                setCursor(undefined);
+                setCursorHistory([]);
+              }}
+            >
+              <option value="all">{t('admin.nodes.filter.all')}</option>
+              {LIFECYCLE_STATES.map((v) => (
+                <option key={v} value={v}>
+                  {inWords(lifecycleStateLabel(v), v)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -155,22 +198,37 @@ export function AdminNodesListPage(): React.ReactElement {
             <tbody>
               {filteredItems.map((node) => {
                 const health = deriveNodeHealthDimensions(node);
+                const controlWords = inWords(
+                  controlStatusLabel(node.control_status),
+                  node.control_status,
+                );
                 return (
                   <tr key={node.node_id} data-testid={`node-row-${node.node_id}`}>
                     <td>
                       <div style={{ fontWeight: 600 }}>{node.name ?? node.node_id}</div>
                       <div
-                        className="mono"
                         style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                        data-testid={`node-identity-${node.node_id}`}
                       >
-                        {node.node_id} · {node.region ?? '-'} · {node.lifecycle_state}
+                        <span className="mono">{node.node_id}</span>
+                        {node.region ? ` · ${node.region}` : ''} ·{' '}
+                        {inWords(
+                          lifecycleStateLabel(node.lifecycle_state),
+                          node.lifecycle_state,
+                        )}
                       </div>
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8rem' }}>
                         {t('admin.nodes.publicationDesired')}{' '}
-                        <span className="badge badge-info">
-                          {node.publication_intent}
+                        <span
+                          className="badge badge-info"
+                          data-testid={`node-publication-desired-${node.node_id}`}
+                        >
+                          {inWords(
+                            publicationIntentLabel(node.publication_intent),
+                            node.publication_intent,
+                          )}
                         </span>
                       </div>
                       <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
@@ -181,46 +239,64 @@ export function AdminNodesListPage(): React.ReactElement {
                               ? 'badge-success'
                               : 'badge-warning'
                           }`}
+                          data-testid={`node-publication-observed-${node.node_id}`}
                         >
-                          {node.publication_observed}
+                          {inWords(
+                            publicationObservedLabel(node.publication_observed),
+                            node.publication_observed,
+                          )}
                         </span>
                       </div>
                     </td>
                     <td>
                       {renderDimensionBadge(
+                        `node-control-${node.node_id}`,
                         health.control_online,
-                        `online (${node.control_status})`,
-                        node.control_status,
+                        controlWords,
+                        controlWords,
                       )}
                     </td>
                     <td>
                       {renderDimensionBadge(
+                        `node-data-path-${node.node_id}`,
                         health.data_path_available,
-                        'forwarding',
-                        'stopped',
+                        t('admin.nodes.dataPath.forwarding'),
+                        t('admin.nodes.dataPath.stopped'),
                       )}
                     </td>
                     <td>
                       {renderDimensionBadge(
+                        `node-policy-${node.node_id}`,
                         health.policy_and_isolation_valid,
-                        'safety: ok',
-                        `safety: ${node.safety_status}`,
+                        t('admin.nodes.policy.valid'),
+                        node.safety_status === 'passed'
+                          ? t('admin.nodes.policy.notApplied')
+                          : inWords(
+                              safetyStatusLabel(node.safety_status),
+                              node.safety_status,
+                            ),
                       )}
                     </td>
                     <td>
                       <div>
                         {renderDimensionBadge(
+                          `node-update-${node.node_id}`,
                           health.update_complete,
-                          'up-to-date',
-                          'attention',
+                          t('admin.nodes.update.current'),
+                          t('admin.nodes.update.attention'),
                         )}
                       </div>
                       <div
-                        className="mono"
                         style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
+                        data-testid={`node-releases-${node.node_id}`}
                       >
-                        {node.releases.current_release_id ?? '-'} →{' '}
-                        {node.releases.desired_release_id ?? '-'}
+                        <span className="mono">
+                          {node.releases.current_release_id ?? t('common.none')}
+                        </span>{' '}
+                        →{' '}
+                        <span className="mono">
+                          {node.releases.desired_release_id ?? t('common.none')}
+                        </span>
                       </div>
                     </td>
                     <td>{renderSummaryPhrase(node)}</td>

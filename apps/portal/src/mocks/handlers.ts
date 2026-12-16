@@ -605,6 +605,7 @@ export const handlers = [
     const url = new URL(request.url);
     const pubFilter = url.searchParams.get('publication_intent');
     const controlFilter = url.searchParams.get('control_status');
+    const lifecycleFilter = url.searchParams.get('lifecycle_state');
 
     let items = Object.values(state.nodes).map(toNodeSummary);
     if (pubFilter) {
@@ -612,6 +613,9 @@ export const handlers = [
     }
     if (controlFilter) {
       items = items.filter((n) => n.control_status === controlFilter);
+    }
+    if (lifecycleFilter) {
+      items = items.filter((n) => n.lifecycle_state === lifecycleFilter);
     }
 
     return HttpResponse.json({

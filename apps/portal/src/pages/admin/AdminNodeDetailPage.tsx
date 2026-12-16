@@ -24,6 +24,11 @@ import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { nodeCheckLabel } from '../../lib/nodeCheckWords';
 import { nodeErrorWords } from '../../lib/nodeErrorWords';
+import {
+  publicationIntentLabel,
+  publicationObservedLabel,
+  safetyStatusLabel,
+} from '../../lib/nodeStateWords';
 import { updateHealthResultLabel } from '../../lib/updateWords';
 import {
   nodeSettingsDraftFrom,
@@ -530,7 +535,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 <td>{t('admin.nodeDetail.field.publication')}</td>
                 <td>
                   <span className="badge badge-info" data-testid="desired-publication">
-                    {node.publication_intent}
+                    {inWords(
+                      publicationIntentLabel(node.publication_intent),
+                      node.publication_intent,
+                    )}
                   </span>
                 </td>
                 <td>
@@ -542,7 +550,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     }`}
                     data-testid="observed-publication"
                   >
-                    {node.publication_observed} (
+                    {inWords(
+                      publicationObservedLabel(node.publication_observed),
+                      node.publication_observed,
+                    )}{' '}
+                    (
                     {t('admin.nodeDetail.peerRef', {
                       peer: String(node.netbird_peer_id ?? t('common.unknown')),
                     })}
@@ -651,10 +663,17 @@ export function AdminNodeDetailPage(): React.ReactElement {
                       })
                     : '-'}
                 </td>
-                <td className="mono">
+                <td data-testid="node-safety-and-exit">
                   {t('admin.nodeDetail.safetyAndExit', {
-                    safety: String(node.safety_status),
-                    ip: String(node.observed_exit_ipv4 ?? node.observed_exit_ipv6 ?? '-'),
+                    safety: inWords(
+                      safetyStatusLabel(node.safety_status),
+                      node.safety_status,
+                    ),
+                    ip: String(
+                      node.observed_exit_ipv4 ??
+                        node.observed_exit_ipv6 ??
+                        t('common.unknown'),
+                    ),
                   })}
                 </td>
               </tr>

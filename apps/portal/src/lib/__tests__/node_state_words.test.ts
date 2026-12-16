@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { en, type TranslationKey, zhTW } from '../../i18n';
+import {
+  CONTROL_STATUSES,
+  controlStatusLabel,
+  LIFECYCLE_STATES,
+  lifecycleStateLabel,
+  PUBLICATION_INTENTS,
+  publicationIntentLabel,
+  publicationObservedLabel,
+  safetyStatusLabel,
+} from '../nodeStateWords';
+
+// Every node state the contract defines has words in both languages, and a
+// value the contract does not define gives no words, so a screen falls back
+// to the value itself instead of showing an empty badge.
+
+const CASES: Array<[string, (code: string) => TranslationKey | null, string[]]> = [
+  [
+    'publication intent',
+    publicationIntentLabel,
+    ['published', 'unpublished', 'disabled'],
+  ],
+  [
+    'publication observed',
+    publicationObservedLabel,
+    ['absent', 'applying', 'active', 'withdrawn', 'error'],
+  ],
+  ['control status', controlStatusLabel, ['online', 'stale', 'offline']],
+  ['safety status', safetyStatusLabel, ['unknown', 'passed', 'failed', 'expired']],
+  [
+    'lifecycle state',
+    lifecycleStateLabel,
+    ['enrolling', 'registered', 'revoked', 'retired'],
+  ],
+];
+
+describe('node state words', () => {
+  it('TestNODE01_EveryNodeStateHasWordsInBothLanguages', () => {
+    for (const [, label, codes] of CASES) {
+      for (const code of codes) {
+        const key = label(code);
+        expect(key, code).not.toBeNull();
+        if (!key) continue;
+        expect(en[key], `${key} en`).toBeTruthy();
+        expect(zhTW[key], `${key} zh-TW`).toBeTruthy();
+        expect(en[key]).not.toBe(code);
+      }
+    }
+  });
+
+  it('TestNODE01_UnknownNodeStatesGiveNoWords', () => {
+    for (const [name, label] of CASES) {
+      for (const code of ['', 'revoked_soon', '__proto__', 'constructor', 'toString']) {
+        expect(label(code), `${name} ${code}`).toBeNull();
+      }
+    }
+    // Control status is only online, stale or offline. A revoked node is a
+    // lifecycle state, so the control filter must not offer it.
+    expect(controlStatusLabel('revoked')).toBeNull();
+  });
+
+  it('TestNODE01_FilterChoicesAreContractValuesWithWords', () => {
+    expect([...PUBLICATION_INTENTS].sort()).toEqual([
+      'disabled',
+      'published',
+      'unpublished',
+    ]);
+    expect([...CONTROL_STATUSES].sort()).toEqual(['offline', 'online', 'stale']);
+    expect([...LIFECYCLE_STATES].sort()).toEqual([
+      'enrolling',
+      'registered',
+      'retired',
+      'revoked',
+    ]);
+    for (const v of PUBLICATION_INTENTS) expect(publicationIntentLabel(v)).not.toBeNull();
+    for (const v of CONTROL_STATUSES) expect(controlStatusLabel(v)).not.toBeNull();
+    for (const v of LIFECYCLE_STATES) expect(lifecycleStateLabel(v)).not.toBeNull();
+  });
+});
