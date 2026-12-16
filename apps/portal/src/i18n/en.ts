@@ -111,6 +111,8 @@ export const en: Record<TranslationKey, string> = {
   'fieldError.field.tiers': 'Tiers',
   'fieldError.field.threshold': 'Threshold',
   'fieldError.field.rates': 'Speeds',
+  'fieldError.field.downRate': 'Download speed',
+  'fieldError.field.upRate': 'Upload speed',
   'fieldError.field.priority': 'Priority',
   'fieldError.field.validUntil': 'Valid until',
   'fieldError.field.period': 'Billing period',
@@ -417,8 +419,9 @@ export const en: Record<TranslationKey, string> = {
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.title': 'Plans & Fair Use Policy Draft Editor',
-  'admin.fup.testOnlyBanner':
-    'For testing only (pending a business decision): until you publish your own fair-use policy, the thresholds and speed caps below are placeholders, not a production commitment.',
+  'admin.fup.noPolicyNote':
+    'No fair-use policy is published yet. The usage thresholds and speeds are your business decision, so the form starts empty for you to fill in.',
+  'admin.fup.policyCodeLabel': 'Fair-use policy code',
   'admin.fup.modeLabel': 'Enforcement Mode',
   'admin.fup.mode.shadow':
     'Shadow mode (computes the tier each member would get and the impact; speeds stay as they are)',
@@ -430,6 +433,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.tiersTitle':
     'Tier Definitions (Must start at 0, strictly increasing thresholds, both directions present and non-negative)',
   'admin.fup.addTierBtn': '+ Add Tier',
+  'admin.fup.noTiers': 'No tiers yet. Add the first tier, which starts at 0 bytes.',
   'admin.fup.removeTierBtn': 'Remove',
   'admin.fup.validateAndPublishBtn': 'Validate & Publish Policy Revision',
   'admin.fup.validationPassed':

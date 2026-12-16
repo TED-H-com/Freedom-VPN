@@ -924,14 +924,16 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
   });
 
   test('TestOperator_FupPolicyActivationAndAuditEvents', async ({ page, request }) => {
-    // 1. Navigate to /admin/policies/fup and verify TEST ONLY fair-use policy & overrides
+    // 1. Navigate to /admin/policies/fup: the seeded fair-use policy fills the form
     await page.goto('/admin/policies/fup');
     await expect(page.getByTestId('admin-fup-policy-page')).toBeVisible();
-    await expect(page.getByTestId('fup-test-only-banner')).toBeVisible();
+    await expect(page.getByTestId('fup-no-policy-note')).toHaveCount(0);
 
     await page
       .getByTestId('fup-override-member-id-input')
       .fill('0195f100-0000-7000-8000-000000000101');
+    await page.getByTestId('fup-override-down-input').fill('100000000');
+    await page.getByTestId('fup-override-up-input').fill('100000000');
     await page.locator('#fup-override-reason').fill('E2E override check');
     await page.getByTestId('fup-add-override-btn').click();
     await expect(page.getByTestId('fup-overrides-table')).toContainText(

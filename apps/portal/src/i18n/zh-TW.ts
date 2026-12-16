@@ -101,6 +101,8 @@ export const zhTW = {
   'fieldError.field.tiers': '級距',
   'fieldError.field.threshold': '門檻',
   'fieldError.field.rates': '上下行速率',
+  'fieldError.field.downRate': '下行速率',
+  'fieldError.field.upRate': '上行速率',
   'fieldError.field.priority': '優先順序',
   'fieldError.field.validUntil': '有效截止時間',
   'fieldError.field.period': '計量期間',
@@ -389,8 +391,9 @@ export const zhTW = {
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.title': '方案與公平使用政策草稿編輯器',
-  'admin.fup.testOnlyBanner':
-    '僅供測試（待決策）：在你發布自己的公平使用政策之前，以下的流量門檻與速率上限都是測試用的暫定值，不是正式營運承諾。',
+  'admin.fup.noPolicyNote':
+    '目前還沒有發布公平使用政策。流量門檻與速率是你的營運決定，所以表單一開始是空的，請自行填寫。',
+  'admin.fup.policyCodeLabel': '公平使用政策代碼',
   'admin.fup.modeLabel': '政策執行模式',
   'admin.fup.mode.shadow': '試算模式（只計算預期級距與影響，不調整速度）',
   'admin.fup.mode.enforce': '執行模式（節點實際調整每位會員的上下行速度）',
@@ -399,6 +402,7 @@ export const zhTW = {
   'admin.fup.reasonLabel': '修訂理由',
   'admin.fup.tiersTitle': '級距定義（必須由 0 開始、門檻嚴格遞增、上下行齊備且非負）',
   'admin.fup.addTierBtn': '+ 新增級距',
+  'admin.fup.noTiers': '還沒有級距。請新增第一個級距，它從 0 位元組開始。',
   'admin.fup.removeTierBtn': '移除',
   'admin.fup.validateAndPublishBtn': '驗證並發布新政策修訂',
   'admin.fup.validationPassed':
