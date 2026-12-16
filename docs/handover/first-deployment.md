@@ -478,13 +478,13 @@ The central host must resolve `vpn.example.com` to the front, and its system tru
 
 ## Step 8. Install NetBird CE
 
-Install NetBird `0.82.0`, write its configuration and create the service-user token, as in [NetBird CE](deploy.md#42-netbird-ce-0820-management-signal-relay-stun-71-72-docsnetbirdversionsmd). Store the token as `/etc/fvpn/secrets/netbird.token` with the Step 3 modes. Its management API URL ends in `/api`, which both `nodes.json` and `members.json` require (`internal/config/nodes.go:71`, `internal/config/members.go:57`).
+Install NetBird `0.82.0`, write its configuration and create the service-user token, as in [NetBird CE](deploy.md#42-netbird-ce-0820-management-signal-relay-stun-71-72-docsnetbirdversionsmd). Store the token as `/etc/fvpn/secrets/netbird.token` with the Step 3 modes. Its management API URL ends in `/api`, which both `nodes.json` and `members.json` require (`internal/config/nodes.go:71`, `internal/config/members.go:61`).
 
 NetBird starts with a built-in `Default` policy that lets every peer reach every other peer. Step 12 removes it with `fvpn-netbird-bootstrap`, before the worker starts, because the tool reads the central configuration from Step 10. The DNS policies and the nameserver group come in Step 16, because they need the paid groups from Step 13 and the resolver peer.
 
 ## Step 9. Set up the payment provider in test mode
 
-This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:61`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:186`). Start with `live_mode: false`.
+This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:65`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:186`). Start with `live_mode: false`.
 
 1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`, and the plan you activate in Step 13 names it as `provider_price_ref` with the same amount, currency and interval.
 2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:240`, `:286`, `:311`, `:405`, `:428`, `:462`). `fvpn-billing-inventory` uses the same key and also reads Events and Prices (`internal/billing/events.go:62`, `internal/billing/prices.go:58`). Give a restricted key exactly those permissions; Events and Prices need read access only.
@@ -517,7 +517,7 @@ Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`
   - `public_origin_tls_check_seconds` is `3600`, so control checks the certificates of the front, the NetBird management host and the identity provider every hour (Step 7). It accepts 300 to 86400; leaving it out turns the check off (`internal/config/config.go:209`).
   - Leave `migrate_on_start` false.
 - **The policies file.** Launch with `"fup_mode": "shadow"`, so fair use is measured but no fair-use cap reaches members until the thresholds are calibrated ([calibration](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04)).
-- **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key.
+- **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key. Set `support_email` to the address members write to for help; the member web protection page names it, and the member Getting Started page shows the host of `netbird_url` as the server address members enter in the NetBird app.
 - **`nodes.json`.**
   - `release_origins` is `["https://releases.example.com"]`.
   - `dns_resolver_ipv4` is `["<central-overlay-ip>"]`, the central host's NetBird address from Step 16. At least one resolver address is required (`internal/config/nodes.go:74`). If it is not known yet, finish Step 16's NetBird peer part first.
