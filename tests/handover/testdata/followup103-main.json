@@ -1,0 +1,25 @@
+{
+  "source_commit": "5ab03512a4a9439136ee47b971e3e6aece8c71d6",
+  "merged_prs": [
+    675,
+    676
+  ],
+  "prs": [
+    {
+      "number": 675,
+      "title": "Handover cut 102: follow-up 102 records #673 and #674 and the fuzz targets",
+      "merge_commit": "3fd8df911723259e1da0d81b45ebeeb938976617",
+      "pre_merge_head": "1b9211987ce2d25dd431d937cbfb7d67bfeb61b5",
+      "merged_at": "2026-12-16T05:54:15Z",
+      "roadmap_commit": "3fd8df911723259e1da0d81b45ebeeb938976617"
+    },
+    {
+      "number": 676,
+      "title": "Billing keeps only the identity of webhook events it does not route",
+      "merge_commit": "5ab03512a4a9439136ee47b971e3e6aece8c71d6",
+      "pre_merge_head": "c193840543606570b77bf132ad9dec809cba5cc6",
+      "merged_at": "2026-12-16T06:13:22Z",
+      "roadmap_commit": "5ab03512a4a9439136ee47b971e3e6aece8c71d6"
+    }
+  ]
+}
