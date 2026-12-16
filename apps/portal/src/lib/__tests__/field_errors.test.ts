@@ -84,9 +84,78 @@ describe('src/lib/fieldErrors', () => {
         expect(text, fe.field).not.toMatch(/[/_]|\bfieldError\./);
       }
     }
-    const unknown = { field: '/payload/content_sha256', reason: 'schema_invalid' };
+    const unknown = { field: '/replay_unavailable/0/end_seq', reason: 'schema_invalid' };
     expect(describeFieldError(unknown, tZh)).toBe('其中一個欄位：內容不符合規則');
     expect(describeFieldError(unknown, tEn)).toBe('One of the fields: Not valid');
+  });
+
+  it('TestDNS_ThreatFeedProblemsNameTheFieldAndWhatIsWrong', () => {
+    // The reasons the server gives a threat feed revision it refuses.
+    expect(
+      describeFieldError(
+        { field: '/payload/source_url', reason: 'threat_feed_invalid_url' },
+        tEn,
+      ),
+    ).toBe('Source address: Must be a plain https address');
+    expect(
+      describeFieldError(
+        {
+          field: '/payload/commercial_use_basis',
+          reason: 'threat_feed_unconfirmed_commercial_basis',
+        },
+        tZh,
+      ),
+    ).toBe('商業使用依據：必須說明允許商業使用的依據');
+    expect(
+      describeFieldError(
+        { field: '/payload/valid_until', reason: 'threat_feed_invalid_validity_window' },
+        tEn,
+      ),
+    ).toBe('Valid until: In the wrong order');
+    expect(
+      describeFieldError(
+        { field: '/payload/content_sha256', reason: 'threat_feed_invalid_digest' },
+        tEn,
+      ),
+    ).toBe('File SHA-256: Not in the expected format');
+    expect(
+      describeFieldError(
+        { field: '/payload/max_size_bytes', reason: 'threat_feed_invalid_max_size' },
+        tZh,
+      ),
+    ).toBe('最大下載大小：超出允許範圍');
+    expect(
+      describeFieldError(
+        { field: '/payload/categories/1', reason: 'schema_invalid' },
+        tEn,
+      ),
+    ).toBe('Categories: Not valid');
+    const fields = [
+      'feed_code',
+      'provider',
+      'license_name',
+      'license_url',
+      'commercial_use_basis',
+      'attribution',
+      'format',
+      'categories',
+      'content_sha256',
+      'max_size_bytes',
+      'valid_from',
+      'valid_until',
+      'source_url',
+    ];
+    for (const name of fields) {
+      for (const t of [tZh, tEn]) {
+        const text = describeFieldError(
+          { field: `/payload/${name}`, reason: 'required' },
+          t,
+        );
+        expect(text, name).not.toMatch(
+          /[/_]|\bfieldError\.|其中一個欄位|One of the fields/,
+        );
+      }
+    }
   });
 
   it('TestFieldErrors_FupProblemsNameTheTier', () => {
