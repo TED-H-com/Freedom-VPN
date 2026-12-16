@@ -639,6 +639,8 @@ export const zhTW = {
   'member.devices.platform.unknown': '未知系統',
   'member.devices.lastSeenAt': '最近活動：{time}',
   'member.devices.authorizedAt': '授權時間：{time}',
+  'member.devices.revokedAt': '撤銷時間：{time}',
+  'member.devices.empty': '此帳號尚無裝置登入。請依上方步驟新增裝置。',
   'member.devices.loading': '正在載入裝置…',
 
   'member.usage.title': '用量與速度',

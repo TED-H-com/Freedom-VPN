@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
   isDeviceAuthorizationUnconfirmed,
@@ -8,6 +8,7 @@ import {
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { devicePlatformLabel } from '../../lib/memberWords';
@@ -25,16 +26,36 @@ export function MemberDevicesPage(): React.ReactElement {
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // Control returns the devices a page at a time; the cursor is an opaque
+  // token, and the earlier cursors take the member back a page.
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [cursorHistory, setCursorHistory] = useState<string[]>([]);
 
   const devicesQuery = useQuery({
-    queryKey: ['member', 'devices'],
-    queryFn: () => apiClient.listMemberDevices(),
+    queryKey: ['member', 'devices', cursor ?? ''],
+    queryFn: () => apiClient.listMemberDevices(cursor ? { cursor } : undefined),
+    placeholderData: keepPreviousData,
   });
 
   if (devicesQuery.error) {
+    // A later page that fails to load keeps the way back to the pages before.
     return (
       <div data-testid="member-devices-page">
         <ApiErrorAlert error={devicesQuery.error} testId="member-devices-error" />
+        {cursorHistory.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            data-testid="member-devices-prev-page-btn"
+            onClick={() => {
+              const prev = cursorHistory[cursorHistory.length - 1];
+              setCursorHistory((h) => h.slice(0, -1));
+              setCursor(prev || undefined);
+            }}
+          >
+            {t('common.pagination.prev')}
+          </button>
+        )}
       </div>
     );
   }
@@ -47,7 +68,7 @@ export function MemberDevicesPage(): React.ReactElement {
     );
   }
 
-  const { items, device_limit, authorized_count } = devicesQuery.data;
+  const { items, device_limit, authorized_count, next_cursor } = devicesQuery.data;
   const platformName = (platform: string | null | undefined): string => {
     const key = devicePlatformLabel(platform ?? 'unknown');
     return key ? t(key) : String(platform);
@@ -118,7 +139,7 @@ export function MemberDevicesPage(): React.ReactElement {
 
       <ApiErrorAlert error={error} testId="member-device-action-error" />
 
-      <div className="card">
+      <div className="card" aria-busy={devicesQuery.isPlaceholderData}>
         <div className="table-wrapper">
           <table className="data-table" data-testid="member-devices-table">
             <thead>
@@ -131,6 +152,13 @@ export function MemberDevicesPage(): React.ReactElement {
               </tr>
             </thead>
             <tbody>
+              {items.length === 0 && cursorHistory.length === 0 && (
+                <tr>
+                  <td colSpan={5} data-testid="member-devices-empty">
+                    {t('member.devices.empty')}
+                  </td>
+                </tr>
+              )}
               {items.map((dev) => (
                 <tr
                   key={dev.device_id}
@@ -204,16 +232,31 @@ export function MemberDevicesPage(): React.ReactElement {
                     ) : null}
                   </td>
                   <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>
+                    <div data-testid={`member-device-last-seen-${dev.device_id}`}>
                       {t('member.devices.lastSeenAt', {
-                        time: formatLocaleWithUtc(dev.last_seen_at, locale),
+                        time: dev.last_seen_at
+                          ? formatLocaleWithUtc(dev.last_seen_at, locale)
+                          : t('common.never'),
                       })}
                     </div>
-                    <div>
-                      {t('member.devices.authorizedAt', {
-                        time: formatLocaleWithUtc(dev.authorized_at, locale),
-                      })}
-                    </div>
+                    {/* A pending or over-limit device may keep an earlier
+                        authorization time; it is shown only while that
+                        authorization stands or ended in a revoke. */}
+                    {dev.authorized_at &&
+                      (dev.status === 'authorized' || dev.status === 'revoked') && (
+                        <div data-testid={`member-device-authorized-at-${dev.device_id}`}>
+                          {t('member.devices.authorizedAt', {
+                            time: formatLocaleWithUtc(dev.authorized_at, locale),
+                          })}
+                        </div>
+                      )}
+                    {dev.revoked_at && (
+                      <div data-testid={`member-device-revoked-at-${dev.device_id}`}>
+                        {t('member.devices.revokedAt', {
+                          time: formatLocaleWithUtc(dev.revoked_at, locale),
+                        })}
+                      </div>
+                    )}
                   </td>
                   <td>
                     {dev.status === 'authorized' && (
@@ -232,6 +275,50 @@ export function MemberDevicesPage(): React.ReactElement {
             </tbody>
           </table>
         </div>
+
+        {(cursorHistory.length > 0 || next_cursor) && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              alignItems: 'center',
+              gap: '0.5rem',
+              marginTop: '1rem',
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="member-devices-prev-page-btn"
+              disabled={cursorHistory.length === 0}
+              onClick={() => {
+                const prev = cursorHistory[cursorHistory.length - 1];
+                setCursorHistory((h) => h.slice(0, -1));
+                setCursor(prev || undefined);
+              }}
+            >
+              {t('common.pagination.prev')}
+            </button>
+            <PageNumber
+              pagesBack={cursorHistory.length}
+              testId="member-devices-page-number"
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="member-devices-next-page-btn"
+              disabled={!next_cursor || devicesQuery.isPlaceholderData}
+              onClick={() => {
+                if (next_cursor) {
+                  setCursorHistory((h) => [...h, cursor ?? '']);
+                  setCursor(next_cursor);
+                }
+              }}
+            >
+              {t('common.pagination.next')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

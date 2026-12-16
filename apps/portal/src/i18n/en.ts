@@ -697,6 +697,9 @@ export const en: Record<TranslationKey, string> = {
   'member.devices.platform.unknown': 'Unknown system',
   'member.devices.lastSeenAt': 'Last seen: {time}',
   'member.devices.authorizedAt': 'Authorized: {time}',
+  'member.devices.revokedAt': 'Revoked: {time}',
+  'member.devices.empty':
+    'No device has signed in with this account yet. Follow the steps above to add one.',
   'member.devices.loading': 'Loading devices…',
 
   'member.usage.title': 'Usage & Speed',

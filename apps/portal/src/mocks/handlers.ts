@@ -1927,7 +1927,31 @@ export const handlers = [
   http.get('/api/v1/member/devices', ({ request }) => {
     const guard = checkSessionGuard(request, false);
     if (guard) return guard;
-    return HttpResponse.json(state.memberDevices);
+
+    // Control pages the member's devices; the mock's cursor is the last
+    // device ID of the page before.
+    const url = new URL(request.url);
+    const cursorParam = url.searchParams.get('cursor');
+    const limitParam = Number(url.searchParams.get('limit') ?? '50');
+    const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 50;
+    const items = state.memberDevices.items;
+    let startIdx = 0;
+    if (cursorParam) {
+      const idx = items.findIndex((d) => d.device_id === cursorParam);
+      if (idx >= 0) {
+        startIdx = idx + 1;
+      }
+    }
+    const pageItems = items.slice(startIdx, startIdx + limit);
+    const hasMore = startIdx + limit < items.length;
+    return HttpResponse.json({
+      ...state.memberDevices,
+      items: pageItems,
+      next_cursor:
+        hasMore && pageItems.length > 0
+          ? (pageItems[pageItems.length - 1]?.device_id ?? null)
+          : null,
+    });
   }),
 
   http.delete('/api/v1/member/devices/:deviceId', ({ request, params }) => {
