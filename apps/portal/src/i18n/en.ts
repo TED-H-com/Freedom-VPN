@@ -316,8 +316,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.editForm.saveBtn': 'Save Node Settings',
   'admin.nodeDetail.editForm.simulateConflictBtn':
     'Simulate Concurrent Edit Conflict (Trigger 412)',
-  'admin.nodeDetail.errors.title': 'Recent Errors & Operation Diagnostics (Expandable)',
+  'admin.nodeDetail.errors.title': 'Latest error from the node',
   'admin.nodeDetail.errors.empty': 'No recent errors recorded',
+  'admin.nodeDetail.errors.badge': 'Error',
+  'admin.nodeDetail.errors.reference': 'Error code {code}, reported {time}',
   'admin.nodeDetail.history.title': 'Node Update History',
 
   // Admin Add Node / Enrollment (§18.2)

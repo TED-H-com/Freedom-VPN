@@ -23,6 +23,7 @@ import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { nodeCheckLabel } from '../../lib/nodeCheckWords';
+import { nodeErrorWords } from '../../lib/nodeErrorWords';
 import { updateHealthResultLabel } from '../../lib/updateWords';
 import {
   nodeSettingsDraftFrom,
@@ -322,6 +323,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const isRevokedOrRetired =
     node.lifecycle_state === 'revoked' || node.lifecycle_state === 'retired';
   const latestError = node.recent_errors[0];
+  const latestErrorWords = latestError
+    ? nodeErrorWords(latestError.code, locale, t)
+    : null;
   const nodeWithReasons = node as NodeDetailWithForwardingReasons;
   const awaitingMemberGrants = isNodeAwaitingMemberGrants(nodeWithReasons);
   const leaseExpired = isNodeLeaseExpired(nodeWithReasons);
@@ -1160,7 +1164,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     c,
                     nodeWithReasons.forwarding_block_reasons,
                   );
-                  const isLeaseExpiredCheck = c.error_code === 'LEASE_EXPIRED';
+                  const codeWords = isWaitingGrants
+                    ? t('admin.nodeDetail.provisionalLease.waitingCopy')
+                    : nodeErrorWords(c.error_code, locale, t);
                   return (
                     <tr key={c.name} data-testid={`node-check-row-${c.name}`}>
                       <td
@@ -1199,15 +1205,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
                         style={{ fontSize: '0.82rem', wordBreak: 'break-word' }}
                         data-testid={`node-check-detail-${c.name}`}
                       >
-                        {isWaitingGrants
-                          ? `${t('admin.nodeDetail.provisionalLease.waitingCopy')}${
-                              c.detail ? ` — ${c.detail}` : ''
-                            }`
-                          : isLeaseExpiredCheck
-                            ? `${t('admin.nodeDetail.leaseExpired.failureCopy')}${
-                                c.detail ? ` — ${c.detail}` : ''
-                              }`
-                            : (c.detail ?? '—')}
+                        {codeWords
+                          ? `${codeWords}${c.detail ? ` — ${c.detail}` : ''}`
+                          : (c.detail ?? '—')}
                       </td>
                       <td
                         style={{ fontSize: '0.8rem' }}
@@ -1591,18 +1591,25 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   style={{ marginRight: '0.5rem' }}
                   data-testid="node-latest-error-badge"
                 >
-                  {latestError.code}
+                  {latestError.code === 'AWAITING_MEMBER_GRANTS'
+                    ? t('admin.nodeDetail.provisionalLease.waitingStatus')
+                    : t('admin.nodeDetail.errors.badge')}
                 </span>
-                {latestError.code === 'AWAITING_MEMBER_GRANTS'
-                  ? `${t('admin.nodeDetail.provisionalLease.waitingCopy')}${
+                {latestErrorWords
+                  ? `${latestErrorWords}${
                       latestError.message ? ` (${latestError.message})` : ''
                     }`
-                  : latestError.code === 'LEASE_EXPIRED'
-                    ? `${t('admin.nodeDetail.leaseExpired.failureCopy')}${
-                        latestError.message ? ` (${latestError.message})` : ''
-                      }`
-                    : latestError.message}
+                  : latestError.message}
               </summary>
+              <div
+                style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}
+                data-testid="node-latest-error-reference"
+              >
+                {t('admin.nodeDetail.errors.reference', {
+                  code: latestError.code,
+                  time: formatLocaleWithUtc(latestError.observed_at, locale),
+                })}
+              </div>
               <div
                 style={{
                   fontSize: '0.8rem',

@@ -295,8 +295,10 @@ export const zhTW = {
   'admin.nodeDetail.editForm.notes': '來源與維運備註 (不影響權限)',
   'admin.nodeDetail.editForm.saveBtn': '儲存節點設定',
   'admin.nodeDetail.editForm.simulateConflictBtn': '模擬他人同時修改衝突 (觸發 412)',
-  'admin.nodeDetail.errors.title': '最近錯誤與操作紀錄（點擊展開技術細節）',
+  'admin.nodeDetail.errors.title': '節點最近一次回報的錯誤',
   'admin.nodeDetail.errors.empty': '目前無異常紀錄',
+  'admin.nodeDetail.errors.badge': '錯誤',
+  'admin.nodeDetail.errors.reference': '錯誤碼 {code}，回報時間：{time}',
   'admin.nodeDetail.history.title': '節點更新歷史',
 
   // Admin Add Node / Enrollment (§18.2)
