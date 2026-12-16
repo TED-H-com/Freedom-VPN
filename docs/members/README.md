@@ -90,7 +90,7 @@ instead of returning the URL, a reserved checkout not yet created at the
 provider is never created, and after the billing worker syncs the
 subscription it asks the provider to expire every checkout the member could
 still pay, records `billing.checkout_closed` for each one it expired, and
-retries the webhook event while the provider is unavailable.
+retries the webhook event while the provider is unavailable (#682).
 
 The framework's durable command reference records the intended 201 before I/O
 (to satisfy DB F-06); `billing_sessions.fulfillment_state` records the separate
