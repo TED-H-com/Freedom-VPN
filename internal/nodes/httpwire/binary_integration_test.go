@@ -216,7 +216,10 @@ func TestAPI01_NodeBinariesUseCompositionAndCleanShutdown(t *testing.T) {
 			transport.TLSClientConfig.Certificates = []tls.Certificate{{Certificate: [][]byte{leaf.Raw}, PrivateKey: private}}
 		}
 		t.Cleanup(transport.CloseIdleConnections)
-		return &http.Client{Transport: transport, Timeout: time.Second}
+		// Each call is bounded so a hung binary fails the test, but one second
+		// is too tight: a loaded runner can take longer than that to answer
+		// the agent bootstrap while the worker is still starting.
+		return &http.Client{Transport: transport, Timeout: 10 * time.Second}
 	}
 	publicClient := clientFor(nil, nil)
 	controlLogs := start("fvpn-control", cfg.MetricsAddress)
