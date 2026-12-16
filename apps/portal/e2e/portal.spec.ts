@@ -789,6 +789,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}/publication`) &&
         res.request().method() === 'PUT',
     );
+    await page.getByTestId('node-publication-reason').fill('New exit group for Asia');
     await page.getByTestId('publish-node-btn').click();
     const pub412Res = await pub412Promise;
     expect(pub412Res.status()).toBe(412);
@@ -817,6 +818,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         !res.url().includes('/publication') &&
         res.request().method() === 'GET',
     );
+    await page.getByTestId('node-publication-reason').fill('New exit group for Asia');
     await page.getByTestId('publish-node-btn').click();
     const pub202GetRes = await pub202GetPromise;
     expect(pub202GetRes.status()).toBe(200);

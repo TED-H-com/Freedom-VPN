@@ -317,6 +317,8 @@ export const zhTW = {
   'admin.nodeDetail.pubActions.title': '上架、停用與撤銷身分操作',
   'admin.nodeDetail.pubActions.publishBtn': '上架出口',
   'admin.nodeDetail.pubActions.disableBtn': '停用出口轉送',
+  'admin.nodeDetail.pubActions.reason':
+    '上架、設為未上架或停用轉送的原因（會記錄在稽核日誌）',
   'admin.nodeDetail.pubActions.revokeSectionTitle': '永久撤銷機器身分',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     '注意：撤銷機器身分不同於暫停上架。撤銷會立即讓節點的機器憑證、NetBird 對等節點與路由全部失效；要重新加入必須建立新的單次啟用碼。歷史用量與稽核紀錄仍會保留。',

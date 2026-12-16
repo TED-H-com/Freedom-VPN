@@ -135,6 +135,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     });
 
     // 3. Publish node -> shows 202 OperationBanner (not immediately completed)
+    await user.type(screen.getByTestId('node-publication-reason'), '新機房上線');
     await user.click(screen.getByTestId('publish-node-btn'));
     expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
 
@@ -505,6 +506,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'pub-group-checkbox-default-members',
     );
     await user.click(defaultMembersCheckbox);
+    await user.type(screen.getByTestId('node-publication-reason'), '加入預設會員群組');
     await user.click(screen.getByTestId('publish-node-btn'));
 
     expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
@@ -513,6 +515,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     );
 
     // 412 conflict on PUT .../publication with stale If-Match
+    await user.type(screen.getByTestId('node-publication-reason'), '測試版本衝突');
     await user.click(screen.getByTestId('simulate-pub-conflict-btn'));
     expect(await screen.findByTestId('conflict-dialog')).toBeInTheDocument();
     await user.click(screen.getByTestId('conflict-reload-btn'));

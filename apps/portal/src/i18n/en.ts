@@ -336,6 +336,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.pubActions.title': 'Publish, Unpublish / Disable & Revoke Identity',
   'admin.nodeDetail.pubActions.publishBtn': 'Publish Exit',
   'admin.nodeDetail.pubActions.disableBtn': 'Stop Exit Forwarding',
+  'admin.nodeDetail.pubActions.reason':
+    'Reason for publishing, unpublishing or stopping forwarding (saved in the audit log)',
   'admin.nodeDetail.pubActions.revokeSectionTitle': 'Permanently Revoke Node Identity',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     'Note: revoking a node identity is not the same as unpublishing. Revocation immediately invalidates the node certificate, NetBird peer and routes; to rejoin, create a new one-time enrollment code. Usage history and audit records are kept.',

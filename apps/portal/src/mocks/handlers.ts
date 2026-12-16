@@ -857,6 +857,16 @@ export const handlers = [
     }
 
     const body = (await request.json()) as PublicationRequest;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < 1 || reason.length > 500) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'reason must be 1..500 characters',
+        false,
+        { field: 'reason' },
+      );
+    }
     if (body.group_ids !== undefined) {
       const knownIds = new Set(state.groups.map((g) => g.group_id));
       for (const gid of body.group_ids) {

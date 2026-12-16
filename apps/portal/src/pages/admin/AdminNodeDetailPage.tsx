@@ -52,6 +52,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
   // Revoking and retiring cannot be undone, so each opens a panel first; a
   // revoke also asks for the operator's own reason for the audit log.
   const [endAction, setEndAction] = useState<'revoke' | 'retire' | null>(null);
+  // Publishing, unpublishing and stopping forwarding each send the operator's
+  // own reason; control keeps it in the audit log.
+  const [publicationReason, setPublicationReason] = useState('');
+  const [publicationReasonMissing, setPublicationReasonMissing] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
   const [revokeReasonMissing, setRevokeReasonMissing] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<{
@@ -163,18 +167,30 @@ export function AdminNodeDetailPage(): React.ReactElement {
     );
   };
 
+  // The typed reason, trimmed, or null after showing that one is needed.
+  const takePublicationReason = (): string | null => {
+    const reason = publicationReason.trim();
+    setPublicationReasonMissing(reason === '');
+    return reason === '' ? null : reason;
+  };
+
   const handlePublish = async (overrideEtag?: string) => {
+    const reason = takePublicationReason();
+    if (reason === null) {
+      return;
+    }
     setActionError(null);
     try {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.publishNode(
         node.node_id,
         effectiveEtag,
-        `publish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}`,
-        'Publish node to member service',
+        `publish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
+        reason,
         selectedGroupIds,
       );
       setActiveOp(op);
+      setPublicationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'groups'] });
     } catch (err) {
@@ -187,17 +203,22 @@ export function AdminNodeDetailPage(): React.ReactElement {
   };
 
   const handleUnpublish = async (overrideEtag?: string) => {
+    const reason = takePublicationReason();
+    if (reason === null) {
+      return;
+    }
     setActionError(null);
     try {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.unpublishNode(
         node.node_id,
         effectiveEtag,
-        `unpublish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}`,
-        'Unpublish node from member service',
+        `unpublish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
+        reason,
         selectedGroupIds,
       );
       setActiveOp(op);
+      setPublicationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'groups'] });
     } catch (err) {
@@ -210,17 +231,22 @@ export function AdminNodeDetailPage(): React.ReactElement {
   };
 
   const handleDisable = async (overrideEtag?: string) => {
+    const reason = takePublicationReason();
+    if (reason === null) {
+      return;
+    }
     setActionError(null);
     try {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.disableNode(
         node.node_id,
         effectiveEtag,
-        `disable:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}`,
-        'Disable node from member service',
+        `disable:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
+        reason,
         selectedGroupIds,
       );
       setActiveOp(op);
+      setPublicationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'groups'] });
     } catch (err) {
@@ -874,6 +900,26 @@ export function AdminNodeDetailPage(): React.ReactElement {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="form-group" style={{ marginTop: '0.75rem' }}>
+          <label htmlFor="node-publication-reason">
+            {t('admin.nodeDetail.pubActions.reason')}
+          </label>
+          <input
+            id="node-publication-reason"
+            data-testid="node-publication-reason"
+            value={publicationReason}
+            maxLength={500}
+            aria-required="true"
+            aria-invalid={publicationReasonMissing}
+            disabled={isRevokedOrRetired}
+            onChange={(e) => setPublicationReason(e.target.value)}
+          />
+          <ReasonRequired
+            show={publicationReasonMissing}
+            testId="node-publication-reason-required"
+          />
         </div>
 
         <div
