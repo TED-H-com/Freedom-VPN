@@ -196,7 +196,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('verified-success-summary')).toHaveTextContent('1');
     expect(
       screen.getByTestId(`target-bucket-${SAFETY_FAILED_NODE_ID}`),
-    ).toHaveTextContent('rolled_back');
+    ).toHaveTextContent('已自動退回');
 
     // D-048 target policy evidence: reported target vs not-reported target
     expect(screen.getByTestId(`target-policy-gen-${PRIMARY_NODE_ID}`)).toHaveTextContent(
@@ -670,15 +670,22 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('target-detail-previous-release-id')).toHaveTextContent(
       '6d2797d0-b9a5-4724-96af-9b3039d351b1',
     );
+    // Health check names and results are in words; 未通過 is "failed".
+    const restoredProbe = within(restoredCard).getByTestId(
+      'restored-health-check-tunnel_probe',
+    );
+    expect(restoredProbe).toHaveTextContent('通道探測');
+    expect(within(restoredProbe).getByText('通過')).toBeInTheDocument();
     expect(
-      within(restoredCard).getByTestId('restored-health-check-tunnel_probe'),
-    ).toHaveTextContent('passed');
+      within(
+        within(candidateCard).getByTestId('candidate-health-check-tunnel_probe'),
+      ).getByText('未通過'),
+    ).toBeInTheDocument();
     expect(
-      within(candidateCard).getByTestId('candidate-health-check-tunnel_probe'),
-    ).toHaveTextContent('failed');
-    expect(
-      within(candidateCard).getByTestId('candidate-health-check-processes'),
-    ).toHaveTextContent('passed');
+      within(
+        within(candidateCard).getByTestId('candidate-health-check-processes'),
+      ).getByText('通過'),
+    ).toBeInTheDocument();
 
     // 2. Null candidate_health on rolled_back target (e.g. rolled back before candidate health check ran)
     setMockRolledBackCandidateHealth('null');
@@ -694,9 +701,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('target-detail-previous-release-id')).toHaveTextContent(
       '6d2797d0-b9a5-4724-96af-9b3039d351b1',
     );
-    expect(screen.getByTestId('restored-health-check-tunnel_probe')).toHaveTextContent(
-      'passed',
-    );
+    expect(
+      within(screen.getByTestId('restored-health-check-tunnel_probe')).getByText('通過'),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('target-detail-candidate-health-null')).toHaveTextContent(
       '尚未回報候選版本的健康檢查',
     );
