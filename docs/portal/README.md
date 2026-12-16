@@ -40,8 +40,9 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 - `src/mocks/handlers.ts` serves responses derived from those fixtures so mock responses cannot drift from `contracts/openapi.yaml`.
 - `src/mocks/__tests__/contract_examples.test.ts` verifies every imported example's required keys, decimal-string fields (`^(0|[1-9][0-9]*)$`), UTC RFC 3339 timestamps ending in `Z`, and enum values against the generated union members.
 
-### 4a. Page names and the missing page
+### 4a. Page names, focus after navigation and the missing page
 - Every routed address names its page in the browser tab, in the chosen language, as "page name | Freedom VPN" (`pageTitleKey` and `documentTitle` in `src/lib/pageTitles.ts`, set by `AppLayout.tsx` on every address and language change). A new route needs a row in `PAGE_TITLES`; `Test18_EveryRoutedAddressHasAPageName` in `src/lib/__tests__/page_titles.test.ts` lists the routed addresses.
+- Moving to another page, by the side menu or a link inside a page, puts focus on the main region (`#main-content`), so a keyboard or screen reader user starts at the new page instead of on a link that is no longer what they read. The first page, the start address that only sends the reader on, and a language switch leave focus where it was (`AppLayout.tsx`; tests `Test18_*` in `src/pages/__tests__/focus_on_navigation.test.tsx`). The main region draws no focus ring, since it is not a control.
 - An address the portal has no page for shows `NotFoundPage` (`src/pages/common/NotFoundPage.tsx`), which says the page was not found and links back to the start page, instead of an empty frame (tests `Test18_*` in `src/pages/__tests__/page_titles.test.tsx`).
 
 ### 5. Live Control Plane Dev Stack & Playwright E2E (`apps/portal/e2e/`)

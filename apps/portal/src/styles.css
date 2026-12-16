@@ -504,6 +504,12 @@ a:hover {
   min-width: 0;
 }
 
+/* The main region takes focus when the page changes. It is not a control, so
+   it draws no focus ring; the controls inside it keep theirs. */
+.main-content:focus {
+  outline: none;
+}
+
 .device-filters {
   align-items: end;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));

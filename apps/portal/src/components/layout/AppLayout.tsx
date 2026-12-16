@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useSession, type MockPersona } from '../../context/SessionContext';
 import { useI18n, type Locale, type TranslationKey } from '../../i18n';
@@ -37,6 +37,21 @@ export function AppLayout(): React.ReactElement {
     const key = pageTitleKey(pathname);
     document.title = documentTitle(key ? t(key) : null);
   }, [pathname, t]);
+
+  // Moving to another page puts focus at the start of the new page, so a
+  // keyboard or screen reader user is not left on a link that is no longer
+  // what they are reading. The first page, and the start address that only
+  // sends the reader on, keep the browser's own focus.
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPathname = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = previousPathname.current;
+    previousPathname.current = pathname;
+    if (previous === null || previous === '/' || previous === pathname) {
+      return;
+    }
+    mainRef.current?.focus();
+  }, [pathname]);
 
   const handlePersonaChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const next = e.target.value as MockPersona;
@@ -258,7 +273,7 @@ export function AppLayout(): React.ReactElement {
           </ul>
         </nav>
 
-        <main id="main-content" className="main-content" tabIndex={-1}>
+        <main id="main-content" className="main-content" tabIndex={-1} ref={mainRef}>
           <Outlet />
         </main>
       </div>
