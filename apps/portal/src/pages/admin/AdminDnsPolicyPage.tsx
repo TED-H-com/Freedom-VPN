@@ -5,6 +5,7 @@ import {
   ApiError,
   apiClient,
   buildDnsPolicyViewModel,
+  createUuidV4,
   type DnsProfilePayload,
   type OperationResource,
   type PolicyDefinition,
@@ -101,7 +102,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
         {
           // A fresh random ID: control refuses a rule ID that another rule
           // already uses, in this rule set or in any other the profile pins.
-          rule_id: crypto.randomUUID(),
+          rule_id: createUuidV4(),
           profile_id: dns.profile_code,
           domain: validation.canonicalDomain,
           include_subdomains: includeSubdomains,
