@@ -12,6 +12,7 @@ import {
   incarnationStateLabel,
 } from '../../lib/nodeStateWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 const INSTALLS_PAGE_LIMIT = 50;
 
@@ -59,108 +60,103 @@ export function NodeInstallsSection({ nodeId }: { nodeId: string }): React.React
         <div data-testid="node-installs-none">{t('admin.nodeDetail.installs.none')}</div>
       )}
       {items.length > 0 && (
-        <div className="table-wrapper">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t('admin.nodeDetail.installs.col.install')}</th>
-                <th>{t('admin.nodeDetail.installs.col.state')}</th>
-                <th>{t('admin.nodeDetail.installs.col.installedAt')}</th>
-                <th>{t('admin.nodeDetail.installs.col.retiredAt')}</th>
-                <th>{t('admin.nodeDetail.installs.col.key')}</th>
-                <th>{t('admin.nodeDetail.installs.col.usage')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((install) => {
-                const id = install.incarnation_id;
-                return (
-                  <tr key={id} data-testid={`node-install-row-${id}`}>
-                    <td>
-                      <div className="mono" style={{ fontSize: '0.75rem' }}>
-                        {id}
-                      </div>
-                      {install.current && (
-                        <span
-                          className="badge badge-info"
-                          data-testid={`node-install-current-${id}`}
-                        >
-                          {t('admin.nodeDetail.installs.current')}
-                        </span>
-                      )}
-                      <div style={{ fontSize: '0.75rem' }}>
-                        {t('admin.nodeDetail.installs.enrollment', {
-                          id: install.enrollment_id,
-                        })}
-                      </div>
-                    </td>
-                    <td
-                      data-testid={`node-install-state-${id}`}
-                      data-state={install.state}
-                    >
+        <TableRegion label={t('admin.nodeDetail.installs.title')}>
+          <thead>
+            <tr>
+              <th>{t('admin.nodeDetail.installs.col.install')}</th>
+              <th>{t('admin.nodeDetail.installs.col.state')}</th>
+              <th>{t('admin.nodeDetail.installs.col.installedAt')}</th>
+              <th>{t('admin.nodeDetail.installs.col.retiredAt')}</th>
+              <th>{t('admin.nodeDetail.installs.col.key')}</th>
+              <th>{t('admin.nodeDetail.installs.col.usage')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((install) => {
+              const id = install.incarnation_id;
+              return (
+                <tr key={id} data-testid={`node-install-row-${id}`}>
+                  <td>
+                    <div className="mono" style={{ fontSize: '0.75rem' }}>
+                      {id}
+                    </div>
+                    {install.current && (
                       <span
-                        className={`badge ${incarnationStateBadgeClass(install.state)}`}
+                        className="badge badge-info"
+                        data-testid={`node-install-current-${id}`}
                       >
-                        {inWords(incarnationStateLabel(install.state), install.state)}
+                        {t('admin.nodeDetail.installs.current')}
                       </span>
-                      {install.retire_reason !== null && (
-                        <div
-                          style={{ fontSize: '0.75rem' }}
-                          data-testid={`node-install-reason-${id}`}
-                          data-reason={install.retire_reason}
-                        >
-                          {inWords(
-                            incarnationRetireReasonLabel(install.retire_reason),
-                            install.retire_reason,
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      style={{ fontSize: '0.75rem' }}
-                      data-testid={`node-install-installed-${id}`}
+                    )}
+                    <div style={{ fontSize: '0.75rem' }}>
+                      {t('admin.nodeDetail.installs.enrollment', {
+                        id: install.enrollment_id,
+                      })}
+                    </div>
+                  </td>
+                  <td data-testid={`node-install-state-${id}`} data-state={install.state}>
+                    <span
+                      className={`badge ${incarnationStateBadgeClass(install.state)}`}
                     >
-                      {formatLocaleWithUtc(install.bound_at, locale)}
-                    </td>
-                    <td
-                      style={{ fontSize: '0.75rem' }}
-                      data-testid={`node-install-retired-${id}`}
-                    >
-                      {install.retired_at !== null
-                        ? formatLocaleWithUtc(install.retired_at, locale)
-                        : t('admin.nodeDetail.installs.notRetired')}
-                    </td>
-                    <td
-                      className="mono"
-                      style={{ fontSize: '0.7rem', wordBreak: 'break-all' }}
-                      data-testid={`node-install-key-${id}`}
-                    >
-                      {install.bound_public_key_sha256}
-                    </td>
-                    <td
-                      style={{ fontSize: '0.75rem' }}
-                      data-testid={`node-install-usage-${id}`}
-                    >
-                      <div>
-                        {t('admin.nodeDetail.installs.usage', {
-                          up: formatBytesDual(install.usage.upload_bytes),
-                          down: formatBytesDual(install.usage.download_bytes),
-                        })}
+                      {inWords(incarnationStateLabel(install.state), install.state)}
+                    </span>
+                    {install.retire_reason !== null && (
+                      <div
+                        style={{ fontSize: '0.75rem' }}
+                        data-testid={`node-install-reason-${id}`}
+                        data-reason={install.retire_reason}
+                      >
+                        {inWords(
+                          incarnationRetireReasonLabel(install.retire_reason),
+                          install.retire_reason,
+                        )}
                       </div>
-                      <div>
-                        {install.usage.through !== null
-                          ? t('admin.nodeDetail.installs.lastReport', {
-                              time: formatLocaleWithUtc(install.usage.through, locale),
-                            })
-                          : t('admin.nodeDetail.installs.noReport')}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    )}
+                  </td>
+                  <td
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`node-install-installed-${id}`}
+                  >
+                    {formatLocaleWithUtc(install.bound_at, locale)}
+                  </td>
+                  <td
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`node-install-retired-${id}`}
+                  >
+                    {install.retired_at !== null
+                      ? formatLocaleWithUtc(install.retired_at, locale)
+                      : t('admin.nodeDetail.installs.notRetired')}
+                  </td>
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.7rem', wordBreak: 'break-all' }}
+                    data-testid={`node-install-key-${id}`}
+                  >
+                    {install.bound_public_key_sha256}
+                  </td>
+                  <td
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`node-install-usage-${id}`}
+                  >
+                    <div>
+                      {t('admin.nodeDetail.installs.usage', {
+                        up: formatBytesDual(install.usage.upload_bytes),
+                        down: formatBytesDual(install.usage.download_bytes),
+                      })}
+                    </div>
+                    <div>
+                      {install.usage.through !== null
+                        ? t('admin.nodeDetail.installs.lastReport', {
+                            time: formatLocaleWithUtc(install.usage.through, locale),
+                          })
+                        : t('admin.nodeDetail.installs.noReport')}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TableRegion>
       )}
       {(cursorHistory.length > 0 || nextCursor) && (
         <div

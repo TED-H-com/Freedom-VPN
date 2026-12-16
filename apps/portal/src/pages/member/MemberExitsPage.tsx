@@ -5,6 +5,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   available: 'member.exits.availability.available',
@@ -53,50 +54,48 @@ export function MemberExitsPage(): React.ReactElement {
 
       {exitsQuery.data && (
         <div className="card">
-          <div className="table-wrapper">
-            <table className="data-table" data-testid="member-exits-table">
-              <thead>
+          <TableRegion label={t('member.exits.title')} testId="member-exits-table">
+            <thead>
+              <tr>
+                <th>{t('member.exits.col.name')}</th>
+                <th>{t('member.exits.col.region')}</th>
+                <th>{t('member.exits.col.status')}</th>
+                <th>{t('member.exits.col.notes')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
                 <tr>
-                  <th>{t('member.exits.col.name')}</th>
-                  <th>{t('member.exits.col.region')}</th>
-                  <th>{t('member.exits.col.status')}</th>
-                  <th>{t('member.exits.col.notes')}</th>
+                  <td colSpan={4} data-testid="member-exits-empty">
+                    {t('member.exits.empty')}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {items.length === 0 && (
-                  <tr>
-                    <td colSpan={4} data-testid="member-exits-empty">
-                      {t('member.exits.empty')}
-                    </td>
-                  </tr>
-                )}
-                {items.map((exit) => (
-                  <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
-                    <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
-                    <td className="mono">{exit.region}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          exit.availability === 'available'
-                            ? 'badge-success'
-                            : 'badge-warning'
-                        }`}
-                        data-availability={exit.availability}
-                      >
-                        {t(AVAILABILITY_LABEL[exit.availability])}
-                      </span>
-                    </td>
-                    <td data-testid={`member-exit-note-${exit.exit_id}`}>
-                      {exit.note
-                        ? (exit.note[locale] ?? exit.note['zh-TW'])
-                        : t('common.none')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              )}
+              {items.map((exit) => (
+                <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
+                  <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
+                  <td className="mono">{exit.region}</td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        exit.availability === 'available'
+                          ? 'badge-success'
+                          : 'badge-warning'
+                      }`}
+                      data-availability={exit.availability}
+                    >
+                      {t(AVAILABILITY_LABEL[exit.availability])}
+                    </span>
+                  </td>
+                  <td data-testid={`member-exit-note-${exit.exit_id}`}>
+                    {exit.note
+                      ? (exit.note[locale] ?? exit.note['zh-TW'])
+                      : t('common.none')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableRegion>
         </div>
       )}
     </div>

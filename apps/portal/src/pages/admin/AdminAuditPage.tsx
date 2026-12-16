@@ -14,6 +14,7 @@ import {
   auditResultLabel,
 } from '../../lib/auditWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminAuditPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -115,82 +116,80 @@ export function AdminAuditPage(): React.ReactElement {
           </div>
         </div>
 
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="audit-table">
-            <thead>
-              <tr>
-                <th>{t('admin.audit.col.time')}</th>
-                <th>{t('admin.audit.col.actor')}</th>
-                <th>{t('admin.audit.col.action')}</th>
-                <th>{t('admin.audit.col.trace')}</th>
-                <th>{t('admin.audit.col.result')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((evt) => {
-                const actorLabel = auditActorLabel(evt.actor.type);
-                const resourceLabel = auditResourceLabel(evt.resource.type);
-                const resultLabel = auditResultLabel(evt.result);
-                return (
-                  <tr
-                    key={evt.audit_event_id}
-                    data-testid={`audit-row-${evt.audit_event_id}`}
+        <TableRegion label={t('admin.audit.title')} testId="audit-table">
+          <thead>
+            <tr>
+              <th>{t('admin.audit.col.time')}</th>
+              <th>{t('admin.audit.col.actor')}</th>
+              <th>{t('admin.audit.col.action')}</th>
+              <th>{t('admin.audit.col.trace')}</th>
+              <th>{t('admin.audit.col.result')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((evt) => {
+              const actorLabel = auditActorLabel(evt.actor.type);
+              const resourceLabel = auditResourceLabel(evt.resource.type);
+              const resultLabel = auditResultLabel(evt.result);
+              return (
+                <tr
+                  key={evt.audit_event_id}
+                  data-testid={`audit-row-${evt.audit_event_id}`}
+                >
+                  <td
+                    style={{ fontSize: '0.8rem' }}
+                    data-testid={`audit-occurred-at-${evt.audit_event_id}`}
                   >
-                    <td
-                      style={{ fontSize: '0.8rem' }}
-                      data-testid={`audit-occurred-at-${evt.audit_event_id}`}
+                    {formatLocaleWithUtc(evt.occurred_at, locale)}
+                  </td>
+                  <td>
+                    <div className="mono">{evt.actor.id}</div>
+                    <span className="badge badge-neutral">
+                      {actorLabel ? t(actorLabel) : evt.actor.type}
+                    </span>
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{evt.action}</div>
+                    <div style={{ fontSize: '0.75rem' }}>
+                      {resourceLabel ? t(resourceLabel) : evt.resource.type}{' '}
+                      <span className="mono">{evt.resource.id}</span>
+                    </div>
+                  </td>
+                  <td className="mono" style={{ fontSize: '0.75rem' }}>
+                    <div>
+                      {t('admin.audit.requestRef', { id: String(evt.request_id) })}
+                    </div>
+                    <div>
+                      {t('admin.audit.operationRef', {
+                        id: String(evt.operation_id ?? '-'),
+                      })}
+                    </div>
+                  </td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        evt.result === 'succeeded' ? 'badge-success' : 'badge-danger'
+                      }`}
                     >
-                      {formatLocaleWithUtc(evt.occurred_at, locale)}
-                    </td>
-                    <td>
-                      <div className="mono">{evt.actor.id}</div>
-                      <span className="badge badge-neutral">
-                        {actorLabel ? t(actorLabel) : evt.actor.type}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{evt.action}</div>
-                      <div style={{ fontSize: '0.75rem' }}>
-                        {resourceLabel ? t(resourceLabel) : evt.resource.type}{' '}
-                        <span className="mono">{evt.resource.id}</span>
-                      </div>
-                    </td>
-                    <td className="mono" style={{ fontSize: '0.75rem' }}>
-                      <div>
-                        {t('admin.audit.requestRef', { id: String(evt.request_id) })}
-                      </div>
-                      <div>
-                        {t('admin.audit.operationRef', {
-                          id: String(evt.operation_id ?? '-'),
-                        })}
-                      </div>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          evt.result === 'succeeded' ? 'badge-success' : 'badge-danger'
-                        }`}
-                      >
-                        {resultLabel ? t(resultLabel) : evt.result}
-                      </span>
-                      <div
-                        className="mono"
-                        style={{
-                          fontSize: '0.75rem',
-                          marginTop: '0.25rem',
-                          color: 'var(--color-text-muted)',
-                        }}
-                      >
-                        {JSON.stringify(evt.changes?.before ?? null)} →{' '}
-                        {JSON.stringify(evt.changes?.after ?? null)}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      {resultLabel ? t(resultLabel) : evt.result}
+                    </span>
+                    <div
+                      className="mono"
+                      style={{
+                        fontSize: '0.75rem',
+                        marginTop: '0.25rem',
+                        color: 'var(--color-text-muted)',
+                      }}
+                    >
+                      {JSON.stringify(evt.changes?.before ?? null)} →{' '}
+                      {JSON.stringify(evt.changes?.after ?? null)}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div

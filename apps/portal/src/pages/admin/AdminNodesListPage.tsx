@@ -21,6 +21,7 @@ import {
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
@@ -187,140 +188,138 @@ export function AdminNodesListPage(): React.ReactElement {
           </div>
         </div>
 
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="nodes-table">
-            <thead>
-              <tr>
-                <th>{t('admin.nodes.col.node')}</th>
-                <th>{t('admin.nodes.col.publication')}</th>
-                <th>{t('admin.nodes.col.controlOnline')}</th>
-                <th>{t('admin.nodes.col.dataAvailable')}</th>
-                <th>{t('admin.nodes.col.policyValid')}</th>
-                <th>{t('admin.nodes.col.updateComplete')}</th>
-                <th>{t('admin.nodes.col.summary')}</th>
-                <th>{t('admin.nodes.col.actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.map((node) => {
-                const health = deriveNodeHealthDimensions(node);
-                const controlWords = inWords(
-                  controlStatusLabel(node.control_status),
-                  node.control_status,
-                );
-                return (
-                  <tr key={node.node_id} data-testid={`node-row-${node.node_id}`}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{node.name ?? node.node_id}</div>
-                      <div
-                        style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                        data-testid={`node-identity-${node.node_id}`}
+        <TableRegion label={t('admin.nodes.title')} testId="nodes-table">
+          <thead>
+            <tr>
+              <th>{t('admin.nodes.col.node')}</th>
+              <th>{t('admin.nodes.col.publication')}</th>
+              <th>{t('admin.nodes.col.controlOnline')}</th>
+              <th>{t('admin.nodes.col.dataAvailable')}</th>
+              <th>{t('admin.nodes.col.policyValid')}</th>
+              <th>{t('admin.nodes.col.updateComplete')}</th>
+              <th>{t('admin.nodes.col.summary')}</th>
+              <th>{t('admin.nodes.col.actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredItems.map((node) => {
+              const health = deriveNodeHealthDimensions(node);
+              const controlWords = inWords(
+                controlStatusLabel(node.control_status),
+                node.control_status,
+              );
+              return (
+                <tr key={node.node_id} data-testid={`node-row-${node.node_id}`}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{node.name ?? node.node_id}</div>
+                    <div
+                      style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                      data-testid={`node-identity-${node.node_id}`}
+                    >
+                      <span className="mono">{node.node_id}</span>
+                      {node.region ? ` · ${node.region}` : ''} ·{' '}
+                      {inWords(
+                        lifecycleStateLabel(node.lifecycle_state),
+                        node.lifecycle_state,
+                      )}
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{ fontSize: '0.8rem' }}>
+                      {t('admin.nodes.publicationDesired')}{' '}
+                      <span
+                        className="badge badge-info"
+                        data-testid={`node-publication-desired-${node.node_id}`}
                       >
-                        <span className="mono">{node.node_id}</span>
-                        {node.region ? ` · ${node.region}` : ''} ·{' '}
                         {inWords(
-                          lifecycleStateLabel(node.lifecycle_state),
-                          node.lifecycle_state,
+                          publicationIntentLabel(node.publication_intent),
+                          node.publication_intent,
                         )}
-                      </div>
-                    </td>
-                    <td>
-                      <div style={{ fontSize: '0.8rem' }}>
-                        {t('admin.nodes.publicationDesired')}{' '}
-                        <span
-                          className="badge badge-info"
-                          data-testid={`node-publication-desired-${node.node_id}`}
-                        >
-                          {inWords(
-                            publicationIntentLabel(node.publication_intent),
-                            node.publication_intent,
-                          )}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                        {t('admin.nodes.publicationObserved')}{' '}
-                        <span
-                          className={`badge ${
-                            node.publication_observed === 'active'
-                              ? 'badge-success'
-                              : 'badge-warning'
-                          }`}
-                          data-testid={`node-publication-observed-${node.node_id}`}
-                        >
-                          {inWords(
-                            publicationObservedLabel(node.publication_observed),
-                            node.publication_observed,
-                          )}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      {renderDimensionBadge(
-                        `node-control-${node.node_id}`,
-                        health.control_online,
-                        controlWords,
-                        controlWords,
-                      )}
-                    </td>
-                    <td>
-                      {renderDimensionBadge(
-                        `node-data-path-${node.node_id}`,
-                        health.data_path_available,
-                        t('admin.nodes.dataPath.forwarding'),
-                        t('admin.nodes.dataPath.stopped'),
-                      )}
-                    </td>
-                    <td>
-                      {renderDimensionBadge(
-                        `node-policy-${node.node_id}`,
-                        health.policy_and_isolation_valid,
-                        t('admin.nodes.policy.valid'),
-                        node.safety_status === 'passed'
-                          ? t('admin.nodes.policy.notApplied')
-                          : inWords(
-                              safetyStatusLabel(node.safety_status),
-                              node.safety_status,
-                            ),
-                      )}
-                    </td>
-                    <td>
-                      <div>
-                        {renderDimensionBadge(
-                          `node-update-${node.node_id}`,
-                          health.update_complete,
-                          t('admin.nodes.update.current'),
-                          t('admin.nodes.update.attention'),
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
+                      {t('admin.nodes.publicationObserved')}{' '}
+                      <span
+                        className={`badge ${
+                          node.publication_observed === 'active'
+                            ? 'badge-success'
+                            : 'badge-warning'
+                        }`}
+                        data-testid={`node-publication-observed-${node.node_id}`}
+                      >
+                        {inWords(
+                          publicationObservedLabel(node.publication_observed),
+                          node.publication_observed,
                         )}
-                      </div>
-                      <div
-                        style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
-                        data-testid={`node-releases-${node.node_id}`}
-                      >
-                        <span className="mono">
-                          {node.releases.current_release_id ?? t('common.none')}
-                        </span>{' '}
-                        →{' '}
-                        <span className="mono">
-                          {node.releases.desired_release_id ?? t('common.none')}
-                        </span>
-                      </div>
-                    </td>
-                    <td>{renderSummaryPhrase(node)}</td>
-                    <td>
-                      <Link
-                        to={`/admin/nodes/${node.node_id}`}
-                        className="btn btn-secondary"
-                        data-testid={`manage-node-${node.node_id}`}
-                      >
-                        {t('admin.nodes.viewDetail')}
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    {renderDimensionBadge(
+                      `node-control-${node.node_id}`,
+                      health.control_online,
+                      controlWords,
+                      controlWords,
+                    )}
+                  </td>
+                  <td>
+                    {renderDimensionBadge(
+                      `node-data-path-${node.node_id}`,
+                      health.data_path_available,
+                      t('admin.nodes.dataPath.forwarding'),
+                      t('admin.nodes.dataPath.stopped'),
+                    )}
+                  </td>
+                  <td>
+                    {renderDimensionBadge(
+                      `node-policy-${node.node_id}`,
+                      health.policy_and_isolation_valid,
+                      t('admin.nodes.policy.valid'),
+                      node.safety_status === 'passed'
+                        ? t('admin.nodes.policy.notApplied')
+                        : inWords(
+                            safetyStatusLabel(node.safety_status),
+                            node.safety_status,
+                          ),
+                    )}
+                  </td>
+                  <td>
+                    <div>
+                      {renderDimensionBadge(
+                        `node-update-${node.node_id}`,
+                        health.update_complete,
+                        t('admin.nodes.update.current'),
+                        t('admin.nodes.update.attention'),
+                      )}
+                    </div>
+                    <div
+                      style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
+                      data-testid={`node-releases-${node.node_id}`}
+                    >
+                      <span className="mono">
+                        {node.releases.current_release_id ?? t('common.none')}
+                      </span>{' '}
+                      →{' '}
+                      <span className="mono">
+                        {node.releases.desired_release_id ?? t('common.none')}
+                      </span>
+                    </div>
+                  </td>
+                  <td>{renderSummaryPhrase(node)}</td>
+                  <td>
+                    <Link
+                      to={`/admin/nodes/${node.node_id}`}
+                      className="btn btn-secondary"
+                      data-testid={`manage-node-${node.node_id}`}
+                    >
+                      {t('admin.nodes.viewDetail')}
+                    </Link>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div

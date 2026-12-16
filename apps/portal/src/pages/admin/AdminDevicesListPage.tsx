@@ -23,6 +23,7 @@ import {
   deviceStatusLabel,
 } from '../../lib/memberWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
 
@@ -324,136 +325,135 @@ export function AdminDevicesListPage(): React.ReactElement {
           </div>
         </form>
 
-        <div className="table-wrapper">
-          <table className="data-table device-table" data-testid="admin-devices-table">
-            <thead>
+        <TableRegion
+          label={t('admin.devices.title')}
+          testId="admin-devices-table"
+          className="data-table device-table"
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.devices.col.member')}</th>
+              <th>{t('admin.devices.col.device')}</th>
+              <th>{t('admin.devices.col.status')}</th>
+              <th>{t('admin.devices.col.unconfirmedSince')}</th>
+              <th>{t('admin.devices.col.actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 ? (
               <tr>
-                <th>{t('admin.devices.col.member')}</th>
-                <th>{t('admin.devices.col.device')}</th>
-                <th>{t('admin.devices.col.status')}</th>
-                <th>{t('admin.devices.col.unconfirmedSince')}</th>
-                <th>{t('admin.devices.col.actions')}</th>
+                <td
+                  colSpan={5}
+                  data-testid="admin-devices-empty-row"
+                  style={{
+                    textAlign: 'center',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  {t(
+                    devicesQuery.isPending
+                      ? 'admin.devices.loading'
+                      : devicesQuery.isError
+                        ? 'admin.devices.loadFailed'
+                        : 'admin.devices.empty',
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={5}
-                    data-testid="admin-devices-empty-row"
-                    style={{
-                      textAlign: 'center',
-                      color: 'var(--text-muted)',
-                    }}
+            ) : (
+              items.map((dev) => {
+                const unconfirmed = isDeviceAuthorizationUnconfirmed(dev);
+                return (
+                  <tr
+                    key={dev.device_id}
+                    data-testid={`admin-device-row-${dev.device_id}`}
                   >
-                    {t(
-                      devicesQuery.isPending
-                        ? 'admin.devices.loading'
-                        : devicesQuery.isError
-                          ? 'admin.devices.loadFailed'
-                          : 'admin.devices.empty',
-                    )}
-                  </td>
-                </tr>
-              ) : (
-                items.map((dev) => {
-                  const unconfirmed = isDeviceAuthorizationUnconfirmed(dev);
-                  return (
-                    <tr
-                      key={dev.device_id}
-                      data-testid={`admin-device-row-${dev.device_id}`}
-                    >
-                      <td className="mono" style={{ fontSize: '0.8rem' }}>
-                        <Link
-                          to={`/admin/members/${dev.member_id}`}
-                          data-testid={`admin-device-member-link-${dev.device_id}`}
-                        >
-                          {dev.member_id}
-                        </Link>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{dev.name}</div>
-                        <div
-                          className="mono"
-                          style={{
-                            fontSize: '0.75rem',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          {dev.device_id} ·{' '}
-                          <span data-testid={`admin-device-platform-${dev.device_id}`}>
-                            {inWords(
-                              devicePlatformLabel(dev.platform ?? 'unknown'),
-                              String(dev.platform),
-                            )}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '0.35rem',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <span
-                            className={`badge ${
-                              dev.status === 'authorized'
-                                ? 'badge-success'
-                                : dev.status === 'pending'
-                                  ? 'badge-warning'
-                                  : 'badge-danger'
-                            }`}
-                            data-testid={`admin-device-status-${dev.device_id}`}
-                            data-status={dev.status}
-                          >
-                            {inWords(deviceStatusLabel(dev.status), dev.status)}
-                          </span>
-                          {unconfirmed && (
-                            <span
-                              className="badge badge-warning"
-                              data-testid={`admin-device-unconfirmed-badge-${dev.device_id}`}
-                            >
-                              {t('member.devices.status.authorizationUnconfirmedBadge')}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.8rem' }}
-                        data-testid={`admin-device-unconfirmed-since-${dev.device_id}`}
+                    <td className="mono" style={{ fontSize: '0.8rem' }}>
+                      <Link
+                        to={`/admin/members/${dev.member_id}`}
+                        data-testid={`admin-device-member-link-${dev.device_id}`}
                       >
-                        {dev.authorization_unconfirmed_since
-                          ? formatLocaleWithUtc(
-                              dev.authorization_unconfirmed_since,
-                              locale,
-                            )
-                          : '—'}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          disabled={isSubmitting}
-                          data-testid={`admin-reauthorize-device-btn-${dev.device_id}`}
-                          onClick={() => {
-                            setActionError(null);
-                            setConfirmDevice(dev);
-                          }}
+                        {dev.member_id}
+                      </Link>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{dev.name}</div>
+                      <div
+                        className="mono"
+                        style={{
+                          fontSize: '0.75rem',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {dev.device_id} ·{' '}
+                        <span data-testid={`admin-device-platform-${dev.device_id}`}>
+                          {inWords(
+                            devicePlatformLabel(dev.platform ?? 'unknown'),
+                            String(dev.platform),
+                          )}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: '0.35rem',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <span
+                          className={`badge ${
+                            dev.status === 'authorized'
+                              ? 'badge-success'
+                              : dev.status === 'pending'
+                                ? 'badge-warning'
+                                : 'badge-danger'
+                          }`}
+                          data-testid={`admin-device-status-${dev.device_id}`}
+                          data-status={dev.status}
                         >
-                          {t('admin.devices.reauthorizeBtn')}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                          {inWords(deviceStatusLabel(dev.status), dev.status)}
+                        </span>
+                        {unconfirmed && (
+                          <span
+                            className="badge badge-warning"
+                            data-testid={`admin-device-unconfirmed-badge-${dev.device_id}`}
+                          >
+                            {t('member.devices.status.authorizationUnconfirmedBadge')}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.8rem' }}
+                      data-testid={`admin-device-unconfirmed-since-${dev.device_id}`}
+                    >
+                      {dev.authorization_unconfirmed_since
+                        ? formatLocaleWithUtc(dev.authorization_unconfirmed_since, locale)
+                        : '—'}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={isSubmitting}
+                        data-testid={`admin-reauthorize-device-btn-${dev.device_id}`}
+                        onClick={() => {
+                          setActionError(null);
+                          setConfirmDevice(dev);
+                        }}
+                      >
+                        {t('admin.devices.reauthorizeBtn')}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div

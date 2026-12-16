@@ -40,6 +40,7 @@ import {
 import { NodeInstallsSection } from './NodeInstallsSection';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
@@ -581,165 +582,165 @@ export function AdminNodeDetailPage(): React.ReactElement {
           </div>
         )}
 
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t('admin.nodeDetail.field.setting')}</th>
-                <th>{t('admin.nodeDetail.field.desired')}</th>
-                <th>{t('admin.nodeDetail.field.observed')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>{t('admin.nodeDetail.field.publication')}</td>
-                <td>
-                  <span className="badge badge-info" data-testid="desired-publication">
-                    {inWords(
-                      publicationIntentLabel(node.publication_intent),
-                      node.publication_intent,
-                    )}
-                  </span>
-                </td>
-                <td>
-                  <span
-                    className={`badge ${
-                      node.publication_observed === 'active'
-                        ? 'badge-success'
-                        : 'badge-warning'
-                    }`}
-                    data-testid="observed-publication"
-                  >
-                    {inWords(
-                      publicationObservedLabel(node.publication_observed),
-                      node.publication_observed,
-                    )}{' '}
-                    (
-                    {t('admin.nodeDetail.peerRef', {
-                      peer: String(node.netbird_peer_id ?? t('common.unknown')),
-                    })}
-                    )
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.configGen')}</td>
-                <td className="mono" data-testid="desired-config-gen">
-                  {node.config_generation.desired}
-                </td>
-                <td className="mono" data-testid="observed-config-gen">
-                  {node.config_generation.applied ?? '-'}
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.release')}</td>
-                <td className="mono">{node.releases.desired_release_id ?? '-'}</td>
-                <td className="mono">
-                  {t('admin.nodeDetail.releaseObserved', {
-                    current: String(node.releases.current_release_id ?? '-'),
-                    lastGood: String(node.releases.last_good_release_id ?? '-'),
+        <TableRegion
+          label={t('admin.nodeDetail.desiredVsObserved.title')}
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.nodeDetail.field.setting')}</th>
+              <th>{t('admin.nodeDetail.field.desired')}</th>
+              <th>{t('admin.nodeDetail.field.observed')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t('admin.nodeDetail.field.publication')}</td>
+              <td>
+                <span className="badge badge-info" data-testid="desired-publication">
+                  {inWords(
+                    publicationIntentLabel(node.publication_intent),
+                    node.publication_intent,
+                  )}
+                </span>
+              </td>
+              <td>
+                <span
+                  className={`badge ${
+                    node.publication_observed === 'active'
+                      ? 'badge-success'
+                      : 'badge-warning'
+                  }`}
+                  data-testid="observed-publication"
+                >
+                  {inWords(
+                    publicationObservedLabel(node.publication_observed),
+                    node.publication_observed,
+                  )}{' '}
+                  (
+                  {t('admin.nodeDetail.peerRef', {
+                    peer: String(node.netbird_peer_id ?? t('common.unknown')),
                   })}
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.memberGroups')}</td>
-                <td data-testid="node-attached-groups">
-                  {attachedGroupIds.length === 0 ? (
-                    <span className="text-muted">
-                      {t('admin.nodeDetail.attachedGroups.none')}
-                    </span>
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      {attachedGroupIds.map((gid) => (
-                        <span
-                          key={gid}
-                          className="badge badge-info mono"
-                          data-testid={`node-attached-group-badge-${gid}`}
-                        >
-                          {resolveGroupLabel(gid)}
-                        </span>
-                      ))}
+                  )
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.configGen')}</td>
+              <td className="mono" data-testid="desired-config-gen">
+                {node.config_generation.desired}
+              </td>
+              <td className="mono" data-testid="observed-config-gen">
+                {node.config_generation.applied ?? '-'}
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.release')}</td>
+              <td className="mono">{node.releases.desired_release_id ?? '-'}</td>
+              <td className="mono">
+                {t('admin.nodeDetail.releaseObserved', {
+                  current: String(node.releases.current_release_id ?? '-'),
+                  lastGood: String(node.releases.last_good_release_id ?? '-'),
+                })}
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.memberGroups')}</td>
+              <td data-testid="node-attached-groups">
+                {attachedGroupIds.length === 0 ? (
+                  <span className="text-muted">
+                    {t('admin.nodeDetail.attachedGroups.none')}
+                  </span>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    {attachedGroupIds.map((gid) => (
+                      <span
+                        key={gid}
+                        className="badge badge-info mono"
+                        data-testid={`node-attached-group-badge-${gid}`}
+                      >
+                        {resolveGroupLabel(gid)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </td>
+              <td className="mono" data-testid="observed-member-forwarding">
+                <div>
+                  {t('admin.nodeDetail.forwardingObserved', {
+                    value: node.member_forwarding_observed
+                      ? t('common.yes')
+                      : t('common.no'),
+                  })}
+                </div>
+                {nodeWithReasons.forwarding_block_reasons &&
+                  nodeWithReasons.forwarding_block_reasons.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.35rem',
+                        marginTop: '0.35rem',
+                      }}
+                      data-testid="node-forwarding-block-reasons"
+                    >
+                      {nodeWithReasons.forwarding_block_reasons.map((reason) =>
+                        reason === 'awaiting_member_grants' ? (
+                          <span
+                            key={reason}
+                            className="badge badge-warning"
+                            data-testid="forwarding-block-reason-awaiting_member_grants"
+                          >
+                            {reason}: {t('admin.nodeDetail.provisionalLease.waitingCopy')}
+                          </span>
+                        ) : reason === 'lease_expired' ? (
+                          <span
+                            key={reason}
+                            className="badge badge-danger"
+                            data-testid="forwarding-block-reason-lease_expired"
+                          >
+                            {reason}: {t('admin.nodeDetail.leaseExpired.failureCopy')}
+                          </span>
+                        ) : (
+                          <span
+                            key={reason}
+                            className="badge badge-danger mono"
+                            data-testid={`forwarding-block-reason-${reason}`}
+                          >
+                            {reason}
+                          </span>
+                        ),
+                      )}
                     </div>
                   )}
-                </td>
-                <td className="mono" data-testid="observed-member-forwarding">
-                  <div>
-                    {t('admin.nodeDetail.forwardingObserved', {
-                      value: node.member_forwarding_observed
-                        ? t('common.yes')
-                        : t('common.no'),
-                    })}
-                  </div>
-                  {nodeWithReasons.forwarding_block_reasons &&
-                    nodeWithReasons.forwarding_block_reasons.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          gap: '0.35rem',
-                          marginTop: '0.35rem',
-                        }}
-                        data-testid="node-forwarding-block-reasons"
-                      >
-                        {nodeWithReasons.forwarding_block_reasons.map((reason) =>
-                          reason === 'awaiting_member_grants' ? (
-                            <span
-                              key={reason}
-                              className="badge badge-warning"
-                              data-testid="forwarding-block-reason-awaiting_member_grants"
-                            >
-                              {reason}:{' '}
-                              {t('admin.nodeDetail.provisionalLease.waitingCopy')}
-                            </span>
-                          ) : reason === 'lease_expired' ? (
-                            <span
-                              key={reason}
-                              className="badge badge-danger"
-                              data-testid="forwarding-block-reason-lease_expired"
-                            >
-                              {reason}: {t('admin.nodeDetail.leaseExpired.failureCopy')}
-                            </span>
-                          ) : (
-                            <span
-                              key={reason}
-                              className="badge badge-danger mono"
-                              data-testid={`forwarding-block-reason-${reason}`}
-                            >
-                              {reason}
-                            </span>
-                          ),
-                        )}
-                      </div>
-                    )}
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.capacity')}</td>
-                <td className="mono">
-                  {node.capacity
-                    ? t('admin.nodeDetail.capacityValue', {
-                        up: formatBpsMbps(String(node.capacity.up_bps)),
-                        down: formatBpsMbps(String(node.capacity.down_bps)),
-                      })
-                    : '-'}
-                </td>
-                <td data-testid="node-safety-and-exit">
-                  {t('admin.nodeDetail.safetyAndExit', {
-                    safety: inWords(
-                      safetyStatusLabel(node.safety_status),
-                      node.safety_status,
-                    ),
-                    ip: String(
-                      node.observed_exit_ipv4 ??
-                        node.observed_exit_ipv6 ??
-                        t('common.unknown'),
-                    ),
-                  })}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.capacity')}</td>
+              <td className="mono">
+                {node.capacity
+                  ? t('admin.nodeDetail.capacityValue', {
+                      up: formatBpsMbps(String(node.capacity.up_bps)),
+                      down: formatBpsMbps(String(node.capacity.down_bps)),
+                    })
+                  : '-'}
+              </td>
+              <td data-testid="node-safety-and-exit">
+                {t('admin.nodeDetail.safetyAndExit', {
+                  safety: inWords(
+                    safetyStatusLabel(node.safety_status),
+                    node.safety_status,
+                  ),
+                  ip: String(
+                    node.observed_exit_ipv4 ??
+                      node.observed_exit_ipv6 ??
+                      t('common.unknown'),
+                  ),
+                })}
+              </td>
+            </tr>
+          </tbody>
+        </TableRegion>
       </section>
 
       {/* Node Update Batch Target & Policy Evidence (§13.12, D-048) */}
@@ -1344,88 +1345,87 @@ export function AdminNodeDetailPage(): React.ReactElement {
       {/* Node Checks Detail Table (D-058) */}
       <section className="card" data-testid="node-checks-section">
         <h2>{t('admin.nodeDetail.checks.title')}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="node-checks-table">
-            <thead>
+        <TableRegion
+          label={t('admin.nodeDetail.checks.title')}
+          testId="node-checks-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.nodeDetail.checks.col.name')}</th>
+              <th>{t('admin.nodeDetail.checks.col.status')}</th>
+              <th>{t('admin.nodeDetail.checks.col.errorCode')}</th>
+              <th>{t('admin.nodeDetail.checks.col.detail')}</th>
+              <th>{t('admin.nodeDetail.checks.col.observedAt')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {node.checks.length === 0 ? (
               <tr>
-                <th>{t('admin.nodeDetail.checks.col.name')}</th>
-                <th>{t('admin.nodeDetail.checks.col.status')}</th>
-                <th>{t('admin.nodeDetail.checks.col.errorCode')}</th>
-                <th>{t('admin.nodeDetail.checks.col.detail')}</th>
-                <th>{t('admin.nodeDetail.checks.col.observedAt')}</th>
+                <td colSpan={5} className="text-muted">
+                  {t('admin.nodeDetail.checks.empty')}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {node.checks.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="text-muted">
-                    {t('admin.nodeDetail.checks.empty')}
-                  </td>
-                </tr>
-              ) : (
-                node.checks.map((c) => {
-                  const isWaitingGrants = isProvisionalLeaseWaitingCheck(
-                    c,
-                    nodeWithReasons.forwarding_block_reasons,
-                  );
-                  const codeWords = isWaitingGrants
-                    ? t('admin.nodeDetail.provisionalLease.waitingCopy')
-                    : nodeErrorWords(c.error_code, locale, t);
-                  return (
-                    <tr key={c.name} data-testid={`node-check-row-${c.name}`}>
-                      <td
-                        style={{ fontWeight: 600 }}
-                        data-testid={`node-check-name-${c.name}`}
+            ) : (
+              node.checks.map((c) => {
+                const isWaitingGrants = isProvisionalLeaseWaitingCheck(
+                  c,
+                  nodeWithReasons.forwarding_block_reasons,
+                );
+                const codeWords = isWaitingGrants
+                  ? t('admin.nodeDetail.provisionalLease.waitingCopy')
+                  : nodeErrorWords(c.error_code, locale, t);
+                return (
+                  <tr key={c.name} data-testid={`node-check-row-${c.name}`}>
+                    <td
+                      style={{ fontWeight: 600 }}
+                      data-testid={`node-check-name-${c.name}`}
+                    >
+                      {inWords(nodeCheckLabel(c.name), c.name)}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          isWaitingGrants
+                            ? 'badge-warning'
+                            : c.status === 'passed'
+                              ? 'badge-success'
+                              : c.status === 'failed'
+                                ? 'badge-danger'
+                                : 'badge-warning'
+                        }`}
+                        data-testid={`node-check-status-${c.name}`}
+                        data-status={c.status}
                       >
-                        {inWords(nodeCheckLabel(c.name), c.name)}
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            isWaitingGrants
-                              ? 'badge-warning'
-                              : c.status === 'passed'
-                                ? 'badge-success'
-                                : c.status === 'failed'
-                                  ? 'badge-danger'
-                                  : 'badge-warning'
-                          }`}
-                          data-testid={`node-check-status-${c.name}`}
-                          data-status={c.status}
-                        >
-                          {isWaitingGrants
-                            ? t('admin.nodeDetail.provisionalLease.waitingStatus')
-                            : inWords(updateHealthResultLabel(c.status), c.status)}
-                        </span>
-                      </td>
-                      <td
-                        className="mono"
-                        data-testid={`node-check-error-code-${c.name}`}
-                      >
-                        {c.error_code ?? '—'}
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.82rem', wordBreak: 'break-word' }}
-                        data-testid={`node-check-detail-${c.name}`}
-                      >
-                        {codeWords
-                          ? `${codeWords}${c.detail ? ` — ${c.detail}` : ''}`
-                          : (c.detail ?? '—')}
-                      </td>
-                      <td
-                        style={{ fontSize: '0.8rem' }}
-                        data-testid={`node-check-observed-at-${c.name}`}
-                      >
-                        {formatLocaleWithUtc(c.observed_at, locale)}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        {isWaitingGrants
+                          ? t('admin.nodeDetail.provisionalLease.waitingStatus')
+                          : inWords(updateHealthResultLabel(c.status), c.status)}
+                      </span>
+                    </td>
+                    <td className="mono" data-testid={`node-check-error-code-${c.name}`}>
+                      {c.error_code ?? '—'}
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.82rem', wordBreak: 'break-word' }}
+                      data-testid={`node-check-detail-${c.name}`}
+                    >
+                      {codeWords
+                        ? `${codeWords}${c.detail ? ` — ${c.detail}` : ''}`
+                        : (c.detail ?? '—')}
+                    </td>
+                    <td
+                      style={{ fontSize: '0.8rem' }}
+                      data-testid={`node-check-observed-at-${c.name}`}
+                    >
+                      {formatLocaleWithUtc(c.observed_at, locale)}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </TableRegion>
       </section>
 
       <section

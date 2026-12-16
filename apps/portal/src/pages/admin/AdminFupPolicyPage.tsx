@@ -39,6 +39,7 @@ import {
 } from '../../lib/planDraft';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 type FairUseOverride = components['schemas']['FairUseOverride'];
 
@@ -536,137 +537,133 @@ export function AdminFupPolicyPage(): React.ReactElement {
           </button>
         </div>
 
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="fup-tiers-table">
-            <thead>
-              <tr>
-                <th>{t('admin.fup.col.tier')}</th>
-                <th>{t('admin.fup.col.name')}</th>
-                <th>{t('admin.fup.col.threshold')}</th>
-                <th>{t('admin.fup.col.down')}</th>
-                <th>{t('admin.fup.col.up')}</th>
-                <th>{t('admin.fup.col.priority')}</th>
-                <th>{t('admin.fup.col.action')}</th>
+        <TableRegion label={t('admin.fup.tiersTitle')} testId="fup-tiers-table">
+          <thead>
+            <tr>
+              <th>{t('admin.fup.col.tier')}</th>
+              <th>{t('admin.fup.col.name')}</th>
+              <th>{t('admin.fup.col.threshold')}</th>
+              <th>{t('admin.fup.col.down')}</th>
+              <th>{t('admin.fup.col.up')}</th>
+              <th>{t('admin.fup.col.priority')}</th>
+              <th>{t('admin.fup.col.action')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tiers.map((tier, idx) => (
+              <tr key={idx} data-testid={`fup-tier-row-${idx}`}>
+                <td className="mono">#{idx}</td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.nameZh'),
+                    })}
+                    value={tier.name_zh}
+                    onChange={(e) => updateTier(idx, { name_zh: e.target.value })}
+                    style={{ marginBottom: '0.25rem' }}
+                  />
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.nameEn'),
+                    })}
+                    value={tier.name_en}
+                    onChange={(e) => updateTier(idx, { name_en: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('fieldError.field.threshold'),
+                    })}
+                    data-testid={`fup-tier-threshold-${idx}`}
+                    className="mono"
+                    value={tier.threshold_bytes}
+                    onChange={(e) => updateTier(idx, { threshold_bytes: e.target.value })}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                    {(() => {
+                      if (tier.threshold_bytes.trim() === '') return null;
+                      try {
+                        return formatBytesDual(tier.threshold_bytes);
+                      } catch {
+                        return t('fieldError.reason.invalid');
+                      }
+                    })()}
+                  </div>
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.down'),
+                    })}
+                    data-testid={`fup-tier-down-${idx}`}
+                    className="mono"
+                    value={tier.down_bps}
+                    onChange={(e) => updateTier(idx, { down_bps: e.target.value })}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                    {(() => {
+                      if (tier.down_bps.trim() === '') return null;
+                      try {
+                        return formatBpsMbps(tier.down_bps);
+                      } catch {
+                        return t('fieldError.reason.invalid');
+                      }
+                    })()}
+                  </div>
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.up'),
+                    })}
+                    data-testid={`fup-tier-up-${idx}`}
+                    className="mono"
+                    value={tier.up_bps}
+                    onChange={(e) => updateTier(idx, { up_bps: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('fieldError.field.priority'),
+                    })}
+                    type="number"
+                    min={0}
+                    max={7}
+                    value={tier.priority}
+                    onChange={(e) =>
+                      updateTier(idx, { priority: Number(e.target.value) })
+                    }
+                    style={{ width: '70px' }}
+                  />
+                </td>
+                <td>
+                  {idx > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => handleRemoveTier(idx)}
+                    >
+                      {t('admin.fup.removeTierBtn')}
+                    </button>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {tiers.map((tier, idx) => (
-                <tr key={idx} data-testid={`fup-tier-row-${idx}`}>
-                  <td className="mono">#{idx}</td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.nameZh'),
-                      })}
-                      value={tier.name_zh}
-                      onChange={(e) => updateTier(idx, { name_zh: e.target.value })}
-                      style={{ marginBottom: '0.25rem' }}
-                    />
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.nameEn'),
-                      })}
-                      value={tier.name_en}
-                      onChange={(e) => updateTier(idx, { name_en: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('fieldError.field.threshold'),
-                      })}
-                      data-testid={`fup-tier-threshold-${idx}`}
-                      className="mono"
-                      value={tier.threshold_bytes}
-                      onChange={(e) =>
-                        updateTier(idx, { threshold_bytes: e.target.value })
-                      }
-                    />
-                    <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
-                      {(() => {
-                        if (tier.threshold_bytes.trim() === '') return null;
-                        try {
-                          return formatBytesDual(tier.threshold_bytes);
-                        } catch {
-                          return t('fieldError.reason.invalid');
-                        }
-                      })()}
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.down'),
-                      })}
-                      data-testid={`fup-tier-down-${idx}`}
-                      className="mono"
-                      value={tier.down_bps}
-                      onChange={(e) => updateTier(idx, { down_bps: e.target.value })}
-                    />
-                    <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
-                      {(() => {
-                        if (tier.down_bps.trim() === '') return null;
-                        try {
-                          return formatBpsMbps(tier.down_bps);
-                        } catch {
-                          return t('fieldError.reason.invalid');
-                        }
-                      })()}
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.up'),
-                      })}
-                      data-testid={`fup-tier-up-${idx}`}
-                      className="mono"
-                      value={tier.up_bps}
-                      onChange={(e) => updateTier(idx, { up_bps: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('fieldError.field.priority'),
-                      })}
-                      type="number"
-                      min={0}
-                      max={7}
-                      value={tier.priority}
-                      onChange={(e) =>
-                        updateTier(idx, { priority: Number(e.target.value) })
-                      }
-                      style={{ width: '70px' }}
-                    />
-                  </td>
-                  <td>
-                    {idx > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => handleRemoveTier(idx)}
-                      >
-                        {t('admin.fup.removeTierBtn')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {tiers.length === 0 && (
-                <tr data-testid="fup-no-tiers">
-                  <td colSpan={7}>{t('admin.fup.noTiers')}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            ))}
+            {tiers.length === 0 && (
+              <tr data-testid="fup-no-tiers">
+                <td colSpan={7}>{t('admin.fup.noTiers')}</td>
+              </tr>
+            )}
+          </tbody>
+        </TableRegion>
 
         {/* Per-member Fair-Use Overrides (§11.1) */}
         <div style={{ marginTop: '1.25rem' }}>
@@ -777,50 +774,49 @@ export function AdminFupPolicyPage(): React.ReactElement {
           )}
 
           {overrides.length > 0 && (
-            <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-              <table className="data-table" data-testid="fup-overrides-table">
-                <thead>
-                  <tr>
-                    <th>{t('admin.fup.overrideCol.member')}</th>
-                    <th>{t('admin.fup.overrideCol.rates')}</th>
-                    <th>{t('admin.fup.overrideCol.validUntil')}</th>
-                    <th>{t('admin.policies.reasonLabel')}</th>
-                    <th>{t('admin.fup.col.action')}</th>
+            <TableRegion
+              label={t('admin.fup.overridesTitle')}
+              testId="fup-overrides-table"
+              style={{ marginTop: '0.75rem' }}
+            >
+              <thead>
+                <tr>
+                  <th>{t('admin.fup.overrideCol.member')}</th>
+                  <th>{t('admin.fup.overrideCol.rates')}</th>
+                  <th>{t('admin.fup.overrideCol.validUntil')}</th>
+                  <th>{t('admin.policies.reasonLabel')}</th>
+                  <th>{t('admin.fup.col.action')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overrides.map((ov) => (
+                  <tr key={ov.member_id} data-testid={`fup-override-row-${ov.member_id}`}>
+                    <td className="mono">{ov.member_id}</td>
+                    <td data-testid={`fup-override-rates-${ov.member_id}`}>
+                      {formatBpsMbps(String(ov.down_bps))} /{' '}
+                      {formatBpsMbps(String(ov.up_bps))}
+                    </td>
+                    <td data-testid={`fup-override-until-${ov.member_id}`}>
+                      {formatLocaleWithUtc(ov.valid_until, locale)}
+                    </td>
+                    <td>{ov.reason}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() =>
+                          setOverrides((prev) =>
+                            prev.filter((x) => x.member_id !== ov.member_id),
+                          )
+                        }
+                      >
+                        {t('admin.fup.removeTierBtn')}
+                      </button>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {overrides.map((ov) => (
-                    <tr
-                      key={ov.member_id}
-                      data-testid={`fup-override-row-${ov.member_id}`}
-                    >
-                      <td className="mono">{ov.member_id}</td>
-                      <td data-testid={`fup-override-rates-${ov.member_id}`}>
-                        {formatBpsMbps(String(ov.down_bps))} /{' '}
-                        {formatBpsMbps(String(ov.up_bps))}
-                      </td>
-                      <td data-testid={`fup-override-until-${ov.member_id}`}>
-                        {formatLocaleWithUtc(ov.valid_until, locale)}
-                      </td>
-                      <td>{ov.reason}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-danger"
-                          onClick={() =>
-                            setOverrides((prev) =>
-                              prev.filter((x) => x.member_id !== ov.member_id),
-                            )
-                          }
-                        >
-                          {t('admin.fup.removeTierBtn')}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </TableRegion>
           )}
         </div>
 

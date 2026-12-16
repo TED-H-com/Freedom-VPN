@@ -10,6 +10,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
 import { describeFieldError } from '../../lib/fieldErrors';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminGroupsPage(): React.ReactElement {
   const { t } = useI18n();
@@ -215,51 +216,49 @@ export function AdminGroupsPage(): React.ReactElement {
       </div>
 
       <div className="card">
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="groups-table">
-            <thead>
+        <TableRegion label={t('admin.groups.title')} testId="groups-table">
+          <thead>
+            <tr>
+              <th>{t('admin.groups.col.code')}</th>
+              <th>{t('admin.groups.col.name')}</th>
+              <th>{t('admin.groups.col.groupId')}</th>
+              <th>{t('admin.groups.col.exitCount')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.length === 0 ? (
               <tr>
-                <th>{t('admin.groups.col.code')}</th>
-                <th>{t('admin.groups.col.name')}</th>
-                <th>{t('admin.groups.col.groupId')}</th>
-                <th>{t('admin.groups.col.exitCount')}</th>
+                <td colSpan={4} className="text-muted">
+                  {t('admin.groups.empty')}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {groups.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-muted">
-                    {t('admin.groups.empty')}
+            ) : (
+              groups.map((g) => (
+                <tr
+                  key={g.group_id}
+                  data-testid={`group-row-${g.code}`}
+                  data-group-id={g.group_id}
+                >
+                  <td className="mono" style={{ fontWeight: 700 }}>
+                    {g.code}
+                  </td>
+                  <td>{g.name}</td>
+                  <td className="mono" style={{ fontSize: '0.82rem' }}>
+                    {g.group_id}
+                  </td>
+                  <td>
+                    <span
+                      className="badge badge-info mono"
+                      data-testid={`group-exit-count-${g.code}`}
+                    >
+                      {g.exit_count}
+                    </span>
                   </td>
                 </tr>
-              ) : (
-                groups.map((g) => (
-                  <tr
-                    key={g.group_id}
-                    data-testid={`group-row-${g.code}`}
-                    data-group-id={g.group_id}
-                  >
-                    <td className="mono" style={{ fontWeight: 700 }}>
-                      {g.code}
-                    </td>
-                    <td>{g.name}</td>
-                    <td className="mono" style={{ fontSize: '0.82rem' }}>
-                      {g.group_id}
-                    </td>
-                    <td>
-                      <span
-                        className="badge badge-info mono"
-                        data-testid={`group-exit-count-${g.code}`}
-                      >
-                        {g.exit_count}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+              ))
+            )}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div

@@ -15,6 +15,7 @@ import { ApiErrorAlert } from './ApiErrorAlert';
 import { ConflictDialog } from './ConflictDialog';
 import { OperationBanner } from './OperationBanner';
 import { ReasonRequired } from './ReasonRequired';
+import { TableRegion } from './TableRegion';
 
 type PolicyRevisionSummary = components['schemas']['PolicyRevisionSummary'];
 
@@ -241,83 +242,82 @@ export function PolicyActivationCard({
         </div>
       )}
 
-      <div className="table-wrapper">
-        <table className="data-table" data-testid="policy-definitions-table">
-          <thead>
-            <tr>
-              <th>{t('admin.policies.col.definition')}</th>
-              <th>{t('admin.policies.col.active')}</th>
-              <th>{t('admin.policies.col.revisions')}</th>
-              <th>{t('admin.policies.col.action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredDefs.map((def) => {
-              const revisions = def.revisions ?? [];
-              const currentRev = def.active_revision ?? null;
-              return (
-                <tr
-                  key={def.definition_id}
-                  data-testid={`policy-def-row-${def.definition_id}`}
-                >
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{def.code}</div>
-                    <div
-                      style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                    >
-                      {t(POLICY_TYPE_LABELS[def.type])} ·{' '}
-                      <span className="mono">{def.definition_id}</span> ·{' '}
-                      {t('admin.policies.resourceVersion', {
-                        version: String(def.resource_version),
-                      })}
-                    </div>
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.82rem' }}>
-                    {t('admin.policies.activeSummary', {
-                      revision: String(def.active_revision?.revision ?? '—'),
-                      generation: String(def.generation),
+      <TableRegion
+        label={t('admin.policies.listTitle')}
+        testId="policy-definitions-table"
+      >
+        <thead>
+          <tr>
+            <th>{t('admin.policies.col.definition')}</th>
+            <th>{t('admin.policies.col.active')}</th>
+            <th>{t('admin.policies.col.revisions')}</th>
+            <th>{t('admin.policies.col.action')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filteredDefs.map((def) => {
+            const revisions = def.revisions ?? [];
+            const currentRev = def.active_revision ?? null;
+            return (
+              <tr
+                key={def.definition_id}
+                data-testid={`policy-def-row-${def.definition_id}`}
+              >
+                <td>
+                  <div style={{ fontWeight: 600 }}>{def.code}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                    {t(POLICY_TYPE_LABELS[def.type])} ·{' '}
+                    <span className="mono">{def.definition_id}</span> ·{' '}
+                    {t('admin.policies.resourceVersion', {
+                      version: String(def.resource_version),
                     })}
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.8rem' }}>
-                    {revisions.map((r) => `#${r.revision}`).join(', ') || '—'}
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      {revisions.map((rev) => {
-                        const fullRev =
-                          def.latest_revision?.revision_id === rev.revision_id
-                            ? def.latest_revision
-                            : def.active_revision?.revision_id === rev.revision_id
-                              ? def.active_revision
-                              : null;
-                        return (
-                          <button
-                            key={rev.revision_id}
-                            type="button"
-                            className="btn btn-secondary"
-                            data-testid={`prepare-activate-${def.definition_id}-${rev.revision}`}
-                            onClick={() => {
-                              setReasonMissing(false);
-                              setPending({
-                                definition: def,
-                                targetSummary: rev,
-                                targetRevision: fullRev,
-                                currentRevision: currentRev,
-                              });
-                            }}
-                          >
-                            {t('admin.policies.activateBtn')} #{rev.revision}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                  </div>
+                </td>
+                <td className="mono" style={{ fontSize: '0.82rem' }}>
+                  {t('admin.policies.activeSummary', {
+                    revision: String(def.active_revision?.revision ?? '—'),
+                    generation: String(def.generation),
+                  })}
+                </td>
+                <td className="mono" style={{ fontSize: '0.8rem' }}>
+                  {revisions.map((r) => `#${r.revision}`).join(', ') || '—'}
+                </td>
+                <td>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {revisions.map((rev) => {
+                      const fullRev =
+                        def.latest_revision?.revision_id === rev.revision_id
+                          ? def.latest_revision
+                          : def.active_revision?.revision_id === rev.revision_id
+                            ? def.active_revision
+                            : null;
+                      return (
+                        <button
+                          key={rev.revision_id}
+                          type="button"
+                          className="btn btn-secondary"
+                          data-testid={`prepare-activate-${def.definition_id}-${rev.revision}`}
+                          onClick={() => {
+                            setReasonMissing(false);
+                            setPending({
+                              definition: def,
+                              targetSummary: rev,
+                              targetRevision: fullRev,
+                              currentRevision: currentRev,
+                            });
+                          }}
+                        >
+                          {t('admin.policies.activateBtn')} #{rev.revision}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </TableRegion>
     </div>
   );
 }

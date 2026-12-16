@@ -56,6 +56,7 @@ import {
 } from '../../lib/threatFeedDraft';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 // The threat feed form's choice for a feed that does not exist yet.
 const NEW_FEED = 'new-feed';
@@ -193,47 +194,47 @@ function RuleReason({ code }: { code: string }): React.ReactElement {
 
 function DomainRulesTable({
   rules,
+  label,
   testId,
 }: {
   rules: DomainRule[];
+  label: string;
   testId: string;
 }): React.ReactElement {
   const { t } = useI18n();
   return (
-    <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-      <table className="data-table" data-testid={testId}>
-        <thead>
-          <tr>
-            <th>{t('admin.dns.rules.col.domain')}</th>
-            <th>{t('admin.dns.rules.col.action')}</th>
-            <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
-            <th>{t('admin.dns.rules.col.reason')}</th>
+    <TableRegion label={label} testId={testId} style={{ marginTop: '0.75rem' }}>
+      <thead>
+        <tr>
+          <th>{t('admin.dns.rules.col.domain')}</th>
+          <th>{t('admin.dns.rules.col.action')}</th>
+          <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
+          <th>{t('admin.dns.rules.col.reason')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rules.map((r) => (
+          <tr key={r.rule_id}>
+            <td className="mono">{r.domain}</td>
+            <td>
+              <span
+                className={`badge ${r.action === 'block' ? 'badge-danger' : 'badge-success'}`}
+              >
+                {t(
+                  r.action === 'block'
+                    ? 'admin.dns.rules.action.block'
+                    : 'admin.dns.rules.action.allow',
+                )}
+              </span>
+            </td>
+            <td>{t(r.include_subdomains ? 'common.yes' : 'common.no')}</td>
+            <td>
+              <RuleReason code={r.reason} />
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {rules.map((r) => (
-            <tr key={r.rule_id}>
-              <td className="mono">{r.domain}</td>
-              <td>
-                <span
-                  className={`badge ${r.action === 'block' ? 'badge-danger' : 'badge-success'}`}
-                >
-                  {t(
-                    r.action === 'block'
-                      ? 'admin.dns.rules.action.block'
-                      : 'admin.dns.rules.action.allow',
-                  )}
-                </span>
-              </td>
-              <td>{t(r.include_subdomains ? 'common.yes' : 'common.no')}</td>
-              <td>
-                <RuleReason code={r.reason} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </TableRegion>
   );
 }
 
@@ -679,135 +680,133 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       {/* Threat Feed Refresh & Last-Good Status (§12.5, D-058) */}
       <section className="card" data-testid="threat-feed-status-section">
         <h2>{t('admin.dns.threatFeedStatus.title')}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="threat-feed-status-table">
-            <thead>
-              <tr>
-                <th>{t('admin.dns.threatFeedStatus.col.feedCode')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.state')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.approvedSha256')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.lastGoodSha256')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.failures')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.schedule')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dnsQuery.data.items
-                .filter((d) => d.type === 'threat_feed')
-                .map((def) => {
-                  const st = def.threat_feed_status ?? null;
-                  const lastResult = st?.last_result ?? 'never';
-                  const hasLastGood = Boolean(st?.last_good_content_sha256);
+        <TableRegion
+          label={t('admin.dns.threatFeedStatus.title')}
+          testId="threat-feed-status-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.dns.threatFeedStatus.col.feedCode')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.state')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.approvedSha256')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.lastGoodSha256')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.failures')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.schedule')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dnsQuery.data.items
+              .filter((d) => d.type === 'threat_feed')
+              .map((def) => {
+                const st = def.threat_feed_status ?? null;
+                const lastResult = st?.last_result ?? 'never';
+                const hasLastGood = Boolean(st?.last_good_content_sha256);
 
-                  let stateLabel = t('admin.dns.threatFeedStatus.bootstrapEmpty');
-                  let badgeClass = 'badge-warning';
-                  if (lastResult === 'success') {
-                    stateLabel = t('admin.dns.threatFeedStatus.lastGood');
-                    badgeClass = 'badge-success';
-                  } else if (lastResult === 'failed') {
-                    stateLabel = hasLastGood
-                      ? t('admin.dns.threatFeedStatus.failingRetainingLastGood')
-                      : t('admin.dns.threatFeedStatus.failingNoLastGood');
-                    badgeClass = 'badge-danger';
-                  }
+                let stateLabel = t('admin.dns.threatFeedStatus.bootstrapEmpty');
+                let badgeClass = 'badge-warning';
+                if (lastResult === 'success') {
+                  stateLabel = t('admin.dns.threatFeedStatus.lastGood');
+                  badgeClass = 'badge-success';
+                } else if (lastResult === 'failed') {
+                  stateLabel = hasLastGood
+                    ? t('admin.dns.threatFeedStatus.failingRetainingLastGood')
+                    : t('admin.dns.threatFeedStatus.failingNoLastGood');
+                  badgeClass = 'badge-danger';
+                }
 
-                  return (
-                    <tr
-                      key={def.definition_id}
-                      data-testid={`threat-feed-status-row-${def.code}`}
+                return (
+                  <tr
+                    key={def.definition_id}
+                    data-testid={`threat-feed-status-row-${def.code}`}
+                  >
+                    <td>
+                      <div className="mono" style={{ fontWeight: 700 }}>
+                        {def.code}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.82rem',
+                          color: 'var(--color-text-muted)',
+                        }}
+                      >
+                        {def.active_revision?.type === 'threat_feed'
+                          ? `${def.active_revision.payload.provider} (${def.active_revision.payload.feed_code})`
+                          : def.code}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${badgeClass}`}
+                        data-testid={`threat-feed-state-${def.code}`}
+                      >
+                        {stateLabel}
+                      </span>
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
+                      data-testid={`threat-feed-approved-sha-${def.code}`}
                     >
-                      <td>
-                        <div className="mono" style={{ fontWeight: 700 }}>
-                          {def.code}
+                      {st?.approved_content_sha256 ?? '—'}
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
+                      data-testid={`threat-feed-last-good-${def.code}`}
+                    >
+                      <div>sha256: {st?.last_good_content_sha256 ?? '—'}</div>
+                      <div>
+                        {t('admin.dns.feed.ruleCount', {
+                          count: String(st?.last_good_rule_count ?? '—'),
+                        })}{' '}
+                        ·{' '}
+                        {t('admin.dns.feed.age', {
+                          age: formatDurationWords(st?.last_good_age_seconds, locale, t),
+                        })}
+                      </div>
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.78rem' }}
+                      data-testid={`threat-feed-failures-${def.code}`}
+                    >
+                      <div>
+                        {t('admin.dns.feed.failures', {
+                          count: String(st?.consecutive_failures ?? 0),
+                        })}
+                      </div>
+                      {st?.last_error_code && (
+                        <div className="text-danger">
+                          {st.last_error_code}
+                          {st.last_error_message ? `: ${st.last_error_message}` : ''}
                         </div>
-                        <div
-                          style={{
-                            fontSize: '0.82rem',
-                            color: 'var(--color-text-muted)',
-                          }}
-                        >
-                          {def.active_revision?.type === 'threat_feed'
-                            ? `${def.active_revision.payload.provider} (${def.active_revision.payload.feed_code})`
-                            : def.code}
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${badgeClass}`}
-                          data-testid={`threat-feed-state-${def.code}`}
-                        >
-                          {stateLabel}
-                        </span>
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
-                        data-testid={`threat-feed-approved-sha-${def.code}`}
-                      >
-                        {st?.approved_content_sha256 ?? '—'}
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
-                        data-testid={`threat-feed-last-good-${def.code}`}
-                      >
-                        <div>sha256: {st?.last_good_content_sha256 ?? '—'}</div>
-                        <div>
-                          {t('admin.dns.feed.ruleCount', {
-                            count: String(st?.last_good_rule_count ?? '—'),
-                          })}{' '}
-                          ·{' '}
-                          {t('admin.dns.feed.age', {
-                            age: formatDurationWords(
-                              st?.last_good_age_seconds,
-                              locale,
-                              t,
-                            ),
-                          })}
-                        </div>
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem' }}
-                        data-testid={`threat-feed-failures-${def.code}`}
-                      >
-                        <div>
-                          {t('admin.dns.feed.failures', {
-                            count: String(st?.consecutive_failures ?? 0),
-                          })}
-                        </div>
-                        {st?.last_error_code && (
-                          <div className="text-danger">
-                            {st.last_error_code}
-                            {st.last_error_message ? `: ${st.last_error_message}` : ''}
-                          </div>
-                        )}
-                      </td>
-                      <td
-                        style={{ fontSize: '0.78rem' }}
-                        data-testid={`threat-feed-schedule-${def.code}`}
-                      >
-                        <div>
-                          {t('admin.dns.feed.lastAttempt', {
-                            at: st?.last_attempt_at
-                              ? formatLocaleWithUtc(st.last_attempt_at, locale)
-                              : st
-                                ? t('common.never')
-                                : '—',
-                          })}
-                        </div>
-                        <div>
-                          {t('admin.dns.feed.nextDue', {
-                            at: formatLocaleWithUtc(st?.next_due_at, locale),
-                          })}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
+                      )}
+                    </td>
+                    <td
+                      style={{ fontSize: '0.78rem' }}
+                      data-testid={`threat-feed-schedule-${def.code}`}
+                    >
+                      <div>
+                        {t('admin.dns.feed.lastAttempt', {
+                          at: st?.last_attempt_at
+                            ? formatLocaleWithUtc(st.last_attempt_at, locale)
+                            : st
+                              ? t('common.never')
+                              : '—',
+                        })}
+                      </div>
+                      <div>
+                        {t('admin.dns.feed.nextDue', {
+                          at: formatLocaleWithUtc(st?.next_due_at, locale),
+                        })}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </TableRegion>
       </section>
 
       {/* Add Domain Rule Form */}
@@ -988,14 +987,25 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             })}
           </h2>
           <p style={{ color: 'var(--text-muted)' }}>{t('admin.dns.pendingRulesNote')}</p>
-          <DomainRulesTable rules={dns.pending_rules} testId="dns-pending-rules-table" />
+          <DomainRulesTable
+            rules={dns.pending_rules}
+            label={t('admin.dns.pendingRulesTitle', {
+              revision: dns.publish_target.revision,
+              count: dns.pending_rules.length,
+            })}
+            testId="dns-pending-rules-table"
+          />
         </section>
       )}
 
       {/* Rules in use */}
       <section className="card">
         <h2>{t('admin.dns.rulesTitle', { count: dns.rules.length })}</h2>
-        <DomainRulesTable rules={dns.rules} testId="dns-rules-table" />
+        <DomainRulesTable
+          rules={dns.rules}
+          label={t('admin.dns.rulesTitle', { count: dns.rules.length })}
+          testId="dns-rules-table"
+        />
       </section>
 
       {/* Create Revision for dns_profile / threat_feed / release_support */}

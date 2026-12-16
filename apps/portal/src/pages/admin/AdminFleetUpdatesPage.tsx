@@ -27,6 +27,7 @@ import {
 } from '../../lib/updateWords';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
@@ -554,156 +555,154 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             ))}
           </div>
 
-          <div className="table-wrapper">
-            <table className="data-table" data-testid="batch-targets-table">
-              <thead>
-                <tr>
-                  <th>{t('admin.updates.col.node')}</th>
-                  <th>{t('admin.updates.col.onlineAtStart')}</th>
-                  <th>{t('admin.updates.col.versions')}</th>
-                  <th>{t('admin.updates.col.bucket')}</th>
-                  <th>{t('admin.updates.col.policyEvidence')}</th>
-                  <th>{t('admin.updates.col.error')}</th>
-                  <th>{t('admin.updates.col.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batch.targets.map((target) => (
-                  <tr key={target.node_id} data-testid={`batch-target-${target.node_id}`}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{target.node_name}</div>
-                      <div
-                        className="mono"
-                        style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                      >
-                        {target.node_id}
-                      </div>
-                    </td>
-                    <td>
+          <TableRegion
+            label={t('admin.updates.targetCountLabel', { count: batch.target_count })}
+            testId="batch-targets-table"
+          >
+            <thead>
+              <tr>
+                <th>{t('admin.updates.col.node')}</th>
+                <th>{t('admin.updates.col.onlineAtStart')}</th>
+                <th>{t('admin.updates.col.versions')}</th>
+                <th>{t('admin.updates.col.bucket')}</th>
+                <th>{t('admin.updates.col.policyEvidence')}</th>
+                <th>{t('admin.updates.col.error')}</th>
+                <th>{t('admin.updates.col.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {batch.targets.map((target) => (
+                <tr key={target.node_id} data-testid={`batch-target-${target.node_id}`}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{target.node_name}</div>
+                    <div
+                      className="mono"
+                      style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                    >
+                      {target.node_id}
+                    </div>
+                  </td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        target.online_at_snapshot ? 'badge-info' : 'badge-warning'
+                      }`}
+                      data-testid={`target-online-at-start-${target.node_id}`}
+                    >
+                      {target.online_at_snapshot
+                        ? t('admin.updates.onlineAtStart')
+                        : t('admin.updates.offlineAtStart')}
+                    </span>
+                  </td>
+                  <td className="mono" style={{ fontSize: '0.8rem' }}>
+                    {target.current_release_id ?? '-'} → {batch.release_id}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                       <span
                         className={`badge ${
-                          target.online_at_snapshot ? 'badge-info' : 'badge-warning'
+                          target.state === 'succeeded' ||
+                          target.state === 'already_current'
+                            ? 'badge-success'
+                            : target.state === 'rolled_back' || target.state === 'failed'
+                              ? 'badge-danger'
+                              : 'badge-warning'
                         }`}
-                        data-testid={`target-online-at-start-${target.node_id}`}
+                        data-testid={`target-bucket-${target.node_id}`}
                       >
-                        {target.online_at_snapshot
-                          ? t('admin.updates.onlineAtStart')
-                          : t('admin.updates.offlineAtStart')}
+                        {inWords(updateStateLabel(target.state), target.state)}
                       </span>
-                    </td>
-                    <td className="mono" style={{ fontSize: '0.8rem' }}>
-                      {target.current_release_id ?? '-'} → {batch.release_id}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      {target.needs_attention && (
                         <span
-                          className={`badge ${
-                            target.state === 'succeeded' ||
-                            target.state === 'already_current'
-                              ? 'badge-success'
-                              : target.state === 'rolled_back' ||
-                                  target.state === 'failed'
-                                ? 'badge-danger'
-                                : 'badge-warning'
-                          }`}
-                          data-testid={`target-bucket-${target.node_id}`}
+                          className="badge badge-danger"
+                          data-testid={`target-needs-attention-${target.node_id}`}
                         >
-                          {inWords(updateStateLabel(target.state), target.state)}
+                          {t('admin.updates.needsAttentionBadge')}
                         </span>
-                        {target.needs_attention && (
-                          <span
-                            className="badge badge-danger"
-                            data-testid={`target-needs-attention-${target.node_id}`}
-                          >
-                            {t('admin.updates.needsAttentionBadge')}
+                      )}
+                      {target.unconfirmed && (
+                        <span
+                          className="badge badge-warning"
+                          data-testid={`target-unconfirmed-${target.node_id}`}
+                        >
+                          {t('admin.updates.unconfirmedBadge')}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`target-policy-evidence-${target.node_id}`}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.25rem',
+                      }}
+                    >
+                      <div data-testid={`target-policy-gen-${target.node_id}`}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>
+                          {t('admin.updates.rowPolicyGen')}{' '}
+                        </span>
+                        {target.policy_generation != null ? (
+                          <span className="badge badge-info">
+                            {target.policy_generation}
                           </span>
-                        )}
-                        {target.unconfirmed && (
-                          <span
-                            className="badge badge-warning"
-                            data-testid={`target-unconfirmed-${target.node_id}`}
-                          >
-                            {t('admin.updates.unconfirmedBadge')}
+                        ) : (
+                          <span className="badge badge-warning">
+                            {t('admin.updates.evidenceNotReported')}
                           </span>
                         )}
                       </div>
-                    </td>
-                    <td
-                      className="mono"
-                      style={{ fontSize: '0.75rem' }}
-                      data-testid={`target-policy-evidence-${target.node_id}`}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.25rem',
-                        }}
-                      >
-                        <div data-testid={`target-policy-gen-${target.node_id}`}>
-                          <span style={{ color: 'var(--color-text-muted)' }}>
-                            {t('admin.updates.rowPolicyGen')}{' '}
+                      <div data-testid={`target-policy-refs-${target.node_id}`}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>
+                          {t('admin.updates.rowPolicyRefs')}{' '}
+                        </span>
+                        {target.policy_refs != null ? (
+                          <span className="badge badge-info">
+                            {target.policy_refs.length > 0
+                              ? target.policy_refs.join(', ')
+                              : t('admin.updates.policyRefsNone')}
                           </span>
-                          {target.policy_generation != null ? (
-                            <span className="badge badge-info">
-                              {target.policy_generation}
-                            </span>
-                          ) : (
-                            <span className="badge badge-warning">
-                              {t('admin.updates.evidenceNotReported')}
-                            </span>
-                          )}
-                        </div>
-                        <div data-testid={`target-policy-refs-${target.node_id}`}>
-                          <span style={{ color: 'var(--color-text-muted)' }}>
-                            {t('admin.updates.rowPolicyRefs')}{' '}
+                        ) : (
+                          <span className="badge badge-warning">
+                            {t('admin.updates.evidenceNotReported')}
                           </span>
-                          {target.policy_refs != null ? (
-                            <span className="badge badge-info">
-                              {target.policy_refs.length > 0
-                                ? target.policy_refs.join(', ')
-                                : t('admin.updates.policyRefsNone')}
-                            </span>
-                          ) : (
-                            <span className="badge badge-warning">
-                              {t('admin.updates.evidenceNotReported')}
-                            </span>
-                          )}
-                        </div>
+                        )}
                       </div>
-                    </td>
-                    <td
-                      style={{ fontSize: '0.75rem' }}
-                      data-testid={`target-error-${target.node_id}`}
+                    </div>
+                  </td>
+                  <td
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`target-error-${target.node_id}`}
+                  >
+                    <span className="mono">{target.current_job?.error_code ?? '-'}</span>{' '}
+                    (
+                    {(target.last_result_at ?? target.last_observed_at)
+                      ? formatLocaleWithUtc(
+                          target.last_result_at ?? target.last_observed_at,
+                          locale,
+                        )
+                      : t('admin.updates.resultPending')}
+                    )
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+                      data-testid={`inspect-target-${target.node_id}`}
+                      onClick={() => setSelectedTargetNodeId(target.node_id)}
                     >
-                      <span className="mono">
-                        {target.current_job?.error_code ?? '-'}
-                      </span>{' '}
-                      (
-                      {(target.last_result_at ?? target.last_observed_at)
-                        ? formatLocaleWithUtc(
-                            target.last_result_at ?? target.last_observed_at,
-                            locale,
-                          )
-                        : t('admin.updates.resultPending')}
-                      )
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
-                        data-testid={`inspect-target-${target.node_id}`}
-                        onClick={() => setSelectedTargetNodeId(target.node_id)}
-                      >
-                        {t('admin.updates.inspectTargetBtn')}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {t('admin.updates.inspectTargetBtn')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableRegion>
 
           {selectedTarget && (
             <div

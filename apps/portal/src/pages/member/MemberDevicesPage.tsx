@@ -18,6 +18,7 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import { devicePlatformLabel } from '../../lib/memberWords';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 const DEVICE_STATUS_LABEL: Record<DeviceStatus, TranslationKey> = {
   pending: 'member.devices.state.pending',
@@ -211,154 +212,147 @@ export function MemberDevicesPage(): React.ReactElement {
       )}
 
       <div className="card" aria-busy={devicesQuery.isPlaceholderData}>
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="member-devices-table">
-            <thead>
+        <TableRegion label={t('member.devices.title')} testId="member-devices-table">
+          <thead>
+            <tr>
+              <th>{t('member.devices.col.name')}</th>
+              <th>{t('member.devices.col.overlayIp')}</th>
+              <th>{t('member.devices.col.status')}</th>
+              <th>{t('member.devices.col.lastSeen')}</th>
+              <th>{t('member.devices.col.action')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 && cursorHistory.length === 0 && (
               <tr>
-                <th>{t('member.devices.col.name')}</th>
-                <th>{t('member.devices.col.overlayIp')}</th>
-                <th>{t('member.devices.col.status')}</th>
-                <th>{t('member.devices.col.lastSeen')}</th>
-                <th>{t('member.devices.col.action')}</th>
+                <td colSpan={5} data-testid="member-devices-empty">
+                  {t('member.devices.empty')}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 && cursorHistory.length === 0 && (
-                <tr>
-                  <td colSpan={5} data-testid="member-devices-empty">
-                    {t('member.devices.empty')}
-                  </td>
-                </tr>
-              )}
-              {items.map((dev) => (
-                <tr
-                  key={dev.device_id}
-                  data-testid={`member-device-row-${dev.device_id}`}
-                >
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{dev.name}</div>
-                    <div
-                      style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}
-                      data-testid={`member-device-platform-${dev.device_id}`}
+            )}
+            {items.map((dev) => (
+              <tr key={dev.device_id} data-testid={`member-device-row-${dev.device_id}`}>
+                <td>
+                  <div style={{ fontWeight: 600 }}>{dev.name}</div>
+                  <div
+                    style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}
+                    data-testid={`member-device-platform-${dev.device_id}`}
+                  >
+                    {platformName(dev.platform)}
+                  </div>
+                </td>
+                <td className="mono" style={{ fontSize: '0.8rem' }}>
+                  <div>{dev.device_id}</div>
+                </td>
+                <td>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '0.35rem',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span
+                      className={`badge ${
+                        dev.status === 'authorized'
+                          ? 'badge-success'
+                          : dev.status === 'pending'
+                            ? 'badge-warning'
+                            : 'badge-danger'
+                      }`}
+                      data-testid={`device-status-${dev.device_id}`}
+                      data-status={dev.status}
                     >
-                      {platformName(dev.platform)}
-                    </div>
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.8rem' }}>
-                    <div>{dev.device_id}</div>
-                  </td>
-                  <td>
+                      {t(DEVICE_STATUS_LABEL[dev.status])}
+                    </span>
+                    {isDeviceAuthorizationUnconfirmed(dev) && (
+                      <span
+                        className="badge badge-warning"
+                        data-testid={`device-auth-unconfirmed-badge-${dev.device_id}`}
+                      >
+                        {t('member.devices.status.authorizationUnconfirmedBadge')}
+                      </span>
+                    )}
+                  </div>
+                  {isDeviceAuthorizationUnconfirmed(dev) ? (
                     <div
                       style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '0.35rem',
-                        alignItems: 'center',
+                        marginTop: '0.35rem',
+                        fontSize: '0.8rem',
+                        color: 'var(--text-muted)',
                       }}
                     >
-                      <span
-                        className={`badge ${
-                          dev.status === 'authorized'
-                            ? 'badge-success'
-                            : dev.status === 'pending'
-                              ? 'badge-warning'
-                              : 'badge-danger'
-                        }`}
-                        data-testid={`device-status-${dev.device_id}`}
-                        data-status={dev.status}
-                      >
-                        {t(DEVICE_STATUS_LABEL[dev.status])}
-                      </span>
-                      {isDeviceAuthorizationUnconfirmed(dev) && (
-                        <span
-                          className="badge badge-warning"
-                          data-testid={`device-auth-unconfirmed-badge-${dev.device_id}`}
-                        >
-                          {t('member.devices.status.authorizationUnconfirmedBadge')}
-                        </span>
-                      )}
-                    </div>
-                    {isDeviceAuthorizationUnconfirmed(dev) ? (
-                      <div
-                        style={{
-                          marginTop: '0.35rem',
-                          fontSize: '0.8rem',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        <div
-                          data-testid={`device-auth-unconfirmed-note-${dev.device_id}`}
-                        >
-                          {t('member.devices.status.authorizationUnconfirmedNote')}
-                        </div>
-                        <div
-                          data-testid={`device-auth-unconfirmed-support-${dev.device_id}`}
-                        >
-                          <MemberSupportContact email={supportEmail} />
-                        </div>
+                      <div data-testid={`device-auth-unconfirmed-note-${dev.device_id}`}>
+                        {t('member.devices.status.authorizationUnconfirmedNote')}
                       </div>
-                    ) : dev.status === 'pending' ? (
                       <div
-                        data-testid={`device-pending-waiting-${dev.device_id}`}
-                        style={{
-                          marginTop: '0.35rem',
-                          fontSize: '0.8rem',
-                          color: 'var(--text-muted)',
-                        }}
+                        data-testid={`device-auth-unconfirmed-support-${dev.device_id}`}
                       >
-                        {t('member.devices.status.pendingWaiting')}
+                        <MemberSupportContact email={supportEmail} />
                       </div>
-                    ) : null}
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div data-testid={`member-device-last-seen-${dev.device_id}`}>
-                      {t('member.devices.lastSeenAt', {
-                        time: dev.last_seen_at
-                          ? formatLocaleWithUtc(dev.last_seen_at, locale)
-                          : t('common.never'),
-                      })}
                     </div>
-                    {/* A pending or over-limit device may keep an earlier
-                        authorization time; it is shown only while that
-                        authorization stands or ended in a revoke. */}
-                    {dev.authorized_at &&
-                      (dev.status === 'authorized' || dev.status === 'revoked') && (
-                        <div data-testid={`member-device-authorized-at-${dev.device_id}`}>
-                          {t('member.devices.authorizedAt', {
-                            time: formatLocaleWithUtc(dev.authorized_at, locale),
-                          })}
-                        </div>
-                      )}
-                    {dev.revoked_at && (
-                      <div data-testid={`member-device-revoked-at-${dev.device_id}`}>
-                        {t('member.devices.revokedAt', {
-                          time: formatLocaleWithUtc(dev.revoked_at, locale),
+                  ) : dev.status === 'pending' ? (
+                    <div
+                      data-testid={`device-pending-waiting-${dev.device_id}`}
+                      style={{
+                        marginTop: '0.35rem',
+                        fontSize: '0.8rem',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {t('member.devices.status.pendingWaiting')}
+                    </div>
+                  ) : null}
+                </td>
+                <td className="mono" style={{ fontSize: '0.75rem' }}>
+                  <div data-testid={`member-device-last-seen-${dev.device_id}`}>
+                    {t('member.devices.lastSeenAt', {
+                      time: dev.last_seen_at
+                        ? formatLocaleWithUtc(dev.last_seen_at, locale)
+                        : t('common.never'),
+                    })}
+                  </div>
+                  {/* A pending or over-limit device may keep an earlier
+                      authorization time; it is shown only while that
+                      authorization stands or ended in a revoke. */}
+                  {dev.authorized_at &&
+                    (dev.status === 'authorized' || dev.status === 'revoked') && (
+                      <div data-testid={`member-device-authorized-at-${dev.device_id}`}>
+                        {t('member.devices.authorizedAt', {
+                          time: formatLocaleWithUtc(dev.authorized_at, locale),
                         })}
                       </div>
                     )}
-                  </td>
-                  <td>
-                    {dev.status === 'authorized' && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        data-testid={`revoke-own-device-${dev.device_id}`}
-                        aria-expanded={confirmDevice?.id === dev.device_id}
-                        aria-controls="member-device-revoke-panel"
-                        onClick={() => {
-                          setError(null);
-                          setConfirmDevice({ id: dev.device_id, name: dev.name });
-                        }}
-                      >
-                        {t('member.devices.revokeBtn')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  {dev.revoked_at && (
+                    <div data-testid={`member-device-revoked-at-${dev.device_id}`}>
+                      {t('member.devices.revokedAt', {
+                        time: formatLocaleWithUtc(dev.revoked_at, locale),
+                      })}
+                    </div>
+                  )}
+                </td>
+                <td>
+                  {dev.status === 'authorized' && (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      data-testid={`revoke-own-device-${dev.device_id}`}
+                      aria-expanded={confirmDevice?.id === dev.device_id}
+                      aria-controls="member-device-revoke-panel"
+                      onClick={() => {
+                        setError(null);
+                        setConfirmDevice({ id: dev.device_id, name: dev.name });
+                      }}
+                    >
+                      {t('member.devices.revokeBtn')}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || next_cursor) && (
           <div

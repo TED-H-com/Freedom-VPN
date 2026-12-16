@@ -13,6 +13,7 @@ import {
   entitlementStateLabel,
 } from '../../lib/memberWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminMembersListPage(): React.ReactElement {
   const { t } = useI18n();
@@ -72,90 +73,88 @@ export function AdminMembersListPage(): React.ReactElement {
           </select>
         </div>
 
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="members-table">
-            <thead>
-              <tr>
-                <th>{t('admin.members.col.member')}</th>
-                <th>{t('admin.members.col.entitlement')}</th>
-                <th>{t('admin.members.col.planAndEnd')}</th>
-                <th>{t('admin.members.col.devices')}</th>
-                <th>{t('admin.members.col.usage')}</th>
-                <th>{t('admin.members.col.fupTier')}</th>
-                <th>{t('admin.members.col.payment')}</th>
-                <th>{t('admin.members.col.actions')}</th>
+        <TableRegion label={t('admin.members.title')} testId="members-table">
+          <thead>
+            <tr>
+              <th>{t('admin.members.col.member')}</th>
+              <th>{t('admin.members.col.entitlement')}</th>
+              <th>{t('admin.members.col.planAndEnd')}</th>
+              <th>{t('admin.members.col.devices')}</th>
+              <th>{t('admin.members.col.usage')}</th>
+              <th>{t('admin.members.col.fupTier')}</th>
+              <th>{t('admin.members.col.payment')}</th>
+              <th>{t('admin.members.col.actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((m) => (
+              <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
+                <td>
+                  <div style={{ fontWeight: 600 }}>{m.display_name}</div>
+                  <div
+                    className="mono"
+                    style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                  >
+                    {m.member_id} · {m.email ?? '-'}
+                  </div>
+                </td>
+                <td>
+                  <span
+                    className={`badge ${entitlementBadgeClass(m.entitlement.state)}`}
+                    data-testid={`member-row-state-${m.member_id}`}
+                    data-state={m.entitlement.state}
+                  >
+                    {stateWords(m.entitlement.state)}
+                  </span>
+                </td>
+                <td className="mono" style={{ fontSize: '0.8rem' }}>
+                  <div>{m.entitlement.plan?.code ?? '-'}</div>
+                  <div>{m.entitlement.effective_service_end ?? '-'}</div>
+                </td>
+                <td className="mono">
+                  {m.authorized_device_count} / {m.entitlement.device_limit ?? '-'}
+                </td>
+                <td className="mono">{formatBytesDual(m.usage.total_bytes)}</td>
+                <td>
+                  <span
+                    className={`badge ${
+                      (m.usage.fair_use_tier_index ?? 0) > 0
+                        ? 'badge-warning'
+                        : 'badge-neutral'
+                    }`}
+                  >
+                    {(m.usage.fair_use_tier_index ?? 0) > 0
+                      ? t('admin.members.fupAdjusted')
+                      : t('admin.members.fupNormal')}
+                  </span>
+                </td>
+                <td className="mono" style={{ fontSize: '0.75rem' }}>
+                  <div>
+                    {t('admin.members.paidThrough', {
+                      date: String(m.entitlement.paid_through ?? '-'),
+                    })}
+                  </div>
+                  <div>
+                    {t('admin.members.suspendedFlag', {
+                      value: m.entitlement.admin_suspended
+                        ? t('common.yes')
+                        : t('common.no'),
+                    })}
+                  </div>
+                </td>
+                <td>
+                  <Link
+                    to={`/admin/members/${m.member_id}`}
+                    className="btn btn-secondary"
+                    data-testid={`manage-member-${m.member_id}`}
+                  >
+                    {t('admin.members.manageBtn')}
+                  </Link>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {items.map((m) => (
-                <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{m.display_name}</div>
-                    <div
-                      className="mono"
-                      style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                    >
-                      {m.member_id} · {m.email ?? '-'}
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className={`badge ${entitlementBadgeClass(m.entitlement.state)}`}
-                      data-testid={`member-row-state-${m.member_id}`}
-                      data-state={m.entitlement.state}
-                    >
-                      {stateWords(m.entitlement.state)}
-                    </span>
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.8rem' }}>
-                    <div>{m.entitlement.plan?.code ?? '-'}</div>
-                    <div>{m.entitlement.effective_service_end ?? '-'}</div>
-                  </td>
-                  <td className="mono">
-                    {m.authorized_device_count} / {m.entitlement.device_limit ?? '-'}
-                  </td>
-                  <td className="mono">{formatBytesDual(m.usage.total_bytes)}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        (m.usage.fair_use_tier_index ?? 0) > 0
-                          ? 'badge-warning'
-                          : 'badge-neutral'
-                      }`}
-                    >
-                      {(m.usage.fair_use_tier_index ?? 0) > 0
-                        ? t('admin.members.fupAdjusted')
-                        : t('admin.members.fupNormal')}
-                    </span>
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>
-                      {t('admin.members.paidThrough', {
-                        date: String(m.entitlement.paid_through ?? '-'),
-                      })}
-                    </div>
-                    <div>
-                      {t('admin.members.suspendedFlag', {
-                        value: m.entitlement.admin_suspended
-                          ? t('common.yes')
-                          : t('common.no'),
-                      })}
-                    </div>
-                  </td>
-                  <td>
-                    <Link
-                      to={`/admin/members/${m.member_id}`}
-                      className="btn btn-secondary"
-                      data-testid={`manage-member-${m.member_id}`}
-                    >
-                      {t('admin.members.manageBtn')}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div

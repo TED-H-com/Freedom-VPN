@@ -8,6 +8,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc, formatUtcCalendarMonth } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
 import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
   {
@@ -200,47 +201,49 @@ export function MemberUsagePage(): React.ReactElement {
 
       <section className="card">
         <h2>{t('member.usage.daily.title', { count: u.days.length })}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="usage-daily-table">
-            <thead>
-              <tr>
-                <th>{t('member.usage.daily.date')}</th>
-                <th>{t('member.usage.daily.upload')}</th>
-                <th>{t('member.usage.daily.download')}</th>
-                <th>{t('member.usage.daily.total')}</th>
-                <th>{t('member.usage.daily.quality')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.days.map((d) => {
-                const dayQual = d.quality.gap
-                  ? 'gap'
-                  : d.quality.reconciliation_in_progress
-                    ? 'reconciling'
-                    : d.quality.estimated
-                      ? 'estimated'
-                      : 'ok';
-                return (
-                  <tr key={d.date}>
-                    <td className="mono">{d.date}</td>
-                    <td className="mono">{formatBytesDual(d.upload_bytes)}</td>
-                    <td className="mono">{formatBytesDual(d.download_bytes)}</td>
-                    <td className="mono">{formatBytesDual(d.total_bytes)}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          dayQual === 'ok' ? 'badge-success' : 'badge-warning'
-                        }`}
-                      >
-                        {t(QUALITY_LABEL[dayQual])}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TableRegion
+          label={t('member.usage.daily.title', { count: u.days.length })}
+          testId="usage-daily-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('member.usage.daily.date')}</th>
+              <th>{t('member.usage.daily.upload')}</th>
+              <th>{t('member.usage.daily.download')}</th>
+              <th>{t('member.usage.daily.total')}</th>
+              <th>{t('member.usage.daily.quality')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {u.days.map((d) => {
+              const dayQual = d.quality.gap
+                ? 'gap'
+                : d.quality.reconciliation_in_progress
+                  ? 'reconciling'
+                  : d.quality.estimated
+                    ? 'estimated'
+                    : 'ok';
+              return (
+                <tr key={d.date}>
+                  <td className="mono">{d.date}</td>
+                  <td className="mono">{formatBytesDual(d.upload_bytes)}</td>
+                  <td className="mono">{formatBytesDual(d.download_bytes)}</td>
+                  <td className="mono">{formatBytesDual(d.total_bytes)}</td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        dayQual === 'ok' ? 'badge-success' : 'badge-warning'
+                      }`}
+                    >
+                      {t(QUALITY_LABEL[dayQual])}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TableRegion>
       </section>
     </div>
   );
