@@ -96,7 +96,7 @@ export function AdminNodesListPage(): React.ReactElement {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tokyo / tw-taipei / node_id"
+              placeholder={t('admin.nodes.filter.searchPlaceholder')}
             />
           </div>
 
@@ -168,13 +168,13 @@ export function AdminNodesListPage(): React.ReactElement {
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8rem' }}>
-                        Desired:{' '}
+                        {t('admin.nodes.publicationDesired')}{' '}
                         <span className="badge badge-info">
                           {node.publication_intent}
                         </span>
                       </div>
                       <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                        Observed:{' '}
+                        {t('admin.nodes.publicationObserved')}{' '}
                         <span
                           className={`badge ${
                             node.publication_observed === 'active'
@@ -264,7 +264,9 @@ export function AdminNodesListPage(): React.ReactElement {
               {t('common.pagination.prev')}
             </button>
             <span className="mono" style={{ fontSize: '0.8rem' }}>
-              cursor: {cursor ?? 'first'}
+              {t('common.pagination.position', {
+                cursor: cursor ?? t('common.pagination.firstPage'),
+              })}
             </span>
             <button
               type="button"

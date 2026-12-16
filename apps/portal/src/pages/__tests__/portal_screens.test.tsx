@@ -594,7 +594,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('node-dns-evidence-outcome')).toHaveTextContent('applied');
     expect(
       screen.getByTestId('node-dns-evidence-feed-malware-domains-default'),
-    ).toHaveTextContent('rules=1420');
+    ).toHaveTextContent('1420 條規則');
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
     expect(screen.getByTestId('node-dns-evidence-disclaimer')).toHaveTextContent(

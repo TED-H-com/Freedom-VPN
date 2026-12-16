@@ -193,7 +193,7 @@ export function AdminGroupsPage(): React.ReactElement {
                   setNameErrDetail(null);
                   setCreateActionId(`create-admin-group:${createUuidV4()}`);
                 }}
-                placeholder="Asia Premium Exits"
+                placeholder={t('admin.groups.namePlaceholder')}
               />
               {nameErrDetail && (
                 <div

@@ -56,7 +56,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
   if (memberQuery.isLoading || !m) {
     return (
       <div className="card" role="status">
-        Loading member detail...
+        {t('admin.memberDetail.loading')}
       </div>
     );
   }
@@ -235,8 +235,10 @@ export function AdminMemberDetailPage(): React.ReactElement {
       <section className="card">
         <h2>{t('admin.memberDetail.patchSection')}</h2>
         <div className="mono" style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}>
-          Authorized Devices: {m.authorized_device_count} /{' '}
-          {m.entitlement.device_limit ?? '-'}
+          {t('admin.memberDetail.authorizedDevices', {
+            count: String(m.authorized_device_count),
+            limit: String(m.entitlement.device_limit ?? '-'),
+          })}
         </div>
         <form onSubmit={(e) => void handleSavePatch(e)} style={{ marginTop: '0.75rem' }}>
           <div className="form-grid">
@@ -344,10 +346,10 @@ export function AdminMemberDetailPage(): React.ReactElement {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Grant ID</th>
-                <th>Source</th>
-                <th>Reason</th>
-                <th>Valid Window</th>
+                <th>{t('admin.memberDetail.grants.col.id')}</th>
+                <th>{t('admin.memberDetail.grants.col.source')}</th>
+                <th>{t('admin.memberDetail.grants.col.reason')}</th>
+                <th>{t('admin.memberDetail.grants.col.window')}</th>
               </tr>
             </thead>
             <tbody>

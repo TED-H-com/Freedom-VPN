@@ -166,7 +166,7 @@ export function AppLayout(): React.ReactElement {
       )}
 
       <div className="app-body">
-        <nav className="sidebar" aria-label="Primary Navigation">
+        <nav className="sidebar" aria-label={t('app.nav.primary')}>
           {isAdmin && (
             <>
               <div className="nav-section-title">{t('nav.admin.heading')}</div>

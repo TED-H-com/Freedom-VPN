@@ -28,7 +28,7 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
   if (enrollmentQuery.isLoading || !enrollmentQuery.data) {
     return (
       <div className="card" role="status">
-        Loading enrollment status...
+        {t('admin.enrollment.detail.loading')}
       </div>
     );
   }
@@ -76,19 +76,25 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
       <div className="card">
         <dl className="form-grid">
           <div>
-            <dt style={{ fontWeight: 600 }}>Pre-classified Name</dt>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.enrollment.detail.plannedName')}
+            </dt>
             <dd>{record.name ?? '-'}</dd>
           </div>
           <div>
-            <dt style={{ fontWeight: 600 }}>Pre-classified Region</dt>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.enrollment.detail.plannedRegion')}
+            </dt>
             <dd>{record.region ?? '-'}</dd>
           </div>
           <div>
-            <dt style={{ fontWeight: 600 }}>Expires At (UTC)</dt>
+            <dt style={{ fontWeight: 600 }}>{t('admin.enrollment.detail.expiresAt')}</dt>
             <dd className="mono">{record.expires_at}</dd>
           </div>
           <div>
-            <dt style={{ fontWeight: 600 }}>Secret Available</dt>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.enrollment.detail.secretAvailable')}
+            </dt>
             <dd className="mono" data-testid="secret-available-flag">
               false
             </dd>

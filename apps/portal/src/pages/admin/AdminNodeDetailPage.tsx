@@ -101,7 +101,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
   if (nodeQuery.isLoading || !node) {
     return (
       <div className="card" role="status">
-        Loading node detail...
+        {t('admin.nodeDetail.loading')}
       </div>
     );
   }
@@ -441,10 +441,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
           role="status"
           data-testid="saved-pending-apply-banner"
         >
-          <strong>{t('op.savedPendingApply')}</strong> — Desired config_generation:{' '}
-          <span className="mono">{savedSnapshot.desired}</span> / Observed
-          applied_config_generation:{' '}
-          <span className="mono">{savedSnapshot.applied ?? '-'}</span>
+          <strong>{t('op.savedPendingApply')}</strong> —{' '}
+          <span className="mono">
+            {t('admin.nodeDetail.savedPendingGenerations', {
+              desired: savedSnapshot.desired,
+              applied: savedSnapshot.applied ?? '-',
+            })}
+          </span>
         </div>
       )}
 
@@ -525,7 +528,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     }`}
                     data-testid="observed-publication"
                   >
-                    {node.publication_observed} (peer: {node.netbird_peer_id ?? 'unknown'}
+                    {node.publication_observed} (
+                    {t('admin.nodeDetail.peerRef', {
+                      peer: String(node.netbird_peer_id ?? t('common.unknown')),
+                    })}
                     )
                   </span>
                 </td>
@@ -543,8 +549,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 <td>{t('admin.nodeDetail.field.release')}</td>
                 <td className="mono">{node.releases.desired_release_id ?? '-'}</td>
                 <td className="mono">
-                  current: {node.releases.current_release_id ?? '-'} / last_good:{' '}
-                  {node.releases.last_good_release_id ?? '-'}
+                  {t('admin.nodeDetail.releaseObserved', {
+                    current: String(node.releases.current_release_id ?? '-'),
+                    lastGood: String(node.releases.last_good_release_id ?? '-'),
+                  })}
                 </td>
               </tr>
               <tr>
@@ -570,7 +578,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 </td>
                 <td className="mono" data-testid="observed-member-forwarding">
                   <div>
-                    forwarding: {node.member_forwarding_observed ? 'true' : 'false'}
+                    {t('admin.nodeDetail.forwardingObserved', {
+                      value: node.member_forwarding_observed
+                        ? t('common.yes')
+                        : t('common.no'),
+                    })}
                   </div>
                   {nodeWithReasons.forwarding_block_reasons &&
                     nodeWithReasons.forwarding_block_reasons.length > 0 && (
@@ -618,18 +630,18 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <tr>
                 <td>{t('admin.nodeDetail.field.capacity')}</td>
                 <td className="mono">
-                  {node.capacity ? (
-                    <>
-                      Up: {formatBpsMbps(String(node.capacity.up_bps))} / Down:{' '}
-                      {formatBpsMbps(String(node.capacity.down_bps))}
-                    </>
-                  ) : (
-                    '-'
-                  )}
+                  {node.capacity
+                    ? t('admin.nodeDetail.capacityValue', {
+                        up: formatBpsMbps(String(node.capacity.up_bps)),
+                        down: formatBpsMbps(String(node.capacity.down_bps)),
+                      })
+                    : '-'}
                 </td>
                 <td className="mono">
-                  Safety: {node.safety_status} · Exit IP:{' '}
-                  {node.observed_exit_ipv4 ?? node.observed_exit_ipv6 ?? '-'}
+                  {t('admin.nodeDetail.safetyAndExit', {
+                    safety: String(node.safety_status),
+                    ip: String(node.observed_exit_ipv4 ?? node.observed_exit_ipv6 ?? '-'),
+                  })}
                 </td>
               </tr>
             </tbody>
@@ -652,9 +664,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <h2>{t('admin.nodeDetail.updateEvidenceTitle')}</h2>
               <p className="page-subtitle mono" style={{ fontSize: '0.8rem' }}>
-                batch_id: {node.update?.batch_id ?? '-'} · generation:{' '}
-                {nodeUpdateTarget?.generation ?? node.update?.generation ?? '0'} · state:{' '}
-                {nodeUpdateTarget?.state ?? node.update?.state ?? '-'}
+                {t('admin.nodeDetail.updateSummary', {
+                  batch: String(node.update?.batch_id ?? '-'),
+                  generation: String(
+                    nodeUpdateTarget?.generation ?? node.update?.generation ?? '0',
+                  ),
+                  state: String(nodeUpdateTarget?.state ?? node.update?.state ?? '-'),
+                })}
               </p>
             </div>
             {node.update?.batch_id && (
@@ -731,7 +747,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   <span className="badge badge-info">
                     {nodeUpdateTarget.policy_refs.length > 0
                       ? nodeUpdateTarget.policy_refs.join(', ')
-                      : 'none (0)'}
+                      : t('admin.updates.policyRefsNone')}
                   </span>
                 ) : (
                   <span className="badge badge-warning">
@@ -1353,8 +1369,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
                       className="badge badge-neutral mono"
                       data-testid={`node-dns-evidence-feed-${f.feed_code}`}
                     >
-                      {f.feed_code} (rules={f.rule_count}, sha256=
-                      {f.content_sha256.slice(0, 12)}…)
+                      {t('admin.nodeDetail.feedEvidence', {
+                        feed: String(f.feed_code),
+                        rules: String(f.rule_count),
+                        sha: f.content_sha256.slice(0, 12),
+                      })}
                     </span>
                   ))}
                 </div>
@@ -1469,7 +1488,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   marginTop: '0.35rem',
                 }}
               >
-                checks:{' '}
+                {t('admin.nodeDetail.checksLabel')}{' '}
                 {node.checks
                   .map(
                     (c) =>
@@ -1482,7 +1501,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                           : c.status
                       }`,
                   )
-                  .join(', ') || 'none'}
+                  .join(', ') || t('common.none')}
               </div>
             </details>
           </div>

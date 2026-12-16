@@ -115,12 +115,24 @@ export function AdminMembersListPage(): React.ReactElement {
                           : 'badge-neutral'
                       }`}
                     >
-                      {(m.usage.fair_use_tier_index ?? 0) > 0 ? 'adjusted' : 'normal'}
+                      {(m.usage.fair_use_tier_index ?? 0) > 0
+                        ? t('admin.members.fupAdjusted')
+                        : t('admin.members.fupNormal')}
                     </span>
                   </td>
                   <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>paid_through: {m.entitlement.paid_through ?? '-'}</div>
-                    <div>suspended: {String(m.entitlement.admin_suspended)}</div>
+                    <div>
+                      {t('admin.members.paidThrough', {
+                        date: String(m.entitlement.paid_through ?? '-'),
+                      })}
+                    </div>
+                    <div>
+                      {t('admin.members.suspendedFlag', {
+                        value: m.entitlement.admin_suspended
+                          ? t('common.yes')
+                          : t('common.no'),
+                      })}
+                    </div>
                   </td>
                   <td>
                     <Link
@@ -161,7 +173,9 @@ export function AdminMembersListPage(): React.ReactElement {
               {t('common.pagination.prev')}
             </button>
             <span className="mono" style={{ fontSize: '0.8rem' }}>
-              cursor: {cursor ?? 'first'}
+              {t('common.pagination.position', {
+                cursor: cursor ?? t('common.pagination.firstPage'),
+              })}
             </span>
             <button
               type="button"

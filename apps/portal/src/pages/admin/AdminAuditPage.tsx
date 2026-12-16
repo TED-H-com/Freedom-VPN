@@ -139,8 +139,14 @@ export function AdminAuditPage(): React.ReactElement {
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>req: {evt.request_id}</div>
-                    <div>op: {evt.operation_id ?? '-'}</div>
+                    <div>
+                      {t('admin.audit.requestRef', { id: String(evt.request_id) })}
+                    </div>
+                    <div>
+                      {t('admin.audit.operationRef', {
+                        id: String(evt.operation_id ?? '-'),
+                      })}
+                    </div>
                   </td>
                   <td>
                     <span
@@ -192,7 +198,9 @@ export function AdminAuditPage(): React.ReactElement {
               {t('common.pagination.prev')}
             </button>
             <span className="mono" style={{ fontSize: '0.8rem' }}>
-              cursor: {cursor ?? 'first'}
+              {t('common.pagination.position', {
+                cursor: cursor ?? t('common.pagination.firstPage'),
+              })}
             </span>
             <button
               type="button"

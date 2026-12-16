@@ -192,14 +192,14 @@ export const AdminSettingsPage: React.FC = () => {
         >
           <div className="alert-title">
             {t('admin.settings.conflictBanner', {
-              version: conflictError.currentResourceVersion ?? 'unknown',
+              version: conflictError.currentResourceVersion ?? t('common.unknown'),
             })}
           </div>
           <div style={{ marginTop: '0.35rem', fontSize: '0.85rem' }}>
             <code>
               current_resource_version:{' '}
               <span data-testid="fleet-config-conflict-version">
-                {conflictError.currentResourceVersion ?? 'unknown'}
+                {conflictError.currentResourceVersion ?? t('common.unknown')}
               </span>
             </code>
           </div>

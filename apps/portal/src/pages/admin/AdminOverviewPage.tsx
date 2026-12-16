@@ -49,7 +49,7 @@ export function AdminOverviewPage(): React.ReactElement {
   ) {
     return (
       <div className="card" role="status">
-        Loading overview...
+        {t('admin.overview.loading')}
       </div>
     );
   }

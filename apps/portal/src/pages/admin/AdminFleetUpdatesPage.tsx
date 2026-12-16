@@ -117,7 +117,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   ) {
     return (
       <div className="card" role="status">
-        Loading releases and fleet update batch...
+        {t('admin.updates.loading')}
       </div>
     );
   }
@@ -268,15 +268,20 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 .filter((r) => r.support_state === 'approved')
                 .map((rel) => (
                   <option key={rel.release_id} value={rel.release_id}>
-                    {rel.product_version} (seq {rel.release_sequence} ·{' '}
-                    {rel.architectures.join(', ')})
+                    {t('admin.updates.releaseOption', {
+                      version: String(rel.product_version),
+                      sequence: String(rel.release_sequence),
+                      arch: rel.architectures.join(', '),
+                    })}
                   </option>
                 ))}
             </select>
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label htmlFor="expected-gen-input">Expected Fleet Generation</label>
+            <label htmlFor="expected-gen-input">
+              {t('admin.updates.expectedGenerationLabel')}
+            </label>
             <input
               id="expected-gen-input"
               data-testid="expected-generation-input"
@@ -321,13 +326,15 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           }}
         >
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label htmlFor="batch-id-lookup-input">Inspect Update Batch ID</label>
+            <label htmlFor="batch-id-lookup-input">
+              {t('admin.updates.batchLookupLabel')}
+            </label>
             <input
               id="batch-id-lookup-input"
               data-testid="batch-id-lookup-input"
               className="mono"
               value={batchLookupInput}
-              placeholder="UUID of update batch"
+              placeholder={t('admin.updates.batchLookupPlaceholder')}
               onChange={(e) => setBatchLookupInput(e.target.value)}
             />
           </div>
@@ -348,7 +355,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 }
               }}
             >
-              Load Batch
+              {t('admin.updates.loadBatchBtn')}
             </button>
           </div>
         </div>
@@ -531,7 +538,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                             <span className="badge badge-info">
                               {target.policy_refs.length > 0
                                 ? target.policy_refs.join(', ')
-                                : 'none (0)'}
+                                : t('admin.updates.policyRefsNone')}
                             </span>
                           ) : (
                             <span className="badge badge-warning">
@@ -543,7 +550,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                     </td>
                     <td className="mono" style={{ fontSize: '0.75rem' }}>
                       {target.current_job?.error_code ?? '-'} (
-                      {target.last_result_at ?? target.last_observed_at ?? 'pending'})
+                      {target.last_result_at ??
+                        target.last_observed_at ??
+                        t('admin.updates.resultPending')}
+                      )
                     </td>
                     <td>
                       <button
@@ -593,8 +603,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                     style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
                     data-testid="target-detail-node-id"
                   >
-                    node_id: {selectedTarget.node_id} · generation:{' '}
-                    {selectedTarget.generation} · state:{' '}
+                    {t('admin.updates.targetSummary', {
+                      node: String(selectedTarget.node_id),
+                      generation: String(selectedTarget.generation),
+                    })}{' '}
                     <span data-testid="target-detail-state">{selectedTarget.state}</span>
                   </div>
                 </div>
@@ -669,7 +681,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       <span className="badge badge-info">
                         {selectedTarget.policy_refs.length > 0
                           ? selectedTarget.policy_refs.join(', ')
-                          : 'none (0)'}
+                          : t('admin.updates.policyRefsNone')}
                       </span>
                     ) : (
                       <span className="badge badge-warning">
@@ -912,7 +924,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         </div>
                         <div data-testid="target-detail-restored-health-null">
                           <span style={{ color: 'var(--color-text-muted)' }}>
-                            health:{' '}
+                            {t('admin.updates.healthLabel')}{' '}
                           </span>
                           <span className="badge badge-warning mono">
                             {t('admin.updates.evidenceNotReported')}
@@ -960,7 +972,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 {t('common.pagination.prev')}
               </button>
               <span className="mono" style={{ fontSize: '0.8rem' }}>
-                cursor: {targetsCursor ?? 'first'}
+                {t('common.pagination.position', {
+                  cursor: targetsCursor ?? t('common.pagination.firstPage'),
+                })}
               </span>
               <button
                 type="button"
@@ -986,7 +1000,8 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         <h2>{t('admin.updates.registerReleaseTitle')}</h2>
         {registerSuccess && (
           <div className="alert alert-success" data-testid="register-release-success">
-            Registered release: <span className="mono">{registerSuccess}</span>
+            {t('admin.updates.registeredRelease')}{' '}
+            <span className="mono">{registerSuccess}</span>
           </div>
         )}
         <form

@@ -106,7 +106,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
   if (fupQuery.isLoading || !fupQuery.data) {
     return (
       <div className="card" role="status">
-        Loading Fair Use Policy...
+        {t('admin.fup.loading')}
       </div>
     );
   }
@@ -286,8 +286,10 @@ export function AdminFupPolicyPage(): React.ReactElement {
         <div>
           <h1>{t('admin.fup.title')}</h1>
           <p className="page-subtitle mono">
-            Active Revision: {fupVm?.revision ?? '0'} (Generation{' '}
-            {fupVm?.generation ?? '0'})
+            {t('admin.fup.activeRevision', {
+              revision: String(fupVm?.revision ?? '0'),
+              generation: String(fupVm?.generation ?? '0'),
+            })}
           </p>
         </div>
       </div>
@@ -404,13 +406,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
           <table className="data-table" data-testid="fup-tiers-table">
             <thead>
               <tr>
-                <th>Tier</th>
-                <th>Name (zh-TW / en)</th>
-                <th>threshold_bytes (Decimal)</th>
-                <th>down_bps</th>
-                <th>up_bps</th>
-                <th>priority</th>
-                <th>Action</th>
+                <th>{t('admin.fup.col.tier')}</th>
+                <th>{t('admin.fup.col.name')}</th>
+                <th>{t('admin.fup.col.threshold')}</th>
+                <th>{t('admin.fup.col.down')}</th>
+                <th>{t('admin.fup.col.up')}</th>
+                <th>{t('admin.fup.col.priority')}</th>
+                <th>{t('admin.fup.col.action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -520,12 +522,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
                 data-testid="fup-override-member-id-input"
                 className="mono"
                 value={newOverrideMemberId}
-                placeholder="Member UUID"
+                placeholder={t('admin.fup.overrideMemberIdPlaceholder')}
                 onChange={(e) => setNewOverrideMemberId(e.target.value)}
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="fup-override-down">down_bps</label>
+              <label htmlFor="fup-override-down">{t('admin.fup.col.down')}</label>
               <input
                 id="fup-override-down"
                 className="mono"
@@ -534,7 +536,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="fup-override-up">up_bps</label>
+              <label htmlFor="fup-override-up">{t('admin.fup.col.up')}</label>
               <input
                 id="fup-override-up"
                 className="mono"
@@ -554,7 +556,9 @@ export function AdminFupPolicyPage(): React.ReactElement {
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="fup-override-reason">Reason</label>
+              <label htmlFor="fup-override-reason">
+                {t('admin.policies.reasonLabel')}
+              </label>
               <input
                 id="fup-override-reason"
                 value={newOverrideReason}
@@ -578,11 +582,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <table className="data-table" data-testid="fup-overrides-table">
                 <thead>
                   <tr>
-                    <th>member_id</th>
-                    <th>down_bps / up_bps</th>
-                    <th>valid_until</th>
-                    <th>reason</th>
-                    <th>Action</th>
+                    <th>{t('admin.fup.overrideCol.member')}</th>
+                    <th>{t('admin.fup.overrideCol.rates')}</th>
+                    <th>{t('admin.fup.overrideCol.validUntil')}</th>
+                    <th>{t('admin.policies.reasonLabel')}</th>
+                    <th>{t('admin.fup.col.action')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -627,14 +631,14 @@ export function AdminFupPolicyPage(): React.ReactElement {
 
       {/* Plan Policy Revision Creator (schema: plan) */}
       <section className="card" data-testid="plan-policy-creator-card">
-        <h2>Create Plan Policy Revision (TEST ONLY)</h2>
+        <h2>{t('admin.fup.planSectionTitle')}</h2>
         <form
           onSubmit={(e) => void handleCreatePlanRevision(e)}
           style={{ marginTop: '0.75rem' }}
         >
           <div className="form-grid">
             <div className="form-group">
-              <label htmlFor="plan-code-input">Plan Code</label>
+              <label htmlFor="plan-code-input">{t('admin.fup.planCodeLabel')}</label>
               <input
                 id="plan-code-input"
                 className="mono"
@@ -643,7 +647,9 @@ export function AdminFupPolicyPage(): React.ReactElement {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="plan-device-limit-input">Device Limit</label>
+              <label htmlFor="plan-device-limit-input">
+                {t('admin.fup.planDeviceLimitLabel')}
+              </label>
               <input
                 id="plan-device-limit-input"
                 type="number"
@@ -655,7 +661,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
             </div>
             <div className="form-group">
               <label htmlFor="plan-price-minor-input">
-                Price Minor Units (TEST ONLY)
+                {t('admin.fup.planPriceLabel')}
               </label>
               <input
                 id="plan-price-minor-input"
@@ -665,7 +671,9 @@ export function AdminFupPolicyPage(): React.ReactElement {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="plan-currency-input">Currency</label>
+              <label htmlFor="plan-currency-input">
+                {t('admin.fup.planCurrencyLabel')}
+              </label>
               <input
                 id="plan-currency-input"
                 className="mono"
@@ -674,7 +682,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
               />
             </div>
             <div className="form-group">
-              <label htmlFor="plan-reason-input">Reason</label>
+              <label htmlFor="plan-reason-input">{t('admin.policies.reasonLabel')}</label>
               <input
                 id="plan-reason-input"
                 value={planReason}
@@ -687,7 +695,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
             className="btn btn-secondary"
             data-testid="create-plan-revision-btn"
           >
-            Create Plan Revision
+            {t('admin.fup.createPlanBtn')}
           </button>
         </form>
       </section>
