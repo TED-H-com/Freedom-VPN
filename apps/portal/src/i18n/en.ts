@@ -559,8 +559,7 @@ export const en: Record<TranslationKey, string> = {
     'Security Guarantee: Freedom VPN never collects payment card numbers in portal forms. All checkout and subscription changes happen exclusively on the payment provider’s hosted pages (§18.4).',
   'member.billing.checkoutBtn': 'Proceed to Hosted Provider Checkout',
   'member.billing.portalBtn': 'Open Hosted Billing Management Portal',
-  'member.billing.simulateReturnBtn':
-    'Simulate Provider Return Redirect (?checkout=return, AT03)',
+  'member.billing.redirectReady': 'Your payment provider page is ready:',
   'member.billing.returnPendingBadge': 'Verifying (確認中)',
   'member.billing.returnPendingBody':
     'You have returned from the payment provider checkout page; status is currently "Verifying (確認中)". Per security contract (BILL03, AT03, §18.4), the browser return redirect never activates entitlement on its own; access updates only after the signed provider webhook or reconciliation is verified.',

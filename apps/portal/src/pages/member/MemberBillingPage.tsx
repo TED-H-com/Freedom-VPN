@@ -14,7 +14,7 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 export function MemberBillingPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const { persona } = useSession();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
 
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -68,6 +68,12 @@ export function MemberBillingPage(): React.ReactElement {
     isCheckoutReturnParam || me.next_actions.includes('wait_for_payment_confirmation');
   const showPendingConfirm =
     isCheckoutReturn && ent.state !== 'active' && ent.state !== 'cancel_at_period_end';
+  // BILL01: a new checkout is offered only while there is no usable service and
+  // paying could restore it; suspended, closed and unknown states go to support.
+  const canCheckout = !stateView.usable && stateView.fallbackAction !== 'contact_support';
+  // The billing portal needs a provider customer, which only a subscription has;
+  // a closed account can open neither session.
+  const canOpenPortal = me.subscription !== null && ent.state !== 'closed';
 
   const handleCheckout = async () => {
     setActionError(null);
@@ -90,10 +96,6 @@ export function MemberBillingPage(): React.ReactElement {
     } catch (err) {
       setActionError(err);
     }
-  };
-
-  const handleSimulateReturn = () => {
-    setSearchParams({ checkout: 'return' });
   };
 
   return (
@@ -152,7 +154,7 @@ export function MemberBillingPage(): React.ReactElement {
           role="status"
           data-testid="hosted-redirect-banner"
         >
-          Hosted Provider Session Ready:{' '}
+          {t('member.billing.redirectReady')}{' '}
           <a
             href={redirectUrl}
             className="mono"
@@ -194,34 +196,30 @@ export function MemberBillingPage(): React.ReactElement {
           </div>
         </dl>
 
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="start-hosted-checkout-btn"
-            onClick={() => void handleCheckout()}
-          >
-            {t('member.billing.checkoutBtn')}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            data-testid="open-billing-portal-btn"
-            onClick={() => void handlePortal()}
-          >
-            {t('member.billing.portalBtn')}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            data-testid="simulate-checkout-return-btn"
-            onClick={handleSimulateReturn}
-          >
-            {t('member.billing.simulateReturnBtn')}
-          </button>
-        </div>
+        {(canCheckout || canOpenPortal) && (
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            {canCheckout && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="start-hosted-checkout-btn"
+                onClick={() => void handleCheckout()}
+              >
+                {t('member.billing.checkoutBtn')}
+              </button>
+            )}
+            {canOpenPortal && (
+              <button
+                type="button"
+                className={`btn ${canCheckout ? 'btn-secondary' : 'btn-primary'}`}
+                data-testid="open-billing-portal-btn"
+                onClick={() => void handlePortal()}
+              >
+                {t('member.billing.portalBtn')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

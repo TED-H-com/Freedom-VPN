@@ -14,13 +14,12 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { useI18n } from '../../i18n';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
+import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 
-const IS_MOCK_ENV =
-  !import.meta.env.PROD &&
-  (import.meta.env.VITE_API_MOCK === '1' || import.meta.env.MODE === 'test');
-
-const MOCK_FALLBACK_BATCH_ID = IS_MOCK_ENV ? '85ef720a-31a0-4250-90d2-4b92c58695bc' : '';
-const MOCK_FALLBACK_RELEASE_ID = IS_MOCK_ENV
+const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
+  ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
+  : '';
+const MOCK_FALLBACK_RELEASE_ID = MOCK_TOOLS_ENABLED
   ? '6d2797d0-b9a5-4724-96af-9b3039d351b1'
   : '';
 

@@ -19,6 +19,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
@@ -839,15 +840,17 @@ export function AdminNodeDetailPage(): React.ReactElement {
           >
             {t('admin.nodeDetail.pubActions.disableBtn')}
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            data-testid="simulate-pub-conflict-btn"
-            onClick={() => void handlePublish('"0"')}
-            disabled={isRevokedOrRetired}
-          >
-            {t('admin.nodeDetail.attachedGroups.simulateConflictBtn')}
-          </button>
+          {MOCK_TOOLS_ENABLED && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="simulate-pub-conflict-btn"
+              onClick={() => void handlePublish('"0"')}
+              disabled={isRevokedOrRetired}
+            >
+              {t('admin.nodeDetail.attachedGroups.simulateConflictBtn')}
+            </button>
+          )}
         </div>
 
         <div
@@ -990,14 +993,16 @@ export function AdminNodeDetailPage(): React.ReactElement {
             >
               {t('admin.nodeDetail.editForm.saveBtn')}
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              data-testid="simulate-conflict-btn"
-              onClick={() => void handleSavePatch('"0"')}
-            >
-              {t('admin.nodeDetail.editForm.simulateConflictBtn')}
-            </button>
+            {MOCK_TOOLS_ENABLED && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="simulate-conflict-btn"
+                onClick={() => void handleSavePatch('"0"')}
+              >
+                {t('admin.nodeDetail.editForm.simulateConflictBtn')}
+              </button>
+            )}
           </div>
         </form>
       </section>
