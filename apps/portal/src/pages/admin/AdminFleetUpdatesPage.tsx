@@ -14,6 +14,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { releaseNames } from '../../lib/policyWords';
 import {
@@ -39,7 +40,7 @@ const UPDATE_HEALTH_CHECK_KEYS: ReadonlyArray<keyof UpdateHealth> = [
 ];
 
 export function AdminFleetUpdatesPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // Each state, check and result in words; a code the portal does not know
   // shows as control reports it.
   const inWords = (label: ReturnType<typeof updateStateLabel>, code: string): string =>
@@ -636,11 +637,20 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         </div>
                       </div>
                     </td>
-                    <td className="mono" style={{ fontSize: '0.75rem' }}>
-                      {target.current_job?.error_code ?? '-'} (
-                      {target.last_result_at ??
-                        target.last_observed_at ??
-                        t('admin.updates.resultPending')}
+                    <td
+                      style={{ fontSize: '0.75rem' }}
+                      data-testid={`target-error-${target.node_id}`}
+                    >
+                      <span className="mono">
+                        {target.current_job?.error_code ?? '-'}
+                      </span>{' '}
+                      (
+                      {(target.last_result_at ?? target.last_observed_at)
+                        ? formatLocaleWithUtc(
+                            target.last_result_at ?? target.last_observed_at,
+                            locale,
+                          )
+                        : t('admin.updates.resultPending')}
                       )
                     </td>
                     <td>

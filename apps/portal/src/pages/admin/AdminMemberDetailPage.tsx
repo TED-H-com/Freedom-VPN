@@ -240,19 +240,25 @@ export function AdminMemberDetailPage(): React.ReactElement {
       <section className="card">
         <h2>{t('admin.memberDetail.entitlementBox')}</h2>
         <div className="form-grid" style={{ marginTop: '0.75rem' }}>
-          <div className="mono">
+          <div data-testid="member-paid-through">
             {t('admin.memberDetail.paidThrough', {
-              time: m.entitlement.paid_through ?? 'None',
+              time: m.entitlement.paid_through
+                ? formatLocaleWithUtc(m.entitlement.paid_through, locale)
+                : t('common.none'),
             })}
           </div>
-          <div className="mono" data-testid="member-effective-service-end">
+          <div data-testid="member-effective-service-end">
             {t('admin.memberDetail.effectiveEnd', {
-              time: m.entitlement.effective_service_end ?? 'None',
+              time: m.entitlement.effective_service_end
+                ? formatLocaleWithUtc(m.entitlement.effective_service_end, locale)
+                : t('common.none'),
             })}
           </div>
-          <div className="mono">
+          <div data-testid="member-reconciled-at">
             {t('admin.memberDetail.reconciledAt', {
-              time: m.subscription?.last_reconciled_at ?? '-',
+              time: m.subscription?.last_reconciled_at
+                ? formatLocaleWithUtc(m.subscription.last_reconciled_at, locale)
+                : t('common.never'),
             })}
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   AUDIT_RESOURCE_TYPES,
   auditActorLabel,
@@ -13,7 +14,7 @@ import {
 } from '../../lib/auditWords';
 
 export function AdminAuditPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   // A resource type control does not know lists everything, since control
   // would refuse the filter.
@@ -129,8 +130,11 @@ export function AdminAuditPage(): React.ReactElement {
                     key={evt.audit_event_id}
                     data-testid={`audit-row-${evt.audit_event_id}`}
                   >
-                    <td className="mono" style={{ fontSize: '0.8rem' }}>
-                      {evt.occurred_at}
+                    <td
+                      style={{ fontSize: '0.8rem' }}
+                      data-testid={`audit-occurred-at-${evt.audit_event_id}`}
+                    >
+                      {formatLocaleWithUtc(evt.occurred_at, locale)}
                     </td>
                     <td>
                       <div className="mono">{evt.actor.id}</div>

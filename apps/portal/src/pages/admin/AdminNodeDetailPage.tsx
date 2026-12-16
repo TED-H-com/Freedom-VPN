@@ -464,9 +464,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
       {/* Desired vs Observed comparison (§18.1, §18.3) */}
       <section className="card" data-testid="desired-vs-observed-section">
         <h2>{t('admin.nodeDetail.desiredVsObserved.title')}</h2>
-        <p className="page-subtitle">
+        <p className="page-subtitle" data-testid="node-last-seen-at">
           {t('admin.nodeDetail.lastAckAt', {
-            time: node.last_seen_at ?? 'Never',
+            time: node.last_seen_at
+              ? formatLocaleWithUtc(node.last_seen_at, locale)
+              : t('common.never'),
           })}
         </p>
 
@@ -1438,8 +1440,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 >
                   {t('admin.nodeDetail.dnsEvidence.appliedAt')}
                 </div>
-                <div className="mono" data-testid="node-dns-evidence-applied-at">
-                  {node.dns_policy_evidence.applied_at ?? '—'}
+                <div data-testid="node-dns-evidence-applied-at">
+                  {formatLocaleWithUtc(node.dns_policy_evidence.applied_at, locale)}
                 </div>
               </div>
 

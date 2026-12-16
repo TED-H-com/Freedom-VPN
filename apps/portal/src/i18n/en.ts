@@ -297,7 +297,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.field.memberGroups': 'Allowed Member Groups',
   'admin.nodeDetail.field.capacity': 'Node Total Capacity (Up / Down)',
   'admin.nodeDetail.field.safetyAndIp': 'Internet-Only Isolation / Reported Exit IP',
-  'admin.nodeDetail.lastAckAt': 'Last applied: {time}',
+  'admin.nodeDetail.lastAckAt': 'Last report from the node: {time}',
   'admin.nodeDetail.pubActions.title': 'Publish, Unpublish / Disable & Revoke Identity',
   'admin.nodeDetail.pubActions.publishBtn': 'Publish Exit',
   'admin.nodeDetail.pubActions.disableBtn': 'Stop Exit Forwarding',
@@ -522,7 +522,7 @@ export const en: Record<TranslationKey, string> = {
     'Read-only history of configuration and permission changes, with sensitive data removed. Entries are only ever added; there is no delete button.',
   'admin.audit.filter.resource': 'Filter by Resource Type',
   'admin.audit.filter.search': 'Search request ID, actor or action',
-  'admin.audit.col.time': 'Occurred At (UTC)',
+  'admin.audit.col.time': 'Occurred At',
   'admin.audit.col.actor': 'Actor / Role',
   'admin.audit.col.action': 'Action / Resource',
   'admin.audit.col.trace': 'Request ID / Operation ID',
@@ -530,6 +530,7 @@ export const en: Record<TranslationKey, string> = {
 
   // Member Portal (§18.4)
   'common.none': 'None',
+  'common.never': 'Never',
   'member.service.loading': 'Loading service status...',
   'member.service.normalSpeed': 'Normal speed',
   'member.devices.authorizedCount': 'Authorized devices: {used}',
@@ -1174,7 +1175,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.pendingRulesNote':
     'New rules are added to this revision. Resolvers keep using the rules below until you publish it.',
   'admin.updates.releaseOption': '{version} (sequence {sequence} · {arch})',
-  'admin.updates.resultPending': 'pending',
+  'admin.updates.resultPending': 'Pending',
   'admin.updates.targetSummary': 'Node {node} · generation {generation} · state',
   'admin.updates.healthLabel': 'Health:',
   'admin.updates.policyRefsNone': 'None (0)',

@@ -31,6 +31,7 @@ import {
   EMPTY_DNS_PROFILE_DRAFT,
   MAX_BLOCKED_TTL_SECONDS,
 } from '../../lib/dnsProfileDraft';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsRuleReasonLabel, POLICY_TYPE_LABELS } from '../../lib/policyWords';
 import {
@@ -233,7 +234,7 @@ function DomainRulesTable({
 }
 
 export function AdminDnsPolicyPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
 
   const [domainInput, setDomainInput] = useState('');
@@ -773,18 +774,21 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                         )}
                       </td>
                       <td
-                        className="mono"
                         style={{ fontSize: '0.78rem' }}
                         data-testid={`threat-feed-schedule-${def.code}`}
                       >
                         <div>
                           {t('admin.dns.feed.lastAttempt', {
-                            at: String(st?.last_attempt_at ?? '—'),
+                            at: st?.last_attempt_at
+                              ? formatLocaleWithUtc(st.last_attempt_at, locale)
+                              : st
+                                ? t('common.never')
+                                : '—',
                           })}
                         </div>
                         <div>
                           {t('admin.dns.feed.nextDue', {
-                            at: String(st?.next_due_at ?? '—'),
+                            at: formatLocaleWithUtc(st?.next_due_at, locale),
                           })}
                         </div>
                       </td>

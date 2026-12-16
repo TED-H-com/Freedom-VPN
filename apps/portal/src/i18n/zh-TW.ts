@@ -278,7 +278,7 @@ export const zhTW = {
   'admin.nodeDetail.field.memberGroups': '可用會員群組',
   'admin.nodeDetail.field.capacity': '節點總頻寬上限 (上／下行)',
   'admin.nodeDetail.field.safetyAndIp': '僅限網際網路隔離檢查 ／ 回報出口 IP',
-  'admin.nodeDetail.lastAckAt': '最後成功套用時間：{time}',
+  'admin.nodeDetail.lastAckAt': '節點最後回報時間：{time}',
   'admin.nodeDetail.pubActions.title': '上架、停用與撤銷身分操作',
   'admin.nodeDetail.pubActions.publishBtn': '上架出口',
   'admin.nodeDetail.pubActions.disableBtn': '停用出口轉送',
@@ -479,7 +479,7 @@ export const zhTW = {
     '唯讀、已去除敏感資料的設定與權限變更歷史，只會新增，不提供刪除紀錄的按鈕。',
   'admin.audit.filter.resource': '資源類型篩選',
   'admin.audit.filter.search': '搜尋請求追蹤 ID、操作者或動作',
-  'admin.audit.col.time': '發生時間（UTC）',
+  'admin.audit.col.time': '發生時間',
   'admin.audit.col.actor': '操作者 ／ 角色',
   'admin.audit.col.action': '動作 ／ 資源',
   'admin.audit.col.trace': '請求追蹤 ID ／ 操作 ID',
@@ -487,6 +487,7 @@ export const zhTW = {
 
   // Member Portal (§18.4)
   'common.none': '無',
+  'common.never': '從未',
   'member.service.loading': '正在載入服務狀態…',
   'member.service.normalSpeed': '正常速度',
   'member.devices.authorizedCount': '已授權裝置：{used} 台',
