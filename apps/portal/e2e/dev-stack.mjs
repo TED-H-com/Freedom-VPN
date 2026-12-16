@@ -818,6 +818,7 @@ function createFakeStripeAndProxy(tlsOptions, webhookSecret) {
           id: sessionId,
           url: `https://checkout.stripe.example.invalid/pay/${sessionId}`,
           expires_at: expiresAt,
+          status: 'open',
           fvpnCheckoutId,
           priceId,
         };
@@ -825,6 +826,30 @@ function createFakeStripeAndProxy(tlsOptions, webhookSecret) {
         latestCheckoutId = fvpnCheckoutId;
         sendJson(sessionObj);
       });
+      return;
+    }
+
+    // Stripe expires only an open session; billing expires a member's older
+    // checkout sessions once the member's subscription is active.
+    if (
+      req.method === 'POST' &&
+      reqUrl.pathname.startsWith('/v1/checkout/sessions/') &&
+      reqUrl.pathname.endsWith('/expire')
+    ) {
+      const sessionId = decodeURIComponent(
+        reqUrl.pathname.slice('/v1/checkout/sessions/'.length, -'/expire'.length),
+      );
+      const sessionObj = checkoutSessions.get(sessionId);
+      if (!sessionObj) {
+        sendJson({ error: { message: 'Not found' } }, 404);
+        return;
+      }
+      if (sessionObj.status !== 'open') {
+        sendJson({ error: { message: 'Session is not open' } }, 400);
+        return;
+      }
+      sessionObj.status = 'expired';
+      sendJson(sessionObj);
       return;
     }
 
@@ -1005,6 +1030,10 @@ function createFakeStripeAndProxy(tlsOptions, webhookSecret) {
     const invId = `in_test_${cleanId}`;
     const piId = `pi_test_${cleanId}`;
     const nowSec = Math.floor(Date.now() / 1000);
+    const paidSession = checkoutSessions.get(`cs_test_${checkoutId.replace(/-/g, '')}`);
+    if (paidSession) {
+      paidSession.status = 'complete';
+    }
     subscriptions.set(subId, {
       id: subId,
       customerId: cusId,

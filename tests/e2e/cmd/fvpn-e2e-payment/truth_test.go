@@ -159,3 +159,69 @@ func TestBIL01_ProviderTruthCheckoutRefundsAndCancellation(t *testing.T) {
 		t.Fatal("orphan truth accepted")
 	}
 }
+
+// The lab expires a checkout the way Stripe does: only an open session ends,
+// a paid one reports complete without changing, and an expired session can no
+// longer be paid, so its first provider-truth snapshot is refused.
+func TestBIL01_ProviderExpiresOnlyOpenCheckouts(t *testing.T) {
+	// TEST ONLY: generated keys and an in-process provider, no Internet.
+	key, hook, webhook := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	s := &server{apiKey: key, hookKey: hook, webhookKey: webhook, sessions: map[string]session{}, truth: map[string]snapshot{}}
+	ts := httptest.NewTLSServer(http.HandlerFunc(s.route))
+	defer ts.Close()
+	dir := t.TempDir()
+	for name, value := range map[string]string{"api": key, "webhook": webhook} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	origin, _ := url.Parse(ts.URL)
+	client := ts.Client()
+	client.Transport = redirectTransport{client.Transport, origin}
+	provider, err := billing.NewStripe(billing.StripeConfig{APIKeyFile: filepath.Join(dir, "api"), WebhookSecretFiles: []string{filepath.Join(dir, "webhook")}, Client: client, PortalSessionTTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	checkout := func() billing.HostedSession {
+		t.Helper()
+		hosted, err := provider.CreateCheckout(ctx, billing.CheckoutRequest{ID: uuid.New(), PriceID: "TEST_ONLY_price", ReturnURL: "https://portal.example.invalid/billing/return", ExpiresAt: time.Now().Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hosted
+	}
+	snapshotCode := func(id string) int {
+		t.Helper()
+		raw, _ := json.Marshal(snapshot{CheckoutID: id, Start: time.Now().Add(-time.Minute).Unix(), End: time.Now().Add(time.Hour).Unix(), Amount: 1000, Currency: "USD", Status: "active", Paid: true})
+		req, _ := http.NewRequest("POST", ts.URL+"/e2e/snapshot", bytes.NewReader(raw))
+		req.Header.Set("X-E2E-Secret", hook)
+		res, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	paid, open := checkout(), checkout()
+	if code := snapshotCode(paid.ID); code != 200 {
+		t.Fatalf("snapshot HTTP %d", code)
+	}
+	if state, err := provider.ExpireCheckout(ctx, paid.ID); err != nil || state != billing.CheckoutComplete {
+		t.Fatal("paid checkout", state, err)
+	}
+	if code := snapshotCode(paid.ID); code != 200 {
+		t.Fatalf("paid checkout lost its truth: HTTP %d", code)
+	}
+	for range 2 {
+		if state, err := provider.ExpireCheckout(ctx, open.ID); err != nil || state != billing.CheckoutExpired {
+			t.Fatal("open checkout", state, err)
+		}
+	}
+	if code := snapshotCode(open.ID); code != 409 {
+		t.Fatalf("expired checkout paid: HTTP %d", code)
+	}
+	if _, err := provider.ExpireCheckout(ctx, "cs_missing"); err == nil {
+		t.Fatal("missing checkout expired")
+	}
+}

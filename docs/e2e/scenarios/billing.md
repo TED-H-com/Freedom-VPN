@@ -30,7 +30,8 @@ provider.
    }
    ```
 
-   Use current TEST ONLY period bounds. An unknown checkout returns 404. The
+   Use current TEST ONLY period bounds. An unknown checkout returns 404, and a
+   checkout that was expired before its first snapshot returns 409. The
    first snapshot fixes the invoice's period, amount and currency. Its
    subscription inherits the actual checkout metadata, price and customer.
    Subsequent snapshots may set cancellation, `status=canceled`, and increase

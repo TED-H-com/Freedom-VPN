@@ -115,7 +115,7 @@ func AuditResult(ctx context.Context, tx pgx.Tx, actor Actor, action string, res
 		fields = []string{"member_id", "peer_id", "observed_groups", "reason"}
 	case "identity_binding.created", "identity_binding.proof_updated", "identity_binding.rejected":
 		fields = []string{"identity_binding_id", "revision", "reason"}
-	case "billing.checkout", "billing.portal", "billing.checkout_completed", "billing.portal_completed":
+	case "billing.checkout", "billing.portal", "billing.checkout_completed", "billing.portal_completed", "billing.checkout_closed":
 		fields = []string{"session_id", "state", "expires_at"}
 	case "billing.reconciled":
 		fields = []string{"subscription_id", "inbox_event_id", "entitlement_revision", "anomalies"}

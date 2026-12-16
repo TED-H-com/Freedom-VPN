@@ -104,7 +104,10 @@ func (s *Service) processEvent(ctx context.Context, inbox uuid.UUID, event Event
 		if err != nil {
 			return err
 		}
-		return s.syncSubscription(ctx, id, inbox)
+		if err = s.syncSubscription(ctx, id, inbox); err != nil {
+			return err
+		}
+		return s.closeCheckouts(ctx, id)
 	}
 	if event.CustomerID != "" {
 		rows, err := s.Pool.Query(ctx, `SELECT id FROM subscriptions WHERE provider=$1 AND external_customer_id=$2 ORDER BY id`, s.Provider.Name(), event.CustomerID)
@@ -130,6 +133,9 @@ func (s *Service) processEvent(ctx context.Context, inbox uuid.UUID, event Event
 		}
 		for _, id := range ids {
 			if err = s.syncSubscription(ctx, id, inbox); err != nil {
+				return err
+			}
+			if err = s.closeCheckouts(ctx, id); err != nil {
 				return err
 			}
 		}
