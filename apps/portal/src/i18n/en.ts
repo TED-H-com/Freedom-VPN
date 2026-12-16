@@ -134,6 +134,9 @@ export const en: Record<TranslationKey, string> = {
   'fieldError.field.contentSha256': 'File SHA-256',
   'fieldError.field.maxSize': 'Largest download',
   'fieldError.field.validFrom': 'Valid from',
+  'fieldError.field.servingReleases': 'Releases nodes may run',
+  'fieldError.field.approvedReleases': 'Releases approved for updates',
+  'fieldError.field.revokedReleases': 'Revoked releases',
   'fieldError.field.other': 'One of the fields',
   'fieldError.reason.required': 'Required',
   'fieldError.reason.invalid': 'Not valid',
@@ -147,6 +150,7 @@ export const en: Record<TranslationKey, string> = {
   'fieldError.reason.order': 'In the wrong order',
   'fieldError.reason.httpsAddress': 'Must be a plain https address',
   'fieldError.reason.commercialBasis': 'Must say what allows commercial use',
+  'fieldError.reason.servingEmpty': 'At least one release is needed',
   'admin.fup.tierFieldAria': 'Tier {index}: {field}',
   'admin.fup.tierField.nameZh': 'Chinese name',
   'admin.fup.tierField.nameEn': 'English name',
@@ -735,6 +739,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.manifestJsonLabel': 'Signed Release Manifest (JSON)',
 
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
+  'admin.updates.manifestJsonInvalid':
+    'The signed manifest is not valid JSON. Paste the whole file as you received it.',
   'admin.groups.title': 'Member & Exit Groups Management',
   'admin.groups.subtitle':
     'Manage member and exit groups and how many exits each one has. Member screens never show internal group IDs.',
@@ -824,6 +830,19 @@ export const en: Record<TranslationKey, string> = {
     'Why commercial use and redistribution are allowed',
   'admin.dns.threatFeedForm.attributionLabel': 'Attribution to show (optional)',
   'admin.dns.threatFeedForm.problemsTitle': 'Check these fields:',
+  'admin.dns.releaseSupportForm.releasesLabel': 'Registered releases',
+  'admin.dns.releaseSupportForm.release': '{version} (sequence {sequence})',
+  'admin.dns.releaseSupportForm.notRegistered': 'Not in the release list',
+  'admin.dns.releaseSupportForm.choice.approved': 'Approved for updates',
+  'admin.dns.releaseSupportForm.choice.serving': 'May keep running',
+  'admin.dns.releaseSupportForm.choice.revoked': 'Revoked',
+  'admin.dns.releaseSupportForm.choice.unlisted': 'Not listed',
+  'admin.dns.releaseSupportForm.verification.verifying': 'Signature check running',
+  'admin.dns.releaseSupportForm.verification.verified': 'Signature checked',
+  'admin.dns.releaseSupportForm.verification.rejected': 'Signature check failed',
+  'admin.dns.releaseSupportForm.loading': 'Loading the registered releases…',
+  'admin.dns.releaseSupportForm.noReleases':
+    'No release is registered yet, so there is nothing to approve. Register a signed release first:',
   'admin.dns.threatFeedForm.updateIntervalLabel':
     'Feed Refresh Interval (seconds; default 21600, range 300–604800)',
   'admin.dns.threatFeedForm.intervalOutOfRange':

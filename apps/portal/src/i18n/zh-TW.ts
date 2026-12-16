@@ -124,6 +124,9 @@ export const zhTW = {
   'fieldError.field.contentSha256': '檔案 SHA-256',
   'fieldError.field.maxSize': '最大下載大小',
   'fieldError.field.validFrom': '有效起始時間',
+  'fieldError.field.servingReleases': '節點可執行的版本',
+  'fieldError.field.approvedReleases': '核准用於更新的版本',
+  'fieldError.field.revokedReleases': '已撤銷的版本',
   'fieldError.field.other': '其中一個欄位',
   'fieldError.reason.required': '必須填寫',
   'fieldError.reason.invalid': '內容不符合規則',
@@ -137,6 +140,7 @@ export const zhTW = {
   'fieldError.reason.order': '時間先後順序不對',
   'fieldError.reason.httpsAddress': '必須是單純的 https 網址',
   'fieldError.reason.commercialBasis': '必須說明允許商業使用的依據',
+  'fieldError.reason.servingEmpty': '至少需要一個版本',
   'admin.fup.tierFieldAria': '級距 {index}：{field}',
   'admin.fup.tierField.nameZh': '中文名稱',
   'admin.fup.tierField.nameEn': '英文名稱',
@@ -674,6 +678,8 @@ export const zhTW = {
   'admin.updates.manifestJsonLabel': '已簽章的版本清單（JSON）',
 
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
+  'admin.updates.manifestJsonInvalid':
+    '已簽章的版本清單不是有效的 JSON。請貼上收到的完整檔案內容。',
   'admin.groups.title': '會員與出口群組管理',
   'admin.groups.subtitle':
     '管理會員與出口群組，以及每個群組綁定的出口數量。會員畫面不會顯示內部群組 ID。',
@@ -758,6 +764,19 @@ export const zhTW = {
   'admin.dns.threatFeedForm.commercialBasisLabel': '允許商業使用與再散布的依據',
   'admin.dns.threatFeedForm.attributionLabel': '需標示的出處（選填）',
   'admin.dns.threatFeedForm.problemsTitle': '請檢查以下欄位：',
+  'admin.dns.releaseSupportForm.releasesLabel': '已登錄的版本',
+  'admin.dns.releaseSupportForm.release': '{version}（序號 {sequence}）',
+  'admin.dns.releaseSupportForm.notRegistered': '不在版本清單中',
+  'admin.dns.releaseSupportForm.choice.approved': '核准用於更新',
+  'admin.dns.releaseSupportForm.choice.serving': '可以繼續執行',
+  'admin.dns.releaseSupportForm.choice.revoked': '已撤銷',
+  'admin.dns.releaseSupportForm.choice.unlisted': '不列入',
+  'admin.dns.releaseSupportForm.verification.verifying': '簽章檢查中',
+  'admin.dns.releaseSupportForm.verification.verified': '簽章已確認',
+  'admin.dns.releaseSupportForm.verification.rejected': '簽章檢查未通過',
+  'admin.dns.releaseSupportForm.loading': '正在載入已登錄的版本…',
+  'admin.dns.releaseSupportForm.noReleases':
+    '目前還沒有登錄任何版本，因此沒有可核准的項目。請先登錄已簽章的版本：',
   'admin.dns.threatFeedForm.updateIntervalLabel':
     '名單自動更新間隔（秒，預設 21600，範圍 300–604800）',
   'admin.dns.threatFeedForm.intervalOutOfRange':

@@ -51,10 +51,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const [retryOperation, setRetryOperation] = useState<OperationResource | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  const [manifestUrl, setManifestUrl] = useState(
-    'https://releases.example.com/v1.4.2/manifest.json',
-  );
+  // The operator types the address of their own signed manifest.
+  const [manifestUrl, setManifestUrl] = useState('');
   const [manifestEnvelopeJson, setManifestEnvelopeJson] = useState('');
+  const [manifestJsonInvalid, setManifestJsonInvalid] = useState(false);
   const [registerSuccess, setRegisterSuccess] = useState<string | null>(null);
 
   const releasesQuery = useQuery({
@@ -189,10 +189,18 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     e.preventDefault();
     setError(null);
     setRegisterSuccess(null);
+    setManifestJsonInvalid(false);
+    let parsedManifest: ReleaseRegisterRequest['manifest'];
     try {
-      const parsedManifest = JSON.parse(
+      parsedManifest = JSON.parse(
         manifestEnvelopeJson,
       ) as ReleaseRegisterRequest['manifest'];
+    } catch {
+      // Say what is wrong in words, not the parser's own message.
+      setManifestJsonInvalid(true);
+      return;
+    }
+    try {
       const registered = await apiClient.registerRelease({
         manifest_url: manifestUrl.trim(),
         manifest: parsedManifest,
@@ -1031,14 +1039,32 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               rows={4}
               value={manifestEnvelopeJson}
               placeholder='{"signed": {...}, "signatures": [...]}'
-              onChange={(e) => setManifestEnvelopeJson(e.target.value)}
+              aria-invalid={manifestJsonInvalid || undefined}
+              aria-describedby={
+                manifestJsonInvalid ? 'register-manifest-json-error' : undefined
+              }
+              onChange={(e) => {
+                setManifestEnvelopeJson(e.target.value);
+                setManifestJsonInvalid(false);
+              }}
             />
+            {manifestJsonInvalid && (
+              <div
+                id="register-manifest-json-error"
+                className="text-danger"
+                role="alert"
+                style={{ fontSize: '0.82rem', marginTop: '4px' }}
+                data-testid="register-manifest-json-error"
+              >
+                {t('admin.updates.manifestJsonInvalid')}
+              </div>
+            )}
           </div>
           <button
             type="submit"
             className="btn btn-secondary"
             data-testid="register-release-submit-btn"
-            disabled={!manifestEnvelopeJson.trim()}
+            disabled={!manifestUrl.trim() || !manifestEnvelopeJson.trim()}
           >
             {t('admin.updates.registerReleaseBtn')}
           </button>
