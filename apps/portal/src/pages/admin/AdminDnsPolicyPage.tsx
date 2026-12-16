@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ApiError,
   apiClient,
   buildDnsPolicyViewModel,
+  createUuidV4,
+  type DnsProfilePayload,
   type OperationResource,
+  type PolicyDefinition,
   type PolicyRevisionCreate,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -12,6 +16,27 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
+
+// The active revision of each pinned definition, so a new profile revision
+// pins the same rule sets and feeds at their current revisions. Without a
+// profile yet, every active definition of the type is pinned.
+function pinActiveRevisions(
+  defs: PolicyDefinition[],
+  type: 'domain_rule_set' | 'threat_feed',
+  pinned: string[] | undefined,
+): string[] {
+  const ofType = defs.filter((d) => d.type === type);
+  if (pinned === undefined) {
+    return ofType.flatMap((d) => (d.active_revision_id ? [d.active_revision_id] : []));
+  }
+  const ids = pinned.map((id) => {
+    const def =
+      ofType.find((d) => d.active_revision_id === id) ??
+      ofType.find((d) => d.revisions.some((r) => r.revision_id === id));
+    return def?.active_revision_id ?? id;
+  });
+  return [...new Set(ids)];
+}
 
 export function AdminDnsPolicyPage(): React.ReactElement {
   const { t } = useI18n();
@@ -75,8 +100,10 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       const ruleSetDef = dnsQuery.data.items.find((d) => d.type === 'domain_rule_set');
       const nextRules = [
         {
-          rule_id: `ca60a69d-4247-4f93-9de4-${String(dns.rules.length + 20).padStart(12, '0')}`,
-          profile_id: 'standard',
+          // A fresh random ID: control refuses a rule ID that another rule
+          // already uses, in this rule set or in any other the profile pins.
+          rule_id: createUuidV4(),
+          profile_id: dns.profile_code,
           domain: validation.canonicalDomain,
           include_subdomains: includeSubdomains,
           action,
@@ -158,8 +185,14 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       const existingDef = dnsQuery.data?.items.find((d) => d.type === extraSchemaType);
       let req: PolicyRevisionCreate;
       if (extraSchemaType === 'dns_profile') {
-        const ruleSetDef = dnsQuery.data?.items.find((d) => d.type === 'domain_rule_set');
-        const feedDef = dnsQuery.data?.items.find((d) => d.type === 'threat_feed');
+        // A new revision keeps the profile's own code, names and block
+        // settings, and moves its pins to the current active revisions.
+        const defs = dnsQuery.data?.items ?? [];
+        const currentRev = existingDef?.active_revision ?? existingDef?.latest_revision;
+        const current =
+          currentRev?.type === 'dns_profile'
+            ? (currentRev.payload as DnsProfilePayload)
+            : undefined;
         req = {
           ...(existingDef
             ? { definition_id: existingDef.definition_id }
@@ -168,19 +201,23 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           schema_version: 1,
           reason: extraReason,
           payload: {
-            profile_code: 'standard',
-            display_name: {
+            profile_code: current?.profile_code ?? 'standard',
+            display_name: current?.display_name ?? {
               'zh-TW': '標準 DNS 防護設定檔',
               en: 'Standard DNS Protection Profile',
             },
-            domain_rule_set_revision_ids: ruleSetDef?.active_revision_id
-              ? [ruleSetDef.active_revision_id]
-              : [],
-            threat_feed_revision_ids: feedDef?.active_revision_id
-              ? [feedDef.active_revision_id]
-              : [],
-            block_response: 'nxdomain',
-            blocked_ttl_seconds: 60,
+            domain_rule_set_revision_ids: pinActiveRevisions(
+              defs,
+              'domain_rule_set',
+              current?.domain_rule_set_revision_ids,
+            ),
+            threat_feed_revision_ids: pinActiveRevisions(
+              defs,
+              'threat_feed',
+              current?.threat_feed_revision_ids,
+            ),
+            block_response: current?.block_response ?? 'nxdomain',
+            blocked_ttl_seconds: current?.blocked_ttl_seconds ?? 60,
           },
         };
       } else if (extraSchemaType === 'threat_feed') {
@@ -307,25 +344,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
       <ApiErrorAlert error={apiError} testId="dns-api-error" />
 
-      {/* Resolver status */}
-      <section className="card">
+      {/* Each node reports the resolver document it applied on its own page;
+          control keeps no separate resolver health list to show here. */}
+      <section className="card" data-testid="dns-resolver-evidence-note">
         <h2>{t('admin.dns.resolversTitle')}</h2>
-        <div className="stat-grid" style={{ marginTop: '0.75rem' }}>
-          {dns.resolvers.map((res) => (
-            <div key={res.resolver_id} className="stat-card">
-              <div style={{ fontWeight: 600 }}>{res.name}</div>
-              <div className="mono" style={{ fontSize: '0.8rem' }}>
-                {t('admin.dns.resolverRevisions', {
-                  applied: String(res.applied_revision),
-                  lastGood: String(res.last_good_revision),
-                })}
-              </div>
-              <div>
-                <span className="badge badge-success">{res.status}</span>
-              </div>
-            </div>
-          ))}
-        </div>
+        <p>{t('admin.dns.resolversNote')}</p>
+        <Link to="/admin/nodes">{t('admin.dns.resolversLink')}</Link>
       </section>
 
       {/* Threat Feed Refresh & Last-Good Status (§12.5, D-058) */}
