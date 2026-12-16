@@ -17,6 +17,7 @@ const FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
   member_id: 'fieldError.field.memberId',
   group_ids: 'fieldError.field.memberGroups',
   member_group_ids: 'fieldError.field.memberGroups',
+  notes: 'fieldError.field.notes',
   max_offline_lease_seconds: 'fieldError.field.offlineLimit',
   update_interval_seconds: 'fieldError.field.updateInterval',
   region: 'fieldError.field.region',
