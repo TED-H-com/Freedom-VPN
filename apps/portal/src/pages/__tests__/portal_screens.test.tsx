@@ -390,10 +390,12 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '本期大量使用，速度已依公平使用政策調整；下次重置為',
     );
 
-    // 2. Member Getting Started (no kill-switch disclosure + Android Private DNS note)
+    // 2. Member Getting Started (no kill-switch disclosure + Android Private DNS note,
+    // which shows once Android is the system being set up)
     renderAt('/member/getting-started', 'member_active');
     expect(await screen.findByTestId('member-getting-started-page')).toBeInTheDocument();
     expect(screen.getByTestId('no-kill-switch-disclosure')).toBeInTheDocument();
+    await user.selectOptions(screen.getByTestId('os-platform-select'), 'android');
     expect(screen.getByTestId('android-private-dns-warning')).toBeInTheDocument();
 
     // 3. Member Exits (manual selection in NetBird app disclosure)

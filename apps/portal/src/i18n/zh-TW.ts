@@ -634,13 +634,61 @@ export const zhTW = {
   'member.gettingStarted.mgmtUrlMissing':
     '目前尚無法取得伺服器網址，請向營運此服務的團隊索取。',
   'member.gettingStarted.osSelectLabel': '選擇您的作業系統平台',
-  'member.gettingStarted.step1': '1. 下載並安裝該平台的官方 NetBird 客戶端程式。',
-  'member.gettingStarted.step2':
-    '2. 打開應用程式設定，將「Management URL」改為上方的伺服器網址。',
-  'member.gettingStarted.step3':
-    '3. 點選 SSO 登入，使用與本入口網站相同的帳號完成驗證與裝置授權。',
-  'member.gettingStarted.step4':
-    '4. 在應用程式的出口選單中，手動選擇您要使用的地區出口節點。',
+  'member.gettingStarted.stepsTitle': '在您的裝置上設定 NetBird',
+  'member.gettingStarted.os.windows': 'Windows',
+  'member.gettingStarted.os.macos': 'macOS',
+  'member.gettingStarted.os.linux': 'Linux',
+  'member.gettingStarted.os.ios': 'iPhone 或 iPad（iOS）',
+  'member.gettingStarted.os.android': 'Android',
+  'member.gettingStarted.osChoose': '請選擇系統',
+  'member.gettingStarted.osPickedFromBrowser':
+    '已依這個瀏覽器選好系統。若要設定其他裝置，請改選該裝置的系統。',
+  'member.gettingStarted.osUnknown': '請選擇要設定之裝置的系統，以查看設定步驟。',
+  'member.gettingStarted.installPage': 'NetBird 官方安裝頁面（在新分頁開啟）',
+  'member.gettingStarted.appLabelsNote':
+    '選單名稱取自 NetBird 官方應用程式，不同版本的名稱可能略有不同。',
+  'member.gettingStarted.linuxCommandLabel': '未安裝桌面應用程式時使用的 Linux 指令',
+  'member.gettingStarted.linuxCommandMissing': '取得伺服器網址後，指令會顯示在這裡。',
+  'member.gettingStarted.copyCommandBtn': '複製指令',
+  'member.gettingStarted.copyCommandFailed':
+    '這個瀏覽器無法自動複製。請選取上方的指令後自行複製。',
+  'member.gettingStarted.windows.install': '安裝 Windows 版官方 NetBird 應用程式。',
+  'member.gettingStarted.windows.server':
+    '第一次開啟應用程式時，選擇「Self-hosted」並輸入上方的伺服器網址。若您以前用過 NetBird，請先在 Settings → Profiles 新增一個設定檔並選用它。',
+  'member.gettingStarted.windows.connect':
+    '在應用程式視窗或工作列通知區域的 NetBird 圖示選擇「Connect」，再於瀏覽器中以登入本入口網站的同一個帳號登入。',
+  'member.gettingStarted.windows.exit':
+    '在應用程式視窗或通知區域選單開啟「Exit Nodes」，選擇您要使用的出口。選擇出口之前，您的流量不會經過任何出口。',
+  'member.gettingStarted.macos.install':
+    '安裝 Mac 版官方 NetBird 應用程式，並允許 macOS 要求的背景服務與網路權限。',
+  'member.gettingStarted.macos.server':
+    '第一次開啟應用程式時，選擇「Self-hosted」並輸入上方的伺服器網址。若您以前用過 NetBird，請先在 Settings → Profiles 新增一個設定檔並選用它。',
+  'member.gettingStarted.macos.connect':
+    '在應用程式視窗或選單列的 NetBird 圖示選擇「Connect」，再於瀏覽器中以登入本入口網站的同一個帳號登入。',
+  'member.gettingStarted.macos.exit':
+    '在應用程式視窗或選單列圖示開啟「Exit Nodes」，選擇您要使用的出口。選擇出口之前，您的流量不會經過任何出口。',
+  'member.gettingStarted.linux.install':
+    '安裝 Linux 版官方 NetBird 應用程式；若您的系統支援，請一併安裝桌面應用程式。',
+  'member.gettingStarted.linux.server':
+    '使用桌面應用程式時，於第一次開啟時選擇「Self-hosted」並輸入上方的伺服器網址。未安裝桌面應用程式時，請改在終端機執行下方的指令。',
+  'member.gettingStarted.linux.connect':
+    '在桌面應用程式選擇「Connect」，或執行下方的指令，再於開啟的瀏覽器頁面中以登入本入口網站的同一個帳號登入。',
+  'member.gettingStarted.linux.exit':
+    '在桌面應用程式的「Exit Nodes」選擇您要使用的出口。未安裝桌面應用程式時，「netbird networks list」會列出出口，「netbird networks select」加上出口名稱即可選用。',
+  'member.gettingStarted.ios.install': '從 App Store 安裝 NetBird 應用程式。',
+  'member.gettingStarted.ios.server':
+    '在應用程式中開啟 Settings → Change Server 並確認；這會清除應用程式先前的 NetBird 設定。在 Server 欄位輸入上方的伺服器網址，setup key 留空，然後點選 Change。',
+  'member.gettingStarted.ios.connect':
+    '在 Connection 畫面點選 Connect，允許 iOS 要求新增的 VPN 設定，再於開啟的頁面中以登入本入口網站的同一個帳號登入。',
+  'member.gettingStarted.ios.exit':
+    '在 Connection 畫面的 Exit node 卡片選擇您要使用的出口。選擇 None 即停止使用出口。',
+  'member.gettingStarted.android.install': '從 Google Play 安裝 NetBird 應用程式。',
+  'member.gettingStarted.android.server':
+    '在應用程式中開啟 Settings → Profiles 並新增設定檔。在 Management Server 選擇 Self-hosted，輸入上方的伺服器網址，儲存後切換到這個設定檔。「Add this device with a setup key」請保持不勾選。',
+  'member.gettingStarted.android.connect':
+    '在 Home 畫面點選 Connect，允許連線要求，再於瀏覽器中以登入本入口網站的同一個帳號登入。',
+  'member.gettingStarted.android.exit':
+    '在 Home 畫面的 Exit node 選擇您要使用的出口。選擇 None 即停止使用出口。',
   'member.gettingStarted.killSwitchWarningTitle':
     '重要限制說明：無完整 Always-on／Kill Switch 保護',
   'member.gettingStarted.killSwitchWarningBody':

@@ -696,14 +696,64 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.mgmtUrlMissing':
     'The server address is not available yet. Please ask the team that runs this service for it.',
   'member.gettingStarted.osSelectLabel': 'Select Your Operating System',
-  'member.gettingStarted.step1':
-    '1. Download and install the official NetBird app for your OS.',
-  'member.gettingStarted.step2':
-    '2. Open the app settings and set "Management URL" to the server address above.',
-  'member.gettingStarted.step3':
-    '3. Sign in with SSO using the same account as this portal to register and authorize your device.',
-  'member.gettingStarted.step4':
-    '4. Open the Exit Node selector in the app and manually select your desired exit region.',
+  'member.gettingStarted.stepsTitle': 'Set up NetBird on your device',
+  'member.gettingStarted.os.windows': 'Windows',
+  'member.gettingStarted.os.macos': 'macOS',
+  'member.gettingStarted.os.linux': 'Linux',
+  'member.gettingStarted.os.ios': 'iPhone or iPad (iOS)',
+  'member.gettingStarted.os.android': 'Android',
+  'member.gettingStarted.osChoose': 'Choose a system',
+  'member.gettingStarted.osPickedFromBrowser':
+    'Picked from this browser. Choose another system if you are setting up a different device.',
+  'member.gettingStarted.osUnknown':
+    'Choose the system of the device you are setting up to see its steps.',
+  'member.gettingStarted.installPage': "NetBird's install page (opens in a new tab)",
+  'member.gettingStarted.appLabelsNote':
+    "Menu names come from NetBird's own apps and can differ slightly between app versions.",
+  'member.gettingStarted.linuxCommandLabel': 'Command for Linux without the desktop app',
+  'member.gettingStarted.linuxCommandMissing':
+    'The command appears here once the server address is available.',
+  'member.gettingStarted.copyCommandBtn': 'Copy Command',
+  'member.gettingStarted.copyCommandFailed':
+    'Copying did not work in this browser. Select the command above and copy it yourself.',
+  'member.gettingStarted.windows.install':
+    'Install the official NetBird app for Windows.',
+  'member.gettingStarted.windows.server':
+    'When the app first opens, choose "Self-hosted" and enter the server address above. If you have used NetBird before, first add a new profile under Settings → Profiles and choose it.',
+  'member.gettingStarted.windows.connect':
+    'Choose "Connect" in the app window or from the NetBird icon in the taskbar tray, then sign in in your browser with the same account you use for this portal.',
+  'member.gettingStarted.windows.exit':
+    'Open "Exit Nodes" in the app window or the tray menu and choose the exit you want. Your traffic does not use an exit until you choose one.',
+  'member.gettingStarted.macos.install':
+    'Install the official NetBird app for Mac, and allow the background service and network permissions macOS asks for.',
+  'member.gettingStarted.macos.server':
+    'When the app first opens, choose "Self-hosted" and enter the server address above. If you have used NetBird before, first add a new profile under Settings → Profiles and choose it.',
+  'member.gettingStarted.macos.connect':
+    'Choose "Connect" in the app window or from the NetBird icon in the menu bar, then sign in in your browser with the same account you use for this portal.',
+  'member.gettingStarted.macos.exit':
+    'Open "Exit Nodes" in the app window or from the menu bar icon and choose the exit you want. Your traffic does not use an exit until you choose one.',
+  'member.gettingStarted.linux.install':
+    'Install the official NetBird app for Linux, with the desktop app if your system offers it.',
+  'member.gettingStarted.linux.server':
+    'With the desktop app, choose "Self-hosted" when it first opens and enter the server address above. Without it, run the command below in a terminal instead.',
+  'member.gettingStarted.linux.connect':
+    'Choose "Connect" in the desktop app, or run the command below, then sign in in the browser page that opens with the same account you use for this portal.',
+  'member.gettingStarted.linux.exit':
+    'Choose the exit you want under "Exit Nodes" in the desktop app. Without it, "netbird networks list" shows the exits and "netbird networks select" followed by an exit name chooses one.',
+  'member.gettingStarted.ios.install': 'Install the NetBird app from the App Store.',
+  'member.gettingStarted.ios.server':
+    "In the app, open Settings → Change Server and confirm; this clears the app's earlier NetBird settings. Enter the server address above in the Server field, leave the setup key empty and tap Change.",
+  'member.gettingStarted.ios.connect':
+    'On the Connection screen, tap Connect, allow the VPN configuration iOS asks for, then sign in on the page that opens with the same account you use for this portal.',
+  'member.gettingStarted.ios.exit':
+    'Use the Exit node card on the Connection screen to choose the exit you want. Choose None to stop using an exit.',
+  'member.gettingStarted.android.install': 'Install the NetBird app from Google Play.',
+  'member.gettingStarted.android.server':
+    'In the app, open Settings → Profiles and add a profile. Under Management Server choose Self-hosted, enter the server address above, save and switch to that profile. Leave "Add this device with a setup key" unticked.',
+  'member.gettingStarted.android.connect':
+    'On the Home screen, tap Connect, allow the connection request, then sign in in your browser with the same account you use for this portal.',
+  'member.gettingStarted.android.exit':
+    'Use Exit node on the Home screen to choose the exit you want. Choose None to stop using an exit.',
   'member.gettingStarted.killSwitchWarningTitle':
     'Important Limitation: No Complete Always-On / Kill-Switch Mode',
   'member.gettingStarted.killSwitchWarningBody':

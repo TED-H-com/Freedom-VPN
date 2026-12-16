@@ -3,17 +3,75 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { useSession } from '../../context/SessionContext';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { useCopyText } from '../../lib/copyText';
 import { loadRetry } from '../../lib/loadRetry';
+import {
+  MEMBER_SYSTEMS,
+  NETBIRD_INSTALL_PAGES,
+  currentBrowserSystem,
+  isMemberSystem,
+  netbirdUpCommand,
+  type MemberSystem,
+} from '../../lib/memberSystem';
 
-type OsPlatform = 'Windows' | 'macOS' | 'iOS' | 'Android' | 'Linux';
+const SYSTEM_LABEL: Readonly<Record<MemberSystem, TranslationKey>> = {
+  windows: 'member.gettingStarted.os.windows',
+  macos: 'member.gettingStarted.os.macos',
+  linux: 'member.gettingStarted.os.linux',
+  ios: 'member.gettingStarted.os.ios',
+  android: 'member.gettingStarted.os.android',
+};
+
+// Install, point the app at this service, sign in, choose an exit (§7.3).
+const SYSTEM_STEPS: Readonly<
+  Record<
+    MemberSystem,
+    readonly [TranslationKey, TranslationKey, TranslationKey, TranslationKey]
+  >
+> = {
+  windows: [
+    'member.gettingStarted.windows.install',
+    'member.gettingStarted.windows.server',
+    'member.gettingStarted.windows.connect',
+    'member.gettingStarted.windows.exit',
+  ],
+  macos: [
+    'member.gettingStarted.macos.install',
+    'member.gettingStarted.macos.server',
+    'member.gettingStarted.macos.connect',
+    'member.gettingStarted.macos.exit',
+  ],
+  linux: [
+    'member.gettingStarted.linux.install',
+    'member.gettingStarted.linux.server',
+    'member.gettingStarted.linux.connect',
+    'member.gettingStarted.linux.exit',
+  ],
+  ios: [
+    'member.gettingStarted.ios.install',
+    'member.gettingStarted.ios.server',
+    'member.gettingStarted.ios.connect',
+    'member.gettingStarted.ios.exit',
+  ],
+  android: [
+    'member.gettingStarted.android.install',
+    'member.gettingStarted.android.server',
+    'member.gettingStarted.android.connect',
+    'member.gettingStarted.android.exit',
+  ],
+};
 
 export function MemberGettingStartedPage(): React.ReactElement {
   const { t } = useI18n();
   const { persona } = useSession();
-  const [selectedOs, setSelectedOs] = useState<OsPlatform>('Android');
+  // The system this browser runs on, read once; the member can choose another.
+  const [browserSystem] = useState<MemberSystem | null>(currentBrowserSystem);
+  const [selectedSystem, setSelectedSystem] = useState<MemberSystem | null>(
+    browserSystem,
+  );
   const urlCopy = useCopyText();
+  const commandCopy = useCopyText();
 
   const selfQuery = useQuery({
     queryKey: ['member', 'me', persona],
@@ -125,8 +183,9 @@ export function MemberGettingStartedPage(): React.ReactElement {
         )}
       </section>
 
-      {/* Per-OS Setup Steps */}
-      <section className="card">
+      {/* Steps for the system the member is setting up */}
+      <section className="card" data-testid="setup-steps">
+        <h2>{t('member.gettingStarted.stepsTitle')}</h2>
         <div className="form-group" style={{ maxWidth: '300px' }}>
           <label htmlFor="os-platform-select">
             {t('member.gettingStarted.osSelectLabel')}
@@ -134,25 +193,114 @@ export function MemberGettingStartedPage(): React.ReactElement {
           <select
             id="os-platform-select"
             data-testid="os-platform-select"
-            value={selectedOs}
-            onChange={(e) => setSelectedOs(e.target.value as OsPlatform)}
+            value={selectedSystem ?? ''}
+            aria-describedby={
+              selectedSystem !== null && selectedSystem === browserSystem
+                ? 'os-picked-from-browser'
+                : undefined
+            }
+            onChange={(e) => {
+              const value = e.target.value;
+              setSelectedSystem(isMemberSystem(value) ? value : null);
+              commandCopy.reset();
+            }}
           >
-            <option value="Windows">Windows</option>
-            <option value="macOS">macOS</option>
-            <option value="iOS">iOS</option>
-            <option value="Android">Android</option>
-            <option value="Linux">Linux</option>
+            {selectedSystem === null && (
+              <option value="" disabled>
+                {t('member.gettingStarted.osChoose')}
+              </option>
+            )}
+            {MEMBER_SYSTEMS.map((system) => (
+              <option key={system} value={system}>
+                {t(SYSTEM_LABEL[system])}
+              </option>
+            ))}
           </select>
+          {selectedSystem !== null && selectedSystem === browserSystem && (
+            <p
+              id="os-picked-from-browser"
+              className="text-muted"
+              data-testid="os-picked-from-browser"
+            >
+              {t('member.gettingStarted.osPickedFromBrowser')}
+            </p>
+          )}
         </div>
 
-        <ol style={{ paddingLeft: '1.25rem', lineHeight: 1.8 }}>
-          <li>{t('member.gettingStarted.step1')}</li>
-          <li>{t('member.gettingStarted.step2')}</li>
-          <li>{t('member.gettingStarted.step3')}</li>
-          <li>{t('member.gettingStarted.step4')}</li>
-        </ol>
+        {selectedSystem === null ? (
+          <p data-testid="os-unknown">{t('member.gettingStarted.osUnknown')}</p>
+        ) : (
+          <>
+            <ol
+              style={{ paddingLeft: '1.25rem', lineHeight: 1.8 }}
+              data-testid={`setup-steps-${selectedSystem}`}
+            >
+              {SYSTEM_STEPS[selectedSystem].map((key, index) => (
+                <li key={key}>
+                  {t(key)}
+                  {index === 0 && (
+                    <>
+                      {' '}
+                      <a
+                        href={NETBIRD_INSTALL_PAGES[selectedSystem]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="netbird-install-page-link"
+                      >
+                        {t('member.gettingStarted.installPage')}
+                      </a>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ol>
 
-        {selectedOs === 'Android' && (
+            {selectedSystem === 'linux' && (
+              <div data-testid="linux-command">
+                <h3>{t('member.gettingStarted.linuxCommandLabel')}</h3>
+                {managementUrl ? (
+                  <>
+                    <pre className="code-box" data-testid="linux-command-code">
+                      {netbirdUpCommand(managementUrl)}
+                    </pre>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      data-testid="copy-linux-command-btn"
+                      onClick={() =>
+                        void commandCopy.copy(netbirdUpCommand(managementUrl))
+                      }
+                    >
+                      {commandCopy.state === 'copied'
+                        ? t('common.copied')
+                        : t('member.gettingStarted.copyCommandBtn')}
+                    </button>
+                    {commandCopy.state === 'failed' && (
+                      <div
+                        className="alert alert-warning"
+                        role="alert"
+                        style={{ marginTop: '0.75rem' }}
+                        data-testid="copy-linux-command-failed"
+                      >
+                        {t('member.gettingStarted.copyCommandFailed')}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p data-testid="linux-command-missing">
+                    {t('member.gettingStarted.linuxCommandMissing')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="text-muted" data-testid="app-labels-note">
+              {t('member.gettingStarted.appLabelsNote')}
+            </p>
+          </>
+        )}
+
+        {selectedSystem === 'android' && (
           <div
             className="alert alert-info"
             style={{ marginTop: '1rem', marginBottom: 0 }}

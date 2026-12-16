@@ -444,7 +444,9 @@ email-based linking fallback.
 `GET /member/me` returns `connection` (contract revision 17). Its
 `management_url` is the scheme and host of `netbird_url`, without the `/api`
 path, which is the address members enter in the official NetBird app; the
-portal's Getting Started page shows it with a copy button. Its `support_email`
+portal's Getting Started page shows it with a copy button, with steps for the
+member's system and, on Linux, the `netbird up --management-url` command that
+uses it. Its `support_email`
 is `support_email`, or `null` when it is not set; the web protection page tells
 members to send a wrongly blocked domain there, or to the team that runs the
 service when it is `null`.
