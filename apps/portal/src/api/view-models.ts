@@ -410,16 +410,6 @@ export interface DnsThreatFeedViewModel {
   license_summary: string;
   enabled: boolean;
   last_updated_at: string;
-  domains_sample: string[];
-}
-
-export interface DnsResolverStatusViewModel {
-  resolver_id: string;
-  name: string;
-  applied_revision: string;
-  last_good_revision: string;
-  status: 'healthy' | 'degraded' | 'failed';
-  last_smoke_test_at: string;
 }
 
 export interface DnsPolicyViewModel {
@@ -433,7 +423,9 @@ export interface DnsPolicyViewModel {
   desired_revision: string;
   rules: DomainRule[];
   threat_feeds: DnsThreatFeedViewModel[];
-  resolvers: DnsResolverStatusViewModel[];
+  // The DNS profile the page's rules target: the profile's own code, or
+  // `standard`, the code the page creates a profile with.
+  profile_code: string;
 }
 
 export function buildDnsPolicyViewModel(
@@ -462,7 +454,6 @@ export function buildDnsPolicyViewModel(
         license_summary: `${payload.license_name} — ${payload.commercial_use_basis}`,
         enabled: Boolean(fd.active_revision_id),
         last_updated_at: fd.updated_at,
-        domains_sample: ['phish-login.example.net', 'malware.bad.example.org'],
       },
     ];
   });
@@ -491,24 +482,7 @@ export function buildDnsPolicyViewModel(
     desired_revision: ruleSetDef.latest_revision?.revision ?? appliedRevStr,
     rules,
     threat_feeds: threatFeeds,
-    resolvers: [
-      {
-        resolver_id: `resolver-primary-${profileCode}`,
-        name: 'Controlled Resolver #1 (Primary)',
-        applied_revision: appliedRevStr,
-        last_good_revision: lastGoodRevStr,
-        status: 'healthy',
-        last_smoke_test_at: ruleSetDef.updated_at,
-      },
-      {
-        resolver_id: `resolver-secondary-${profileCode}`,
-        name: 'Controlled Resolver #2 (Secondary)',
-        applied_revision: appliedRevStr,
-        last_good_revision: lastGoodRevStr,
-        status: 'healthy',
-        last_smoke_test_at: ruleSetDef.updated_at,
-      },
-    ],
+    profile_code: profileCode,
   };
 }
 

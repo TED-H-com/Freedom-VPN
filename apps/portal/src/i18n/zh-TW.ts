@@ -394,7 +394,10 @@ export const zhTW = {
   'admin.dns.title': '網站與 DNS 防護政策',
   'admin.dns.subtitle':
     '管理網域強制封鎖、允許清單與威脅名單來源。任何 DNS 允許規則都不會放寬節點的僅限網際網路隔離。',
-  'admin.dns.resolversTitle': '受控 DNS 解析器套用狀態',
+  'admin.dns.resolversTitle': '各節點的政策套用狀態',
+  'admin.dns.resolversNote':
+    '每個指派了此政策的節點都會回報它套用了哪一份解析器文件，以及是否套用成功；回報內容在各節點自己的頁面上。',
+  'admin.dns.resolversLink': '開啟節點列表',
   'admin.dns.publishBtn': '編譯並發布政策',
   'admin.dns.rollbackBtn': '回復至上一個正常版本',
   'admin.dns.addRuleTitle': '新增網域規則（會自動轉成標準格式與小寫，並移除結尾的點）',
@@ -904,7 +907,6 @@ export const zhTW = {
   'common.version': '版本：{version}',
   'admin.audit.requestRef': '請求 {id}',
   'admin.audit.operationRef': '作業 {id}',
-  'admin.dns.resolverRevisions': '已套用修訂 {applied} · 最後正常修訂 {lastGood}',
   'admin.dns.feed.ruleCount': '規則數：{count}',
   'admin.dns.feed.age': '距今：{age}',
   'admin.dns.feed.failures': '連續失敗：{count}',

@@ -1,0 +1,196 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { AppRoutes } from '../../App';
+import {
+  type DnsProfilePayload,
+  type DomainRuleSetPayload,
+  type PolicyDefinitionListResponse,
+  type PolicyRevisionCreate,
+} from '../../api';
+import { SessionProvider } from '../../context/SessionContext';
+import { I18nProvider, type Locale } from '../../i18n';
+import { buildInitialPolicyDefinitions } from '../../mocks/data';
+import { setMockPersona } from '../../mocks/handlers';
+import { server } from '../../mocks/server';
+import { assertAccessible } from '../../test/setup';
+
+// §12.4: the admin DNS page shows what control reports and nothing it does not.
+// Control has no resolver list; each exit reports the resolver document it
+// applied on its own node page.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function renderDnsPage(locale: Locale) {
+  cleanup();
+  setMockPersona('admin');
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <I18nProvider initialLocale={locale}>
+        <SessionProvider>
+          <MemoryRouter initialEntries={['/admin/policies/dns']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </SessionProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
+  );
+}
+
+// Policies whose DNS profile and rules use the code `family`.
+function policiesWithProfile(code: string): PolicyDefinitionListResponse {
+  const policies = buildInitialPolicyDefinitions();
+  for (const def of policies.items) {
+    for (const rev of [def.active_revision, def.latest_revision]) {
+      if (rev?.type === 'dns_profile') {
+        (rev.payload as DnsProfilePayload).profile_code = code;
+      }
+      if (rev?.type === 'domain_rule_set') {
+        for (const rule of (rev.payload as DomainRuleSetPayload).rules) {
+          if (rule.profile_id) rule.profile_id = code;
+        }
+      }
+    }
+  }
+  return policies;
+}
+
+function capturePolicyCreates(): {
+  bodies: PolicyRevisionCreate[];
+  stop: () => void;
+} {
+  const bodies: PolicyRevisionCreate[] = [];
+  const listener = ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/api/v1/admin/policies') {
+      void request
+        .clone()
+        .json()
+        .then((b) => bodies.push(b as PolicyRevisionCreate));
+    }
+  };
+  server.events.on('request:start', listener);
+  return { bodies, stop: () => server.events.removeListener('request:start', listener) };
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('Admin DNS policy page (§12.4)', () => {
+  for (const [locale, invented, link] of [
+    ['en', 'Controlled Resolver', 'Open the node list'],
+    ['zh-TW', 'Controlled Resolver', '開啟節點列表'],
+  ] as const) {
+    it(`TestAdminDnsPolicy_ShowsNoInventedResolverStatus_${locale}`, async () => {
+      const { container } = renderDnsPage(locale);
+      const page = await screen.findByTestId('admin-dns-policy-page');
+      expect(page).not.toHaveTextContent(invented);
+      expect(page).not.toHaveTextContent('resolver-primary');
+      expect(page).not.toHaveTextContent('example.net');
+
+      const note = screen.getByTestId('dns-resolver-evidence-note');
+      const nodes = within(note).getByRole('link', { name: link });
+      expect(nodes).toHaveAttribute('href', '/admin/nodes');
+      await assertAccessible(container);
+    });
+  }
+
+  it('TestAdminDnsPolicy_NewRuleGetsAFreshIdForTheActiveProfile', async () => {
+    const user = userEvent.setup();
+    const policies = policiesWithProfile('family');
+    server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+    const existing = new Set(
+      policies.items.flatMap((d) =>
+        d.active_revision?.type === 'domain_rule_set'
+          ? (d.active_revision.payload as DomainRuleSetPayload).rules.map(
+              (r) => r.rule_id,
+            )
+          : [],
+      ),
+    );
+    const capture = capturePolicyCreates();
+    try {
+      renderDnsPage('en');
+      await screen.findByTestId('admin-dns-policy-page');
+
+      for (const domain of ['tracker.example.org', 'ads.example.org']) {
+        await user.clear(screen.getByTestId('dns-domain-input'));
+        await user.type(screen.getByTestId('dns-domain-input'), domain);
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        await waitFor(() =>
+          expect(screen.getByTestId('dns-domain-input')).toHaveValue(''),
+        );
+      }
+      await waitFor(() => expect(capture.bodies).toHaveLength(2));
+    } finally {
+      capture.stop();
+    }
+
+    const added = capture.bodies.map((body) => {
+      expect(body.type).toBe('domain_rule_set');
+      const rules = (body.payload as DomainRuleSetPayload).rules;
+      return rules[0];
+    });
+    expect(added.map((r) => r.domain)).toEqual([
+      'tracker.example.org',
+      'ads.example.org',
+    ]);
+    for (const rule of added) {
+      expect(rule.rule_id).toMatch(UUID);
+      expect(existing.has(rule.rule_id)).toBe(false);
+      expect(rule.profile_id).toBe('family');
+    }
+    expect(added[0].rule_id).not.toBe(added[1].rule_id);
+  });
+
+  it('TestAdminDnsPolicy_NewProfileRevisionKeepsTheProfilesOwnSettings', async () => {
+    const user = userEvent.setup();
+    const policies = policiesWithProfile('family');
+    const profileDef = policies.items.find((d) => d.type === 'dns_profile');
+    const ruleSetDef = policies.items.find((d) => d.type === 'domain_rule_set');
+    const current = profileDef?.active_revision?.payload as DnsProfilePayload;
+    current.display_name = { en: 'Family Profile', 'zh-TW': '家庭設定檔' };
+    current.blocked_ttl_seconds = 300;
+    // The profile pins two of the three feeds; the third stays out.
+    const failingFeed = policies.items.find((d) => d.code === 'botnet-c2-feed');
+    current.threat_feed_revision_ids = [
+      ...current.threat_feed_revision_ids,
+      failingFeed?.active_revision_id ?? '',
+    ];
+    const pinnedFeeds = [...current.threat_feed_revision_ids];
+    server.use(http.get('/api/v1/admin/policies', () => HttpResponse.json(policies)));
+    const capture = capturePolicyCreates();
+    try {
+      renderDnsPage('en');
+      await screen.findByTestId('admin-dns-policy-page');
+      await user.selectOptions(
+        screen.getByTestId('extra-policy-schema-select'),
+        'dns_profile',
+      );
+      await user.click(screen.getByTestId('create-extra-policy-revision-btn'));
+      await waitFor(() => expect(capture.bodies).toHaveLength(1));
+    } finally {
+      capture.stop();
+    }
+
+    const body = capture.bodies[0];
+    expect(body.type).toBe('dns_profile');
+    expect(body.definition_id).toBe(profileDef?.definition_id);
+    const payload = body.payload as DnsProfilePayload;
+    expect(payload.profile_code).toBe('family');
+    expect(payload.display_name).toEqual({ en: 'Family Profile', 'zh-TW': '家庭設定檔' });
+    expect(payload.blocked_ttl_seconds).toBe(300);
+    expect(payload.block_response).toBe(current.block_response);
+    expect(payload.domain_rule_set_revision_ids).toEqual([
+      ruleSetDef?.active_revision_id,
+    ]);
+    expect(payload.threat_feed_revision_ids).toEqual(pinnedFeeds);
+  });
+});
