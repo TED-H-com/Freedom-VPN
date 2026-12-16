@@ -127,6 +127,7 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     expect(memberSession.role).toBe('member');
     expect(memberSession.mfa_verified).toBe(false);
     expect(memberSession.member_id).toBe('dc01a74b-9e6f-41ac-81cd-03291d0a88c0');
+    expect(memberSession.admin_id).toBeUndefined();
 
     // 3. Admin without MFA state
     setMockPersona('admin_no_mfa');
@@ -136,6 +137,7 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
       role: 'admin',
       display_label: 'ops-admin@example.com',
       mfa_verified: false,
+      admin_id: '6a7d5389-5347-41a4-9cd7-768e07072254',
     });
 
     // 4. Admin with MFA state
@@ -146,6 +148,7 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
       role: 'admin',
       display_label: 'ops-admin@example.com',
       mfa_verified: true,
+      admin_id: '6a7d5389-5347-41a4-9cd7-768e07072254',
     });
 
     // 5. Logout transitions session to anonymous

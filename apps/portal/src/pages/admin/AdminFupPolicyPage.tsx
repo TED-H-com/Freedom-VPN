@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type { components } from '@contracts/schema';
 import {
   apiClient,
@@ -7,18 +8,63 @@ import {
   buildFupPolicyViewModel,
   type FupTierDraftViewModel,
   type OperationResource,
+  type PlanPayload,
+  type PolicyDefinition,
   type PolicyMode,
   type PolicyRevisionCreate,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
+import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
-import { fupLocation } from '../../lib/fieldErrors';
+import {
+  describeFieldError,
+  fupLocation,
+  type FieldErrorLike,
+} from '../../lib/fieldErrors';
 import { validateFupPolicyDraft, type FupValidationError } from '../../lib/fup';
+import {
+  planDraftFrom,
+  planDraftProblems,
+  planPayloadFrom,
+  toggleExitGroup,
+  type PlanDraft,
+} from '../../lib/planDraft';
 
 type FairUseOverride = components['schemas']['FairUseOverride'];
+
+/** The revision a new plan revision pins: the active one, else the newest. */
+function pinnedRevision(
+  def: PolicyDefinition | null,
+): { id: string; revision: string } | null {
+  if (!def) {
+    return null;
+  }
+  const id = def.active_revision_id ?? def.latest_revision?.revision_id ?? null;
+  if (!id) {
+    return null;
+  }
+  const revision =
+    def.revisions.find((r) => r.revision_id === id)?.revision ??
+    (def.active_revision?.revision_id === id
+      ? def.active_revision.revision
+      : undefined) ??
+    (def.latest_revision?.revision_id === id
+      ? def.latest_revision.revision
+      : undefined) ??
+    '';
+  return { id, revision };
+}
+
+/** A week from today at midnight UTC: a starting end date for a new override. */
+function oneWeekFromToday(): string {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d.toISOString().replace('.000Z', 'Z');
+}
 
 const DEFAULT_FALLBACK_TIERS: FupTierDraftViewModel[] = [
   {
@@ -44,10 +90,17 @@ const DEFAULT_FALLBACK_TIERS: FupTierDraftViewModel[] = [
 export function AdminFupPolicyPage(): React.ReactElement {
   const { t } = useI18n();
   const queryClient = useQueryClient();
+  const { session } = useSession();
+  const adminId = session?.admin_id ?? null;
 
   const fupQuery = useQuery({
     queryKey: ['admin', 'policies'],
     queryFn: () => apiClient.listPolicies(),
+  });
+
+  const groupsQuery = useQuery({
+    queryKey: ['admin', 'groups'],
+    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
   });
 
   const [mode, setMode] = useState<PolicyMode>('shadow');
@@ -60,16 +113,18 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const [newOverrideMemberId, setNewOverrideMemberId] = useState('');
   const [newOverrideDownBps, setNewOverrideDownBps] = useState('100000000');
   const [newOverrideUpBps, setNewOverrideUpBps] = useState('100000000');
-  const [newOverrideValidUntil, setNewOverrideValidUntil] =
-    useState('2026-12-31T00:00:00Z');
+  const [newOverrideValidUntil, setNewOverrideValidUntil] = useState(oneWeekFromToday);
   const [newOverrideReason, setNewOverrideReason] = useState(
     'Temporary support override',
   );
 
-  const [planCode, setPlanCode] = useState('standard-monthly');
-  const [planDeviceLimit, setPlanDeviceLimit] = useState(3);
-  const [planPriceMinor, setPlanPriceMinor] = useState(19900);
-  const [planCurrency, setPlanCurrency] = useState('TWD');
+  const [overrideNeedsAdmin, setOverrideNeedsAdmin] = useState(false);
+
+  const [planCode, setPlanCode] = useState('');
+  const [planDraft, setPlanDraft] = useState<PlanDraft>(() => planDraftFrom(undefined));
+  const [planDraftKey, setPlanDraftKey] = useState('');
+  const [planProblems, setPlanProblems] = useState<FieldErrorLike[]>([]);
+  const [planCreatedRevision, setPlanCreatedRevision] = useState<string | null>(null);
   const [planReason, setPlanReason] = useState('Update plan revision');
 
   const [validationErrors, setValidationErrors] = useState<FupValidationError[]>([]);
@@ -112,6 +167,28 @@ export function AdminFupPolicyPage(): React.ReactElement {
     );
   }
 
+  const planRev = planDef?.latest_revision ?? planDef?.active_revision;
+  const planPayload: PlanPayload | undefined =
+    planRev?.type === 'plan' ? planRev.payload : undefined;
+  const planKey = `${planDef?.definition_id ?? 'new'}:${planRev?.revision_id ?? ''}`;
+  if (planKey !== planDraftKey) {
+    // A new plan revision arrived: start the form again from it.
+    setPlanDraftKey(planKey);
+    setPlanDraft(planDraftFrom(planPayload));
+    setPlanProblems([]);
+  }
+  const fupPin = pinnedRevision(fupDef);
+  const dnsPin = pinnedRevision(dnsProfileDef);
+  const groups = groupsQuery.data?.items ?? [];
+  const listedGroupIds = new Set(groups.map((g) => g.group_id));
+  // Until the group list arrives, every group would look unlisted.
+  const unlistedGroupIds = groupsQuery.data
+    ? planDraft.exitGroupIds.filter((id) => !listedGroupIds.has(id))
+    : [];
+  const updatePlan = (patch: Partial<PlanDraft>) => {
+    setPlanDraft((prev) => ({ ...prev, ...patch }));
+  };
+
   const updateTier = (index: number, patch: Partial<FupTierDraftViewModel>) => {
     setTiers((prev) =>
       prev.map((tier, idx) => (idx === index ? { ...tier, ...patch } : tier)),
@@ -141,6 +218,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
 
   const handleAddOverride = () => {
     if (!newOverrideMemberId.trim()) return;
+    if (!adminId) {
+      // Record who added the override; never invent an admin ID.
+      setOverrideNeedsAdmin(true);
+      return;
+    }
+    setOverrideNeedsAdmin(false);
+    const actorId = adminId;
     setOverrides((prev) => [
       ...prev.filter((o) => o.member_id !== newOverrideMemberId.trim()),
       {
@@ -150,7 +234,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
         priority: 1,
         valid_until: newOverrideValidUntil.trim(),
         reason: newOverrideReason.trim() || 'Admin override',
-        actor_id: '0195f100-0000-7000-8000-000000000099',
+        actor_id: actorId,
       },
     ]);
     setNewOverrideMemberId('');
@@ -242,39 +326,27 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const handleCreatePlanRevision = async (e: React.FormEvent) => {
     e.preventDefault();
     setApiError(null);
+    setPlanCreatedRevision(null);
+    const refs = {
+      fairUseRevisionId: fupPin?.id ?? null,
+      dnsProfileRevisionId: dnsPin?.id ?? null,
+    };
+    const problems = planDraftProblems(planDraft, refs, planDef ? undefined : planCode);
+    setPlanProblems(problems);
+    if (problems.length > 0) {
+      return;
+    }
     try {
-      const fupRevId =
-        fupDef?.active_revision_id ??
-        fupDef?.latest_revision?.revision_id ??
-        '0195f100-0000-7000-8000-000000000051';
-      const dnsRevId =
-        dnsProfileDef?.active_revision_id ??
-        dnsProfileDef?.latest_revision?.revision_id ??
-        '0195f100-0000-7000-8000-000000000055';
-      await apiClient.createPolicyRevision({
-        ...(planDef ? { definition_id: planDef.definition_id } : { code: planCode }),
+      const created = await apiClient.createPolicyRevision({
+        ...(planDef
+          ? { definition_id: planDef.definition_id }
+          : { code: planCode.trim() }),
         type: 'plan',
         schema_version: 1,
         reason: planReason,
-        payload: {
-          display_name: {
-            'zh-TW': 'Freedom VPN 標準方案 (TEST ONLY)',
-            en: 'Freedom VPN Standard Plan (TEST ONLY)',
-          },
-          device_limit: Number(planDeviceLimit) || 3,
-          exit_group_ids: ['63575bae-2d23-45c0-ae11-ba6bb9ace34a'],
-          price: {
-            amount_minor: Number(planPriceMinor) || 19900,
-            currency: planCurrency.trim() || 'TWD',
-            billing_interval: 'month',
-            provider: 'stripe',
-            provider_price_ref: 'price_test_only_standard_monthly',
-          },
-          rate_limit: null,
-          fair_use_revision_id: fupRevId,
-          dns_profile_revision_id: dnsRevId,
-        },
+        payload: planPayloadFrom(planDraft, refs),
       });
+      setPlanCreatedRevision(created.revision);
       await queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
     } catch (err) {
       setApiError(err);
@@ -597,6 +669,16 @@ export function AdminFupPolicyPage(): React.ReactElement {
               </button>
             </div>
           </div>
+          {overrideNeedsAdmin && (
+            <div
+              className="text-danger"
+              role="alert"
+              style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}
+              data-testid="fup-override-needs-admin"
+            >
+              {t('admin.fup.overrideNoAdmin')}
+            </div>
+          )}
 
           {overrides.length > 0 && (
             <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
@@ -650,21 +732,65 @@ export function AdminFupPolicyPage(): React.ReactElement {
         </div>
       </form>
 
-      {/* Plan Policy Revision Creator (schema: plan) */}
+      {/* Plan revision: starts from the plan's newest revision (§14.2, §15.2) */}
       <section className="card" data-testid="plan-policy-creator-card">
         <h2>{t('admin.fup.planSectionTitle')}</h2>
+        <p className="page-subtitle" data-testid="plan-form-source">
+          {planDef && planRev
+            ? t('admin.fup.planStartsFrom', {
+                code: planDef.code,
+                revision: planRev.revision,
+              })
+            : t('admin.fup.planFirst')}
+        </p>
+        {fupPin && dnsPin && (
+          <p className="page-subtitle" data-testid="plan-form-pins">
+            {t('admin.fup.planPins', {
+              fairUse: fupPin.revision,
+              dns: dnsPin.revision,
+            })}
+          </p>
+        )}
+        {planCreatedRevision !== null && (
+          <div
+            className="alert alert-success"
+            role="status"
+            data-testid="plan-revision-created"
+          >
+            {t('admin.fup.planCreated', { revision: planCreatedRevision })}
+          </div>
+        )}
         <form
           onSubmit={(e) => void handleCreatePlanRevision(e)}
           style={{ marginTop: '0.75rem' }}
+          noValidate
         >
           <div className="form-grid">
+            {!planDef && (
+              <div className="form-group">
+                <label htmlFor="plan-code-input">{t('admin.fup.planCodeLabel')}</label>
+                <input
+                  id="plan-code-input"
+                  className="mono"
+                  value={planCode}
+                  onChange={(e) => setPlanCode(e.target.value)}
+                />
+              </div>
+            )}
             <div className="form-group">
-              <label htmlFor="plan-code-input">{t('admin.fup.planCodeLabel')}</label>
+              <label htmlFor="plan-name-zh-input">{t('admin.fup.planNameZhLabel')}</label>
               <input
-                id="plan-code-input"
-                className="mono"
-                value={planCode}
-                onChange={(e) => setPlanCode(e.target.value)}
+                id="plan-name-zh-input"
+                value={planDraft.nameZh}
+                onChange={(e) => updatePlan({ nameZh: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="plan-name-en-input">{t('admin.fup.planNameEnLabel')}</label>
+              <input
+                id="plan-name-en-input"
+                value={planDraft.nameEn}
+                onChange={(e) => updatePlan({ nameEn: e.target.value })}
               />
             </div>
             <div className="form-group">
@@ -673,11 +799,10 @@ export function AdminFupPolicyPage(): React.ReactElement {
               </label>
               <input
                 id="plan-device-limit-input"
-                type="number"
-                min={1}
-                max={20}
-                value={planDeviceLimit}
-                onChange={(e) => setPlanDeviceLimit(Number(e.target.value))}
+                inputMode="numeric"
+                className="mono"
+                value={planDraft.deviceLimit}
+                onChange={(e) => updatePlan({ deviceLimit: e.target.value })}
               />
             </div>
             <div className="form-group">
@@ -686,9 +811,10 @@ export function AdminFupPolicyPage(): React.ReactElement {
               </label>
               <input
                 id="plan-price-minor-input"
-                type="number"
-                value={planPriceMinor}
-                onChange={(e) => setPlanPriceMinor(Number(e.target.value))}
+                inputMode="numeric"
+                className="mono"
+                value={planDraft.amountMinor}
+                onChange={(e) => updatePlan({ amountMinor: e.target.value })}
               />
             </div>
             <div className="form-group">
@@ -698,9 +824,48 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <input
                 id="plan-currency-input"
                 className="mono"
-                value={planCurrency}
-                onChange={(e) => setPlanCurrency(e.target.value)}
+                value={planDraft.currency}
+                onChange={(e) => updatePlan({ currency: e.target.value })}
               />
+            </div>
+            <div className="form-group">
+              <label htmlFor="plan-interval-select">
+                {t('admin.fup.planIntervalLabel')}
+              </label>
+              <select
+                id="plan-interval-select"
+                value={planDraft.billingInterval}
+                onChange={(e) =>
+                  updatePlan({
+                    billingInterval:
+                      e.target.value === 'month' || e.target.value === 'year'
+                        ? e.target.value
+                        : '',
+                  })
+                }
+              >
+                <option value="">{t('admin.fup.planInterval.choose')}</option>
+                <option value="month">{t('admin.fup.planInterval.month')}</option>
+                <option value="year">{t('admin.fup.planInterval.year')}</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="plan-price-ref-input">
+                {t('admin.fup.planPriceRefLabel')}
+              </label>
+              <input
+                id="plan-price-ref-input"
+                className="mono"
+                aria-describedby="plan-price-ref-hint"
+                value={planDraft.providerPriceRef}
+                onChange={(e) => updatePlan({ providerPriceRef: e.target.value })}
+              />
+              <div
+                id="plan-price-ref-hint"
+                style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+              >
+                {t('admin.fup.planPriceRefHint')}
+              </div>
             </div>
             <div className="form-group">
               <label htmlFor="plan-reason-input">{t('admin.policies.reasonLabel')}</label>
@@ -710,7 +875,92 @@ export function AdminFupPolicyPage(): React.ReactElement {
                 onChange={(e) => setPlanReason(e.target.value)}
               />
             </div>
+            <fieldset
+              className="form-group"
+              style={{ gridColumn: '1 / -1' }}
+              data-testid="plan-exit-groups"
+            >
+              <legend>{t('admin.fup.planExitGroupsLabel')}</legend>
+              <ApiErrorAlert error={groupsQuery.error} testId="plan-exit-groups-error" />
+              {groupsQuery.isLoading && (
+                <div role="status">{t('admin.fup.planGroupsLoading')}</div>
+              )}
+              {!groupsQuery.isLoading &&
+                !groupsQuery.error &&
+                groups.length === 0 &&
+                unlistedGroupIds.length === 0 && (
+                  <div data-testid="plan-no-exit-groups">
+                    {t('admin.fup.planNoGroups')}{' '}
+                    <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
+                  </div>
+                )}
+              {groups.map((g) => (
+                <div key={g.group_id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`plan-exit-group-${g.group_id}`}
+                      checked={planDraft.exitGroupIds.includes(g.group_id)}
+                      onChange={(e) =>
+                        updatePlan({
+                          exitGroupIds: toggleExitGroup(
+                            planDraft.exitGroupIds,
+                            g.group_id,
+                            e.target.checked,
+                          ),
+                        })
+                      }
+                    />{' '}
+                    {g.name} <span className="mono">{g.code}</span>
+                  </label>
+                </div>
+              ))}
+              {unlistedGroupIds.map((id) => (
+                <div key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`plan-exit-group-${id}`}
+                      checked
+                      onChange={(e) =>
+                        updatePlan({
+                          exitGroupIds: toggleExitGroup(
+                            planDraft.exitGroupIds,
+                            id,
+                            e.target.checked,
+                          ),
+                        })
+                      }
+                    />{' '}
+                    <span className="mono">{id}</span> {t('admin.fup.planGroupNotListed')}
+                  </label>
+                </div>
+              ))}
+            </fieldset>
           </div>
+          {planDraft.rateLimit && (
+            <p className="page-subtitle" data-testid="plan-rate-kept">
+              {t('admin.fup.planRateKept', {
+                down: formatBpsMbps(String(planDraft.rateLimit.down_bps)),
+                up: formatBpsMbps(String(planDraft.rateLimit.up_bps)),
+              })}
+            </p>
+          )}
+          {planProblems.length > 0 && (
+            <div
+              className="text-danger"
+              role="alert"
+              style={{ fontSize: '0.85rem', margin: '0.5rem 0' }}
+              data-testid="plan-form-problems"
+            >
+              {t('admin.fup.planProblemsTitle')}
+              <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                {planProblems.map((fe) => (
+                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <button
             type="submit"
             className="btn btn-secondary"

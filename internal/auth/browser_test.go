@@ -247,11 +247,28 @@ func TestAT28_OIDCVerificationAndSessions(t *testing.T) {
 			if json.Unmarshal(bootstrap.Body.Bytes(), &data) != nil || data["authenticated"] != true || data["role"] != mode {
 				t.Fatal(bootstrap.Body.String())
 			}
+			// The login replaced the old session, so the store holds one principal.
+			var principalID string
+			store.mu.Lock()
+			for _, p := range store.sessions {
+				principalID = p.ID.String()
+			}
+			n := len(store.sessions)
+			store.mu.Unlock()
+			if n != 1 || principalID == "" {
+				t.Fatalf("sessions after login: %d", n)
+			}
 			if mode == "admin" && data["member_id"] != nil {
 				t.Fatal("admin contains member ID")
 			}
-			if mode == "member" && data["member_id"] == nil {
-				t.Fatal("missing member ID")
+			if mode == "admin" && data["admin_id"] != principalID {
+				t.Fatalf("admin_id = %v, want %s", data["admin_id"], principalID)
+			}
+			if mode == "member" && data["member_id"] != principalID {
+				t.Fatalf("member_id = %v, want %s", data["member_id"], principalID)
+			}
+			if mode == "member" && data["admin_id"] != nil {
+				t.Fatal("member contains admin ID")
 			}
 			replay := httptest.NewRecorder()
 			mux.ServeHTTP(replay, callback)

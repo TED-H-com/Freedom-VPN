@@ -145,6 +145,8 @@ export const PRIMARY_FUP_DEFINITION_ID =
   '4e1af170-8b6f-4e0e-9117-f61927eb6b07';
 export const PRIMARY_DNS_RULESET_DEFINITION_ID = '2398841d-bd48-4a11-97a4-87c59517157b';
 export const PRIMARY_GROUP_ID = '63575bae-2d23-45c0-ae11-ba6bb9ace34a';
+/** The admin identity the mock admin session names; mock revisions record it as created_by. */
+export const MOCK_ADMIN_ID = '6a7d5389-5347-41a4-9cd7-768e07072254';
 export const SECONDARY_GROUP_ID = '73575bae-2d23-45c0-ae11-ba6bb9ace34b';
 
 export type MockPersona =
@@ -173,6 +175,7 @@ export function buildPersonaSession(persona: MockPersona): AuthSession {
       role: 'admin',
       display_label: 'ops-admin@example.com',
       mfa_verified: false,
+      admin_id: MOCK_ADMIN_ID,
     };
   }
   if (persona === 'admin') {
@@ -181,6 +184,7 @@ export function buildPersonaSession(persona: MockPersona): AuthSession {
       role: 'admin',
       display_label: 'ops-admin@example.com',
       mfa_verified: true,
+      admin_id: MOCK_ADMIN_ID,
     };
   }
   return {

@@ -397,8 +397,12 @@ func (b *Browser) session(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-CSRF-Token", p.CSRFToken)
 	data := map[string]any{"authenticated": true, "role": p.Role, "display_label": p.DisplayLabel, "mfa_verified": p.MFAVerified}
+	// Each role names its own principal, so a page can record who acted
+	// (for example a fair-use override's actor_id) without inventing one.
 	if p.Role == Member {
 		data["member_id"] = p.ID
+	} else {
+		data["admin_id"] = p.ID
 	}
 	_ = json.NewEncoder(w).Encode(data)
 }
