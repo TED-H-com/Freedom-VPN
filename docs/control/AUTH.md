@@ -7,7 +7,7 @@ These browser routes live outside the `/api/v1` contract:
 | `GET /auth/login` | Creates a short-lived, browser-bound PostgreSQL flow (recording the requested `role=member\|admin`, default `member`); redirects to the configured issuer using Authorization Code, S256 PKCE, state, nonce and `max_age=0`. |
 | `GET /auth/callback` | Consumes the matching one-use state/browser binding, exchanges the code, verifies ID-token signature/issuer/audience/`azp`/expiry/nonce, enforces the per-subject login completion limit, resolves identity for the flow's requested role and rotates the session. Redirects to `/`. |
 | `POST /auth/logout` | Requires the current session, exact Origin and `X-CSRF-Token`; deletes the server session and expires its cookie. Returns 204. |
-| `GET /auth/session` | Returns 200 with `{"authenticated":false}` for absent/expired sessions. Otherwise returns authenticated, role, display_label, mfa_verified and member_id only for members. Returns the CSRF token in `X-CSRF-Token`. |
+| `GET /auth/session` | Returns 200 with `{"authenticated":false}` for absent/expired sessions. Otherwise returns authenticated, role, display_label, mfa_verified, and either member_id for members or admin_id for admins. Returns the CSRF token in `X-CSRF-Token`. |
 
 Every route has `Cache-Control: no-store`. The portal should bootstrap at
 `/auth/session` and use its CSRF response header on writes. The portal's former
@@ -285,12 +285,15 @@ mounts `getNode` and `listAdminGroups` (2), and `getUpdateBatch` when
 `listNodeIncarnations`; the route is one GET per cursor. Audit mounts one
 `listAuditEvents`. Each next page, previous page, or resource-type change is
 one more GET. The search box filters the page already loaded. Member detail
-mounts one `getMember`. Fleet updates mounts three at once (releases,
+mounts `getMember` and `listAdminGroups` (2). Fleet updates mounts three at once (releases,
 release-support policies, and the node list). When that list names a batch,
 one `getUpdateBatch` follows and the node-list query stops, so the screen
 issues four GETs in sequence and three at once. Overview mounts two, plus
-the batch when a node carries `batch_id`. Settings, DNS, fair-use,
-enrollment detail, and groups each mount one. The node list and the member
+the batch when a node carries `batch_id`. Fair-use mounts
+`listPolicies` and `listAdminGroups` (2), and add node mounts
+`listAdminGroups` (1). Settings, DNS, enrollment detail, and groups each
+mount one; DNS adds `listReleases` when release support is picked in its
+policy revision form. The node list and the member
 list are class `read`. `GET /admin/devices` is class `read`.
 `POST /admin/members/{member_id}/devices/{device_id}/authorize` stays class
 `browser`: an admin session, with CSRF and `Idempotency-Key` on the command.

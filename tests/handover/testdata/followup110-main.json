@@ -1,0 +1,133 @@
+{
+  "source_commit": "52b95b21cc7aeb2a68ddc3a074c5df43e1c3f1e9",
+  "merged_prs": [
+    700,
+    702,
+    701,
+    703,
+    704,
+    705,
+    706,
+    707,
+    708,
+    709,
+    710,
+    711,
+    712,
+    713
+  ],
+  "prs": [
+    {
+      "number": 700,
+      "title": "Members see the operator's NetBird server address and support email",
+      "merge_commit": "0e450ceb6d857f4aa2b6e0d3c227febf1bbc298f",
+      "pre_merge_head": "60845189ffd7682eec1b3724aa89d98e95ca037d",
+      "merged_at": "2026-12-16T14:55:05Z",
+      "roadmap_commit": "0e450ceb6d857f4aa2b6e0d3c227febf1bbc298f"
+    },
+    {
+      "number": 702,
+      "title": "Payment fake test keeps one invoice period for both snapshots",
+      "merge_commit": "a073fb1bacf93377acd86912ecd87b65408673d4",
+      "pre_merge_head": "bb02535402347afdab32461b4b710302aee12cd4",
+      "merged_at": "2026-12-16T15:46:15Z",
+      "roadmap_commit": "a073fb1bacf93377acd86912ecd87b65408673d4"
+    },
+    {
+      "number": 701,
+      "title": "Admin DNS page shows only what control reports",
+      "merge_commit": "0d04f027b635d34e03fc7a53708f598f2f30ef82",
+      "pre_merge_head": "40269e7d828253d7eb95b795c642d9baee09ab4d",
+      "merged_at": "2026-12-16T16:08:04Z",
+      "roadmap_commit": "0d04f027b635d34e03fc7a53708f598f2f30ef82"
+    },
+    {
+      "number": 703,
+      "title": "Admin threat feed form takes the operator's own feed details",
+      "merge_commit": "34dd3b32b4835df17eca7f32a5ad71bfa9fea8d2",
+      "pre_merge_head": "58c7be93927db3cdcf63c219c40e778e05a05d61",
+      "merged_at": "2026-12-16T16:35:13Z",
+      "roadmap_commit": "34dd3b32b4835df17eca7f32a5ad71bfa9fea8d2"
+    },
+    {
+      "number": 704,
+      "title": "Admin release support form uses the registered releases",
+      "merge_commit": "b2c498e55dd2d94203f5579782ea64fe821711da",
+      "pre_merge_head": "5f498180400e14e097718a1767286323b3d32cf3",
+      "merged_at": "2026-12-16T16:56:59Z",
+      "roadmap_commit": "b2c498e55dd2d94203f5579782ea64fe821711da"
+    },
+    {
+      "number": 705,
+      "title": "Plan form starts from the operator's plan; overrides name the signed-in admin",
+      "merge_commit": "e5bf9956ca63696ed3ecc33ecac3088802efd6d1",
+      "pre_merge_head": "0132dd7a870cacc422f215b0bb13a5e99eb1f343",
+      "merged_at": "2026-12-16T17:18:38Z",
+      "roadmap_commit": "e5bf9956ca63696ed3ecc33ecac3088802efd6d1"
+    },
+    {
+      "number": 706,
+      "title": "Add node form starts empty and offers the operator's groups",
+      "merge_commit": "06374d3d866c7b2cfeba42873036b6bda83fde27",
+      "pre_merge_head": "8d676cc01e31a77dbd9018d8c95d26278b14f7eb",
+      "merged_at": "2026-12-16T17:40:09Z",
+      "roadmap_commit": "06374d3d866c7b2cfeba42873036b6bda83fde27"
+    },
+    {
+      "number": 707,
+      "title": "Admin forms ask for the operator's own reason",
+      "merge_commit": "c616980c7bc651cb9b288e30db52b2010f55b152",
+      "pre_merge_head": "db951d1c1e98dcfd54f72ff86a2bca79afedf20e",
+      "merged_at": "2026-12-16T18:01:38Z",
+      "roadmap_commit": "c616980c7bc651cb9b288e30db52b2010f55b152"
+    },
+    {
+      "number": 708,
+      "title": "Member settings form sends only what the operator changed",
+      "merge_commit": "e1da612aeede182a44dda7d4ca3cfed321303e69",
+      "pre_merge_head": "cda8564293cac05a3d7adf1948b16688758acd45",
+      "merged_at": "2026-12-16T18:23:40Z",
+      "roadmap_commit": "e1da612aeede182a44dda7d4ca3cfed321303e69"
+    },
+    {
+      "number": 709,
+      "title": "Fair-use form takes the operator's own thresholds and speeds",
+      "merge_commit": "45d039132632f6850cf9752a6ddae672cf903a14",
+      "pre_merge_head": "8856b624945cf25df2296ab45c7c3cb52e8f0e43",
+      "merged_at": "2026-12-16T18:45:14Z",
+      "roadmap_commit": "45d039132632f6850cf9752a6ddae672cf903a14"
+    },
+    {
+      "number": 710,
+      "title": "DNS publish and roll back use real revisions and the operator's reason",
+      "merge_commit": "aa00ff989d66be418820a1897ba72d2d7537d7c9",
+      "pre_merge_head": "36b6dd5a6611fd0f3bf754b0a87c250a5f06e2ac",
+      "merged_at": "2026-12-16T19:06:32Z",
+      "roadmap_commit": "aa00ff989d66be418820a1897ba72d2d7537d7c9"
+    },
+    {
+      "number": 711,
+      "title": "DNS rules added before a publish stay in the next revision",
+      "merge_commit": "85ec79ff73a14de9e269178170e9cb7df0fe0d37",
+      "pre_merge_head": "49682ce8a404ee6fdcda43d5a6ff4a98dc81cf76",
+      "merged_at": "2026-12-16T19:30:20Z",
+      "roadmap_commit": "85ec79ff73a14de9e269178170e9cb7df0fe0d37"
+    },
+    {
+      "number": 712,
+      "title": "DNS domain check uses only the rules in use and says what it cannot see",
+      "merge_commit": "9d78dba3176406295cae503c839b3de1bd37f5e9",
+      "pre_merge_head": "6c03f7392588856b346b9fef5d779780aab9d31b",
+      "merged_at": "2026-12-16T19:51:37Z",
+      "roadmap_commit": "9d78dba3176406295cae503c839b3de1bd37f5e9"
+    },
+    {
+      "number": 713,
+      "title": "Fleet update and retry ask for the operator's reason",
+      "merge_commit": "52b95b21cc7aeb2a68ddc3a074c5df43e1c3f1e9",
+      "pre_merge_head": "d1d11a53b49c09b78e5f8164b4abca7aec4fdf14",
+      "merged_at": "2026-12-16T20:15:08Z",
+      "roadmap_commit": "52b95b21cc7aeb2a68ddc3a074c5df43e1c3f1e9"
+    }
+  ]
+}
