@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../../lib/memberWords';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
+import { ModalDialog } from '../../components/common/ModalDialog';
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
 
@@ -64,7 +65,6 @@ export function AdminDevicesListPage(): React.ReactElement {
   const cursor = paging.locationKey === location.key ? paging.cursor : undefined;
   const cursorHistory = paging.locationKey === location.key ? paging.history : [];
   const [confirmDevice, setConfirmDevice] = useState<AdminDevice | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<DeviceAuthorizationReceiptData | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -72,9 +72,6 @@ export function AdminDevicesListPage(): React.ReactElement {
   useEffect(() => {
     setMemberIdDraft(memberIdFilter);
   }, [memberIdFilter]);
-  useEffect(() => {
-    if (confirmDevice) dialogRef.current?.showModal();
-  }, [confirmDevice]);
 
   const syncUrlParams = (
     nextUnconfirmed: UnconfirmedFilterValue,
@@ -125,7 +122,6 @@ export function AdminDevicesListPage(): React.ReactElement {
   const nextCursor = devicesQuery.data?.next_cursor ?? null;
 
   const closeConfirmation = () => {
-    dialogRef.current?.close();
     setConfirmDevice(null);
   };
 
@@ -184,16 +180,13 @@ export function AdminDevicesListPage(): React.ReactElement {
       />
 
       {confirmDevice && (
-        <dialog
-          ref={dialogRef}
+        <ModalDialog
           className="modal-dialog authorization-dialog"
-          onCancel={(event) => {
-            event.preventDefault();
+          onCancel={() => {
             if (!isSubmitting) closeConfirmation();
           }}
-          aria-modal="true"
-          aria-labelledby="reauthorize-confirm-title"
-          data-testid="reauthorize-confirm-dialog"
+          labelledBy="reauthorize-confirm-title"
+          testId="reauthorize-confirm-dialog"
         >
           <h2 id="reauthorize-confirm-title">{t('admin.devices.confirmDialog.title')}</h2>
           <p style={{ marginTop: '0.5rem' }}>
@@ -230,7 +223,7 @@ export function AdminDevicesListPage(): React.ReactElement {
               {t('admin.devices.confirmDialog.confirmBtn')}
             </button>
           </div>
-        </dialog>
+        </ModalDialog>
       )}
 
       <div className="card">

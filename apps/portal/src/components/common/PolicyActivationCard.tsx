@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@contracts/schema';
 import {
@@ -13,6 +13,7 @@ import { useI18n } from '../../i18n';
 import { POLICY_TYPE_LABELS } from '../../lib/policyWords';
 import { ApiErrorAlert } from './ApiErrorAlert';
 import { ConflictDialog } from './ConflictDialog';
+import { ModalDialog } from './ModalDialog';
 import { OperationBanner } from './OperationBanner';
 import { ReasonRequired } from './ReasonRequired';
 import { TableRegion } from './TableRegion';
@@ -43,6 +44,7 @@ export function PolicyActivationCard({
   const [reasonMissing, setReasonMissing] = useState(false);
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
+  const reasonInput = useRef<HTMLInputElement>(null);
 
   const filteredDefs = allowedTypes
     ? definitions.filter((d) => allowedTypes.includes(d.type))
@@ -107,139 +109,136 @@ export function PolicyActivationCard({
       />
 
       {pending && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="policy-activate-confirm-title"
-          data-testid="policy-activate-confirm-modal"
+        <ModalDialog
+          labelledBy="policy-activate-confirm-title"
+          testId="policy-activate-confirm-modal"
+          style={{ maxWidth: '720px' }}
+          initialFocus={reasonInput}
+          onCancel={() => {
+            if (!activateMutation.isPending) setPending(null);
+          }}
         >
-          <div className="modal-dialog" style={{ maxWidth: '720px' }}>
-            <h3 id="policy-activate-confirm-title" style={{ marginTop: 0 }}>
-              {t('admin.policies.confirmDialogTitle')}
-            </h3>
-            <div className="mono" style={{ fontSize: '0.82rem', marginBottom: '10px' }}>
-              {t('admin.policies.confirmSummary', {
-                code: String(pending.definition.code),
-                type: t(POLICY_TYPE_LABELS[pending.definition.type]),
-                etag: String(pending.definition.resource_version),
-                active: String(pending.definition.active_revision?.revision ?? '—'),
-                target: String(pending.targetSummary.revision),
-                targetId: String(pending.targetSummary.revision_id),
-              })}
-            </div>
+          <h3 id="policy-activate-confirm-title" style={{ marginTop: 0 }}>
+            {t('admin.policies.confirmDialogTitle')}
+          </h3>
+          <div className="mono" style={{ fontSize: '0.82rem', marginBottom: '10px' }}>
+            {t('admin.policies.confirmSummary', {
+              code: String(pending.definition.code),
+              type: t(POLICY_TYPE_LABELS[pending.definition.type]),
+              etag: String(pending.definition.resource_version),
+              active: String(pending.definition.active_revision?.revision ?? '—'),
+              target: String(pending.targetSummary.revision),
+              targetId: String(pending.targetSummary.revision_id),
+            })}
+          </div>
 
-            <div
-              className="form-grid"
-              data-testid="policy-activate-diff"
-              style={{ marginBottom: '12px' }}
-            >
-              <div>
-                <div
-                  style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}
-                >
-                  {t('admin.policies.currentRevisionTitle', {
-                    revision: pending.definition.active_revision
-                      ? `#${pending.definition.active_revision.revision}`
-                      : t('common.none'),
-                  })}
-                </div>
-                <pre
-                  className="mono"
-                  style={{
-                    fontSize: '0.75rem',
-                    maxHeight: '220px',
-                    overflow: 'auto',
-                    background: '#f8fafc',
-                    padding: '8px',
-                    borderRadius: '4px',
-                    border: '1px solid var(--color-border)',
-                  }}
-                >
-                  {pending.currentRevision
-                    ? JSON.stringify(pending.currentRevision.payload, null, 2)
-                    : '—'}
-                </pre>
+          <div
+            className="form-grid"
+            data-testid="policy-activate-diff"
+            style={{ marginBottom: '12px' }}
+          >
+            <div>
+              <div style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}>
+                {t('admin.policies.currentRevisionTitle', {
+                  revision: pending.definition.active_revision
+                    ? `#${pending.definition.active_revision.revision}`
+                    : t('common.none'),
+                })}
               </div>
-              <div>
-                <div
-                  style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}
-                >
-                  {t('admin.policies.targetRevisionTitle', {
-                    revision: String(pending.targetSummary.revision),
-                  })}
-                </div>
-                <pre
-                  className="mono"
-                  style={{
-                    fontSize: '0.75rem',
-                    maxHeight: '220px',
-                    overflow: 'auto',
-                    background: '#f0fdf4',
-                    padding: '8px',
-                    borderRadius: '4px',
-                    border: '1px solid var(--color-border)',
-                  }}
-                >
-                  {pending.targetRevision
-                    ? JSON.stringify(pending.targetRevision.payload, null, 2)
-                    : JSON.stringify(pending.targetSummary, null, 2)}
-                </pre>
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="policy-activate-reason-input">
-                {t('admin.policies.activationReasonLabel')}
-              </label>
-              <input
-                id="policy-activate-reason-input"
-                data-testid="policy-activate-reason-input"
-                type="text"
-                value={reason}
-                aria-required="true"
-                aria-invalid={reasonMissing}
-                onChange={(e) => setReason(e.target.value)}
-              />
-              <ReasonRequired
-                show={reasonMissing}
-                testId="policy-activate-reason-required"
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                data-testid="policy-activate-cancel-btn"
-                onClick={() => setPending(null)}
-              >
-                {t('admin.policies.cancelActivateBtn')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                data-testid="policy-activate-confirm-btn"
-                disabled={activateMutation.isPending}
-                onClick={() => {
-                  const activationReason = reason.trim();
-                  setReasonMissing(activationReason === '');
-                  if (activationReason === '') {
-                    return;
-                  }
-                  activateMutation.mutate({
-                    definitionId: pending.definition.definition_id,
-                    revisionId: pending.targetSummary.revision_id,
-                    reason: activationReason,
-                    resourceVersion: pending.definition.resource_version,
-                  });
+              <pre
+                className="mono"
+                style={{
+                  fontSize: '0.75rem',
+                  maxHeight: '220px',
+                  overflow: 'auto',
+                  background: '#f8fafc',
+                  padding: '8px',
+                  borderRadius: '4px',
+                  border: '1px solid var(--color-border)',
                 }}
               >
-                {t('admin.policies.confirmActivateBtn')}
-              </button>
+                {pending.currentRevision
+                  ? JSON.stringify(pending.currentRevision.payload, null, 2)
+                  : '—'}
+              </pre>
+            </div>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}>
+                {t('admin.policies.targetRevisionTitle', {
+                  revision: String(pending.targetSummary.revision),
+                })}
+              </div>
+              <pre
+                className="mono"
+                style={{
+                  fontSize: '0.75rem',
+                  maxHeight: '220px',
+                  overflow: 'auto',
+                  background: '#f0fdf4',
+                  padding: '8px',
+                  borderRadius: '4px',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                {pending.targetRevision
+                  ? JSON.stringify(pending.targetRevision.payload, null, 2)
+                  : JSON.stringify(pending.targetSummary, null, 2)}
+              </pre>
             </div>
           </div>
-        </div>
+
+          <div className="form-group">
+            <label htmlFor="policy-activate-reason-input">
+              {t('admin.policies.activationReasonLabel')}
+            </label>
+            <input
+              ref={reasonInput}
+              id="policy-activate-reason-input"
+              data-testid="policy-activate-reason-input"
+              type="text"
+              value={reason}
+              aria-required="true"
+              aria-invalid={reasonMissing}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <ReasonRequired
+              show={reasonMissing}
+              testId="policy-activate-reason-required"
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="policy-activate-cancel-btn"
+              onClick={() => setPending(null)}
+            >
+              {t('admin.policies.cancelActivateBtn')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="policy-activate-confirm-btn"
+              disabled={activateMutation.isPending}
+              onClick={() => {
+                const activationReason = reason.trim();
+                setReasonMissing(activationReason === '');
+                if (activationReason === '') {
+                  return;
+                }
+                activateMutation.mutate({
+                  definitionId: pending.definition.definition_id,
+                  revisionId: pending.targetSummary.revision_id,
+                  reason: activationReason,
+                  resourceVersion: pending.definition.resource_version,
+                });
+              }}
+            >
+              {t('admin.policies.confirmActivateBtn')}
+            </button>
+          </div>
+        </ModalDialog>
       )}
 
       <TableRegion
