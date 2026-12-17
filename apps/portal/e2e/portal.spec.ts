@@ -1094,6 +1094,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(auditRows.first()).toBeVisible();
     await expect(auditRows).not.toHaveCount(0);
     await expect(page.getByTestId('audit-table')).toContainText('policy.activate');
+    await expect(page.getByTestId('audit-table')).toContainText('啟用政策修訂');
   });
 
   test('TestD065_OperatorFleetConfigSettings_UpdateAuditReload412ConflictAndRestore', async ({
@@ -1162,6 +1163,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await expect(auditRows.first()).toBeVisible();
       await expect(auditRows).not.toHaveCount(0);
       await expect(auditRows.first()).toContainText('fleet_config.update');
+      await expect(auditRows.first()).toContainText('變更系統設定');
       await expect(auditRows.first()).toContainText('86400');
       await expect(auditRows.first()).toContainText('3600');
       await expect(auditRows.first()).toContainText(updateReason);

@@ -8,11 +8,13 @@ import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, zhTW } from '../../i18n';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
+import { auditActionLabel } from '../../lib/auditWords';
 import { assertAccessible } from '../../test/setup';
 
-// The audit log names who acted, what was touched and how it ended in the
-// operator's language, and its resource filter offers only the resource
-// types control accepts. `policy` used to be offered and control refuses it.
+// The audit log names who acted, what they did, what was touched and how it
+// ended in the operator's language, and its resource filter offers only the
+// resource types control accepts. `policy` used to be offered and control
+// refuses it.
 
 function renderAudit(locale: Locale, path = '/admin/audit') {
   cleanup();
@@ -84,6 +86,35 @@ describe('admin audit log words', () => {
       await assertAccessible(container);
     });
 
+    it(`TestSEC01_AuditLogNamesEachActionInWords_${locale}`, async () => {
+      const user = userEvent.setup();
+      renderAudit(locale);
+      const table = await screen.findByTestId('audit-table');
+      const [row] = await within(table).findAllByTestId(/^audit-row-/);
+      expect(row).toBeDefined();
+      const id = row!.getAttribute('data-testid')!.replace('audit-row-', '');
+      const words = dict['admin.audit.action.node.publish'];
+
+      // The words lead; the action name control records stays beside them
+      // so an admin can still match it to logs and documentation.
+      expect(screen.getByTestId(`audit-action-${id}`)).toHaveTextContent(words);
+      expect(screen.getByTestId(`audit-action-code-${id}`)).toHaveTextContent(
+        'node.publish',
+      );
+
+      // Search finds the row by its words (the last four letters appear in
+      // no ID and not in the action name) and by the action name.
+      const search = screen.getByLabelText(dict['admin.audit.filter.search']);
+      await user.type(search, words.slice(-4));
+      expect(within(table).getByTestId(`audit-row-${id}`)).toBeInTheDocument();
+      await user.clear(search);
+      await user.type(search, 'node.publish');
+      expect(within(table).getByTestId(`audit-row-${id}`)).toBeInTheDocument();
+      await user.clear(search);
+      await user.type(search, 'no such action words');
+      expect(within(table).queryAllByTestId(/^audit-row-/)).toHaveLength(0);
+    });
+
     it(`TestSEC01_AuditFilterIgnoresATypeControlWouldRefuse_${locale}`, async () => {
       const capture = captureAuditQueries();
       try {
@@ -109,4 +140,13 @@ describe('admin audit log words', () => {
       }
     });
   }
+});
+
+describe('audit action words', () => {
+  it('TestSEC01_AnActionThePortalDoesNotKnowHasNoWords', () => {
+    expect(auditActionLabel('node.publish')).toBe('admin.audit.action.node.publish');
+    expect(auditActionLabel('future.action')).toBeNull();
+    // An inherited object property is not an action.
+    expect(auditActionLabel('constructor')).toBeNull();
+  });
 });

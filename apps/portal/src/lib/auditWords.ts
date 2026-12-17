@@ -32,6 +32,102 @@ const ACTOR_LABELS: Readonly<Record<AuditEvent['actor']['type'], TranslationKey>
   system: 'admin.audit.actor.system',
 };
 
+/**
+ * Every action the server records in the audit log, with its words. Actions
+ * are an open dotted pattern; TestAudit_EveryRecordedActionHasAdminWords fails
+ * when the server records one that is not listed here.
+ */
+const ACTION_LABELS: Readonly<Record<string, TranslationKey>> = {
+  'billing.checkout': 'admin.audit.action.billing.checkout',
+  'billing.checkout_closed': 'admin.audit.action.billing.checkout_closed',
+  'billing.checkout_completed': 'admin.audit.action.billing.checkout_completed',
+  'billing.portal': 'admin.audit.action.billing.portal',
+  'billing.portal_completed': 'admin.audit.action.billing.portal_completed',
+  'billing.reconciled': 'admin.audit.action.billing.reconciled',
+  'bootstrap.claimed': 'admin.audit.action.bootstrap.claimed',
+  'device.authorization.external_withdrawal':
+    'admin.audit.action.device.authorization.external_withdrawal',
+  'device.authorize': 'admin.audit.action.device.authorize',
+  'device.revoke': 'admin.audit.action.device.revoke',
+  'dns.feed.refresh_failed': 'admin.audit.action.dns.feed.refresh_failed',
+  'dns.feed.refreshed': 'admin.audit.action.dns.feed.refreshed',
+  'dns.publish': 'admin.audit.action.dns.publish',
+  'dns.publish_failed': 'admin.audit.action.dns.publish_failed',
+  'dns.withdraw': 'admin.audit.action.dns.withdraw',
+  'enrollment.consumed': 'admin.audit.action.enrollment.consumed',
+  'enrollment.created': 'admin.audit.action.enrollment.created',
+  'enrollment.revoked': 'admin.audit.action.enrollment.revoked',
+  'fleet_config.update': 'admin.audit.action.fleet_config.update',
+  'fup.generation.issued': 'admin.audit.action.fup.generation.issued',
+  'fup.override.revoked': 'admin.audit.action.fup.override.revoked',
+  'fup.override.set': 'admin.audit.action.fup.override.set',
+  'fup.tier.relaxed': 'admin.audit.action.fup.tier.relaxed',
+  'group.create': 'admin.audit.action.group.create',
+  'identity_binding.created': 'admin.audit.action.identity_binding.created',
+  'identity_binding.proof_updated': 'admin.audit.action.identity_binding.proof_updated',
+  'identity_binding.rejected': 'admin.audit.action.identity_binding.rejected',
+  'member.close': 'admin.audit.action.member.close',
+  'member.entitlement_changed': 'admin.audit.action.member.entitlement_changed',
+  'member.grant': 'admin.audit.action.member.grant',
+  'member.grant_revoke': 'admin.audit.action.member.grant_revoke',
+  'member.nodes_completed': 'admin.audit.action.member.nodes_completed',
+  'member.patch': 'admin.audit.action.member.patch',
+  'member.policy_compiled': 'admin.audit.action.member.policy_compiled',
+  'member.register': 'admin.audit.action.member.register',
+  'netbird.observed': 'admin.audit.action.netbird.observed',
+  'netbird_peer.withdraw_paid_groups':
+    'admin.audit.action.netbird_peer.withdraw_paid_groups',
+  'netbird_route.disable': 'admin.audit.action.netbird_route.disable',
+  'node.desired_state_compiled': 'admin.audit.action.node.desired_state_compiled',
+  'node.disable': 'admin.audit.action.node.disable',
+  'node.generation_hold.escalated': 'admin.audit.action.node.generation_hold.escalated',
+  'node.identity.conflict': 'admin.audit.action.node.identity.conflict',
+  'node.identity_withdrawal_failed': 'admin.audit.action.node.identity_withdrawal_failed',
+  'node.identity_withdrawn': 'admin.audit.action.node.identity_withdrawn',
+  'node.lease_renewed': 'admin.audit.action.node.lease_renewed',
+  'node.observation_applied': 'admin.audit.action.node.observation_applied',
+  'node.operation_target_acknowledged':
+    'admin.audit.action.node.operation_target_acknowledged',
+  'node.operation_target_unconfirmed':
+    'admin.audit.action.node.operation_target_unconfirmed',
+  'node.peer_discovered': 'admin.audit.action.node.peer_discovered',
+  'node.peer_discovery_failed': 'admin.audit.action.node.peer_discovery_failed',
+  'node.publish': 'admin.audit.action.node.publish',
+  'node.resolver_document_issued': 'admin.audit.action.node.resolver_document_issued',
+  'node.retired': 'admin.audit.action.node.retired',
+  'node.revoke_isolation_pending': 'admin.audit.action.node.revoke_isolation_pending',
+  'node.revoke_isolation_resolved': 'admin.audit.action.node.revoke_isolation_resolved',
+  'node.revoked': 'admin.audit.action.node.revoked',
+  'node.unpublish': 'admin.audit.action.node.unpublish',
+  'node.update': 'admin.audit.action.node.update',
+  'outbox.dead_letter': 'admin.audit.action.outbox.dead_letter',
+  'policy.activate': 'admin.audit.action.policy.activate',
+  'policy.revision.create': 'admin.audit.action.policy.revision.create',
+  'release.register': 'admin.audit.action.release.register',
+  'release.verify': 'admin.audit.action.release.verify',
+  'release_support.activate': 'admin.audit.action.release_support.activate',
+  'retention.purge': 'admin.audit.action.retention.purge',
+  'session.login': 'admin.audit.action.session.login',
+  'session.logout': 'admin.audit.action.session.logout',
+  'update_batch.create': 'admin.audit.action.update_batch.create',
+  'update_batch.first_sync': 'admin.audit.action.update_batch.first_sync',
+  'update_batch.retry': 'admin.audit.action.update_batch.retry',
+  'update_observation.unexpected_release':
+    'admin.audit.action.update_observation.unexpected_release',
+  'update_result.accept': 'admin.audit.action.update_result.accept',
+  'update_result.conflict': 'admin.audit.action.update_result.conflict',
+  'update_result.rollback_refused': 'admin.audit.action.update_result.rollback_refused',
+  'usage.adjustment.create': 'admin.audit.action.usage.adjustment.create',
+  'usage.ingest_rejected': 'admin.audit.action.usage.ingest_rejected',
+  'usage_ledger.begin_recovery': 'admin.audit.action.usage_ledger.begin_recovery',
+  'usage_ledger.complete_recovery': 'admin.audit.action.usage_ledger.complete_recovery',
+  'usage_ledger.freeze': 'admin.audit.action.usage_ledger.freeze',
+  'usage_ledger.queue_projection_rebuild':
+    'admin.audit.action.usage_ledger.queue_projection_rebuild',
+  'worker.hold': 'admin.audit.action.worker.hold',
+  'worker.release': 'admin.audit.action.worker.release',
+};
+
 const RESULT_LABELS: Readonly<Record<AuditEvent['result'], TranslationKey>> = {
   succeeded: 'admin.audit.result.succeeded',
   failed: 'admin.audit.result.failed',
@@ -65,4 +161,12 @@ export function auditActorLabel(code: string): TranslationKey | null {
 
 export function auditResultLabel(code: string): TranslationKey | null {
   return lookup(RESULT_LABELS, code);
+}
+
+/**
+ * The words for an audit action. An action the portal does not know gives
+ * null, and the page then shows only the action as control records it.
+ */
+export function auditActionLabel(code: string): TranslationKey | null {
+  return lookup(ACTION_LABELS, code);
 }

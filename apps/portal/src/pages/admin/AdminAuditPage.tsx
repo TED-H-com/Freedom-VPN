@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   AUDIT_RESOURCE_TYPES,
+  auditActionLabel,
   auditActorLabel,
   auditResourceFilter,
   auditResourceLabel,
@@ -51,10 +52,14 @@ export function AdminAuditPage(): React.ReactElement {
   const filtered = allItems.filter((evt) => {
     if (!search.trim()) return true;
     const q = search.trim().toLowerCase();
+    // An action is found by its words in the chosen language or by the
+    // action name control records.
+    const actionLabel = auditActionLabel(evt.action);
     return (
       (evt.request_id ?? '').toLowerCase().includes(q) ||
       (evt.actor.id ?? '').toLowerCase().includes(q) ||
       evt.action.toLowerCase().includes(q) ||
+      (actionLabel !== null && t(actionLabel).toLowerCase().includes(q)) ||
       evt.resource.id.toLowerCase().includes(q)
     );
   });
@@ -128,6 +133,7 @@ export function AdminAuditPage(): React.ReactElement {
           </thead>
           <tbody>
             {filtered.map((evt) => {
+              const actionLabel = auditActionLabel(evt.action);
               const actorLabel = auditActorLabel(evt.actor.type);
               const resourceLabel = auditResourceLabel(evt.resource.type);
               const resultLabel = auditResultLabel(evt.result);
@@ -149,7 +155,21 @@ export function AdminAuditPage(): React.ReactElement {
                     </span>
                   </td>
                   <td>
-                    <div style={{ fontWeight: 600 }}>{evt.action}</div>
+                    <div
+                      style={{ fontWeight: 600 }}
+                      data-testid={`audit-action-${evt.audit_event_id}`}
+                    >
+                      {actionLabel ? t(actionLabel) : evt.action}
+                    </div>
+                    {actionLabel && (
+                      <div
+                        className="mono"
+                        style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                        data-testid={`audit-action-code-${evt.audit_event_id}`}
+                      >
+                        {evt.action}
+                      </div>
+                    )}
                     <div style={{ fontSize: '0.75rem' }}>
                       {resourceLabel ? t(resourceLabel) : evt.resource.type}{' '}
                       <span className="mono">{evt.resource.id}</span>
