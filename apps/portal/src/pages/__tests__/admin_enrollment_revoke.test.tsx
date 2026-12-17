@@ -8,6 +8,7 @@ import { AppRoutes } from '../../App';
 import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, zhTW } from '../../i18n';
 import { CONTRACT_EXAMPLES_USED_BY_MOCKS, PRIMARY_ENROLLMENT_ID } from '../../mocks/data';
+import { apiClient } from '../../api/client';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
@@ -135,6 +136,46 @@ describe('admin enrollment revoke', () => {
         expect(capture.count()).toBe(1);
         await waitFor(() => expect(capture.bodies).toHaveLength(1));
         expect(capture.bodies[0]).toEqual({ reason: 'The planned host was cancelled' });
+      } finally {
+        capture.stop();
+      }
+    }, 20000);
+
+    it(`TestENR02_RevokingFromAStalePageShowsItRevoked_${locale}`, async () => {
+      const capture = captureRevoke();
+      try {
+        const user = userEvent.setup();
+        renderEnrollment(locale);
+        await user.click(await screen.findByTestId('revoke-enrollment-btn'));
+        expect(screen.getByTestId('enrollment-state-badge')).toHaveAttribute(
+          'data-state',
+          'pending',
+        );
+        // Another operator revokes it while this page still shows it unused.
+        const first = await apiClient.revokeEnrollment(
+          PRIMARY_ENROLLMENT_ID,
+          'Another operator cancelled the install',
+        );
+        expect(first.state).toBe('revoked');
+
+        await user.type(
+          screen.getByTestId('enrollment-revoke-reason'),
+          'Install cancelled',
+        );
+        await user.click(screen.getByTestId('enrollment-revoke-confirm'));
+
+        // Control answers with the enrollment as it already was, not a refusal.
+        await waitFor(() =>
+          expect(screen.getByTestId('enrollment-state-badge')).toHaveAttribute(
+            'data-state',
+            'revoked',
+          ),
+        );
+        expect(screen.queryByTestId('enrollment-revoke-error')).toBeNull();
+        expect(screen.queryByTestId('enrollment-revoke-panel')).toBeNull();
+        expect(capture.count()).toBe(2);
+        const again = await apiClient.getEnrollment(PRIMARY_ENROLLMENT_ID);
+        expect(again.revoked_at).toBe(first.revoked_at);
       } finally {
         capture.stop();
       }

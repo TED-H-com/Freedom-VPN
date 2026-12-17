@@ -1136,7 +1136,8 @@ export const handlers = [
         );
       }
       // Control takes the operator's reason for the audit log and revokes only
-      // an enrollment nobody has used yet.
+      // an enrollment nobody has used yet. Revoking one already revoked
+      // returns it unchanged.
       const body = (await request.json()) as { reason?: unknown };
       const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
       if (reason.length < 1 || reason.length > 500) {
@@ -1147,6 +1148,9 @@ export const handlers = [
           false,
           { field: 'reason' },
         );
+      }
+      if (record.state === 'revoked') {
+        return HttpResponse.json(record);
       }
       if (record.state !== 'pending') {
         return makeErrorResponse(
