@@ -768,6 +768,7 @@ export const handlers = [
     const pubFilter = url.searchParams.get('publication_intent');
     const controlFilter = url.searchParams.get('control_status');
     const lifecycleFilter = url.searchParams.get('lifecycle_state');
+    const regionFilter = url.searchParams.get('region');
 
     let items = Object.values(state.nodes).map(toNodeSummary);
     if (pubFilter) {
@@ -778,6 +779,10 @@ export const handlers = [
     }
     if (lifecycleFilter) {
       items = items.filter((n) => n.lifecycle_state === lifecycleFilter);
+    }
+    // As control does: a region matches the node's region exactly.
+    if (regionFilter) {
+      items = items.filter((n) => n.region === regionFilter);
     }
 
     return HttpResponse.json({

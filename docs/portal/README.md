@@ -940,6 +940,25 @@ was closed after the list was read, the dialog stays open and says why. A
 closed account offers no grant (section 9l). `TestENT01_*` in
 `src/pages/__tests__/admin_member_list_grant.test.tsx` cover both languages.
 
+### 9zp. The node list filters by region and member group (§18.1, NODE01)
+
+The node list also filters by "Region" and by "Allowed member group", and
+keeps both in the address like its other filters (section 9t), as `?region=`
+and `?group=`. The region picker offers "All" and every region the nodes
+have, read from every page of the list with no filter, so it never offers a
+region no node has. Control matches a region exactly, so the list sends it
+with the other filters and pages as before. A region longer than control
+takes (64 characters) is not sent. The group picker offers "All", the
+operator's member groups by code and name, and "No groups attached" for
+nodes no member may use. Control has no group filter, so a group reads every
+node that fits the other filters and matches here, and the list says how
+many of the nodes it read match, as a search does (section 9r). A region or
+group in the address that the pickers do not have stays chosen and is
+offered, so the list says that no node fits rather than dropping the filter.
+`TestNODE01_*` in
+`src/pages/__tests__/admin_node_list_region_group.test.tsx` cover both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -338,6 +338,8 @@ export const zhTW = {
   'node.incarnationRetireReason.supersession': '已由較新的安裝取代',
   'admin.nodes.filter.lifecycle': '節點狀態',
   'admin.nodes.filter.attention': '需處理',
+  'admin.nodes.filter.region': '地區',
+  'admin.nodes.filter.group': '可用會員群組',
   'admin.nodes.filter.attention.safety': '隔離檢查失敗或已過期',
   'admin.nodes.filter.attention.setup': '尚在加入，或本機配置未完成或失敗',
   'admin.nodes.dataPath.forwarding': '轉送中',

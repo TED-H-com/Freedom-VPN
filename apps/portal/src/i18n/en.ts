@@ -355,6 +355,8 @@ export const en: Record<TranslationKey, string> = {
   'node.incarnationRetireReason.supersession': 'Replaced by a newer install',
   'admin.nodes.filter.lifecycle': 'Node state',
   'admin.nodes.filter.attention': 'Needs attention',
+  'admin.nodes.filter.region': 'Region',
+  'admin.nodes.filter.group': 'Allowed member group',
   'admin.nodes.filter.attention.safety': 'Isolation check failed or expired',
   'admin.nodes.filter.attention.setup':
     'Still joining, or local setup not finished or failed',

@@ -96,6 +96,10 @@ function rowActionsFor(node: NodeSummaryItem): readonly RowAction[] {
   return ROW_ACTIONS.filter((action) => action.kind !== node.publication_intent);
 }
 
+// The group filter's value for nodes no member group may use. Group IDs are
+// UUIDs, so it never names a group.
+const NO_GROUP = 'none';
+
 export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
   const queryClient = useQueryClient();
@@ -190,10 +194,23 @@ export function AdminNodesListPage(): React.ReactElement {
     ),
   };
   const attention = NODE_ATTENTIONS.find((v) => v === searchParams.get('attention'));
+  // Control takes a region as the contract allows it (1 to 64 characters)
+  // and matches it exactly. It has no group filter, so a group, or
+  // NO_GROUP for nodes no member group may use, is matched here. "all" is
+  // each picker's own value for no filter.
+  const regionParam = searchParams.get('region') ?? '';
+  const region =
+    regionParam.length >= 1 && regionParam.length <= 64 && regionParam !== 'all'
+      ? regionParam
+      : undefined;
+  const groupParam = searchParams.get('group') ?? '';
+  const group = groupParam !== '' && groupParam !== 'all' ? groupParam : undefined;
   const pubFilter = filters.publication_intent ?? 'all';
   const controlFilter = filters.control_status ?? 'all';
   const lifecycleFilter = filters.lifecycle_state ?? 'all';
   const attentionFilter = attention ?? 'all';
+  const regionFilter = region ?? 'all';
+  const groupFilter = group ?? 'all';
   const setFilter = (name: string, value: string) => {
     const next = new URLSearchParams(searchParams);
     if (value === 'all') {
@@ -217,34 +234,88 @@ export function AdminNodesListPage(): React.ReactElement {
     filters.publication_intent ||
     filters.control_status ||
     filters.lifecycle_state ||
+    region ||
+    group ||
     attention,
   );
   const searchText = search.trim().toLowerCase();
   const searching = searchText !== '';
-  // Control filters neither by name nor by the kinds of attention the
-  // overview counts, so either reads every node that fits the other filters.
-  const readsEveryNode = searching || attention !== undefined;
+  // Control filters neither by name, by member group nor by the kinds of
+  // attention the overview counts, so any of them reads every node that fits
+  // the other filters.
+  const readsEveryNode = searching || attention !== undefined || group !== undefined;
+  const controlFilters = { ...filters, region };
 
   const nodesQuery = useQuery({
-    queryKey: ['admin', 'nodes', pubFilter, controlFilter, lifecycleFilter, cursor],
-    queryFn: () => apiClient.listNodes({ ...filters, cursor }),
+    queryKey: [
+      'admin',
+      'nodes',
+      pubFilter,
+      controlFilter,
+      lifecycleFilter,
+      regionFilter,
+      cursor,
+    ],
+    queryFn: () => apiClient.listNodes({ ...controlFilters, cursor }),
   });
 
   // Control has no name search, so a search reads every node that fits the
   // filters and matches here. Searching only the shown page would miss a node
   // on a later page and still say that nothing matched.
   const everyNodeQuery = useQuery({
-    queryKey: ['admin', 'nodes', 'every', pubFilter, controlFilter, lifecycleFilter],
+    queryKey: [
+      'admin',
+      'nodes',
+      'every',
+      pubFilter,
+      controlFilter,
+      lifecycleFilter,
+      regionFilter,
+    ],
     queryFn: () =>
-      readAllPages((next) => apiClient.listNodes({ ...filters, ...pageQuery(next) })),
+      readAllPages((next) =>
+        apiClient.listNodes({ ...controlFilters, ...pageQuery(next) }),
+      ),
     enabled: readsEveryNode,
   });
+
+  // The region picker offers the regions the nodes have, read from every
+  // node with no filter (the same read as a search with no filter), so it
+  // never offers a region that no node has. A region in the address that no
+  // node has, or that the read cut short, stays chosen and is offered too.
+  const regionsQuery = useQuery({
+    queryKey: ['admin', 'nodes', 'every', 'all', 'all', 'all', 'all'],
+    queryFn: () => readAllPages((next) => apiClient.listNodes(pageQuery(next))),
+  });
+  const regionOptions = Array.from(
+    new Set([
+      ...(regionsQuery.data?.items ?? []).flatMap((node) =>
+        node.region ? [node.region] : [],
+      ),
+      ...(region ? [region] : []),
+    ]),
+  ).sort((a, b) => a.localeCompare(b));
+  // The group picker offers the operator's member groups, from the same read
+  // the group names come from, and a group in the address that the list does
+  // not have.
+  const groupsQuery = useQuery({
+    queryKey: ['admin', 'groups'],
+    queryFn: () => readAllPages((next) => apiClient.listAdminGroups(pageQuery(next))),
+  });
+  const groupOptions = (groupsQuery.data?.items ?? []).map((g) => g.group_id);
+  if (group !== undefined && group !== NO_GROUP && !groupOptions.includes(group)) {
+    groupOptions.push(group);
+  }
 
   const shownQuery = readsEveryNode ? everyNodeQuery : nodesQuery;
   const nextCursor = nodesQuery.data?.next_cursor ?? null;
   const filteredItems = (shownQuery.data?.items ?? []).filter(
     (node) =>
       (attention === undefined || nodeNeedsAttention(node, attention)) &&
+      (group === undefined ||
+        (group === NO_GROUP
+          ? node.member_group_ids.length === 0
+          : node.member_group_ids.includes(group))) &&
       (!searching ||
         (node.name ?? '').toLowerCase().includes(searchText) ||
         (node.region ?? '').toLowerCase().includes(searchText) ||
@@ -312,7 +383,12 @@ export function AdminNodesListPage(): React.ReactElement {
       <ApiErrorAlert
         error={shownQuery.error}
         testId="admin-nodes-error"
-        onRetry={loadRetry(shownQuery.error, shownQuery.refetch)}
+        onRetry={loadRetry(shownQuery.error, () => {
+          void shownQuery.refetch();
+          // The region picker's read failed with the list's, so it retries
+          // with it.
+          if (regionsQuery.isError) void regionsQuery.refetch();
+        })}
       />
 
       <ConflictDialog
@@ -421,6 +497,41 @@ export function AdminNodesListPage(): React.ReactElement {
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('admin.nodes.filter.searchPlaceholder')}
             />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="node-region-filter">{t('admin.nodes.filter.region')}</label>
+            <select
+              id="node-region-filter"
+              value={regionFilter}
+              onChange={(e) => setFilter('region', e.target.value)}
+            >
+              <option value="all">{t('admin.nodes.filter.all')}</option>
+              {regionOptions.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="node-group-filter">{t('admin.nodes.filter.group')}</label>
+            <select
+              id="node-group-filter"
+              value={groupFilter}
+              onChange={(e) => setFilter('group', e.target.value)}
+            >
+              <option value="all">{t('admin.nodes.filter.all')}</option>
+              {groupOptions.map((gid) => (
+                <option key={gid} value={gid}>
+                  {groupName(gid)}
+                </option>
+              ))}
+              <option value={NO_GROUP}>
+                {t('admin.nodeDetail.attachedGroups.none')}
+              </option>
+            </select>
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
