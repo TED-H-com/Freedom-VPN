@@ -361,11 +361,13 @@ export const zhTW = {
     '上架、設為未上架或停用轉送的原因（會記錄在稽核日誌）',
   'admin.nodeDetail.pubActions.revokeSectionTitle': '永久撤銷機器身分',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
-    '注意：撤銷機器身分不同於暫停上架。撤銷會立即讓節點的機器憑證、NetBird 對等節點與路由全部失效；要重新加入必須建立新的單次啟用碼。歷史用量與稽核紀錄仍會保留。',
+    '撤銷機器身分不同於設為未上架。設為未上架只是不再向會員提供這個出口；撤銷會停止信任節點的機器憑證，並移除它的 NetBird 對等節點與路由，這台機器要重新加入必須使用新的單次啟用碼。歷史用量與稽核紀錄仍會保留。',
   'admin.nodeDetail.pubActions.revokeBtn': '永久撤銷機器身分',
   'admin.nodeDetail.revoke.title': '要撤銷這個節點的身分嗎？',
   'admin.nodeDetail.revoke.explain':
-    '撤銷後無法復原。節點會立即停止為會員服務，它的憑證、NetBird 對等節點與路由都會失效。',
+    '撤銷後無法復原。中央會立即停止信任節點的憑證並停止向會員提供它的出口，接著移除它的 NetBird 對等節點與路由。節點下次回報時才會確認已停止轉送，因此離線節點在恢復連線前都會維持尚未確認。確認後顯示的處理進度會列出每個步驟。',
+  'admin.nodeDetail.revoke.afterward':
+    '若要讓這台機器再次成為節點，請建立新的單次啟用碼。它的用量紀錄與稽核紀錄會保留。',
   'admin.nodeDetail.revoke.reason': '撤銷原因（會記錄在稽核日誌）',
   'admin.nodeDetail.revoke.confirm': '撤銷節點身分',
   'admin.nodeDetail.revoke.cancel': '保留節點',

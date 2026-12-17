@@ -382,11 +382,13 @@ export const en: Record<TranslationKey, string> = {
     'Reason for publishing, unpublishing or stopping forwarding (saved in the audit log)',
   'admin.nodeDetail.pubActions.revokeSectionTitle': 'Permanently revoke node identity',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
-    'Note: revoking a node identity is not the same as unpublishing. Revocation immediately invalidates the node certificate, NetBird peer and routes; to rejoin, create a new one-time enrollment code. Usage history and audit records are kept.',
+    "Revoking a node identity is not the same as unpublishing. Unpublishing only stops offering the exit to members. Revoking stops trusting the node's certificate and removes its NetBird peer and routes, and the machine needs a new one-time enrollment code to join again. Usage history and audit records are kept.",
   'admin.nodeDetail.pubActions.revokeBtn': 'Permanently revoke node identity',
   'admin.nodeDetail.revoke.title': 'Revoke this node identity?',
   'admin.nodeDetail.revoke.explain':
-    'Revoking cannot be undone. The node stops serving members at once, and its certificate, NetBird peer and routes stop working.',
+    "Revoking cannot be undone. Control stops trusting the node's certificate and stops offering its exit to members at once, then removes its NetBird peer and routes. The node confirms that it stopped forwarding when it next reports, so an offline node stays unconfirmed until it is back. The progress shown after you confirm names each step.",
+  'admin.nodeDetail.revoke.afterward':
+    'To use this machine as a node again, create a new one-time enrollment code. Its usage history and audit records are kept.',
   'admin.nodeDetail.revoke.reason': 'Reason for revoking (saved in the audit log)',
   'admin.nodeDetail.revoke.confirm': 'Revoke node identity',
   'admin.nodeDetail.revoke.cancel': 'Keep the node',

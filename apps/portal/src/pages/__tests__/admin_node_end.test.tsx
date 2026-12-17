@@ -15,7 +15,10 @@ import { assertAccessible } from '../../test/setup';
 // Revoking a node identity and retiring a node cannot be undone, so each
 // button opens a panel that says what will happen before anything is sent.
 // A revoke sends the operator's own reason for the audit log; a retire has no
-// body in the contract, so it only asks to confirm.
+// body in the contract, so it only asks to confirm. Revoking explains how
+// the machine joins again and that its history is kept, and promises no
+// instant stop: control acts at once, but the node confirms only when it
+// next reports.
 
 function renderAdmin(locale: Locale, path: string) {
   cleanup();
@@ -85,6 +88,9 @@ describe('admin revokes or retires a node', () => {
         const { container } = renderAdmin(locale, NODE_PATH);
         const revokeBtn = await screen.findByTestId('revoke-node-identity-btn');
         expect(revokeBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByTestId('node-revoke-distinct-note')).toHaveTextContent(
+          dict['admin.nodeDetail.pubActions.revokeDistinctNote'],
+        );
         await user.click(revokeBtn);
         expect(revokeBtn).toHaveAttribute('aria-expanded', 'true');
 
@@ -94,6 +100,9 @@ describe('admin revokes or retires a node', () => {
         ).toBeInTheDocument();
         expect(within(panel).getByTestId('node-revoke-explain')).toHaveTextContent(
           dict['admin.nodeDetail.revoke.explain'],
+        );
+        expect(within(panel).getByTestId('node-revoke-afterward')).toHaveTextContent(
+          dict['admin.nodeDetail.revoke.afterward'],
         );
         expect(within(panel).getByTestId('node-revoke-reason')).toHaveValue('');
 

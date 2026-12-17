@@ -1282,6 +1282,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               marginTop: '0.35rem',
               marginBottom: '0.75rem',
             }}
+            data-testid="node-revoke-distinct-note"
           >
             {t('admin.nodeDetail.pubActions.revokeDistinctNote')}
           </p>
@@ -1318,6 +1319,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <h4 id="node-revoke-title">{t('admin.nodeDetail.revoke.title')}</h4>
               <p data-testid="node-revoke-explain">
                 {t('admin.nodeDetail.revoke.explain')}
+              </p>
+              <p data-testid="node-revoke-afterward">
+                {t('admin.nodeDetail.revoke.afterward')}
               </p>
               <div className="form-group">
                 <label htmlFor="node-revoke-reason">
