@@ -46,9 +46,11 @@ Admins get `admin_id` (UUID), the admin identity that audit events name as the a
 
 ### UI Guard Behavior (`RoleGuard.tsx`)
 1. **`anonymous` (`authenticated: false`):** Renders the sign-in prompt (`data-testid="auth-anonymous-prompt"`) with a full-page link to `/auth/login?return_to=<current relative path>`.
-2. **`member` (`role: "member"`):** Allowed on `/member/*`. Blocked on `/admin/*` with HTTP 403 Forbidden view (`data-testid="role-guard-forbidden"`).
-3. **`admin` without MFA (`role: "admin"`, `mfa_verified: false`):** Blocked on `/admin/*` (`data-testid="role-guard-mfa-required"`, §16.1) with a prompt to complete MFA verification via `/auth/login?return_to=<current relative path>`.
+2. **`member` (`role: "member"`):** Allowed on `/member/*`. Blocked on `/admin/*` with the forbidden view (`data-testid="role-guard-forbidden"`). The view says the browser is signed in as a member and offers two links: the administrator sign-in for the same page (`/auth/login?return_to=<current relative path>&role=admin`, `data-testid="role-guard-admin-sign-in"`) and the member pages (`/member`). An account that has both roles signs in again as an administrator and comes back to the page; control refuses an account without the administrator role and sends the browser to `/sign-in-problem?reason=not_admin` ([Refused sign-ins](#refused-sign-ins)), and the member session stays signed in.
+3. **`admin` without MFA (`role: "admin"`, `mfa_verified: false`):** Blocked on `/admin/*` (`data-testid="role-guard-mfa-required"`, §16.1) with a prompt, in plain words, to sign in again with a second step via `/auth/login?return_to=<current relative path>`. The screen text says "second sign-in step" and gives an authenticator app or a security key as examples; it does not use the abbreviation MFA.
 4. **`admin` with MFA (`role: "admin"`, `mfa_verified: true`):** Allowed on `/admin/*`.
+
+Tests for the forbidden and second-step views: `src/pages/__tests__/admin_access.test.tsx` (both languages).
 
 Note: Client-side route guards are defense-in-depth UX only; `fvpn-control` independently enforces session validity, role, and MFA on every `/api/v1/admin/*` and `/api/v1/member/*` request (AT28).
 

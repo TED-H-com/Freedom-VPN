@@ -82,6 +82,10 @@ export function RoleGuard({
   }
 
   if (requiredRole === 'admin' && session.role !== 'admin') {
+    // The browser is signed in as a member. The account may also be an
+    // administrator, so the page offers the administrator sign-in for this same
+    // page; control refuses it, and says why, when the account is not one.
+    const adminHref = loginUrlForPath(currentRelativePath, 'admin');
     return (
       <section
         className="card"
@@ -95,9 +99,22 @@ export function RoleGuard({
         <p style={{ marginTop: '0.5rem', marginBottom: '1rem' }}>
           {t('auth.forbidden.description')}
         </p>
-        <Link to="/member" className="btn btn-primary">
-          {t('auth.forbidden.backToMember')}
-        </Link>
+        <div className="btn-row">
+          <a
+            href={adminHref}
+            className="btn btn-primary"
+            data-testid="role-guard-admin-sign-in"
+          >
+            {t('auth.forbidden.signInAsAdmin')}
+          </a>
+          <Link
+            to="/member"
+            className="btn btn-secondary"
+            data-testid="role-guard-member-pages"
+          >
+            {t('auth.forbidden.backToMember')}
+          </Link>
+        </div>
       </section>
     );
   }

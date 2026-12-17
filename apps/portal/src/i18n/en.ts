@@ -57,17 +57,18 @@ export const en: Record<TranslationKey, string> = {
   'auth.anonymous.description':
     'Sign in to your account to open the Member Area or the admin console.',
   'auth.anonymous.loginBtn': 'Sign In',
-  'auth.mfaRequired.title': 'Multi-Factor Authentication Required',
+  'auth.mfaRequired.title': 'Administrators Need a Second Sign-In Step',
   'auth.mfaRequired.description':
-    'Your account has the Admin role, but this sign-in has not completed multi-factor authentication (MFA). Every admin page requires MFA.',
-  'auth.mfaRequired.verifyBtn': 'Complete MFA Verification',
+    'Your account is an administrator, but this sign-in did not use a second step, such as an authenticator app or a security key. Every administrator page needs one.',
+  'auth.mfaRequired.verifyBtn': 'Sign In Again with a Second Step',
   'auth.sessionExpired.title': 'Session Expired',
   'auth.sessionExpired.description':
     'Your sign-in has expired. Sign in again to continue.',
   'auth.sessionExpired.reloginBtn': 'Sign In Again',
   'auth.forbidden.title': 'Access Denied',
   'auth.forbidden.description':
-    'This page is for administrators. Your account is a member account, so it cannot open it.',
+    'This page is for administrators, and you are signed in as a member. If your account is also an administrator, sign in again as an administrator.',
+  'auth.forbidden.signInAsAdmin': 'Sign In as an Administrator',
   'auth.forbidden.backToMember': 'Return to Member Area',
   'auth.loadingSession': 'Checking your sign-in…',
   'auth.sessionCheckFailed.title': "We Couldn't Check Your Sign-In",
