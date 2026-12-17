@@ -100,7 +100,7 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 		return nil, err
 	}
 	token := cfg.TokenFile
-	if err := checkTokenFile(token); err != nil {
+	if err := checkTokenFile(token, "first boot"); err != nil {
 		return nil, err
 	}
 	lk, err := tryLock(ctx, l)

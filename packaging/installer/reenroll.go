@@ -40,7 +40,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if env == nil {
 		env = &Env{}
 	}
-	if err := checkTokenFile(tokenFile); err != nil {
+	if err := checkTokenFile(tokenFile, "--token-file"); err != nil {
 		return nil, err
 	}
 	if err := requireSystemd(env); err != nil {

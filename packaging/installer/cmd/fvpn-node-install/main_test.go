@@ -33,3 +33,24 @@ func TestPKG01_VersionNamesTheBuildAndHelpPrintsUsage(t *testing.T) {
 		t.Fatalf("no arguments: exit %d, stderr %q", code, errb.String())
 	}
 }
+
+func Test6_3_InstallAndVerifyArchiveNameMissingFlags(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		exit int
+		want string
+	}{
+		{[]string{"install"}, installer.ExitUsage,
+			"usage: --manifest, --artifact, --trust, --control-url, --server-ca, --trust-bundle, --host-reserve-bps, --netbird-management-url and --snat are not set; --host-reserve-bps has no default and must be greater than zero"},
+		{[]string{"verify-archive"}, installer.ExitFailed,
+			"failed: --manifest, --artifact and --trust are not set"},
+		{[]string{"install", "--token", "x"}, installer.ExitUsage,
+			"usage: enrollment token must not be passed as an argument; put it in a mode 0600 file and give --token-file, or type it at the prompt"},
+	} {
+		var out, errb strings.Builder
+		code := run(tc.args, &out, &errb)
+		if code != tc.exit || strings.TrimSpace(errb.String()) != tc.want || out.Len() != 0 {
+			t.Fatalf("%v: exit %d, stdout %q\nstderr %q\nwant   %q", tc.args, code, out.String(), errb.String(), tc.want)
+		}
+	}
+}

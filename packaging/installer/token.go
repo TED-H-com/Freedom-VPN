@@ -16,26 +16,34 @@ import (
 func RejectTokenArgv(args []string) error {
 	for _, a := range args {
 		if a == "--token" || a == "-token" || strings.HasPrefix(a, "--token=") || strings.HasPrefix(a, "-token=") {
-			return errf(ExitUsage, "usage", "enrollment token must not be passed as an argument")
+			return errf(ExitUsage, "usage", "enrollment token must not be passed as an argument; put it in a mode 0600 file and give --token-file, or type it at the prompt")
 		}
 	}
 	return nil
 }
 
-// checkTokenFile requires a regular file, not a symlink, mode 0600.
-func checkTokenFile(path string) error {
+// checkTokenFile requires a regular file, not a symlink, mode 0600. from
+// says where the path came from (a flag, the prompt or first boot), so the
+// refusal can name it. The file's contents are never read or repeated.
+func checkTokenFile(path, from string) error {
+	if path == "" {
+		return errf(ExitUsage, "usage", "%s is not set", from)
+	}
 	st, err := os.Lstat(path)
 	if err != nil {
-		return errf(ExitUsage, "usage", "token file is not readable")
+		return errf(ExitUsage, "usage", "cannot read the enrollment token file %s (%s): %s", path, from, fileWords(err))
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
-		return errf(ExitUsage, "usage", "token file must not be a symlink")
+		return errf(ExitUsage, "usage", "the enrollment token file %s (%s) is a symlink; give the file itself", path, from)
+	}
+	if st.IsDir() {
+		return errf(ExitUsage, "usage", "the enrollment token file %s (%s) is a directory, not a file", path, from)
 	}
 	if !st.Mode().IsRegular() {
-		return errf(ExitUsage, "usage", "token file must be a regular file")
+		return errf(ExitUsage, "usage", "the enrollment token file %s (%s) is not a regular file", path, from)
 	}
-	if st.Mode().Perm() != 0o600 {
-		return errf(ExitUsage, "usage", "token file mode must be 0600")
+	if perm := st.Mode().Perm(); perm != 0o600 {
+		return errf(ExitUsage, "usage", "the enrollment token file %s (%s) has mode %04o; it must be 0600 so that only its owner can read it", path, from, perm)
 	}
 	return nil
 }
@@ -72,22 +80,25 @@ func shredFile(path string) error {
 	return os.Remove(path)
 }
 
+// noTerminalWords refuses a prompt that has no terminal to type into.
+const noTerminalWords = "--token-file is not set and there is no terminal to type the enrollment token into"
+
 // promptToken reads one line from /dev/tty with echo off (§18.2).
 // A pipe is refused. The caller writes the line to a 0600 file and shreds it.
 func promptToken() (string, error) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		return "", errf(ExitUsage, "usage", "token file is required when there is no terminal")
+		return "", errf(ExitUsage, "usage", "%s", noTerminalWords)
 	}
 	defer tty.Close()
 	termios, err := unix.IoctlGetTermios(int(tty.Fd()), unix.TCGETS)
 	if err != nil {
-		return "", errf(ExitUsage, "usage", "token file is required when there is no terminal")
+		return "", errf(ExitUsage, "usage", "%s", noTerminalWords)
 	}
 	old := *termios
 	termios.Lflag &^= unix.ECHO
 	if err := unix.IoctlSetTermios(int(tty.Fd()), unix.TCSETS, termios); err != nil {
-		return "", errf(ExitUsage, "usage", "token file is required when there is no terminal")
+		return "", errf(ExitUsage, "usage", "%s", noTerminalWords)
 	}
 	defer unix.IoctlSetTermios(int(tty.Fd()), unix.TCSETS, &old)
 	if _, err := io.WriteString(tty, "enrollment token: "); err != nil {
@@ -100,7 +111,7 @@ func promptToken() (string, error) {
 	}
 	line = strings.TrimRight(line, "\r\n")
 	if line == "" {
-		return "", errf(ExitUsage, "usage", "empty enrollment token")
+		return "", errf(ExitUsage, "usage", "the enrollment token typed at the prompt is empty")
 	}
 	return line, nil
 }

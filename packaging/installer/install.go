@@ -68,7 +68,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			tempToken = path
 			req.TokenFile = path
 		}
-		if err := checkTokenFile(req.TokenFile); err != nil {
+		from := "--token-file"
+		if tempToken != "" {
+			from = "written from the prompt"
+		}
+		if err := checkTokenFile(req.TokenFile, from); err != nil {
 			if tempToken != "" {
 				_ = shredFile(tempToken)
 			}
@@ -76,7 +80,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		}
 	} else if req.TokenFile != "" {
 		if _, statErr := os.Lstat(req.TokenFile); statErr == nil {
-			if err := checkTokenFile(req.TokenFile); err != nil {
+			if err := checkTokenFile(req.TokenFile, "--token-file"); err != nil {
 				return nil, err
 			}
 		}

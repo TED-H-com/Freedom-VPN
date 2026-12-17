@@ -13,11 +13,7 @@ import (
 // enrollOrigin normalizes an enrollment URL with the same rules as the
 // control URL and names the right flag when it is refused.
 func enrollOrigin(raw string, allowLoopback bool) (string, error) {
-	origin, err := controlOrigin(raw, allowLoopback)
-	if err != nil {
-		return "", errf(ExitUsage, "usage", "enroll URL must be an HTTPS origin without credentials, path, query or fragment; loopback requires TEST ONLY --allow-loopback")
-	}
-	return origin, nil
+	return originFlag("--enroll-url", raw, allowLoopback)
 }
 
 // enrollAgent runs fvpn-agent enroll (§6.1). Control serves enrollment on

@@ -382,6 +382,18 @@ The watchdog is a separate service. Stopping or crashing the agent does not stop
 
 `upgrade` can print status `staged` and still exit 1 when `fvpn-updater run` fails. The JSON status is the staging result. The exit status reflects service-start acceptance, including the unit’s accepted exit 2; inspect the journal for the sealed apply result.
 
+### What a refusal says
+
+A refusal is one line on stderr, `<code>: <words>`, and the exit status above. It names the flag and, for a file, the path behind it, so the operator can fix the command without reading code.
+
+- `install` names every required flag that is missing in one line, for example `usage: --server-ca and --snat are not set`. `--host-reserve-bps` has no default and must be greater than zero.
+- `install`, `upgrade` and `verify-archive` name each of `--manifest`, `--artifact` and `--trust` that is missing. `upgrade` and `verify-archive` exit `1` for it.
+- A refused `--control-url` or `--enroll-url` says what is wrong: not https, a user name or password, a path, query or fragment, a port outside 1 to 65535, a cloud metadata host, a loopback address without TEST ONLY `--allow-loopback`, or a link-local, multicast or unspecified address. It never repeats the URL, which could carry a password.
+- `--netbird-management-url` must be an `https://` address with a host. `--datapath-member` and `--datapath-uplink` refusals name the flag and the name given, and say when the two are the same. `--snat` refusals say whether the value is not IPv4, loopback or unspecified.
+- `--server-ca`, the token file, `--manifest`, `--trust` and `--artifact` refusals give the path, the flag and why: no such file, permission denied, a directory, a symlink, not a regular file, no PEM certificate, or the token file's mode. A token file prepared for first boot is named `(first boot)`. The token is never read into a message.
+- A manifest refusal says whether no key in `--trust` trusts its signer now, its signature does not verify, it is not a signed release manifest, its `release_id` is not a UUID or a component version is not a pin. An archive refusal says whether the manifest lists no Ubuntu 24.04 archive for the host's architecture or the archive's size or SHA-256 differs from the manifest.
+- With no `--token-file` and no terminal, `install` says that `--token-file` is not set and there is no terminal to type the enrollment token into.
+
 ## Host-safety checks (§6.3)
 
 These sentences are what a test or an operator can check.

@@ -6,10 +6,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"net"
-	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -162,16 +160,33 @@ func validateInstall(req *InstallRequest) error {
 	if req.Uplink == "" {
 		req.Uplink = "fvup0"
 	}
-	if req.ManifestPath == "" || req.ArtifactPath == "" || req.TrustPath == "" {
-		return errf(ExitUsage, "usage", "manifest, artifact and trust are required")
+	var missing []string
+	for _, f := range []struct {
+		flag  string
+		empty bool
+	}{
+		{"--manifest", req.ManifestPath == ""},
+		{"--artifact", req.ArtifactPath == ""},
+		{"--trust", req.TrustPath == ""},
+		{"--control-url", req.ControlURL == ""},
+		{"--server-ca", req.ServerCA == ""},
+		{"--trust-bundle", req.TrustBundle == ""},
+		{"--host-reserve-bps", req.HostReserveBPS == 0},
+		{"--netbird-management-url", req.NetbirdManagementURL == ""},
+		{"--snat", req.SNAT == ""},
+	} {
+		if f.empty {
+			missing = append(missing, f.flag)
+		}
 	}
-	if req.ControlURL == "" || req.ServerCA == "" || req.TrustBundle == "" {
-		return errf(ExitUsage, "usage", "control URL, server CA and trust bundle are required")
+	if len(missing) > 0 {
+		msg := notSetWords(missing)
+		if req.HostReserveBPS == 0 {
+			msg += "; --host-reserve-bps has no default and must be greater than zero"
+		}
+		return errf(ExitUsage, "usage", "%s", msg)
 	}
-	if req.HostReserveBPS == 0 {
-		return errf(ExitUsage, "usage", "host_reserve_bps is required and must be greater than zero")
-	}
-	origin, err := controlOrigin(req.ControlURL, req.AllowLoopback)
+	origin, err := originFlag("--control-url", req.ControlURL, req.AllowLoopback)
 	if err != nil {
 		return err
 	}
@@ -184,56 +199,43 @@ func validateInstall(req *InstallRequest) error {
 		req.EnrollURL = enroll
 	}
 	ca, err := os.ReadFile(req.ServerCA)
-	if err != nil || !x509.NewCertPool().AppendCertsFromPEM(ca) {
-		return errf(ExitUsage, "usage", "server CA must be a readable PEM certificate bundle")
+	if err != nil {
+		return errf(ExitUsage, "usage", "cannot read the control server CA %s (--server-ca): %s", req.ServerCA, fileWords(err))
 	}
-	if req.NetbirdManagementURL == "" {
-		return errf(ExitUsage, "usage", "netbird management URL is required")
+	if !x509.NewCertPool().AppendCertsFromPEM(ca) {
+		return errf(ExitUsage, "usage", "the control server CA %s (--server-ca) holds no PEM certificate", req.ServerCA)
 	}
-	nu, err := url.Parse(req.NetbirdManagementURL)
-	if err != nil || nu.Scheme != "https" || nu.Host == "" {
-		return errf(ExitUsage, "usage", "netbird management URL must be https")
+	if problem := httpsURLProblem(req.NetbirdManagementURL); problem != "" {
+		return errf(ExitUsage, "usage", "--netbird-management-url %s; give the https:// address of the NetBird management server", problem)
 	}
-	if !ifNameRE.MatchString(req.MemberIngress) || !ifNameRE.MatchString(req.Uplink) || req.MemberIngress == req.Uplink {
-		return errf(ExitUsage, "usage", "datapath interface names must be distinct fv-prefixed names")
+	for _, i := range []struct{ flag, name string }{{"--datapath-member", req.MemberIngress}, {"--datapath-uplink", req.Uplink}} {
+		if !ifNameRE.MatchString(i.name) {
+			return errf(ExitUsage, "usage", "%s %q is not a name this product may use; it must match ^fv[a-z0-9_-]{1,13}$ (fv, then 1 to 13 lower-case letters, digits, _ or -)", i.flag, i.name)
+		}
+	}
+	if req.MemberIngress == req.Uplink {
+		return errf(ExitUsage, "usage", "--datapath-member and --datapath-uplink are both %q; the member and uplink interfaces must differ", req.MemberIngress)
 	}
 	ip := net.ParseIP(req.SNAT)
-	if ip == nil || ip.To4() == nil || ip.IsLoopback() || ip.IsUnspecified() {
-		return errf(ExitUsage, "usage", "snat must be a non-loopback IPv4 address")
+	switch {
+	case ip == nil || ip.To4() == nil:
+		return errf(ExitUsage, "usage", "--snat %q is not an IPv4 address; give the uplink's own IPv4 address", req.SNAT)
+	case ip.IsLoopback():
+		return errf(ExitUsage, "usage", "--snat %s is a loopback address; give the uplink's own IPv4 address", req.SNAT)
+	case ip.IsUnspecified():
+		return errf(ExitUsage, "usage", "--snat %s is the unspecified address; give the uplink's own IPv4 address", req.SNAT)
 	}
 	if req.FaultAfter != "" && req.FaultAfter != "directories" {
-		return errf(ExitUsage, "usage", "fault-after must be directories")
+		return errf(ExitUsage, "usage", "--fault-after takes only directories (TEST ONLY)")
 	}
 	return nil
 }
 
+// controlOrigin checks a control origin that is not read from a flag here:
+// agent.json's control_url on a re-render, or the recorded enroll_url.
 // The explicit install origin is also the authenticated enrollment origin.
-// Never infer a hostname from the manifest or from the node's issuer CA.
 func controlOrigin(raw string, allowLoopback bool) (string, error) {
-	u, err := url.Parse(raw)
-	bad := func() (string, error) {
-		return "", errf(ExitUsage, "usage", "control URL must be an HTTPS origin without credentials, path, query or fragment; loopback requires TEST ONLY --allow-loopback")
-	}
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawPath != "" || strings.ContainsAny(raw, "?#") {
-		return bad()
-	}
-	if strings.HasSuffix(u.Host, ":") {
-		return bad()
-	}
-	if port := u.Port(); port != "" {
-		n, err := strconv.Atoi(port)
-		if err != nil || n < 1 || n > 65535 {
-			return bad()
-		}
-	}
-	host := strings.ToLower(u.Hostname())
-	if host == "metadata.google.internal" || host == "metadata.internal" || (!allowLoopback && (host == "localhost" || strings.HasSuffix(host, ".localhost"))) {
-		return bad()
-	}
-	if ip := net.ParseIP(host); ip != nil && ((!allowLoopback && ip.IsLoopback()) || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()) {
-		return bad()
-	}
-	return "https://" + u.Host, nil
+	return originFlag("control URL", raw, allowLoopback)
 }
 
 func renderAgent(l Layout, req InstallRequest, manifest api.ReleaseManifest) ([]byte, error) {
