@@ -142,6 +142,11 @@ needs Chromium's system libraries; the nightly job installs them with
 `docs/e2e/runs/<UTC date>/<label>` (default `followup15`). The runner also
 writes `acceptance-summary.md` there. The nightly job uses `nightly` and
 uploads only that directory's `*.json` and `*.md` as a 7-day artifact.
+The summary lists only each scenario's status. For a failed or unexpectedly
+blocked row, the nightly gate's report takes its detail from that scenario's
+record in the same directory: the observations named `error` or `blocker`, or
+ending in `_error` or `_errors`, redacted and cut to 400 characters. A row
+whose record is missing, unreadable or for another scenario has no detail.
 `FVPN_E2E_PORTAL_BILLING=1` with `-run '^TestE2E_PortalBilling$'` reruns just
 `portal-billing-return` and `billing` with their prerequisites on a fresh stack.
 
@@ -164,7 +169,7 @@ Names inside each lab stay `*.example.invalid`. The control port is
 | `stack-health` | control `/readyz`, IdP, origin, Postgres | §3, §17 |
 | `gateway-principals` | distinct browser clients, forged-header refusals, response and metric evidence | §14.2, AT28/AT31 |
 | `control-metrics` | bounded in-container HTTP probe of loopback metrics | §17.1 |
-| `backup` | archive check, physical full backup and isolated PITR readback | §17.2, §17.3, AT30 groundwork |
+| `backup` | archive check, physical full backup and isolated PITR readback as the `postgres` user, the only one the isolated verifier admits | §17.2, §17.3, AT30 groundwork |
 | `serving-catalogue` | member group, Fair-Use and plan through APIs | §9, §14.2 |
 | `portal-billing-return` | built Portal return route in Chromium | §18.4, AT03 groundwork |
 | `billing` | linked provider snapshots, event replay, paid interval, cancellation and refunds | §9.2, §9.3, AT03/AT04 groundwork |
