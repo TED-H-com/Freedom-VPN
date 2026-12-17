@@ -568,6 +568,19 @@ export const zhTW = {
     '已搜尋所有符合篩選條件的會員。符合：{read} 位中的 {matched} 位。',
   'admin.members.searchCutShort':
     '只搜尋了符合篩選條件的前 {read} 位會員，可能漏掉符合的會員。符合：{matched} 位。請選擇資格狀態以縮小範圍。',
+  'admin.members.rowAction.forMember': '{action}：{member}',
+  'admin.members.rowAction.suspendBtn': '停權',
+  'admin.members.rowAction.resumeBtn': '恢復',
+  'admin.members.rowAction.suspendTitle': '要將「{member}」停權嗎？',
+  'admin.members.rowAction.resumeTitle': '要恢復「{member}」嗎？',
+  'admin.members.rowAction.suspendExplain':
+    '節點套用變更後，這位會員的所有裝置都會停止使用出口，不論會員是否已付款。之後的付款不會解除停權，只有恢復才會解除。會員頁面會顯示管理員已暫停服務。裝置、用量與歷史紀錄都會保留。',
+  'admin.members.rowAction.resumeExplain':
+    '恢復會解除停權。只有在會員的方案、付款或人工授權仍涵蓋今天時，會員才會重新取得出口使用權；服務期間已結束的會員仍無法使用。',
+  'admin.members.rowAction.cancel': '取消',
+  'admin.members.rowAction.started': '「{member}」的變更已受理，下方步驟會顯示何時生效。',
+  'admin.members.rowAction.saved':
+    '「{member}」的變更已儲存。出口使用權維持不變，因此不需要再套用。',
 
   'admin.memberDetail.back': '← 返回會員列表',
   'admin.memberDetail.history': '此會員的稽核紀錄',

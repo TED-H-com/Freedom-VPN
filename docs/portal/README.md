@@ -880,6 +880,27 @@ to narrow the list. Clearing the search shows the first page again.
 `TestMEM01_Search*` in `src/pages/__tests__/admin_member_search.test.tsx`
 cover both languages.
 
+### 9zm. The member list suspends or resumes a member from its row (§18.1, MEM03)
+
+Each row of a member whose account is open offers "Suspend", or "Resume" for
+a member an administrator suspended, and names its member for a screen
+reader. The row's dialog names the member by ID and email address and says
+what the step does: a suspension stops all of the member's devices from
+using the exits once the nodes apply it, whatever the member has paid, and a
+later payment does not lift it; resuming gives exit access back only if the
+member's plan, payments or grants still cover today. Nothing is sent without
+the operator's reason. "Suspend member now" or "Resume member" sends it with
+the version the row was read at in `If-Match`; "Cancel" or Escape closes the
+dialog without sending anything and puts focus back on the row's button. If
+someone changed the member since the list was read, the conflict dialog
+shows and nothing changes. When control accepts a change to exit access, the
+list says so above the table with the progress panel, and the row shows the
+new access state. A change that leaves exit access as it was is saved, and
+the list says there is nothing more to apply. A closed account offers
+neither step, as on its member page (section 9l). `TestMEM03_*` in
+`src/pages/__tests__/admin_member_list_suspend.test.tsx` cover both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '../../api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  apiClient,
+  ApiError,
+  type MemberSummary,
+  type OperationResource,
+} from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { MemberTierBadge } from '../../components/common/MemberTierBadge';
+import { ModalDialog } from '../../components/common/ModalDialog';
+import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { UsageQualityBadges } from '../../components/common/UsageQualityBadges';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
@@ -20,8 +29,110 @@ import {
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
 
+// What a row offers: suspending a member who is not suspended, or resuming
+// one who is, in the member page's own words. A closed account offers
+// neither, as on its member page.
+interface RowAction {
+  kind: 'suspend' | 'resume';
+  button: TranslationKey;
+  title: TranslationKey;
+  explain: TranslationKey;
+  confirm: TranslationKey;
+}
+
+const SUSPEND: RowAction = {
+  kind: 'suspend',
+  button: 'admin.members.rowAction.suspendBtn',
+  title: 'admin.members.rowAction.suspendTitle',
+  explain: 'admin.members.rowAction.suspendExplain',
+  confirm: 'admin.memberDetail.suspendBtn',
+};
+
+const RESUME: RowAction = {
+  kind: 'resume',
+  button: 'admin.members.rowAction.resumeBtn',
+  title: 'admin.members.rowAction.resumeTitle',
+  explain: 'admin.members.rowAction.resumeExplain',
+  confirm: 'admin.memberDetail.resumeBtn',
+};
+
+function rowActionFor(member: MemberSummary): RowAction | null {
+  if (member.account_status === 'closed') {
+    return null;
+  }
+  return member.entitlement.admin_suspended ? RESUME : SUSPEND;
+}
+
 export function AdminMembersListPage(): React.ReactElement {
   const { t, locale } = useI18n();
+  const queryClient = useQueryClient();
+  const memberName = (member: MemberSummary): string =>
+    member.display_name ?? t('admin.members.noName');
+  // A suspension change started from a row: the member, the change, and the
+  // operation control accepted for it (none when access stays as it was).
+  const [pending, setPending] = useState<{
+    member: MemberSummary;
+    action: RowAction;
+  } | null>(null);
+  const [reason, setReason] = useState('');
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<unknown>(null);
+  const [conflictError, setConflictError] = useState<ApiError | null>(null);
+  const [started, setStarted] = useState<{
+    member: MemberSummary;
+    operation: OperationResource | null;
+  } | null>(null);
+
+  const openRowAction = (member: MemberSummary, action: RowAction) => {
+    setPending({ member, action });
+    setReason('');
+    setReasonMissing(false);
+    setSendError(null);
+  };
+  const closeRowAction = () => {
+    if (!sending) setPending(null);
+  };
+
+  const sendRowAction = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pending || sending) return;
+    const typed = reason.trim();
+    setReasonMissing(typed === '');
+    if (typed === '') return;
+    const { member, action } = pending;
+    // The version this row was read at: a change someone made since then is
+    // a conflict to reload, never silently overwritten.
+    const ifMatch = `"${member.resource_version}"`;
+    const actionId = `row-${action.kind}:${member.member_id}:${member.resource_version}:${typed}`;
+    setSending(true);
+    setSendError(null);
+    try {
+      const res =
+        action.kind === 'suspend'
+          ? await apiClient.suspendMember(member.member_id, typed, ifMatch, actionId)
+          : await apiClient.resumeMember(member.member_id, typed, ifMatch, actionId);
+      setPending(null);
+      setReason('');
+      setStarted({
+        member,
+        operation: 'operation_id' in res.data ? res.data : null,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'members'] });
+      await queryClient.invalidateQueries({
+        queryKey: ['admin', 'member', member.member_id],
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 412) {
+        setPending(null);
+        setConflictError(err);
+      } else {
+        setSendError(err);
+      }
+    } finally {
+      setSending(false);
+    }
+  };
   const timeOrNone = (iso: string | null): string =>
     iso ? formatLocaleWithUtc(iso, locale) : t('common.none');
   const stateWords = (state: string): string => {
@@ -117,6 +228,107 @@ export function AdminMembersListPage(): React.ReactElement {
         onRetry={loadRetry(shownQuery.error, shownQuery.refetch)}
       />
 
+      <ConflictDialog
+        error={conflictError}
+        onReload={() => {
+          setConflictError(null);
+          void queryClient.invalidateQueries({ queryKey: ['admin', 'members'] });
+        }}
+      />
+
+      {started && (
+        <div data-testid="member-row-action-started">
+          <p data-testid="member-row-action-started-text">
+            {t(
+              started.operation
+                ? 'admin.members.rowAction.started'
+                : 'admin.members.rowAction.saved',
+              { member: memberName(started.member) },
+            )}
+          </p>
+          {started.operation && (
+            <OperationBanner
+              operation={started.operation}
+              onDismiss={() => setStarted(null)}
+              onTerminal={() => {
+                void queryClient.invalidateQueries({ queryKey: ['admin', 'members'] });
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {pending && (
+        <ModalDialog
+          labelledBy="member-row-action-title"
+          testId="member-row-action-dialog"
+          onCancel={closeRowAction}
+        >
+          <form onSubmit={(event) => void sendRowAction(event)}>
+            <h2 id="member-row-action-title" style={{ marginTop: 0 }}>
+              {t(pending.action.title, { member: memberName(pending.member) })}
+            </h2>
+            <p
+              className="mono"
+              style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}
+              data-testid="member-row-action-identity"
+            >
+              {pending.member.member_id} ·{' '}
+              {pending.member.email ?? t('admin.members.noEmail')}
+            </p>
+            <p data-testid="member-row-action-explain">{t(pending.action.explain)}</p>
+            <div className="form-group">
+              <label htmlFor="member-row-action-reason">
+                {t('admin.memberDetail.suspendReasonLabel')}
+              </label>
+              <input
+                id="member-row-action-reason"
+                data-testid="member-row-action-reason"
+                value={reason}
+                maxLength={500}
+                aria-required="true"
+                aria-invalid={reasonMissing}
+                disabled={sending}
+                onChange={(event) => setReason(event.target.value)}
+              />
+              <ReasonRequired
+                show={reasonMissing}
+                testId="member-row-action-reason-required"
+              />
+            </div>
+            <ApiErrorAlert error={sendError} testId="member-row-action-error" />
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'flex-end',
+                marginTop: '1rem',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="member-row-action-cancel"
+                disabled={sending}
+                onClick={closeRowAction}
+              >
+                {t('admin.members.rowAction.cancel')}
+              </button>
+              <button
+                type="submit"
+                className={`btn ${
+                  pending.action.kind === 'suspend' ? 'btn-danger' : 'btn-primary'
+                }`}
+                data-testid="member-row-action-confirm"
+                disabled={sending}
+              >
+                {t(pending.action.confirm)}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
+
       <div className="card">
         <div className="form-grid" style={{ marginBottom: '1rem' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
@@ -188,101 +400,120 @@ export function AdminMembersListPage(): React.ReactElement {
                 </td>
               </tr>
             )}
-            {items.map((m) => (
-              <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
-                <td>
-                  <div
-                    style={{ fontWeight: 600 }}
-                    data-testid={`member-row-name-${m.member_id}`}
-                  >
-                    {m.display_name ?? t('admin.members.noName')}
-                  </div>
-                  <div
-                    className="mono"
-                    style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                    data-testid={`member-row-contact-${m.member_id}`}
-                  >
-                    {m.member_id} · {m.email ?? t('admin.members.noEmail')}
-                  </div>
-                </td>
-                <td>
-                  <span
-                    className={`badge ${entitlementBadgeClass(m.entitlement.state)}`}
-                    data-testid={`member-row-state-${m.member_id}`}
-                    data-state={m.entitlement.state}
-                  >
-                    {stateWords(m.entitlement.state)}
-                  </span>
-                </td>
-                <td style={{ fontSize: '0.8rem' }}>
-                  <div data-testid={`member-row-plan-${m.member_id}`}>
-                    {planName(m.entitlement.plan, locale) ?? t('admin.members.noPlan')}
-                  </div>
-                  <div data-testid={`member-row-end-${m.member_id}`}>
-                    {t('admin.memberDetail.effectiveEnd', {
-                      time: timeOrNone(m.entitlement.effective_service_end),
-                    })}
-                  </div>
-                </td>
-                <td className="mono" data-testid={`member-row-devices-${m.member_id}`}>
-                  {m.entitlement.device_limit === null
-                    ? String(m.authorized_device_count)
-                    : t('admin.members.devicesOfLimit', {
-                        count: m.authorized_device_count,
-                        limit: m.entitlement.device_limit,
-                      })}
-                </td>
-                <td>
-                  <div className="mono">{formatBytesDual(m.usage.total_bytes)}</div>
-                  <UsageQualityBadges
-                    quality={m.usage.quality}
-                    testId={`member-row-quality-${m.member_id}`}
-                  />
-                </td>
-                <td>
-                  <MemberTierBadge
-                    index={m.usage.fair_use_tier_index}
-                    testId={`member-row-tier-${m.member_id}`}
-                  />
-                </td>
-                <td
-                  style={{ fontSize: '0.75rem' }}
-                  data-testid={`member-row-payment-${m.member_id}`}
-                >
-                  <div>
-                    {t('admin.members.paidThrough', {
-                      date: timeOrNone(m.entitlement.paid_through),
-                    })}
-                  </div>
-                  {m.entitlement.grace_until !== null && (
-                    <div>
-                      {t('admin.memberDetail.graceUntil', {
-                        time: timeOrNone(m.entitlement.grace_until),
+            {items.map((m) => {
+              const action = rowActionFor(m);
+              return (
+                <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
+                  <td>
+                    <div
+                      style={{ fontWeight: 600 }}
+                      data-testid={`member-row-name-${m.member_id}`}
+                    >
+                      {m.display_name ?? t('admin.members.noName')}
+                    </div>
+                    <div
+                      className="mono"
+                      style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                      data-testid={`member-row-contact-${m.member_id}`}
+                    >
+                      {m.member_id} · {m.email ?? t('admin.members.noEmail')}
+                    </div>
+                  </td>
+                  <td>
+                    <span
+                      className={`badge ${entitlementBadgeClass(m.entitlement.state)}`}
+                      data-testid={`member-row-state-${m.member_id}`}
+                      data-state={m.entitlement.state}
+                    >
+                      {stateWords(m.entitlement.state)}
+                    </span>
+                  </td>
+                  <td style={{ fontSize: '0.8rem' }}>
+                    <div data-testid={`member-row-plan-${m.member_id}`}>
+                      {planName(m.entitlement.plan, locale) ?? t('admin.members.noPlan')}
+                    </div>
+                    <div data-testid={`member-row-end-${m.member_id}`}>
+                      {t('admin.memberDetail.effectiveEnd', {
+                        time: timeOrNone(m.entitlement.effective_service_end),
                       })}
                     </div>
-                  )}
-                  {m.entitlement.cancel_at_period_end && (
-                    <div>{t('admin.memberDetail.cancelsAtPeriodEnd')}</div>
-                  )}
-                  <div>
-                    {t('admin.members.suspendedFlag', {
-                      value: m.entitlement.admin_suspended
-                        ? t('common.yes')
-                        : t('common.no'),
-                    })}
-                  </div>
-                </td>
-                <td>
-                  <Link
-                    to={`/admin/members/${m.member_id}`}
-                    className="btn btn-secondary"
-                    data-testid={`manage-member-${m.member_id}`}
+                  </td>
+                  <td className="mono" data-testid={`member-row-devices-${m.member_id}`}>
+                    {m.entitlement.device_limit === null
+                      ? String(m.authorized_device_count)
+                      : t('admin.members.devicesOfLimit', {
+                          count: m.authorized_device_count,
+                          limit: m.entitlement.device_limit,
+                        })}
+                  </td>
+                  <td>
+                    <div className="mono">{formatBytesDual(m.usage.total_bytes)}</div>
+                    <UsageQualityBadges
+                      quality={m.usage.quality}
+                      testId={`member-row-quality-${m.member_id}`}
+                    />
+                  </td>
+                  <td>
+                    <MemberTierBadge
+                      index={m.usage.fair_use_tier_index}
+                      testId={`member-row-tier-${m.member_id}`}
+                    />
+                  </td>
+                  <td
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`member-row-payment-${m.member_id}`}
                   >
-                    {t('admin.members.manageBtn')}
-                  </Link>
-                </td>
-              </tr>
-            ))}
+                    <div>
+                      {t('admin.members.paidThrough', {
+                        date: timeOrNone(m.entitlement.paid_through),
+                      })}
+                    </div>
+                    {m.entitlement.grace_until !== null && (
+                      <div>
+                        {t('admin.memberDetail.graceUntil', {
+                          time: timeOrNone(m.entitlement.grace_until),
+                        })}
+                      </div>
+                    )}
+                    {m.entitlement.cancel_at_period_end && (
+                      <div>{t('admin.memberDetail.cancelsAtPeriodEnd')}</div>
+                    )}
+                    <div>
+                      {t('admin.members.suspendedFlag', {
+                        value: m.entitlement.admin_suspended
+                          ? t('common.yes')
+                          : t('common.no'),
+                      })}
+                    </div>
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      <Link
+                        to={`/admin/members/${m.member_id}`}
+                        className="btn btn-secondary"
+                        data-testid={`manage-member-${m.member_id}`}
+                      >
+                        {t('admin.members.manageBtn')}
+                      </Link>
+                      {action && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          data-testid={`member-row-${action.kind}-${m.member_id}`}
+                          aria-label={t('admin.members.rowAction.forMember', {
+                            action: t(action.button),
+                            member: memberName(m),
+                          })}
+                          onClick={() => openRowAction(m, action)}
+                        >
+                          {t(action.button)}
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </TableRegion>
 

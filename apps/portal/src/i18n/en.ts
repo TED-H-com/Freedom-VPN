@@ -607,6 +607,20 @@ export const en: Record<TranslationKey, string> = {
     'Searched every member that fits the filter. Matches: {matched} of {read}.',
   'admin.members.searchCutShort':
     'Searched only the first {read} members that fit the filter, so a match may be missing. Matches: {matched}. Choose an entitlement state to narrow the list.',
+  'admin.members.rowAction.forMember': '{action}: {member}',
+  'admin.members.rowAction.suspendBtn': 'Suspend',
+  'admin.members.rowAction.resumeBtn': 'Resume',
+  'admin.members.rowAction.suspendTitle': 'Suspend {member}?',
+  'admin.members.rowAction.resumeTitle': 'Resume {member}?',
+  'admin.members.rowAction.suspendExplain':
+    "All of this member's devices stop using the exits once the nodes apply the change, whatever the member has paid. A later payment does not lift the suspension; only resuming does. The member's pages say that an administrator suspended the service. Devices, usage and history are kept.",
+  'admin.members.rowAction.resumeExplain':
+    'Resuming lifts the suspension. The member gets exit access back only if their plan, payments or grants still cover today; a member whose service period has ended stays without access.',
+  'admin.members.rowAction.cancel': 'Cancel',
+  'admin.members.rowAction.started':
+    'Change accepted for {member}. The steps below show when it takes effect.',
+  'admin.members.rowAction.saved':
+    'The change for {member} is saved. Their exit access stays as it was, so there is nothing more to apply.',
 
   'admin.memberDetail.back': '← Back to members list',
   'admin.memberDetail.history': 'Audit history of this member',

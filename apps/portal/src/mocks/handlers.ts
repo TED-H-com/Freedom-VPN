@@ -15,6 +15,7 @@ import type {
   GrantCreateRequest,
   MemberDetail,
   MemberGroupCreate,
+  MemberListResponse,
   MemberPatchRequest,
   NodeDetail,
   NodeIdentityConflict,
@@ -201,11 +202,21 @@ export function setMockMemberGrants(grants: EntitlementGrant[]): void {
   state.memberDetail.grants = structuredClone(grants);
 }
 
+// The member list's row for the mock member, kept in step with its detail.
+function primaryMemberSummary(): MemberListResponse['items'][number] | undefined {
+  return state.memberList.items.find((m) => m.member_id === state.memberDetail.member_id);
+}
+
 // A suspension recorded the way control records one, for screens that read it.
 export function setMockMemberSuspension(suspension: MemberDetail['suspension']): void {
   state.memberDetail.suspension = { ...suspension };
   state.memberDetail.entitlement.admin_suspended = suspension.suspended;
   state.memberDetail.entitlement.state = suspension.suspended ? 'suspended' : 'active';
+  const summary = primaryMemberSummary();
+  if (summary) {
+    summary.entitlement.admin_suspended = suspension.suspended;
+    summary.entitlement.state = state.memberDetail.entitlement.state;
+  }
 }
 
 // A closed account; control refuses its settings, suspension and new grants.
@@ -213,6 +224,11 @@ export function setMockMemberClosed(closedAt: string | null): void {
   state.memberDetail.account_status = 'closed';
   state.memberDetail.closed_at = closedAt;
   state.memberDetail.entitlement.state = 'closed';
+  const summary = primaryMemberSummary();
+  if (summary) {
+    summary.account_status = 'closed';
+    summary.entitlement.state = 'closed';
+  }
 }
 
 export function setMockDeviceStatesForRevision12(options?: {
