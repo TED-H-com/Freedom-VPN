@@ -876,7 +876,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.windows.connect':
     'Choose "Connect" in the app window or from the NetBird icon in the taskbar tray, then sign in in your browser with the same account you use for this portal.',
   'member.gettingStarted.windows.exit':
-    'Open "Exit Nodes" in the app window or the tray menu and choose the exit you want. Your traffic does not use an exit until you choose one.',
+    'Open "Exit Nodes" in the app window or the tray menu and choose the exit you want. Your traffic does not use an exit until you choose one. To stop using it, open "Exit Nodes" again and deselect it.',
   'member.gettingStarted.macos.install':
     'Install the official NetBird app for Mac, and allow the background service and network permissions macOS asks for.',
   'member.gettingStarted.macos.server':
@@ -884,7 +884,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.macos.connect':
     'Choose "Connect" in the app window or from the NetBird icon in the menu bar, then sign in in your browser with the same account you use for this portal.',
   'member.gettingStarted.macos.exit':
-    'Open "Exit Nodes" in the app window or from the menu bar icon and choose the exit you want. Your traffic does not use an exit until you choose one.',
+    'Open "Exit Nodes" in the app window or from the menu bar icon and choose the exit you want. Your traffic does not use an exit until you choose one. To stop using it, open "Exit Nodes" again and deselect it.',
   'member.gettingStarted.linux.install':
     'Install the official NetBird app for Linux, with the desktop app if your system offers it.',
   'member.gettingStarted.linux.server':
@@ -892,7 +892,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.linux.connect':
     'Choose "Connect" in the desktop app, or run the command below, then sign in in the browser page that opens with the same account you use for this portal.',
   'member.gettingStarted.linux.exit':
-    'Choose the exit you want under "Exit Nodes" in the desktop app. Without it, "netbird networks list" shows the exits and "netbird networks select" followed by an exit name chooses one.',
+    'Choose the exit you want under "Exit Nodes" in the desktop app. Without it, "netbird networks list" shows the exits and "netbird networks select" followed by an exit name chooses one. To stop using it, deselect it under "Exit Nodes", or run "netbird networks deselect" followed by the same name.',
   'member.gettingStarted.ios.install': 'Install the NetBird app from the App Store.',
   'member.gettingStarted.ios.server':
     "In the app, open Settings → Change Server and confirm; this clears the app's earlier NetBird settings. Enter the server address above in the Server field, leave the setup key empty and tap Change.",
@@ -914,6 +914,9 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.androidPrivateDnsWarning':
     'Android note: the Android "Private DNS" setting bypasses the VPN DNS settings. Go to "Settings → Network & internet → Private DNS" and set it to "Off" so web protection works.',
   'member.gettingStarted.loading': 'Loading setup instructions…',
+  'member.gettingStarted.replaceTitle': 'A lost or replaced device',
+  'member.gettingStarted.replaceBody':
+    'If you lose a device or stop using it, revoke it on My Devices. It loses its VPN connection and frees its place in your device allowance. To connect a new device instead, follow the steps above on that device.',
 
   'member.exits.manualSelectionNotice':
     'Important: you choose an exit by hand in the NetBird app on your device. This page shows the exits your plan includes and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',

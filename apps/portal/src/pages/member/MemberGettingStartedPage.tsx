@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../../api';
 import { useSession } from '../../context/SessionContext';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -309,6 +310,19 @@ export function MemberGettingStartedPage(): React.ReactElement {
             {t('member.gettingStarted.androidPrivateDnsWarning')}
           </div>
         )}
+      </section>
+
+      {/* Revoking a lost or replaced device, then setting up the new one (§18.5) */}
+      <section className="card" data-testid="device-replace">
+        <h2>{t('member.gettingStarted.replaceTitle')}</h2>
+        <p data-testid="device-replace-body">{t('member.gettingStarted.replaceBody')}</p>
+        <Link
+          to="/member/devices"
+          className="btn btn-secondary"
+          data-testid="device-replace-link"
+        >
+          {t('nav.member.devices')}
+        </Link>
       </section>
     </div>
   );

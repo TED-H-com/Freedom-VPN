@@ -642,6 +642,20 @@ payment or an ended subscription. `memberPaymentStatusLabel` and
 `TestBILL02_*` in `src/pages/__tests__/member_billing_summary.test.tsx` check
 both languages.
 
+### 9z. Stopping an exit and replacing a device (§18.5, MEM01)
+
+Getting Started ends each system's exit step with how to stop using an exit:
+on Windows and macOS, open "Exit Nodes" again and deselect it, as NetBird's
+desktop app describes; on Linux, deselect it in the desktop app or run
+`netbird networks deselect` with the same name; on iOS and Android, choose
+None. A section on a lost or replaced device, shown whichever system is
+chosen, says to revoke the old device on My Devices, which ends its VPN
+connection and frees its place in the device allowance, and then to follow the
+setup steps on the new device. It links to My Devices and never says that a
+revoked device can be authorized again. `TestMEM01_EverySystemSaysHowToStopUsingAnExit_*`
+and `TestMEM01_ALostOrReplacedDeviceIsRevokedOnMyDevices_*` in
+`src/pages/__tests__/member_getting_started.test.tsx` check both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

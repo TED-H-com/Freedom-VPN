@@ -278,3 +278,92 @@ describe('Member setup guide steps for each system (§7.3)', () => {
     });
   }
 });
+
+// Each system's last step also says how to stop using an exit, and the guide
+// says what to do with a lost or replaced device (§18.5).
+describe('Member setup guide: stopping an exit and replacing a device (§18.5)', () => {
+  const DESKTOP_STOP: Record<Locale, string> = {
+    en: 'To stop using it, open "Exit Nodes" again and deselect it.',
+    'zh-TW': '若要停止使用出口，請再次開啟「Exit Nodes」並取消選取。',
+  };
+  const STOP_PHRASE: Record<Locale, Record<MemberSystem, string>> = {
+    en: {
+      windows: DESKTOP_STOP.en,
+      macos: DESKTOP_STOP.en,
+      linux:
+        'To stop using it, deselect it under "Exit Nodes", or run "netbird networks deselect" followed by the same name.',
+      ios: 'Choose None to stop using an exit.',
+      android: 'Choose None to stop using an exit.',
+    },
+    'zh-TW': {
+      windows: DESKTOP_STOP['zh-TW'],
+      macos: DESKTOP_STOP['zh-TW'],
+      linux:
+        '若要停止使用，請在「Exit Nodes」取消選取，或執行「netbird networks deselect」加上同一個出口名稱。',
+      ios: '選擇 None 即停止使用出口。',
+      android: '選擇 None 即停止使用出口。',
+    },
+  };
+
+  for (const locale of ['en', 'zh-TW'] as const) {
+    it(`TestMEM01_EverySystemSaysHowToStopUsingAnExit_${locale}`, async () => {
+      const user = userEvent.setup();
+      renderGuide(locale, withConnection(ADDRESS), AGENTS.chromeos);
+      await screen.findByTestId('management-url-code');
+
+      for (const system of MEMBER_SYSTEMS) {
+        await user.selectOptions(screen.getByTestId('os-platform-select'), system);
+        const items = within(screen.getByTestId(`setup-steps-${system}`)).getAllByRole(
+          'listitem',
+        );
+        expect(items).toHaveLength(4);
+        // The exit is the last step, and it ends with how to stop using one.
+        expect(items[3] as HTMLElement).toHaveTextContent(STOP_PHRASE[locale][system]);
+        expect(items[2] as HTMLElement).not.toHaveTextContent(
+          STOP_PHRASE[locale][system],
+        );
+      }
+    }, 30000);
+  }
+
+  for (const [locale, title, body, devices] of [
+    [
+      'en',
+      'A lost or replaced device',
+      'If you lose a device or stop using it, revoke it on My Devices. It loses its VPN connection and frees its place in your device allowance. To connect a new device instead, follow the steps above on that device.',
+      'My Devices',
+    ],
+    [
+      'zh-TW',
+      '裝置遺失或更換',
+      '若裝置遺失或不再使用，請到「我的裝置」撤銷它。這台裝置會中斷 VPN 連線，並釋出它占用的裝置名額。要改用新裝置時，請在新裝置上依照上方步驟設定。',
+      '我的裝置',
+    ],
+  ] as const) {
+    it(`TestMEM01_ALostOrReplacedDeviceIsRevokedOnMyDevices_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderGuide(locale, withConnection(ADDRESS), AGENTS.chromeos);
+      const section = await screen.findByTestId('device-replace');
+
+      // It shows before a system is chosen: it is the same on every system.
+      expect(screen.getByTestId('os-unknown')).toBeInTheDocument();
+      expect(
+        within(section).getByRole('heading', { level: 2, name: title }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('device-replace-body')).toHaveTextContent(body);
+      // The guide never says a revoked device can be authorized again.
+      expect(section).not.toHaveTextContent(
+        locale === 'en' ? 'authorized again' : '重新授權',
+      );
+      await assertAccessible(container);
+
+      const link = within(section).getByRole('link', { name: devices });
+      expect(link).toHaveAttribute('href', '/member/devices');
+      await user.click(link);
+      expect(await screen.findByTestId('device-quota-badge')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: devices }),
+      ).toBeInTheDocument();
+    }, 20000);
+  }
+});

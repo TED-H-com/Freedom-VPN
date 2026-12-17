@@ -804,7 +804,7 @@ export const zhTW = {
   'member.gettingStarted.windows.connect':
     '在應用程式視窗或工作列通知區域的 NetBird 圖示選擇「Connect」，再於瀏覽器中以登入本入口網站的同一個帳號登入。',
   'member.gettingStarted.windows.exit':
-    '在應用程式視窗或通知區域選單開啟「Exit Nodes」，選擇您要使用的出口。選擇出口之前，您的流量不會經過任何出口。',
+    '在應用程式視窗或通知區域選單開啟「Exit Nodes」，選擇您要使用的出口。選擇出口之前，您的流量不會經過任何出口。若要停止使用出口，請再次開啟「Exit Nodes」並取消選取。',
   'member.gettingStarted.macos.install':
     '安裝 Mac 版官方 NetBird 應用程式，並允許 macOS 要求的背景服務與網路權限。',
   'member.gettingStarted.macos.server':
@@ -812,7 +812,7 @@ export const zhTW = {
   'member.gettingStarted.macos.connect':
     '在應用程式視窗或選單列的 NetBird 圖示選擇「Connect」，再於瀏覽器中以登入本入口網站的同一個帳號登入。',
   'member.gettingStarted.macos.exit':
-    '在應用程式視窗或選單列圖示開啟「Exit Nodes」，選擇您要使用的出口。選擇出口之前，您的流量不會經過任何出口。',
+    '在應用程式視窗或選單列圖示開啟「Exit Nodes」，選擇您要使用的出口。選擇出口之前，您的流量不會經過任何出口。若要停止使用出口，請再次開啟「Exit Nodes」並取消選取。',
   'member.gettingStarted.linux.install':
     '安裝 Linux 版官方 NetBird 應用程式；若您的系統支援，請一併安裝桌面應用程式。',
   'member.gettingStarted.linux.server':
@@ -820,7 +820,7 @@ export const zhTW = {
   'member.gettingStarted.linux.connect':
     '在桌面應用程式選擇「Connect」，或執行下方的指令，再於開啟的瀏覽器頁面中以登入本入口網站的同一個帳號登入。',
   'member.gettingStarted.linux.exit':
-    '在桌面應用程式的「Exit Nodes」選擇您要使用的出口。未安裝桌面應用程式時，「netbird networks list」會列出出口，「netbird networks select」加上出口名稱即可選用。',
+    '在桌面應用程式的「Exit Nodes」選擇您要使用的出口。未安裝桌面應用程式時，「netbird networks list」會列出出口，「netbird networks select」加上出口名稱即可選用。若要停止使用，請在「Exit Nodes」取消選取，或執行「netbird networks deselect」加上同一個出口名稱。',
   'member.gettingStarted.ios.install': '從 App Store 安裝 NetBird 應用程式。',
   'member.gettingStarted.ios.server':
     '在應用程式中開啟 Settings → Change Server 並確認；這會清除應用程式先前的 NetBird 設定。在 Server 欄位輸入上方的伺服器網址，setup key 留空，然後點選 Change。',
@@ -842,6 +842,9 @@ export const zhTW = {
   'member.gettingStarted.androidPrivateDnsWarning':
     'Android 特別注意事項：Android 的「私人 DNS（Private DNS）」功能會略過 VPN 的 DNS 設定。請到 Android「設定 → 網路和網際網路 → 私人 DNS」將其設為「關閉」，網站防護才會生效。',
   'member.gettingStarted.loading': '正在載入安裝說明…',
+  'member.gettingStarted.replaceTitle': '裝置遺失或更換',
+  'member.gettingStarted.replaceBody':
+    '若裝置遺失或不再使用，請到「我的裝置」撤銷它。這台裝置會中斷 VPN 連線，並釋出它占用的裝置名額。要改用新裝置時，請在新裝置上依照上方步驟設定。',
 
   'member.exits.manualSelectionNotice':
     '重要提示：出口必須在您裝置上的 NetBird 應用程式內手動選擇。本頁面只顯示您的方案可使用的出口與目前狀態，無法從網頁替您的應用程式切換出口；清單順序也不代表速度快慢。',
