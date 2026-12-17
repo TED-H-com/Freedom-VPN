@@ -1188,6 +1188,7 @@ export const zhTW = {
   'admin.devices.col.status': '授權狀態',
   'admin.devices.col.unconfirmedSince': '待確認起算時間',
   'admin.devices.col.actions': '操作',
+  'admin.devices.history': '稽核紀錄',
   'admin.devices.reauthorizeBtn': '重新授權',
   'admin.devices.confirmDialog.title': '確認重新授權',
   'admin.devices.confirmDialog.description':
@@ -1321,6 +1322,7 @@ export const zhTW = {
   'admin.memberDetail.grants.none': '此會員沒有手動存取授權。',
   'admin.memberDetail.grants.col.standing': '狀態',
   'admin.memberDetail.grants.col.action': '操作',
+  'admin.memberDetail.grants.history': '稽核紀錄',
   'admin.memberDetail.grants.standing.active': '生效中',
   'admin.memberDetail.grants.standing.upcoming': '尚未開始',
   'admin.memberDetail.grants.standing.ended': '已結束',

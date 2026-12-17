@@ -795,7 +795,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
                     key={grant.grant_id}
                     data-testid={`admin-grant-row-${grant.grant_id}`}
                   >
-                    <td className="mono" style={{ fontSize: '0.75rem' }}>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.75rem' }}
+                      id={`admin-grant-id-${grant.grant_id}`}
+                    >
                       {grant.grant_id}
                     </td>
                     <td>
@@ -831,16 +835,34 @@ export function AdminMemberDetailPage(): React.ReactElement {
                       )}
                     </td>
                     <td>
-                      {grantCanBeWithdrawn(grant, nowMs) && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          data-testid={`admin-grant-withdraw-${grant.grant_id}`}
-                          onClick={() => startWithdraw(grant.grant_id)}
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: '0.5rem',
+                          alignItems: 'center',
+                        }}
+                      >
+                        {/* Control records a grant and its withdrawal under the
+                            grant itself, so its history is not in the member's. */}
+                        <Link
+                          to={auditHistoryPath('entitlement_grant', grant.grant_id)}
+                          data-testid={`admin-grant-history-${grant.grant_id}`}
+                          aria-describedby={`admin-grant-id-${grant.grant_id}`}
                         >
-                          {t('admin.memberDetail.grants.withdrawBtn')}
-                        </button>
-                      )}
+                          {t('admin.memberDetail.grants.history')}
+                        </Link>
+                        {grantCanBeWithdrawn(grant, nowMs) && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            data-testid={`admin-grant-withdraw-${grant.grant_id}`}
+                            onClick={() => startWithdraw(grant.grant_id)}
+                          >
+                            {t('admin.memberDetail.grants.withdrawBtn')}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

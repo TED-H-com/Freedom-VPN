@@ -1281,6 +1281,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.col.status': 'Authorization status',
   'admin.devices.col.unconfirmedSince': 'Unconfirmed since',
   'admin.devices.col.actions': 'Actions',
+  'admin.devices.history': 'Audit history',
   'admin.devices.reauthorizeBtn': 'Re-authorize',
   'admin.devices.confirmDialog.title': 'Confirm re-authorization',
   'admin.devices.confirmDialog.description':
@@ -1423,6 +1424,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.grants.none': 'This member has no manual access grants.',
   'admin.memberDetail.grants.col.standing': 'Status',
   'admin.memberDetail.grants.col.action': 'Action',
+  'admin.memberDetail.grants.history': 'Audit history',
   'admin.memberDetail.grants.standing.active': 'In effect',
   'admin.memberDetail.grants.standing.upcoming': 'Starts later',
   'admin.memberDetail.grants.standing.ended': 'Ended',

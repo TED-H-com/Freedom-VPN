@@ -5,6 +5,7 @@
 
 import { http, HttpResponse } from 'msw';
 import type {
+  AuditEvent,
   BillingPortalSessionRequest,
   CheckoutSessionRequest,
   EnrollmentCreateRequest,
@@ -42,6 +43,7 @@ import {
   buildPersonaSession,
   CONTRACT_EXAMPLES_USED_BY_MOCKS,
   createInitialMockState,
+  MOCK_ADMIN_ID,
   PRIMARY_DEVICE_ID,
   PRIMARY_MEMBER_ID,
   PRIMARY_NODE_ID,
@@ -53,10 +55,12 @@ export type { MockPersona };
 
 let state: MockState = createInitialMockState('admin');
 let opCounter = 500;
+let auditCounter = 500;
 
 export function resetMockState(persona: MockPersona = 'admin'): void {
   state = createInitialMockState(persona);
   opCounter = 500;
+  auditCounter = 500;
 }
 
 export function setMockRolledBackCandidateHealth(mode: 'populated' | 'null'): void {
@@ -454,6 +458,30 @@ function nextOperationId(): string {
   opCounter += 1;
   const suffix = String(opCounter).padStart(12, '0');
   return `8089f821-cd9b-4c3f-a526-${suffix}`;
+}
+
+// Control records an admin's change in the audit log under the record it
+// changes, with the operation that carries it out when there is one.
+function recordMockAudit(entry: {
+  action: string;
+  resource: AuditEvent['resource'];
+  operationId: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown>;
+}): void {
+  auditCounter += 1;
+  const suffix = String(auditCounter).padStart(12, '0');
+  state.auditEvents.unshift({
+    audit_event_id: `e65aa0a1-1ddb-4445-b7d9-${suffix}`,
+    occurred_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    actor: { type: 'admin', id: MOCK_ADMIN_ID },
+    action: entry.action,
+    resource: entry.resource,
+    request_id: `a12d4141-4f3e-487b-b638-${suffix}`,
+    operation_id: entry.operationId,
+    result: 'succeeded',
+    changes: { before: entry.before, after: entry.after },
+  });
 }
 
 function makeErrorResponse(
@@ -1602,8 +1630,9 @@ export const handlers = [
       );
     }
 
+    const grantId = `3bc6d106-3081-443d-b9f4-${String(state.memberDetail.grants.length + 10).padStart(12, '0')}`;
     state.memberDetail.grants.push({
-      grant_id: `3bc6d106-3081-443d-b9f4-${String(state.memberDetail.grants.length + 10).padStart(12, '0')}`,
+      grant_id: grantId,
       member_id: memberId,
       source: body.source,
       valid_from: body.valid_from ?? '2026-10-28T15:05:00Z',
@@ -1621,7 +1650,9 @@ export const handlers = [
       state.memberDetail.entitlement.effective_service_end = body.valid_until;
     }
 
-    const op = createTrackedOperation('member.grant', 'member', memberId, [
+    // Like control, the operation and the audit record belong to the new
+    // grant, not to the member.
+    const op = createTrackedOperation('member.grant', 'entitlement_grant', grantId, [
       {
         name: 'policy_outbox_sync',
         status: 'running',
@@ -1631,6 +1662,13 @@ export const handlers = [
         message: null,
       },
     ]);
+    recordMockAudit({
+      action: 'member.grant',
+      resource: { type: 'entitlement_grant', id: grantId },
+      operationId: op.operation_id,
+      before: null,
+      after: { grant_id: grantId, source: body.source, valid_until: body.valid_until },
+    });
     return HttpResponse.json(op, { status: 202 });
   }),
 
@@ -1668,7 +1706,8 @@ export const handlers = [
           'The grant is already withdrawn or has ended.',
         );
       }
-      grant.revoked_at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const revokedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      grant.revoked_at = revokedAt;
 
       const op = createTrackedOperation(
         'member.grant_revoke',
@@ -1685,6 +1724,18 @@ export const handlers = [
           },
         ],
       );
+      recordMockAudit({
+        action: 'member.grant_revoke',
+        resource: { type: 'entitlement_grant', id: grant.grant_id },
+        operationId: op.operation_id,
+        before: { revoked_at: null },
+        after: {
+          revoked_at: revokedAt,
+          member_id: grant.member_id,
+          grant_id: grant.grant_id,
+          reason,
+        },
+      });
       return HttpResponse.json(op, { status: 202 });
     },
   ),
@@ -1834,6 +1885,15 @@ export const handlers = [
         ],
       );
       op.status = 'succeeded';
+      // Control records a re-authorization under the device without an
+      // operation.
+      recordMockAudit({
+        action: 'device.authorize',
+        resource: { type: 'member_device', id: deviceId },
+        operationId: null,
+        before: { status: 'pending' },
+        after: { member_id: memberId, status: 'authorized', reason: 'admin_authorized' },
+      });
       state.idempotencyRecords[recordKey] = { status: 202, body: op };
       return HttpResponse.json(op, { status: 202 });
     },

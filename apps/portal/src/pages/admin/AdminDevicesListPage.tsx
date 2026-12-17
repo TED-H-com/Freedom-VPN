@@ -15,6 +15,7 @@ import {
   type DeviceAuthorizationReceiptData,
 } from '../../components/common/DeviceAuthorizationReceipt';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { auditHistoryPath } from '../../lib/auditWords';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   DEVICE_STATUSES,
@@ -369,7 +370,12 @@ export function AdminDevicesListPage(): React.ReactElement {
                       </Link>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{dev.name}</div>
+                      <div
+                        style={{ fontWeight: 600 }}
+                        id={`admin-device-name-${dev.device_id}`}
+                      >
+                        {dev.name}
+                      </div>
                       <div
                         className="mono"
                         style={{
@@ -428,18 +434,36 @@ export function AdminDevicesListPage(): React.ReactElement {
                         : t('common.none')}
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={isSubmitting}
-                        data-testid={`admin-reauthorize-device-btn-${dev.device_id}`}
-                        onClick={() => {
-                          setActionError(null);
-                          setConfirmDevice(dev);
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          gap: '0.5rem',
+                          alignItems: 'center',
                         }}
                       >
-                        {t('admin.devices.reauthorizeBtn')}
-                      </button>
+                        {/* Control records authorizations and revocations under
+                            the device itself, not under its member. */}
+                        <Link
+                          to={auditHistoryPath('member_device', dev.device_id)}
+                          data-testid={`admin-device-history-${dev.device_id}`}
+                          aria-describedby={`admin-device-name-${dev.device_id}`}
+                        >
+                          {t('admin.devices.history')}
+                        </Link>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={isSubmitting}
+                          data-testid={`admin-reauthorize-device-btn-${dev.device_id}`}
+                          onClick={() => {
+                            setActionError(null);
+                            setConfirmDevice(dev);
+                          }}
+                        >
+                          {t('admin.devices.reauthorizeBtn')}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

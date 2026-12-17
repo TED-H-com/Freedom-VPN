@@ -502,6 +502,17 @@ progress. The member page also says when control last recalculated the
 member's access (`entitlement.computed_at`). `TestSEC01_*` and `TestENT01_*` in
 `src/pages/__tests__/admin_audit_progress.test.tsx` cover both languages.
 
+### 9p. Grant and device history (§18.1, ENT01)
+
+Control records an access grant, its withdrawal and a device's authorization
+under the grant (`entitlement_grant`) or the device (`member_device`), not
+under the member, so the member's own history (9j) does not list them. Each row
+of the member page's grant table and of the device list offers `稽核紀錄` /
+`Audit history`, which opens the audit log for that one grant or device. A
+grant change shows its progress there (9o); an admin re-authorization has no
+operation in the log, so its row offers none. `TestENT01_*` in
+`src/pages/__tests__/admin_audit_records.test.tsx` covers both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
