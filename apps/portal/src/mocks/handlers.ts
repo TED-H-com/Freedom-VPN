@@ -1345,6 +1345,14 @@ export const handlers = [
         'Only an approved release can be rolled out.',
       );
     }
+    // Like control, an update starts only from the current fleet generation
+    // and moves it on by one.
+    if (body.expected_generation !== state.releaseList.fleet.generation) {
+      return makeErrorResponse(409, 'STATE_CONFLICT', 'Fleet generation changed');
+    }
+    state.releaseList.fleet.generation = String(
+      BigInt(state.releaseList.fleet.generation) + 1n,
+    );
 
     state.releaseList.fleet.fleet_default_release_id = rel.release_id;
     state.updateBatch.release_id = rel.release_id;

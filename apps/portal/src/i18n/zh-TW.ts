@@ -448,6 +448,13 @@ export const zhTW = {
   'admin.updates.restartRequiredYes': '需要重新啟動資料面服務，切換期間會短暫暫停轉送',
   'admin.updates.restartRequiredNo': '不需重新啟動資料面服務',
   'admin.updates.runAllBtn': '一次更新全部節點',
+  'admin.updates.reachCount': '這次更新目前會涵蓋的節點：{count}',
+  'admin.updates.reachCounting': '正在計算這次更新會涵蓋的節點…',
+  'admin.updates.reachUnknown': '無法讀取節點清單，所以無法計算這次更新會涵蓋多少節點。',
+  'admin.updates.reachScope':
+    '離線、未上架或仍在註冊中的節點也包含在內；離線節點會在下次連線時更新，仍在註冊中的節點會在完成註冊後更新。更新開始後才加入的節點，會在第一次同步時取得這個版本，但不計入這次更新。',
+  'admin.updates.keeps':
+    '更新只會變更節點的軟體，會保留每個節點的身分與上架設定，也不會重設會員用量。',
   'admin.updates.runReasonLabel': '這次更新的原因',
   'admin.updates.retryReasonLabel': '重試的原因',
   'admin.updates.noApprovedRelease': '還沒有已核准的版本，所以沒有可以更新節點的版本。',
@@ -1354,7 +1361,6 @@ export const zhTW = {
   'admin.dns.rules.action.allow': '允許',
   'admin.dns.rules.reason.adminRule': '管理員新增',
   'admin.dns.rules.reason.falsePositive': '威脅名單誤擋',
-  'admin.updates.expectedGenerationLabel': '預期的機群設定世代',
   'admin.updates.batchLookupLabel': '以 ID 查詢更新批次',
   'admin.updates.batchLookupPlaceholder': '更新批次 ID',
   'admin.updates.loadBatchBtn': '載入批次',

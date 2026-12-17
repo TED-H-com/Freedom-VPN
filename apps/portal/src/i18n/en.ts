@@ -478,6 +478,14 @@ export const en: Record<TranslationKey, string> = {
     'Restarts the data-plane service; forwarding pauses briefly during the switch',
   'admin.updates.restartRequiredNo': 'No data-plane service restart',
   'admin.updates.runAllBtn': 'Update all nodes',
+  'admin.updates.reachCount': 'Nodes this update reaches now: {count}',
+  'admin.updates.reachCounting': 'Counting the nodes this update reaches…',
+  'admin.updates.reachUnknown':
+    'The node list could not be read, so the nodes this update reaches cannot be counted.',
+  'admin.updates.reachScope':
+    'Nodes that are offline, not published or still enrolling are included; an offline node updates when it next connects, and a node still enrolling updates once it has enrolled. A node added after the update starts gets this release on its first sync but is not counted in this update.',
+  'admin.updates.keeps':
+    "An update changes only the node's software: it keeps each node's identity and publication setting, and it does not reset members' usage.",
   'admin.updates.runReasonLabel': 'Reason for this update',
   'admin.updates.retryReasonLabel': 'Reason for retrying',
   'admin.updates.noApprovedRelease':
@@ -1459,7 +1467,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.rules.action.allow': 'Allow',
   'admin.dns.rules.reason.adminRule': 'Added by an admin',
   'admin.dns.rules.reason.falsePositive': 'A threat feed blocked it by mistake',
-  'admin.updates.expectedGenerationLabel': 'Expected fleet generation',
   'admin.updates.batchLookupLabel': 'Look up an update batch by ID',
   'admin.updates.batchLookupPlaceholder': 'Update batch ID',
   'admin.updates.loadBatchBtn': 'Load batch',

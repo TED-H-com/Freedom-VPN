@@ -708,6 +708,27 @@ not a filter that cannot be bypassed.
 `TestDNS04_WebProtectionIsNotCalledAFilterThatCannotBeBypassed_*` in
 `src/pages/__tests__/member_dns_protection.test.tsx` check both languages.
 
+### 9zd. What one update reaches and keeps (§13.1, §13.12, UPD01, UPD03)
+
+Before the operator presses Update all nodes, the release and update page says
+how many nodes the update reaches now: every node that is not revoked or
+retired, counted from the node list. It says that nodes that are offline, not
+published or still enrolling are included and update when they connect or
+finish enrolling, and that a node added later gets the release on its first
+sync without being counted in this update. It also says that an update changes
+only the node's software and keeps each node's identity and publication
+setting and members' usage. The page no longer asks for an expected fleet
+generation: it sends the generation it read with the release list, and when
+another update has moved the fleet on, control refuses the request with a
+state conflict and the page reads the release list again. The mock refuses an
+older generation and moves the fleet generation on by one, as control does.
+`TestUPD01_UpdateAllNodesCountsEveryNodeNotRevokedOrRetired_*`,
+`TestUPD03_UpdateAllNodesSaysWhatAnUpdateKeeps_*`,
+`TestUPD01_AnUnreadableNodeListSaysTheNodesCannotBeCounted_*`,
+`TestUPD01_UpdateStartsFromTheFleetGenerationThePageRead` and
+`TestUPD01_AnUpdateFromAnOlderFleetGenerationIsRefused` in
+`src/pages/__tests__/admin_fleet_update_scope.test.tsx` check them.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

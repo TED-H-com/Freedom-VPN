@@ -95,7 +95,6 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const firstTargetsPage = (): void => setTargetsPaging({ key: '', history: [] });
 
   const [selectedReleaseId, setSelectedReleaseId] = useState(MOCK_FALLBACK_RELEASE_ID);
-  const [expectedGeneration, setExpectedGeneration] = useState<string>('');
   const [acceptedNotice, setAcceptedNotice] = useState(false);
   // Starting and retrying an update are audited with the operator's own reason.
   const [runReason, setRunReason] = useState('');
@@ -120,6 +119,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     queryKey: ['admin', 'nodes', 'all', 'all'],
     queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
     enabled: !activeBatchId,
+  });
+
+  // Every node, to count the nodes an update reaches: all that are not revoked
+  // or retired (§13.1).
+  const updateReachQuery = useQuery({
+    queryKey: ['admin', 'nodes', 'all', 'update-reach'],
+    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
   });
 
   const batchQuery = useQuery({
@@ -234,6 +240,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     fleet.serving_release_ids.length > 0
       ? releaseNames(fleet.serving_release_ids, releases).join(', ')
       : t('common.none');
+  // The nodes an update reaches now: every node that is not revoked or retired,
+  // whatever its connection or publication (§13.1).
+  const reachedNodeCount = updateReachQuery.data?.items.filter(
+    (n) => n.lifecycle_state !== 'revoked' && n.lifecycle_state !== 'retired',
+  ).length;
 
   // With no batch named, a failed node read means the page cannot tell whether
   // an update is already running.
@@ -274,15 +285,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       return;
     }
     try {
-      const targetGen =
-        expectedGeneration.trim() ||
-        fleet.generation ||
-        batch?.targets[0]?.generation ||
-        '0';
+      // The update starts from the fleet generation the page read. When another
+      // update started since, control refuses this one and the page reads the
+      // fleet again.
       const created = await apiClient.createUpdateBatch({
         release_id: selectedRelease.release_id,
         scope: 'all_nodes',
-        expected_generation: targetGen,
+        expected_generation: fleet.generation,
         set_fleet_default: true,
         reason: runReasonText,
       });
@@ -299,6 +308,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       });
     } catch (err) {
       setError(err);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
     }
   };
 
@@ -417,6 +427,17 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
       {/* One-action Update all nodes control (§13.12, UPD01) */}
       <section className="card">
+        <div data-testid="update-reach">
+          <p data-testid="update-reach-count">
+            {reachedNodeCount !== undefined
+              ? t('admin.updates.reachCount', { count: reachedNodeCount })
+              : updateReachQuery.error
+                ? t('admin.updates.reachUnknown')
+                : t('admin.updates.reachCounting')}
+          </p>
+          <p>{t('admin.updates.reachScope')}</p>
+          <p data-testid="update-keeps">{t('admin.updates.keeps')}</p>
+        </div>
         <div className="form-grid" style={{ alignItems: 'end' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label htmlFor="target-release-select">
@@ -447,20 +468,6 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 {t('admin.updates.noApprovedRelease')}
               </p>
             )}
-          </div>
-
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label htmlFor="expected-gen-input">
-              {t('admin.updates.expectedGenerationLabel')}
-            </label>
-            <input
-              id="expected-gen-input"
-              data-testid="expected-generation-input"
-              className="mono"
-              value={expectedGeneration}
-              placeholder={batch?.targets[0]?.generation ?? '0'}
-              onChange={(e) => setExpectedGeneration(e.target.value)}
-            />
           </div>
 
           <div>
