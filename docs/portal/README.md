@@ -71,7 +71,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 ### 5. Live Control Plane Dev Stack & Playwright E2E (`apps/portal/e2e/`)
 - `apps/portal/e2e/dev-stack.mjs` (`make -f mk/portal.mk portal-dev-stack`) provisions an isolated disposable PostgreSQL database from `$FVPN_TEST_DATABASE_URL` (and drops it on exit), runs forward migrations (`fvpn-control -migrate-on-start`), starts real `fvpn-control` and `fvpn-worker` binaries with test OIDC, fake NetBird, and fake Stripe + HTTPS CONNECT proxy, enrolls a live mTLS exit node, and serves the production portal bundle on `http://127.0.0.1:4173`.
 - `apps/portal/e2e/portal.spec.ts` (`make -f mk/portal.mk portal-e2e`) runs Playwright end-to-end tests against the live stack covering AT01–AT04, AT06–AT07, AT23–AT24, 412 `If-Match` conflict handling, policy activation, and audit event inspection.
-- **412 Optimistic Concurrency Testing Rule:** A `412 Precondition Failed` test must always wait for the post-save (or post-reload) `GET` refetch to settle—and for the page to hold the settled `ETag`—before bumping `resource_version` out-of-band to make the `ETag` stale. On the page side (`AdminNodeDetailPage.tsx`), the visible "saved" banner (`saved-pending-apply-banner`) renders only after `queryClient.invalidateQueries` finishes refetching the resource (and immediately updates the cached `ETag` when the write response carries one), while the Playwright test registers `page.waitForResponse` for the post-save `GET` before clicking save and awaits both the response and the rendered `ETag` before invoking `/__e2e/bump-node-version` or a concurrent API write. This prevents an in-flight post-save `GET` from completing after the out-of-band bump and silently refreshing the form's `If-Match` header.
+- **412 Optimistic Concurrency Testing Rule:** A `412 Precondition Failed` test must always wait for the post-save (or post-reload) `GET` refetch to settle—and for the page to hold the settled `ETag`—before bumping `resource_version` out-of-band to make the `ETag` stale. On the page side (`AdminNodeDetailPage.tsx`), the visible "saved" banner (`node-saved-banner`, shown for a name, region or notes change) or the progress panel (for a group or capacity change) renders only after `queryClient.invalidateQueries` finishes refetching the resource (and immediately updates the cached `ETag` when the write response carries one), while the Playwright test registers `page.waitForResponse` for the post-save `GET` before clicking save and awaits both the response and the rendered `ETag` before invoking `/__e2e/bump-node-version` or a concurrent API write. This prevents an in-flight post-save `GET` from completing after the out-of-band bump and silently refreshing the form's `If-Match` header.
 
 ### 6. Operator Node Detail Notes: Provisional Lease Waiting Copy & Identity Conflict (D-067, D-071, D-072)
 - **Provisional lease waiting state (`awaiting_member_grants` / `AWAITING_MEMBER_GRANTS`, D-067, D-071):**
@@ -512,6 +512,20 @@ of the member page's grant table and of the device list offers `稽核紀錄` /
 grant change shows its progress there (9o); an admin re-authorization has no
 operation in the log, so its row offers none. `TestENT01_*` in
 `src/pages/__tests__/admin_audit_records.test.tsx` covers both languages.
+
+### 9q. Node settings until the node applies them (§18.3, NODE03)
+
+Control stores a node's name, region or notes at once and answers `200`, so
+the node has nothing to apply; the page says `已儲存。…` / `Saved. …`
+(`node-saved-banner`). A group or capacity change gets a new configuration
+generation and a `node.update` operation (`202`). The page follows that
+operation in the progress panel: `已儲存，等待套用` / `Saved, waiting to apply`
+with both generations until the node reports the new one applied, then
+`已套用` / `Applied` with the time control confirmed it (`確認時間：` /
+`Confirmed at`). Every admin progress panel shows that time for a finished
+change, so the last success time stays in view. `TestNODE03_*` and
+`TestNODE02_FinishedChangeKeepsTheTimeItWasConfirmed_*` in
+`src/pages/__tests__/admin_node_apply.test.tsx` cover both languages.
 
 ### 10. Node summary (§18.1)
 

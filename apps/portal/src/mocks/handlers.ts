@@ -554,7 +554,7 @@ function createTrackedOperation(
   resourceId: string,
   steps: OperationResource['steps'],
   desiredGen = '129',
-  observedGen = '128',
+  observedGen: string | null = '128',
   resourceVersion: string | null = '43',
 ): OperationResource {
   const op = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.Operation);
@@ -599,6 +599,12 @@ function advanceAndGetOperation(operationId: string): OperationResource | null {
     }
     op.updated_at = '2026-10-28T15:05:10Z';
     op.completed_at = '2026-10-28T15:05:10Z';
+    // A settings change succeeds when the node reports the new generation
+    // applied, so the node shows it applied too.
+    const node = op.kind === 'node.update' ? state.nodes[op.resource.id] : undefined;
+    if (node && op.status === 'succeeded' && op.desired_generation) {
+      node.config_generation.applied = op.desired_generation;
+    }
   }
   return op;
 }
@@ -851,15 +857,47 @@ export const handlers = [
     }
 
     const nextVer = String(BigInt(node.resource_version) + 1n);
-    const nextGen = String(BigInt(node.config_generation.desired) + 1n);
     node.resource_version = nextVer;
-    node.config_generation.desired = nextGen;
 
-    return HttpResponse.json(node, {
-      status: 200,
-      headers: {
-        ETag: `"${nextVer}"`,
-      },
+    // As control does: groups and capacity change the node's policy, so they
+    // get a new generation and an operation that ends when the node applies
+    // it; a name, region or notes change is stored at once.
+    const policyAffected =
+      body.member_group_ids !== undefined ||
+      body.capacity !== undefined ||
+      body.clear_capacity === true;
+    if (!policyAffected) {
+      return HttpResponse.json(node, {
+        status: 200,
+        headers: {
+          ETag: `"${nextVer}"`,
+        },
+      });
+    }
+
+    const nextGen = String(BigInt(node.config_generation.desired) + 1n);
+    node.config_generation.desired = nextGen;
+    const op = createTrackedOperation(
+      'node.update',
+      'node',
+      nodeId,
+      [
+        {
+          name: 'agent_policy',
+          status: 'pending',
+          required: true,
+          observed_at: null,
+          error_code: null,
+          message: null,
+        },
+      ],
+      nextGen,
+      node.config_generation.applied,
+      nextVer,
+    );
+    return HttpResponse.json(op, {
+      status: 202,
+      headers: { Location: `/api/v1/admin/operations/${op.operation_id}` },
     });
   }),
 

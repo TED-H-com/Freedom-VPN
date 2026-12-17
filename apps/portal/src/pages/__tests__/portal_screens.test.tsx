@@ -112,12 +112,13 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('desired-vs-observed-section')).toBeInTheDocument();
     expect(screen.getByTestId('desired-config-gen')).toHaveTextContent('128');
 
-    // 1. Save patch -> shows "已儲存，等待套用"
+    // 1. A notes change is stored at once: saved, with nothing for the node to apply
     await user.clear(screen.getByTestId('edit-node-notes'));
     await user.type(screen.getByTestId('edit-node-notes'), 'Rack 3');
     await user.click(screen.getByTestId('save-node-patch-btn'));
-    const savedBanner = await screen.findByTestId('saved-pending-apply-banner');
-    expect(savedBanner).toHaveTextContent('已儲存，等待套用');
+    const savedBanner = await screen.findByTestId('node-saved-banner');
+    expect(savedBanner).toHaveTextContent('已儲存');
+    expect(screen.getByTestId('desired-config-gen')).toHaveTextContent('128');
 
     // 2. Simulate concurrent edit 412 conflict -> shows ConflictDialog
     await waitFor(() =>

@@ -9,6 +9,7 @@ import {
   type OperationStep,
 } from '../../api';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MemberSupportContact } from './MemberSupportContact';
 
 interface OperationBannerProps {
@@ -93,7 +94,7 @@ export function OperationBanner({
   onTerminal,
   supportEmail = null,
 }: OperationBannerProps): React.ReactElement | null {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [polledOp, setPolledOp] = useState<OperationResource | null>(operation);
   const [pollAttempt, setPollAttempt] = useState(0);
 
@@ -211,6 +212,15 @@ export function OperationBanner({
                         ? t('op.superseded')
                         : t('op.failed')}
           </strong>
+          {!isMember && !receiptOnly && isSucceeded && current.completed_at && (
+            // Admins keep the time the change was confirmed, the last success
+            // time, beside the applied state.
+            <p style={{ margin: '6px 0 0' }} data-testid="operation-confirmed-at">
+              {t('op.confirmedAt', {
+                time: formatLocaleWithUtc(current.completed_at, locale),
+              })}
+            </p>
+          )}
           {isMemberFailure && (
             <p style={{ margin: '6px 0 0' }} data-testid="operation-support">
               <MemberSupportContact email={supportEmail} />

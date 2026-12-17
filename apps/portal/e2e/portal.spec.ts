@@ -473,7 +473,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       const postPatchNode = (await postPatchGetRes.json()) as {
         resource_version: string;
       };
-      await expect(page.getByTestId('saved-pending-apply-banner')).toBeVisible();
+      await expect(page.getByTestId('node-saved-banner')).toBeVisible();
       await expect(page.getByTestId('node-detail-meta')).toContainText(
         `版本："${postPatchNode.resource_version}"`,
       );

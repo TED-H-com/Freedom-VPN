@@ -77,10 +77,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const [retryReason, setRetryReason] = useState('');
   const [retryReasonMissing, setRetryReasonMissing] = useState(false);
   const [retryError, setRetryError] = useState<unknown>(null);
-  const [savedSnapshot, setSavedSnapshot] = useState<{
-    desired: string;
-    applied: string | null;
-  } | null>(null);
+  // A name, region or notes change is stored at once and gives the node
+  // nothing to apply; a group or capacity change is followed in the progress
+  // panel until the node confirms it.
+  const [savedDataOnly, setSavedDataOnly] = useState(false);
 
   const [settings, setSettings] = useState<NodeSettingsDraft>({
     name: '',
@@ -386,7 +386,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
   // note alone must not send them.
   const handleSavePatch = async (overrideEtag?: string) => {
     setActionError(null);
-    setSavedSnapshot(null);
+    setSavedDataOnly(false);
     const { patch, problems } = nodeSettingsPatch(settings, node);
     setSettingsProblems(problems);
     const unchanged = problems.length === 0 && Object.keys(patch).length === 0;
@@ -403,14 +403,6 @@ export function AdminNodeDetailPage(): React.ReactElement {
         // answer replays the same request and a different change is a new one.
         `patch:${node.node_id}:${overrideEtag ?? etag ?? node.resource_version}:${JSON.stringify(patch)}`,
       );
-      const nextDesired =
-        'config_generation' in updated.data
-          ? updated.data.config_generation.desired
-          : (updated.data.desired_generation ?? node.config_generation.desired);
-      const nextApplied =
-        'config_generation' in updated.data
-          ? (updated.data.config_generation.applied ?? null)
-          : (node.config_generation.applied ?? null);
       if ('config_generation' in updated.data) {
         queryClient.setQueryData(['admin', 'node', nodeId], {
           data: updated.data,
@@ -424,10 +416,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
         );
       }
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
-      setSavedSnapshot({
-        desired: nextDesired,
-        applied: nextApplied,
-      });
+      if ('config_generation' in updated.data) {
+        setSavedDataOnly(true);
+      } else {
+        // Control answers a group or capacity change with the operation that
+        // ends when the node reports the new settings applied.
+        setActiveOp(updated.data);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) {
         setConflictError(err);
@@ -440,7 +435,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const handleReloadConflict = async () => {
     await queryClient.refetchQueries({ queryKey: ['admin', 'node', nodeId] });
     setConflictError(null);
-    setSavedSnapshot(null);
+    setSavedDataOnly(false);
   };
 
   const phraseCode = deriveNodeSummaryPhrase(node);
@@ -589,23 +584,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
         }}
       />
 
-      {savedSnapshot && (
+      {savedDataOnly && (
         <div
-          className="alert alert-info"
+          className="alert alert-success"
           role="status"
-          data-testid="saved-pending-apply-banner"
+          data-testid="node-saved-banner"
         >
-          <strong>{t('op.savedPendingApply')}</strong> —{' '}
-          <span className="mono">
-            {savedSnapshot.applied == null
-              ? t('admin.nodeDetail.savedPendingNoApplied', {
-                  desired: savedSnapshot.desired,
-                })
-              : t('admin.nodeDetail.savedPendingGenerations', {
-                  desired: savedSnapshot.desired,
-                  applied: savedSnapshot.applied,
-                })}
-          </span>
+          {t('admin.nodeDetail.savedDataOnly')}
         </div>
       )}
 

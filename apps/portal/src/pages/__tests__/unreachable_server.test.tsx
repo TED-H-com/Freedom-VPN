@@ -261,7 +261,7 @@ describe('a save that got no answer', () => {
 
     await retype(user, 'edit-node-notes', 'Moved to rack 5');
     await user.click(screen.getByTestId('save-node-patch-btn'));
-    expect(await screen.findByTestId('saved-pending-apply-banner')).toBeInTheDocument();
+    expect(await screen.findByTestId('node-saved-banner')).toBeInTheDocument();
     expect(keys).toHaveLength(3);
     expect(keys[2]).not.toBe(keys[0]);
   });

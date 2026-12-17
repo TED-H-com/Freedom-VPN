@@ -82,6 +82,7 @@ export const en: Record<TranslationKey, string> = {
   'op.acceptedPending':
     'Accepted. Waiting for the worker and the nodes to confirm; not done yet.',
   'op.completedApplied': 'Applied (confirmed via observed read-back)',
+  'op.confirmedAt': 'Confirmed at {time}',
   'op.partiallySucceeded':
     'Partially succeeded (see step details and lease constraints below)',
   'op.failed': 'Apply failed',
@@ -1649,8 +1650,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.members.fupNoTier': 'No tier applied',
   'admin.members.paidThrough': 'Paid through: {date}',
   'admin.members.suspendedFlag': 'Suspended: {value}',
-  'admin.nodeDetail.savedPendingGenerations':
-    'desired generation {desired} / applied generation {applied}',
+  'admin.nodeDetail.savedDataOnly':
+    'Saved. The name, region and notes stay on the control server, so the node has nothing to apply.',
   'admin.nodeDetail.peerRef': 'peer {peer}',
   'admin.nodeDetail.releaseObserved': 'Current {current} / last good {lastGood}',
   'admin.nodeDetail.releaseNotReported': 'not reported',
@@ -1658,8 +1659,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.capacityNotSet': 'Not set',
   'admin.nodeDetail.updateSummaryNoBatch':
     'Not part of a batch · generation {generation} · state {state}',
-  'admin.nodeDetail.savedPendingNoApplied':
-    'desired generation {desired} / none applied yet',
   'admin.nodeDetail.forwardingObserved': 'Forwarding: {value}',
   'admin.nodeDetail.capacityValue': 'Up {up} / down {down}',
   'admin.nodeDetail.safetyCheck': 'Safety check: {safety}',

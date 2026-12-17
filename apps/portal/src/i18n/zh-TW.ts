@@ -74,6 +74,7 @@ export const zhTW = {
   'op.savedPendingApply': '已儲存，等待套用',
   'op.acceptedPending': '已受理，正在等待背景工作與節點確認，尚未完成。',
   'op.completedApplied': '已套用（已取得實際觀測確認）',
+  'op.confirmedAt': '確認時間：{time}',
   'op.partiallySucceeded': '部分完成（請檢視下方步驟與租約限制說明）',
   'op.failed': '套用失敗',
   'op.superseded': '已被較新的操作取代',
@@ -1533,8 +1534,8 @@ export const zhTW = {
   'admin.members.fupNoTier': '未套用級距',
   'admin.members.paidThrough': '付費至：{date}',
   'admin.members.suspendedFlag': '人工停權：{value}',
-  'admin.nodeDetail.savedPendingGenerations':
-    '目標世代 {desired} ／ 已套用世代 {applied}',
+  'admin.nodeDetail.savedDataOnly':
+    '已儲存。名稱、地區與備註只保存在控制伺服器，節點不需要套用任何設定。',
   'admin.nodeDetail.peerRef': '對等節點 {peer}',
   'admin.nodeDetail.releaseObserved': '目前 {current} ／ 最後正常 {lastGood}',
   'admin.nodeDetail.releaseNotReported': '尚未回報',
@@ -1542,7 +1543,6 @@ export const zhTW = {
   'admin.nodeDetail.capacityNotSet': '未設定',
   'admin.nodeDetail.updateSummaryNoBatch':
     '不屬於任何批次 · 世代 {generation} · 狀態 {state}',
-  'admin.nodeDetail.savedPendingNoApplied': '目標世代 {desired} ／ 尚未套用任何世代',
   'admin.nodeDetail.forwardingObserved': '轉送：{value}',
   'admin.nodeDetail.capacityValue': '上行 {up} ／ 下行 {down}',
   'admin.nodeDetail.safetyCheck': '安全檢查：{safety}',
