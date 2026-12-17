@@ -9,6 +9,7 @@ import { AppRoutes } from '../../App';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { SessionProvider, type MockPersona } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, type TranslationKey, zhTW } from '../../i18n';
+import { PRIMARY_MEMBER_ID, PRIMARY_NODE_ID, SECONDARY_GROUP_ID } from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
@@ -211,6 +212,146 @@ describe('pages when the server cannot be reached', () => {
     await waitFor(() => expect(keys).toHaveLength(2));
     expect(keys[0]).not.toBe('');
     expect(keys[1]).toBe(keys[0]);
+  });
+});
+
+// The first two sends of a save get no answer, then the mock answers. A retry
+// of the same change must send the same key, so control replays the first
+// request if it did arrive; a different change must send a new key.
+function noAnswerTwice(method: 'patch' | 'put' | 'post', path: string): string[] {
+  const keys: string[] = [];
+  server.use(
+    http[method](path, ({ request }) => {
+      keys.push(request.headers.get('Idempotency-Key') ?? '');
+      if (keys.length <= 2) {
+        return HttpResponse.error();
+      }
+      return undefined;
+    }),
+  );
+  return keys;
+}
+
+async function retype(
+  user: ReturnType<typeof userEvent.setup>,
+  testId: string,
+  text: string,
+) {
+  const input = screen.getByTestId(testId);
+  await user.clear(input);
+  await user.type(input, text);
+}
+
+describe('a save that got no answer', () => {
+  it('TestNODE03_ANodeSettingsSaveWithNoAnswerReplaysItsKey', async () => {
+    const user = userEvent.setup();
+    const keys = noAnswerTwice('patch', '/api/v1/admin/nodes/:nodeId');
+    renderAt(`/admin/nodes/${PRIMARY_NODE_ID}`, 'admin');
+    await screen.findByTestId(`edit-node-group-${SECONDARY_GROUP_ID}`);
+
+    await retype(user, 'edit-node-notes', 'Moved to rack 4');
+    await user.click(screen.getByTestId('save-node-patch-btn'));
+    expect(await screen.findByTestId('node-action-error')).toHaveTextContent(
+      zhTW['api.error.unreachable'],
+    );
+    await user.click(screen.getByTestId('save-node-patch-btn'));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).not.toBe('');
+    expect(keys[1]).toBe(keys[0]);
+
+    await retype(user, 'edit-node-notes', 'Moved to rack 5');
+    await user.click(screen.getByTestId('save-node-patch-btn'));
+    expect(await screen.findByTestId('saved-pending-apply-banner')).toBeInTheDocument();
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('TestD057_AMemberSettingsSaveWithNoAnswerReplaysItsKey', async () => {
+    const user = userEvent.setup();
+    const keys = noAnswerTwice('patch', '/api/v1/admin/members/:memberId');
+    renderAt(`/admin/members/${PRIMARY_MEMBER_ID}`, 'admin');
+    await screen.findByTestId(`member-group-${SECONDARY_GROUP_ID}`);
+
+    await retype(user, 'member-notes-input', 'Called on Monday');
+    await user.click(screen.getByTestId('save-member-patch-btn'));
+    expect(await screen.findByTestId('member-detail-error')).toHaveTextContent(
+      zhTW['api.error.unreachable'],
+    );
+    await user.click(screen.getByTestId('save-member-patch-btn'));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).not.toBe('');
+    expect(keys[1]).toBe(keys[0]);
+
+    await retype(user, 'member-notes-input', 'Called on Tuesday');
+    await user.click(screen.getByTestId('save-member-patch-btn'));
+    expect(await screen.findByTestId('member-settings-saved')).toBeInTheDocument();
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('Test18_AFleetSettingsSaveWithNoAnswerReplaysItsKey', async () => {
+    const user = userEvent.setup();
+    const keys = noAnswerTwice('put', '/api/v1/admin/fleet-config');
+    renderAt('/admin/settings', 'admin');
+    await screen.findByTestId('admin-settings-page');
+
+    await retype(user, 'fleet-config-lease-seconds-input', '3600');
+    await retype(user, 'fleet-config-reason-input', 'Shorter offline window');
+    await user.click(screen.getByTestId('fleet-config-submit-btn'));
+    expect(await screen.findByTestId('fleet-config-api-error-message')).toHaveTextContent(
+      zhTW['api.error.unreachable'],
+    );
+    await user.click(screen.getByTestId('fleet-config-submit-btn'));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).not.toBe('');
+    expect(keys[1]).toBe(keys[0]);
+
+    await retype(user, 'fleet-config-reason-input', 'Shorter offline window for audits');
+    await user.click(screen.getByTestId('fleet-config-submit-btn'));
+    expect(await screen.findByTestId('fleet-config-saved-banner')).toBeInTheDocument();
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('TestPolicy_AnActivationWithNoAnswerReplaysItsKey', async () => {
+    const user = userEvent.setup();
+    const keys = noAnswerTwice('post', '/api/v1/admin/policies/:definitionId/activate');
+    const { container } = renderAt('/admin/policies/dns', 'admin');
+    await screen.findByTestId('policy-revisions-activation-card');
+    const prepare = await waitFor(() => {
+      const button = container.querySelector<HTMLButtonElement>(
+        '[data-testid^="prepare-activate-"]',
+      );
+      if (!button) {
+        throw new Error('no revision to activate');
+      }
+      return button;
+    });
+    await user.click(prepare);
+    await screen.findByTestId('policy-activate-confirm-modal');
+
+    await retype(user, 'policy-activate-reason-input', 'Rolled back after review');
+    await user.click(screen.getByTestId('policy-activate-confirm-btn'));
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByTestId('policy-activate-confirm-btn')).toBeEnabled(),
+    );
+    expect(screen.getByTestId('policy-activate-confirm-modal')).toBeInTheDocument();
+    await user.click(screen.getByTestId('policy-activate-confirm-btn'));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).not.toBe('');
+    expect(keys[1]).toBe(keys[0]);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('policy-activate-confirm-btn')).toBeEnabled(),
+    );
+    await retype(user, 'policy-activate-reason-input', 'Rolled back after the review');
+    await user.click(screen.getByTestId('policy-activate-confirm-btn'));
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[2]).not.toBe(keys[0]);
+    await waitFor(() =>
+      expect(screen.queryByTestId('policy-activate-confirm-modal')).toBeNull(),
+    );
   });
 });
 

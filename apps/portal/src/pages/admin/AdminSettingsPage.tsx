@@ -92,16 +92,16 @@ export const AdminSettingsPage: React.FC = () => {
       reason: string;
       ifMatch?: string;
     }) => {
-      const freshSubmissionActionId = `fleet-config:update:${Date.now()}-${Math.random()
-        .toString(36)
-        .slice(2, 10)}`;
+      const body = {
+        max_offline_lease_seconds: params.maxOfflineLeaseSeconds,
+        reason: params.reason,
+      };
+      // The key follows the version and what is sent, so a retry after no
+      // answer replays the same request and a different change is a new one.
       return apiClient.updateFleetConfig(
-        {
-          max_offline_lease_seconds: params.maxOfflineLeaseSeconds,
-          reason: params.reason,
-        },
+        body,
         params.ifMatch,
-        freshSubmissionActionId,
+        `fleet-config:update:${params.ifMatch ?? 'none'}:${JSON.stringify(body)}`,
       );
     },
     onSuccess: (res) => {

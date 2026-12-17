@@ -64,7 +64,10 @@ export function PolicyActivationCard({
           reason: opts.reason,
         },
         `"${opts.resourceVersion}"`,
-        `activate-policy-${opts.definitionId}-${opts.revisionId}-${Date.now()}`,
+        // The key follows the version, the revision and the reason, so a
+        // retry after no answer replays the same request and a different
+        // reason is a new one.
+        `activate-policy:${opts.definitionId}:${opts.resourceVersion}:${opts.revisionId}:${opts.reason}`,
       ),
     onSuccess: (op) => {
       setActiveOp(op);

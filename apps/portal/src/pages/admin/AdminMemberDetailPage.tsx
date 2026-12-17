@@ -179,7 +179,9 @@ export function AdminMemberDetailPage(): React.ReactElement {
         m.member_id,
         patch,
         etag,
-        `patch-member:${m.member_id}:${m.resource_version}:${Date.now()}`,
+        // The key follows the version and what is sent, so a retry after no
+        // answer replays the same request and a different change is a new one.
+        `patch-member:${m.member_id}:${etag ?? m.resource_version}:${JSON.stringify(patch)}`,
       );
       if ('operation_id' in res.data) {
         setActiveOp(res.data);

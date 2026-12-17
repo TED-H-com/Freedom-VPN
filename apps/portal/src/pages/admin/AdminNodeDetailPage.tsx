@@ -345,7 +345,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
         node.node_id,
         patch,
         overrideEtag ?? etag ?? undefined,
-        `patch:${node.node_id}:${overrideEtag ?? etag ?? 'none'}:${Date.now()}`,
+        // The key follows the version and what is sent, so a retry after no
+        // answer replays the same request and a different change is a new one.
+        `patch:${node.node_id}:${overrideEtag ?? etag ?? node.resource_version}:${JSON.stringify(patch)}`,
       );
       const nextDesired =
         'config_generation' in updated.data
