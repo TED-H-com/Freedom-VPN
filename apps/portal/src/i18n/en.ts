@@ -1299,7 +1299,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.threatFeedStatus.col.feedCode': 'Feed code / Name',
   'admin.dns.threatFeedStatus.col.state': 'Refresh status',
   'admin.dns.threatFeedStatus.col.approvedSha256': 'Approved content SHA-256',
-  'admin.dns.threatFeedStatus.col.lastGoodSha256': 'Last good SHA-256 / Rules / Age',
+  'admin.dns.threatFeedStatus.col.lastGoodSha256':
+    'Last good SHA-256 / Last updated / Rules / Age',
   'admin.dns.threatFeedStatus.col.failures': 'Consecutive failures / Last error',
   'admin.dns.threatFeedStatus.col.schedule': 'Last attempt / Next update',
   'admin.dns.threatFeedStatus.noStatus': 'No refresh status reported yet',
@@ -1811,6 +1812,18 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.feed.nextDue': 'Next attempt: {at}',
   'admin.dns.feed.noLastGood': 'No verified copy yet',
   'admin.dns.feed.notScheduled': 'Not scheduled yet',
+  'admin.dns.feed.updated': 'Last updated: {at}',
+  'admin.dns.feed.errorCode': 'Error code {code}',
+  'admin.dns.feed.error.dependencyUnavailable':
+    'Control could not download the list: the feed address did not answer, answered with an error, or stopped part way.',
+  'admin.dns.feed.error.hashMismatch':
+    'The first download does not match the approved copy, so control did not use it.',
+  'admin.dns.feed.error.payloadTooLarge':
+    'The downloaded list is larger than this feed or control allows, so control did not use it.',
+  'admin.dns.feed.error.validationFailed':
+    "The download or this feed's settings did not pass control's checks, so control did not use it. The address may be one control will not fetch, today may be outside the approved dates, or the list may be unreadable, empty or too different from the approved copy.",
+  'admin.dns.feed.error.internalError':
+    'The refresh failed for a reason control does not show.',
   'admin.dns.previewDetail': 'Checked as {query}, matched by the rule for {source}',
   'admin.dns.previewQueryOnly': 'Checked as {query}',
   'admin.dns.previewFixFalseBlock':

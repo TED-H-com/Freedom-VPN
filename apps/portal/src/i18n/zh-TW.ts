@@ -1211,7 +1211,7 @@ export const zhTW = {
   'admin.dns.threatFeedStatus.col.state': '同步狀態說明',
   'admin.dns.threatFeedStatus.col.approvedSha256': '核准內容的 SHA-256',
   'admin.dns.threatFeedStatus.col.lastGoodSha256':
-    '最後正常版本 SHA-256 ／ 規則數 ／ 距今',
+    '最後正常版本 SHA-256 ／ 最後更新 ／ 規則數 ／ 距今',
   'admin.dns.threatFeedStatus.col.failures': '連續失敗次數 ／ 最近錯誤',
   'admin.dns.threatFeedStatus.col.schedule': '最近嘗試 ／ 下次更新',
   'admin.dns.threatFeedStatus.noStatus': '尚未回報更新狀態',
@@ -1683,6 +1683,17 @@ export const zhTW = {
   'admin.dns.feed.nextDue': '下次嘗試：{at}',
   'admin.dns.feed.noLastGood': '尚無驗證通過的版本',
   'admin.dns.feed.notScheduled': '尚未排定',
+  'admin.dns.feed.updated': '最後更新：{at}',
+  'admin.dns.feed.errorCode': '錯誤碼 {code}',
+  'admin.dns.feed.error.dependencyUnavailable':
+    '控制端無法下載名單：來源位址沒有回應、回應錯誤，或傳送到一半中斷。',
+  'admin.dns.feed.error.hashMismatch':
+    '第一次下載的名單與核准的版本不符，控制端因此沒有採用。',
+  'admin.dns.feed.error.payloadTooLarge':
+    '下載的名單超過此來源或控制端允許的大小，控制端因此沒有採用。',
+  'admin.dns.feed.error.validationFailed':
+    '這次下載或此來源的設定沒有通過控制端的檢查，控制端因此沒有採用。可能是控制端不會連線到此位址、今天不在核准期間內，或名單無法讀取、沒有規則，或與核准的版本相差太多。',
+  'admin.dns.feed.error.internalError': '這次更新失敗，控制端沒有顯示原因。',
   'admin.dns.previewDetail': '以 {query} 檢查，符合 {source} 的規則',
   'admin.dns.previewQueryOnly': '以 {query} 檢查',
   'admin.dns.previewFixFalseBlock':

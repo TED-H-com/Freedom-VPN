@@ -36,6 +36,7 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatDurationWords } from '../../lib/duration';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsRuleReasonLabel, POLICY_TYPE_LABELS } from '../../lib/policyWords';
+import { feedErrorWords } from '../../lib/threatFeedWords';
 import {
   RELEASE_SUPPORT_CHOICES,
   type ReleaseSupportChoice,
@@ -787,6 +788,9 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                 const st = def.threat_feed_status ?? null;
                 const lastResult = st?.last_result ?? 'never';
                 const hasLastGood = Boolean(st?.last_good_content_sha256);
+                const lastErrorText = st?.last_error_code
+                  ? (feedErrorWords(st.last_error_code, t) ?? st.last_error_message)
+                  : null;
 
                 let stateLabel = t('admin.dns.threatFeedStatus.bootstrapEmpty');
                 let badgeClass = 'badge-warning';
@@ -850,6 +854,13 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                       ) : (
                         <>
                           <div>sha256: {st.last_good_content_sha256}</div>
+                          <div data-testid={`threat-feed-updated-${def.code}`}>
+                            {t('admin.dns.feed.updated', {
+                              at: st.last_good_at
+                                ? formatLocaleWithUtc(st.last_good_at, locale)
+                                : t('common.unknown'),
+                            })}
+                          </div>
                           <div>
                             {t('admin.dns.feed.ruleCount', {
                               count: st.last_good_rule_count ?? t('common.unknown'),
@@ -870,7 +881,6 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                       )}
                     </td>
                     <td
-                      className="mono"
                       style={{ fontSize: '0.78rem' }}
                       data-testid={`threat-feed-failures-${def.code}`}
                     >
@@ -882,10 +892,22 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                           : t('common.notReported')}
                       </div>
                       {st?.last_error_code && (
-                        <div className="text-danger">
-                          {st.last_error_code}
-                          {st.last_error_message ? `: ${st.last_error_message}` : ''}
-                        </div>
+                        <>
+                          {lastErrorText && (
+                            <div
+                              className="text-danger"
+                              data-testid={`threat-feed-error-${def.code}`}
+                            >
+                              {lastErrorText}
+                            </div>
+                          )}
+                          <div
+                            className="mono text-muted"
+                            data-testid={`threat-feed-error-code-${def.code}`}
+                          >
+                            {t('admin.dns.feed.errorCode', { code: st.last_error_code })}
+                          </div>
+                        </>
                       )}
                     </td>
                     <td

@@ -1271,6 +1271,31 @@ out when the node named none.
 `TestNODE02_RecentErrorsReadNewestFirst` in
 `src/lib/__tests__/node_error_words.test.ts`, cover both languages.
 
+### 9zzg. Threat feeds say when they last updated and what went wrong (§18.1, DNS01)
+
+The DNS page's `威脅名單更新狀態` / `Threat feed updates` table shows, under
+each feed's last verified copy, `最後更新：{at}` / `Last updated: {at}` in the
+operator's local time beside UTC, then its rule count and age. A feed with no
+verified copy yet shows no update time. When a feed's last refresh failed, the
+failure cell says in words what went wrong, then `錯誤碼 {code}` /
+`Error code {code}`. Control turns every reason a refresh can fail into one of
+five codes before it leaves the server (`feedPublicErrorCode` in
+`internal/policies/feed_status.go`), and `src/lib/threatFeedWords.ts` has words
+for each: the feed address did not answer, the first download is not the
+approved copy, the list is too large, the download or the feed's settings did
+not pass control's checks, or a reason control does not show. Control's own
+message only repeats the status badge in English, so the page shows it only for
+a code it has no words for. `TestDNS01_PortalHasWordsForEveryFeedErrorCode` in
+`internal/policies/feed_status_test.go` fails when control can send a code the
+portal has no words for, or the portal lists a code control never sends; the
+DNS workflow runs on a change to either file.
+`TestDNS01_ThreatFeedSaysWhenItsCopyWasLastUpdated_*`,
+`TestDNS01_ThreatFeedErrorSaysWhatWentWrongThenItsCode_*` and
+`TestDNS01_ThreatFeedErrorWithNoWordsShowsControlMessage_*` in
+`src/pages/__tests__/admin_threat_feed_words.test.tsx`, and
+`TestDNS01_FeedErrorCodesReadAsWords_*` in
+`src/lib/__tests__/threat_feed_words.test.ts`, cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
