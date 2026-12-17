@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ApiError,
   answerEndsAction,
@@ -253,6 +254,18 @@ export function AdminGroupsPage(): React.ReactElement {
                     >
                       {g.exit_count}
                     </span>
+                    {/* The node list filters by the groups a node is offered
+                        to, so a group with exits opens the nodes behind them. */}
+                    {g.exit_count > 0 && (
+                      <Link
+                        to={`/admin/nodes?group=${encodeURIComponent(g.group_id)}`}
+                        data-testid={`group-exit-nodes-${g.code}`}
+                        aria-label={t('admin.groups.showNodesFor', { name: g.name })}
+                        style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}
+                      >
+                        {t('admin.groups.showNodes')}
+                      </Link>
+                    )}
                   </td>
                 </tr>
               ))

@@ -1219,6 +1219,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.groups.col.name': 'Display name',
   'admin.groups.col.groupId': 'Group ID',
   'admin.groups.col.exitCount': 'Attached exits',
+  'admin.groups.showNodes': 'Show nodes',
+  'admin.groups.showNodesFor': 'Show nodes that {name} can use',
   'admin.groups.empty': 'No member groups found',
   'admin.groups.createTitle': 'Create member group',
   'admin.groups.codeLabel': 'Group code (2–64 lowercase letters, digits or hyphens)',

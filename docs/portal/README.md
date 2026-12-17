@@ -1102,6 +1102,17 @@ on the screen. `TestEXIT02_CopiesAnExitsNameInTheApp_*` and
 `TestEXIT02_SaysToCopyTheNameByHandWhenCopyingFails_*` in
 `src/pages/__tests__/member_exits.test.tsx` cover both outcomes.
 
+### 9zy. A group opens the nodes it may use (§18.1, NODE01)
+
+The "Member & Exit Groups" page counts each group's attached exits. A group
+with at least one exit has a `查看節點` / `Show nodes` link beside the count,
+whose accessible name names the group. It opens the node list with
+`?group=` set to that group's ID (section 9zp), so the list shows the nodes
+offered to that group. A group with no exits has no link.
+`TestNODE01_AGroupWithExitsOpensTheNodesItMayUse_*` in
+`src/pages/__tests__/admin_node_list_region_group.test.tsx` covers both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

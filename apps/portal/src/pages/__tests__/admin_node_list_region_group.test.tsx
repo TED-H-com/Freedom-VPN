@@ -271,5 +271,36 @@ describe('the node list filters by region and member group', () => {
       expect(shownNodeIds()).toEqual([FAR_NODE_ID]);
       expect(document.body.textContent).not.toContain(TOKEN);
     }, 20000);
+
+    // The groups page counts each group's exits; a group with exits opens the
+    // node list already filtered to the nodes that group may use.
+    it(`TestNODE01_AGroupWithExitsOpensTheNodesItMayUse_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderAt(locale, '/admin/groups');
+      const link: HTMLElement = await screen.findByTestId(
+        'group-exit-nodes-standard-exits',
+      );
+      expect(link).toHaveTextContent(dict['admin.groups.showNodes']);
+      expect(link).toHaveAccessibleName(
+        fill(dict['admin.groups.showNodesFor'], { name: 'Standard Member Exits' }),
+      );
+      // A group with no exits has no nodes to open.
+      expect(screen.getByTestId('group-exit-count-default-members')).toHaveTextContent(
+        '0',
+      );
+      expect(screen.queryByTestId('group-exit-nodes-default-members')).toBeNull();
+      await assertAccessible(container);
+
+      await user.click(link);
+      expect(screen.getByTestId('address-probe').textContent).toBe(
+        `/admin/nodes?group=${PRIMARY_GROUP_ID}`,
+      );
+      expect(await screen.findByTestId('nodes-search-scope')).toHaveTextContent(
+        fill(dict['admin.nodes.searchScope'], { matched: 2, read: ALL_NODE_IDS.length }),
+      );
+      expect(shownNodeIds()).toEqual([PRIMARY_NODE_ID, SAFETY_FAILED_NODE_ID]);
+      await screen.findByRole('option', { name: PRIMARY_GROUP });
+      expect(select('node-group-filter').value).toBe(PRIMARY_GROUP_ID);
+    }, 20000);
   }
 });

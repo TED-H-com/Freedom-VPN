@@ -1135,6 +1135,8 @@ export const zhTW = {
   'admin.groups.col.name': '顯示名稱',
   'admin.groups.col.groupId': '群組 ID',
   'admin.groups.col.exitCount': '已綁定出口數',
+  'admin.groups.showNodes': '查看節點',
+  'admin.groups.showNodesFor': '查看節點：{name} 可使用的節點',
   'admin.groups.empty': '目前尚無群組紀錄',
   'admin.groups.createTitle': '建立新群組',
   'admin.groups.codeLabel': '群組代碼（2–64 個小寫英文字母、數字或連字號）',
