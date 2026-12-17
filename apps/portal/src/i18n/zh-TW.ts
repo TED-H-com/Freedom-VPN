@@ -584,6 +584,8 @@ export const zhTW = {
   // Member Portal (§18.4)
   'common.none': '無',
   'common.never': '從未',
+  'common.notReported': '尚未回報',
+  'common.noneYet': '尚無',
   'common.copied': '已複製至剪貼簿',
   'pageTitle.adminNode': '節點詳細資料',
   'pageTitle.adminMember': '會員詳細資料',
@@ -973,6 +975,7 @@ export const zhTW = {
     '最後正常版本 SHA-256 ／ 規則數 ／ 距今',
   'admin.dns.threatFeedStatus.col.failures': '連續失敗次數 ／ 最近錯誤',
   'admin.dns.threatFeedStatus.col.schedule': '最近嘗試 ／ 下次更新',
+  'admin.dns.threatFeedStatus.noStatus': '尚未回報更新狀態',
 
   'admin.dns.threatFeedForm.feedLabel': '威脅情資來源',
   'admin.dns.threatFeedForm.newFeedOption': '新增來源',
@@ -1395,6 +1398,8 @@ export const zhTW = {
   'admin.dns.feed.failures': '連續失敗：{count}',
   'admin.dns.feed.lastAttempt': '上次嘗試：{at}',
   'admin.dns.feed.nextDue': '下次嘗試：{at}',
+  'admin.dns.feed.noLastGood': '尚無驗證通過的版本',
+  'admin.dns.feed.notScheduled': '尚未排定',
   'admin.dns.previewDetail': '以 {query} 檢查，符合 {source} 的規則',
   'admin.dns.previewQueryOnly': '以 {query} 檢查',
   'admin.dns.rulesTitle': '使用中的規則（{count}）',
@@ -1452,6 +1457,12 @@ export const zhTW = {
     '目標世代 {desired} ／ 已套用世代 {applied}',
   'admin.nodeDetail.peerRef': '對等節點 {peer}',
   'admin.nodeDetail.releaseObserved': '目前 {current} ／ 最後正常 {lastGood}',
+  'admin.nodeDetail.releaseNotReported': '尚未回報',
+  'admin.nodeDetail.noReleaseTargeted': '尚未指定版本',
+  'admin.nodeDetail.capacityNotSet': '未設定',
+  'admin.nodeDetail.updateSummaryNoBatch':
+    '不屬於任何批次 · 世代 {generation} · 狀態 {state}',
+  'admin.nodeDetail.savedPendingNoApplied': '目標世代 {desired} ／ 尚未套用任何世代',
   'admin.nodeDetail.forwardingObserved': '轉送：{value}',
   'admin.nodeDetail.capacityValue': '上行 {up} ／ 下行 {down}',
   'admin.nodeDetail.safetyAndExit': '安全檢查：{safety} · 出口 IP {ip}',
@@ -1475,6 +1486,8 @@ export const zhTW = {
   'admin.policies.targetRevisionTitle': '目標修訂（#{revision}）',
   'admin.policies.resourceVersion': '版本 {version}',
   'admin.policies.activeSummary': '生效 #{revision}（世代 {generation}）',
+  'admin.policies.noActiveSummary': '尚無生效修訂（世代 {generation}）',
+  'admin.policies.noActiveRevisionPayload': '目前沒有生效的修訂。',
   'member.usage.exactBytes': '精確值 {bytes} 位元組',
 } as const;
 

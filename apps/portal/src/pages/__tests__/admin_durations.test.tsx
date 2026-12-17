@@ -56,10 +56,10 @@ describe('admin lengths of time in words', () => {
         ),
       );
       expect(failing).not.toHaveTextContent('18000');
-      // A feed that has never refreshed has no age.
+      // A feed that has never refreshed says it has no verified copy, not an age.
       expect(
-        screen.getByTestId('threat-feed-last-good-phishing-bootstrap'),
-      ).toHaveTextContent(dict['admin.dns.feed.age'].replace('{age}', '—'));
+        screen.getByTestId('threat-feed-last-good-phishing-bootstrap').textContent,
+      ).toBe(dict['admin.dns.feed.noLastGood']);
       await assertAccessible(container);
     }, 20000);
 

@@ -308,6 +308,27 @@ which the list shows beside the total when any apply (`UsageQualityBadges`).
 `src/pages/__tests__/admin_member_summary_words.test.tsx` and
 `src/lib/__tests__/member_words.test.ts` cover both languages.
 
+### 9c. Missing values in words (§18.1)
+
+Admin screens say in words what control has not reported or what is not set,
+where they used to show a dash, following what the contract says each empty
+field means. The node page names a missing installation or applied generation
+`尚無` / `None yet`, a release not targeted `尚未指定版本` / `No release
+targeted` and one not reported `尚未回報` / `not reported`, and capacity not
+set `未設定` / `Not set`. A node update job that belongs to no batch reads `不屬於任何批次`
+/ `Not part of a batch`, and a missing error code, check detail, DNS evidence
+error or usage backlog age reads `無` / `None`. A fleet update target with no
+reported release reads `尚未回報` / `Not yet reported`. A threat feed with no
+refresh status says so on a neutral badge (`尚未回報更新狀態` / `No refresh
+status reported yet`) and no longer shows an invented zero failure count; a
+feed that has never refreshed reads `尚無驗證通過的版本` / `No verified copy yet`
+and `尚未排定` / `Not scheduled yet`. A policy definition with no active
+revision says so in the definition list and in the activation dialog, and an
+operation no node has confirmed shows its observed generation as `尚無` /
+`None yet`. `TestNODE02_*`, `TestUPD02_*`, `TestDNS01_*`, `TestDNS_*` and
+`TestD077_*` in `src/pages/__tests__/admin_missing_words.test.tsx` cover both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

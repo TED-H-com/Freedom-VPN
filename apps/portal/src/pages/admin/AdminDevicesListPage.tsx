@@ -425,7 +425,7 @@ export function AdminDevicesListPage(): React.ReactElement {
                     >
                       {dev.authorization_unconfirmed_since
                         ? formatLocaleWithUtc(dev.authorization_unconfirmed_since, locale)
-                        : '—'}
+                        : t('common.none')}
                     </td>
                     <td>
                       <button

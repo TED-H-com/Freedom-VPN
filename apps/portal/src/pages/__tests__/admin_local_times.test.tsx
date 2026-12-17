@@ -126,7 +126,10 @@ describe('admin local times', () => {
         dict['admin.dns.feed.lastAttempt'].replace('{at}', dict['common.never']),
       );
       expect(fresh).toHaveTextContent(
-        dict['admin.dns.feed.nextDue'].replace('{at}', '—'),
+        dict['admin.dns.feed.nextDue'].replace(
+          '{at}',
+          dict['admin.dns.feed.notScheduled'],
+        ),
       );
       await assertAccessible(container);
     }, 20000);

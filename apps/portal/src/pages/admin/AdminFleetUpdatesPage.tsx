@@ -608,8 +608,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         : t('admin.updates.offlineAtStart')}
                     </span>
                   </td>
-                  <td className="mono" style={{ fontSize: '0.8rem' }}>
-                    {target.current_release_id ?? '-'} → {batch.release_id}
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.8rem' }}
+                    data-testid={`target-versions-${target.node_id}`}
+                  >
+                    {target.current_release_id ?? t('common.notReported')} →{' '}
+                    {batch.release_id}
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -692,7 +697,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                     style={{ fontSize: '0.75rem' }}
                     data-testid={`target-error-${target.node_id}`}
                   >
-                    <span className="mono">{target.current_job?.error_code ?? '-'}</span>{' '}
+                    <span className="mono">
+                      {target.current_job?.error_code ?? t('common.none')}
+                    </span>{' '}
                     (
                     {(target.last_result_at ?? target.last_observed_at)
                       ? formatLocaleWithUtc(

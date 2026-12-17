@@ -415,7 +415,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
           <p className="page-subtitle mono" data-testid="node-detail-meta">
             {t('admin.nodeDetail.meta', {
               nodeId: node.node_id,
-              incarnationId: node.current_incarnation_id ?? '-',
+              incarnationId: node.current_incarnation_id ?? t('common.noneYet'),
               etag: etag ?? `"${node.resource_version}"`,
             })}
           </p>
@@ -526,10 +526,14 @@ export function AdminNodeDetailPage(): React.ReactElement {
         >
           <strong>{t('op.savedPendingApply')}</strong> —{' '}
           <span className="mono">
-            {t('admin.nodeDetail.savedPendingGenerations', {
-              desired: savedSnapshot.desired,
-              applied: savedSnapshot.applied ?? '-',
-            })}
+            {savedSnapshot.applied == null
+              ? t('admin.nodeDetail.savedPendingNoApplied', {
+                  desired: savedSnapshot.desired,
+                })
+              : t('admin.nodeDetail.savedPendingGenerations', {
+                  desired: savedSnapshot.desired,
+                  applied: savedSnapshot.applied,
+                })}
           </span>
         </div>
       )}
@@ -636,16 +640,23 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 {node.config_generation.desired}
               </td>
               <td className="mono" data-testid="observed-config-gen">
-                {node.config_generation.applied ?? '-'}
+                {node.config_generation.applied ?? t('common.noneYet')}
               </td>
             </tr>
             <tr>
               <td>{t('admin.nodeDetail.field.release')}</td>
-              <td className="mono">{node.releases.desired_release_id ?? '-'}</td>
-              <td className="mono">
+              <td className="mono" data-testid="node-desired-release">
+                {node.releases.desired_release_id ??
+                  t('admin.nodeDetail.noReleaseTargeted')}
+              </td>
+              <td className="mono" data-testid="node-observed-release">
                 {t('admin.nodeDetail.releaseObserved', {
-                  current: String(node.releases.current_release_id ?? '-'),
-                  lastGood: String(node.releases.last_good_release_id ?? '-'),
+                  current:
+                    node.releases.current_release_id ??
+                    t('admin.nodeDetail.releaseNotReported'),
+                  lastGood:
+                    node.releases.last_good_release_id ??
+                    t('admin.nodeDetail.releaseNotReported'),
                 })}
               </td>
             </tr>
@@ -722,13 +733,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
             </tr>
             <tr>
               <td>{t('admin.nodeDetail.field.capacity')}</td>
-              <td className="mono">
+              <td className="mono" data-testid="node-capacity">
                 {node.capacity
                   ? t('admin.nodeDetail.capacityValue', {
                       up: formatBpsMbps(String(node.capacity.up_bps)),
                       down: formatBpsMbps(String(node.capacity.down_bps)),
                     })
-                  : '-'}
+                  : t('admin.nodeDetail.capacityNotSet')}
               </td>
               <td data-testid="node-safety-and-exit">
                 {t('admin.nodeDetail.safetyAndExit', {
@@ -762,16 +773,26 @@ export function AdminNodeDetailPage(): React.ReactElement {
           >
             <div>
               <h2>{t('admin.nodeDetail.updateEvidenceTitle')}</h2>
-              <p className="page-subtitle mono" style={{ fontSize: '0.8rem' }}>
-                {t('admin.nodeDetail.updateSummary', {
-                  batch: String(node.update?.batch_id ?? '-'),
-                  generation: String(
-                    nodeUpdateTarget?.generation ?? node.update?.generation ?? '0',
-                  ),
-                  state: updateStateCode
-                    ? inWords(updateStateLabel(updateStateCode), updateStateCode)
-                    : '-',
-                })}
+              <p
+                className="page-subtitle mono"
+                style={{ fontSize: '0.8rem' }}
+                data-testid="node-update-summary"
+              >
+                {t(
+                  node.update?.batch_id
+                    ? 'admin.nodeDetail.updateSummary'
+                    : 'admin.nodeDetail.updateSummaryNoBatch',
+                  {
+                    batch: String(node.update?.batch_id ?? ''),
+                    generation:
+                      nodeUpdateTarget?.generation ??
+                      node.update?.generation ??
+                      t('common.unknown'),
+                    state: updateStateCode
+                      ? inWords(updateStateLabel(updateStateCode), updateStateCode)
+                      : t('common.unknown'),
+                  },
+                )}
               </p>
             </div>
             {node.update?.batch_id && (
@@ -1408,7 +1429,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                       </span>
                     </td>
                     <td className="mono" data-testid={`node-check-error-code-${c.name}`}>
-                      {c.error_code ?? '—'}
+                      {c.error_code ?? t('common.none')}
                     </td>
                     <td
                       className="mono"
@@ -1417,7 +1438,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     >
                       {codeWords
                         ? `${codeWords}${c.detail ? ` — ${c.detail}` : ''}`
-                        : (c.detail ?? '—')}
+                        : (c.detail ?? t('common.none'))}
                     </td>
                     <td
                       style={{ fontSize: '0.8rem' }}
@@ -1672,7 +1693,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   {t('admin.nodeDetail.dnsEvidence.errorCode')}
                 </div>
                 <div className="mono" data-testid="node-dns-evidence-error-code">
-                  {node.dns_policy_evidence.error_code ?? '—'}
+                  {node.dns_policy_evidence.error_code ?? t('common.none')}
                 </div>
               </div>
             </div>
@@ -1747,17 +1768,16 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.oldestUnackedAgeLabel')}</dt>
               <dd data-testid="node-usage-outbox-oldest-age">
-                {formatDurationWords(
-                  secondsBetween(
-                    usageOutboxState.usageOutbox.oldest_unacked_at,
-                    usageOutboxState.usageOutbox.observed_at,
-                  ),
-                  locale,
-                  t,
-                )}
                 {usageOutboxState.usageOutbox.oldest_unacked_at
-                  ? ` (${usageOutboxState.usageOutbox.oldest_unacked_at})`
-                  : ''}
+                  ? `${formatDurationWords(
+                      secondsBetween(
+                        usageOutboxState.usageOutbox.oldest_unacked_at,
+                        usageOutboxState.usageOutbox.observed_at,
+                      ),
+                      locale,
+                      t,
+                    )} (${usageOutboxState.usageOutbox.oldest_unacked_at})`
+                  : t('common.none')}
               </dd>
             </div>
             <div>

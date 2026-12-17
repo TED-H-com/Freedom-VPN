@@ -705,7 +705,10 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
                 let stateLabel = t('admin.dns.threatFeedStatus.bootstrapEmpty');
                 let badgeClass = 'badge-warning';
-                if (lastResult === 'success') {
+                if (!st) {
+                  stateLabel = t('admin.dns.threatFeedStatus.noStatus');
+                  badgeClass = 'badge-neutral';
+                } else if (lastResult === 'success') {
                   stateLabel = t('admin.dns.threatFeedStatus.lastGood');
                   badgeClass = 'badge-success';
                 } else if (lastResult === 'failed') {
@@ -748,23 +751,38 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                       style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
                       data-testid={`threat-feed-approved-sha-${def.code}`}
                     >
-                      {st?.approved_content_sha256 ?? '—'}
+                      {st ? st.approved_content_sha256 : t('common.notReported')}
                     </td>
                     <td
                       className="mono"
                       style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
                       data-testid={`threat-feed-last-good-${def.code}`}
                     >
-                      <div>sha256: {st?.last_good_content_sha256 ?? '—'}</div>
-                      <div>
-                        {t('admin.dns.feed.ruleCount', {
-                          count: String(st?.last_good_rule_count ?? '—'),
-                        })}{' '}
-                        ·{' '}
-                        {t('admin.dns.feed.age', {
-                          age: formatDurationWords(st?.last_good_age_seconds, locale, t),
-                        })}
-                      </div>
+                      {!st ? (
+                        t('common.notReported')
+                      ) : !st.last_good_content_sha256 ? (
+                        t('admin.dns.feed.noLastGood')
+                      ) : (
+                        <>
+                          <div>sha256: {st.last_good_content_sha256}</div>
+                          <div>
+                            {t('admin.dns.feed.ruleCount', {
+                              count: st.last_good_rule_count ?? t('common.unknown'),
+                            })}{' '}
+                            ·{' '}
+                            {t('admin.dns.feed.age', {
+                              age:
+                                st.last_good_age_seconds == null
+                                  ? t('common.unknown')
+                                  : formatDurationWords(
+                                      st.last_good_age_seconds,
+                                      locale,
+                                      t,
+                                    ),
+                            })}
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td
                       className="mono"
@@ -772,9 +790,11 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                       data-testid={`threat-feed-failures-${def.code}`}
                     >
                       <div>
-                        {t('admin.dns.feed.failures', {
-                          count: String(st?.consecutive_failures ?? 0),
-                        })}
+                        {st
+                          ? t('admin.dns.feed.failures', {
+                              count: st.consecutive_failures,
+                            })
+                          : t('common.notReported')}
                       </div>
                       {st?.last_error_code && (
                         <div className="text-danger">
@@ -787,20 +807,26 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                       style={{ fontSize: '0.78rem' }}
                       data-testid={`threat-feed-schedule-${def.code}`}
                     >
-                      <div>
-                        {t('admin.dns.feed.lastAttempt', {
-                          at: st?.last_attempt_at
-                            ? formatLocaleWithUtc(st.last_attempt_at, locale)
-                            : st
-                              ? t('common.never')
-                              : '—',
-                        })}
-                      </div>
-                      <div>
-                        {t('admin.dns.feed.nextDue', {
-                          at: formatLocaleWithUtc(st?.next_due_at, locale),
-                        })}
-                      </div>
+                      {st ? (
+                        <>
+                          <div>
+                            {t('admin.dns.feed.lastAttempt', {
+                              at: st.last_attempt_at
+                                ? formatLocaleWithUtc(st.last_attempt_at, locale)
+                                : t('common.never'),
+                            })}
+                          </div>
+                          <div>
+                            {t('admin.dns.feed.nextDue', {
+                              at: st.next_due_at
+                                ? formatLocaleWithUtc(st.next_due_at, locale)
+                                : t('admin.dns.feed.notScheduled'),
+                            })}
+                          </div>
+                        </>
+                      ) : (
+                        t('common.notReported')
+                      )}
                     </td>
                   </tr>
                 );

@@ -128,12 +128,18 @@ export function PolicyActivationCard({
           <h3 id="policy-activate-confirm-title" style={{ marginTop: 0 }}>
             {t('admin.policies.confirmDialogTitle')}
           </h3>
-          <div className="mono" style={{ fontSize: '0.82rem', marginBottom: '10px' }}>
+          <div
+            className="mono"
+            style={{ fontSize: '0.82rem', marginBottom: '10px' }}
+            data-testid="policy-activate-summary"
+          >
             {t('admin.policies.confirmSummary', {
               code: String(pending.definition.code),
               type: t(POLICY_TYPE_LABELS[pending.definition.type]),
               etag: String(pending.definition.resource_version),
-              active: String(pending.definition.active_revision?.revision ?? '—'),
+              active: String(
+                pending.definition.active_revision?.revision ?? t('common.none'),
+              ),
               target: String(pending.targetSummary.revision),
               targetId: String(pending.targetSummary.revision_id),
             })}
@@ -152,22 +158,26 @@ export function PolicyActivationCard({
                     : t('common.none'),
                 })}
               </div>
-              <pre
-                className="mono"
-                style={{
-                  fontSize: '0.75rem',
-                  maxHeight: '220px',
-                  overflow: 'auto',
-                  background: 'var(--bg-page)',
-                  padding: '8px',
-                  borderRadius: '4px',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                {pending.currentRevision
-                  ? JSON.stringify(pending.currentRevision.payload, null, 2)
-                  : '—'}
-              </pre>
+              {pending.currentRevision ? (
+                <pre
+                  className="mono"
+                  style={{
+                    fontSize: '0.75rem',
+                    maxHeight: '220px',
+                    overflow: 'auto',
+                    background: 'var(--bg-page)',
+                    padding: '8px',
+                    borderRadius: '4px',
+                    border: '1px solid var(--color-border)',
+                  }}
+                >
+                  {JSON.stringify(pending.currentRevision.payload, null, 2)}
+                </pre>
+              ) : (
+                <p data-testid="policy-activate-no-active-revision" style={{ margin: 0 }}>
+                  {t('admin.policies.noActiveRevisionPayload')}
+                </p>
+              )}
             </div>
             <div>
               <div style={{ fontWeight: 600, fontSize: '0.82rem', marginBottom: '4px' }}>
@@ -281,14 +291,26 @@ export function PolicyActivationCard({
                     })}
                   </div>
                 </td>
-                <td className="mono" style={{ fontSize: '0.82rem' }}>
-                  {t('admin.policies.activeSummary', {
-                    revision: String(def.active_revision?.revision ?? '—'),
-                    generation: String(def.generation),
-                  })}
+                <td
+                  className="mono"
+                  style={{ fontSize: '0.82rem' }}
+                  data-testid={`policy-def-active-${def.definition_id}`}
+                >
+                  {def.active_revision
+                    ? t('admin.policies.activeSummary', {
+                        revision: String(def.active_revision.revision),
+                        generation: String(def.generation),
+                      })
+                    : t('admin.policies.noActiveSummary', {
+                        generation: String(def.generation),
+                      })}
                 </td>
-                <td className="mono" style={{ fontSize: '0.8rem' }}>
-                  {revisions.map((r) => `#${r.revision}`).join(', ') || '—'}
+                <td
+                  className="mono"
+                  style={{ fontSize: '0.8rem' }}
+                  data-testid={`policy-def-revisions-${def.definition_id}`}
+                >
+                  {revisions.map((r) => `#${r.revision}`).join(', ') || t('common.none')}
                 </td>
                 <td>
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

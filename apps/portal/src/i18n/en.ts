@@ -631,6 +631,8 @@ export const en: Record<TranslationKey, string> = {
   // Member Portal (§18.4)
   'common.none': 'None',
   'common.never': 'Never',
+  'common.notReported': 'Not yet reported',
+  'common.noneYet': 'None yet',
   'common.copied': 'Copied to clipboard',
   'pageTitle.adminNode': 'Node details',
   'pageTitle.adminMember': 'Member details',
@@ -1050,6 +1052,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.threatFeedStatus.col.lastGoodSha256': 'Last good SHA-256 / Rules / Age',
   'admin.dns.threatFeedStatus.col.failures': 'Consecutive failures / Last error',
   'admin.dns.threatFeedStatus.col.schedule': 'Last attempt / Next update',
+  'admin.dns.threatFeedStatus.noStatus': 'No refresh status reported yet',
 
   'admin.dns.threatFeedForm.feedLabel': 'Feed',
   'admin.dns.threatFeedForm.newFeedOption': 'New feed',
@@ -1508,6 +1511,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.feed.failures': 'Consecutive failures: {count}',
   'admin.dns.feed.lastAttempt': 'Last attempt: {at}',
   'admin.dns.feed.nextDue': 'Next attempt: {at}',
+  'admin.dns.feed.noLastGood': 'No verified copy yet',
+  'admin.dns.feed.notScheduled': 'Not scheduled yet',
   'admin.dns.previewDetail': 'Checked as {query}, matched by the rule for {source}',
   'admin.dns.previewQueryOnly': 'Checked as {query}',
   'admin.dns.rulesTitle': 'Rules in use ({count})',
@@ -1566,6 +1571,13 @@ export const en: Record<TranslationKey, string> = {
     'desired generation {desired} / applied generation {applied}',
   'admin.nodeDetail.peerRef': 'peer {peer}',
   'admin.nodeDetail.releaseObserved': 'Current {current} / last good {lastGood}',
+  'admin.nodeDetail.releaseNotReported': 'not reported',
+  'admin.nodeDetail.noReleaseTargeted': 'No release targeted',
+  'admin.nodeDetail.capacityNotSet': 'Not set',
+  'admin.nodeDetail.updateSummaryNoBatch':
+    'Not part of a batch · generation {generation} · state {state}',
+  'admin.nodeDetail.savedPendingNoApplied':
+    'desired generation {desired} / none applied yet',
   'admin.nodeDetail.forwardingObserved': 'Forwarding: {value}',
   'admin.nodeDetail.capacityValue': 'Up {up} / down {down}',
   'admin.nodeDetail.safetyAndExit': 'Safety check: {safety} · exit IP {ip}',
@@ -1590,5 +1602,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.policies.targetRevisionTitle': 'Target revision (#{revision})',
   'admin.policies.resourceVersion': 'version {version}',
   'admin.policies.activeSummary': 'Active #{revision} (generation {generation})',
+  'admin.policies.noActiveSummary': 'No active revision (generation {generation})',
+  'admin.policies.noActiveRevisionPayload': 'No revision is active yet.',
   'member.usage.exactBytes': '{bytes} bytes exactly',
 };

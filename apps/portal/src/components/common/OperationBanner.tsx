@@ -247,10 +247,10 @@ export function OperationBanner({
                 {t('op.requestIdLabel')}: <code>{current.request_id}</code>
               </span>
               {current.desired_generation && (
-                <span style={{ marginLeft: '12px' }}>
+                <span style={{ marginLeft: '12px' }} data-testid="op-generations">
                   {t('op.generationsLabel', {
                     desired: current.desired_generation,
-                    observed: current.observed_generation ?? '—',
+                    observed: current.observed_generation ?? t('common.noneYet'),
                   })}
                 </span>
               )}
