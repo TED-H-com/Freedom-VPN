@@ -1080,7 +1080,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       '已套用（已取得實際觀測確認）',
     );
     await expect(page.getByTestId('op-step-desired_state_compile')).toContainText(
-      'succeeded',
+      '已完成',
+    );
+    await expect(page.getByTestId('op-step-desired_state_compile')).toContainText(
+      '已將政策編譯為各節點的設定',
     );
 
     // 3. Navigate to /admin/audit and verify real audit events recorded by fvpn-control

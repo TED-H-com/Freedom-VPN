@@ -126,7 +126,8 @@ describe('TestMEM01_MemberProgressPanelUsesPlainWords', () => {
     expect(screen.getByTestId('op-step-nodes')).toHaveTextContent(
       'NODE_NOT_SERVICEABLE: member_forwarding_unconfirmed (lease_unconfirmed)',
     );
-    expect(screen.getByTestId('op-step-nodes')).toHaveTextContent('failed');
+    expect(screen.getByTestId('op-step-nodes')).toHaveTextContent('未完成');
+    expect(screen.getByTestId('op-step-nodes')).toHaveTextContent('已更新出口節點');
     expect(screen.queryByTestId('operation-reference')).toBeNull();
   });
 });

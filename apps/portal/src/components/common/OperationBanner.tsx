@@ -43,10 +43,27 @@ const STEP_STATUS_KEYS: Record<OperationStep['status'], TranslationKey> = {
   cancelled: 'op.stepStatus.cancelled',
 };
 
+// Admins see each step in words. Every step name the server creates is listed
+// here; TestOperations_EveryCreatedStepHasAdminWords fails when one is not.
 const STEP_NAME_KEYS: Record<string, TranslationKey> = {
   agent_policy: 'op.step.agent_policy',
   netbird_route_readback: 'op.step.netbird_route_readback',
   data_path_probe: 'op.step.data_path_probe',
+  netbird_identity_cleanup: 'op.step.netbird_identity_cleanup',
+  netbird_setup: 'op.step.netbird_setup',
+  peer_readback: 'op.step.peer_readback',
+  node_policy: 'op.step.node_policy',
+  netbird: 'op.step.netbird',
+  nodes: 'op.step.nodes',
+  desired_state_compile: 'op.step.desired_state_compile',
+  dns_document: 'op.step.dns_document',
+  dns_feed_refresh: 'op.step.dns_feed_refresh',
+  snapshot: 'op.step.snapshot',
+  targets: 'op.step.targets',
+  attempts: 'op.step.attempts',
+  verify: 'op.step.verify',
+  fresh_observation: 'op.step.fresh_observation',
+  provider: 'op.step.provider',
   node_allowset_withdraw: 'op.step.node_allowset_withdraw',
   cert_and_peer_revoke: 'op.step.cert_and_peer_revoke',
   policy_outbox_sync: 'op.step.policy_outbox_sync',
@@ -256,6 +273,7 @@ export function OperationBanner({
             ? (MEMBER_STEP_NAME_KEYS[step.name] ?? 'op.member.step.other')
             : STEP_NAME_KEYS[step.name];
           const stepTitle = labelKey ? t(labelKey) : step.name;
+          const statusKey = STEP_STATUS_KEYS[step.status];
           return (
             <li
               key={step.name}
@@ -264,7 +282,7 @@ export function OperationBanner({
               data-step-status={step.status}
             >
               <span className={stepBadgeClass(step.status)}>
-                {isMember ? t(STEP_STATUS_KEYS[step.status]) : step.status}
+                {statusKey ? t(statusKey) : step.status}
               </span>
               <span>{stepTitle}</span>
               {!isMember && step.diagnostic && (
