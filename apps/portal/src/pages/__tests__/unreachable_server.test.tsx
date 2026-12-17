@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
@@ -351,6 +351,52 @@ describe('a save that got no answer', () => {
     expect(keys[2]).not.toBe(keys[0]);
     await waitFor(() =>
       expect(screen.queryByTestId('policy-activate-confirm-modal')).toBeNull(),
+    );
+  });
+});
+
+describe('an error from a dialog', () => {
+  it('Test18_AnActivationErrorShowsInsideItsDialog', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('/api/v1/admin/policies/:definitionId/activate', () =>
+        HttpResponse.error(),
+      ),
+    );
+    const { container } = renderAt('/admin/policies/dns', 'admin');
+    await screen.findByTestId('policy-revisions-activation-card');
+    const prepare = await waitFor(() => {
+      const button = container.querySelector<HTMLButtonElement>(
+        '[data-testid^="prepare-activate-"]',
+      );
+      if (!button) {
+        throw new Error('no revision to activate');
+      }
+      return button;
+    });
+    await user.click(prepare);
+    const dialog = await screen.findByTestId('policy-activate-confirm-modal');
+    await retype(user, 'policy-activate-reason-input', 'Rolled back after review');
+    await user.click(screen.getByTestId('policy-activate-confirm-btn'));
+
+    // The page behind an open modal dialog is inert, so the error is drawn
+    // inside the dialog and only there.
+    expect(
+      await within(dialog).findByTestId('policy-activate-error-message'),
+    ).toHaveTextContent(zhTW['api.error.unreachable']);
+    expect(screen.getAllByTestId('policy-activate-error')).toHaveLength(1);
+    expect(screen.getByTestId('policy-activate-reason-input')).toHaveValue(
+      'Rolled back after review',
+    );
+    await assertAccessible(container);
+
+    // Closing the dialog leaves the error on the card, where it can be read.
+    await user.click(screen.getByTestId('policy-activate-cancel-btn'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('policy-activate-confirm-modal')).toBeNull(),
+    );
+    expect(screen.getByTestId('policy-activate-error-message')).toHaveTextContent(
+      zhTW['api.error.unreachable'],
     );
   });
 });

@@ -92,7 +92,11 @@ export function PolicyActivationCard({
     <div className="card" data-testid="policy-revisions-activation-card">
       <h2 style={{ marginTop: 0 }}>{t('admin.policies.listTitle')}</h2>
 
-      <ApiErrorAlert error={nonConflictError} testId="policy-activate-error" />
+      {/* While the confirmation is open the page behind it is inert, so the
+          error shows inside the dialog instead. */}
+      {!pending && (
+        <ApiErrorAlert error={nonConflictError} testId="policy-activate-error" />
+      )}
 
       <OperationBanner
         operation={activeOp}
@@ -209,6 +213,8 @@ export function PolicyActivationCard({
               testId="policy-activate-reason-required"
             />
           </div>
+
+          <ApiErrorAlert error={nonConflictError} testId="policy-activate-error" />
 
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
             <button
