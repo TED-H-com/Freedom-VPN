@@ -155,11 +155,22 @@ uses that accounting-period field alone, or `無` / `None` when it is absent.
 | `applying: true`, adjusted or normal | 速度設定正在套用到出口節點，部分節點可能尚未生效。 | Your speed setting is still being applied; some exit nodes may not have it yet. |
 
 Applying is shown next to the adjustment notice, or alone for a normal policy.
-Recalculation does not promise normal speed after an override. On Usage, an
-adjusted non-tier reason accompanies the tier name: `管理員暫時調整` /
-`Temporarily adjusted by an administrator` for overrides, or `速度已調整` /
-`Speed adjusted` for a null reason. A missing tier name uses `正常速度` /
-`Normal speed`; absent rate caps and reset times use `無` / `None`.
+Recalculation does not promise normal speed after an override. Service and Usage
+name the speed from `fair_use` alone (`src/lib/speedWords.ts`): the operator's
+tier name in the reader's language, else its Traditional Chinese name. Without a
+tier name the words follow `fair_use.state`, so an adjusted speed reads `速度已調整`
+/ `Speed adjusted` and is never called `正常速度` / `Normal speed`. On Usage, an
+adjusted non-tier reason adds a badge: `管理員暫時調整` / `Temporarily adjusted by
+an administrator` for overrides, or `速度已調整` / `Speed adjusted` for a null
+reason unless the speed line already says those words. A null `fair_use.rate`
+means no fair-use cap applies now (shadow mode or no evaluation yet), so Usage
+says `目前沒有公平使用速率上限` / `No fair-use speed cap applies right now`, never a
+cap of `無` / `None`; an absent reset time still uses `無` / `None`. Until the
+usage read answers, Service says the speed is loading, and if it fails, that the
+speed status is unavailable; it never assumes a normal speed
+(`TestFUP_*` in `src/lib/__tests__/speed_words.test.ts`,
+`AdjustedWithoutTierNameIsNeverCalledNormal_*` and `ServiceSpeedSays*` in
+`TestAT19_FUP03_MemberFairUse_*`).
 
 Billing uses `deriveMemberServiceState` for both its state badge and details row,
 matching the Service labels below, with the raw state retained in `data-state`.

@@ -8,6 +8,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc, formatUtcCalendarMonth } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
 import { loadRetry } from '../../lib/loadRetry';
+import { speedName, speedReasonKey } from '../../lib/speedWords';
 import { TableRegion } from '../../components/common/TableRegion';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
@@ -62,9 +63,10 @@ export function MemberUsagePage(): React.ReactElement {
   const u = usageQuery.data;
   const calendarMonth = formatUtcCalendarMonth(u.period_start, u.period_end, locale);
   const qualitySummary = deriveUsageQualitySummary(u, locale);
-  const tierLabel = u.fair_use.tier_name
-    ? (u.fair_use.tier_name[locale] ?? u.fair_use.tier_name['zh-TW'])
-    : t('member.service.normalSpeed');
+  const speed = speedName(u.fair_use, locale);
+  const tierLabel = 'name' in speed ? speed.name : t(speed.key);
+  const reasonKey = speedReasonKey(u.fair_use, speed);
+  const rate = u.fair_use.rate;
 
   return (
     <div data-testid="member-usage-page">
@@ -167,27 +169,20 @@ export function MemberUsagePage(): React.ReactElement {
           >
             {tierLabel}
           </span>
-          {u.fair_use.state === 'adjusted' && u.fair_use.reason !== 'fair_use_tier' && (
+          {reasonKey && (
             <>
               {' '}
-              <span className="badge badge-warning">
-                {t(
-                  u.fair_use.reason === 'admin_override'
-                    ? 'member.service.fupOverrideLabel'
-                    : 'member.service.fupAdjustedLabel',
-                )}
-              </span>{' '}
+              <span className="badge badge-warning">{t(reasonKey)}</span>{' '}
             </>
           )}
-          <span className="stat-subtext mono">
-            {t('member.usage.rateCapsLabel', {
-              down: u.fair_use.rate
-                ? formatBpsMbps(String(u.fair_use.rate.down_bps))
-                : t('common.none'),
-              up: u.fair_use.rate
-                ? formatBpsMbps(String(u.fair_use.rate.up_bps))
-                : t('common.none'),
-            })}
+          {/* No rate means no fair-use cap applies now, not a speed of none. */}
+          <span className={rate ? 'stat-subtext mono' : 'stat-subtext'}>
+            {rate
+              ? t('member.usage.rateCapsLabel', {
+                  down: formatBpsMbps(String(rate.down_bps)),
+                  up: formatBpsMbps(String(rate.up_bps)),
+                })
+              : t('member.usage.noRateCap')}
           </span>
           <span className="stat-subtext mono">
             {t('member.usage.nextResetLabel', {

@@ -15,6 +15,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { speedName } from '../../lib/speedWords';
 
 // Each next step is a page the member can go to, or, for help, where to write.
 type NextStep = { label: TranslationKey; to?: string } | { support: true };
@@ -96,6 +97,8 @@ export function MemberServicePage(): React.ReactElement {
     t('common.none');
   const reasonText = deriveMemberServiceReason(me, locale);
   const supportEmail = me.connection?.support_email ?? null;
+  // Until usage answers, the speed is unknown; it is never assumed to be normal.
+  const speed = usage ? speedName(usage.fair_use, locale) : null;
 
   return (
     <div data-testid="member-service-page">
@@ -216,9 +219,15 @@ export function MemberServicePage(): React.ReactElement {
             {resetAt ? formatLocaleWithUtc(resetAt, locale) : t('common.none')}
           </span>
           <span className="metric-desc" data-testid="member-service-speed">
-            {usage?.fair_use.tier_name
-              ? (usage.fair_use.tier_name[locale] ?? usage.fair_use.tier_name['zh-TW'])
-              : t('member.service.normalSpeed')}
+            {speed
+              ? 'name' in speed
+                ? speed.name
+                : t(speed.key)
+              : t(
+                  usageQuery.error
+                    ? 'member.service.speedUnavailable'
+                    : 'member.service.speedLoading',
+                )}
           </span>
         </div>
       </div>

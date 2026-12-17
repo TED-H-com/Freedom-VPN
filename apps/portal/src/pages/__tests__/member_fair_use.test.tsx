@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -26,11 +26,12 @@ function renderPage(
   locale: Locale,
   usage = buildMemberUsageForPersona('member_throttled'),
   me = buildMemberSelfForPersona('member_active'),
+  usageReply: () => Response | Promise<Response> = () => HttpResponse.json(usage),
 ) {
   setMockPersona('member_active');
   server.use(
     http.get('/api/v1/member/me', () => HttpResponse.json(me)),
-    http.get('/api/v1/member/usage', () => HttpResponse.json(usage)),
+    http.get('/api/v1/member/usage', usageReply),
   );
   return render(
     <QueryClientProvider
@@ -333,17 +334,85 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
       expect(
         within(card).getByText(
           i === 0
-            ? '目前同一出口合計速率上限：下行 無 ／ 上行 無'
-            : 'Current per-exit combined rate cap: Down None / Up None',
+            ? '目前沒有公平使用速率上限'
+            : 'No fair-use speed cap applies right now',
           { exact: true },
         ),
       ).toBeVisible();
+      expect(card).not.toHaveTextContent(/速率上限：|rate cap:|下行 無|Down None/);
       expect(
         within(card).getByText(i === 0 ? '下次重置時間：無' : 'Next reset time: None', {
           exact: true,
         }),
       ).toBeVisible();
       expect(card).not.toHaveTextContent(' -');
+    });
+
+    for (const reason of [null, 'admin_override'] as const) {
+      it(`AdjustedWithoutTierNameIsNeverCalledNormal_${reason}_BothPages`, async () => {
+        const usage = buildMemberUsageForPersona('member_throttled');
+        Object.assign(usage.fair_use, { tier_name: null, reason, resets_at: null });
+        const adjusted = i === 0 ? '速度已調整' : 'Speed adjusted';
+        const override =
+          i === 0 ? '管理員暫時調整' : 'Temporarily adjusted by an administrator';
+        const usageView = renderPage('/member/usage', locale, usage);
+        const card = await screen.findByTestId('usage-speed-status-card');
+        expect(within(card).getByText(adjusted, { exact: true })).toBeVisible();
+        expect(card).not.toHaveTextContent(/正常速度|Normal speed/);
+        // The note names who adjusted it, and is not a second "Speed adjusted".
+        const badges = Array.from(card.querySelectorAll('.badge'), (b) => b.textContent);
+        expect(badges).toEqual(reason === 'admin_override' ? [override] : []);
+        usageView.unmount();
+
+        renderPage('/member/service', locale, usage);
+        const speed = await screen.findByTestId('member-service-speed');
+        await waitFor(() => expect(speed.textContent).toBe(adjusted));
+        expect(speed).not.toHaveTextContent(/正常速度|Normal speed/);
+      });
+    }
+
+    it('ServiceSpeedSaysLoadingUntilUsageAnswers', async () => {
+      let answer: () => void = () => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const usage = buildMemberUsageForPersona('member_active');
+      renderPage('/member/service', locale, usage, undefined, async () => {
+        await answered;
+        return HttpResponse.json(usage);
+      });
+      const speed = await screen.findByTestId('member-service-speed');
+      expect(speed.textContent).toBe(
+        i === 0 ? '正在載入速度狀態…' : 'Loading speed status…',
+      );
+      expect(speed).not.toHaveTextContent(/正常速度|Normal speed/);
+      answer();
+      await waitFor(() =>
+        expect(speed.textContent).toBe(i === 0 ? '正常速度' : 'Normal speed'),
+      );
+    });
+
+    it('ServiceSpeedSaysUnavailableWhenUsageFails', async () => {
+      renderPage('/member/service', locale, undefined, undefined, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_ERROR',
+              message: 'Internal error.',
+              request_id: 'b7c1a7e2-3f4d-4e5a-9b6c-7d8e9f0a1b2c',
+              retryable: false,
+              details: {},
+            },
+          },
+          { status: 500 },
+        ),
+      );
+      await screen.findByTestId('member-service-usage-error');
+      const speed = screen.getByTestId('member-service-speed');
+      expect(speed.textContent).toBe(
+        i === 0 ? '目前無法顯示速度狀態' : 'Speed status unavailable right now',
+      );
+      expect(speed).not.toHaveTextContent(/正常速度|Normal speed/);
     });
   });
 

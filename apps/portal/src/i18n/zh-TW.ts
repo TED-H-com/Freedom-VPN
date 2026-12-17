@@ -591,6 +591,8 @@ export const zhTW = {
   'common.duration.second.other': '{n} 秒',
   'member.service.loading': '正在載入服務狀態…',
   'member.service.normalSpeed': '正常速度',
+  'member.service.speedLoading': '正在載入速度狀態…',
+  'member.service.speedUnavailable': '目前無法顯示速度狀態',
   'member.devices.authorizedCount': '已授權裝置：{used} 台',
   'member.service.state.pending_payment': '待付款',
   'member.service.state.confirming': '開通中',
@@ -773,6 +775,7 @@ export const zhTW = {
   'member.usage.downloadLabel': '本期下行用量',
   'member.usage.speedStatusLabel': '目前速度狀態與公平使用級距',
   'member.usage.rateCapsLabel': '目前同一出口合計速率上限：下行 {down} ／ 上行 {up}',
+  'member.usage.noRateCap': '目前沒有公平使用速率上限',
   'member.usage.nextResetLabel': '下次重置時間：{resetAt}',
   'member.usage.gapWarningTitle': '用量資料提醒（{quality}）',
   'member.usage.gapWarningBody':

@@ -323,8 +323,11 @@ for (const locale of locales) {
             ? '已授權裝置名額使用量：2 / 3 台'
             : 'Authorized device quota: 2 / 3 devices',
         );
-        expect(screen.getByTestId('member-service-speed').textContent).toBe(
-          locale === 'zh-TW' ? '正常速度' : 'Normal speed',
+        // The speed line waits for usage; it never assumes a normal speed first.
+        await waitFor(() =>
+          expect(screen.getByTestId('member-service-speed').textContent).toBe(
+            locale === 'zh-TW' ? '正常速度' : 'Normal speed',
+          ),
         );
         expect(screen.getByTestId('member-service-speed')).not.toHaveTextContent(
           locale === 'zh-TW' ? 'Normal speed' : '正常速度',

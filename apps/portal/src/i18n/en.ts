@@ -640,6 +640,8 @@ export const en: Record<TranslationKey, string> = {
   'common.duration.second.other': '{n} seconds',
   'member.service.loading': 'Loading service status...',
   'member.service.normalSpeed': 'Normal speed',
+  'member.service.speedLoading': 'Loading speed status…',
+  'member.service.speedUnavailable': 'Speed status unavailable right now',
   'member.devices.authorizedCount': 'Authorized devices: {used}',
   'member.service.state.pending_payment': 'Awaiting payment',
   'member.service.state.confirming': 'Confirmation in progress',
@@ -841,6 +843,7 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.speedStatusLabel': 'Current speed status & fair-use tier',
   'member.usage.rateCapsLabel':
     'Current per-exit combined rate cap: Down {down} / Up {up}',
+  'member.usage.noRateCap': 'No fair-use speed cap applies right now',
   'member.usage.nextResetLabel': 'Next reset time: {resetAt}',
   'member.usage.gapWarningTitle': 'Usage data notice ({quality})',
   'member.usage.gapWarningBody':
