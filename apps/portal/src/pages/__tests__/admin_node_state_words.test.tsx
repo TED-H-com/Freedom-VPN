@@ -206,5 +206,84 @@ describe('admin node state words', () => {
         dict['common.notReported'],
       );
     });
+
+    it(`TestNODE01_NodePagesNameTheirSectionsInPlainWords_${locale}`, async () => {
+      const { container } = renderAt(locale, `/admin/nodes/${PRIMARY_NODE_ID}`);
+      await screen.findByTestId('admin-node-detail-page');
+      for (const key of [
+        'admin.nodeDetail.desiredVsObserved.title',
+        'admin.nodeDetail.pubActions.title',
+        'admin.nodeDetail.editForm.title',
+        'admin.nodeDetail.checks.title',
+        'admin.nodeDetail.servingRead.title',
+        'admin.nodeDetail.dnsEvidence.title',
+        'admin.nodeDetail.usageOutbox.title',
+      ] as const) {
+        expect(screen.getByRole('heading', { level: 2, name: dict[key] })).toBeVisible();
+      }
+      // No section heading uses an internal term.
+      for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+        expect(heading.textContent ?? '').not.toMatch(/evidence|outbox|\bvs\b|&|證據/i);
+      }
+      expect(screen.getByTestId('node-dns-evidence-disclaimer').textContent).toBe(
+        dict['admin.nodeDetail.dnsEvidence.disclaimer'],
+      );
+      expect(
+        within(screen.getByTestId('node-dns-policy-evidence-section')).getByText(
+          dict['admin.nodeDetail.dnsEvidence.feedsTitle'],
+        ),
+      ).toBeVisible();
+      // The usage records section names each figure in words.
+      expect(screen.getByTestId('node-usage-outbox-note').textContent).toBe(
+        dict['admin.nodeDetail.usageOutbox.informationalNote'],
+      );
+      const usage: HTMLElement = screen.getByTestId('node-usage-outbox-values');
+      const terms = Array.from(usage.querySelectorAll('dt')).map((dt) => dt.textContent);
+      expect(terms).toEqual([
+        dict['admin.nodeDetail.usageOutbox.unackedLabel'],
+        dict['admin.nodeDetail.usageOutbox.ackedThroughLabel'],
+        dict['admin.nodeDetail.usageOutbox.oldestUnackedAgeLabel'],
+        dict['admin.nodeDetail.usageOutbox.archiveBytesLabel'],
+        dict['admin.nodeDetail.usageOutbox.observedAtLabel'],
+      ]);
+      await assertAccessible(container);
+    });
+
+    it(`TestNODE01_NodePageNamesItsUpdateSectionInPlainWords_${locale}`, async () => {
+      // The mock's first node has no update; this one is in the batch.
+      renderAt(locale, `/admin/nodes/${SAFETY_FAILED_NODE_ID}`);
+      const section = await screen.findByTestId('node-update-target-evidence-section');
+      expect(
+        within(section).getByRole('heading', {
+          level: 2,
+          name: dict['admin.nodeDetail.updateEvidenceTitle'],
+        }),
+      ).toBeVisible();
+      expect(
+        within(section).getByTestId('node-detail-target-policy-gen'),
+      ).toHaveTextContent(dict['admin.updates.targetDetailPolicyGenLabel']);
+      expect(
+        within(section).getByTestId('node-detail-target-policy-refs'),
+      ).toHaveTextContent(dict['admin.updates.targetDetailPolicyRefsLabel']);
+    });
+
+    it(`TestNODE01_NodeListNamesThePublishingColumnInPlainWords_${locale}`, async () => {
+      renderAt(locale, '/admin/nodes');
+      const desired = await screen.findByTestId(
+        `node-publication-desired-${PRIMARY_NODE_ID}`,
+      );
+      expect(
+        screen.getByRole('columnheader', { name: dict['admin.nodes.col.publication'] }),
+      ).toBeVisible();
+      expect(desired.parentElement?.textContent).toBe(
+        `${dict['admin.nodes.publicationDesired']} ${dict['node.publicationIntent.published']}`,
+      );
+      expect(
+        screen.getByTestId(`node-publication-observed-${PRIMARY_NODE_ID}`).parentElement
+          ?.textContent,
+      ).toBe(
+        `${dict['admin.nodes.publicationObserved']} ${dict['node.publicationObserved.active']}`,
+      );
+    });
   }
 });

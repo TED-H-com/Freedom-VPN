@@ -714,7 +714,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Not yet reported',
     );
     await expect(page.getByTestId('target-detail-no-receipt-evidence')).toContainText(
-      'No update receipt or health checks reported for this batch yet',
+      'This node has not reported an update result or health check in this batch yet',
     );
     await expect(page.getByTestId('target-detail-previous-release-id')).toContainText(
       'Not yet reported',
@@ -963,10 +963,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Exit attached groups',
     );
     await expect(page.getByTestId('node-checks-section')).toContainText(
-      'Node local safety & health checks',
+      'Safety and health checks on the node',
     );
     await expect(page.getByTestId('node-dns-evidence-disclaimer')).toContainText(
-      'reported by the node and are never central proof of apply',
+      'Control does not treat them as proof that the policy is applied.',
     );
     await page.getByTestId('locale-switcher').selectOption('zh-TW');
 

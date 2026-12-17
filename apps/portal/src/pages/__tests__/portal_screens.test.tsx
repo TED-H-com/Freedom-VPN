@@ -1046,13 +1046,13 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
   it.each([
     {
       locale: 'zh-TW',
-      absent: '此伺服器尚未提供保留的驗證結果。',
-      empty: '這份節點回報沒有可用的驗證結果。',
+      absent: '此伺服器沒有提供最近一次的服務檢查。',
+      empty: '這份節點回報沒有服務檢查結果。',
     },
     {
       locale: 'en',
-      absent: 'This server does not provide retained verification results.',
-      empty: 'No verification result is available in this node report.',
+      absent: 'This server does not report the last serving check.',
+      empty: 'No serving check is available in this node report.',
     },
   ])('TestD164_RetainedRead_AbsentAndNullRemainDistinct_$locale', async (copy) => {
     localStorage.setItem('fvpn_portal_locale', copy.locale);
@@ -1088,7 +1088,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
   it.each([
     {
       locale: 'zh-TW',
-      title: '保留的驗證結果',
+      title: '最近一次記錄的服務檢查',
       note: '此結果記錄該次檢查，不代表節點目前可轉送流量。',
       apply: '套用設定時',
       live: '執行期間檢查',
@@ -1098,7 +1098,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     },
     {
       locale: 'en',
-      title: 'Retained verification result',
+      title: 'Last recorded serving check',
       note: 'This result describes a check at the recorded time. It does not indicate whether the node can forward traffic now.',
       apply: 'Configuration apply',
       live: 'Runtime check',
@@ -1611,11 +1611,11 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'No report yet',
     );
 
-    // State 3: field absent (OFFLINE_NODE_ID) — "not projected by this server"
+    // State 3: field absent (OFFLINE_NODE_ID) — the server does not report it yet
     renderAt(`/admin/nodes/${OFFLINE_NODE_ID}`, 'admin');
     expect(await screen.findByTestId('admin-node-detail-page')).toBeInTheDocument();
     expect(screen.getByTestId('node-usage-outbox-absent')).toHaveTextContent(
-      'Not projected by this server',
+      'This server does not report this yet',
     );
   });
 });

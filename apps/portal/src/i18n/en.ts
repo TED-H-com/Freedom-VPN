@@ -290,7 +290,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.filter.all': 'All',
   'admin.nodes.col.node': 'Name / ID / Region / State',
   'admin.nodes.col.groups': 'Allowed member groups',
-  'admin.nodes.col.publication': 'Publication intent vs observed',
+  'admin.nodes.col.publication': 'Exit publishing',
   'admin.nodes.col.controlOnline': '1. Control online',
   'admin.nodes.col.dataAvailable': '2. Data path available',
   'admin.nodes.col.policyValid': '3. Policy & isolation valid',
@@ -397,7 +397,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.title': 'Node detail: {name}',
   'admin.nodeDetail.meta':
     'Node ID: {nodeId} | Installation ID: {incarnationId} | Version: {etag}',
-  'admin.nodeDetail.desiredVsObserved.title': 'Target state vs reported state',
+  'admin.nodeDetail.desiredVsObserved.title': 'Target state and reported state',
   'admin.nodeDetail.field.setting': 'Setting',
   'admin.nodeDetail.field.desired': 'Target state',
   'admin.nodeDetail.field.observed': 'Node and route reported state',
@@ -407,7 +407,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.field.memberGroups': 'Allowed member groups',
   'admin.nodeDetail.field.capacity': 'Node total capacity (up / down)',
   'admin.nodeDetail.lastAckAt': 'Last report from the node: {time}',
-  'admin.nodeDetail.pubActions.title': 'Publish, unpublish / Disable & revoke identity',
+  'admin.nodeDetail.pubActions.title': 'Publish, unpublish or stop forwarding',
   'admin.nodeDetail.pubActions.publishBtn': 'Publish exit',
   'admin.nodeDetail.pubActions.disableBtn': 'Stop exit forwarding',
   'admin.nodeDetail.pubActions.reason':
@@ -432,7 +432,7 @@ export const en: Record<TranslationKey, string> = {
     'Retiring cannot be undone. The node stops serving members, its identity is revoked and it cannot be enrolled again. Usage history and audit records are kept.',
   'admin.nodeDetail.retire.confirm': 'Retire node',
   'admin.nodeDetail.retire.cancel': 'Keep the node',
-  'admin.nodeDetail.editForm.title': 'Edit node classification & capacity',
+  'admin.nodeDetail.editForm.title': 'Change node settings',
   'admin.nodeDetail.editForm.name': 'Display name',
   'admin.nodeDetail.editForm.region': 'Region',
   'admin.nodeDetail.editForm.groups': 'Allowed member groups',
@@ -559,24 +559,24 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.col.onlineAtStart': 'Online when the batch started',
   'admin.updates.col.versions': 'Current → target release (last good)',
   'admin.updates.col.bucket': 'Progress',
-  'admin.updates.col.policyEvidence': 'Applied policy evidence',
+  'admin.updates.col.policyEvidence': 'Policy the node applied',
   'admin.updates.col.error': 'Error code / Last reported',
   'admin.updates.col.actions': 'Details',
   'admin.updates.evidenceNotReported': 'Not yet reported',
   'admin.updates.evidenceUnavailable': 'Could not load',
   'admin.updates.discoveryFailed':
     'Could not check whether an update is already running. Look up a batch by its ID below, or try again.',
-  'admin.updates.inspectTargetBtn': 'Inspect target',
-  'admin.updates.targetDetailTitle': 'Batch node detail & policy evidence: {hostname}',
+  'admin.updates.inspectTargetBtn': 'Show details',
+  'admin.updates.targetDetailTitle': 'Update details for {hostname}',
   'admin.updates.openNodePage': 'Open node page',
   'admin.updates.targetDetailPolicyGenLabel':
-    'Policy generation confirmed by the candidate',
+    'Policy generation the node applied in this update',
   'admin.updates.targetDetailPolicyRefsLabel':
-    'Policy references confirmed by the candidate',
-  'admin.nodeDetail.updateEvidenceTitle': 'Node update target & policy evidence',
+    'Policy revisions the node applied in this update',
+  'admin.nodeDetail.updateEvidenceTitle': "This node's update",
   'admin.nodeDetail.openBatch': 'Open update batch',
   'admin.nodeDetail.updateBatchUnreadable':
-    "The update batch could not be loaded, so this node's update evidence is unknown.",
+    "The update batch could not be loaded, so this node's update state and the policy it applied are unknown.",
   'admin.nodeDetail.updateRetry.title': "This node's update failed",
   'admin.nodeDetail.updateRetry.explain':
     'Control allows another try. A retry starts the update again on this node only, and the other nodes in the batch are not touched.',
@@ -1229,20 +1229,20 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.attachedGroups.simulateConflictBtn':
     'Simulate Someone Else Changing Publication or Groups',
 
-  'admin.nodeDetail.checks.title': 'Node local safety & health checks',
+  'admin.nodeDetail.checks.title': 'Safety and health checks on the node',
   'admin.nodeDetail.checks.col.name': 'Check',
   'admin.nodeDetail.checks.col.status': 'Status',
   'admin.nodeDetail.checks.col.errorCode': 'Error code',
   'admin.nodeDetail.checks.col.detail': 'Details',
   'admin.nodeDetail.checks.col.observedAt': 'Observed at',
   'admin.nodeDetail.checks.empty': 'No node checks reported yet',
-  'admin.nodeDetail.servingRead.title': 'Retained verification result',
+  'admin.nodeDetail.servingRead.title': 'Last recorded serving check',
   'admin.nodeDetail.servingRead.note':
     'This result describes a check at the recorded time. It does not indicate whether the node can forward traffic now.',
   'admin.nodeDetail.servingRead.absent':
-    'This server does not provide retained verification results.',
+    'This server does not report the last serving check.',
   'admin.nodeDetail.servingRead.null':
-    'No verification result is available in this node report.',
+    'No serving check is available in this node report.',
   'admin.nodeDetail.servingRead.readAt': 'Read time',
   'admin.nodeDetail.servingRead.source': 'Check stage',
   'admin.nodeDetail.servingRead.apply': 'Configuration apply',
@@ -1327,9 +1327,9 @@ export const en: Record<TranslationKey, string> = {
     'Skip the range check on this screen and let the server validate the value',
 
   // Follow-up 8: Typed DNS Policy Evidence (D-056) & Rolled-Back Candidate Health (D-062)
-  'admin.nodeDetail.dnsEvidence.title': 'Node-reported DNS policy evidence',
+  'admin.nodeDetail.dnsEvidence.title': 'DNS policy the node reports applying',
   'admin.nodeDetail.dnsEvidence.disclaimer':
-    'Note: These values are reported by the node and are never central proof of apply.',
+    'The node reports these values. Control does not treat them as proof that the policy is applied.',
   'admin.nodeDetail.dnsEvidence.notReported': 'Not yet reported',
   'admin.nodeDetail.dnsEvidence.documentId': 'Resolver document ID',
   'admin.nodeDetail.dnsEvidence.contentSha256': 'Document content SHA-256',
@@ -1341,7 +1341,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.dnsEvidence.result.notRun': 'Not run',
   'admin.nodeDetail.dnsEvidence.appliedAt': 'Applied at',
   'admin.nodeDetail.dnsEvidence.errorCode': 'Error code',
-  'admin.nodeDetail.dnsEvidence.feedsTitle': 'Node-reported threat feed summary',
+  'admin.nodeDetail.dnsEvidence.feedsTitle': 'Threat feeds the node reports',
   'admin.nodeDetail.dnsEvidence.feedsEmpty': 'No threat feeds attached',
 
   'admin.updates.rollbackHealth.sectionTitle':
@@ -1355,9 +1355,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.rollbackHealth.restoredNullNotice':
     'Restored release health checks not reported',
   'admin.updates.rollbackHealth.noReceiptEvidenceTitle':
-    'Node update receipt & health evidence',
+    'Update result and health checks',
   'admin.updates.rollbackHealth.noReceiptEvidenceNotice':
-    'No update receipt or health checks reported for this batch yet',
+    'This node has not reported an update result or health check in this batch yet',
 
   // Follow-up 11: Operator Fleet Configuration Settings (D-065, §16.3)
   'nav.admin.settings': 'Fleet Settings',
@@ -1455,7 +1455,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.viewMemberDevicesLink': 'Manage this member’s devices',
   'admin.memberDetail.viewUnconfirmedDevicesLink':
     'View all devices needing re-authorization',
-  'admin.nodeDetail.usageOutbox.title': 'Usage outbox',
+  'admin.nodeDetail.usageOutbox.title': 'Usage records on the node',
   'admin.nodeDetail.installs.title': 'Installs of this node',
   'admin.nodeDetail.installs.explain':
     'Each time the node agent enrolls with a one-time token, control records a new install. Usage stays with the install that reported it.',
@@ -1474,16 +1474,18 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.installs.lastReport': 'Last report: {time}',
   'admin.nodeDetail.installs.noReport': 'Last report: none yet',
   'admin.nodeDetail.usageOutbox.informationalNote':
-    'Local usage queue from the node’s latest report. These values do not determine node safety or serviceability.',
-  'admin.nodeDetail.usageOutbox.absent': 'Not projected by this server',
+    'From the node’s latest report. These figures do not affect whether the node is safe or can serve members.',
+  'admin.nodeDetail.usageOutbox.absent': 'This server does not report this yet',
   'admin.nodeDetail.usageOutbox.null': 'No report yet',
-  'admin.nodeDetail.usageOutbox.unackedLabel': 'Unacked events / bytes',
+  'admin.nodeDetail.usageOutbox.unackedLabel':
+    'Records and bytes control has not confirmed',
   'admin.nodeDetail.usageOutbox.ackedThroughLabel':
-    'Acked-through / last durable sequence',
+    'Record numbers confirmed by control / saved on the node',
   'admin.nodeDetail.usageOutbox.oldestUnackedAgeLabel':
-    'Oldest unacked age at observation',
-  'admin.nodeDetail.usageOutbox.archiveBytesLabel': 'Archive bytes',
-  'admin.nodeDetail.usageOutbox.observedAtLabel': 'Observed at',
+    'Age of the oldest unconfirmed record when reported',
+  'admin.nodeDetail.usageOutbox.archiveBytesLabel':
+    'Size of confirmed records kept on the node',
+  'admin.nodeDetail.usageOutbox.observedAtLabel': 'Reported at',
   'errorBoundary.body':
     'Try again. If it keeps happening, reload the page, and ask for help if that does not fix it.',
   'errorBoundary.details': 'Technical details',
@@ -1888,8 +1890,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.checkName.policySignature': 'Signed policy',
   'admin.nodeDetail.checkName.releaseSupported': 'Supported release',
   'admin.nodeDetail.checkName.storage': 'Storage',
-  'admin.nodes.publicationDesired': 'Desired:',
-  'admin.nodes.publicationObserved': 'Observed:',
+  'admin.nodes.publicationDesired': 'Target:',
+  'admin.nodes.publicationObserved': 'Reported:',
   'admin.policies.confirmSummary':
     'Definition {code} ({type}) · version "{etag}" · active revision {active} → target revision #{target} ({targetId})',
   'admin.policies.currentRevisionTitle': 'Current active revision ({revision})',

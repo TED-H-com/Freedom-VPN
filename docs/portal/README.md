@@ -106,7 +106,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 - **Read-only node `usage_outbox` block (`AdminNodeDetailPage.tsx`, `NodeDetail.usage_outbox`, D-077, SECOPS-19):**
   - Informational only (`node-usage-outbox-section`): no alarm colouring (`badge-danger` / `alert-danger`), no thresholds, and never affects `safety_status` or serviceability.
   - Renders all three states explicitly:
-    1. Field absent (`!('usage_outbox' in node)` / `undefined`): `此伺服器尚未提供此欄位` / `Not projected by this server` (`node-usage-outbox-absent`).
+    1. Field absent (`!('usage_outbox' in node)` / `undefined`): `此伺服器尚未提供這項資料` / `This server does not report this yet` (`node-usage-outbox-absent`).
     2. `null`: `尚無回報紀錄` / `No report yet` (`node-usage-outbox-null`).
     3. Object (`NodeUsageOutbox`): unacked count / bytes (`unacked_event_count` / `unacked_payload_bytes`), acked-through / last durable seq (`central_acked_through` / `last_durable_event_seq`), oldest unacked age computed relative to `observed_at`, archive bytes (`acked_archive_bytes`), and `observed_at` (`node-usage-outbox-values`).
 - **A new enrollment code (`AdminAddNodePage.tsx`, `POST /api/v1/admin/enrollments`):**
@@ -1000,6 +1000,27 @@ words. Each override row opens its member's page, and its `移除` / `Remove`
 button names the member to screen readers. `TestFUP04_*` in
 `src/pages/__tests__/admin_fup_plan.test.tsx` and
 `src/lib/__tests__/fup_override.test.ts` cover both languages.
+
+### 9zt. Node and update section names (§18.1, NODE01)
+
+The node page, the node list and the update page name their sections in
+plain words instead of internal terms such as "policy evidence", "usage
+outbox" or "publication intent vs observed". The node page reads
+`這個節點的更新` / `This node's update`, `上架、設為未上架或停用出口轉送` /
+`Publish, unpublish or stop forwarding`, `修改節點設定` / `Change node settings`,
+`節點上的安全與健康檢查` / `Safety and health checks on the node`,
+`最近一次記錄的服務檢查` / `Last recorded serving check`,
+`節點回報套用的 DNS 政策` / `DNS policy the node reports applying` and
+`節點上的用量紀錄` / `Usage records on the node`, and the usage records
+section names each figure, such as `控制台尚未確認的紀錄數／位元組` /
+`Records and bytes control has not confirmed`. The node list's column reads
+`出口上架狀態` / `Exit publishing` with `目標：` / `Target:` and `回報：` /
+`Reported:`, and the update page names a node's details
+`{hostname} 的更新詳情` / `Update details for {hostname}` and its policy
+column `節點套用的政策` / `Policy the node applied`. A node that has not
+reported an update result says so for that node, not for the whole batch.
+`TestNODE01_*` in `src/pages/__tests__/admin_node_state_words.test.tsx`
+covers both languages.
 
 ### 10. Node summary (§18.1)
 
