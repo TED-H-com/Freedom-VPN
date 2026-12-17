@@ -9,6 +9,7 @@ import type {
   BillingPortalSessionRequest,
   CheckoutSessionRequest,
   EnrollmentCreateRequest,
+  EnrollmentRecord,
   EntitlementGrant,
   FleetConfigUpdate,
   GrantCreateRequest,
@@ -184,6 +185,12 @@ function retireActiveInstall(nodeId: string, at: string): void {
       install.retire_reason = 'revocation';
     }
   }
+}
+
+// Stores an enrollment the way control would return it, for screens that read
+// one in a state the add node flow cannot reach, such as a used code.
+export function setMockEnrollment(record: EnrollmentRecord): void {
+  state.enrollments[record.enrollment_id] = structuredClone(record);
 }
 
 export function setMockNodeIncarnations(nodeId: string, items: NodeIncarnation[]): void {

@@ -431,8 +431,7 @@ export const zhTW = {
     '這個瀏覽器無法自動複製。請選取上方的啟用碼後自行複製。',
   'admin.enrollment.oneTime.viewStatusBtn': '隱藏啟用碼並查看狀態',
   'admin.enrollment.detail.title': '啟用碼狀態查詢',
-  'admin.enrollment.detail.secretGone':
-    '啟用碼只在建立當下顯示一次，之後無法再讀取。若遺失，請撤銷此啟用碼並重新建立。',
+  'admin.enrollment.detail.secretGone': '啟用碼只在建立當下顯示一次，之後無法再讀取。',
   'admin.enrollment.detail.stateLabel': '目前狀態：{state}',
   'admin.enrollment.detail.revokeBtn': '撤銷未使用的啟用碼',
   'admin.enrollment.state.pending': '尚未使用',
@@ -1317,6 +1316,15 @@ export const zhTW = {
   'admin.enrollment.detail.secretAvailable': '密鑰仍可檢視',
   'admin.enrollment.detail.consumedAt': '使用時間',
   'admin.enrollment.detail.revokedAt': '撤銷時間',
+  'admin.enrollment.detail.secretLost':
+    '若在節點使用前遺失啟用碼，請撤銷此啟用碼並重新建立。',
+  'admin.enrollment.detail.preinstalledNetwork':
+    '放好啟用碼的設備第一次開機時會自動報到。設備所在的網路必須能提供位址與 DNS，設備時間必須正確，並且要能連到控制端點。設備無法自動通過強制登入頁面（captive portal）、企業登入頁，或封鎖對外連線的網路。',
+  'admin.enrollment.detail.deliveryInstaller': '安裝腳本',
+  'admin.enrollment.detail.deliveryPreinstalled': '預裝設備',
+  'admin.enrollment.detail.plannedGroups': '預定群組',
+  'admin.enrollment.detail.notes': '備註',
+  'admin.enrollment.detail.createdAt': '建立時間',
   'admin.enrollment.revoke.title': '要撤銷這個啟用碼嗎？',
   'admin.enrollment.revoke.explain':
     '帶有這個啟用碼的安裝指令會失效，任何節點都無法再用它註冊。此動作無法復原；之後要安裝節點，請建立新的啟用碼。',

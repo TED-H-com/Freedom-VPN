@@ -677,6 +677,22 @@ image keeps no code, and that each box needs its own code, as
 `src/pages/__tests__/admin_enrollment_code_banner.test.tsx` check both
 languages.
 
+### 9zb. What the enrollment page shows (§18.2, AT06)
+
+The enrollment page names how the code was meant to reach the node (install
+script or pre-installed box), the planned groups by name, the notes, and when
+the enrollment was made, and it opens the node the enrollment reserved. It
+still says the code cannot be read again; the advice to revoke a lost code and
+make a new one shows only while nobody has used it. While a pre-installed
+box's code is unused, the page says what the box needs to enroll by itself on
+first start: a network that gives it an address and DNS, the correct time, and
+a way to reach control. It also says the box cannot get past a captive portal,
+a sign-in page or a network that blocks outgoing connections.
+`TestAT06_TheEnrollmentPageNamesItsDeliveryGroupsNotesAndNode_*`,
+`TestAT06_AnInstallerCodeHasNoBoxNetworkNote_*` and
+`TestAT06_AUsedCodeDropsTheLostCodeAdviceAndTheNetworkNote_*` in
+`src/pages/__tests__/admin_enrollment_words.test.tsx` check both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

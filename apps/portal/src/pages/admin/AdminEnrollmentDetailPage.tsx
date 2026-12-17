@@ -9,11 +9,13 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import { enrollmentBadgeClass, enrollmentStateLabel } from '../../lib/enrollmentWords';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { useGroupName } from '../../lib/useGroupName';
 
 export function AdminEnrollmentDetailPage(): React.ReactElement {
   const { enrollmentId = '' } = useParams<{ enrollmentId: string }>();
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
+  const groupName = useGroupName();
   const [actionError, setActionError] = useState<unknown>(null);
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
@@ -105,8 +107,19 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
         role="status"
         data-testid="enrollment-secret-gone-notice"
       >
-        {t('admin.enrollment.detail.secretGone')}
+        <p style={{ margin: 0 }}>{t('admin.enrollment.detail.secretGone')}</p>
+        {record.state === 'pending' && (
+          <p style={{ margin: '0.5rem 0 0' }} data-testid="enrollment-secret-lost">
+            {t('admin.enrollment.detail.secretLost')}
+          </p>
+        )}
       </div>
+
+      {record.state === 'pending' && record.delivery === 'preinstalled' && (
+        <div className="alert alert-info" data-testid="enrollment-preinstalled-network">
+          {t('admin.enrollment.detail.preinstalledNetwork')}
+        </div>
+      )}
 
       <ApiErrorAlert error={actionError} testId="enrollment-revoke-error" />
 
@@ -126,6 +139,48 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
             </dt>
             <dd data-testid="enrollment-planned-region">
               {record.region ?? t('common.none')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.enrollment.form.delivery')}</dt>
+            <dd data-testid="enrollment-delivery" data-value={record.delivery}>
+              {t(
+                record.delivery === 'installer'
+                  ? 'admin.enrollment.detail.deliveryInstaller'
+                  : 'admin.enrollment.detail.deliveryPreinstalled',
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.enrollment.detail.plannedGroups')}
+            </dt>
+            <dd data-testid="enrollment-planned-groups">
+              {record.member_group_ids.length === 0 ? (
+                <span className="text-muted">
+                  {t('admin.nodeDetail.attachedGroups.none')}
+                </span>
+              ) : (
+                <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  {record.member_group_ids.map((gid) => (
+                    <span key={gid} className="badge badge-info">
+                      {groupName(gid)}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.enrollment.detail.notes')}</dt>
+            <dd data-testid="enrollment-notes" style={{ whiteSpace: 'pre-wrap' }}>
+              {record.notes ?? t('common.none')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.enrollment.detail.createdAt')}</dt>
+            <dd data-testid="enrollment-created-at">
+              {formatLocaleWithUtc(record.created_at, locale)}
             </dd>
           </div>
           <div>
@@ -163,6 +218,12 @@ export function AdminEnrollmentDetailPage(): React.ReactElement {
             </div>
           )}
         </dl>
+
+        <p>
+          <Link to={`/admin/nodes/${record.node_id}`} data-testid="enrollment-node-link">
+            {t('admin.updates.openNodePage')}
+          </Link>
+        </p>
 
         {record.state === 'pending' && (
           <button

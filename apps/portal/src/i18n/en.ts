@@ -460,7 +460,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.oneTime.viewStatusBtn': 'Hide the code and show its status',
   'admin.enrollment.detail.title': 'Enrollment status record',
   'admin.enrollment.detail.secretGone':
-    'The enrollment code is shown only once, when it is created, and cannot be read again. If it is lost, revoke this enrollment and create a new one.',
+    'The enrollment code is shown only once, when it is created, and cannot be read again.',
   'admin.enrollment.detail.stateLabel': 'Current state: {state}',
   'admin.enrollment.detail.revokeBtn': 'Revoke unused enrollment token',
   'admin.enrollment.state.pending': 'Not used yet',
@@ -1421,6 +1421,15 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.detail.secretAvailable': 'Secret still viewable',
   'admin.enrollment.detail.consumedAt': 'Used at',
   'admin.enrollment.detail.revokedAt': 'Revoked at',
+  'admin.enrollment.detail.secretLost':
+    'If the code is lost before a node uses it, revoke this enrollment and create a new one.',
+  'admin.enrollment.detail.preinstalledNetwork':
+    'The box enrolls by itself the first time it starts with the code in place. Its network must give it an address and DNS, its clock must show the correct time, and it must be able to reach control. It cannot get past a captive portal, a sign-in page or a network that blocks outgoing connections.',
+  'admin.enrollment.detail.deliveryInstaller': 'Install script',
+  'admin.enrollment.detail.deliveryPreinstalled': 'Pre-installed box',
+  'admin.enrollment.detail.plannedGroups': 'Planned groups',
+  'admin.enrollment.detail.notes': 'Notes',
+  'admin.enrollment.detail.createdAt': 'Created',
   'admin.enrollment.revoke.title': 'Revoke this enrollment?',
   'admin.enrollment.revoke.explain':
     'The install command that carries this enrollment code stops working, and no node can enroll with it. This cannot be undone; create a new enrollment to install the node later.',
