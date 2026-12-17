@@ -395,6 +395,16 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     expect(gone.headers()['x-frame-options']).toBe('DENY');
   });
 
+  test('TestSEC01_ProductionBuildShipsNoMockServiceWorker', async ({ request }) => {
+    // The stack serves the production build. Only the dev server registers the
+    // mock service worker, so the build leaves it out and its address is just
+    // another page address that gets the portal page.
+    const response = await request.get(`${BASE_URL}/mockServiceWorker.js`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('text/html');
+    expect(await response.text()).not.toContain('Mock Service Worker');
+  });
+
   test('TestOperator_NodePatchAnd412PreconditionConflict', async ({ page, request }) => {
     const holdRes = await request.post(`${BASE_URL}/__e2e/hold-node-observations`, {
       data: { hold: true },

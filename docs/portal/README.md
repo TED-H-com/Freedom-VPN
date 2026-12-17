@@ -41,6 +41,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 ### 4. Production Bundle Isolation vs. Contract-Backed MSW Mocks (`src/mocks/`)
 - Production builds (`npm run build`, `import.meta.env.PROD === true`) tree-shake out MSW, mock handlers, and the top-bar persona switcher (`src/main.tsx`, `src/context/SessionContext.tsx`, `src/components/layout/AppLayout.tsx`).
 - Mock mode is enabled **only** in non-production environments when `VITE_API_MOCK=1` (or `MODE === 'test'` in Vitest).
+- Only the dev server registers the mock service worker; `src/main.tsx` skips it in every build. `vite.config.ts` therefore removes `mockServiceWorker.js`, which Vite copies from `public/`, from the build output, so the production site carries no worker that could answer the portal's requests itself. `TestSEC01_ProductionBuildShipsNoMockServiceWorker` in `e2e/portal.spec.ts` checks the built portal the live stack serves.
 - `src/mocks/data.ts` imports canonical valid JSON fixtures directly from `contracts/examples/valid/*.json`.
 - `src/mocks/handlers.ts` serves responses derived from those fixtures so mock responses cannot drift from `contracts/openapi.yaml`.
 - `src/mocks/__tests__/contract_examples.test.ts` verifies every imported example's required keys, decimal-string fields (`^(0|[1-9][0-9]*)$`), UTC RFC 3339 timestamps ending in `Z`, and enum values against the generated union members.
