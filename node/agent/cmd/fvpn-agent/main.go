@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
+	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 )
 
 func main() {
@@ -27,7 +28,9 @@ func main() {
 	case "step":
 		os.Exit(run(os.Args[2:], false))
 	case "version":
-		fmt.Println("fvpn-agent dev")
+		// The release this node runs is agent_release in agent.json, which the
+		// node reports to control; this names the build of the binary itself.
+		fmt.Println(buildinfo.Line("fvpn-agent"))
 	case "usage":
 		os.Exit(usageCommand(os.Args[2:]))
 	default:

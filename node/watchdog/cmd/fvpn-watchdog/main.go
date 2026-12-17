@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/watchdog"
+	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 )
 
 func main() {
@@ -22,7 +23,7 @@ func main() {
 	case "run", "once":
 		os.Exit(run(os.Args[1], os.Args[2:]))
 	case "version":
-		fmt.Println("fvpn-watchdog dev")
+		fmt.Println(buildinfo.Line("fvpn-watchdog"))
 	default:
 		usage()
 		os.Exit(2)
@@ -31,6 +32,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: fvpn-watchdog run|once -config path")
+	fmt.Fprintln(os.Stderr, "       fvpn-watchdog version")
 }
 
 func run(cmd string, args []string) int {

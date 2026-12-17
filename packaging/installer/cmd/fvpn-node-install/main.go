@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/packaging/installer"
+	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 	"golang.org/x/sys/unix"
 )
 
@@ -20,18 +21,23 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+const usageLine = "usage: fvpn-node-install <install|check|upgrade|remove|reenroll|image-prepare|firstboot|verify-archive|netbird-up|version>"
+
 func run(args []string, stdout, stderr io.Writer) int {
 	if err := installer.RejectTokenArgv(args); err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return installer.ExitUsage
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: fvpn-node-install <install|check|upgrade|remove|reenroll|image-prepare|firstboot|verify-archive|netbird-up|version>")
+		fmt.Fprintln(stderr, usageLine)
 		return installer.ExitUsage
 	}
 	switch args[0] {
-	case "version", "-h", "--help", "help":
-		fmt.Fprintln(stdout, "fvpn-node-install dev")
+	case "version":
+		fmt.Fprintln(stdout, buildinfo.Line("fvpn-node-install"))
+		return installer.ExitOK
+	case "-h", "--help", "help":
+		fmt.Fprintln(stdout, usageLine)
 		return installer.ExitOK
 	case "install":
 		return cmdInstall(args[1:], stdout, stderr)

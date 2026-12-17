@@ -303,6 +303,10 @@ It then enrolls with the new token, shreds the token file, refreshes `updater.js
 
 Member units are disabled so a clone does not start `fvpn-node-netbird-up` before a setup key exists. `fvpn-node-firstboot.service` stays enabled. It runs when `/var/lib/vpn-node/firstboot.token` exists and `node.json` does not. Place that token, mode 0600, before the first boot. The unit calls `fvpn-node-install firstboot`, which enrolls at the recorded `enroll_url` (or `agent.json`'s control URL when none is recorded), enables the member units, and starts them. `image-prepare` keeps the recorded `enroll_url`. The token is not stored in the image. Firstboot refreshes the updater identity while retaining the original verified baseline. Its systemd oneshot starts the member units synchronously after enrollment, so it has no `Before=fvpn-agent` ordering that could deadlock those start jobs. Clones must receive distinct enrollment credentials and obtain distinct incarnations; seed evidence is release evidence, not node identity.
 
+## version
+
+`fvpn-node-install version`, `fvpn-agent version` and `fvpn-watchdog version` print one line naming the program and the build it was compiled from, read from the Go build information in the binary: the module version Go stamped from the source tree (a tag such as `v1.4.0`, a pseudo-version for an untagged commit, or `(devel)` when no version control information was available) and, when the build recorded it, the first twelve characters of the source commit, marked `modified` when the tree had uncommitted changes. For example `fvpn-agent v1.4.0 (commit 0123456789ab)`. The release a node runs is still `agent_release` in `agent.json`, which the node reports to control. `fvpn-node-install -h` prints its usage line.
+
 ## Directories
 
 | Path | Mode | Role |
