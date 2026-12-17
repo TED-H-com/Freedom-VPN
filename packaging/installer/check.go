@@ -36,6 +36,10 @@ type CheckReport struct {
 	Netbird        NetbirdStatus     `json:"netbird"`
 	Marker         MarkerStatus      `json:"installer_marker"`
 	Drifts         []string          `json:"drifts"`
+
+	// reasons says each drift in words for the text form. JSON keeps the
+	// drift codes alone.
+	reasons []string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -211,6 +215,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		rep.Status = statusHealthy
 		return rep, nil
 	}
+	rep.reasons = driftReasons(rep, l)
 	return rep, errf(ExitDrifted, "drifted", "%s", strings.Join(rep.Drifts, ", "))
 }
 
@@ -338,6 +343,9 @@ func (r *CheckReport) Text() string {
 		b.WriteString("drifts: none\n")
 	} else {
 		fmt.Fprintf(&b, "drifts: %s\n", strings.Join(r.Drifts, ", "))
+		for _, reason := range r.reasons {
+			fmt.Fprintf(&b, "  %s\n", reason)
+		}
 	}
 	return b.String()
 }
