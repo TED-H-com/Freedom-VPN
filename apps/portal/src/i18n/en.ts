@@ -444,7 +444,16 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.oneTime.bannerTitle':
     'Your enrollment code is ready. It is shown only this once.',
   'admin.enrollment.oneTime.securityNote':
-    "Only a hash of the enrollment code is stored, and this page is never cached. The code is not written to browser storage, the address bar or logs. Copy it now into one node's config file; do not paste it into a command that stays in your shell history.",
+    'Only a hash of the enrollment code is stored, and this page is never cached. The code is not written to browser storage, the address bar or logs. Copy it now, because it is not shown again, and never put it on a command line, where it would stay in your shell history.',
+  'admin.enrollment.oneTime.useTitle': 'How to use the code',
+  'admin.enrollment.oneTime.useOnce':
+    'The code enrolls one node, once. It works until {time}.',
+  'admin.enrollment.oneTime.useInstaller':
+    "On the node, run the installer's install command and type the code when it asks for it; what you type is not shown. You can instead save the code in a file that only root can read (mode 0600) and pass that file with --token-file. The installer removes the file once the node has enrolled.",
+  'admin.enrollment.oneTime.useReenroll':
+    "If the node still has its earlier installation, save the code in a file with mode 0600 and run the installer's reenroll command with --token-file instead.",
+  'admin.enrollment.oneTime.usePreinstalled':
+    'Before the box first starts, save the code on it as /var/lib/vpn-node/firstboot.token, readable only by root (mode 0600). The box enrolls when it first starts, and the code is not kept in the image. Give every box its own code.',
   'admin.enrollment.oneTime.copyBtn': 'Copy the code',
   'admin.enrollment.oneTime.copyFailed':
     'Copying did not work in this browser. Select the code above and copy it yourself.',

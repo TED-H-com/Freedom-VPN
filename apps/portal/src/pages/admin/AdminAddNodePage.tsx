@@ -6,10 +6,11 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { useCopyText } from '../../lib/copyText';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { loadRetry } from '../../lib/loadRetry';
 
 export function AdminAddNodePage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [delivery, setDelivery] = useState<'preinstalled' | 'installer'>('preinstalled');
   const [reinstallNodeId, setReinstallNodeId] = useState('');
   // Every field starts empty: the node's name, region and groups are the
@@ -29,6 +30,9 @@ export function AdminAddNodePage(): React.ReactElement {
   // Held strictly in volatile component memory only (§18.2); never persisted to storage or URL.
   const [createdEnrollment, setCreatedEnrollment] =
     useState<EnrollmentCreateResponse | null>(null);
+  // Whether that code reinstalls an existing node, which may still hold its
+  // earlier installation and then uses the installer's reenroll command.
+  const [createdForReinstall, setCreatedForReinstall] = useState(false);
   const tokenCopy = useCopyText();
   const bannerHeadingRef = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState<unknown>(null);
@@ -58,6 +62,7 @@ export function AdminAddNodePage(): React.ReactElement {
         notes: notes.trim() || undefined,
       });
       setCreatedEnrollment(response);
+      setCreatedForReinstall(reinstallNodeId.trim() !== '');
     } catch (err) {
       setError(err);
     }
@@ -140,6 +145,35 @@ export function AdminAddNodePage(): React.ReactElement {
               {t('admin.enrollment.oneTime.copyFailed')}
             </div>
           )}
+
+          {/* How the code reaches the node: never on a command line (§18.2). */}
+          <div style={{ marginTop: '1rem' }} data-testid="one-time-enrollment-use">
+            <h3>{t('admin.enrollment.oneTime.useTitle')}</h3>
+            <p data-testid="one-time-enrollment-valid-until">
+              {t('admin.enrollment.oneTime.useOnce', {
+                time: formatLocaleWithUtc(
+                  createdEnrollment.enrollment.expires_at,
+                  locale,
+                ),
+              })}
+            </p>
+            {createdEnrollment.enrollment.delivery === 'installer' ? (
+              <>
+                <p data-testid="one-time-enrollment-use-installer">
+                  {t('admin.enrollment.oneTime.useInstaller')}
+                </p>
+                {createdForReinstall && (
+                  <p data-testid="one-time-enrollment-use-reenroll">
+                    {t('admin.enrollment.oneTime.useReenroll')}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p data-testid="one-time-enrollment-use-preinstalled">
+                {t('admin.enrollment.oneTime.usePreinstalled')}
+              </p>
+            )}
+          </div>
         </section>
       )}
 

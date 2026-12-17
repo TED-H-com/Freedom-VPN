@@ -126,3 +126,98 @@ describe('New enrollment code panel (§6.1, §18.2)', () => {
     }, 20000);
   }
 });
+
+// The panel says how the code reaches the node for its delivery, never on a
+// command line, and until when it works (§18.2).
+const USE = {
+  en: {
+    note: 'never put it on a command line, where it would stay in your shell history.',
+    once: 'The code enrolls one node, once. It works until',
+    installer: 'pass that file with --token-file',
+    reenroll: "run the installer's reenroll command with --token-file instead.",
+    preinstalled: 'save the code on it as /var/lib/vpn-node/firstboot.token',
+  },
+  'zh-TW': {
+    note: '也不要把它放在命令列中，以免留在命令列歷史。',
+    once: '這組啟用碼只能讓一台節點報到一次，有效至',
+    installer: '再以 --token-file 指定該檔案',
+    reenroll: '再以 --token-file 執行安裝程式的 reenroll 指令。',
+    preinstalled: '把啟用碼存到設備上的「/var/lib/vpn-node/firstboot.token」',
+  },
+} as const;
+
+describe('How to use a new enrollment code (§18.2)', () => {
+  for (const locale of ['en', 'zh-TW'] as const) {
+    const words = USE[locale];
+
+    it(`TestAT06_APreinstalledBoxCodeGoesInTheFirstBootFile_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderAddNodePage(locale);
+      await screen.findByTestId('admin-add-node-page');
+      await user.click(screen.getByTestId('create-enrollment-submit-btn'));
+
+      const use = await screen.findByTestId('one-time-enrollment-use');
+      const banner = screen.getByTestId('one-time-enrollment-banner');
+      expect(banner).toHaveTextContent(words.note);
+      // The code is no longer said to go into a config file.
+      expect(banner).not.toHaveTextContent(/config file|設定檔/);
+      expect(
+        within(use).getByTestId('one-time-enrollment-valid-until'),
+      ).toHaveTextContent(words.once);
+      expect(
+        within(use).getByTestId('one-time-enrollment-valid-until'),
+      ).toHaveTextContent('(2026-11-04T15:00:00Z)');
+      expect(
+        within(use).getByTestId('one-time-enrollment-use-preinstalled'),
+      ).toHaveTextContent(words.preinstalled);
+      expect(
+        within(use).queryByTestId('one-time-enrollment-use-installer'),
+      ).not.toBeInTheDocument();
+      expect(
+        within(use).queryByTestId('one-time-enrollment-use-reenroll'),
+      ).not.toBeInTheDocument();
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestAT06_AnInstallerCodeIsTypedAtThePromptOrReadFromAFile_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderAddNodePage(locale);
+      await screen.findByTestId('admin-add-node-page');
+      await user.selectOptions(screen.getByTestId('enr-delivery-select'), 'installer');
+      await user.click(screen.getByTestId('create-enrollment-submit-btn'));
+
+      const use = await screen.findByTestId('one-time-enrollment-use');
+      expect(
+        within(use).getByTestId('one-time-enrollment-use-installer'),
+      ).toHaveTextContent(words.installer);
+      expect(
+        within(use).queryByTestId('one-time-enrollment-use-preinstalled'),
+      ).not.toBeInTheDocument();
+      // A new node has no earlier installation to re-enroll.
+      expect(
+        within(use).queryByTestId('one-time-enrollment-use-reenroll'),
+      ).not.toBeInTheDocument();
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestAT07_AReinstallCodeAlsoNamesTheReenrollCommand_${locale}`, async () => {
+      const user = userEvent.setup();
+      renderAddNodePage(locale);
+      await screen.findByTestId('admin-add-node-page');
+      await user.selectOptions(screen.getByTestId('enr-delivery-select'), 'installer');
+      await user.type(
+        screen.getByTestId('enr-reinstall-node-id-input'),
+        '93bc18d9-26c2-4ec4-bf5b-0c70df89b0cb',
+      );
+      await user.click(screen.getByTestId('create-enrollment-submit-btn'));
+
+      const use = await screen.findByTestId('one-time-enrollment-use');
+      expect(
+        within(use).getByTestId('one-time-enrollment-use-installer'),
+      ).toHaveTextContent(words.installer);
+      expect(
+        within(use).getByTestId('one-time-enrollment-use-reenroll'),
+      ).toHaveTextContent(words.reenroll);
+    }, 20000);
+  }
+});

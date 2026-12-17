@@ -417,7 +417,15 @@ export const zhTW = {
   'admin.enrollment.form.submitBtn': '產生單次節點啟用碼',
   'admin.enrollment.oneTime.bannerTitle': '啟用碼已建立，只會顯示這一次。',
   'admin.enrollment.oneTime.securityNote':
-    '控制台只保存啟用碼的雜湊值，此畫面也不會被快取。啟用碼不會寫入瀏覽器儲存空間、網址或日誌。請立即複製並寫入單台節點的設定檔，不要貼到會留在命令列歷史的指令中。',
+    '控制台只保存啟用碼的雜湊值，此畫面也不會被快取。啟用碼不會寫入瀏覽器儲存空間、網址或日誌。請立即複製，因為它不會再次顯示；也不要把它放在命令列中，以免留在命令列歷史。',
+  'admin.enrollment.oneTime.useTitle': '如何使用啟用碼',
+  'admin.enrollment.oneTime.useOnce': '這組啟用碼只能讓一台節點報到一次，有效至 {time}。',
+  'admin.enrollment.oneTime.useInstaller':
+    '在節點上執行安裝程式的 install 指令，並在要求時輸入啟用碼；輸入時畫面不會顯示內容。您也可以把啟用碼存成只有 root 可讀取的檔案（權限 0600），再以 --token-file 指定該檔案。節點報到成功後，安裝程式會刪除該檔案。',
+  'admin.enrollment.oneTime.useReenroll':
+    '若節點仍保有先前的安裝，請改為把啟用碼存成權限 0600 的檔案，再以 --token-file 執行安裝程式的 reenroll 指令。',
+  'admin.enrollment.oneTime.usePreinstalled':
+    '請在這台設備第一次開機前，把啟用碼存到設備上的「/var/lib/vpn-node/firstboot.token」，且只有 root 可讀取（權限 0600）。設備第一次啟動時會自動報到，映像檔中不會保留啟用碼。每台設備都要使用自己的啟用碼。',
   'admin.enrollment.oneTime.copyBtn': '複製啟用碼',
   'admin.enrollment.oneTime.copyFailed':
     '這個瀏覽器無法自動複製。請選取上方的啟用碼後自行複製。',

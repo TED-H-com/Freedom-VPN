@@ -656,6 +656,27 @@ revoked device can be authorized again. `TestMEM01_EverySystemSaysHowToStopUsing
 and `TestMEM01_ALostOrReplacedDeviceIsRevokedOnMyDevices_*` in
 `src/pages/__tests__/member_getting_started.test.tsx` check both languages.
 
+### 9za. Using a new enrollment code (§18.2, AT06, AT07)
+
+The panel that shows a new enrollment code no longer says to paste it into a
+config file. It says that only a hash is stored, that the code is never put in
+browser storage, the address bar or logs, and that it must not go on a command
+line, where it would stay in the shell history. Under "How to use the code" it
+says the code enrolls one node once and shows until when, in local time with
+the UTC time beside it. For an installer code it says to type the code at the
+installer's prompt, where it is not shown, or to save it in a file only root
+can read (mode 0600) and pass it with `--token-file`; the installer removes the
+file once the node has enrolled. A code for reinstalling a node also names the
+`reenroll` command. For a preinstalled box it says to save the code as
+`/var/lib/vpn-node/firstboot.token` (mode 0600) before the first boot, that the
+image keeps no code, and that each box needs its own code, as
+[the node install guide](../node/install.md) describes.
+`TestAT06_APreinstalledBoxCodeGoesInTheFirstBootFile_*`,
+`TestAT06_AnInstallerCodeIsTypedAtThePromptOrReadFromAFile_*` and
+`TestAT07_AReinstallCodeAlsoNamesTheReenrollCommand_*` in
+`src/pages/__tests__/admin_enrollment_code_banner.test.tsx` check both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
