@@ -207,6 +207,30 @@ export function deriveNodeSummaryPhrase(
   return 'online_published_not_serviceable';
 }
 
+/** Kinds of nodes the overview counts as needing attention. */
+export const NODE_ATTENTIONS = ['safety', 'setup'] as const;
+export type NodeAttention = (typeof NODE_ATTENTIONS)[number];
+
+/**
+ * Whether a node needs the given kind of attention. The overview counts nodes
+ * with this test and its cards open the node list filtered by the same test,
+ * so a card's count and the list it opens always agree.
+ */
+export function nodeNeedsAttention(
+  node: NodeListResponse['items'][number],
+  attention: NodeAttention,
+): boolean {
+  if (attention === 'safety') {
+    return node.safety_status === 'failed' || node.safety_status === 'expired';
+  }
+  return (
+    node.lifecycle_state === 'enrolling' ||
+    node.provisioning_state === 'pending' ||
+    node.provisioning_state === 'applying' ||
+    node.provisioning_state === 'failed'
+  );
+}
+
 export interface AdminOverviewViewModel {
   as_of: string | null;
   available_exits_count: number;
@@ -260,16 +284,9 @@ export function buildAdminOverviewViewModel(
     control_online_count: nodeItems.filter((n) => n.control_status === 'online').length,
     control_stale_count: nodeItems.filter((n) => n.control_status === 'stale').length,
     control_offline_count: nodeItems.filter((n) => n.control_status === 'offline').length,
-    safety_failed_nodes: nodeItems.filter(
-      (n) => n.safety_status === 'failed' || n.safety_status === 'expired',
-    ).length,
-    enrollments_pending_or_failed: nodeItems.filter(
-      (n) =>
-        n.lifecycle_state === 'enrolling' ||
-        n.provisioning_state === 'pending' ||
-        n.provisioning_state === 'applying' ||
-        n.provisioning_state === 'failed',
-    ).length,
+    safety_failed_nodes: nodeItems.filter((n) => nodeNeedsAttention(n, 'safety')).length,
+    enrollments_pending_or_failed: nodeItems.filter((n) => nodeNeedsAttention(n, 'setup'))
+      .length,
     update_attention_nodes: batchAttention,
     active_members_count: memberItems.filter(
       (m) =>

@@ -248,6 +248,10 @@ export const zhTW = {
   'admin.overview.link.goNodes': '前往節點列表',
   'admin.overview.link.goUpdates': '前往發行與更新',
   'admin.overview.link.goMembers': '前往會員管理',
+  'admin.overview.link.goOffline': '前往離線節點',
+  'admin.overview.link.goLate': '前往回報延遲的節點',
+  'admin.overview.link.goSafetyNodes': '前往檢查失敗或已過期的節點',
+  'admin.overview.link.goSetupNodes': '前往尚未完成配置的節點',
   'admin.overview.nodesCutShort':
     '節點數字僅涵蓋前 {count} 個節點，完整清單請見節點列表。',
   'admin.overview.membersCutShort':
@@ -313,6 +317,9 @@ export const zhTW = {
   'node.incarnationRetireReason.revocation': '節點已撤銷或退役',
   'node.incarnationRetireReason.supersession': '已由較新的安裝取代',
   'admin.nodes.filter.lifecycle': '節點狀態',
+  'admin.nodes.filter.attention': '需處理',
+  'admin.nodes.filter.attention.safety': '隔離檢查失敗或已過期',
+  'admin.nodes.filter.attention.setup': '尚在加入，或本機配置未完成或失敗',
   'admin.nodes.dataPath.forwarding': '轉送中',
   'admin.nodes.dataPath.stopped': '未轉送',
   'admin.nodes.policy.valid': '有效',

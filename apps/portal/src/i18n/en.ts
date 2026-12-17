@@ -263,6 +263,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.overview.link.goNodes': 'View nodes list',
   'admin.overview.link.goUpdates': 'View fleet updates',
   'admin.overview.link.goMembers': 'View members',
+  'admin.overview.link.goOffline': 'View offline nodes',
+  'admin.overview.link.goLate': 'View nodes that report late',
+  'admin.overview.link.goSafetyNodes': 'View nodes with a failed or expired check',
+  'admin.overview.link.goSetupNodes': 'View nodes not yet set up',
   'admin.overview.nodesCutShort':
     'Node counts cover the first {count} nodes only. The nodes list shows every node.',
   'admin.overview.membersCutShort':
@@ -329,6 +333,10 @@ export const en: Record<TranslationKey, string> = {
   'node.incarnationRetireReason.revocation': 'Node revoked or retired',
   'node.incarnationRetireReason.supersession': 'Replaced by a newer install',
   'admin.nodes.filter.lifecycle': 'Node state',
+  'admin.nodes.filter.attention': 'Needs attention',
+  'admin.nodes.filter.attention.safety': 'Isolation check failed or expired',
+  'admin.nodes.filter.attention.setup':
+    'Still joining, or local setup not finished or failed',
   'admin.nodes.dataPath.forwarding': 'Forwarding',
   'admin.nodes.dataPath.stopped': 'Not forwarding',
   'admin.nodes.policy.valid': 'Valid',

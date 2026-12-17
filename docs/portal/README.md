@@ -557,6 +557,22 @@ page, since control refuses a page token made for other filters.
 `TestSEC01_*` in `src/pages/__tests__/admin_audit_search.test.tsx` cover both
 languages.
 
+### 9t. Overview cards open the filtered node list (§18.1, NODE01)
+
+The overview's node cards each open the node list filtered to the nodes they
+count: the connectivity card to offline nodes and to nodes that report late
+(`?control_status=offline`, `?control_status=stale`), the isolation card to
+nodes whose check failed or expired (`?attention=safety`) and the enrollment
+card to nodes still joining or whose local setup is not finished or failed
+(`?attention=setup`). The node list keeps its filters in the address, so a
+filtered list can be reloaded or shared, and ignores a value it does not know.
+Control has no filter for these kinds of attention, so the list reads every
+node that fits its other filters, as a search does (9r), and keeps the ones
+that need it with the same test the overview counts by (`nodeNeedsAttention`
+in `api/view-models.ts`), so the card's count and the list it opens agree.
+`TestNODE01_*` in
+`src/pages/__tests__/admin_overview_filters.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

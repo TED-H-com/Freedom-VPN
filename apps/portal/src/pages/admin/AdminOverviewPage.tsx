@@ -142,6 +142,18 @@ export function AdminOverviewPage(): React.ReactElement {
               offline: d.control_offline_count,
             })}
           </span>
+          <Link
+            to="/admin/nodes?control_status=offline"
+            style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+          >
+            {t('admin.overview.link.goOffline')} →
+          </Link>
+          <Link
+            to="/admin/nodes?control_status=stale"
+            style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+          >
+            {t('admin.overview.link.goLate')} →
+          </Link>
         </div>
 
         <div className="stat-card" data-testid="card-safety-failed">
@@ -160,6 +172,12 @@ export function AdminOverviewPage(): React.ReactElement {
           <span className="stat-subtext" data-testid="card-safety-failed-desc">
             {t('admin.overview.card.safetyFailedDesc')}
           </span>
+          <Link
+            to="/admin/nodes?attention=safety"
+            style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+          >
+            {t('admin.overview.link.goSafetyNodes')} →
+          </Link>
         </div>
 
         <div className="stat-card" data-testid="card-enrollments-pending">
@@ -170,6 +188,12 @@ export function AdminOverviewPage(): React.ReactElement {
           <span className="stat-subtext">
             {t('admin.overview.card.enrollmentsPendingDesc')}
           </span>
+          <Link
+            to="/admin/nodes?attention=setup"
+            style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+          >
+            {t('admin.overview.link.goSetupNodes')} →
+          </Link>
         </div>
 
         <div className="stat-card" data-testid="card-update-attention">

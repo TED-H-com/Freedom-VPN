@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   apiClient,
   deriveNodeHealthDimensions,
   deriveNodeSummaryPhrase,
+  NODE_ATTENTIONS,
+  nodeNeedsAttention,
   type NodeSummaryItem,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -34,22 +36,57 @@ export function AdminNodesListPage(): React.ReactElement {
   const releaseName = useReleaseName();
   const groupName = useGroupName();
   const [search, setSearch] = useState('');
-  const [pubFilter, setPubFilter] = useState<string>('all');
-  const [controlFilter, setControlFilter] = useState<string>('all');
-  const [lifecycleFilter, setLifecycleFilter] = useState<string>('all');
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
-  const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
-
+  // The filters live in the address, so the overview's cards can open the
+  // list already filtered to the nodes they count, and a filtered list can
+  // be shared or reloaded.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const filters = {
-    publication_intent: PUBLICATION_INTENTS.find((v) => v === pubFilter),
-    control_status: CONTROL_STATUSES.find((v) => v === controlFilter),
-    lifecycle_state: LIFECYCLE_STATES.find((v) => v === lifecycleFilter),
+    publication_intent: PUBLICATION_INTENTS.find(
+      (v) => v === searchParams.get('publication_intent'),
+    ),
+    control_status: CONTROL_STATUSES.find(
+      (v) => v === searchParams.get('control_status'),
+    ),
+    lifecycle_state: LIFECYCLE_STATES.find(
+      (v) => v === searchParams.get('lifecycle_state'),
+    ),
   };
+  const attention = NODE_ATTENTIONS.find((v) => v === searchParams.get('attention'));
+  const pubFilter = filters.publication_intent ?? 'all';
+  const controlFilter = filters.control_status ?? 'all';
+  const lifecycleFilter = filters.lifecycle_state ?? 'all';
+  const attentionFilter = attention ?? 'all';
+  const setFilter = (name: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === 'all') {
+      next.delete(name);
+    } else {
+      next.set(name, value);
+    }
+    setSearchParams(next, { replace: true });
+  };
+  // A page token belongs to one set of filters, so a change of address
+  // starts again from the first page.
+  const [paging, setPaging] = useState<{
+    locationKey: string;
+    cursor?: string;
+    history: Array<string | undefined>;
+  }>({ locationKey: location.key, history: [] });
+  const cursor = paging.locationKey === location.key ? paging.cursor : undefined;
+  const cursorHistory = paging.locationKey === location.key ? paging.history : [];
+
   const filtered = Boolean(
-    filters.publication_intent || filters.control_status || filters.lifecycle_state,
+    filters.publication_intent ||
+    filters.control_status ||
+    filters.lifecycle_state ||
+    attention,
   );
   const searchText = search.trim().toLowerCase();
   const searching = searchText !== '';
+  // Control filters neither by name nor by the kinds of attention the
+  // overview counts, so either reads every node that fits the other filters.
+  const readsEveryNode = searching || attention !== undefined;
 
   const nodesQuery = useQuery({
     queryKey: ['admin', 'nodes', pubFilter, controlFilter, lifecycleFilter, cursor],
@@ -63,17 +100,18 @@ export function AdminNodesListPage(): React.ReactElement {
     queryKey: ['admin', 'nodes', 'every', pubFilter, controlFilter, lifecycleFilter],
     queryFn: () =>
       readAllPages((next) => apiClient.listNodes({ ...filters, ...pageQuery(next) })),
-    enabled: searching,
+    enabled: readsEveryNode,
   });
 
-  const shownQuery = searching ? everyNodeQuery : nodesQuery;
+  const shownQuery = readsEveryNode ? everyNodeQuery : nodesQuery;
   const nextCursor = nodesQuery.data?.next_cursor ?? null;
   const filteredItems = (shownQuery.data?.items ?? []).filter(
     (node) =>
-      !searching ||
-      (node.name ?? '').toLowerCase().includes(searchText) ||
-      (node.region ?? '').toLowerCase().includes(searchText) ||
-      node.node_id.toLowerCase().includes(searchText),
+      (attention === undefined || nodeNeedsAttention(node, attention)) &&
+      (!searching ||
+        (node.name ?? '').toLowerCase().includes(searchText) ||
+        (node.region ?? '').toLowerCase().includes(searchText) ||
+        node.node_id.toLowerCase().includes(searchText)),
   );
   const emptyKey: TranslationKey = shownQuery.isPending
     ? 'admin.nodes.loading'
@@ -158,11 +196,7 @@ export function AdminNodesListPage(): React.ReactElement {
             <select
               id="node-pub-filter"
               value={pubFilter}
-              onChange={(e) => {
-                setPubFilter(e.target.value);
-                setCursor(undefined);
-                setCursorHistory([]);
-              }}
+              onChange={(e) => setFilter('publication_intent', e.target.value)}
             >
               <option value="all">{t('admin.nodes.filter.all')}</option>
               {PUBLICATION_INTENTS.map((v) => (
@@ -178,11 +212,7 @@ export function AdminNodesListPage(): React.ReactElement {
             <select
               id="node-ctrl-filter"
               value={controlFilter}
-              onChange={(e) => {
-                setControlFilter(e.target.value);
-                setCursor(undefined);
-                setCursorHistory([]);
-              }}
+              onChange={(e) => setFilter('control_status', e.target.value)}
             >
               <option value="all">{t('admin.nodes.filter.all')}</option>
               {CONTROL_STATUSES.map((v) => (
@@ -200,11 +230,7 @@ export function AdminNodesListPage(): React.ReactElement {
             <select
               id="node-lifecycle-filter"
               value={lifecycleFilter}
-              onChange={(e) => {
-                setLifecycleFilter(e.target.value);
-                setCursor(undefined);
-                setCursorHistory([]);
-              }}
+              onChange={(e) => setFilter('lifecycle_state', e.target.value)}
             >
               <option value="all">{t('admin.nodes.filter.all')}</option>
               {LIFECYCLE_STATES.map((v) => (
@@ -214,9 +240,24 @@ export function AdminNodesListPage(): React.ReactElement {
               ))}
             </select>
           </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="node-attention-filter">
+              {t('admin.nodes.filter.attention')}
+            </label>
+            <select
+              id="node-attention-filter"
+              value={attentionFilter}
+              onChange={(e) => setFilter('attention', e.target.value)}
+            >
+              <option value="all">{t('admin.nodes.filter.all')}</option>
+              <option value="safety">{t('admin.nodes.filter.attention.safety')}</option>
+              <option value="setup">{t('admin.nodes.filter.attention.setup')}</option>
+            </select>
+          </div>
         </div>
 
-        {searching && everyNodeQuery.data && (
+        {readsEveryNode && everyNodeQuery.data && (
           <p
             className="text-muted"
             role="status"
@@ -423,7 +464,7 @@ export function AdminNodesListPage(): React.ReactElement {
           </tbody>
         </TableRegion>
 
-        {!searching && (cursorHistory.length > 0 || nextCursor) && (
+        {!readsEveryNode && (cursorHistory.length > 0 || nextCursor) && (
           <div
             style={{
               display: 'flex',
@@ -438,11 +479,13 @@ export function AdminNodesListPage(): React.ReactElement {
               className="btn btn-secondary"
               data-testid="nodes-prev-page-btn"
               disabled={cursorHistory.length === 0}
-              onClick={() => {
-                const prev = cursorHistory[cursorHistory.length - 1];
-                setCursorHistory((h) => h.slice(0, -1));
-                setCursor(prev);
-              }}
+              onClick={() =>
+                setPaging({
+                  locationKey: location.key,
+                  cursor: cursorHistory[cursorHistory.length - 1],
+                  history: cursorHistory.slice(0, -1),
+                })
+              }
             >
               {t('common.pagination.prev')}
             </button>
@@ -454,8 +497,11 @@ export function AdminNodesListPage(): React.ReactElement {
               disabled={!nextCursor}
               onClick={() => {
                 if (nextCursor) {
-                  setCursorHistory((h) => [...h, cursor]);
-                  setCursor(nextCursor);
+                  setPaging({
+                    locationKey: location.key,
+                    cursor: nextCursor,
+                    history: [...cursorHistory, cursor],
+                  });
                 }
               }}
             >
