@@ -9,6 +9,7 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { batchTargetsAddress } from '../../lib/updateWords';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
@@ -230,10 +231,7 @@ export function AdminOverviewPage(): React.ReactElement {
             ).map(([state, key]) => (
               <Link
                 key={state}
-                to={`/admin/updates?${new URLSearchParams({
-                  batch_id: activeBatchId,
-                  target_state: state,
-                }).toString()}`}
+                to={batchTargetsAddress(activeBatchId, state)}
                 style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
               >
                 {t(key)} →

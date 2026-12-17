@@ -598,6 +598,19 @@ waiting nodes, offering a link only for a state that has nodes.
 `TestUPD02_*` in `src/pages/__tests__/admin_fleet_target_filter.test.tsx`
 cover both languages.
 
+### 9w. A node opens its batch at its own state (§18.1, UPD02)
+
+The node list's "Latest update" line links to the node's batch, already
+showing only the nodes in the node's own update state, so its row is among
+the few shown however large the batch. A fleet-default sync job is in no
+batch, so its line stays text; a state the portal does not know opens the
+whole batch. The node page's "Open update batch" link does the same with the
+state the batch itself reports for the node; while the batch cannot be read,
+it opens the whole batch rather than filtering by the node's own summary. One
+helper builds these addresses and the overview's update card links.
+`TestUPD02_*` in `src/pages/__tests__/admin_node_batch_links.test.tsx` cover
+both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ import { assertAccessible } from '../../test/setup';
 // An update batch says when it started, who started it, the reason they
 // gave, whether nodes restart their data-plane service and when it last
 // changed; its ID is shown once, as a reference. The node page links to the
-// batch in words, not by its ID.
+// batch in words, not by its ID, and opens it on the nodes in its state.
 
 function renderAdmin(locale: Locale, path: string) {
   cleanup();
@@ -143,8 +143,12 @@ describe('an update batch says when, by whom and why it started', () => {
         timeout: 10000,
       });
       expect(link.textContent).toBe(`${dict['admin.nodeDetail.openBatch']} →`);
-      expect(link.getAttribute('href')).toBe(
-        `/admin/updates?batch_id=${encodeURIComponent(PRIMARY_BATCH_ID)}`,
+      // The batch read finds the node rolled back, so the batch opens on its
+      // rolled-back nodes.
+      await waitFor(() =>
+        expect(link.getAttribute('href')).toBe(
+          `/admin/updates?batch_id=${encodeURIComponent(PRIMARY_BATCH_ID)}&target_state=rolled_back`,
+        ),
       );
       await assertAccessible(container);
     }, 20000);

@@ -24,7 +24,7 @@ import {
 } from '../../lib/nodeStateWords';
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
-import { updateStateLabel } from '../../lib/updateWords';
+import { batchTargetsAddress, updateStateLabel } from '../../lib/updateWords';
 import { useGroupName } from '../../lib/useGroupName';
 import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
@@ -33,6 +33,8 @@ export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
+  const updateJobLine = (state: string): string =>
+    t('admin.nodes.updateJob', { state: inWords(updateStateLabel(state), state) });
   const releaseName = useReleaseName();
   const groupName = useGroupName();
   const [search, setSearch] = useState('');
@@ -439,12 +441,21 @@ export function AdminNodesListPage(): React.ReactElement {
                         style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
                         data-testid={`node-update-job-${node.node_id}`}
                       >
-                        {t('admin.nodes.updateJob', {
-                          state: inWords(
-                            updateStateLabel(node.update.state),
-                            node.update.state,
-                          ),
-                        })}
+                        {node.update.batch_id === null ? (
+                          updateJobLine(node.update.state)
+                        ) : (
+                          // The line opens the node's batch on the nodes in
+                          // the same state, where this node's row is.
+                          <Link
+                            to={batchTargetsAddress(
+                              node.update.batch_id,
+                              node.update.state,
+                            )}
+                            data-testid={`node-update-job-link-${node.node_id}`}
+                          >
+                            {updateJobLine(node.update.state)}
+                          </Link>
+                        )}
                       </div>
                     )}
                   </td>

@@ -98,6 +98,18 @@ export function updateJobStateFilter(value: string | null): UpdateJobState | und
     : undefined;
 }
 
+/**
+ * The release and update page's address for one batch. Given an update state,
+ * the page shows only that batch's nodes in that state; any other value, or
+ * none, opens the whole batch.
+ */
+export function batchTargetsAddress(batchId: string, state?: string | null): string {
+  const params = new URLSearchParams({ batch_id: batchId });
+  const shown = updateJobStateFilter(state ?? null);
+  if (shown !== undefined) params.set('target_state', shown);
+  return `/admin/updates?${params.toString()}`;
+}
+
 function lookup<K extends string>(
   table: Readonly<Record<K, TranslationKey>>,
   code: string,

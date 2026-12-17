@@ -39,7 +39,11 @@ import {
   publicationObservedLabel,
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
-import { updateHealthResultLabel, updateStateLabel } from '../../lib/updateWords';
+import {
+  batchTargetsAddress,
+  updateHealthResultLabel,
+  updateStateLabel,
+} from '../../lib/updateWords';
 import {
   nodeSettingsDraftFrom,
   nodeSettingsPatch,
@@ -970,7 +974,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
             </div>
             {node.update?.batch_id && (
               <Link
-                to={`/admin/updates?batch_id=${encodeURIComponent(node.update.batch_id)}`}
+                // Once the batch read finds this node, the batch opens on the
+                // nodes in its state; until then it opens whole.
+                to={batchTargetsAddress(node.update.batch_id, nodeUpdateTarget?.state)}
                 className="btn btn-secondary"
                 style={{ fontSize: '0.8rem' }}
                 data-testid="node-detail-batch-link"
