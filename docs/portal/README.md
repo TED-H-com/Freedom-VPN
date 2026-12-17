@@ -445,6 +445,21 @@ outside any batch still says `不屬於任何批次` / `Not part of a batch`.
 `TestUPD02_*` in `src/pages/__tests__/admin_node_update_summary.test.tsx` cover
 both languages.
 
+### 9l. Member suspension and closed accounts (§18.1, AT04)
+
+The member page says whether the member is suspended: since when, by whom
+(`由您停權` / `Suspended by you`, or the other administrator's ID) and the
+reason given, or `目前未停權` / `Not suspended`. A suspension without a recorded
+administrator, time or reason says which part is missing. The page offers only
+the step that fits, suspend or resume, and a finished step clears the reason
+field so the next one is recorded with its own reason. A closed account shows
+when it was closed; control refuses its settings, suspension and new access
+grants with `409 STATE_CONFLICT`, so the page shows the settings without a way
+to send them and offers neither step nor a new grant. Withdrawing an existing
+grant stays possible, since control still accepts it. `TestAT04_*` and
+`TestENT01_*` in `src/pages/__tests__/admin_member_suspension.test.tsx` cover
+both languages and the mock's refusals.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -11,6 +11,7 @@ import type {
   EntitlementGrant,
   FleetConfigUpdate,
   GrantCreateRequest,
+  MemberDetail,
   MemberGroupCreate,
   MemberPatchRequest,
   NodeDetail,
@@ -135,6 +136,20 @@ export function setMockNodeIncarnations(nodeId: string, items: NodeIncarnation[]
 
 export function setMockMemberGrants(grants: EntitlementGrant[]): void {
   state.memberDetail.grants = structuredClone(grants);
+}
+
+// A suspension recorded the way control records one, for screens that read it.
+export function setMockMemberSuspension(suspension: MemberDetail['suspension']): void {
+  state.memberDetail.suspension = { ...suspension };
+  state.memberDetail.entitlement.admin_suspended = suspension.suspended;
+  state.memberDetail.entitlement.state = suspension.suspended ? 'suspended' : 'active';
+}
+
+// A closed account; control refuses its settings, suspension and new grants.
+export function setMockMemberClosed(closedAt: string | null): void {
+  state.memberDetail.account_status = 'closed';
+  state.memberDetail.closed_at = closedAt;
+  state.memberDetail.entitlement.state = 'closed';
 }
 
 export function setMockDeviceStatesForRevision12(options?: {
@@ -1330,6 +1345,14 @@ export const handlers = [
         { current_resource_version: state.memberDetail.resource_version },
       );
     }
+    // Like control, a closed account takes no settings or suspension change.
+    if (state.memberDetail.account_status === 'closed') {
+      return makeErrorResponse(
+        409,
+        'STATE_CONFLICT',
+        'Resource state conflicts with this request.',
+      );
+    }
 
     const body = (await request.json()) as MemberPatchRequest;
     // Like control, an unknown group refuses the whole patch.
@@ -1436,6 +1459,14 @@ export const handlers = [
         422,
         'GRANT_INVALID_WINDOW',
         'Grant requires a finite UTC RFC 3339 valid_until timestamp and a non-empty reason.',
+      );
+    }
+    // Like control, a closed account takes no new grant.
+    if (state.memberDetail.account_status === 'closed') {
+      return makeErrorResponse(
+        409,
+        'STATE_CONFLICT',
+        'Resource state conflicts with this request.',
       );
     }
 

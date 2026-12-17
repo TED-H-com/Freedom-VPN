@@ -38,10 +38,12 @@ import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 import { auditHistoryPath } from '../../lib/auditWords';
 import { TableRegion } from '../../components/common/TableRegion';
+import { useSession } from '../../context/SessionContext';
 
 export function AdminMemberDetailPage(): React.ReactElement {
   const { memberId = '' } = useParams<{ memberId: string }>();
   const { t, locale } = useI18n();
+  const { session } = useSession();
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
   const queryClient = useQueryClient();
@@ -125,6 +127,8 @@ export function AdminMemberDetailPage(): React.ReactElement {
     }
     try {
       const res = await apiClient.suspendMember(m.member_id, reason, etag);
+      // The next step, a resume, is written to the audit log with its own reason.
+      setSuspendReason('');
       if ('operation_id' in res.data) {
         setActiveOp(res.data);
       }
@@ -144,6 +148,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
     }
     try {
       const res = await apiClient.resumeMember(m.member_id, reason, etag);
+      setSuspendReason('');
       if ('operation_id' in res.data) {
         setActiveOp(res.data);
       }
@@ -254,6 +259,10 @@ export function AdminMemberDetailPage(): React.ReactElement {
     await queryClient.invalidateQueries({ queryKey: ['admin', 'member', memberId] });
   };
 
+  // Control refuses settings, suspension and new grants for a closed account.
+  const closed = m.account_status === 'closed';
+  const suspension = m.suspension;
+
   const nowMs = Date.now();
   const withdrawTarget =
     m.grants.find(
@@ -316,6 +325,16 @@ export function AdminMemberDetailPage(): React.ReactElement {
       />
 
       <ApiErrorAlert error={error} testId="member-detail-error" />
+
+      {closed && (
+        <div className="alert alert-warning" data-testid="member-closed-banner">
+          {m.closed_at
+            ? t('admin.memberDetail.closed', {
+                time: formatLocaleWithUtc(m.closed_at, locale),
+              })
+            : t('admin.memberDetail.closedNoTime')}
+        </div>
+      )}
 
       {/* Entitlement & Deadline Breakdown (§9.2, §15.2) */}
       <section className="card">
@@ -437,40 +456,91 @@ export function AdminMemberDetailPage(): React.ReactElement {
       </section>
 
       {/* Admin Suspend / Resume */}
-      <section className="card">
+      <section className="card" data-testid="member-suspension-section">
         <h2>{t('admin.memberDetail.suspendSection')}</h2>
-        <div className="form-group" style={{ marginTop: '0.75rem' }}>
-          <label htmlFor="suspend-reason-input">
-            {t('admin.memberDetail.suspendReasonLabel')}
-          </label>
-          <input
-            id="suspend-reason-input"
-            data-testid="suspend-reason-input"
-            value={suspendReason}
-            aria-required="true"
-            aria-invalid={suspendReasonMissing}
-            onChange={(e) => setSuspendReason(e.target.value)}
-          />
-          <ReasonRequired show={suspendReasonMissing} testId="suspend-reason-required" />
+        <div
+          style={{ marginTop: '0.75rem' }}
+          data-testid="member-suspension-state"
+          data-suspended={String(suspension.suspended)}
+        >
+          {suspension.suspended ? (
+            <>
+              <div data-testid="member-suspension-since">
+                {suspension.suspended_at
+                  ? t('admin.memberDetail.suspension.on', {
+                      time: formatLocaleWithUtc(suspension.suspended_at, locale),
+                    })
+                  : t('admin.memberDetail.suspension.onNoTime')}
+              </div>
+              {suspension.suspended_by !== null && (
+                <div data-testid="member-suspension-by">
+                  {suspension.suspended_by === session?.admin_id
+                    ? t('admin.memberDetail.suspension.byYou')
+                    : t('admin.memberDetail.suspension.byAdmin', {
+                        admin: suspension.suspended_by,
+                      })}
+                </div>
+              )}
+              <div data-testid="member-suspension-reason">
+                {suspension.reason?.trim()
+                  ? t('admin.memberDetail.suspension.reason', {
+                      reason: suspension.reason,
+                    })
+                  : t('admin.memberDetail.suspension.noReason')}
+              </div>
+            </>
+          ) : (
+            <div data-testid="member-suspension-off">
+              {t('admin.memberDetail.suspension.off')}
+            </div>
+          )}
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button
-            type="button"
-            className="btn btn-danger"
-            data-testid="suspend-member-btn"
-            onClick={() => void handleSuspend()}
-          >
-            {t('admin.memberDetail.suspendBtn')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            data-testid="resume-member-btn"
-            onClick={() => void handleResume()}
-          >
-            {t('admin.memberDetail.resumeBtn')}
-          </button>
-        </div>
+        {closed ? (
+          <p style={{ marginTop: '0.75rem' }} data-testid="member-suspension-closed">
+            {t('admin.memberDetail.suspension.closed')}
+          </p>
+        ) : (
+          <>
+            <div className="form-group" style={{ marginTop: '0.75rem' }}>
+              <label htmlFor="suspend-reason-input">
+                {t('admin.memberDetail.suspendReasonLabel')}
+              </label>
+              <input
+                id="suspend-reason-input"
+                data-testid="suspend-reason-input"
+                value={suspendReason}
+                aria-required="true"
+                aria-invalid={suspendReasonMissing}
+                onChange={(e) => setSuspendReason(e.target.value)}
+              />
+              <ReasonRequired
+                show={suspendReasonMissing}
+                testId="suspend-reason-required"
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              {suspension.suspended ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="resume-member-btn"
+                  onClick={() => void handleResume()}
+                >
+                  {t('admin.memberDetail.resumeBtn')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  data-testid="suspend-member-btn"
+                  onClick={() => void handleSuspend()}
+                >
+                  {t('admin.memberDetail.suspendBtn')}
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       {/* Member Profile, Groups & Notes Patch */}
@@ -490,166 +560,184 @@ export function AdminMemberDetailPage(): React.ReactElement {
               })}
         </div>
         <form onSubmit={(e) => void handleSavePatch(e)} style={{ marginTop: '0.75rem' }}>
-          <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="member-display-name-input">
-                {t('admin.memberDetail.displayNameLabel')}
-              </label>
-              <input
-                id="member-display-name-input"
-                data-testid="member-display-name-input"
-                value={settings.displayName}
-                onChange={(e) =>
-                  setSettings((prev) => ({ ...prev, displayName: e.target.value }))
-                }
-              />
-            </div>
-            <div className="form-group">
-              <label htmlFor="member-notes-input">
-                {t('admin.memberDetail.notesLabel')}
-              </label>
-              <input
-                id="member-notes-input"
-                data-testid="member-notes-input"
-                aria-describedby="member-notes-hint"
-                value={settings.notes}
-                onChange={(e) =>
-                  setSettings((prev) => ({ ...prev, notes: e.target.value }))
-                }
-              />
-              <div
-                id="member-notes-hint"
-                style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-              >
-                {t('admin.memberDetail.notesHint')}
-              </div>
-            </div>
-            <fieldset
-              className="form-group"
-              style={{ gridColumn: '1 / -1' }}
-              data-testid="member-groups"
-            >
-              <legend>{t('admin.memberDetail.groupsLabel')}</legend>
-              <ApiErrorAlert
-                error={groupsQuery.error}
-                testId="member-groups-error"
-                onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
-              />
-              {groupsQuery.isLoading && (
-                <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
-              )}
-              {!groupsQuery.isLoading &&
-                !groupsQuery.error &&
-                groups.length === 0 &&
-                unlistedGroupIds.length === 0 && (
-                  <div data-testid="member-no-groups">
-                    {t('admin.memberDetail.noGroups')}{' '}
-                    <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
-                  </div>
-                )}
-              {groups.map((g) => (
-                <div key={g.group_id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      data-testid={`member-group-${g.group_id}`}
-                      checked={settings.groupIds.includes(g.group_id)}
-                      onChange={(e) => toggleGroup(g.group_id, e.target.checked)}
-                    />{' '}
-                    {g.name} <span className="mono">{g.code}</span>
-                  </label>
-                </div>
-              ))}
-              {unlistedGroupIds.map((id) => (
-                <div key={id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      data-testid={`member-group-${id}`}
-                      checked={settings.groupIds.includes(id)}
-                      onChange={(e) => toggleGroup(id, e.target.checked)}
-                    />{' '}
-                    <span className="mono">{id}</span> {t('admin.fup.planGroupNotListed')}
-                  </label>
-                </div>
-              ))}
-            </fieldset>
-          </div>
-          {settingsProblems.length > 0 && (
-            <div
-              className="alert alert-danger"
-              role="alert"
-              data-testid="member-settings-problems"
-            >
-              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
-                {settingsProblems.map((fe) => (
-                  <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {settingsUnchanged && (
-            <div role="status" data-testid="member-settings-unchanged">
-              {t('admin.memberDetail.settingsUnchanged')}
-            </div>
-          )}
-          {settingsSaved && (
-            <div role="status" data-testid="member-settings-saved">
-              {t('admin.memberDetail.settingsSaved')}
-            </div>
-          )}
-          <button
-            type="submit"
-            className="btn btn-primary"
-            data-testid="save-member-patch-btn"
+          <fieldset
+            disabled={closed}
+            data-testid="member-settings-fields"
+            style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
           >
-            {t('admin.memberDetail.savePatchBtn')}
-          </button>
+            <div className="form-grid">
+              <div className="form-group">
+                <label htmlFor="member-display-name-input">
+                  {t('admin.memberDetail.displayNameLabel')}
+                </label>
+                <input
+                  id="member-display-name-input"
+                  data-testid="member-display-name-input"
+                  value={settings.displayName}
+                  onChange={(e) =>
+                    setSettings((prev) => ({ ...prev, displayName: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="member-notes-input">
+                  {t('admin.memberDetail.notesLabel')}
+                </label>
+                <input
+                  id="member-notes-input"
+                  data-testid="member-notes-input"
+                  aria-describedby="member-notes-hint"
+                  value={settings.notes}
+                  onChange={(e) =>
+                    setSettings((prev) => ({ ...prev, notes: e.target.value }))
+                  }
+                />
+                <div
+                  id="member-notes-hint"
+                  style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                >
+                  {t('admin.memberDetail.notesHint')}
+                </div>
+              </div>
+              <fieldset
+                className="form-group"
+                style={{ gridColumn: '1 / -1' }}
+                data-testid="member-groups"
+              >
+                <legend>{t('admin.memberDetail.groupsLabel')}</legend>
+                <ApiErrorAlert
+                  error={groupsQuery.error}
+                  testId="member-groups-error"
+                  onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
+                />
+                {groupsQuery.isLoading && (
+                  <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
+                )}
+                {!groupsQuery.isLoading &&
+                  !groupsQuery.error &&
+                  groups.length === 0 &&
+                  unlistedGroupIds.length === 0 && (
+                    <div data-testid="member-no-groups">
+                      {t('admin.memberDetail.noGroups')}{' '}
+                      <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
+                    </div>
+                  )}
+                {groups.map((g) => (
+                  <div key={g.group_id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        data-testid={`member-group-${g.group_id}`}
+                        checked={settings.groupIds.includes(g.group_id)}
+                        onChange={(e) => toggleGroup(g.group_id, e.target.checked)}
+                      />{' '}
+                      {g.name} <span className="mono">{g.code}</span>
+                    </label>
+                  </div>
+                ))}
+                {unlistedGroupIds.map((id) => (
+                  <div key={id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        data-testid={`member-group-${id}`}
+                        checked={settings.groupIds.includes(id)}
+                        onChange={(e) => toggleGroup(id, e.target.checked)}
+                      />{' '}
+                      <span className="mono">{id}</span>{' '}
+                      {t('admin.fup.planGroupNotListed')}
+                    </label>
+                  </div>
+                ))}
+              </fieldset>
+            </div>
+            {settingsProblems.length > 0 && (
+              <div
+                className="alert alert-danger"
+                role="alert"
+                data-testid="member-settings-problems"
+              >
+                <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                  {settingsProblems.map((fe) => (
+                    <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {settingsUnchanged && (
+              <div role="status" data-testid="member-settings-unchanged">
+                {t('admin.memberDetail.settingsUnchanged')}
+              </div>
+            )}
+            {settingsSaved && (
+              <div role="status" data-testid="member-settings-saved">
+                {t('admin.memberDetail.settingsSaved')}
+              </div>
+            )}
+            <button
+              type="submit"
+              className="btn btn-primary"
+              data-testid="save-member-patch-btn"
+            >
+              {t('admin.memberDetail.savePatchBtn')}
+            </button>
+          </fieldset>
         </form>
       </section>
 
       {/* Finite Entitlement Grant */}
       <section className="card">
         <h2>{t('admin.memberDetail.grantSection')}</h2>
-        <form
-          onSubmit={(e) => void handleCreateGrant(e)}
-          style={{ marginTop: '0.75rem' }}
-        >
-          <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="grant-valid-until">
-                {t('admin.memberDetail.grantValidUntil')}
-              </label>
-              <input
-                id="grant-valid-until"
-                className="mono"
-                aria-describedby="grant-valid-until-local"
-                value={grantValidUntil}
-                onChange={(e) => setGrantValidUntil(e.target.value)}
-              />
-              <LocalTimeHint value={grantValidUntil} id="grant-valid-until-local" />
-            </div>
-            <div className="form-group">
-              <label htmlFor="grant-reason">{t('admin.memberDetail.grantReason')}</label>
-              <input
-                id="grant-reason"
-                data-testid="grant-reason"
-                value={grantReason}
-                aria-required="true"
-                aria-invalid={grantReasonMissing}
-                onChange={(e) => setGrantReason(e.target.value)}
-              />
-              <ReasonRequired show={grantReasonMissing} testId="grant-reason-required" />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            data-testid="create-grant-btn"
+        {closed ? (
+          <p style={{ marginTop: '0.75rem' }} data-testid="grant-closed">
+            {t('admin.memberDetail.grantClosed')}
+          </p>
+        ) : (
+          <form
+            onSubmit={(e) => void handleCreateGrant(e)}
+            style={{ marginTop: '0.75rem' }}
           >
-            {t('admin.memberDetail.grantSubmitBtn')}
-          </button>
-        </form>
+            <div className="form-grid">
+              <div className="form-group">
+                <label htmlFor="grant-valid-until">
+                  {t('admin.memberDetail.grantValidUntil')}
+                </label>
+                <input
+                  id="grant-valid-until"
+                  className="mono"
+                  aria-describedby="grant-valid-until-local"
+                  value={grantValidUntil}
+                  onChange={(e) => setGrantValidUntil(e.target.value)}
+                />
+                <LocalTimeHint value={grantValidUntil} id="grant-valid-until-local" />
+              </div>
+              <div className="form-group">
+                <label htmlFor="grant-reason">
+                  {t('admin.memberDetail.grantReason')}
+                </label>
+                <input
+                  id="grant-reason"
+                  data-testid="grant-reason"
+                  value={grantReason}
+                  aria-required="true"
+                  aria-invalid={grantReasonMissing}
+                  onChange={(e) => setGrantReason(e.target.value)}
+                />
+                <ReasonRequired
+                  show={grantReasonMissing}
+                  testId="grant-reason-required"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              data-testid="create-grant-btn"
+            >
+              {t('admin.memberDetail.grantSubmitBtn')}
+            </button>
+          </form>
+        )}
       </section>
 
       {/* Member Devices */}

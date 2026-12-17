@@ -553,6 +553,20 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.suspendReasonLabel': 'Reason for suspending or resuming',
   'admin.memberDetail.suspendBtn': 'Suspend member now',
   'admin.memberDetail.resumeBtn': 'Resume member',
+  'admin.memberDetail.suspension.on': 'Suspended since {time}',
+  'admin.memberDetail.suspension.onNoTime': 'Suspended; no start time recorded',
+  'admin.memberDetail.suspension.byYou': 'Suspended by you',
+  'admin.memberDetail.suspension.byAdmin': 'Suspended by administrator {admin}',
+  'admin.memberDetail.suspension.reason': 'Reason: {reason}',
+  'admin.memberDetail.suspension.noReason': 'No reason recorded',
+  'admin.memberDetail.suspension.off': 'Not suspended',
+  'admin.memberDetail.suspension.closed':
+    'A closed account cannot be suspended or resumed.',
+  'admin.memberDetail.closed':
+    'This account was closed {time}. Its settings and suspension can no longer be changed, and it cannot be given a new grant.',
+  'admin.memberDetail.closedNoTime':
+    'This account is closed. Its settings and suspension can no longer be changed, and it cannot be given a new grant.',
+  'admin.memberDetail.grantClosed': 'A closed account cannot be given a new grant.',
   'admin.memberDetail.grantSection': 'Create finite entitlement grant',
   'admin.memberDetail.grantValidUntil': 'Grant ends at (UTC, required, never open-ended)',
   'admin.memberDetail.grantReason':
