@@ -42,6 +42,14 @@ startup errors. Zero authenticators leaves agent authorization fail closed. A
 single authenticator is used for both listeners; direct mTLS verification and
 listener-specific route restrictions are unchanged.
 
+An operation that no handler set implements answers `NOT_IMPLEMENTED`, which a
+documented endpoint must never do in a release.
+`TestAPI01_EveryContractOperationHasOneProductionHandler` in `apps/control`
+checks that every operation in the generated contract has exactly one
+production handler set with the generated signature. It reads the `Handlers`
+lists in each domain's `Build` source, so a domain that adds or drops a handler
+set also updates the type list in that test.
+
 Request flow is `httpapi.Transport → route selection → domain middleware in
 registration order → strict API authentication/validation/command handling`.
 For registrations A then B, A runs before B on entry and after B on return.
