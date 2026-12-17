@@ -196,6 +196,16 @@ export function auditHistoryPath(type: ResourceType, id: string): string {
 }
 
 /**
+ * The audit log address that lists what one request recorded. Control writes
+ * the request that created an operation into the operation and into the
+ * audit events of that change, so this finds the change's own record.
+ */
+export function auditRequestPath(requestId: string): string {
+  const query = new URLSearchParams({ request_id: requestId });
+  return `/admin/audit?${query.toString()}`;
+}
+
+/**
  * The portal page of a record that the audit log names, with the words of its
  * link, or null when the portal has no page for that kind of record or the ID
  * is not a whole ID as control records it. A node, an enrollment and a member

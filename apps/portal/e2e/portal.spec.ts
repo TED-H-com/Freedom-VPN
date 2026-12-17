@@ -1505,10 +1505,13 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     });
     expect(replayResponse.status()).toBe(202);
     expect((await replayResponse.json()).operation_id).toBe(receipt.operation_id);
-    await expect(page.getByTestId('operation-banner').getByRole('link')).toHaveAttribute(
-      'href',
-      `/api/v1/admin/operations/${receipt.operation_id}`,
-    );
+    // The operation ID link reads the operation itself; the banner's other
+    // link opens the change in the audit log.
+    await expect(
+      page
+        .getByTestId('operation-banner')
+        .getByRole('link', { name: receipt.operation_id }),
+    ).toHaveAttribute('href', `/api/v1/admin/operations/${receipt.operation_id}`);
     // The old operation may already have succeeded. Only device read-back proves the grant.
     await expect(page.getByTestId('reauthorize-device-state')).toContainText(
       '已確認裝置授權',

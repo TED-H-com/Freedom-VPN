@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import {
   apiClient,
   buildOperationStepViewModel,
@@ -10,6 +11,7 @@ import {
   type OperationStep,
 } from '../../api';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { auditRequestPath } from '../../lib/auditWords';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MemberSupportContact } from './MemberSupportContact';
 
@@ -96,6 +98,8 @@ export function OperationBanner({
   supportEmail = null,
 }: OperationBannerProps): React.ReactElement | null {
   const { t, locale } = useI18n();
+  // The audit log is a portal page, so its link needs the portal's router.
+  const inRouter = useInRouterContext();
   const [polledOp, setPolledOp] = useState<OperationResource | null>(operation);
   const [pollAttempt, setPollAttempt] = useState(0);
 
@@ -277,6 +281,18 @@ export function OperationBanner({
               <span style={{ marginLeft: '12px' }}>
                 {t('op.requestIdLabel')}: <code>{current.request_id}</code>
               </span>
+              {/* Control records the change in the audit log under the same
+                  request, so the request finds who made it and why. */}
+              {inRouter && (
+                <span style={{ marginLeft: '12px' }}>
+                  <Link
+                    to={auditRequestPath(current.request_id)}
+                    data-testid="operation-audit-link"
+                  >
+                    {t('op.findInAuditLog')}
+                  </Link>
+                </span>
+              )}
               {current.desired_generation && (
                 <span style={{ marginLeft: '12px' }} data-testid="op-generations">
                   {t('op.generationsLabel', {

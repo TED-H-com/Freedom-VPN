@@ -169,6 +169,7 @@ export const zhTW = {
   'admin.fup.tierField.up': '上行速率',
   'op.idLabel': '操作 ID',
   'op.requestIdLabel': '請求追蹤 ID',
+  'op.findInAuditLog': '在稽核日誌中查看這項變更',
   'op.generationsLabel': '目標世代：{desired} ／ 已觀測世代：{observed}',
   'op.step.agent_policy': '節點政策下發與確認',
   'op.step.netbird_route_readback': 'NetBird 路由設定與讀回驗證',

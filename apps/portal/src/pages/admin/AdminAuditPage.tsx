@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { apiClient, type AuditEvent } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
@@ -83,6 +83,7 @@ function AuditChanges({
 export function AdminAuditPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   // A resource type control does not know lists everything, since control
   // would refuse the filter.
   const initialResourceFilter =
@@ -92,7 +93,10 @@ export function AdminAuditPage(): React.ReactElement {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   // Control searches the whole log by a whole request ID, a whole actor ID
   // and a period. The search box above them looks only at the shown page.
-  const [requestIdText, setRequestIdText] = useState('');
+  // A progress panel's request ID opens the log with the request in the
+  // address, and the request box starts from it.
+  const addressRequestId = searchParams.get('request_id');
+  const [requestIdText, setRequestIdText] = useState(addressRequestId ?? '');
   const [actorIdText, setActorIdText] = useState('');
   const [fromDay, setFromDay] = useState('');
   const [untilDay, setUntilDay] = useState('');
@@ -121,6 +125,20 @@ export function AdminAuditPage(): React.ReactElement {
       setCursorHistory([]);
     }
   }, [searchParams, resourceFilter, scope]);
+
+  // Each move to an address that names a request fills the box again, also
+  // when the admin follows the same link twice. Changing the type filter
+  // drops the request from the address but keeps what the box holds.
+  const appliedLocationKey = useRef(location.key);
+  useEffect(() => {
+    if (appliedLocationKey.current === location.key) return;
+    appliedLocationKey.current = location.key;
+    if (addressRequestId !== null) {
+      setRequestIdText(addressRequestId);
+      setCursor(undefined);
+      setCursorHistory([]);
+    }
+  }, [location.key, addressRequestId]);
 
   const requestId = requestIdText.trim().toLowerCase();
   const actorId = actorIdText.trim().toLowerCase();

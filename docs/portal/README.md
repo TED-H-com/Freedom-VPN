@@ -808,6 +808,22 @@ replaced by a newer one, and a reused receipt show no error line. Members keep t
 never the code. The tests in
 `src/components/common/__tests__/operation_error_words.test.tsx` check it.
 
+### 9zi. A change opens its audit record (§18.1, SEC01)
+
+Control writes the request that made a change into the change's operation
+and into the audit events it records for it. The admin progress panel shows
+that request ID beside the operation ID, and its link "Find this change in the
+audit log" opens `/admin/audit?request_id=…`. The audit log takes the request
+ID from its address into its request box and searches the whole log for it
+from the first read, so the admin sees who made the change, when and why.
+Following the link again searches again, also after the box was cleared;
+picking a type keeps the request being searched. The operation ID still
+links to the operation itself. A member's progress panel has no audit log
+link, and a panel shown outside the portal pages keeps the request ID as
+text. In mock mode each change gets its own request ID, which its audit
+record carries. The tests in
+`src/pages/__tests__/admin_operation_audit_link.test.tsx` check it.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

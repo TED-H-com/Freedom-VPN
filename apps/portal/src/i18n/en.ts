@@ -181,6 +181,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.tierField.up': 'Upload speed',
   'op.idLabel': 'Operation ID',
   'op.requestIdLabel': 'Request ID',
+  'op.findInAuditLog': 'Find this change in the audit log',
   'op.generationsLabel': 'Target generation: {desired} / Observed generation: {observed}',
   'op.step.agent_policy': 'Node policy delivered and acknowledged',
   'op.step.netbird_route_readback': 'NetBird routes set and read back',

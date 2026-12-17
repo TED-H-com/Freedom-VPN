@@ -1460,7 +1460,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       '此操作紀錄不代表裝置已完成授權',
     );
     expect(
-      within(screen.getByTestId('operation-banner')).getByRole('link'),
+      within(screen.getByTestId('operation-banner')).getByRole('link', {
+        name: op.operation_id,
+      }),
     ).toHaveAttribute('href', `/api/v1/admin/operations/${op.operation_id}`);
     await waitFor(() => expect(cursors).toContain('second-page'));
     // Even after the fence clears, pending status is insufficient evidence.

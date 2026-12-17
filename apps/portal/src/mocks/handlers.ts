@@ -467,24 +467,38 @@ function nextOperationId(): string {
   return `8089f821-cd9b-4c3f-a526-${suffix}`;
 }
 
+// Like control, each command request gets its own request ID, which its
+// operation and its audit record both carry.
+function operationRequestId(operationId: string): string {
+  return `c3d1f0a2-5e6b-4a7c-8d9e-${operationId.slice(-12)}`;
+}
+
 // Control records an admin's change in the audit log under the record it
 // changes, with the operation that carries it out when there is one.
 function recordMockAudit(entry: {
   action: string;
   resource: AuditEvent['resource'];
   operationId: string | null;
+  // The request that made the change, when it is not the operation's own.
+  requestId?: string;
   before: Record<string, unknown> | null;
   after: Record<string, unknown>;
 }): void {
   auditCounter += 1;
   const suffix = String(auditCounter).padStart(12, '0');
+  const requestId =
+    (entry.operationId !== null
+      ? state.operations[entry.operationId]?.request_id
+      : undefined) ??
+    entry.requestId ??
+    `a12d4141-4f3e-487b-b638-${suffix}`;
   state.auditEvents.unshift({
     audit_event_id: `e65aa0a1-1ddb-4445-b7d9-${suffix}`,
     occurred_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     actor: { type: 'admin', id: MOCK_ADMIN_ID },
     action: entry.action,
     resource: entry.resource,
-    request_id: `a12d4141-4f3e-487b-b638-${suffix}`,
+    request_id: requestId,
     operation_id: entry.operationId,
     result: 'succeeded',
     changes: { before: entry.before, after: entry.after },
@@ -567,6 +581,7 @@ function createTrackedOperation(
   const op = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.Operation);
   const opId = nextOperationId();
   op.operation_id = opId;
+  op.request_id = operationRequestId(opId);
   op.kind = kind;
   op.status = 'running';
   op.resource = {
@@ -1978,6 +1993,7 @@ export const handlers = [
         action: 'device.authorize',
         resource: { type: 'member_device', id: deviceId },
         operationId: null,
+        requestId: op.request_id,
         before: { status: 'pending' },
         after: { member_id: memberId, status: 'authorized', reason: 'admin_authorized' },
       });
