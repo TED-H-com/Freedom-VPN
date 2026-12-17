@@ -1433,6 +1433,26 @@ mark it cannot read. `TestPortalFront_PublicFilesAreServedAsThemselves` in
 `e2e/front-site.test.mjs` checks that the front serves every public file and
 drawn icon as itself.
 
+### 9zzn. A fresh install's overview says how to add the first exit (§18.1, §18.2)
+
+On a fresh install every overview card reads 0, which tells the administrator
+nothing about what to do. While no node that is not revoked or retired is
+published, the overview opens with the steps that give members their first
+exit, in the order of the add-node procedure: add a node enrollment, start the
+node with its one-time code so it joins and sets itself up, then give it the
+name, region and member groups members see and publish it. A step is marked
+done once some node has got that far (a node record exists; a node has
+enrolled and finished its local setup), and only the next step carries a link:
+the add node page, the nodes not yet set up, or the nodes list. The guide goes
+away as soon as a node is published, and stays away when the node list was cut
+short, since a published node could be on a later page. The count of exits
+that serve is green only when one serves, red when a node is published but
+none serves, and muted when nothing is published yet, so 0 of 0 reads neither
+as healthy nor as a fault. `src/lib/firstExit.ts` decides both, and
+`src/lib/__tests__/first_exit.test.ts` and
+`src/pages/__tests__/overview_first_exit.test.tsx` check the steps, the links
+and the colour in both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

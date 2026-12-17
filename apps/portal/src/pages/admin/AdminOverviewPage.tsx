@@ -7,6 +7,13 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { useCurrentBatchId } from '../../lib/currentBatch';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import {
+  EXIT_COUNT_COLOUR,
+  exitCountTone,
+  FIRST_EXIT_STEPS,
+  type FirstExitStep,
+  firstExitSteps,
+} from '../../lib/firstExit';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 import { batchTargetsAddress } from '../../lib/updateWords';
@@ -20,6 +27,75 @@ const UPDATE_ATTENTION_LINKS: ReadonlyArray<
   ['rolled_back', 'admin.overview.link.goRolledBackUpdates'],
   ['waiting_online', 'admin.overview.link.goWaitingUpdates'],
 ];
+
+// Each first-exit step's words, and where its link goes with the link's words.
+const FIRST_EXIT_STEP_WORDS: Readonly<
+  Record<FirstExitStep, { text: TranslationKey; to: string; link: TranslationKey }>
+> = {
+  enroll: {
+    text: 'admin.overview.firstExit.step.enroll',
+    to: '/admin/nodes/new',
+    link: 'admin.nodes.addBtn',
+  },
+  join: {
+    text: 'admin.overview.firstExit.step.join',
+    to: '/admin/nodes?attention=setup',
+    link: 'admin.overview.link.goSetupNodes',
+  },
+  publish: {
+    text: 'admin.overview.firstExit.step.publish',
+    to: '/admin/nodes',
+    link: 'admin.overview.link.goNodes',
+  },
+};
+
+// While no node is published, the overview says how members get their first
+// exit (§18.2) and marks the steps some node has already got through. Only
+// the next step carries a link, so the guide points one way.
+function FirstExitGuide({
+  steps,
+}: {
+  steps: Readonly<Record<FirstExitStep, boolean>>;
+}): React.ReactElement {
+  const { t } = useI18n();
+  const next = FIRST_EXIT_STEPS.find((step) => !steps[step]);
+  return (
+    <section
+      className="card"
+      aria-labelledby="admin-overview-first-exit-title"
+      data-testid="admin-overview-first-exit"
+    >
+      <h2 id="admin-overview-first-exit-title" className="card-title">
+        {t('admin.overview.firstExit.title')}
+      </h2>
+      <p className="text-muted">{t('admin.overview.firstExit.intro')}</p>
+      <ol className="step-list" aria-label={t('admin.overview.firstExit.stepsLabel')}>
+        {FIRST_EXIT_STEPS.map((step) => {
+          const words = FIRST_EXIT_STEP_WORDS[step];
+          const done = steps[step];
+          return (
+            <li
+              key={step}
+              className="step-item"
+              data-testid={`first-exit-step-${step}`}
+              data-step-done={done ? 'true' : 'false'}
+            >
+              <span className={done ? 'badge badge-success' : 'badge badge-neutral'}>
+                {t(
+                  done
+                    ? 'admin.overview.firstExit.done'
+                    : 'admin.overview.firstExit.notYet',
+                )}
+              </span>
+              <span>{t(words.text)}</span>
+              {step === next ? <Link to={words.to}>{t(words.link)} →</Link> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
 
 export function AdminOverviewPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -82,6 +158,8 @@ export function AdminOverviewPage(): React.ReactElement {
   const batchUnreadable =
     Boolean(currentBatch.error) || (Boolean(batchQuery.error) && !batchQuery.data);
   const batchError = currentBatch.error ?? batchQuery.error;
+  const firstExit = firstExitSteps(nodesQuery.data.items, listCutShort(nodesQuery.data));
+  const exitTone = exitCountTone(nodesQuery.data.items, d.available_exits_count);
 
   return (
     <div data-testid="admin-overview-page">
@@ -132,10 +210,16 @@ export function AdminOverviewPage(): React.ReactElement {
         </div>
       ) : null}
 
+      {firstExit ? <FirstExitGuide steps={firstExit} /> : null}
+
       <div className="stat-grid">
-        <div className="stat-card" data-testid="card-available-exits">
+        <div
+          className="stat-card"
+          data-testid="card-available-exits"
+          data-exit-tone={exitTone}
+        >
           <span className="stat-label">{t('admin.overview.card.availableExits')}</span>
-          <span className="stat-value" style={{ color: 'var(--color-success)' }}>
+          <span className="stat-value" style={{ color: EXIT_COUNT_COLOUR[exitTone] }}>
             {d.available_exits_count} / {d.total_nodes_count}
           </span>
           <span className="stat-subtext">

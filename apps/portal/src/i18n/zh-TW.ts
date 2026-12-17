@@ -263,6 +263,18 @@ export const zhTW = {
     '節點數字僅涵蓋前 {count} 個節點，完整清單請見節點列表。',
   'admin.overview.membersCutShort':
     '會員數字僅涵蓋前 {count} 位會員，完整清單請見會員管理。',
+  'admin.overview.firstExit.title': '會員目前沒有可用出口',
+  'admin.overview.firstExit.intro':
+    '目前沒有已上架的節點，會員在 App 中沒有出口可選。完成以下步驟即可加入第一個出口。',
+  'admin.overview.firstExit.stepsLabel': '加入第一個出口的步驟',
+  'admin.overview.firstExit.step.enroll':
+    '新增節點啟用碼。頁面只會顯示這組一次性啟用碼一次，並附上用它安裝節點的步驟。',
+  'admin.overview.firstExit.step.join':
+    '用這組啟用碼啟動節點。節點會自行加入控制端，設定期間會顯示在節點列表中。',
+  'admin.overview.firstExit.step.publish':
+    '檢查通過後，設定會員看到的名稱與地區，選擇會員群組，然後上架。',
+  'admin.overview.firstExit.done': '已完成',
+  'admin.overview.firstExit.notYet': '尚未完成',
 
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.subtitle': '預裝盒子、雲端 VM 與既有 Ubuntu 主機都以相同方式管理。',

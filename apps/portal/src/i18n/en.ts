@@ -278,6 +278,18 @@ export const en: Record<TranslationKey, string> = {
     'Node counts cover the first {count} nodes only. The nodes list shows every node.',
   'admin.overview.membersCutShort':
     'Member counts cover the first {count} members only. The members list shows every member.',
+  'admin.overview.firstExit.title': 'Members have no exit yet',
+  'admin.overview.firstExit.intro':
+    'No node is published, so members have no exit to choose in the app. These steps add the first one.',
+  'admin.overview.firstExit.stepsLabel': 'Steps to the first exit',
+  'admin.overview.firstExit.step.enroll':
+    'Add a node enrollment. Its page shows a one-time code once, with the steps to install the node with it.',
+  'admin.overview.firstExit.step.join':
+    'Start the node with the code. It joins control by itself, and the nodes list shows it while it sets up.',
+  'admin.overview.firstExit.step.publish':
+    'When its checks pass, give it the name and region members see, pick its member groups and publish it.',
+  'admin.overview.firstExit.done': 'Done',
+  'admin.overview.firstExit.notYet': 'Not yet',
 
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.subtitle':
