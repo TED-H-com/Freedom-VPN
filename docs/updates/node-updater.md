@@ -14,6 +14,7 @@ fvpn-updater recover -config updater.json
 fvpn-updater flush   -config updater.json
 fvpn-updater status  -config updater.json
 fvpn-updater status  -journal /var/lib/vpn-node/update-journal/journal.db
+fvpn-updater status  -text -journal /var/lib/vpn-node/update-journal/journal.db
 fvpn-updater apply   -config updater.json -pending /var/lib/vpn-node/update-staging/pending-release.json
 fvpn-updater seed --config updater.json --manifest retained.manifest.json --tree /opt/vpn-node/releases/<release_id>
 fvpn-updater version
@@ -468,6 +469,8 @@ The single-updater lock is `/var/lib/vpn-node/update.lock`, a kernel `flock(LOCK
 ## Read-only status and agent observations (D-062e)
 
 `fvpn-updater status` emits a JSON snapshot. For `rolled_back` it also shows `candidate_health` with the wire value (including null before candidate checks); `candidate_health_json` remains the local diagnostic field on all states. With no flags it reads the default journal database. `-journal` accepts an existing database **file**, not a directory; `-config` selects the journal path from an updater config. The flags are mutually exclusive. No engine, service command, migration, directory creation or updater lock is needed.
+
+`-text` says the same snapshot in words, one line per topic: `release` names the current and last good release, `baseline` the release install handed to the updater (when there is one), `update` the newest job with its generation, where it came from, the release it asked for and its state and stage, `checks` the stored health checks, `recovery` that recovery is required, and `refused result` the newest result control refused with its HTTP status and codes. For `rolled_back`, `checks` holds the restored release's checks and `failed release checks` the candidate's, or says that none ran. A journal value that is not a plain identifier is quoted on one line. The JSON form stays the default and is unchanged, so `check` and scripts keep reading it (`node/updater/cmd/fvpn-updater/statuswords.go`).
 
 The agent can import `node/internal/updatejournal` and call:
 

@@ -50,6 +50,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	journal := fs.String("journal", "", "existing journal database file")
 	config := fs.String("config", "", "updater config JSON")
+	text := fs.Bool("text", false, "say the snapshot in words instead of JSON")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*journal != "" && *config != "") {
 		return 64
 	}
@@ -69,6 +70,13 @@ func status(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "fvpn-updater: status unavailable: %v\n", err)
 		return 1
+	}
+	if *text {
+		if _, err := io.WriteString(stdout, statusText(snapshot)); err != nil {
+			fmt.Fprintln(stderr, "fvpn-updater: write status failed")
+			return 1
+		}
+		return 0
 	}
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
