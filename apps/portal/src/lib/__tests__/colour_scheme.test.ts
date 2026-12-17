@@ -10,10 +10,10 @@ const STYLES = readFileSync(join(SRC, 'styles.css'), 'utf8').replace(
 );
 
 // The light colours are the stylesheet's first :root rule; the dark ones are
-// the :root rule inside the block for the system's dark setting.
+// the :root rule inside the block for the system's dark setting on a screen.
 const LIGHT_RULE = /^:root\s*\{([^{}]*)\}/m.exec(STYLES);
 const DARK_RULE =
-  /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/.exec(
+  /@media\s+screen\s+and\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^{}]*)\}\s*\}/.exec(
     STYLES,
   );
 

@@ -1376,7 +1376,8 @@ pages and the administrator pages alike, draws light text on a dark background
 without a setting of its own; otherwise it keeps the light colours shown in the
 screenshots. The colours live only in the stylesheet (`src/styles.css`): its
 first `:root` rule holds the light ones, and a `prefers-color-scheme: dark`
-block chooses a dark value for every one of them, including form fields, the
+block for the screen chooses a dark value for every one of them (a printed
+page keeps the light ones, see 9zzo), including form fields, the
 red buttons that stop or remove something, command boxes and the rows of the
 progress panel. The top bar and the product's mark look the same in both, and
 `index.html` names both colour schemes, so a dark device draws a dark page from
@@ -1452,6 +1453,26 @@ as healthy nor as a fault. `src/lib/firstExit.ts` decides both, and
 `src/lib/__tests__/first_exit.test.ts` and
 `src/pages/__tests__/overview_first_exit.test.tsx` check the steps, the links
 and the colour in both languages.
+
+### 9zzo. Pages print readably (§18.1, §18.4)
+
+A member may print Getting Started or their usage, and an operator a node,
+enrollment or audit page. Browsers leave out backgrounds when printing, so the
+print rules in `src/styles.css` make each page readable on paper: the dark
+colours apply only to the screen, so a printed page keeps the light colours
+whatever the device's setting; the top bar and command boxes, which draw light
+text on a dark background on screen, print dark text with a plain border, and
+a long command wraps instead of being cut at the paper's edge; the usage bars
+keep their colour; and a wide table prints whole instead of scrolling. The
+menu, the top bar's language and sign-out controls and every button do nothing
+on paper and are left out. A link that opens another site, such as NetBird's
+install page or a threat feed's license, prints its address after its text.
+The one-time code on a new enrollment is never printed, so no copy of it is
+left on paper; copy it from the screen instead.
+`src/lib/__tests__/print_styles.test.ts` reads each of these from the
+stylesheet, checks that the printed top bar and command box text is at least
+4.5 to 1 against white paper, and checks that the enrollment code carries the
+class that print leaves out.
 
 ### 10. Node summary (§18.1)
 

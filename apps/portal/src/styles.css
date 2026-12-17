@@ -46,8 +46,9 @@
 
 /* Dark colours keep every text at least 4.5 to 1 against what it sits on, and
    focus rings and field borders at least 3 to 1 (colour_scheme.test.ts).
-   The top bar and the product's mark look the same in both. */
-@media (prefers-color-scheme: dark) {
+   The top bar and the product's mark look the same in both. They are for the
+   screen only: a printed page keeps the light colours (print_styles.test.ts). */
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --bg-page: #020617;
     --bg-surface: #0f172a;
@@ -887,5 +888,77 @@ a:hover {
     box-shadow:
       0 -6px 0 ButtonText,
       0 6px 0 ButtonText;
+  }
+}
+
+/* Printing: a member may print Getting Started or their usage, an operator a
+   node or audit page. Paper keeps no backgrounds by default, so a printed page
+   keeps the light colours whatever the system's setting, text that sits on a
+   dark background (the top bar, command boxes) prints dark on white, the
+   usage bars keep their colour, and long commands wrap instead of being cut.
+   The menu, the top bar's controls and every button do nothing on paper and
+   are left out, and a link that opens another site prints its address. A
+   one-time enrollment code is never printed, so no copy of it stays on paper
+   (print_styles.test.ts). */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  .skip-link,
+  .top-bar-controls,
+  .sidebar,
+  .nav-toggle,
+  button,
+  .btn,
+  .secret-value {
+    display: none !important;
+  }
+
+  .app-body {
+    display: block;
+  }
+
+  .main-content {
+    max-width: none;
+    padding: 0;
+  }
+
+  .top-bar {
+    background: none;
+    color: var(--text-primary);
+    border-bottom-color: var(--border-color);
+    padding: 0 0 8px;
+    margin-bottom: 16px;
+  }
+
+  .top-bar-brand {
+    color: var(--text-primary);
+  }
+
+  .top-bar-label {
+    color: var(--text-secondary);
+  }
+
+  .code-box {
+    background: none;
+    color: var(--text-primary);
+    border-color: var(--control-border);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .table-wrapper {
+    overflow: visible;
+  }
+
+  .usage-chart-bar {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .main-content a[target='_blank'][href^='http']::after {
+    content: ' (' attr(href) ')';
+    overflow-wrap: anywhere;
   }
 }

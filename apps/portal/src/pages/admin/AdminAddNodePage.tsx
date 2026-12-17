@@ -176,7 +176,7 @@ export function AdminAddNodePage(): React.ReactElement {
           </p>
 
           <div
-            className="code-box"
+            className="code-box secret-value"
             style={{
               marginTop: '0.75rem',
               marginBottom: '0.75rem',
