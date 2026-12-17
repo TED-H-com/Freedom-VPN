@@ -38,6 +38,13 @@ import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsRuleReasonLabel, POLICY_TYPE_LABELS } from '../../lib/policyWords';
 import { feedErrorWords } from '../../lib/threatFeedWords';
 import {
+  feedApproval,
+  feedSourceOf,
+  licenseHref,
+  type FeedApproval,
+  type FeedSource,
+} from '../../lib/threatFeedSource';
+import {
   RELEASE_SUPPORT_CHOICES,
   type ReleaseSupportChoice,
   releaseSupportChoicesFrom,
@@ -80,6 +87,18 @@ const FEED_CATEGORY_LABELS: Readonly<Record<ThreatFeedCategory, TranslationKey>>
   phishing: 'admin.dns.threatFeedForm.category.phishing',
   ads: 'admin.dns.threatFeedForm.category.ads',
   family: 'admin.dns.threatFeedForm.category.family',
+};
+
+const APPROVAL_LABELS: Readonly<Record<FeedApproval, TranslationKey>> = {
+  not_started: 'admin.dns.feedSource.approval.notStarted',
+  approved: 'admin.dns.feedSource.approval.approved',
+  ended: 'admin.dns.feedSource.approval.ended',
+};
+
+const APPROVAL_BADGES: Readonly<Record<FeedApproval, string>> = {
+  not_started: 'badge-warning',
+  approved: 'badge-success',
+  ended: 'badge-danger',
 };
 
 const RELEASE_CHOICE_LABELS: Readonly<Record<ReleaseSupportChoice, TranslationKey>> = {
@@ -402,6 +421,17 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       </div>
     );
   }
+
+  // Each threat feed with the details control uses for it, read at render.
+  const nowMs = Date.now();
+  const feedSources: { def: PolicyDefinition; source: FeedSource }[] = (
+    dnsQuery.data.items as PolicyDefinition[]
+  )
+    .filter((d) => d.type === 'threat_feed')
+    .flatMap((def) => {
+      const source = feedSourceOf(def);
+      return source ? [{ def, source }] : [];
+    });
 
   const handleAddRule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -938,6 +968,150 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                   </tr>
                 );
               })}
+          </tbody>
+        </TableRegion>
+      </section>
+
+      {/* Where each threat feed comes from, its license and how long its
+          approval lasts (§18.1, DNS01). */}
+      <section className="card" data-testid="threat-feed-sources-section">
+        <h2>{t('admin.dns.feedSource.title')}</h2>
+        <p className="text-muted">{t('admin.dns.feedSource.note')}</p>
+        <TableRegion
+          label={t('admin.dns.feedSource.title')}
+          testId="threat-feed-sources-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.dns.feedSource.col.feed')}</th>
+              <th>{t('admin.dns.feedSource.col.blocks')}</th>
+              <th>{t('admin.dns.feedSource.col.source')}</th>
+              <th>{t('admin.dns.feedSource.col.license')}</th>
+              <th>{t('admin.dns.feedSource.col.approval')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {feedSources.length === 0 && (
+              <tr>
+                <td colSpan={5} data-testid="threat-feed-sources-empty">
+                  {t('admin.dns.feedSource.none')}
+                </td>
+              </tr>
+            )}
+            {feedSources.map(({ def, source }) => {
+              const p = source.payload;
+              const approval = feedApproval(p, nowMs);
+              const href = licenseHref(p.license_url);
+              const secondsLeft = Math.floor((Date.parse(p.valid_until) - nowMs) / 1000);
+              return (
+                <tr
+                  key={def.definition_id}
+                  data-testid={`threat-feed-source-row-${def.code}`}
+                >
+                  <td>
+                    <div className="mono" style={{ fontWeight: 700 }}>
+                      {def.code}
+                    </div>
+                    <div>{p.provider}</div>
+                    {!source.active && (
+                      <span
+                        className="badge badge-warning"
+                        data-testid={`threat-feed-source-inactive-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.notActive')}
+                      </span>
+                    )}
+                    {source.waitingRevision !== null && (
+                      <div
+                        className="text-muted"
+                        data-testid={`threat-feed-source-waiting-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.waiting', {
+                          revision: source.waitingRevision,
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td data-testid={`threat-feed-source-blocks-${def.code}`}>
+                    <div>
+                      {p.categories
+                        .map((c) => t(FEED_CATEGORY_LABELS[c]))
+                        .join(t('admin.dns.feedSource.listSeparator'))}
+                    </div>
+                    <div className="text-muted">{t(FEED_FORMAT_LABELS[p.format])}</div>
+                  </td>
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
+                    data-testid={`threat-feed-source-url-${def.code}`}
+                  >
+                    {p.source_url}
+                  </td>
+                  <td data-testid={`threat-feed-license-${def.code}`}>
+                    <div>
+                      {href ? (
+                        <a href={href} target="_blank" rel="noopener noreferrer">
+                          {p.license_name}
+                        </a>
+                      ) : (
+                        p.license_name
+                      )}
+                    </div>
+                    <div data-testid={`threat-feed-commercial-basis-${def.code}`}>
+                      {t('admin.dns.feedSource.commercialBasis', {
+                        basis: p.commercial_use_basis,
+                      })}
+                    </div>
+                    {p.attribution && (
+                      <div
+                        className="text-muted"
+                        data-testid={`threat-feed-attribution-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.attribution', { text: p.attribution })}
+                      </div>
+                    )}
+                  </td>
+                  <td data-testid={`threat-feed-approval-${def.code}`}>
+                    <span
+                      className={`badge ${APPROVAL_BADGES[approval]}`}
+                      data-testid={`threat-feed-approval-state-${def.code}`}
+                    >
+                      {t(APPROVAL_LABELS[approval])}
+                    </span>
+                    <div data-testid={`threat-feed-approval-period-${def.code}`}>
+                      {t('admin.dns.feedSource.period', {
+                        from: formatLocaleWithUtc(p.valid_from, locale),
+                        until: formatLocaleWithUtc(p.valid_until, locale),
+                      })}
+                    </div>
+                    {approval === 'approved' && (
+                      <div data-testid={`threat-feed-approval-left-${def.code}`}>
+                        {t('admin.dns.feedSource.timeLeft', {
+                          duration: formatDurationWords(secondsLeft, locale, t),
+                        })}
+                      </div>
+                    )}
+                    {approval === 'not_started' && (
+                      <div
+                        className="text-muted"
+                        data-testid={`threat-feed-approval-note-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.notStartedNote')}
+                      </div>
+                    )}
+                    {approval === 'ended' && (
+                      <div
+                        className="text-danger"
+                        data-testid={`threat-feed-approval-note-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.endedNote')}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </TableRegion>
       </section>

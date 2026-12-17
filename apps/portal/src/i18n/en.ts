@@ -1824,6 +1824,29 @@ export const en: Record<TranslationKey, string> = {
     "The download or this feed's settings did not pass control's checks, so control did not use it. The address may be one control will not fetch, today may be outside the approved dates, or the list may be unreadable, empty or too different from the approved copy.",
   'admin.dns.feed.error.internalError':
     'The refresh failed for a reason control does not show.',
+  'admin.dns.feedSource.title': 'Feed sources and approval',
+  'admin.dns.feedSource.note':
+    'Control downloads a feed, and serves a DNS profile that uses it, only while the feed is approved.',
+  'admin.dns.feedSource.col.feed': 'Feed',
+  'admin.dns.feedSource.col.blocks': 'What it blocks',
+  'admin.dns.feedSource.col.source': 'Source address',
+  'admin.dns.feedSource.col.license': 'License',
+  'admin.dns.feedSource.col.approval': 'Approval',
+  'admin.dns.feedSource.none': 'No threat feeds yet.',
+  'admin.dns.feedSource.notActive': 'Not in use: no revision is active',
+  'admin.dns.feedSource.waiting': 'Revision {revision} is waiting to be activated',
+  'admin.dns.feedSource.listSeparator': ', ',
+  'admin.dns.feedSource.commercialBasis': 'Why it may be used: {basis}',
+  'admin.dns.feedSource.attribution': 'Attribution: {text}',
+  'admin.dns.feedSource.approval.notStarted': 'Not approved yet',
+  'admin.dns.feedSource.approval.approved': 'Approved',
+  'admin.dns.feedSource.approval.ended': 'Approval ended',
+  'admin.dns.feedSource.period': 'From {from} until {until}',
+  'admin.dns.feedSource.timeLeft': 'Time left: {duration}',
+  'admin.dns.feedSource.notStartedNote':
+    'Control does not download this feed, or serve a DNS profile that uses it, until the approval starts.',
+  'admin.dns.feedSource.endedNote':
+    'Control no longer downloads this feed or serves a DNS profile that uses it. To use it again, save and activate a revision with a later end date.',
   'admin.dns.previewDetail': 'Checked as {query}, matched by the rule for {source}',
   'admin.dns.previewQueryOnly': 'Checked as {query}',
   'admin.dns.previewFixFalseBlock':

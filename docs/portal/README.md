@@ -1296,6 +1296,34 @@ DNS workflow runs on a change to either file.
 `TestDNS01_FeedErrorCodesReadAsWords_*` in
 `src/lib/__tests__/threat_feed_words.test.ts`, cover both languages.
 
+### 9zzh. Threat feeds show their source, license and approval period (§18.1, DNS01)
+
+The DNS page's `威脅名單來源與核准` / `Feed sources and approval` table lists
+every threat feed with the details control uses for it, so an operator can
+check a feed's license and commercial use before relying on it (AT22). Each row
+names the feed's code and provider, the categories it blocks and its list
+format, its source address as plain text, and its license: the license name
+links to the license page only when that address is `https`, then why it may be
+used commercially and, when set, its attribution. The approval cell shows
+`核准中` / `Approved`, `尚未到核准期間` / `Not approved yet` or `核准已結束` /
+`Approval ended`, then the approval period in the operator's local time beside
+UTC. An approved feed adds `剩餘時間：{duration}` / `Time left: {duration}`. A
+feed not approved yet, or whose approval ended, says that control does not
+download it or serve a DNS profile that uses it, which is how control treats a
+revision outside its `valid_from` to `valid_until` window
+(`internal/dnsfeeds/fetch.go`). A feed with no active revision says
+`未使用：沒有已啟用的版本` / `Not in use: no revision is active`, and a newer
+revision that waits says `版本 {revision} 正等待啟用` /
+`Revision {revision} is waiting to be activated`; the row shows the active
+revision's details. `src/lib/threatFeedSource.ts` picks the revision and the
+approval state. `TestDNS01_FeedSourceShowsProviderSourceLicenseAndBlocks_*`,
+`TestDNS01_FeedApprovalSaysWhetherControlUsesTheFeed_*`,
+`TestDNS01_FeedSourceSaysWhenNoRevisionIsActiveOrOneWaits_*` and
+`TestDNS01_FeedSourcesSayWhenThereAreNone_*` in
+`src/pages/__tests__/admin_threat_feed_source.test.tsx`, and the
+`TestDNS01_Feed*` tests in `src/lib/__tests__/threat_feed_source.test.ts`, cover
+both languages and the period's edges.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

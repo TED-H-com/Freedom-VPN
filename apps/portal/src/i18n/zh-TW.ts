@@ -1694,6 +1694,29 @@ export const zhTW = {
   'admin.dns.feed.error.validationFailed':
     '這次下載或此來源的設定沒有通過控制端的檢查，控制端因此沒有採用。可能是控制端不會連線到此位址、今天不在核准期間內，或名單無法讀取、沒有規則，或與核准的版本相差太多。',
   'admin.dns.feed.error.internalError': '這次更新失敗，控制端沒有顯示原因。',
+  'admin.dns.feedSource.title': '威脅名單來源與核准',
+  'admin.dns.feedSource.note':
+    '只有在核准期間內，控制端才會下載這份名單，並提供使用它的 DNS 設定檔。',
+  'admin.dns.feedSource.col.feed': '名單',
+  'admin.dns.feedSource.col.blocks': '封鎖的類別',
+  'admin.dns.feedSource.col.source': '來源網址',
+  'admin.dns.feedSource.col.license': '授權',
+  'admin.dns.feedSource.col.approval': '核准',
+  'admin.dns.feedSource.none': '目前還沒有威脅名單。',
+  'admin.dns.feedSource.notActive': '未使用：沒有已啟用的版本',
+  'admin.dns.feedSource.waiting': '版本 {revision} 正等待啟用',
+  'admin.dns.feedSource.listSeparator': '、',
+  'admin.dns.feedSource.commercialBasis': '允許使用的依據：{basis}',
+  'admin.dns.feedSource.attribution': '出處標示：{text}',
+  'admin.dns.feedSource.approval.notStarted': '尚未到核准期間',
+  'admin.dns.feedSource.approval.approved': '核准中',
+  'admin.dns.feedSource.approval.ended': '核准已結束',
+  'admin.dns.feedSource.period': '{from} 起至 {until}',
+  'admin.dns.feedSource.timeLeft': '剩餘時間：{duration}',
+  'admin.dns.feedSource.notStartedNote':
+    '核准開始前，控制端不會下載這份名單，也不會提供使用它的 DNS 設定檔。',
+  'admin.dns.feedSource.endedNote':
+    '控制端已停止下載這份名單，也不再提供使用它的 DNS 設定檔。若要再使用，請儲存並啟用一個核准迄日較晚的版本。',
   'admin.dns.previewDetail': '以 {query} 檢查，符合 {source} 的規則',
   'admin.dns.previewQueryOnly': '以 {query} 檢查',
   'admin.dns.previewFixFalseBlock':
