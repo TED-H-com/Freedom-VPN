@@ -173,7 +173,10 @@ const steps = {
     page: 'member-devices-page',
   },
   free_device_slot: {
-    text: ['前往我的裝置頁面釋出裝置名額。', 'Go to My Devices to free a device slot.'],
+    text: [
+      '您的裝置名額已全部使用。若要新增裝置，請前往我的裝置頁面撤銷不再使用的裝置。',
+      'All your device places are in use. To add another device, go to My Devices and revoke one you no longer use.',
+    ],
     to: '/member/devices',
     page: 'member-devices-page',
   },

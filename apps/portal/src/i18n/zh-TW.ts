@@ -828,7 +828,8 @@ export const zhTW = {
     '等待付款確認；確認前無法使用出口。',
   'member.service.next.install_app': '前往開始使用頁面安裝 App。',
   'member.service.next.register_device': '前往我的裝置頁面查看裝置授權。',
-  'member.service.next.free_device_slot': '前往我的裝置頁面釋出裝置名額。',
+  'member.service.next.free_device_slot':
+    '您的裝置名額已全部使用。若要新增裝置，請前往我的裝置頁面撤銷不再使用的裝置。',
   'member.service.next.renew_subscription': '前往付款與訂閱頁面續訂服務。',
   'member.support.email': '如需協助，請寄電子郵件至 {email}。',
   'member.support.noEmail': '如需協助，請洽詢營運此服務的團隊。',

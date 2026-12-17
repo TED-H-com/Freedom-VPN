@@ -897,7 +897,8 @@ export const en: Record<TranslationKey, string> = {
   'member.service.next.install_app': 'Go to Getting Started to install the app.',
   'member.service.next.register_device':
     'Go to My Devices to check device authorization.',
-  'member.service.next.free_device_slot': 'Go to My Devices to free a device slot.',
+  'member.service.next.free_device_slot':
+    'All your device places are in use. To add another device, go to My Devices and revoke one you no longer use.',
   'member.service.next.renew_subscription':
     'Go to Billing & Subscription to renew service.',
   'member.support.email': 'For help, write to {email}.',

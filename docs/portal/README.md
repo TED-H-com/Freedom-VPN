@@ -218,9 +218,9 @@ the fair-use notices or the usage card's badge; the existing live member journey
 | State | zh-TW label | English label | Allows exit access | Next step | Verification |
 |---|---|---|---|---|---|
 | `pending_payment` | 待付款 / 開通中 | Awaiting payment / Confirmation in progress | No | Complete payment on Billing; wait when `wait_for_payment_confirmation` is returned | DOM in both languages; live journey covers both variants |
-| `active` | 有效 | Active | Yes | Install app / check devices, or free a device slot | DOM in both languages; live journey |
-| `cancel_at_period_end` | 有效（期末取消） | Active (ends at period end) | Yes | Install app / check devices, or free a device slot | DOM only |
-| `grace` | 寬限期 | Grace period | Yes (effective service end can include contiguous grants) | Install app / check devices, or free a device slot | DOM only |
+| `active` | 有效 | Active | Yes | Install app / check devices, or, when every device place is in use, revoke a device to add another | DOM in both languages; live journey |
+| `cancel_at_period_end` | 有效（期末取消） | Active (ends at period end) | Yes | Install app / check devices, or, when every device place is in use, revoke a device to add another | DOM only |
+| `grace` | 寬限期 | Grace period | Yes (effective service end can include contiguous grants) | Install app / check devices, or, when every device place is in use, revoke a device to add another | DOM only |
 | `past_due` | 付款逾期 | Payment overdue | No | Renew on Billing | DOM only |
 | `expired` | 到期 | Expired | No | Renew on Billing | DOM and live browser in both languages |
 | `suspended` | 停權 | Suspended | No | Contact support; payment/renewal does not lift suspension | DOM and live browser in both languages |
