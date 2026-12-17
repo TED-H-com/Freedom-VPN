@@ -142,6 +142,18 @@ database secret file, and the worker starts after control.
 `TestHandover_ShippedCentralUnitsAreTheDeployGuideUnits` keeps the files and
 the guide equal and checks those settings.
 
+`deploy/central/build-dist.sh` builds the central host's binaries in one step:
+every binary the first deployment guide installs in `/usr/local/bin`, for
+`-arch amd64` (the default) or `-arch arm64`, into `-out DIR` (default `dist`),
+with the units from `deploy/central/systemd/` beside them and a
+`central.sha256` list over all of them. Check the copied folder on the central
+host with `sha256sum -c central.sha256` before installing. The PKI tools, the
+backup tools and the portal assets are built separately.
+`TestHandover_CentralBundleScriptBuildsWhatTheGuideInstalls` keeps its program
+list equal to the guide's install command, and
+`TestHandover_CentralBundleScriptWritesACheckedBundle` runs it and checks every
+listed digest.
+
 | Central `Config` Setting | Domain | Required Inner Settings | Purpose |
 |---|---|---|---|
 | `members_config_file` | `members` | Provider/entitlement/device settings (`internal/config/members.go`) | Billing, entitlements, and member device provisioning. |
