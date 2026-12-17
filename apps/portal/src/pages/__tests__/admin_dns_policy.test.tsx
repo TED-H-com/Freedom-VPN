@@ -770,10 +770,10 @@ describe('Admin DNS policy page (§12.4)', () => {
   for (const [locale, link, line] of [
     [
       'en',
-      'Releases & Fleet Update',
+      'Releases & Updates',
       'Releases nodes may run: At least one release is needed',
     ],
-    ['zh-TW', '發行與全部更新', '節點可執行的版本：至少需要一個版本'],
+    ['zh-TW', '發行與更新', '節點可執行的版本：至少需要一個版本'],
   ] as const) {
     it(`TestDNS_ReleaseSupportFormWithoutReleasesSendsNothing_${locale}`, async () => {
       const user = userEvent.setup();

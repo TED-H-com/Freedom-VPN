@@ -73,7 +73,7 @@ const PAGES: Array<{
   {
     path: '/member/exits',
     persona: 'member_active',
-    names: { en: 'Available Exit Nodes', 'zh-TW': '可用出口節點' },
+    names: { en: 'Available Exits', 'zh-TW': '可用出口' },
   },
   {
     path: '/admin/nodes',
@@ -83,7 +83,7 @@ const PAGES: Array<{
   {
     path: '/admin/audit',
     persona: 'admin',
-    names: { en: 'Operations & Security Audit Log', 'zh-TW': '操作與安全稽核紀錄' },
+    names: { en: 'Operations & Audit', 'zh-TW': '操作與稽核' },
   },
 ];
 

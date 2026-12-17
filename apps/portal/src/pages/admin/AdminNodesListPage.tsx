@@ -93,7 +93,7 @@ export function AdminNodesListPage(): React.ReactElement {
     <div data-testid="admin-nodes-list-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.nodes.title')}</h1>
+          <h1>{t('nav.admin.nodes')}</h1>
           <p className="page-subtitle">{t('admin.nodes.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -188,7 +188,7 @@ export function AdminNodesListPage(): React.ReactElement {
           </div>
         </div>
 
-        <TableRegion label={t('admin.nodes.title')} testId="nodes-table">
+        <TableRegion label={t('nav.admin.nodes')} testId="nodes-table">
           <thead>
             <tr>
               <th>{t('admin.nodes.col.node')}</th>

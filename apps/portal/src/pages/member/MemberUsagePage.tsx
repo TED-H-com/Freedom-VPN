@@ -32,7 +32,7 @@ export function MemberUsagePage(): React.ReactElement {
       <div data-testid="member-usage-page">
         <div className="page-header">
           <div>
-            <h1>{t('member.usage.title')}</h1>
+            <h1>{t('nav.member.usage')}</h1>
           </div>
         </div>
         <div
@@ -70,7 +70,7 @@ export function MemberUsagePage(): React.ReactElement {
     <div data-testid="member-usage-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.usage.title')}</h1>
+          <h1>{t('nav.member.usage')}</h1>
           <p className="page-subtitle" data-testid="usage-period">
             {calendarMonth
               ? t('member.usage.periodLabel', { period: calendarMonth })

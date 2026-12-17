@@ -68,7 +68,7 @@ export function AdminAuditPage(): React.ReactElement {
     <div data-testid="admin-audit-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.audit.title')}</h1>
+          <h1>{t('nav.admin.audit')}</h1>
           <p className="page-subtitle">{t('admin.audit.subtitle')}</p>
         </div>
       </div>
@@ -121,7 +121,7 @@ export function AdminAuditPage(): React.ReactElement {
           </div>
         </div>
 
-        <TableRegion label={t('admin.audit.title')} testId="audit-table">
+        <TableRegion label={t('nav.admin.audit')} testId="audit-table">
           <thead>
             <tr>
               <th>{t('admin.audit.col.time')}</th>

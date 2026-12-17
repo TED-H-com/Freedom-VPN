@@ -27,7 +27,7 @@ export function MemberExitsPage(): React.ReactElement {
     <div data-testid="member-exits-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.exits.title')}</h1>
+          <h1>{t('nav.member.exits')}</h1>
         </div>
       </div>
 
@@ -54,7 +54,7 @@ export function MemberExitsPage(): React.ReactElement {
 
       {exitsQuery.data && (
         <div className="card">
-          <TableRegion label={t('member.exits.title')} testId="member-exits-table">
+          <TableRegion label={t('nav.member.exits')} testId="member-exits-table">
             <thead>
               <tr>
                 <th>{t('member.exits.col.name')}</th>

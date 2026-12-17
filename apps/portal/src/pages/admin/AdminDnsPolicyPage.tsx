@@ -362,7 +362,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     return (
       <div data-testid="admin-dns-policy-page">
         <PageLoadFailed
-          title={t('admin.dns.title')}
+          title={t('nav.admin.dns')}
           error={dnsQuery.error}
           testId="admin-dns-error"
           onRetry={loadRetry(dnsQuery.error, dnsQuery.refetch)}
@@ -613,7 +613,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     <div data-testid="admin-dns-policy-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.dns.title')}</h1>
+          <h1>{t('nav.admin.dns')}</h1>
           <p className="page-subtitle">{t('admin.dns.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

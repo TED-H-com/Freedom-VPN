@@ -72,7 +72,7 @@ export function AdminAddNodePage(): React.ReactElement {
     <div data-testid="admin-add-node-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.enrollment.title')}</h1>
+          <h1>{t('nav.admin.addNode')}</h1>
           <p className="page-subtitle">{t('admin.enrollment.subtitle')}</p>
         </div>
       </div>

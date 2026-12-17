@@ -37,8 +37,8 @@ export const en: Record<TranslationKey, string> = {
   'nav.admin.overview': 'Overview',
   'nav.admin.nodes': 'Nodes',
   'nav.admin.groups': 'Member & Exit Groups',
-  'nav.admin.addNode': 'Add Node Enrollment',
-  'nav.admin.updates': 'Releases & Fleet Update',
+  'nav.admin.addNode': 'Add a Node',
+  'nav.admin.updates': 'Releases & Updates',
   'nav.admin.members': 'Members',
   'nav.admin.fup': 'Plans & Fair Use',
   'nav.admin.dns': 'Web & DNS Policy',
@@ -239,7 +239,6 @@ export const en: Record<TranslationKey, string> = {
   'conflict.dialog.reloadBtn': 'Reload Latest Resource (Do Not Overwrite)',
 
   // Admin Overview (§18.1)
-  'admin.overview.title': 'Fleet Operations Overview',
   'admin.overview.subtitle':
     'Displays exit availability, control connectivity, isolation safety, update progress, and member entitlements separately; never uses a single green dot for overall health.',
   'admin.overview.asOf': 'Latest node report: {asOf}',
@@ -272,7 +271,6 @@ export const en: Record<TranslationKey, string> = {
     'Member counts cover the first {count} members only. The members list shows every member.',
 
   // Admin Nodes List (§5, §18.1)
-  'admin.nodes.title': 'Nodes',
   'admin.nodes.subtitle':
     'Pre-installed boxes, cloud VMs and existing Ubuntu hosts are all managed the same way.',
   'admin.nodes.addBtn': 'Add Node Enrollment',
@@ -398,7 +396,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.history.title': 'Node Update History',
 
   // Admin Add Node / Enrollment (§18.2)
-  'admin.enrollment.title': 'Add Node & One-Time Enrollment Token',
   'admin.enrollment.subtitle':
     'A valid enrollment token authorizes joining; once automatic provisioning and isolation checks pass, an admin classifies and publishes the node without a second manual network-join approval.',
   'admin.enrollment.form.name': 'Node name (optional)',
@@ -432,7 +429,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.state.revoked': 'Revoked',
 
   // Admin Fleet Update (§13.12)
-  'admin.updates.title': 'Releases & Fleet Update All Nodes',
   'admin.updates.subtitle':
     'Pick an approved, signed release and press "Update All Nodes" once to include every node that is not revoked or retired. The target release and the minimum serving version are managed separately.',
   'admin.updates.currentFleetDefault': 'Fleet default release: {release}',
@@ -477,7 +473,6 @@ export const en: Record<TranslationKey, string> = {
     "The update batch could not be loaded, so this node's update evidence is unknown.",
 
   // Admin Members (§9.2, §18.1)
-  'admin.members.title': 'Members & Entitlement Management',
   'admin.members.subtitle':
     "Service status, paid periods, manual grants, device quotas and this month's usage across all nodes.",
   'admin.members.filter.state': 'Filter by Entitlement State',
@@ -511,7 +506,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.revokeDeviceBtn': 'Revoke Device',
 
   // Admin FUP & Plans (§11.1, §18.1)
-  'admin.fup.title': 'Plans & Fair Use Policy Draft Editor',
   'admin.fup.noPolicyNote':
     'No fair-use policy is published yet. The usage thresholds and speeds are your business decision, so the form starts empty for you to fill in.',
   'admin.fup.policyCodeLabel': 'Fair-use policy code',
@@ -553,7 +547,6 @@ export const en: Record<TranslationKey, string> = {
     'The start time must be a UTC time such as 2027-01-01T00:00:00Z.',
 
   // Admin DNS Policy (§12.4, §12.5)
-  'admin.dns.title': 'Web & DNS Protection Policy',
   'admin.dns.subtitle':
     "Manage forced blocks, allow rules and threat feeds per domain. No DNS allow rule ever relaxes the nodes' internet-only isolation.",
   'admin.dns.resolversTitle': 'Where Nodes Stand on This Policy',
@@ -599,7 +592,6 @@ export const en: Record<TranslationKey, string> = {
     'Invalid domain name; it needs at least two parts, such as example.com.',
 
   // Admin Audit (§14.2, §18.1)
-  'admin.audit.title': 'Operations & Security Audit Log',
   'admin.audit.subtitle':
     'Read-only history of configuration and permission changes, with sensitive data removed. Entries are only ever added; there is no delete button.',
   'admin.audit.filter.resource': 'Filter by Resource Type',
@@ -701,7 +693,6 @@ export const en: Record<TranslationKey, string> = {
     'Go to Billing & Subscription to renew service.',
   'member.support.email': 'For help, write to {email}.',
   'member.support.noEmail': 'For help, ask the team that runs this service.',
-  'member.service.title': 'My Service',
   'member.service.stateLabel': 'Current Service Status',
   'member.service.reasonLabel': 'Status Reason & Details',
   'member.service.planLabel': 'Current Plan',
@@ -724,7 +715,6 @@ export const en: Record<TranslationKey, string> = {
   'member.service.fupOverrideLabel': 'Temporarily adjusted by an administrator',
   'member.service.fupAdjustedLabel': 'Speed adjusted',
 
-  'member.gettingStarted.title': 'Getting Started & Setup Guide',
   'member.gettingStarted.subtitle':
     'Freedom VPN uses the official NetBird app with our server address and your account sign-in. There are no keys to copy by hand.',
   'member.gettingStarted.mgmtUrlLabel': 'Server Address (Management URL)',
@@ -800,7 +790,6 @@ export const en: Record<TranslationKey, string> = {
     'Android note: the Android "Private DNS" setting bypasses the VPN DNS settings. Go to "Settings → Network & internet → Private DNS" and set it to "Off" so web protection works.',
   'member.gettingStarted.loading': 'Loading setup instructions…',
 
-  'member.exits.title': 'Available Exit Nodes',
   'member.exits.manualSelectionNotice':
     'Important: you choose an exit by hand in the NetBird app on your device. This page shows the exits your plan includes and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',
   'member.exits.col.name': 'Exit Name',
@@ -813,7 +802,6 @@ export const en: Record<TranslationKey, string> = {
   'member.exits.empty':
     'No exit is available to you right now. Exits appear here while your service is active and the operator has published exits for your plan.',
 
-  'member.devices.title': 'My Devices',
   'member.devices.quotaSummary': 'Authorized Device Quota: {used} / {limit} devices',
   'member.devices.quotaHelp':
     'If you reach your device limit, you can revoke an old or lost device here and connect your new device once the revocation is done. You can only view and revoke your own devices.',
@@ -845,7 +833,6 @@ export const en: Record<TranslationKey, string> = {
     'No device has signed in with this account yet. Follow the steps above to add one.',
   'member.devices.loading': 'Loading devices…',
 
-  'member.usage.title': 'Usage & Speed',
   'member.usage.honestyBanner':
     'About these numbers: this page shows your recorded VPN usage, not a live speed meter. It updates after the exit servers report usage, so it can lag a little behind.',
   'member.usage.asOfLabel': 'Updated: {asOf}',
@@ -875,7 +862,6 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.daily.total': 'Total',
   'member.usage.daily.quality': 'Data',
 
-  'member.billing.title': 'Billing & Subscription',
   'member.billing.noCardNotice':
     "Security promise: Freedom VPN never asks for card numbers on its own pages. Payment and subscription changes both happen on the payment provider's secure pages.",
   'member.billing.checkoutBtn': 'Continue to Secure Checkout',
@@ -895,7 +881,6 @@ export const en: Record<TranslationKey, string> = {
   'member.billing.planDevices': 'Devices you can add: {count}',
   'member.billing.noPlans': 'There is no plan to buy right now.',
 
-  'member.dns.title': 'Web Protection Information',
   'member.dns.scopeTitle': 'What Web Protection Covers: Known Bad Domains Only',
   'member.dns.scopeBody':
     'Freedom VPN blocks known malware, phishing, and admin-blocked domains at the DNS resolution layer using controlled resolvers. We never perform TLS man-in-the-middle (MITM) decryption, and we do not inspect HTTPS page contents, downloaded files, or URL paths (/path).',
@@ -978,7 +963,6 @@ export const en: Record<TranslationKey, string> = {
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
   'admin.updates.manifestJsonInvalid':
     'The signed manifest is not valid JSON. Paste the whole file as you received it.',
-  'admin.groups.title': 'Member & Exit Groups Management',
   'admin.groups.subtitle':
     'Manage member and exit groups and how many exits each one has. Member screens never show internal group IDs.',
   'admin.groups.col.code': 'Group Code',
@@ -1135,7 +1119,6 @@ export const en: Record<TranslationKey, string> = {
 
   // Follow-up 11: Operator Fleet Configuration Settings (D-065, §16.3)
   'nav.admin.settings': 'Fleet Settings',
-  'admin.settings.title': 'Fleet Configuration & Offline Lease Ceiling',
   'admin.settings.subtitle':
     'Set how long a node may keep serving while offline when the control service issues or renews its serving lease.',
   'admin.settings.loading': 'Loading fleet configuration…',
@@ -1196,8 +1179,7 @@ export const en: Record<TranslationKey, string> = {
     'Needs operator re-authorization',
   'member.devices.status.authorizationUnconfirmedNote':
     'An operator must re-authorize this device after a service restore. You cannot clear this state yourself.',
-  'nav.admin.devices': 'Member devices',
-  'admin.devices.title': 'Member devices',
+  'nav.admin.devices': 'Member Devices',
   'admin.devices.subtitle':
     'Review device status and re-authorize devices awaiting confirmation after a service restore.',
   'admin.devices.filter.authorizationUnconfirmed': 'Restore authorization',

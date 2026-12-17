@@ -38,7 +38,7 @@ export function AdminOverviewPage(): React.ReactElement {
     return (
       <div data-testid="admin-overview-page">
         <PageLoadFailed
-          title={t('admin.overview.title')}
+          title={t('nav.admin.overview')}
           error={nodesQuery.error ?? membersQuery.error}
           testId="admin-overview-error"
           onRetry={loadRetry(nodesQuery.error ?? membersQuery.error, () => {
@@ -76,7 +76,7 @@ export function AdminOverviewPage(): React.ReactElement {
     <div data-testid="admin-overview-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.overview.title')}</h1>
+          <h1>{t('nav.admin.overview')}</h1>
           <p className="page-subtitle">{t('admin.overview.subtitle')}</p>
         </div>
         <span className="badge badge-neutral" data-testid="admin-overview-as-of">

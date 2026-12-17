@@ -106,7 +106,7 @@ export function AdminGroupsPage(): React.ReactElement {
     <div data-testid="admin-groups-page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('admin.groups.title')}</h1>
+          <h1 className="page-title">{t('nav.admin.groups')}</h1>
           <p className="page-subtitle">{t('admin.groups.subtitle')}</p>
         </div>
       </div>
@@ -216,7 +216,7 @@ export function AdminGroupsPage(): React.ReactElement {
       </div>
 
       <div className="card">
-        <TableRegion label={t('admin.groups.title')} testId="groups-table">
+        <TableRegion label={t('nav.admin.groups')} testId="groups-table">
           <thead>
             <tr>
               <th>{t('admin.groups.col.code')}</th>

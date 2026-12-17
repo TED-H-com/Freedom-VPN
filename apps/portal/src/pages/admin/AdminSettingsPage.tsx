@@ -189,7 +189,7 @@ export const AdminSettingsPage: React.FC = () => {
     <div data-testid="admin-settings-page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('admin.settings.title')}</h1>
+          <h1 className="page-title">{t('nav.admin.settings')}</h1>
           <p className="page-subtitle">{t('admin.settings.subtitle')}</p>
         </div>
         <span className="badge badge-neutral" data-testid="fleet-config-etag">

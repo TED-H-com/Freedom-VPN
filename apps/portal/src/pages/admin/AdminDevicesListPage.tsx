@@ -159,7 +159,7 @@ export function AdminDevicesListPage(): React.ReactElement {
     <div data-testid="admin-devices-list-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.devices.title')}</h1>
+          <h1>{t('nav.admin.devices')}</h1>
           <p className="page-subtitle">{t('admin.devices.subtitle')}</p>
         </div>
       </div>
@@ -319,7 +319,7 @@ export function AdminDevicesListPage(): React.ReactElement {
         </form>
 
         <TableRegion
-          label={t('admin.devices.title')}
+          label={t('nav.admin.devices')}
           testId="admin-devices-table"
           className="data-table device-table"
         >

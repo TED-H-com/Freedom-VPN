@@ -123,7 +123,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     return (
       <div data-testid="admin-fleet-updates-page">
         <PageLoadFailed
-          title={t('admin.updates.title')}
+          title={t('nav.admin.updates')}
           error={releasesQuery.error}
           testId="admin-updates-error"
           onRetry={loadRetry(releasesQuery.error, releasesQuery.refetch)}
@@ -273,7 +273,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     <div data-testid="admin-fleet-updates-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.updates.title')}</h1>
+          <h1>{t('nav.admin.updates')}</h1>
           <p className="page-subtitle">{t('admin.updates.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

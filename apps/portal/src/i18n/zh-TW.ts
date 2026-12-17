@@ -33,12 +33,12 @@ export const zhTW = {
   'nav.admin.overview': '總覽',
   'nav.admin.nodes': '節點列表',
   'nav.admin.groups': '會員與出口群組',
-  'nav.admin.addNode': '新增節點啟用碼',
-  'nav.admin.updates': '發行與全部更新',
-  'nav.admin.members': '會員列表與管理',
+  'nav.admin.addNode': '新增節點',
+  'nav.admin.updates': '發行與更新',
+  'nav.admin.members': '會員列表',
   'nav.admin.fup': '方案與公平使用',
   'nav.admin.dns': '網站與 DNS 政策',
-  'nav.admin.audit': '操作與稽核紀錄',
+  'nav.admin.audit': '操作與稽核',
   'nav.member.heading': '會員中心',
   'nav.member.service': '我的服務',
   'nav.member.gettingStarted': '開始使用',
@@ -226,7 +226,6 @@ export const zhTW = {
   'conflict.dialog.reloadBtn': '重新載入最新資源（不覆寫）',
 
   // Admin Overview (§18.1)
-  'admin.overview.title': '系統營運總覽',
   'admin.overview.subtitle':
     '分別呈現出口可用性、控制連線、隔離安全、更新狀態與會員資格；不以單一綠點代表所有功能正常。',
   'admin.overview.asOf': '最近節點回報：{asOf}',
@@ -257,7 +256,6 @@ export const zhTW = {
     '會員數字僅涵蓋前 {count} 位會員，完整清單請見會員管理。',
 
   // Admin Nodes List (§5, §18.1)
-  'admin.nodes.title': '節點列表',
   'admin.nodes.subtitle': '預裝盒子、雲端 VM 與既有 Ubuntu 主機都以相同方式管理。',
   'admin.nodes.addBtn': '新增節點啟用碼',
   'admin.nodes.fleetUpdateBtn': '前往一次更新全部節點',
@@ -375,7 +373,6 @@ export const zhTW = {
   'admin.nodeDetail.history.title': '節點更新歷史',
 
   // Admin Add Node / Enrollment (§18.2)
-  'admin.enrollment.title': '新增節點與單次啟用碼',
   'admin.enrollment.subtitle':
     '有效啟用碼代表加入已獲授權，設備自動完成配置與隔離檢查後即可由管理員上架，無需第二次人工入網核准。',
   'admin.enrollment.form.name': '節點名稱（可選）',
@@ -406,7 +403,6 @@ export const zhTW = {
   'admin.enrollment.state.revoked': '已撤銷',
 
   // Admin Fleet Update (§13.12)
-  'admin.updates.title': '發行版本與全部節點更新',
   'admin.updates.subtitle':
     '選擇一個已核准且簽章完整的版本，按一次「一次更新全部節點」即納入當下所有未撤銷、未退役的節點。目標版本與最低允許服務版本分開管理。',
   'admin.updates.currentFleetDefault': '目前全艦隊預設版本：{release}',
@@ -447,7 +443,6 @@ export const zhTW = {
     '無法載入更新批次，因此這個節點的更新證據目前未知。',
 
   // Admin Members (§9.2, §18.1)
-  'admin.members.title': '會員列表與資格管理',
   'admin.members.subtitle':
     '顯示服務資格、已付期間、人工授權、裝置名額與所有節點合計的本月用量。',
   'admin.members.filter.state': '篩選資格狀態',
@@ -479,7 +474,6 @@ export const zhTW = {
   'admin.memberDetail.revokeDeviceBtn': '撤銷此裝置',
 
   // Admin FUP & Plans (§11.1, §18.1)
-  'admin.fup.title': '方案與公平使用政策草稿編輯器',
   'admin.fup.noPolicyNote':
     '目前還沒有發布公平使用政策。流量門檻與速率是您的營運決定，所以表單一開始是空的，請自行填寫。',
   'admin.fup.policyCodeLabel': '公平使用政策代碼',
@@ -511,7 +505,6 @@ export const zhTW = {
     '生效時間必須是 UTC 時間，格式如 2027-01-01T00:00:00Z。',
 
   // Admin DNS Policy (§12.4, §12.5)
-  'admin.dns.title': '網站與 DNS 防護政策',
   'admin.dns.subtitle':
     '管理網域強制封鎖、允許清單與威脅名單來源。任何 DNS 允許規則都不會放寬節點的僅限網際網路隔離。',
   'admin.dns.resolversTitle': '各節點的政策套用狀態',
@@ -553,7 +546,6 @@ export const zhTW = {
   'dns.error.INVALID_LABEL': '網域名稱格式無效，至少需要兩段，例如 example.com。',
 
   // Admin Audit (§14.2, §18.1)
-  'admin.audit.title': '操作與安全稽核紀錄',
   'admin.audit.subtitle':
     '唯讀、已去除敏感資料的設定與權限變更歷史，只會新增，不提供刪除紀錄的按鈕。',
   'admin.audit.filter.resource': '資源類型篩選',
@@ -643,7 +635,6 @@ export const zhTW = {
   'member.service.next.renew_subscription': '前往付款與訂閱頁面續訂服務。',
   'member.support.email': '如需協助，請寄電子郵件至 {email}。',
   'member.support.noEmail': '如需協助，請洽詢營運此服務的團隊。',
-  'member.service.title': '我的服務',
   'member.service.stateLabel': '目前服務狀態',
   'member.service.reasonLabel': '狀態說明與原因',
   'member.service.planLabel': '目前方案',
@@ -662,7 +653,6 @@ export const zhTW = {
   'member.service.fupOverrideLabel': '管理員暫時調整',
   'member.service.fupAdjustedLabel': '速度已調整',
 
-  'member.gettingStarted.title': '開始使用與安裝指引',
   'member.gettingStarted.subtitle':
     '本服務使用官方 NetBird 應用程式，搭配本服務的伺服器網址與您的帳號登入，無需手動複製任何金鑰。',
   'member.gettingStarted.mgmtUrlLabel': '伺服器網址 (Management URL)',
@@ -735,7 +725,6 @@ export const zhTW = {
     'Android 特別注意事項：Android 的「私人 DNS (Private DNS)」功能會略過 VPN 的 DNS 設定。請到 Android「設定 → 網路和網際網路 → 私人 DNS」將其設為「關閉」，網站防護才會生效。',
   'member.gettingStarted.loading': '正在載入安裝說明…',
 
-  'member.exits.title': '可用出口節點',
   'member.exits.manualSelectionNotice':
     '重要提示：出口必須在您裝置上的 NetBird 應用程式內手動選擇。本頁面只顯示您的方案可使用的出口與目前狀態，無法從網頁替您的應用程式切換出口；清單順序也不代表速度快慢。',
   'member.exits.col.name': '出口名稱',
@@ -748,7 +737,6 @@ export const zhTW = {
   'member.exits.empty':
     '目前沒有可用的出口節點。服務啟用且營運方已為您的方案發布出口節點後，會顯示在這裡。',
 
-  'member.devices.title': '我的裝置',
   'member.devices.quotaSummary': '已授權裝置名額使用量：{used} / {limit} 台',
   'member.devices.quotaHelp':
     '若已達方案裝置上限，您可在此撤銷不再使用或遺失的舊裝置，待撤銷完成後即可登錄新裝置。您只能管理及撤銷自己的裝置。',
@@ -779,7 +767,6 @@ export const zhTW = {
   'member.devices.empty': '此帳號尚無裝置登入。請依上方步驟新增裝置。',
   'member.devices.loading': '正在載入裝置…',
 
-  'member.usage.title': '用量與速度',
   'member.usage.honestyBanner':
     '用量說明：此畫面顯示目前已記錄的 VPN 用量，並非即時的流量儀表。出口伺服器回報用量後才會更新，因此可能稍有延遲。',
   'member.usage.asOfLabel': '資料更新時間：{asOf}',
@@ -807,7 +794,6 @@ export const zhTW = {
   'member.usage.daily.total': '合計',
   'member.usage.daily.quality': '資料狀態',
 
-  'member.billing.title': '付款與訂閱',
   'member.billing.noCardNotice':
     '安全承諾：本平台絕不在自家網頁收集信用卡號或付款資料。付款與訂閱管理都在支付供應商的安全頁面上進行。',
   'member.billing.checkoutBtn': '前往支付供應商頁面付款',
@@ -827,7 +813,6 @@ export const zhTW = {
   'member.billing.planDevices': '可加入的裝置：{count} 台',
   'member.billing.noPlans': '目前沒有可以購買的方案。',
 
-  'member.dns.title': '網站防護說明',
   'member.dns.scopeTitle': '防護範圍：只阻擋已知風險網域',
   'member.dns.scopeBody':
     '本服務透過受控 DNS 解析器比對惡意、釣魚與自訂封鎖網域名單，於名稱解析階段阻擋已知風險網域。本服務不進行 TLS 中間人解密 (MITM)，不會掃描 HTTPS 加密連線內的網頁內容、下載檔案或完整網址路徑 (/path)。',
@@ -906,7 +891,6 @@ export const zhTW = {
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
   'admin.updates.manifestJsonInvalid':
     '已簽章的版本清單不是有效的 JSON。請貼上收到的完整檔案內容。',
-  'admin.groups.title': '會員與出口群組管理',
   'admin.groups.subtitle':
     '管理會員與出口群組，以及每個群組綁定的出口數量。會員畫面不會顯示內部群組 ID。',
   'admin.groups.col.code': '群組代碼',
@@ -1053,7 +1037,6 @@ export const zhTW = {
 
   // Follow-up 11: Operator Fleet Configuration Settings (D-065, §16.3)
   'nav.admin.settings': '系統設定',
-  'admin.settings.title': '全艦隊設定與離線服務租約上限',
   'admin.settings.subtitle':
     '設定控制台簽發或續約節點服務租約時，節點離線後最多還能繼續服務多久。',
   'admin.settings.loading': '正在載入全艦隊設定…',
@@ -1107,8 +1090,7 @@ export const zhTW = {
   'member.devices.status.authorizationUnconfirmedBadge': '待管理員重新授權',
   'member.devices.status.authorizationUnconfirmedNote':
     '服務還原後需由管理員重新確認此裝置授權。您無法自行解除此狀態。',
-  'nav.admin.devices': '裝置授權管理',
-  'admin.devices.title': '會員裝置',
+  'nav.admin.devices': '會員裝置',
   'admin.devices.subtitle': '檢視裝置狀態，並重新授權服務還原後待確認的裝置。',
   'admin.devices.filter.authorizationUnconfirmed': '還原後授權確認',
   'admin.devices.filter.unconfirmedAll': '全部',

@@ -61,7 +61,7 @@ export function MemberDevicesPage(): React.ReactElement {
     return (
       <div data-testid="member-devices-page">
         <PageLoadFailed
-          title={t('member.devices.title')}
+          title={t('nav.member.devices')}
           error={devicesQuery.error}
           testId="member-devices-error"
           onRetry={loadRetry(devicesQuery.error, devicesQuery.refetch)}
@@ -123,7 +123,7 @@ export function MemberDevicesPage(): React.ReactElement {
     <div data-testid="member-devices-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.devices.title')}</h1>
+          <h1>{t('nav.member.devices')}</h1>
           <p className="page-subtitle">{t('member.devices.quotaHelp')}</p>
         </div>
         <span className="badge badge-info mono" data-testid="device-quota-badge">
@@ -212,7 +212,7 @@ export function MemberDevicesPage(): React.ReactElement {
       )}
 
       <div className="card" aria-busy={devicesQuery.isPlaceholderData}>
-        <TableRegion label={t('member.devices.title')} testId="member-devices-table">
+        <TableRegion label={t('nav.member.devices')} testId="member-devices-table">
           <thead>
             <tr>
               <th>{t('member.devices.col.name')}</th>

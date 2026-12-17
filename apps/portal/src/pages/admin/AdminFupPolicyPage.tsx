@@ -148,7 +148,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
     return (
       <div data-testid="admin-fup-policy-page">
         <PageLoadFailed
-          title={t('admin.fup.title')}
+          title={t('nav.admin.fup')}
           error={fupQuery.error}
           testId="admin-fup-error"
           onRetry={loadRetry(fupQuery.error, fupQuery.refetch)}
@@ -382,7 +382,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
     <div data-testid="admin-fup-policy-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.fup.title')}</h1>
+          <h1>{t('nav.admin.fup')}</h1>
           <p className="page-subtitle mono">
             {t('admin.fup.activeRevision', {
               revision: String(fupVm?.revision ?? '0'),

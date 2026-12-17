@@ -64,7 +64,7 @@ export function MemberServicePage(): React.ReactElement {
     return (
       <div data-testid="member-service-page">
         <PageLoadFailed
-          title={t('member.service.title')}
+          title={t('nav.member.service')}
           error={selfQuery.error}
           testId="member-service-error"
           onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
@@ -101,7 +101,7 @@ export function MemberServicePage(): React.ReactElement {
     <div data-testid="member-service-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.service.title')}</h1>
+          <h1>{t('nav.member.service')}</h1>
           <p className="page-subtitle mono" data-testid="member-identity">
             {[me.display_name, me.email].filter(Boolean).join(' · ')}
           </p>

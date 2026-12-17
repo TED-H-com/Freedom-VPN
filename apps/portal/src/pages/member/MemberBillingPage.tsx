@@ -63,7 +63,7 @@ export function MemberBillingPage(): React.ReactElement {
     return (
       <div data-testid="member-billing-page">
         <PageLoadFailed
-          title={t('member.billing.title')}
+          title={t('nav.member.billing')}
           error={selfQuery.error}
           testId="member-billing-error"
           onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
@@ -157,7 +157,7 @@ export function MemberBillingPage(): React.ReactElement {
     <div data-testid="member-billing-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.billing.title')}</h1>
+          <h1>{t('nav.member.billing')}</h1>
         </div>
         <div className="btn-row">
           <span

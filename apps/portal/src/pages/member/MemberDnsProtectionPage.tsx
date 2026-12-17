@@ -18,7 +18,7 @@ export function MemberDnsProtectionPage(): React.ReactElement {
   return (
     <div data-testid="member-dns-protection-page">
       <header className="page-header">
-        <h1>{t('member.dns.title')}</h1>
+        <h1>{t('nav.member.dnsProtection')}</h1>
       </header>
 
       <section

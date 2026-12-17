@@ -101,7 +101,7 @@ const PAGES: ReadonlyArray<{
     path: '/admin',
     persona: 'admin',
     endpoint: '/api/v1/admin/nodes',
-    title: 'admin.overview.title',
+    title: 'nav.admin.overview',
     testId: 'admin-overview-error',
   },
   {
@@ -133,7 +133,7 @@ const PAGES: ReadonlyArray<{
     path: '/admin/updates',
     persona: 'admin',
     endpoint: '/api/v1/admin/releases',
-    title: 'admin.updates.title',
+    title: 'nav.admin.updates',
     testId: 'admin-updates-error',
   },
   {
@@ -141,7 +141,7 @@ const PAGES: ReadonlyArray<{
     path: '/admin/policies/fup',
     persona: 'admin',
     endpoint: '/api/v1/admin/policies',
-    title: 'admin.fup.title',
+    title: 'nav.admin.fup',
     testId: 'admin-fup-error',
   },
   {
@@ -149,7 +149,7 @@ const PAGES: ReadonlyArray<{
     path: '/admin/policies/dns',
     persona: 'admin',
     endpoint: '/api/v1/admin/policies',
-    title: 'admin.dns.title',
+    title: 'nav.admin.dns',
     testId: 'admin-dns-error',
   },
   {
@@ -157,7 +157,7 @@ const PAGES: ReadonlyArray<{
     path: '/member/service',
     persona: 'member_active',
     endpoint: '/api/v1/member/me',
-    title: 'member.service.title',
+    title: 'nav.member.service',
     testId: 'member-service-error',
   },
   {
@@ -165,7 +165,7 @@ const PAGES: ReadonlyArray<{
     path: '/member/billing',
     persona: 'member_active',
     endpoint: '/api/v1/member/me',
-    title: 'member.billing.title',
+    title: 'nav.member.billing',
     testId: 'member-billing-error',
   },
   {
@@ -173,7 +173,7 @@ const PAGES: ReadonlyArray<{
     path: '/member/devices',
     persona: 'member_active',
     endpoint: '/api/v1/member/devices',
-    title: 'member.devices.title',
+    title: 'nav.member.devices',
     testId: 'member-devices-error',
   },
 ];

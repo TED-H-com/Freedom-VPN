@@ -41,7 +41,7 @@ export function AdminMembersListPage(): React.ReactElement {
     <div data-testid="admin-members-list-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.members.title')}</h1>
+          <h1>{t('nav.admin.members')}</h1>
           <p className="page-subtitle">{t('admin.members.subtitle')}</p>
         </div>
       </div>
@@ -73,7 +73,7 @@ export function AdminMembersListPage(): React.ReactElement {
           </select>
         </div>
 
-        <TableRegion label={t('admin.members.title')} testId="members-table">
+        <TableRegion label={t('nav.admin.members')} testId="members-table">
           <thead>
             <tr>
               <th>{t('admin.members.col.member')}</th>

@@ -83,7 +83,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
       <div data-testid="member-getting-started-page">
         <div className="page-header">
           <div>
-            <h1>{t('member.gettingStarted.title')}</h1>
+            <h1>{t('nav.member.gettingStarted')}</h1>
           </div>
         </div>
         <ApiErrorAlert
@@ -111,7 +111,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
     <div data-testid="member-getting-started-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.gettingStarted.title')}</h1>
+          <h1>{t('nav.member.gettingStarted')}</h1>
           <p className="page-subtitle">{t('member.gettingStarted.subtitle')}</p>
         </div>
       </div>
