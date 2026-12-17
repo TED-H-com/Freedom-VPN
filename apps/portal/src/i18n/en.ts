@@ -599,6 +599,14 @@ export const en: Record<TranslationKey, string> = {
   'admin.members.noneYet':
     'No members yet. A member appears here after their first sign-in.',
   'admin.members.noneInState': 'No members are in this state.',
+  'admin.members.filter.search': 'Search by name, email or member ID',
+  'admin.members.filter.searchPlaceholder': 'Name, email or member ID',
+  'admin.members.noMatch':
+    'No member name, email address or ID contains the search text.',
+  'admin.members.searchScope':
+    'Searched every member that fits the filter. Matches: {matched} of {read}.',
+  'admin.members.searchCutShort':
+    'Searched only the first {read} members that fit the filter, so a match may be missing. Matches: {matched}. Choose an entitlement state to narrow the list.',
 
   'admin.memberDetail.back': '← Back to members list',
   'admin.memberDetail.history': 'Audit history of this member',

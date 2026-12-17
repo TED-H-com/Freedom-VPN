@@ -561,6 +561,13 @@ export const zhTW = {
   'admin.members.loadFailed': '無法載入會員，請參閱上方錯誤訊息。',
   'admin.members.noneYet': '尚無會員。會員第一次登入後會出現在這裡。',
   'admin.members.noneInState': '沒有會員處於此資格狀態。',
+  'admin.members.filter.search': '依名稱、電子郵件或會員 ID 搜尋',
+  'admin.members.filter.searchPlaceholder': '名稱、電子郵件或會員 ID',
+  'admin.members.noMatch': '沒有會員的名稱、電子郵件或 ID 包含搜尋文字。',
+  'admin.members.searchScope':
+    '已搜尋所有符合篩選條件的會員。符合：{read} 位中的 {matched} 位。',
+  'admin.members.searchCutShort':
+    '只搜尋了符合篩選條件的前 {read} 位會員，可能漏掉符合的會員。符合：{matched} 位。請選擇資格狀態以縮小範圍。',
 
   'admin.memberDetail.back': '← 返回會員列表',
   'admin.memberDetail.history': '此會員的稽核紀錄',

@@ -8,6 +8,7 @@ import { PageNumber } from '../../components/common/PageNumber';
 import { UsageQualityBadges } from '../../components/common/UsageQualityBadges';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { formatBytesDual } from '../../lib/decimal';
 import {
   ENTITLEMENT_STATES,
@@ -54,6 +55,10 @@ export function AdminMembersListPage(): React.ReactElement {
   const cursor = paging.locationKey === location.key ? paging.cursor : undefined;
   const cursorHistory = paging.locationKey === location.key ? paging.history : [];
 
+  const [search, setSearch] = useState('');
+  const searchText = search.trim().toLowerCase();
+  const searching = searchText !== '';
+
   const membersQuery = useQuery({
     queryKey: ['admin', 'members', stateFilter, cursor],
     queryFn: () =>
@@ -63,15 +68,39 @@ export function AdminMembersListPage(): React.ReactElement {
       }),
   });
 
-  const items = membersQuery.data?.items ?? [];
+  // Control has no member search, so a search reads every member that fits
+  // the state filter and matches here. Searching only the shown page would
+  // miss a member on a later page and still say that nothing matched.
+  const everyMemberQuery = useQuery({
+    queryKey: ['admin', 'members', 'every', stateFilter],
+    queryFn: () =>
+      readAllPages((next) =>
+        apiClient.listMembers({
+          entitlement_state: entitlementState ?? undefined,
+          ...pageQuery(next),
+        }),
+      ),
+    enabled: searching,
+  });
+
+  const shownQuery = searching ? everyMemberQuery : membersQuery;
+  const items = (shownQuery.data?.items ?? []).filter(
+    (m) =>
+      !searching ||
+      (m.display_name ?? '').toLowerCase().includes(searchText) ||
+      (m.email ?? '').toLowerCase().includes(searchText) ||
+      m.member_id.toLowerCase().includes(searchText),
+  );
   const nextCursor = membersQuery.data?.next_cursor ?? null;
-  const emptyKey: TranslationKey = membersQuery.isPending
+  const emptyKey: TranslationKey = shownQuery.isPending
     ? 'admin.members.loading'
-    : membersQuery.isError
+    : shownQuery.isError
       ? 'admin.members.loadFailed'
-      : entitlementState
-        ? 'admin.members.noneInState'
-        : 'admin.members.noneYet';
+      : searching
+        ? 'admin.members.noMatch'
+        : entitlementState
+          ? 'admin.members.noneInState'
+          : 'admin.members.noneYet';
 
   return (
     <div data-testid="admin-members-list-page">
@@ -83,27 +112,55 @@ export function AdminMembersListPage(): React.ReactElement {
       </div>
 
       <ApiErrorAlert
-        error={membersQuery.error}
+        error={shownQuery.error}
         testId="admin-members-error"
-        onRetry={loadRetry(membersQuery.error, membersQuery.refetch)}
+        onRetry={loadRetry(shownQuery.error, shownQuery.refetch)}
       />
 
       <div className="card">
-        <div className="form-group" style={{ maxWidth: '300px', marginBottom: '1rem' }}>
-          <label htmlFor="member-state-filter">{t('admin.members.filter.state')}</label>
-          <select
-            id="member-state-filter"
-            value={stateFilter}
-            onChange={(e) => setStateFilter(e.target.value)}
-          >
-            <option value="all">{t('admin.nodes.filter.all')}</option>
-            {ENTITLEMENT_STATES.map(([state, label]) => (
-              <option key={state} value={state}>
-                {t(label)}
-              </option>
-            ))}
-          </select>
+        <div className="form-grid" style={{ marginBottom: '1rem' }}>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="member-search">{t('admin.members.filter.search')}</label>
+            <input
+              id="member-search"
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('admin.members.filter.searchPlaceholder')}
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="member-state-filter">{t('admin.members.filter.state')}</label>
+            <select
+              id="member-state-filter"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+            >
+              <option value="all">{t('admin.nodes.filter.all')}</option>
+              {ENTITLEMENT_STATES.map(([state, label]) => (
+                <option key={state} value={state}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+
+        {searching && everyMemberQuery.data && (
+          <p
+            className="text-muted"
+            role="status"
+            data-testid="members-search-scope"
+            style={{ margin: '0 0 0.75rem' }}
+          >
+            {t(
+              listCutShort(everyMemberQuery.data)
+                ? 'admin.members.searchCutShort'
+                : 'admin.members.searchScope',
+              { matched: items.length, read: everyMemberQuery.data.items.length },
+            )}
+          </p>
+        )}
 
         <TableRegion label={t('nav.admin.members')} testId="members-table">
           <thead>
@@ -229,7 +286,7 @@ export function AdminMembersListPage(): React.ReactElement {
           </tbody>
         </TableRegion>
 
-        {(cursorHistory.length > 0 || nextCursor) && (
+        {!searching && (cursorHistory.length > 0 || nextCursor) && (
           <div
             style={{
               display: 'flex',

@@ -865,6 +865,21 @@ node page with that node chosen (section 9ze).
 `TestNODE03_ARevokeAfterAChangeIsAConflictToReload_*` in
 `src/pages/__tests__/admin_node_list_revoke.test.tsx` check it.
 
+### 9zl. The member list searches every member (§18.1, MEM01)
+
+An admin finds a member by name, email address or member ID. Control pages
+the member list and has no member search, so a search reads every member
+that fits the access state filter (100 a page, up to 20 pages) and matches
+any part of the name, email address or ID, in any case. A member with no
+name is found by email address, and one with no email address by ID. The
+page says how many of the members it read match (`members-search-scope`)
+and hides the page buttons while a search is in place. If no member
+matches, the list says so (`members-empty-row`). If it could not read every
+member, it says that a match may be missing and asks for an access state
+to narrow the list. Clearing the search shows the first page again.
+`TestMEM01_Search*` in `src/pages/__tests__/admin_member_search.test.tsx`
+cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
