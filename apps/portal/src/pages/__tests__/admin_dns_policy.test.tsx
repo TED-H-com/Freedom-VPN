@@ -1077,3 +1077,135 @@ describe('Admin DNS policy page (§12.4)', () => {
     }, 15000);
   }
 });
+
+// §12.5 and §18.1: the domain check is where an operator finds a false block,
+// so it offers the fix the priority order allows. An admin allow outranks the
+// threat feeds but never an admin block.
+describe('Fixing a false block from the domain check (§12.5, §18.1)', () => {
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        fix: 'If an enabled threat feed blocks this domain by mistake, add an allow rule for it.',
+        allow: 'Allow this domain',
+        subdomains: 'Include all subdomains (matches whole name parts only)',
+        waiting:
+          'Revision 13, waiting to be published, allows this domain by the rule for login.phishing-login.example.invalid.',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        fix: '如果已啟用的威脅名單誤擋這個網域，請為它新增允許規則。',
+        allow: '允許這個網域',
+        subdomains: '涵蓋所有子網域（只比對完整的網域層級）',
+        waiting:
+          '等待發布的第 13 版會以 login.phishing-login.example.invalid 的規則放行這個網域。',
+      },
+    ],
+  ] as const) {
+    it(`TestDNS01_DomainCheckOffersAnAllowRuleForAThreatFeedFalseBlock_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        expect(screen.queryByTestId('dns-preview-allow-btn')).toBeNull();
+
+        await replaceText(
+          user,
+          'dns-preview-input',
+          'Login.Phishing-Login.Example.INVALID.',
+        );
+        const fix = screen.getByTestId('dns-preview-fix');
+        expect(fix).toHaveTextContent(text.fix);
+        await user.click(within(fix).getByRole('button', { name: text.allow }));
+
+        // The form holds an allow rule for the exact name checked and waits
+        // for the operator's reason: nothing is sent yet.
+        expect(screen.getByTestId('dns-domain-input')).toHaveValue(
+          'login.phishing-login.example.invalid',
+        );
+        expect(container.querySelector('#dns-action-select')).toHaveValue('allow');
+        expect(screen.getByLabelText(text.subdomains)).not.toBeChecked();
+        expect(screen.getByTestId('dns-reason-input')).toHaveFocus();
+        expect(capture.bodies).toHaveLength(0);
+
+        await user.paste('The feed lists the bank sign-in page by mistake');
+        await user.click(screen.getByTestId('dns-add-rule-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+        const body = capture.bodies[0];
+        expect(body?.reason).toBe('The feed lists the bank sign-in page by mistake');
+        expect((body?.payload as DomainRuleSetPayload).rules[0]).toMatchObject({
+          domain: 'login.phishing-login.example.invalid',
+          action: 'allow',
+          include_subdomains: false,
+          reason: 'false_positive',
+        });
+
+        // The rules in use still leave the domain to the feeds, but the
+        // waiting revision allows it: the check says so and offers no second
+        // rule.
+        expect(await screen.findByTestId('dns-preview-waiting')).toHaveTextContent(
+          text.waiting,
+        );
+        expect(screen.queryByTestId('dns-preview-fix')).toBeNull();
+        await assertAccessible(container);
+      } finally {
+        capture.stop();
+      }
+    }, 20000);
+  }
+
+  for (const [locale, blockWins] of [
+    [
+      'en',
+      'An allow rule cannot override a block rule. To let this domain through, the block rule for example.com has to come out of the rule set.',
+    ],
+    [
+      'zh-TW',
+      '允許規則無法覆蓋封鎖規則。若要放行這個網域，必須從規則集移除 example.com 的封鎖規則。',
+    ],
+  ] as const) {
+    it(`TestDNS01_DomainCheckSaysAnAllowCannotOverrideABlockRule_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderDnsPage(locale);
+      await screen.findByTestId('admin-dns-policy-page');
+
+      await replaceText(user, 'dns-preview-input', 'Sub.Example.COM.');
+      expect(screen.getByTestId('dns-preview-block-wins')).toHaveTextContent(blockWins);
+      expect(screen.queryByTestId('dns-preview-fix')).toBeNull();
+      expect(screen.queryByTestId('dns-preview-waiting')).toBeNull();
+      await assertAccessible(container);
+    }, 15000);
+  }
+
+  for (const [locale, normal] of [
+    ['en', 'No rule in use matches and no threat feed is enabled'],
+    ['zh-TW', '沒有使用中的規則符合，也沒有啟用威脅名單'],
+  ] as const) {
+    it(`TestDNS01_WithNoThreatFeedTheCheckOffersNoFix_${locale}`, async () => {
+      const user = userEvent.setup();
+      const policies = buildInitialPolicyDefinitions();
+      server.use(
+        http.get('/api/v1/admin/policies', () =>
+          HttpResponse.json({
+            ...policies,
+            items: policies.items.filter((d) => d.type !== 'threat_feed'),
+          }),
+        ),
+      );
+      renderDnsPage(locale);
+      await screen.findByTestId('admin-dns-policy-page');
+
+      await replaceText(
+        user,
+        'dns-preview-input',
+        'login.phishing-login.example.invalid',
+      );
+      expect(screen.getByTestId('dns-preview-result')).toHaveTextContent(normal);
+      expect(screen.queryByTestId('dns-preview-fix')).toBeNull();
+      expect(screen.queryByTestId('dns-preview-block-wins')).toBeNull();
+    }, 15000);
+  }
+});

@@ -1629,6 +1629,15 @@ export const zhTW = {
   'admin.dns.feed.notScheduled': '尚未排定',
   'admin.dns.previewDetail': '以 {query} 檢查，符合 {source} 的規則',
   'admin.dns.previewQueryOnly': '以 {query} 檢查',
+  'admin.dns.previewFixFalseBlock':
+    '如果已啟用的威脅名單誤擋這個網域，請為它新增允許規則。發布規則集後，規則才會生效。',
+  'admin.dns.previewAllowBtn': '允許這個網域',
+  'admin.dns.previewBlockWins':
+    '允許規則無法覆蓋封鎖規則。若要放行這個網域，必須從規則集移除 {source} 的封鎖規則。',
+  'admin.dns.previewWaitingAllows':
+    '等待發布的第 {revision} 版會以 {source} 的規則放行這個網域。',
+  'admin.dns.previewWaitingBlocks':
+    '等待發布的第 {revision} 版會以 {source} 的規則阻擋這個網域。',
   'admin.dns.rulesTitle': '使用中的規則（{count}）',
   'admin.dns.pendingRulesTitle': '第 {revision} 版等待發布（{count} 條規則）',
   'admin.dns.pendingRulesNote':

@@ -959,6 +959,22 @@ offered, so the list says that no node fits rather than dropping the filter.
 `src/pages/__tests__/admin_node_list_region_group.test.tsx` cover both
 languages.
 
+### 9zq. Fixing a false block from the domain check (§12.5, §18.1, DNS01)
+
+The DNS page's domain check offers the fix the priority order allows. When
+no rule in use matches and a threat feed is enabled, a feed may still block
+the domain on the resolvers, so the check offers `允許這個網域` / `Allow this
+domain`. The button fills the add-rule form with an allow rule for the exact
+name checked, with subdomains off, and moves to the reason field; nothing is
+sent until the operator gives a reason and adds the rule, which lands in the
+revision waiting to be published. When that waiting revision answers the
+domain differently from the rules in use, the check says which rule and
+revision will change the answer, and offers no second rule. When a block rule
+in use matches, the check says that an allow rule cannot override it and
+names the block rule. With no threat feed enabled there is nothing to fix and
+no button. `TestDNS01_*` in `src/pages/__tests__/admin_dns_policy.test.tsx`
+cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

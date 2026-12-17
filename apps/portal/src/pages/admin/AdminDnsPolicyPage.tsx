@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -243,6 +243,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   // Reasons go into the audit log, so they start empty for the operator.
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
+  const reasonInputRef = useRef<HTMLInputElement>(null);
   // On a fresh install the first rule creates the rule set, under a code the
   // operator chooses.
   const [ruleSetCode, setRuleSetCode] = useState('');
@@ -598,11 +599,30 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     }
   };
 
-  const previewResult = previewDnsDomainMatch(
-    previewQuery,
-    dns.rules,
-    dns.threat_feeds.some((f) => f.enabled),
-  );
+  const feedsEnabled = dns.threat_feeds.some((f) => f.enabled);
+  const previewResult = previewDnsDomainMatch(previewQuery, dns.rules, feedsEnabled);
+  // The revision waiting to be published holds the rules in use plus the ones
+  // added since. When its answer for the domain differs, the check says what
+  // changes once it is published and offers no second rule.
+  const waitingResult =
+    dns.publish_target && dns.pending_rules && previewResult.validQuery
+      ? previewDnsDomainMatch(previewQuery, dns.pending_rules, feedsEnabled)
+      : null;
+  const waitingRule =
+    waitingResult !== null && waitingResult.outcome !== previewResult.outcome
+      ? waitingResult.matchedRule
+      : undefined;
+
+  // Fixing a false block (§12.5): an allow rule outranks the threat feeds, so
+  // the add-rule form takes the checked domain as an allow rule for that exact
+  // name, and the operator gives the reason before anything is sent.
+  const startAllowRule = (domain: string) => {
+    setDomainInput(domain);
+    setAction('allow');
+    setIncludeSubdomains(false);
+    setDomainErrorKey(null);
+    reasonInputRef.current?.focus();
+  };
 
   return (
     <div data-testid="admin-dns-policy-page">
@@ -910,6 +930,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               <input
                 id="dns-reason-input"
                 data-testid="dns-reason-input"
+                ref={reasonInputRef}
                 value={reason}
                 aria-required="true"
                 aria-invalid={reasonMissing}
@@ -990,6 +1011,40 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                     query: previewResult.canonicalQuery,
                   })}
             </div>
+            {previewResult.outcome === 'blocked_admin' && previewResult.matchedRule && (
+              <p style={{ margin: '0.5rem 0 0' }} data-testid="dns-preview-block-wins">
+                {t('admin.dns.previewBlockWins', {
+                  source: previewResult.matchedRule.domain,
+                })}
+              </p>
+            )}
+            {waitingRule && dns.publish_target && (
+              <p style={{ margin: '0.5rem 0 0' }} data-testid="dns-preview-waiting">
+                {t(
+                  waitingRule.action === 'allow'
+                    ? 'admin.dns.previewWaitingAllows'
+                    : 'admin.dns.previewWaitingBlocks',
+                  {
+                    revision: dns.publish_target.revision,
+                    source: waitingRule.domain,
+                  },
+                )}
+              </p>
+            )}
+            {previewResult.outcome === 'feeds_on_resolver' && !waitingRule && (
+              <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-fix">
+                <p style={{ margin: 0 }}>{t('admin.dns.previewFixFalseBlock')}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ marginTop: '0.5rem' }}
+                  data-testid="dns-preview-allow-btn"
+                  onClick={() => startAllowRule(previewResult.canonicalQuery)}
+                >
+                  {t('admin.dns.previewAllowBtn')}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

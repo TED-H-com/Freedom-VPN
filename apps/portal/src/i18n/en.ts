@@ -1754,6 +1754,15 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.feed.notScheduled': 'Not scheduled yet',
   'admin.dns.previewDetail': 'Checked as {query}, matched by the rule for {source}',
   'admin.dns.previewQueryOnly': 'Checked as {query}',
+  'admin.dns.previewFixFalseBlock':
+    'If an enabled threat feed blocks this domain by mistake, add an allow rule for it. The rule takes effect once you publish the rule set.',
+  'admin.dns.previewAllowBtn': 'Allow this domain',
+  'admin.dns.previewBlockWins':
+    'An allow rule cannot override a block rule. To let this domain through, the block rule for {source} has to come out of the rule set.',
+  'admin.dns.previewWaitingAllows':
+    'Revision {revision}, waiting to be published, allows this domain by the rule for {source}.',
+  'admin.dns.previewWaitingBlocks':
+    'Revision {revision}, waiting to be published, blocks this domain by the rule for {source}.',
   'admin.dns.rulesTitle': 'Rules in use ({count})',
   'admin.dns.pendingRulesTitle':
     'Revision {revision} is waiting to be published ({count} rules)',
