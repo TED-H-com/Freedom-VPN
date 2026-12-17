@@ -334,7 +334,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         </div>
       )}
 
-      {/* One-action Update All Nodes control (§13.12, UPD01) */}
+      {/* One-action Update all nodes control (§13.12, UPD01) */}
       <section className="card">
         <div className="form-grid" style={{ alignItems: 'end' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>

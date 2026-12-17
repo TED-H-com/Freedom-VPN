@@ -80,7 +80,7 @@ describe('Member connection details (§7.3, §9.4)', () => {
   for (const [locale, copy, failed] of [
     [
       'en',
-      'Copy Server Address',
+      'Copy server address',
       'Copying did not work in this browser. Select the address above and copy it yourself.',
     ],
     ['zh-TW', '複製伺服器網址', '這個瀏覽器無法自動複製。請選取上方的網址後自行複製。'],

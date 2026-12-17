@@ -53,11 +53,11 @@ const notices = [
     reason: 'fair_use_tier',
     dated: [
       '本期大量使用，速度已依公平使用政策調整；下次重置為 {date}',
-      'High usage this period: speed has been adjusted under the Fair Use Policy; next reset is {date}',
+      'High usage this period: speed has been adjusted under the fair use policy; next reset is {date}',
     ],
     undated: [
       '本期大量使用，速度已依公平使用政策調整。',
-      'High usage this period: speed has been adjusted under the Fair Use Policy.',
+      'High usage this period: speed has been adjusted under the fair use policy.',
     ],
   },
   {
@@ -131,7 +131,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
             if (!dated) expect(notice).not.toHaveTextContent(/2026|—| -/);
             if (row.reason !== 'fair_use_tier') {
               expect(notice).not.toHaveTextContent(
-                /大量使用|High usage|公平使用政策|Fair Use Policy/,
+                /大量使用|High usage|公平使用政策|fair use policy/,
               );
             }
             if (path === '/member/usage' && row.reason === 'fair_use_tier') {
@@ -176,7 +176,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
           expect(notice).not.toHaveTextContent(/……|\{date\}|\{resetAt\}/);
           if (!dated) expect(notice).not.toHaveTextContent(/2026|—| -/);
           expect(notice).not.toHaveTextContent(
-            /大量使用|High usage|公平使用政策|Fair Use Policy|管理員|administrator|暫時調整|temporarily adjusted/,
+            /大量使用|High usage|公平使用政策|fair use policy|管理員|administrator|暫時調整|temporarily adjusted/,
           );
           if (path === '/member/usage') {
             const card = within(screen.getByTestId('usage-speed-status-card'));
@@ -240,7 +240,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
       );
       expect(notice).not.toHaveTextContent(periodEnd);
       const card = screen.getByText(
-        i === 0 ? '下一次公平使用重置時間' : 'Next Fair-Use Reset',
+        i === 0 ? '下一次公平使用重置時間' : 'Next fair-use reset',
       ).parentElement!;
       expect(
         within(card).getByText(formatLocaleWithUtc(periodEnd, locale), {
@@ -262,7 +262,7 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
         notices[0].dated[i]!.replace('{date}', formatLocaleWithUtc(overrideEnd, locale)),
       );
       const card = screen.getByText(
-        i === 0 ? '下一次公平使用重置時間' : 'Next Fair-Use Reset',
+        i === 0 ? '下一次公平使用重置時間' : 'Next fair-use reset',
       ).parentElement!;
       expect(
         within(card).getByText(i === 0 ? '無' : 'None', { exact: true }),
@@ -334,12 +334,12 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
         within(card).getByText(
           i === 0
             ? '目前同一出口合計速率上限：下行 無 ／ 上行 無'
-            : 'Current Per-Exit Combined Rate Cap: Down None / Up None',
+            : 'Current per-exit combined rate cap: Down None / Up None',
           { exact: true },
         ),
       ).toBeVisible();
       expect(
-        within(card).getByText(i === 0 ? '下次重置時間：無' : 'Next Reset Time: None', {
+        within(card).getByText(i === 0 ? '下次重置時間：無' : 'Next reset time: None', {
           exact: true,
         }),
       ).toBeVisible();
@@ -398,8 +398,8 @@ for (const [i, locale] of (['zh-TW', 'en'] as const).entries()) {
         renderPage('/member/billing', locale, undefined, me);
         await screen.findByTestId('billing-entitlement-state');
         for (const [label, date] of [
-          [i === 0 ? '已付費至' : 'Paid Through', overrideEnd],
-          [i === 0 ? '服務到期日' : 'Service Ends', periodEnd],
+          [i === 0 ? '已付費至' : 'Paid through', overrideEnd],
+          [i === 0 ? '服務到期日' : 'Service ends', periodEnd],
         ]) {
           const value = screen.getByText(label!, { exact: true }).nextElementSibling!;
           expect(value.textContent).toBe(

@@ -81,7 +81,7 @@ When `fvpn-control` refuses a sign-in that a browser is navigating through (its 
 
 ## 4. Logout (`POST /auth/logout`)
 
-- Clicking the Sign Out button (`data-testid="logout-btn"`) sends `POST /auth/logout` with `credentials: 'include'` and the `X-CSRF-Token` header.
+- Clicking the Sign out button (`data-testid="logout-btn"`) sends `POST /auth/logout` with `credentials: 'include'` and the `X-CSRF-Token` header.
 - Afterward, `SessionContext` invalidates cached queries and transitions the UI to the unauthenticated state.
 
 ---

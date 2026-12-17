@@ -261,7 +261,7 @@ function renderMember(
 async function renderedReason(path: string, locale: Locale): Promise<HTMLElement> {
   if (path === '/member/service') return screen.findByTestId('member-state-reason');
   const label = await screen.findByText(
-    locale === 'zh-TW' ? '狀態說明與原因' : 'Status Reason & Details',
+    locale === 'zh-TW' ? '狀態說明與原因' : 'Status reason & details',
     { selector: 'dt' },
   );
   const reason = label.nextElementSibling;
@@ -321,7 +321,7 @@ for (const locale of locales) {
         expect(screen.getByTestId('member-device-quota').textContent).toBe(
           locale === 'zh-TW'
             ? '已授權裝置名額使用量：2 / 3 台'
-            : 'Authorized Device Quota: 2 / 3 devices',
+            : 'Authorized device quota: 2 / 3 devices',
         );
         expect(screen.getByTestId('member-service-speed').textContent).toBe(
           locale === 'zh-TW' ? '正常速度' : 'Normal speed',
@@ -591,7 +591,7 @@ for (const locale of locales) {
       const banner = await screen.findByTestId('member-fup-throttled-banner');
       const texts = [
         '本期大量使用，速度已依公平使用政策調整。',
-        'High usage this period: speed has been adjusted under the Fair Use Policy.',
+        'High usage this period: speed has been adjusted under the fair use policy.',
       ];
       expect(banner.textContent).toBe(texts[i]);
       expect(banner).not.toHaveTextContent(texts[j]!);
@@ -635,7 +635,7 @@ for (const locale of locales) {
       expect(screen.getByTestId('member-device-quota').textContent).toBe(
         locale === 'zh-TW'
           ? '已授權裝置名額使用量：3 / 3 台'
-          : 'Authorized Device Quota: 3 / 3 devices',
+          : 'Authorized device quota: 3 / 3 devices',
       );
     });
 
@@ -774,13 +774,13 @@ const subscriptionKinds = [
 const settleText = {
   'zh-TW':
     '您在支付供應商那邊的訂閱還沒有結束，只是這期款項還沒付清。請按「前往支付供應商管理帳單」補繳款項或更新付款方式，付款確認後服務就會恢復，不需要重新訂閱。',
-  en: "Your subscription is still open with the payment provider, but this period's payment hasn't gone through. Choose Manage Billing with the Payment Provider to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.",
+  en: 'Your subscription is still open with the payment provider, but this period\'s payment hasn\'t gone through. Choose "Manage billing with the payment provider" to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.',
 } as const;
 
 const refusedText = {
   'zh-TW':
     '這次沒有建立新的付款：您在支付供應商那邊的訂閱還沒有結束。頁面已更新為最新狀態，請按「前往支付供應商管理帳單」管理訂閱或補繳款項。',
-  en: 'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose Manage Billing with the Payment Provider to manage the subscription or pay what is due.',
+  en: 'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose "Manage billing with the payment provider" to manage the subscription or pay what is due.',
 } as const;
 
 describe('TestBILL01_BillingPageOffersOnlyFittingActions', () => {
@@ -930,7 +930,7 @@ const planText = {
     standard: ['Standard', 'NT$150.00 per month', 'Devices you can add: 3'],
     yearly: ['Standard, yearly', 'NT$1,500.00 per year', 'Devices you can add: 3'],
     noPlans: 'There is no plan to buy right now.',
-    legend: 'Choose a Plan',
+    legend: 'Choose a plan',
   },
 } as const;
 

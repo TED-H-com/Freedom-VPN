@@ -232,7 +232,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('target-detail-policy-gen')).toHaveTextContent('尚未回報');
     expect(screen.getByTestId('target-detail-policy-refs')).toHaveTextContent('尚未回報');
 
-    // Run one-action Update All Nodes with the operator's reason -> 202 accepted banner
+    // Run one-action Update all nodes with the operator's reason -> 202 accepted banner
     await user.type(
       screen.getByTestId('run-update-reason-input'),
       'Roll out the tunnel fix',
@@ -407,7 +407,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     renderAt('/member/devices', 'member_active');
     expect(await screen.findByTestId('member-devices-page')).toBeInTheDocument();
     expect(screen.getByTestId('member-devices-table')).toHaveTextContent(
-      '裝置識別碼 (Device ID)',
+      '裝置識別碼（Device ID）',
     );
     expect(screen.getByTestId('member-devices-table')).not.toHaveTextContent(
       '分配位址 ／ Peer ID',

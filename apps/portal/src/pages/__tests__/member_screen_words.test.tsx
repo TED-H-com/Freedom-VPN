@@ -32,7 +32,7 @@ const COPY = {
     macos: 'macOS',
     unknown: 'Unknown system',
     month: 'October 2026',
-    calendarMonthLabel: 'Calendar Month',
+    calendarMonthLabel: 'calendar month',
     rangeWords: 'until just before',
     authorizedTwo: 'Authorized devices: 2',
     notYet: 'Updated: not yet',

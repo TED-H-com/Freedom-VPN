@@ -23,15 +23,15 @@ const SECOND_STEP_SIGN_IN = '/auth/login?return_to=%2Fadmin%2Fnodes%3Ffilter%3Do
 const COPY = {
   en: {
     forbidden: {
-      title: 'Access Denied',
+      title: 'Access denied',
       body: 'This page is for administrators, and you are signed in as a member. If your account is also an administrator, sign in again as an administrator.',
-      admin: 'Sign In as an Administrator',
+      admin: 'Sign in as an administrator',
       member: 'Return to Member Area',
     },
     secondStep: {
-      title: 'Administrators Need a Second Sign-In Step',
+      title: 'Administrators need a second sign-in step',
       body: 'Your account is an administrator, but this sign-in did not use a second step, such as an authenticator app or a security key. Every administrator page needs one.',
-      button: 'Sign In Again with a Second Step',
+      button: 'Sign in again with a second step',
     },
   },
   'zh-TW': {

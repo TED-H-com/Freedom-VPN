@@ -9,7 +9,7 @@ export const en: Record<TranslationKey, string> = {
   // App Shell & Navigation
   'app.skipToMain': 'Skip to main content',
   'app.language.label': 'Language',
-  'app.language.zhTW': '繁體中文 (zh-TW)',
+  'app.language.zhTW': '繁體中文（zh-TW）',
   'app.language.en': 'English (en)',
   'app.role.admin': 'Admin',
   'app.role.member': 'Member',
@@ -26,7 +26,7 @@ export const en: Record<TranslationKey, string> = {
   'app.mockSwitcher.memberExpired': 'Member: Expired (expired)',
   'app.mockSwitcher.memberSuspended': 'Member: Admin Suspended (suspended)',
   'app.mockSwitcher.trigger401': 'Simulate Session Expired (401)',
-  'app.logout': 'Sign Out',
+  'app.logout': 'Sign out',
   'app.logoutFailed': 'You are still signed in, because signing out did not finish.',
   'app.footer.securityNote':
     'This portal never stores payment card numbers or the keys that run the VPN service.',
@@ -52,25 +52,25 @@ export const en: Record<TranslationKey, string> = {
   'nav.member.dnsProtection': 'Web Protection Info',
 
   // Auth & Guards
-  'auth.anonymous.title': 'Sign In Required',
+  'auth.anonymous.title': 'Sign in required',
   'auth.anonymous.description':
     'Sign in to your account to open the Member Area or the admin console.',
-  'auth.anonymous.loginBtn': 'Sign In',
-  'auth.mfaRequired.title': 'Administrators Need a Second Sign-In Step',
+  'auth.anonymous.loginBtn': 'Sign in',
+  'auth.mfaRequired.title': 'Administrators need a second sign-in step',
   'auth.mfaRequired.description':
     'Your account is an administrator, but this sign-in did not use a second step, such as an authenticator app or a security key. Every administrator page needs one.',
-  'auth.mfaRequired.verifyBtn': 'Sign In Again with a Second Step',
-  'auth.sessionExpired.title': 'Session Expired',
+  'auth.mfaRequired.verifyBtn': 'Sign in again with a second step',
+  'auth.sessionExpired.title': 'Session expired',
   'auth.sessionExpired.description':
     'Your sign-in has expired. Sign in again to continue.',
-  'auth.sessionExpired.reloginBtn': 'Sign In Again',
-  'auth.forbidden.title': 'Access Denied',
+  'auth.sessionExpired.reloginBtn': 'Sign in again',
+  'auth.forbidden.title': 'Access denied',
   'auth.forbidden.description':
     'This page is for administrators, and you are signed in as a member. If your account is also an administrator, sign in again as an administrator.',
-  'auth.forbidden.signInAsAdmin': 'Sign In as an Administrator',
+  'auth.forbidden.signInAsAdmin': 'Sign in as an administrator',
   'auth.forbidden.backToMember': 'Return to Member Area',
   'auth.loadingSession': 'Checking your sign-in…',
-  'auth.sessionCheckFailed.title': "We Couldn't Check Your Sign-In",
+  'auth.sessionCheckFailed.title': "We couldn't check your sign-in",
   'auth.sessionCheckFailed.description':
     'You may still be signed in. Try again once the connection is back.',
   'common.retry': 'Retry',
@@ -83,12 +83,12 @@ export const en: Record<TranslationKey, string> = {
     'Accepted. Waiting for the worker and the nodes to confirm; not done yet.',
   'op.completedApplied': 'Applied (confirmed via observed read-back)',
   'op.partiallySucceeded':
-    'Partially Succeeded (see step details and lease constraints below)',
-  'op.failed': 'Apply Failed',
+    'Partially succeeded (see step details and lease constraints below)',
+  'op.failed': 'Apply failed',
   'op.superseded': 'Superseded by a newer operation',
   'op.routeWithdrawnDeviceUnconfirmed':
     'Central routes withdrawn; device revocation unconfirmed / bounded by lease',
-  'api.error.title': 'Something Went Wrong',
+  'api.error.title': 'Something went wrong',
   'api.error.codeLabel': 'Error code: {code}',
   'api.error.requestIdLabel': 'Reference: {requestId}',
   'api.error.retryAfterNotice':
@@ -229,39 +229,39 @@ export const en: Record<TranslationKey, string> = {
   'op.member.step.service': 'Service settings',
   'op.member.step.other': 'Other step',
 
-  'conflict.dialog.title': 'Version Conflict: Someone Else Changed This',
+  'conflict.dialog.title': 'Version conflict: Someone else changed this',
   'conflict.dialog.description':
     'This resource was modified by another admin or background process while you were editing. To prevent silently overwriting their changes, your save was rejected. Reload the latest resource state before re-applying changes.',
   'conflict.dialog.currentVersion': 'Current version on the server: {version}',
-  'conflict.dialog.reloadBtn': 'Reload Latest Resource (Do Not Overwrite)',
+  'conflict.dialog.reloadBtn': 'Reload latest resource (do not overwrite)',
 
   // Admin Overview (§18.1)
   'admin.overview.subtitle':
     'Displays exit availability, control connectivity, isolation safety, update progress, and member entitlements separately; never uses a single green dot for overall health.',
   'admin.overview.asOf': 'Latest node report: {asOf}',
   'admin.overview.asOfNone': 'No node report yet',
-  'admin.overview.card.availableExits': 'Serviceable Exit Nodes',
+  'admin.overview.card.availableExits': 'Serviceable exit nodes',
   'admin.overview.card.availableExitsDesc':
     'Passing identity, publication intent, provisioning, isolation safety, and supported release checks',
-  'admin.overview.card.controlStatus': 'Node Control Connectivity',
+  'admin.overview.card.controlStatus': 'Node control connectivity',
   'admin.overview.card.controlBreakdown':
     'Online {online} / Stale {stale} / Offline {offline}',
-  'admin.overview.card.safetyFailed': 'Isolation or Safety Check Failed',
+  'admin.overview.card.safetyFailed': 'Isolation or safety check failed',
   'admin.overview.card.safetyFailedDesc': 'Nodes whose isolation check failed or expired',
-  'admin.overview.card.enrollmentsPending': 'Pending Enrollments or Failed Provisioning',
+  'admin.overview.card.enrollmentsPending': 'Pending enrollments or failed provisioning',
   'admin.overview.card.enrollmentsPendingDesc':
     'Nodes still enrolling or failing local setup',
-  'admin.overview.card.updateAttention': 'Nodes Needing Update Attention',
+  'admin.overview.card.updateAttention': 'Nodes needing update attention',
   'admin.overview.batchUnreadable':
     'The current update batch could not be loaded, so the number of nodes needing update attention is unknown.',
   'admin.overview.card.updateAttentionDesc':
     'Failed, rolled back, or waiting for an offline node to catch up',
-  'admin.overview.card.members': 'Active Members',
+  'admin.overview.card.members': 'Active members',
   'admin.overview.card.membersBreakdown':
     'Active {active} (slowed {throttled}) / Suspended or expired {inactive}',
-  'admin.overview.link.goNodes': 'View Nodes List',
-  'admin.overview.link.goUpdates': 'View Fleet Updates',
-  'admin.overview.link.goMembers': 'View Members',
+  'admin.overview.link.goNodes': 'View nodes list',
+  'admin.overview.link.goUpdates': 'View fleet updates',
+  'admin.overview.link.goMembers': 'View members',
   'admin.overview.nodesCutShort':
     'Node counts cover the first {count} nodes only. The nodes list shows every node.',
   'admin.overview.membersCutShort':
@@ -270,21 +270,21 @@ export const en: Record<TranslationKey, string> = {
   // Admin Nodes List (§5, §18.1)
   'admin.nodes.subtitle':
     'Pre-installed boxes, cloud VMs and existing Ubuntu hosts are all managed the same way.',
-  'admin.nodes.addBtn': 'Add Node Enrollment',
-  'admin.nodes.fleetUpdateBtn': 'Fleet Update All Nodes',
+  'admin.nodes.addBtn': 'Add node enrollment',
+  'admin.nodes.fleetUpdateBtn': 'Fleet update all nodes',
   'admin.nodes.filter.search': 'Search by name or region',
-  'admin.nodes.filter.publication': 'Publication Setting',
-  'admin.nodes.filter.control': 'Control Status',
+  'admin.nodes.filter.publication': 'Publication setting',
+  'admin.nodes.filter.control': 'Control status',
   'admin.nodes.filter.all': 'All',
   'admin.nodes.col.node': 'Name / ID / Region / State',
-  'admin.nodes.col.publication': 'Publication Intent vs Observed',
-  'admin.nodes.col.controlOnline': '1. Control Online',
-  'admin.nodes.col.dataAvailable': '2. Data Path Available',
-  'admin.nodes.col.policyValid': '3. Policy & Isolation Valid',
-  'admin.nodes.col.updateComplete': '4. Update Complete & Release',
-  'admin.nodes.col.summary': 'Service Summary',
+  'admin.nodes.col.publication': 'Publication intent vs observed',
+  'admin.nodes.col.controlOnline': '1. Control online',
+  'admin.nodes.col.dataAvailable': '2. Data path available',
+  'admin.nodes.col.policyValid': '3. Policy & isolation valid',
+  'admin.nodes.col.updateComplete': '4. Update complete & release',
+  'admin.nodes.col.summary': 'Service summary',
   'admin.nodes.col.actions': 'Actions',
-  'admin.nodes.viewDetail': 'Manage Detail',
+  'admin.nodes.viewDetail': 'Manage detail',
   'node.publicationIntent.published': 'Published',
   'node.publicationIntent.unpublished': 'Not published',
   'node.publicationIntent.disabled': 'Disabled',
@@ -309,7 +309,7 @@ export const en: Record<TranslationKey, string> = {
   'node.incarnationRetireReason.reinstall': 'Replaced by a reinstall',
   'node.incarnationRetireReason.revocation': 'Node revoked or retired',
   'node.incarnationRetireReason.supersession': 'Replaced by a newer install',
-  'admin.nodes.filter.lifecycle': 'Node State',
+  'admin.nodes.filter.lifecycle': 'Node state',
   'admin.nodes.dataPath.forwarding': 'Forwarding',
   'admin.nodes.dataPath.stopped': 'Not forwarding',
   'admin.nodes.policy.valid': 'Valid',
@@ -340,29 +340,29 @@ export const en: Record<TranslationKey, string> = {
   'node.summary.enrolling_not_serving': 'Enrolling, not serving traffic',
 
   // Admin Node Detail (§18.1, §18.3)
-  'admin.nodeDetail.back': '← Back to Nodes List',
-  'admin.nodeDetail.title': 'Node Detail: {name}',
+  'admin.nodeDetail.back': '← Back to nodes list',
+  'admin.nodeDetail.title': 'Node detail: {name}',
   'admin.nodeDetail.meta':
     'Node ID: {nodeId} | Installation ID: {incarnationId} | Version: {etag}',
-  'admin.nodeDetail.desiredVsObserved.title': 'Target State vs Reported State',
+  'admin.nodeDetail.desiredVsObserved.title': 'Target state vs reported state',
   'admin.nodeDetail.field.setting': 'Setting',
-  'admin.nodeDetail.field.desired': 'Target State',
-  'admin.nodeDetail.field.observed': 'Node and Route Reported State',
-  'admin.nodeDetail.field.publication': 'Exit Publication State',
-  'admin.nodeDetail.field.configGen': 'Config Generation',
-  'admin.nodeDetail.field.release': 'Software Release',
-  'admin.nodeDetail.field.memberGroups': 'Allowed Member Groups',
-  'admin.nodeDetail.field.capacity': 'Node Total Capacity (Up / Down)',
+  'admin.nodeDetail.field.desired': 'Target state',
+  'admin.nodeDetail.field.observed': 'Node and route reported state',
+  'admin.nodeDetail.field.publication': 'Exit publication state',
+  'admin.nodeDetail.field.configGen': 'Config generation',
+  'admin.nodeDetail.field.release': 'Software release',
+  'admin.nodeDetail.field.memberGroups': 'Allowed member groups',
+  'admin.nodeDetail.field.capacity': 'Node total capacity (up / down)',
   'admin.nodeDetail.lastAckAt': 'Last report from the node: {time}',
-  'admin.nodeDetail.pubActions.title': 'Publish, Unpublish / Disable & Revoke Identity',
-  'admin.nodeDetail.pubActions.publishBtn': 'Publish Exit',
-  'admin.nodeDetail.pubActions.disableBtn': 'Stop Exit Forwarding',
+  'admin.nodeDetail.pubActions.title': 'Publish, unpublish / Disable & revoke identity',
+  'admin.nodeDetail.pubActions.publishBtn': 'Publish exit',
+  'admin.nodeDetail.pubActions.disableBtn': 'Stop exit forwarding',
   'admin.nodeDetail.pubActions.reason':
     'Reason for publishing, unpublishing or stopping forwarding (saved in the audit log)',
-  'admin.nodeDetail.pubActions.revokeSectionTitle': 'Permanently Revoke Node Identity',
+  'admin.nodeDetail.pubActions.revokeSectionTitle': 'Permanently revoke node identity',
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     'Note: revoking a node identity is not the same as unpublishing. Revocation immediately invalidates the node certificate, NetBird peer and routes; to rejoin, create a new one-time enrollment code. Usage history and audit records are kept.',
-  'admin.nodeDetail.pubActions.revokeBtn': 'Permanently Revoke Node Identity',
+  'admin.nodeDetail.pubActions.revokeBtn': 'Permanently revoke node identity',
   'admin.nodeDetail.revoke.title': 'Revoke this node identity?',
   'admin.nodeDetail.revoke.explain':
     'Revoking cannot be undone. The node stops serving members at once, and its certificate, NetBird peer and routes stop working.',
@@ -374,15 +374,15 @@ export const en: Record<TranslationKey, string> = {
     'Retiring cannot be undone. The node stops serving members, its identity is revoked and it cannot be enrolled again. Usage history and audit records are kept.',
   'admin.nodeDetail.retire.confirm': 'Retire node',
   'admin.nodeDetail.retire.cancel': 'Keep the node',
-  'admin.nodeDetail.editForm.title': 'Edit Node Classification & Capacity',
-  'admin.nodeDetail.editForm.name': 'Display Name',
+  'admin.nodeDetail.editForm.title': 'Edit node classification & capacity',
+  'admin.nodeDetail.editForm.name': 'Display name',
   'admin.nodeDetail.editForm.region': 'Region',
-  'admin.nodeDetail.editForm.groups': 'Allowed Member Groups',
-  'admin.nodeDetail.editForm.upBps': 'Upload Capacity Cap (bps)',
-  'admin.nodeDetail.editForm.downBps': 'Download Capacity Cap (bps)',
+  'admin.nodeDetail.editForm.groups': 'Allowed member groups',
+  'admin.nodeDetail.editForm.upBps': 'Upload capacity cap (bps)',
+  'admin.nodeDetail.editForm.downBps': 'Download capacity cap (bps)',
   'admin.nodeDetail.editForm.notes':
-    'Source & Operator Notes (never affects permissions)',
-  'admin.nodeDetail.editForm.saveBtn': 'Save Node Settings',
+    'Source & operator notes (never affects permissions)',
+  'admin.nodeDetail.editForm.saveBtn': 'Save node settings',
   'admin.nodeDetail.editForm.simulateConflictBtn':
     'Simulate Concurrent Edit Conflict (Trigger 412)',
   'admin.nodeDetail.errors.title': 'Latest error from the node',
@@ -402,9 +402,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.noGroups':
     'There are no groups yet. You can add this node to one later:',
   'admin.enrollment.form.expiresHours':
-    'Token Validity (hours, recommended default: 168h / 7d for pre-installed box)',
+    'Token validity (hours, recommended default: 168h / 7d for pre-installed box)',
   'admin.enrollment.form.notes': 'Notes (optional, for your own reference)',
-  'admin.enrollment.form.submitBtn': 'Create One-Time Enrollment Token',
+  'admin.enrollment.form.submitBtn': 'Create one-time enrollment token',
   'admin.enrollment.oneTime.bannerTitle':
     'Your enrollment code is ready. It is shown only this once.',
   'admin.enrollment.oneTime.securityNote':
@@ -413,11 +413,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.oneTime.copyFailed':
     'Copying did not work in this browser. Select the code above and copy it yourself.',
   'admin.enrollment.oneTime.viewStatusBtn': 'Hide the code and show its status',
-  'admin.enrollment.detail.title': 'Enrollment Status Record',
+  'admin.enrollment.detail.title': 'Enrollment status record',
   'admin.enrollment.detail.secretGone':
     'The enrollment code is shown only once, when it is created, and cannot be read again. If it is lost, revoke this enrollment and create a new one.',
-  'admin.enrollment.detail.stateLabel': 'Current State: {state}',
-  'admin.enrollment.detail.revokeBtn': 'Revoke Unused Enrollment Token',
+  'admin.enrollment.detail.stateLabel': 'Current state: {state}',
+  'admin.enrollment.detail.revokeBtn': 'Revoke unused enrollment token',
   'admin.enrollment.state.pending': 'Not used yet',
   'admin.enrollment.state.consumed': 'Used by a node',
   'admin.enrollment.state.expired': 'Expired',
@@ -425,98 +425,98 @@ export const en: Record<TranslationKey, string> = {
 
   // Admin Fleet Update (§13.12)
   'admin.updates.subtitle':
-    'Pick an approved, signed release and press "Update All Nodes" once to include every node that is not revoked or retired. The target release and the minimum serving version are managed separately.',
+    'Pick an approved, signed release and press "Update all nodes" once to include every node that is not revoked or retired. The target release and the minimum serving version are managed separately.',
   'admin.updates.currentFleetDefault': 'Fleet default release: {release}',
   'admin.updates.servingReleases': 'Releases nodes may serve: {versions}',
-  'admin.updates.selectReleaseLabel': 'Select Target Release',
+  'admin.updates.selectReleaseLabel': 'Select target release',
   'admin.updates.restartRequiredYes':
     'Restarts the data-plane service; forwarding pauses briefly during the switch',
   'admin.updates.restartRequiredNo': 'No data-plane service restart',
-  'admin.updates.runAllBtn': 'Update All Nodes',
+  'admin.updates.runAllBtn': 'Update all nodes',
   'admin.updates.runReasonLabel': 'Reason for this update',
   'admin.updates.retryReasonLabel': 'Reason for retrying',
   'admin.updates.noApprovedRelease':
     'No release is approved yet, so there is nothing to update the nodes to.',
   'admin.updates.acceptedBanner':
     "Accepted: the update batch is created and each node's progress is tracked here; it is not done yet.",
-  'admin.updates.batchTitle': 'Update Batch Progress: {batchId}',
+  'admin.updates.batchTitle': 'Update batch progress: {batchId}',
   'admin.updates.batchStateLabel': 'Batch state: {state}',
   'admin.updates.targetCountLabel': 'Nodes in this batch: {count}',
   'admin.updates.bucketSumCheck': 'Progress states add up to: {sum} / {targetCount}',
   'admin.updates.verifiedSuccessLabel':
     'Confirmed successful: {count} (nodes already on the target count; rolled back, superseded or cancelled ones never do)',
-  'admin.updates.retryFailedBtn': 'Retry Failed Nodes',
+  'admin.updates.retryFailedBtn': 'Retry failed nodes',
   'admin.updates.col.node': 'Node / Region / Arch',
-  'admin.updates.col.onlineAtStart': 'Online When the Batch Started',
-  'admin.updates.col.versions': 'Current → Target Release (Last Good)',
+  'admin.updates.col.onlineAtStart': 'Online when the batch started',
+  'admin.updates.col.versions': 'Current → target release (last good)',
   'admin.updates.col.bucket': 'Progress',
-  'admin.updates.col.policyEvidence': 'Applied Policy Evidence',
-  'admin.updates.col.error': 'Error Code / Last Reported',
+  'admin.updates.col.policyEvidence': 'Applied policy evidence',
+  'admin.updates.col.error': 'Error code / Last reported',
   'admin.updates.col.actions': 'Details',
   'admin.updates.evidenceNotReported': 'Not yet reported',
   'admin.updates.evidenceUnavailable': 'Could not load',
   'admin.updates.discoveryFailed':
     'Could not check whether an update is already running. Look up a batch by its ID below, or try again.',
-  'admin.updates.inspectTargetBtn': 'Inspect Target',
-  'admin.updates.targetDetailTitle': 'Batch Node Detail & Policy Evidence: {hostname}',
+  'admin.updates.inspectTargetBtn': 'Inspect target',
+  'admin.updates.targetDetailTitle': 'Batch node detail & policy evidence: {hostname}',
   'admin.updates.targetDetailPolicyGenLabel':
-    'Policy Generation Confirmed by the Candidate',
+    'Policy generation confirmed by the candidate',
   'admin.updates.targetDetailPolicyRefsLabel':
-    'Policy References Confirmed by the Candidate',
-  'admin.nodeDetail.updateEvidenceTitle': 'Node Update Target & Policy Evidence',
+    'Policy references confirmed by the candidate',
+  'admin.nodeDetail.updateEvidenceTitle': 'Node update target & policy evidence',
   'admin.nodeDetail.updateBatchUnreadable':
     "The update batch could not be loaded, so this node's update evidence is unknown.",
 
   // Admin Members (§9.2, §18.1)
   'admin.members.subtitle':
     "Service status, paid periods, manual grants, device quotas and this month's usage across all nodes.",
-  'admin.members.filter.state': 'Filter by Entitlement State',
+  'admin.members.filter.state': 'Filter by entitlement state',
   'admin.members.col.member': 'Member / Email',
-  'admin.members.col.entitlement': 'Service Status',
-  'admin.members.col.planAndEnd': 'Plan / Service Ends',
-  'admin.members.col.devices': 'Authorized Devices',
-  'admin.members.col.usage': 'Usage This Month (GB / GiB)',
-  'admin.members.col.fupTier': 'Fair Use Tier',
-  'admin.members.col.payment': 'Payment & Reconciliation',
+  'admin.members.col.entitlement': 'Service status',
+  'admin.members.col.planAndEnd': 'Plan / Service ends',
+  'admin.members.col.devices': 'Authorized devices',
+  'admin.members.col.usage': 'Usage this month (GB / GiB)',
+  'admin.members.col.fupTier': 'Fair use tier',
+  'admin.members.col.payment': 'Payment & reconciliation',
   'admin.members.col.actions': 'Actions',
-  'admin.members.manageBtn': 'Manage Member',
+  'admin.members.manageBtn': 'Manage member',
 
-  'admin.memberDetail.back': '← Back to Members List',
-  'admin.memberDetail.title': 'Member Detail: {name}',
-  'admin.memberDetail.entitlementBox': 'Entitlement & Deadline Breakdown',
+  'admin.memberDetail.back': '← Back to members list',
+  'admin.memberDetail.title': 'Member detail: {name}',
+  'admin.memberDetail.entitlementBox': 'Entitlement & deadline breakdown',
   'admin.memberDetail.paidThrough': 'Paid through: {time}',
   'admin.memberDetail.effectiveEnd': 'Service ends: {time}',
   'admin.memberDetail.reconciledAt': 'Last checked with the payment provider: {time}',
   'admin.memberDetail.suspendSection':
-    'Admin Suspension & Resume (Overrides payment success)',
+    'Admin suspension & resume (overrides payment success)',
   'admin.memberDetail.suspendReasonLabel': 'Reason for suspending or resuming',
-  'admin.memberDetail.suspendBtn': 'Suspend Member Now',
-  'admin.memberDetail.resumeBtn': 'Resume Member',
-  'admin.memberDetail.grantSection': 'Create Finite Entitlement Grant',
-  'admin.memberDetail.grantValidUntil': 'Grant Ends At (UTC, required, never open-ended)',
+  'admin.memberDetail.suspendBtn': 'Suspend member now',
+  'admin.memberDetail.resumeBtn': 'Resume member',
+  'admin.memberDetail.grantSection': 'Create finite entitlement grant',
+  'admin.memberDetail.grantValidUntil': 'Grant ends at (UTC, required, never open-ended)',
   'admin.memberDetail.grantReason':
-    'Grant Reason (required, e.g. migration overlap or credit)',
-  'admin.memberDetail.grantSubmitBtn': 'Grant Finite Access',
-  'admin.memberDetail.devicesSection': 'Member Registered Devices & Revocation',
+    'Grant reason (required, e.g. migration overlap or credit)',
+  'admin.memberDetail.grantSubmitBtn': 'Grant finite access',
+  'admin.memberDetail.devicesSection': 'Member registered devices & revocation',
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.noPolicyNote':
     'No fair-use policy is published yet. The usage thresholds and speeds are your business decision, so the form starts empty for you to fill in.',
   'admin.fup.policyCodeLabel': 'Fair-use policy code',
-  'admin.fup.modeLabel': 'Enforcement Mode',
+  'admin.fup.modeLabel': 'Enforcement mode',
   'admin.fup.mode.shadow':
     'Shadow mode (computes the tier each member would get and the impact; speeds stay as they are)',
   'admin.fup.mode.enforce':
     "Enforce mode (nodes adjust each member's upload and download speed)",
-  'admin.fup.effectiveAtLabel': 'Starts At (UTC, for example 2027-01-01T00:00:00Z)',
-  'admin.fup.minRateLabel': 'Minimum Guaranteed Rate (bps)',
-  'admin.fup.reasonLabel': 'Revision Reason',
+  'admin.fup.effectiveAtLabel': 'Starts at (UTC, for example 2027-01-01T00:00:00Z)',
+  'admin.fup.minRateLabel': 'Minimum guaranteed rate (bps)',
+  'admin.fup.reasonLabel': 'Revision reason',
   'admin.fup.tiersTitle':
-    'Tier Definitions (Must start at 0, strictly increasing thresholds, both directions present and non-negative)',
-  'admin.fup.addTierBtn': '+ Add Tier',
+    'Tier definitions (must start at 0, strictly increasing thresholds, both directions present and non-negative)',
+  'admin.fup.addTierBtn': '+ Add tier',
   'admin.fup.noTiers': 'No tiers yet. Add the first tier, which starts at 0 bytes.',
   'admin.fup.removeTierBtn': 'Remove',
-  'admin.fup.validateAndPublishBtn': 'Validate & Publish Policy Revision',
+  'admin.fup.validateAndPublishBtn': 'Validate & publish policy revision',
   'admin.fup.validationPassed':
     'Draft validation passed: strictly increasing thresholds, valid bidirectional rates, complete coverage.',
   'fup.validation.emptyTiers': 'Define at least one tier (tier 0).',
@@ -543,7 +543,7 @@ export const en: Record<TranslationKey, string> = {
   // Admin DNS Policy (§12.4, §12.5)
   'admin.dns.subtitle':
     "Manage forced blocks, allow rules and threat feeds per domain. No DNS allow rule ever relaxes the nodes' internet-only isolation.",
-  'admin.dns.resolversTitle': 'Where Nodes Stand on This Policy',
+  'admin.dns.resolversTitle': 'Where nodes stand on this policy',
   'admin.dns.resolversNote':
     "Each node assigned this policy reports which resolver document it applied and whether the apply succeeded. That report is on the node's own page.",
   'admin.dns.resolversLink': 'Open the node list',
@@ -553,15 +553,15 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.nothingToRollBack': 'No earlier revision to roll back to',
   'admin.dns.activationReasonLabel': 'Reason for publishing or rolling back',
   'admin.dns.addRuleTitle':
-    'Add Domain Rule (converted to standard form and lowercase, trailing dot removed)',
-  'admin.dns.domainInput': 'Domain Name (no http://, path, port or * wildcard)',
+    'Add domain rule (converted to standard form and lowercase, trailing dot removed)',
+  'admin.dns.domainInput': 'Domain name (no http://, path, port or * wildcard)',
   'admin.dns.actionInput': 'Action',
-  'admin.dns.action.block': 'Force Block (priority 1: admin block)',
+  'admin.dns.action.block': 'Force block (priority 1: admin block)',
   'admin.dns.action.allow':
-    'Explicit Allow (priority 2: admin allow, overrides a threat feed)',
-  'admin.dns.includeSubdomains': 'Include All Subdomains (matches whole name parts only)',
-  'admin.dns.reasonInput': 'Rule Reason',
-  'admin.dns.addRuleSubmit': 'Add Rule to Draft',
+    'Explicit allow (priority 2: admin allow, overrides a threat feed)',
+  'admin.dns.includeSubdomains': 'Include all subdomains (matches whole name parts only)',
+  'admin.dns.reasonInput': 'Rule reason',
+  'admin.dns.addRuleSubmit': 'Add rule to draft',
   'admin.dns.noRuleSetNote':
     'There is no domain rule set yet. The first rule you add creates it under the code you choose.',
   'admin.dns.ruleSetCodeLabel': 'Rule set code (lowercase letters, digits, - and _)',
@@ -588,13 +588,13 @@ export const en: Record<TranslationKey, string> = {
   // Admin Audit (§14.2, §18.1)
   'admin.audit.subtitle':
     'Read-only history of configuration and permission changes, with sensitive data removed. Entries are only ever added; there is no delete button.',
-  'admin.audit.filter.resource': 'Filter by Resource Type',
+  'admin.audit.filter.resource': 'Filter by resource type',
   'admin.audit.filter.search': 'Search request ID, actor or action',
-  'admin.audit.col.time': 'Occurred At',
+  'admin.audit.col.time': 'Occurred at',
   'admin.audit.col.actor': 'Actor / Role',
   'admin.audit.col.action': 'Action / Resource',
   'admin.audit.col.trace': 'Request ID / Operation ID',
-  'admin.audit.col.result': 'Result & Sanitized Diff',
+  'admin.audit.col.result': 'Result & sanitized diff',
 
   // Member Portal (§18.4)
   'common.none': 'None',
@@ -687,16 +687,16 @@ export const en: Record<TranslationKey, string> = {
     'Go to Billing & Subscription to renew service.',
   'member.support.email': 'For help, write to {email}.',
   'member.support.noEmail': 'For help, ask the team that runs this service.',
-  'member.service.stateLabel': 'Current Service Status',
-  'member.service.reasonLabel': 'Status Reason & Details',
-  'member.service.planLabel': 'Current Plan',
-  'member.service.effectiveEndLabel': 'Service Ends',
-  'member.service.paidThroughLabel': 'Paid Through',
-  'member.service.nextResetLabel': 'Next Fair-Use Reset',
+  'member.service.stateLabel': 'Current service status',
+  'member.service.reasonLabel': 'Status reason & details',
+  'member.service.planLabel': 'Current plan',
+  'member.service.effectiveEndLabel': 'Service ends',
+  'member.service.paidThroughLabel': 'Paid through',
+  'member.service.nextResetLabel': 'Next fair-use reset',
   'member.service.fupThrottledWithoutDate':
-    'High usage this period: speed has been adjusted under the Fair Use Policy.',
+    'High usage this period: speed has been adjusted under the fair use policy.',
   'member.service.fupThrottledBanner':
-    'High usage this period: speed has been adjusted under the Fair Use Policy; next reset is {resetAt}',
+    'High usage this period: speed has been adjusted under the fair use policy; next reset is {resetAt}',
   'member.service.fupOverrideBanner':
     'An administrator has temporarily adjusted your speed; it will be recalculated at {resetAt}.',
   'member.service.fupOverrideWithoutDate':
@@ -711,13 +711,13 @@ export const en: Record<TranslationKey, string> = {
 
   'member.gettingStarted.subtitle':
     'Freedom VPN uses the official NetBird app with our server address and your account sign-in. There are no keys to copy by hand.',
-  'member.gettingStarted.mgmtUrlLabel': 'Server Address (Management URL)',
-  'member.gettingStarted.copyUrlBtn': 'Copy Server Address',
+  'member.gettingStarted.mgmtUrlLabel': 'Server address (management URL)',
+  'member.gettingStarted.copyUrlBtn': 'Copy server address',
   'member.gettingStarted.copyUrlFailed':
     'Copying did not work in this browser. Select the address above and copy it yourself.',
   'member.gettingStarted.mgmtUrlMissing':
     'The server address is not available yet. Please ask the team that runs this service for it.',
-  'member.gettingStarted.osSelectLabel': 'Select Your Operating System',
+  'member.gettingStarted.osSelectLabel': 'Select your operating system',
   'member.gettingStarted.stepsTitle': 'Set up NetBird on your device',
   'member.gettingStarted.os.windows': 'Windows',
   'member.gettingStarted.os.macos': 'macOS',
@@ -735,7 +735,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.linuxCommandLabel': 'Command for Linux without the desktop app',
   'member.gettingStarted.linuxCommandMissing':
     'The command appears here once the server address is available.',
-  'member.gettingStarted.copyCommandBtn': 'Copy Command',
+  'member.gettingStarted.copyCommandBtn': 'Copy command',
   'member.gettingStarted.copyCommandFailed':
     'Copying did not work in this browser. Select the command above and copy it yourself.',
   'member.gettingStarted.windows.install':
@@ -777,7 +777,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.android.exit':
     'Use Exit node on the Home screen to choose the exit you want. Choose None to stop using an exit.',
   'member.gettingStarted.killSwitchWarningTitle':
-    'Important Limitation: No Complete Always-On / Kill-Switch Mode',
+    'Important limitation: No complete always-on / kill-switch mode',
   'member.gettingStarted.killSwitchWarningBody':
     'The official NetBird client does not provide a complete OS-level always-on / kill-switch mode. Server-side isolation protects traffic inside the VPN tunnel, but if the VPN tunnel disconnects or switches networks, your device may send traffic directly over your local ISP or Wi-Fi.',
   'member.gettingStarted.androidPrivateDnsWarning':
@@ -786,9 +786,9 @@ export const en: Record<TranslationKey, string> = {
 
   'member.exits.manualSelectionNotice':
     'Important: you choose an exit by hand in the NetBird app on your device. This page shows the exits your plan includes and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',
-  'member.exits.col.name': 'Exit Name',
+  'member.exits.col.name': 'Exit name',
   'member.exits.col.region': 'Region',
-  'member.exits.col.status': 'Availability Status',
+  'member.exits.col.status': 'Availability status',
   'member.exits.col.notes': 'Notes',
   'member.exits.availability.available': 'Available',
   'member.exits.availability.temporarily_unavailable': 'Temporarily unavailable',
@@ -796,15 +796,15 @@ export const en: Record<TranslationKey, string> = {
   'member.exits.empty':
     'No exit is available to you right now. Exits appear here while your service is active and the operator has published exits for your plan.',
 
-  'member.devices.quotaSummary': 'Authorized Device Quota: {used} / {limit} devices',
+  'member.devices.quotaSummary': 'Authorized device quota: {used} / {limit} devices',
   'member.devices.quotaHelp':
     'If you reach your device limit, you can revoke an old or lost device here and connect your new device once the revocation is done. You can only view and revoke your own devices.',
-  'member.devices.col.name': 'Device Name / Platform',
+  'member.devices.col.name': 'Device name / Platform',
   'member.devices.col.overlayIp': 'Device ID',
-  'member.devices.col.status': 'Authorization Status',
-  'member.devices.col.lastSeen': 'Last Activity / Authorized At',
+  'member.devices.col.status': 'Authorization status',
+  'member.devices.col.lastSeen': 'Last activity / Authorized at',
   'member.devices.col.action': 'Action',
-  'member.devices.revokeBtn': 'Revoke This Device',
+  'member.devices.revokeBtn': 'Revoke this device',
   'member.devices.state.pending': 'Pending',
   'member.devices.state.authorized': 'Authorized',
   'member.devices.state.rejected_over_limit': 'Over device limit',
@@ -830,18 +830,18 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.honestyBanner':
     'About these numbers: this page shows your recorded VPN usage, not a live speed meter. It updates after the exit servers report usage, so it can lag a little behind.',
   'member.usage.asOfLabel': 'Updated: {asOf}',
-  'member.usage.periodLabel': 'Accounting Period (UTC Calendar Month): {period}',
+  'member.usage.periodLabel': 'Accounting period (UTC calendar month): {period}',
   'member.usage.periodRangeLabel':
-    'Accounting Period: from {start} until just before {end}',
+    'Accounting period: from {start} until just before {end}',
   'member.usage.notUpdatedYet': 'not yet',
-  'member.usage.totalLabel': 'Monthly Recorded Total (Upload + Download)',
-  'member.usage.uploadLabel': 'Monthly Recorded Upload',
-  'member.usage.downloadLabel': 'Monthly Recorded Download',
-  'member.usage.speedStatusLabel': 'Current Speed Status & Fair-Use Tier',
+  'member.usage.totalLabel': 'Monthly recorded total (upload + download)',
+  'member.usage.uploadLabel': 'Monthly recorded upload',
+  'member.usage.downloadLabel': 'Monthly recorded download',
+  'member.usage.speedStatusLabel': 'Current speed status & fair-use tier',
   'member.usage.rateCapsLabel':
-    'Current Per-Exit Combined Rate Cap: Down {down} / Up {up}',
-  'member.usage.nextResetLabel': 'Next Reset Time: {resetAt}',
-  'member.usage.gapWarningTitle': 'Usage Data Notice ({quality})',
+    'Current per-exit combined rate cap: Down {down} / Up {up}',
+  'member.usage.nextResetLabel': 'Next reset time: {resetAt}',
+  'member.usage.gapWarningTitle': 'Usage data notice ({quality})',
   'member.usage.gapWarningBody':
     "This period's record is incomplete or partly estimated: {note} We only count usage we could confirm and never fill gaps with made-up numbers.",
   'member.usage.quality.gap': 'Incomplete',
@@ -849,7 +849,7 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.quality.reconciling': 'Being checked',
   'member.usage.quality.ok': 'Complete',
   'member.usage.loading': 'Loading usage…',
-  'member.usage.daily.title': 'Daily Breakdown (UTC, {count} days)',
+  'member.usage.daily.title': 'Daily breakdown (UTC, {count} days)',
   'member.usage.daily.date': 'Date (UTC)',
   'member.usage.daily.upload': 'Upload',
   'member.usage.daily.download': 'Download',
@@ -858,31 +858,31 @@ export const en: Record<TranslationKey, string> = {
 
   'member.billing.noCardNotice':
     "Security promise: Freedom VPN never asks for card numbers on its own pages. Payment and subscription changes both happen on the payment provider's secure pages.",
-  'member.billing.checkoutBtn': 'Continue to Secure Checkout',
-  'member.billing.portalBtn': 'Manage Billing with the Payment Provider',
+  'member.billing.checkoutBtn': 'Continue to secure checkout',
+  'member.billing.portalBtn': 'Manage billing with the payment provider',
   'member.billing.redirectReady': 'Your payment provider page is ready:',
   'member.billing.returnPendingBadge': 'Verifying',
   'member.billing.returnPendingBody':
     'You are back from the payment page, and your payment is being verified. Your service starts once the payment provider confirms the payment to us, not when your browser returns here, so this can take a moment.',
   'member.billing.loading': 'Loading billing status…',
   'member.billing.settleWithProvider':
-    "Your subscription is still open with the payment provider, but this period's payment hasn't gone through. Choose Manage Billing with the Payment Provider to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.",
+    'Your subscription is still open with the payment provider, but this period\'s payment hasn\'t gone through. Choose "Manage billing with the payment provider" to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.',
   'member.billing.checkoutRefused':
-    'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose Manage Billing with the Payment Provider to manage the subscription or pay what is due.',
-  'member.billing.planTitle': 'Choose a Plan',
+    'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose "Manage billing with the payment provider" to manage the subscription or pay what is due.',
+  'member.billing.planTitle': 'Choose a plan',
   'member.billing.planPriceMonth': '{price} per month',
   'member.billing.planPriceYear': '{price} per year',
   'member.billing.planDevices': 'Devices you can add: {count}',
   'member.billing.noPlans': 'There is no plan to buy right now.',
 
-  'member.dns.scopeTitle': 'What Web Protection Covers: Known Bad Domains Only',
+  'member.dns.scopeTitle': 'What web protection covers: Known bad domains only',
   'member.dns.scopeBody':
     'Freedom VPN blocks known malware, phishing, and admin-blocked domains at the DNS resolution layer using controlled resolvers. We never perform TLS man-in-the-middle (MITM) decryption, and we do not inspect HTTPS page contents, downloaded files, or URL paths (/path).',
   'member.dns.limitationsTitle':
-    'When Protection Does Not Apply: Private DNS & Encrypted DNS',
+    'When protection does not apply: Private DNS & encrypted DNS',
   'member.dns.limitationsBody':
     'If Android "Private DNS" is on, or your browser or an app uses its own encrypted DNS (DoH / DoT) or connects straight to an IP address, its lookups skip our DNS servers and web protection does not apply. After a rule change, existing system or browser caches and open connections may keep the old result until the cache expires or the app restarts.',
-  'member.dns.falsePositiveTitle': 'Reporting False Positives',
+  'member.dns.falsePositiveTitle': 'Reporting false positives',
   'member.dns.falsePositiveBody':
     'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to our operator team at {email} for allowlist review.',
   'member.dns.falsePositiveBodyNoEmail':
@@ -892,7 +892,7 @@ export const en: Record<TranslationKey, string> = {
   'member.service.closedBanner':
     'Your account is closed. All your device authorizations have been revoked, and billing records are kept as our records policy requires.',
   'admin.nodeDetail.pubActions.unpublishBtn': 'Unpublish',
-  'admin.nodeDetail.editForm.clearCapacity': 'Clear Node Capacity Cap',
+  'admin.nodeDetail.editForm.clearCapacity': 'Clear node capacity cap',
   'admin.nodeDetail.editForm.capacityHint':
     'Whole bits per second, for example 1000000000 for 1 Gbps. To remove the capacity, tick the box below.',
   'admin.nodeDetail.editForm.noCapacityHint':
@@ -903,16 +903,16 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.deliveryPreinstalled':
     'Pre-installed box (valid 7 days by default)',
   'admin.enrollment.form.reinstallNodeId':
-    'Reinstall Existing Node ID (optional; keeps the node and issues a new installation ID)',
-  'admin.updates.registerReleaseTitle': 'Register Signed Release',
-  'admin.updates.registerReleaseBtn': 'Register Release',
-  'admin.updates.needsAttentionBadge': 'Needs Attention',
+    'Reinstall existing node ID (optional; keeps the node and issues a new installation ID)',
+  'admin.updates.registerReleaseTitle': 'Register signed release',
+  'admin.updates.registerReleaseBtn': 'Register release',
+  'admin.updates.needsAttentionBadge': 'Needs attention',
   'admin.updates.unconfirmedBadge': 'Unconfirmed',
   'admin.updates.noBatchSelected':
-    'No update batch is running or selected. Select a target release above and press "Update All Nodes" to start one.',
+    'No update batch is running or selected. Select a target release above and press "Update all nodes" to start one.',
   'admin.memberDetail.patchSection': 'Member name, groups and notes',
-  'admin.memberDetail.notesLabel': 'Internal Admin Notes',
-  'admin.memberDetail.savePatchBtn': 'Save Member Settings',
+  'admin.memberDetail.notesLabel': 'Internal admin notes',
+  'admin.memberDetail.savePatchBtn': 'Save member settings',
   'admin.memberDetail.displayNameLabel': 'Display name',
   'admin.memberDetail.groupsLabel': 'Member groups',
   'admin.memberDetail.groupsLoading': 'Loading member groups…',
@@ -920,49 +920,49 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.notesHint': 'Leave empty to clear the notes.',
   'admin.memberDetail.settingsUnchanged': 'Nothing changed, so nothing was saved.',
   'admin.memberDetail.settingsSaved': 'Member settings saved.',
-  'admin.fup.overridesTitle': 'Per-Member Temporary Fair-Use Overrides',
-  'admin.fup.addOverrideBtn': '+ Add Temporary Override',
+  'admin.fup.overridesTitle': 'Per-member temporary fair-use overrides',
+  'admin.fup.addOverrideBtn': '+ Add temporary override',
   'admin.fup.planSectionTitle': 'New plan revision',
   'admin.fup.createPlanBtn': 'Create plan revision',
-  'admin.policies.listTitle': 'Registered Policy Revisions & Activation',
-  'admin.policies.activateBtn': 'Preview Diff & Activate',
-  'admin.policies.confirmDialogTitle': 'Confirm Policy Revision Activation & Diff',
-  'admin.policies.confirmActivateBtn': 'Confirm & Activate',
+  'admin.policies.listTitle': 'Registered policy revisions & activation',
+  'admin.policies.activateBtn': 'Preview diff & activate',
+  'admin.policies.confirmDialogTitle': 'Confirm policy revision activation & diff',
+  'admin.policies.confirmActivateBtn': 'Confirm & activate',
   'admin.policies.cancelActivateBtn': 'Cancel',
   'admin.dns.otherSchemasTitle':
     'Create a DNS profile, threat feed or release support revision',
-  'common.pagination.prev': '← Previous Page',
-  'common.pagination.next': 'Next Page →',
+  'common.pagination.prev': '← Previous page',
+  'common.pagination.next': 'Next page →',
   'member.devices.addGuide':
     'How to add a device: install the official NetBird app on the new device and sign in with this account. The device appears here once it is authorized, which can take a moment.',
-  'admin.nodeDetail.pubActions.retireBtn': 'Retire Node',
+  'admin.nodeDetail.pubActions.retireBtn': 'Retire node',
   'admin.fup.overrideMemberId': 'Member ID',
-  'admin.fup.overrideValidUntil': 'Valid Until (UTC)',
-  'admin.policies.schemaSelectLabel': 'Select Policy Type',
+  'admin.fup.overrideValidUntil': 'Valid until (UTC)',
+  'admin.policies.schemaSelectLabel': 'Select policy type',
   'admin.policies.type.plan': 'Plan',
   'admin.policies.type.fairUse': 'Fair use',
   'admin.policies.type.dnsProfile': 'DNS profile',
   'admin.policies.type.domainRuleSet': 'Domain rule set',
   'admin.policies.type.threatFeed': 'Threat feed',
   'admin.policies.type.releaseSupport': 'Release support',
-  'admin.policies.createRevisionTitle': 'Create Policy Revision',
-  'admin.updates.manifestUrlLabel': 'Release Manifest URL (trusted release store)',
-  'admin.updates.manifestJsonLabel': 'Signed Release Manifest (JSON)',
+  'admin.policies.createRevisionTitle': 'Create policy revision',
+  'admin.updates.manifestUrlLabel': 'Release manifest URL (trusted release store)',
+  'admin.updates.manifestJsonLabel': 'Signed release manifest (JSON)',
 
   // Follow-up 7: Member Groups Admin (D-057), Node Checks & Threat Feed Status (D-058)
   'admin.updates.manifestJsonInvalid':
     'The signed manifest is not valid JSON. Paste the whole file as you received it.',
   'admin.groups.subtitle':
     'Manage member and exit groups and how many exits each one has. Member screens never show internal group IDs.',
-  'admin.groups.col.code': 'Group Code',
-  'admin.groups.col.name': 'Display Name',
+  'admin.groups.col.code': 'Group code',
+  'admin.groups.col.name': 'Display name',
   'admin.groups.col.groupId': 'Group ID',
-  'admin.groups.col.exitCount': 'Attached Exits',
+  'admin.groups.col.exitCount': 'Attached exits',
   'admin.groups.empty': 'No member groups found',
-  'admin.groups.createTitle': 'Create Member Group',
-  'admin.groups.codeLabel': 'Group Code (2–64 lowercase letters, digits or hyphens)',
-  'admin.groups.nameLabel': 'Group Name (1–120 characters)',
-  'admin.groups.createBtn': 'Create Group',
+  'admin.groups.createTitle': 'Create member group',
+  'admin.groups.codeLabel': 'Group code (2–64 lowercase letters, digits or hyphens)',
+  'admin.groups.nameLabel': 'Group name (1–120 characters)',
+  'admin.groups.createBtn': 'Create group',
   'admin.groups.conflictError':
     'That group code or name already exists; choose a code and name that are not in use.',
   'admin.groups.validationCodeError':
@@ -970,19 +970,19 @@ export const en: Record<TranslationKey, string> = {
   'admin.groups.validationNameError':
     'Invalid group name: use 1–120 characters, not only spaces.',
 
-  'admin.nodeDetail.attachedGroups.title': 'Exit Attached Groups',
+  'admin.nodeDetail.attachedGroups.title': 'Exit attached groups',
   'admin.nodeDetail.attachedGroups.none': 'No groups attached',
   'admin.nodeDetail.attachedGroups.selectLabel':
     'Select the groups to attach when publishing (replaces the current groups)',
   'admin.nodeDetail.attachedGroups.simulateConflictBtn':
     'Simulate Someone Else Changing Publication or Groups',
 
-  'admin.nodeDetail.checks.title': 'Node Local Safety & Health Checks',
+  'admin.nodeDetail.checks.title': 'Node local safety & health checks',
   'admin.nodeDetail.checks.col.name': 'Check',
   'admin.nodeDetail.checks.col.status': 'Status',
-  'admin.nodeDetail.checks.col.errorCode': 'Error Code',
+  'admin.nodeDetail.checks.col.errorCode': 'Error code',
   'admin.nodeDetail.checks.col.detail': 'Details',
-  'admin.nodeDetail.checks.col.observedAt': 'Observed At',
+  'admin.nodeDetail.checks.col.observedAt': 'Observed at',
   'admin.nodeDetail.checks.empty': 'No node checks reported yet',
   'admin.nodeDetail.servingRead.title': 'Retained verification result',
   'admin.nodeDetail.servingRead.note':
@@ -1001,7 +1001,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.servingRead.rejected': 'Rejected',
   'admin.nodeDetail.servingRead.diagnostic': 'Diagnostic detail',
 
-  'admin.dns.threatFeedStatus.title': 'Threat Feed Refresh & Last-Good Status',
+  'admin.dns.threatFeedStatus.title': 'Threat feed refresh & last-good status',
   'admin.dns.threatFeedStatus.bootstrapEmpty':
     'First download not done yet; the feed is still empty',
   'admin.dns.threatFeedStatus.lastGood': 'Healthy: serving the latest verified copy',
@@ -1009,12 +1009,12 @@ export const en: Record<TranslationKey, string> = {
     'Refresh failing: still serving the last verified copy',
   'admin.dns.threatFeedStatus.failingNoLastGood':
     'Refresh failing, and no verified copy is available yet',
-  'admin.dns.threatFeedStatus.col.feedCode': 'Feed Code / Name',
-  'admin.dns.threatFeedStatus.col.state': 'Refresh Status',
-  'admin.dns.threatFeedStatus.col.approvedSha256': 'Approved Content SHA-256',
-  'admin.dns.threatFeedStatus.col.lastGoodSha256': 'Last Good SHA-256 / Rules / Age',
-  'admin.dns.threatFeedStatus.col.failures': 'Consecutive Failures / Last Error',
-  'admin.dns.threatFeedStatus.col.schedule': 'Last Attempt / Next Update',
+  'admin.dns.threatFeedStatus.col.feedCode': 'Feed code / Name',
+  'admin.dns.threatFeedStatus.col.state': 'Refresh status',
+  'admin.dns.threatFeedStatus.col.approvedSha256': 'Approved content SHA-256',
+  'admin.dns.threatFeedStatus.col.lastGoodSha256': 'Last good SHA-256 / Rules / Age',
+  'admin.dns.threatFeedStatus.col.failures': 'Consecutive failures / Last error',
+  'admin.dns.threatFeedStatus.col.schedule': 'Last attempt / Next update',
 
   'admin.dns.threatFeedForm.feedLabel': 'Feed',
   'admin.dns.threatFeedForm.newFeedOption': 'New feed',
@@ -1067,42 +1067,42 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.releaseSupportForm.noReleases':
     'No release is registered yet, so there is nothing to approve. Register a signed release first:',
   'admin.dns.threatFeedForm.updateIntervalLabel':
-    'Feed Refresh Interval (seconds; default 21600, range 300–604800)',
+    'Feed refresh interval (seconds; default 21600, range 300–604800)',
   'admin.dns.threatFeedForm.intervalOutOfRange':
     'Refresh interval out of range: it must be between 300 and 604800 seconds.',
   'admin.dns.threatFeedForm.bypassClientCheckLabel':
     'Skip the range check on this screen and let the server validate the value',
 
   // Follow-up 8: Typed DNS Policy Evidence (D-056) & Rolled-Back Candidate Health (D-062)
-  'admin.nodeDetail.dnsEvidence.title': 'Node-Reported DNS Policy Evidence',
+  'admin.nodeDetail.dnsEvidence.title': 'Node-reported DNS policy evidence',
   'admin.nodeDetail.dnsEvidence.disclaimer':
     'Note: These values are reported by the node and are never central proof of apply.',
   'admin.nodeDetail.dnsEvidence.notReported': 'Not yet reported',
-  'admin.nodeDetail.dnsEvidence.documentId': 'Resolver Document ID',
-  'admin.nodeDetail.dnsEvidence.contentSha256': 'Document Content SHA-256',
-  'admin.nodeDetail.dnsEvidence.generation': 'DNS Policy Generation',
-  'admin.nodeDetail.dnsEvidence.outcome': 'Apply Result',
+  'admin.nodeDetail.dnsEvidence.documentId': 'Resolver document ID',
+  'admin.nodeDetail.dnsEvidence.contentSha256': 'Document content SHA-256',
+  'admin.nodeDetail.dnsEvidence.generation': 'DNS policy generation',
+  'admin.nodeDetail.dnsEvidence.outcome': 'Apply result',
   'admin.nodeDetail.dnsEvidence.result.applied': 'Applied',
   'admin.nodeDetail.dnsEvidence.result.partial': 'Partly applied',
   'admin.nodeDetail.dnsEvidence.result.failed': 'Failed',
   'admin.nodeDetail.dnsEvidence.result.notRun': 'Not run',
-  'admin.nodeDetail.dnsEvidence.appliedAt': 'Applied At',
-  'admin.nodeDetail.dnsEvidence.errorCode': 'Error Code',
-  'admin.nodeDetail.dnsEvidence.feedsTitle': 'Node-Reported Threat Feed Summary',
+  'admin.nodeDetail.dnsEvidence.appliedAt': 'Applied at',
+  'admin.nodeDetail.dnsEvidence.errorCode': 'Error code',
+  'admin.nodeDetail.dnsEvidence.feedsTitle': 'Node-reported threat feed summary',
   'admin.nodeDetail.dnsEvidence.feedsEmpty': 'No threat feeds attached',
 
   'admin.updates.rollbackHealth.sectionTitle':
-    'Rolled-Back Target Release Health Comparison',
-  'admin.updates.rollbackHealth.restoredTitle': 'Restored Release Health Checks',
+    'Rolled-back target release health comparison',
+  'admin.updates.rollbackHealth.restoredTitle': 'Restored release health checks',
   'admin.updates.rollbackHealth.restoredReleaseLabel': 'Restored running release:',
-  'admin.updates.rollbackHealth.candidateTitle': 'Failed Candidate Release Health Checks',
+  'admin.updates.rollbackHealth.candidateTitle': 'Failed candidate release health checks',
   'admin.updates.rollbackHealth.candidateReleaseLabel': 'Failed candidate release:',
   'admin.updates.rollbackHealth.candidateNullNotice':
     'Candidate health checks not reported (for example, rolled back before the candidate was checked)',
   'admin.updates.rollbackHealth.restoredNullNotice':
     'Restored release health checks not reported',
   'admin.updates.rollbackHealth.noReceiptEvidenceTitle':
-    'Node Update Receipt & Health Evidence',
+    'Node update receipt & health evidence',
   'admin.updates.rollbackHealth.noReceiptEvidenceNotice':
     'No update receipt or health checks reported for this batch yet',
 
@@ -1112,12 +1112,12 @@ export const en: Record<TranslationKey, string> = {
     'Set how long a node may keep serving while offline when the control service issues or renews its serving lease.',
   'admin.settings.loading': 'Loading fleet configuration…',
   'admin.settings.currentCardTitle': 'Current Fleet Settings',
-  'admin.settings.currentSecondsLabel': 'Current Offline Serving Limit',
-  'admin.settings.defaultSecondsLabel': 'Recommended Default & Ceiling',
+  'admin.settings.currentSecondsLabel': 'Current offline serving limit',
+  'admin.settings.defaultSecondsLabel': 'Recommended default & ceiling',
   'admin.settings.secondsInWords': '{seconds} seconds ({words})',
-  'admin.settings.updatedAtLabel': 'Last Updated',
-  'admin.settings.resourceVersionLabel': 'Settings Version',
-  'admin.settings.semanticsTitle': 'Lease Issuance Semantics & Ceiling',
+  'admin.settings.updatedAtLabel': 'Last updated',
+  'admin.settings.resourceVersionLabel': 'Settings version',
+  'admin.settings.semanticsTitle': 'Lease issuance semantics & ceiling',
   'admin.settings.semanticsNewLeasesOnly':
     'The new value applies only to serving leases issued or renewed after you save it.',
   'admin.settings.semanticsExistingLeases':
@@ -1126,20 +1126,20 @@ export const en: Record<TranslationKey, string> = {
     '86400 seconds (24 hours) is the ceiling, not a recommendation.',
   'admin.settings.sub900Warning':
     'Warning: values below 900 seconds (15 minutes) sharply shorten how long nodes keep serving during a control outage; the 60-second floor is meant for lab and fault tests. This screen does not block any value the server accepts.',
-  'admin.settings.formTitle': 'Change the Offline Serving Limit',
+  'admin.settings.formTitle': 'Change the offline serving limit',
   'admin.settings.leaseSecondsInputLabel':
-    'New Offline Serving Limit (seconds, range 60–86400)',
+    'New offline serving limit (seconds, range 60–86400)',
   'admin.settings.reasonInputLabel':
-    'Reason for the Change (required, 1–500 characters, saved in the audit log)',
+    'Reason for the change (required, 1–500 characters, saved in the audit log)',
   'admin.settings.reasonPlaceholder': 'e.g. Shorten new leases for a lab test.',
   'admin.settings.submitBtn': 'Save Fleet Settings',
   'admin.settings.savedBanner':
     'Fleet settings updated: the offline serving limit is now {seconds} seconds (settings version {version}).',
   'admin.settings.auditLinkText':
-    'See the values before and after this change in Audit Events →',
+    'See the values before and after this change in audit events →',
   'admin.settings.conflictBanner':
     'Another admin changed this setting; reload to see the latest (current version {version}).',
-  'admin.settings.conflictReloadBtn': 'Reload Latest Configuration',
+  'admin.settings.conflictReloadBtn': 'Reload latest configuration',
   'admin.settings.serverVersionLabel': 'Version on the server:',
   'admin.settings.fieldErrorSeconds':
     'The offline serving limit must be a whole number of seconds from 60 to 86400.',

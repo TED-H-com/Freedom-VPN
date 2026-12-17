@@ -242,7 +242,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.goto('/member/devices');
       await expect(page.getByTestId('member-devices-page')).toBeVisible();
       await expect(page.getByTestId('member-devices-table')).toContainText(
-        '裝置識別碼 (Device ID)',
+        '裝置識別碼（Device ID）',
       );
       await expect(page.getByTestId('device-quota-badge')).toContainText('3 / 3');
       await expect(page.getByTestId('device-limit-warning')).toBeVisible();
@@ -960,10 +960,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Node serving lease has expired; member forwarding has stopped.',
     );
     await expect(page.getByTestId('node-publication-groups-editor')).toContainText(
-      'Exit Attached Groups',
+      'Exit attached groups',
     );
     await expect(page.getByTestId('node-checks-section')).toContainText(
-      'Node Local Safety & Health Checks',
+      'Node local safety & health checks',
     );
     await expect(page.getByTestId('node-dns-evidence-disclaimer')).toContainText(
       'reported by the node and are never central proof of apply',
@@ -1743,7 +1743,7 @@ async function assertInactiveScreen(
               : `Authorized devices: ${displayedMe.limits.authorized_device_count}`
             : zh
               ? `已授權裝置名額使用量：${displayedMe.limits.authorized_device_count} / ${displayedMe.limits.device_limit} 台`
-              : `Authorized Device Quota: ${displayedMe.limits.authorized_device_count} / ${displayedMe.limits.device_limit} devices`,
+              : `Authorized device quota: ${displayedMe.limits.authorized_device_count} / ${displayedMe.limits.device_limit} devices`,
         );
         if (me.entitlement.effective_service_end === null) {
           await expect(page.getByTestId('member-effective-end')).toHaveText(
