@@ -1041,6 +1041,29 @@ its columns `3. 政策與隔離有效` / `3. Policy and isolation valid` and
 `4. 更新狀態與版本` / `4. Update and release`. Tests in
 `src/pages/__tests__/admin_heading_words.test.tsx` cover both languages.
 
+### 9zv. Web protection page and member labels in plain words (§12.6, §18.4, DNS04)
+
+The member web protection page says what it blocks and what it cannot see
+without resolver, interception or allowlist terms. Its sections read
+`網站防護會阻擋什麼` / `What web protection blocks`, `網站防護不生效的情況` /
+`When web protection does not apply`, `如何讓網站防護保持有效` /
+`How to keep web protection working` and `正常網站被誤擋時` /
+`If a safe site is blocked`. The first section says the service checks the
+name of each site a device looks up and does not decrypt HTTPS traffic, so it
+never sees pages, downloads or the rest of a web address after the site name.
+To report a site blocked by mistake, a member sends only the site name and
+leaves out the rest of the address. The billing page labels the status
+explanation `狀態說明` / `About this status`, the usage page's speed card reads
+`目前速度與公平使用級距` / `Current speed and fair-use level`, and the node
+settings form labels its notes `備註，例如節點來源（不影響存取權限）` /
+`Notes, such as where the node came from (never changes access)`.
+`TestDNS04_WebProtectionSaysWhatItBlocksInPlainWords_*` in
+`src/pages/__tests__/member_dns_protection.test.tsx`,
+`TestMTR04_SpeedCardAndBillingStatusNameThemselvesInPlainWords_*` in
+`src/pages/__tests__/member_screen_words.test.tsx` and
+`TestNODE03_NodeNotesLabelSaysWhatTheNotesHold_*` in
+`src/pages/__tests__/admin_heading_words.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

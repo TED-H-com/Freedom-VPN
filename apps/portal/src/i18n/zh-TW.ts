@@ -415,7 +415,7 @@ export const zhTW = {
   'admin.nodeDetail.editForm.groups': '允許會員群組',
   'admin.nodeDetail.editForm.upBps': '上行容量上限（bps）',
   'admin.nodeDetail.editForm.downBps': '下行容量上限（bps）',
-  'admin.nodeDetail.editForm.notes': '來源與維運備註（不影響權限）',
+  'admin.nodeDetail.editForm.notes': '備註，例如節點來源（不影響存取權限）',
   'admin.nodeDetail.editForm.saveBtn': '儲存節點設定',
   'admin.nodeDetail.editForm.simulateConflictBtn': '模擬他人同時修改衝突（觸發 412）',
   'admin.nodeDetail.errors.title': '節點最近一次回報的錯誤',
@@ -833,7 +833,7 @@ export const zhTW = {
   'member.support.email': '如需協助，請寄電子郵件至 {email}。',
   'member.support.noEmail': '如需協助，請洽詢營運此服務的團隊。',
   'member.service.stateLabel': '目前服務狀態',
-  'member.service.reasonLabel': '狀態說明與原因',
+  'member.service.reasonLabel': '狀態說明',
   'member.service.planLabel': '目前方案',
   'member.service.effectiveEndLabel': '服務到期日',
   'member.service.paidThroughLabel': '已付費至',
@@ -976,7 +976,7 @@ export const zhTW = {
   'member.usage.totalLabel': '本期累計總用量（上行 + 下行）',
   'member.usage.uploadLabel': '本期上行用量',
   'member.usage.downloadLabel': '本期下行用量',
-  'member.usage.speedStatusLabel': '目前速度狀態與公平使用級距',
+  'member.usage.speedStatusLabel': '目前速度與公平使用級距',
   'member.usage.rateCapsLabel': '目前同一出口合計速率上限：下行 {down} ／ 上行 {up}',
   'member.usage.noRateCap': '目前沒有公平使用速率上限',
   'member.usage.nextResetLabel': '下次重置時間：{resetAt}',
@@ -1033,10 +1033,10 @@ export const zhTW = {
   'member.billing.planDevices': '可加入的裝置：{count} 台',
   'member.billing.noPlans': '目前沒有可以購買的方案。',
 
-  'member.dns.scopeTitle': '防護範圍：只阻擋已知風險網域',
+  'member.dns.scopeTitle': '網站防護會阻擋什麼',
   'member.dns.scopeBody':
-    '本服務透過受控 DNS 解析器比對惡意、釣魚與自訂封鎖網域名單，於名稱解析階段阻擋已知風險網域。本服務不進行 TLS 中間人解密（MITM），不會掃描 HTTPS 加密連線內的網頁內容、下載檔案或完整網址路徑（/path）。',
-  'member.dns.limitationsTitle': '防護不生效的情況：私人 DNS 與加密 DNS',
+    '本服務會檢查您的裝置查詢的每個網站名稱，阻擋已知散布惡意程式或進行網路釣魚的網站，以及本服務選擇封鎖的網站。本服務不會解密您的 HTTPS 加密連線，因此看不到您開啟的網頁內容、下載的檔案，也看不到網址中網站名稱之後的部分。',
+  'member.dns.limitationsTitle': '網站防護不生效的情況',
   'member.dns.limitationsBody':
     '若您的手機開啟 Android「私人 DNS（Private DNS）」，或瀏覽器／應用程式自行使用加密 DNS（DoH / DoT）或直接連線 IP 位址，查詢就不會經過本服務的 DNS 伺服器，網站防護也不會生效。此外，規則更新後，作業系統與瀏覽器的既有快取或連線可能要等快取到期或重新啟動應用程式後才會套用新規則。',
   'member.dns.keepTitle': '如何讓網站防護保持有效',
@@ -1054,11 +1054,11 @@ export const zhTW = {
     '變更設定後，請重新啟動瀏覽器或 App，讓它不再沿用先前取得的查詢結果。',
   'member.dns.keepLimit':
     '設定為使用其他 DNS 的裝置或 App 不受保護，我們也無法阻止這種情況。網站防護有助於阻擋已知的惡意網域，但不是無法繞過的過濾器。',
-  'member.dns.falsePositiveTitle': '誤擋回報與協助',
+  'member.dns.falsePositiveTitle': '正常網站被誤擋時',
   'member.dns.falsePositiveBody':
-    '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫管理團隊（{email}）進行允許清單審核。',
+    '若正常網站被誤擋，請只把網站名稱寄到 {email}，讓營運此服務的團隊審核。請不要附上網址的其餘部分，因為其中可能含有私人資訊。',
   'member.dns.falsePositiveBodyNoEmail':
-    '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫營運此服務的團隊進行允許清單審核。',
+    '若正常網站被誤擋，請只把網站名稱告訴營運此服務的團隊，讓他們審核。請不要附上網址的其餘部分，因為其中可能含有私人資訊。',
 
   // Wave 3 Live Control Plane Additions
   'member.service.closedBanner':

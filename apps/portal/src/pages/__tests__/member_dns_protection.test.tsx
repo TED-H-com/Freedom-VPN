@@ -61,6 +61,29 @@ describe('Web protection says how to keep it working (AT21, DNS04)', () => {
       await assertAccessible(container);
     });
 
+    it(`TestDNS04_WebProtectionSaysWhatItBlocksInPlainWords_${locale}`, async () => {
+      const { container } = renderPage(locale);
+      const page: HTMLElement = await screen.findByTestId('member-dns-protection-page');
+      const headings = within(page)
+        .getAllByRole('heading', { level: 2 })
+        .map((h: HTMLElement) => h.textContent);
+      expect(headings).toEqual([
+        dict['member.dns.scopeTitle'],
+        dict['member.dns.limitationsTitle'],
+        dict['member.dns.keepTitle'],
+        dict['member.dns.falsePositiveTitle'],
+      ]);
+      // No resolver, interception or allowlist jargon, and no "&".
+      expect(page.textContent).not.toMatch(
+        /MITM|man-in-the-middle|resolver|allowlist|false positive|&|中間人|解析器|允許清單/i,
+      );
+      // The mock member's connection names the contract example's address.
+      expect(screen.getByTestId('dns-false-positive-body').textContent).toBe(
+        dict['member.dns.falsePositiveBody'].replace('{email}', 'support@example.com'),
+      );
+      await assertAccessible(container);
+    });
+
     it(`TestDNS04_WebProtectionIsNotCalledAFilterThatCannotBeBypassed_${locale}`, async () => {
       renderPage(locale);
       await screen.findByTestId('member-dns-protection-page');

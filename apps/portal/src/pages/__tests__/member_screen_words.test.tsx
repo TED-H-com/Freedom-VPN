@@ -37,6 +37,8 @@ const COPY = {
     authorizedTwo: 'Authorized devices: 2',
     notYet: 'Updated: not yet',
     none: 'None',
+    speedLabel: 'Current speed and fair-use level',
+    reasonLabel: 'About this status',
   },
   'zh-TW': {
     android: 'Android',
@@ -48,6 +50,8 @@ const COPY = {
     authorizedTwo: '已授權裝置：2 台',
     notYet: '資料更新時間：尚未更新',
     none: '無',
+    speedLabel: '目前速度與公平使用級距',
+    reasonLabel: '狀態說明',
   },
 } as const;
 
@@ -175,6 +179,20 @@ describe('member screens in words', () => {
       renderAt(locale, '/member/usage');
       const badge = await screen.findByTestId('usage-as-of-badge');
       expect(badge.textContent).toBe(copy.notYet);
+    });
+
+    it(`TestMTR04_SpeedCardAndBillingStatusNameThemselvesInPlainWords_${locale}`, async () => {
+      renderAt(locale, '/member/usage');
+      const card: HTMLElement = await screen.findByTestId('usage-speed-status-card');
+      const label = card.querySelector('.stat-label');
+      expect(label?.textContent).toBe(copy.speedLabel);
+      expect(card.textContent).not.toContain('&');
+
+      renderAt(locale, '/member/billing');
+      const reason: HTMLElement = await screen.findByText(copy.reasonLabel, {
+        selector: 'dt',
+      });
+      expect(reason.nextElementSibling?.tagName).toBe('DD');
     });
 
     it(`TestMEM01_ServicePageWithoutEmailOrPlanShowsNoDash_${locale}`, async () => {

@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, zhTW } from '../../i18n';
-import { OFFLINE_NODE_ID, SAFETY_FAILED_NODE_ID } from '../../mocks/data';
+import {
+  OFFLINE_NODE_ID,
+  PRIMARY_NODE_ID,
+  SAFETY_FAILED_NODE_ID,
+} from '../../mocks/data';
 import { setMockPersona, setMockRolledBackCandidateHealth } from '../../mocks/handlers';
 import { assertAccessible } from '../../test/setup';
 
@@ -170,6 +174,16 @@ describe('admin heading words', () => {
       for (const header of [policy, update]) {
         expect(header.textContent).not.toMatch(JARGON);
       }
+    }, 20000);
+
+    it(`TestNODE03_NodeNotesLabelSaysWhatTheNotesHold_${locale}`, async () => {
+      renderAt(locale, `/admin/nodes/${PRIMARY_NODE_ID}`);
+      const notes: HTMLElement = await screen.findByTestId('edit-node-notes', undefined, {
+        timeout: 10000,
+      });
+      const label = document.querySelector(`label[for="${notes.id}"]`);
+      expect(label?.textContent).toBe(dict['admin.nodeDetail.editForm.notes']);
+      expect(label?.textContent).not.toMatch(JARGON);
     }, 20000);
   }
 });

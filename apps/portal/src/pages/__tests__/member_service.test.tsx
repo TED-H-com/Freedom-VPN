@@ -261,7 +261,7 @@ function renderMember(
 async function renderedReason(path: string, locale: Locale): Promise<HTMLElement> {
   if (path === '/member/service') return screen.findByTestId('member-state-reason');
   const label = await screen.findByText(
-    locale === 'zh-TW' ? '狀態說明與原因' : 'Status reason & details',
+    locale === 'zh-TW' ? '狀態說明' : 'About this status',
     { selector: 'dt' },
   );
   const reason = label.nextElementSibling;

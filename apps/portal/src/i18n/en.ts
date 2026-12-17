@@ -439,7 +439,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.editForm.upBps': 'Upload capacity cap (bps)',
   'admin.nodeDetail.editForm.downBps': 'Download capacity cap (bps)',
   'admin.nodeDetail.editForm.notes':
-    'Source & operator notes (never affects permissions)',
+    'Notes, such as where the node came from (never changes access)',
   'admin.nodeDetail.editForm.saveBtn': 'Save node settings',
   'admin.nodeDetail.editForm.simulateConflictBtn':
     'Simulate Concurrent Edit Conflict (Trigger 412)',
@@ -903,7 +903,7 @@ export const en: Record<TranslationKey, string> = {
   'member.support.email': 'For help, write to {email}.',
   'member.support.noEmail': 'For help, ask the team that runs this service.',
   'member.service.stateLabel': 'Current service status',
-  'member.service.reasonLabel': 'Status reason & details',
+  'member.service.reasonLabel': 'About this status',
   'member.service.planLabel': 'Current plan',
   'member.service.effectiveEndLabel': 'Service ends',
   'member.service.paidThroughLabel': 'Paid through',
@@ -1055,7 +1055,7 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.totalLabel': 'Monthly recorded total (upload + download)',
   'member.usage.uploadLabel': 'Monthly recorded upload',
   'member.usage.downloadLabel': 'Monthly recorded download',
-  'member.usage.speedStatusLabel': 'Current speed status & fair-use tier',
+  'member.usage.speedStatusLabel': 'Current speed and fair-use level',
   'member.usage.rateCapsLabel':
     'Current per-exit combined rate cap: Down {down} / Up {up}',
   'member.usage.noRateCap': 'No fair-use speed cap applies right now',
@@ -1114,11 +1114,10 @@ export const en: Record<TranslationKey, string> = {
   'member.billing.planDevices': 'Devices you can add: {count}',
   'member.billing.noPlans': 'There is no plan to buy right now.',
 
-  'member.dns.scopeTitle': 'What web protection covers: Known bad domains only',
+  'member.dns.scopeTitle': 'What web protection blocks',
   'member.dns.scopeBody':
-    'Freedom VPN blocks known malware, phishing, and admin-blocked domains at the DNS resolution layer using controlled resolvers. We never perform TLS man-in-the-middle (MITM) decryption, and we do not inspect HTTPS page contents, downloaded files, or URL paths (/path).',
-  'member.dns.limitationsTitle':
-    'When protection does not apply: Private DNS & encrypted DNS',
+    'Freedom VPN checks the name of each site your device looks up and blocks sites known for malware or phishing, along with sites the service has chosen to block. It does not decrypt your HTTPS traffic, so it never sees the pages you open, the files you download or the part of a web address after the site name.',
+  'member.dns.limitationsTitle': 'When web protection does not apply',
   'member.dns.limitationsBody':
     'If Android "Private DNS" is on, or your browser or an app uses its own encrypted DNS (DoH / DoT) or connects straight to an IP address, its lookups skip our DNS servers and web protection does not apply. After a rule change, existing system or browser caches and open connections may keep the old result until the cache expires or the app restarts.',
   'member.dns.keepTitle': 'How to keep web protection working',
@@ -1136,11 +1135,11 @@ export const en: Record<TranslationKey, string> = {
     'After you change a setting, restart the browser or app so it stops using answers it already has.',
   'member.dns.keepLimit':
     'A device or app that is set to use other DNS is not protected, and we cannot stop that. Web protection helps against known bad domains; it is not a filter that cannot be bypassed.',
-  'member.dns.falsePositiveTitle': 'Reporting false positives',
+  'member.dns.falsePositiveTitle': 'If a safe site is blocked',
   'member.dns.falsePositiveBody':
-    'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to our operator team at {email} for allowlist review.',
+    'If a safe site is blocked by mistake, send only its site name to {email} so the team that runs this service can review it. Leave out the rest of the web address, which can hold private details.',
   'member.dns.falsePositiveBodyNoEmail':
-    'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to the team that runs this service for allowlist review.',
+    'If a safe site is blocked by mistake, send only its site name to the team that runs this service so they can review it. Leave out the rest of the web address, which can hold private details.',
 
   // Wave 3 Live Control Plane Additions
   'member.service.closedBanner':
