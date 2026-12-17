@@ -31,7 +31,9 @@ import {
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
+import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { loadRetry } from '../../lib/loadRetry';
+import { nodeNamePatch } from '../../lib/nodeSettings';
 import { batchTargetsAddress, updateStateLabel } from '../../lib/updateWords';
 import { useGroupName } from '../../lib/useGroupName';
 import { useReleaseName } from '../../lib/useReleaseName';
@@ -123,6 +125,7 @@ export function AdminNodesListPage(): React.ReactElement {
   } | null>(null);
 
   const openRowAction = (node: NodeSummaryItem, action: RowAction) => {
+    setNamed(null);
     setPending({ node, action });
     setReason('');
     setReasonMissing(false);
@@ -130,6 +133,69 @@ export function AdminNodesListPage(): React.ReactElement {
   };
   const closeRowAction = () => {
     if (!sending) setPending(null);
+  };
+
+  // Naming a node from its row (§18.2 step 4): a new name or region alone,
+  // which control stores at once without touching the node's policy.
+  const [naming, setNaming] = useState<NodeSummaryItem | null>(null);
+  const [nameDraft, setNameDraft] = useState({ name: '', region: '' });
+  const [nameProblems, setNameProblems] = useState<FieldErrorLike[]>([]);
+  const [nameUnchanged, setNameUnchanged] = useState(false);
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameError, setNameError] = useState<unknown>(null);
+  const [named, setNamed] = useState<string | null>(null);
+
+  const openNaming = (node: NodeSummaryItem) => {
+    setPending(null);
+    setNaming(node);
+    setNameDraft({ name: node.name ?? '', region: node.region ?? '' });
+    setNameProblems([]);
+    setNameUnchanged(false);
+    setNameError(null);
+    setNamed(null);
+  };
+  const closeNaming = () => {
+    if (!nameSaving) setNaming(null);
+  };
+
+  const saveNaming = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!naming || nameSaving) return;
+    const node = naming;
+    const { patch, problems } = nodeNamePatch(nameDraft, node);
+    setNameProblems(problems);
+    const unchanged = problems.length === 0 && Object.keys(patch).length === 0;
+    setNameUnchanged(unchanged);
+    if (problems.length > 0 || unchanged) return;
+    setNameSaving(true);
+    setNameError(null);
+    try {
+      // Sent at the version this row was read at, so a change someone made
+      // since then is a conflict to reload, never overwritten.
+      const updated = await apiClient.updateNode(
+        node.node_id,
+        patch,
+        `"${node.resource_version}"`,
+        `row-name:${node.node_id}:${node.resource_version}:${JSON.stringify(patch)}`,
+      );
+      setNaming(null);
+      if ('config_generation' in updated.data) {
+        setNamed(patch.name ?? nodeName(node));
+      } else {
+        setStarted({ node, operation: updated.data });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'nodes'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'node', node.node_id] });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 412) {
+        setNaming(null);
+        setConflictError(err);
+      } else {
+        setNameError(err);
+      }
+    } finally {
+      setNameSaving(false);
+    }
   };
 
   const sendRowAction = async (event: React.FormEvent) => {
@@ -415,6 +481,107 @@ export function AdminNodesListPage(): React.ReactElement {
         </div>
       )}
 
+      {named !== null && (
+        <p role="status" className="alert alert-info" data-testid="node-row-name-saved">
+          {t('admin.nodes.rowName.saved', { node: named })}
+        </p>
+      )}
+
+      {naming && (
+        <ModalDialog
+          labelledBy="node-row-name-title"
+          testId="node-row-name-dialog"
+          onCancel={closeNaming}
+        >
+          <form onSubmit={(event) => void saveNaming(event)}>
+            <h2 id="node-row-name-title" style={{ marginTop: 0 }}>
+              {t('admin.nodes.rowName.title', { node: nodeName(naming) })}
+            </h2>
+            <p
+              className="mono"
+              style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}
+              data-testid="node-row-name-identity"
+            >
+              {naming.node_id}
+            </p>
+            <p data-testid="node-row-name-explain">{t('admin.nodes.rowName.explain')}</p>
+            <div className="form-group">
+              <label htmlFor="node-row-name-name">
+                {t('admin.nodeDetail.editForm.name')}
+              </label>
+              <input
+                id="node-row-name-name"
+                data-testid="node-row-name-name"
+                value={nameDraft.name}
+                disabled={nameSaving}
+                onChange={(event) =>
+                  setNameDraft((prev) => ({ ...prev, name: event.target.value }))
+                }
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="node-row-name-region">
+                {t('admin.nodeDetail.editForm.region')}
+              </label>
+              <input
+                id="node-row-name-region"
+                data-testid="node-row-name-region"
+                value={nameDraft.region}
+                disabled={nameSaving}
+                onChange={(event) =>
+                  setNameDraft((prev) => ({ ...prev, region: event.target.value }))
+                }
+              />
+            </div>
+            {nameProblems.length > 0 && (
+              <div
+                className="alert alert-danger"
+                role="alert"
+                data-testid="node-row-name-problems"
+              >
+                <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                  {nameProblems.map((fe) => (
+                    <li key={`${fe.field}:${fe.reason}`}>{describeFieldError(fe, t)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {nameUnchanged && (
+              <div role="status" data-testid="node-row-name-unchanged">
+                {t('admin.memberDetail.settingsUnchanged')}
+              </div>
+            )}
+            <ApiErrorAlert error={nameError} testId="node-row-name-error" />
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'flex-end',
+                marginTop: '1rem',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="node-row-name-cancel"
+                disabled={nameSaving}
+                onClick={closeNaming}
+              >
+                {t('admin.nodes.rowAction.cancel')}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                data-testid="node-row-name-save"
+                disabled={nameSaving}
+              >
+                {t('admin.nodes.rowName.save')}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
+
       {pending && (
         <ModalDialog
           labelledBy="node-row-action-title"
@@ -447,6 +614,20 @@ export function AdminNodesListPage(): React.ReactElement {
                 testId="node-row-action-member-view"
               />
             )}
+            {pending.action.kind === 'published' &&
+              (pending.node.name === null || pending.node.region === null) && (
+                <p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    data-testid="node-row-action-name-first"
+                    disabled={sending}
+                    onClick={() => openNaming(pending.node)}
+                  >
+                    {t('admin.nodes.rowName.first')}
+                  </button>
+                </p>
+              )}
             <div className="form-group">
               <label htmlFor="node-row-action-reason">{t(pending.action.reason)}</label>
               <input
@@ -821,6 +1002,20 @@ export function AdminNodesListPage(): React.ReactElement {
                       >
                         {t('admin.nodes.viewDetail')}
                       </Link>
+                      {rowActionsFor(node).length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          data-testid={`node-row-name-${node.node_id}`}
+                          aria-label={t('admin.nodes.rowAction.forNode', {
+                            action: t('admin.nodes.rowName.button'),
+                            node: nodeName(node),
+                          })}
+                          onClick={() => openNaming(node)}
+                        >
+                          {t('admin.nodes.rowName.button')}
+                        </button>
+                      )}
                       {rowActionsFor(node).map((action) => (
                         <button
                           key={action.kind}

@@ -1183,7 +1183,8 @@ member group, so the screen says what that means first:
 - No name or no region: members see that the name or region was not given
   (section 9zzd), which makes the exit harder to pick. The warning says where
   to set both, on the node page or in the node settings further down the
-  same page.
+  same page; the node list's publish dialog also opens the name dialog
+  (section 9zze).
 
 The warnings inform; publishing still goes ahead when the operator chooses
 to. Unpublishing and stopping forwarding show none of it, and neither does a
@@ -1207,6 +1208,38 @@ names the exit by its name in the app. A named exit shows its own name and
 region as before. `TestEXIT02_AnExitWithNoNameOrRegionSaysSoInWords_*` and
 `TestEXIT02_AnExitShowsItsOwnNameAndRegion_*` in
 `src/pages/__tests__/member_exits.test.tsx` cover both languages.
+
+### 9zze. The node list names a node and sets its region from its row (§18.1, §18.2, NODE01)
+
+Each node row that offers publication changes (section 9zj) also offers
+`名稱與地區` / `Name and region`, whose accessible name names the node. It
+opens a dialog that shows the node ID, says that members see this name and
+region in their exit list once the node is published, and starts from the
+node's current name and region. `儲存名稱與地區` / `Save name and region`
+sends only what changed, at the version the row was read at, through the
+contract's node update; the node's member groups and capacity are left out,
+so they stay as they are. A name or region alone is stored at once, so the
+list says `已儲存「{node}」的名稱與地區。` /
+`Saved the name and region of {node}.` and starts no operation.
+
+Nothing is sent when nothing changed; the dialog says so. A name or region
+cannot be cleared or made longer than control takes; the dialog names the
+field and what is wrong. A change someone made since the list was read is a
+conflict to reload, never overwritten, and any other refusal shows inside
+the dialog with what was typed. A revoked node's row offers no name change.
+
+When the publish dialog warns that a node has no name or no region (section
+9zzc), it also offers `先設定名稱與地區` / `Set name and region first`, which
+opens the same dialog for that node.
+`TestNODE01_NodeListNamesANodeFromItsRow_*`,
+`TestNODE01_NodeListNameDialogSaysWhenNothingChangedOrAFieldIsCleared_*`,
+`TestNODE01_PublishingAnUnnamedNodeOffersToNameItFirst_*`,
+`TestNODE01_NodeListNameChangedSinceReadIsAConflictToReload_*`,
+`TestNODE01_ARefusedNameShowsInsideTheDialog_*` and
+`TestNODE01_ARevokedNodeOffersNoNameChangeFromItsRow_*` in
+`src/pages/__tests__/admin_node_list_name.test.tsx`, and the
+`TestNODE01_NameDialog*` tests in `src/lib/__tests__/node_settings.test.ts`,
+cover both languages.
 
 ### 10. Node summary (§18.1)
 

@@ -151,3 +151,32 @@ export function nodeSettingsPatch(
 
   return { patch, problems };
 }
+
+/** What the node list's name and region dialog edits. */
+export interface NodeNameDraft {
+  name: string;
+  region: string;
+}
+
+/**
+ * Builds the patch for a new name or region alone. It never sends the
+ * groups or the capacity, so control stores it at once and does not
+ * recompute the node's policy. A name or region the node has cannot be
+ * cleared, as on the node page.
+ */
+export function nodeNamePatch(
+  draft: NodeNameDraft,
+  node: Pick<NodeDetail, 'name' | 'region'>,
+): { patch: NodePatchRequest; problems: FieldErrorLike[] } {
+  const problems: FieldErrorLike[] = [];
+  const patch: NodePatchRequest = {};
+  const name = textChange(draft.name, node.name, '/name', NAME_MAX, problems);
+  if (name !== undefined) {
+    patch.name = name;
+  }
+  const region = textChange(draft.region, node.region, '/region', REGION_MAX, problems);
+  if (region !== undefined) {
+    patch.region = region;
+  }
+  return { patch, problems };
+}

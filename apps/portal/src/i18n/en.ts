@@ -313,6 +313,13 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.rowAction.revokeTitle': 'Revoke {node}?',
   'admin.nodes.rowAction.started':
     'Change accepted for {node}. The steps below show when it takes effect.',
+  'admin.nodes.rowName.button': 'Name and region',
+  'admin.nodes.rowName.title': 'Name and region of {node}',
+  'admin.nodes.rowName.explain':
+    "Members see this name and region in their exit list once the node is published. Saving changes nothing else: the node's member groups and capacity stay as they are.",
+  'admin.nodes.rowName.save': 'Save name and region',
+  'admin.nodes.rowName.saved': 'Saved the name and region of {node}.',
+  'admin.nodes.rowName.first': 'Set name and region first',
   'admin.nodes.noName': 'No name given',
   'admin.nodes.noRegion': 'No region given',
   'admin.exitPreview.title': 'What members will see',

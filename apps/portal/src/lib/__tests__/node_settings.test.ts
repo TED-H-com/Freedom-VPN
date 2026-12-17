@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodeSettingsDraftFrom, nodeSettingsPatch } from '../nodeSettings';
+import { nodeNamePatch, nodeSettingsDraftFrom, nodeSettingsPatch } from '../nodeSettings';
 
 const GROUP_A = '63575bae-2d23-45c0-ae11-ba6bb9ace34a';
 const GROUP_B = '73575bae-2d23-45c0-ae11-ba6bb9ace34b';
@@ -171,5 +171,54 @@ describe('src/lib/nodeSettings', () => {
         { field: '/notes', reason: 'too_long' },
       ],
     });
+  });
+
+  it('TestNODE01_NameDialogSendsOnlyANewNameOrRegion', () => {
+    expect(nodeNamePatch({ name: 'Exit A', region: 'TW' }, SAVED)).toEqual({
+      patch: {},
+      problems: [],
+    });
+    expect(nodeNamePatch({ name: '  Exit B ', region: 'TW' }, SAVED)).toEqual({
+      patch: { name: 'Exit B' },
+      problems: [],
+    });
+    expect(nodeNamePatch({ name: 'Exit A', region: 'JP' }, SAVED)).toEqual({
+      patch: { region: 'JP' },
+      problems: [],
+    });
+  });
+
+  it('TestNODE01_NameDialogNamesAnUnnamedNode', () => {
+    const unnamed = { name: null, region: null };
+    expect(nodeNamePatch({ name: '', region: '' }, unnamed)).toEqual({
+      patch: {},
+      problems: [],
+    });
+    expect(nodeNamePatch({ name: 'Osaka 1', region: 'jp-osaka' }, unnamed)).toEqual({
+      patch: { name: 'Osaka 1', region: 'jp-osaka' },
+      problems: [],
+    });
+  });
+
+  it('TestNODE01_NameDialogCannotClearOrOverfillANameOrRegion', () => {
+    expect(nodeNamePatch({ name: ' ', region: '' }, SAVED)).toEqual({
+      patch: {},
+      problems: [
+        { field: '/name', reason: 'required' },
+        { field: '/region', reason: 'required' },
+      ],
+    });
+    expect(
+      nodeNamePatch({ name: 'n'.repeat(101), region: 'r'.repeat(65) }, SAVED),
+    ).toEqual({
+      patch: {},
+      problems: [
+        { field: '/name', reason: 'too_long' },
+        { field: '/region', reason: 'too_long' },
+      ],
+    });
+    expect(
+      nodeNamePatch({ name: 'n'.repeat(100), region: 'r'.repeat(64) }, SAVED).problems,
+    ).toEqual([]);
   });
 });
