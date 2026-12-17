@@ -16,6 +16,7 @@ import {
   createInitialMockState,
   PRIMARY_DEVICE_ID,
   PRIMARY_NODE_ID,
+  PRIMARY_RELEASE_ID,
 } from '../../mocks/data';
 import { setMockNodeOverride, setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
@@ -216,9 +217,9 @@ describe('admin screens name missing values in words', () => {
         undefined,
         { timeout: 10000 },
       );
-      expect(versions.textContent).toBe(
-        `${dict['common.notReported']} → ${batch.release_id}`,
-      );
+      // The batch's release is named by its version from the release list.
+      expect(batch.release_id).toBe(PRIMARY_RELEASE_ID);
+      expect(versions.textContent).toBe(`${dict['common.notReported']} → 1.1.0`);
       const error = screen.getByTestId(`target-error-${target.node_id}`);
       expect(error.textContent?.startsWith(`${dict['common.none']} (`)).toBe(true);
       await assertAccessible(container);

@@ -27,14 +27,19 @@ export function dnsRuleReasonLabel(code: string): TranslationKey | null {
 }
 
 /**
- * Each release by its version from the release list. A release the list does
- * not have keeps its ID, so the screen never names a version it cannot see.
+ * A release by its version from the release list. A release the list does not
+ * have, or one listed with an empty version, keeps its ID, so the screen never
+ * names a version it cannot see.
  */
+export function releaseName(id: string, releases: readonly Release[]): string {
+  const version = releases.find((r) => r.release_id === id)?.product_version;
+  return version ? version : id;
+}
+
+/** Each release by its version, as releaseName names one. */
 export function releaseNames(
   ids: readonly string[],
   releases: readonly Release[],
 ): string[] {
-  return ids.map(
-    (id) => releases.find((r) => r.release_id === id)?.product_version ?? id,
-  );
+  return ids.map((id) => releaseName(id, releases));
 }

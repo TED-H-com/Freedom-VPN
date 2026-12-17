@@ -455,6 +455,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.acceptedBanner':
     "Accepted: the update batch is created and each node's progress is tracked here; it is not done yet.",
   'admin.updates.batchTitle': 'Update batch progress: {batchId}',
+  'admin.updates.batchRelease': 'Target release: {release}',
   'admin.updates.batchStateLabel': 'Batch state: {state}',
   'admin.updates.targetCountLabel': 'Nodes in this batch: {count}',
   'admin.updates.bucketSumCheck': 'Progress states add up to: {sum} / {targetCount}',

@@ -21,12 +21,14 @@ import {
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
+  const releaseName = useReleaseName();
   const [search, setSearch] = useState('');
   const [pubFilter, setPubFilter] = useState<string>('all');
   const [controlFilter, setControlFilter] = useState<string>('all');
@@ -297,11 +299,15 @@ export function AdminNodesListPage(): React.ReactElement {
                       data-testid={`node-releases-${node.node_id}`}
                     >
                       <span className="mono">
-                        {node.releases.current_release_id ?? t('common.none')}
+                        {node.releases.current_release_id === null
+                          ? t('common.notReported')
+                          : releaseName(node.releases.current_release_id)}
                       </span>{' '}
                       →{' '}
                       <span className="mono">
-                        {node.releases.desired_release_id ?? t('common.none')}
+                        {node.releases.desired_release_id === null
+                          ? t('common.none')
+                          : releaseName(node.releases.desired_release_id)}
                       </span>
                     </div>
                   </td>

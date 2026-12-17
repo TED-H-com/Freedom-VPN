@@ -349,6 +349,21 @@ With no differences the card says `未記錄任何差異。` / `No differences r
 `TestNODE02_*` in `src/pages/__tests__/admin_node_status.test.tsx` covers both
 languages.
 
+### 9e. Releases named by version (§18.1, NODE02, UPD02)
+
+The node list, the node page and an update batch name each release by its
+version from the release list (`GET /admin/releases`, every page read once and
+shared), not by its release ID: the node list's current and target release, the
+node page's target, current and last good release, the batch's target release
+(`目標版本：1.1.0` / `Target release: 1.1.0`), each target's current release,
+and a rolled back target's restored and failed candidate releases. A release the
+list does not have, or one listed with an empty version, keeps its ID, and so
+does every release while the list has not loaded or cannot be read, so a screen
+never names a version it cannot see. A current release the node has not
+reported reads `尚未回報` / `Not yet reported` in the node list, where it used to
+read `無` / `None`. `TestNODE02_*` and `TestUPD02_*` in
+`src/pages/__tests__/admin_release_names.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

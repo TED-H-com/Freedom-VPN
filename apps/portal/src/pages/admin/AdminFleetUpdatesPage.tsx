@@ -18,7 +18,7 @@ import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
-import { releaseNames } from '../../lib/policyWords';
+import { releaseName, releaseNames } from '../../lib/policyWords';
 import {
   updateBatchStateLabel,
   updateHealthCheckLabel,
@@ -163,8 +163,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const fleetDefaultName =
     fleet.fleet_default_release_id === null
       ? t('common.none')
-      : (releaseNames([fleet.fleet_default_release_id], releases)[0] ??
-        fleet.fleet_default_release_id);
+      : releaseName(fleet.fleet_default_release_id, releases);
   const servingNames =
     fleet.serving_release_ids.length > 0
       ? releaseNames(fleet.serving_release_ids, releases).join(', ')
@@ -266,7 +265,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         manifest: parsedManifest,
       });
       setRegisterSuccess(
-        'release_id' in registered ? registered.release_id : registered.operation_id,
+        'release_id' in registered
+          ? registered.product_version || registered.release_id
+          : registered.operation_id,
       );
       setManifestEnvelopeJson('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
@@ -491,6 +492,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             <div>
               <h2>{t('admin.updates.batchTitle', { batchId: batch.batch_id })}</h2>
               <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                <span data-testid="batch-release">
+                  {t('admin.updates.batchRelease', {
+                    release: releaseName(batch.release_id, releases),
+                  })}
+                </span>{' '}
+                ·{' '}
                 {t('admin.updates.batchStateLabel', {
                   state: inWords(updateBatchStateLabel(batch.state), batch.state),
                 })}{' '}
@@ -613,8 +620,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                     style={{ fontSize: '0.8rem' }}
                     data-testid={`target-versions-${target.node_id}`}
                   >
-                    {target.current_release_id ?? t('common.notReported')} →{' '}
-                    {batch.release_id}
+                    {target.current_release_id === null
+                      ? t('common.notReported')
+                      : releaseName(target.current_release_id, releases)}{' '}
+                    → {releaseName(batch.release_id, releases)}
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -900,8 +909,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                               className="mono"
                               data-testid="target-detail-restored-release-id"
                             >
-                              {rollbackHealth.restoredReleaseId ??
-                                t('admin.updates.evidenceNotReported')}
+                              {rollbackHealth.restoredReleaseId === null
+                                ? t('admin.updates.evidenceNotReported')
+                                : releaseName(rollbackHealth.restoredReleaseId, releases)}
                             </span>
                           </div>
                           {rollbackHealth.health == null ? (
@@ -988,8 +998,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                               className="mono"
                               data-testid="target-detail-previous-release-id"
                             >
-                              {rollbackHealth.previousReleaseId ??
-                                t('admin.updates.evidenceNotReported')}
+                              {rollbackHealth.previousReleaseId === null
+                                ? t('admin.updates.evidenceNotReported')
+                                : releaseName(rollbackHealth.previousReleaseId, releases)}
                             </span>
                           </div>
                           {rollbackHealth.candidateHealth == null ? (

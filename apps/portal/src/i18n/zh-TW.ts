@@ -427,6 +427,7 @@ export const zhTW = {
   'admin.updates.acceptedBanner':
     '已受理：已建立更新批次，正在追蹤各節點進度，尚未完成。',
   'admin.updates.batchTitle': '更新批次進度：{batchId}',
+  'admin.updates.batchRelease': '目標版本：{release}',
   'admin.updates.batchStateLabel': '批次整體狀態：{state}',
   'admin.updates.targetCountLabel': '批次節點總數：{count}',
   'admin.updates.bucketSumCheck': '各進度狀態加總：{sum} / {targetCount}',

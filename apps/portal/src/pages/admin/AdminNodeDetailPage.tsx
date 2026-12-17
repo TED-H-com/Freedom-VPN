@@ -47,6 +47,7 @@ import {
 import { NodeInstallsSection } from './NodeInstallsSection';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminNodeDetailPage(): React.ReactElement {
@@ -54,6 +55,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
+  const releaseName = useReleaseName();
   const queryClient = useQueryClient();
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
@@ -726,17 +728,20 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <tr>
               <td>{t('admin.nodeDetail.field.release')}</td>
               <td className="mono" data-testid="node-desired-release">
-                {node.releases.desired_release_id ??
-                  t('admin.nodeDetail.noReleaseTargeted')}
+                {node.releases.desired_release_id === null
+                  ? t('admin.nodeDetail.noReleaseTargeted')
+                  : releaseName(node.releases.desired_release_id)}
               </td>
               <td className="mono" data-testid="node-observed-release">
                 {t('admin.nodeDetail.releaseObserved', {
                   current:
-                    node.releases.current_release_id ??
-                    t('admin.nodeDetail.releaseNotReported'),
+                    node.releases.current_release_id === null
+                      ? t('admin.nodeDetail.releaseNotReported')
+                      : releaseName(node.releases.current_release_id),
                   lastGood:
-                    node.releases.last_good_release_id ??
-                    t('admin.nodeDetail.releaseNotReported'),
+                    node.releases.last_good_release_id === null
+                      ? t('admin.nodeDetail.releaseNotReported')
+                      : releaseName(node.releases.last_good_release_id),
                 })}
               </td>
             </tr>

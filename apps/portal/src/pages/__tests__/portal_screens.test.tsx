@@ -686,9 +686,9 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(restoredCard).toBeInTheDocument();
     expect(candidateCard).toBeInTheDocument();
 
-    // Candidate named as previous_release_id
+    // The failed candidate (previous_release_id) is named by its version.
     expect(screen.getByTestId('target-detail-previous-release-id')).toHaveTextContent(
-      '6d2797d0-b9a5-4724-96af-9b3039d351b1',
+      '1.1.0',
     );
     // Health check names and results are in words; 未通過 is "failed".
     const restoredProbe = within(restoredCard).getByTestId(
@@ -719,7 +719,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       await screen.findByTestId('target-detail-rollback-health-section'),
     ).toBeInTheDocument();
     expect(screen.getByTestId('target-detail-previous-release-id')).toHaveTextContent(
-      '6d2797d0-b9a5-4724-96af-9b3039d351b1',
+      '1.1.0',
     );
     expect(
       within(screen.getByTestId('restored-health-check-tunnel_probe')).getByText('通過'),
