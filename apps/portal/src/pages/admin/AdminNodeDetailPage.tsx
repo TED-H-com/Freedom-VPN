@@ -44,6 +44,7 @@ import {
   nodeSettingsPatch,
   type NodeSettingsDraft,
 } from '../../lib/nodeSettings';
+import { groupName } from '../../lib/policyWords';
 import { NodeInstallsSection } from './NodeInstallsSection';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
@@ -155,15 +156,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
     );
   }
 
-  const resolveGroupLabel = (idOrCode: string): string => {
-    const matched =
-      availableGroups.find((g) => g.group_id === idOrCode) ??
-      availableGroups.find((g) => g.code === idOrCode);
-    if (matched) {
-      return `${matched.code} (${matched.name})`;
-    }
-    return idOrCode;
-  };
+  const resolveGroupLabel = (idOrCode: string): string =>
+    groupName(idOrCode, availableGroups);
 
   const attachedGroupIds = node.group_ids ?? node.member_group_ids ?? [];
 

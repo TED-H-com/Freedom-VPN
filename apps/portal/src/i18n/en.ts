@@ -277,6 +277,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.filter.control': 'Control status',
   'admin.nodes.filter.all': 'All',
   'admin.nodes.col.node': 'Name / ID / Region / State',
+  'admin.nodes.col.groups': 'Allowed member groups',
   'admin.nodes.col.publication': 'Publication intent vs observed',
   'admin.nodes.col.controlOnline': '1. Control online',
   'admin.nodes.col.dataAvailable': '2. Data path available',
@@ -331,6 +332,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.policy.notApplied': 'Latest settings not applied yet',
   'admin.nodes.update.current': 'Up to date',
   'admin.nodes.update.attention': 'Needs attention',
+  'admin.nodes.updateJob': 'Latest update: {state}',
 
   'node.summary.online_serving': 'Online, actively serving exit traffic',
   'node.summary.online_safety_failed_not_serving':

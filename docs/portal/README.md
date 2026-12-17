@@ -364,6 +364,19 @@ reported reads `尚未回報` / `Not yet reported` in the node list, where it us
 read `無` / `None`. `TestNODE02_*` and `TestUPD02_*` in
 `src/pages/__tests__/admin_release_names.test.tsx` cover both languages.
 
+### 9f. Node list groups and latest update (§18.1, NODE01, UPD02)
+
+The node list has an allowed member groups column and names each node's
+groups as `code (name)` from the group list (`GET /admin/groups`, every page
+read once and shared with the node page), the way the node page does. A node
+with no groups reads `尚未綁定任何群組` / `No groups attached`. A group the list
+does not have keeps its ID, and so does every group while the list has not
+loaded or cannot be read. Under the current and target release, a node with an
+update job shows its state in words (`最近一次更新：已自動退回` /
+`Latest update: Rolled back`); a state the portal does not know keeps its code,
+and a node with no update job shows no line. `TestNODE01_*` and `TestUPD02_*`
+in `src/pages/__tests__/admin_node_list_groups.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -261,6 +261,7 @@ export const zhTW = {
   'admin.nodes.filter.control': '控制連線狀態',
   'admin.nodes.filter.all': '全部',
   'admin.nodes.col.node': '節點名稱 ／ ID ／ 地區 ／ 狀態',
+  'admin.nodes.col.groups': '可用會員群組',
   'admin.nodes.col.publication': '發布意圖 vs 實際觀測',
   'admin.nodes.col.controlOnline': '1. 控制在線',
   'admin.nodes.col.dataAvailable': '2. 資料路徑可用',
@@ -315,6 +316,7 @@ export const zhTW = {
   'admin.nodes.policy.notApplied': '最新設定尚未套用',
   'admin.nodes.update.current': '已是最新',
   'admin.nodes.update.attention': '需要留意',
+  'admin.nodes.updateJob': '最近一次更新：{state}',
 
   'node.summary.online_serving': '在線，正常提供出口服務',
   'node.summary.online_safety_failed_not_serving': '在線，隔離檢查失敗，未提供服務',

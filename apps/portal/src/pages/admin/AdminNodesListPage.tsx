@@ -21,6 +21,8 @@ import {
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
 import { loadRetry } from '../../lib/loadRetry';
+import { updateStateLabel } from '../../lib/updateWords';
+import { useGroupName } from '../../lib/useGroupName';
 import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
 
@@ -29,6 +31,7 @@ export function AdminNodesListPage(): React.ReactElement {
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
   const releaseName = useReleaseName();
+  const groupName = useGroupName();
   const [search, setSearch] = useState('');
   const [pubFilter, setPubFilter] = useState<string>('all');
   const [controlFilter, setControlFilter] = useState<string>('all');
@@ -194,6 +197,7 @@ export function AdminNodesListPage(): React.ReactElement {
           <thead>
             <tr>
               <th>{t('admin.nodes.col.node')}</th>
+              <th>{t('admin.nodes.col.groups')}</th>
               <th>{t('admin.nodes.col.publication')}</th>
               <th>{t('admin.nodes.col.controlOnline')}</th>
               <th>{t('admin.nodes.col.dataAvailable')}</th>
@@ -225,6 +229,21 @@ export function AdminNodesListPage(): React.ReactElement {
                         node.lifecycle_state,
                       )}
                     </div>
+                  </td>
+                  <td data-testid={`node-groups-${node.node_id}`}>
+                    {node.member_group_ids.length === 0 ? (
+                      <span className="text-muted">
+                        {t('admin.nodeDetail.attachedGroups.none')}
+                      </span>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        {node.member_group_ids.map((gid) => (
+                          <span key={gid} className="badge badge-info">
+                            {groupName(gid)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <div style={{ fontSize: '0.8rem' }}>
@@ -310,6 +329,19 @@ export function AdminNodesListPage(): React.ReactElement {
                           : releaseName(node.releases.desired_release_id)}
                       </span>
                     </div>
+                    {node.update && (
+                      <div
+                        style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
+                        data-testid={`node-update-job-${node.node_id}`}
+                      >
+                        {t('admin.nodes.updateJob', {
+                          state: inWords(
+                            updateStateLabel(node.update.state),
+                            node.update.state,
+                          ),
+                        })}
+                      </div>
+                    )}
                   </td>
                   <td>{renderSummaryPhrase(node)}</td>
                   <td>

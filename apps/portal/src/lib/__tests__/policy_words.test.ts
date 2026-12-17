@@ -4,10 +4,13 @@ import { en, zhTW } from '../../i18n';
 import {
   createInitialMockState,
   FALLBACK_RELEASE_ID,
+  PRIMARY_GROUP_ID,
   PRIMARY_RELEASE_ID,
+  SECONDARY_GROUP_ID,
 } from '../../mocks/data';
 import {
   dnsRuleReasonLabel,
+  groupName,
   POLICY_TYPE_LABELS,
   releaseName,
   releaseNames,
@@ -63,5 +66,24 @@ describe('src/lib/policyWords', () => {
     );
     expect(releaseName(PRIMARY_RELEASE_ID, unnamed)).toBe(PRIMARY_RELEASE_ID);
     expect(releaseName(FALLBACK_RELEASE_ID, unnamed)).toBe('1.0.9');
+  });
+
+  it('TestNODE01_GroupNamedByCodeAndNameOrKeepsWhatControlSent', () => {
+    const groups = createInitialMockState().groups;
+    expect(groupName(PRIMARY_GROUP_ID, groups)).toBe(
+      'standard-exits (Standard Member Exits)',
+    );
+    expect(groupName(SECONDARY_GROUP_ID, groups)).toBe(
+      'default-members (Default Members Group)',
+    );
+    // A listed group's code names that group too.
+    expect(groupName('default-members', groups)).toBe(
+      'default-members (Default Members Group)',
+    );
+    // Before the group list loads, or for a group it does not have, the
+    // group keeps what control sent.
+    expect(groupName(PRIMARY_GROUP_ID, [])).toBe(PRIMARY_GROUP_ID);
+    const missing = '0e2d4c6b-8a9f-4b1c-9d3e-5f7a6b8c9d01';
+    expect(groupName(missing, groups)).toBe(missing);
   });
 });

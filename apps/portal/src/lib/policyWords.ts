@@ -1,4 +1,4 @@
-import type { PolicyType, Release } from '../api';
+import type { MemberGroup, PolicyType, Release } from '../api';
 import type { TranslationKey } from '../i18n';
 
 /** Each policy type in words, for the screens that list or create policies. */
@@ -42,4 +42,17 @@ export function releaseNames(
   releases: readonly Release[],
 ): string[] {
   return ids.map((id) => releaseName(id, releases));
+}
+
+/**
+ * A member group as "code (name)" from the group list, matched by its ID; a
+ * value that is a listed group's code matches that group too, as the node
+ * page has always allowed. A group the list does not have keeps what control
+ * sent, so the screen never names a group it cannot see.
+ */
+export function groupName(idOrCode: string, groups: readonly MemberGroup[]): string {
+  const group =
+    groups.find((g) => g.group_id === idOrCode) ??
+    groups.find((g) => g.code === idOrCode);
+  return group ? `${group.code} (${group.name})` : idOrCode;
 }
