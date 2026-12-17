@@ -116,6 +116,48 @@ describe("the member page shows the member's suspension and a closed account", (
       await assertAccessible(container);
     });
 
+    it(`TestMEM03_MemberPageNamesItsSectionsAndSaysWhatEachStepDoes_${locale}`, async () => {
+      const { container } = renderAdmin(locale, PAGE);
+      await screen.findByTestId('member-suspension-state');
+      for (const key of [
+        'admin.memberDetail.entitlementBox',
+        'admin.memberDetail.suspendSection',
+        'admin.memberDetail.grantSection',
+        'admin.memberDetail.devicesSection',
+      ] as const) {
+        expect(screen.getByRole('heading', { level: 2, name: dict[key] })).toBeVisible();
+      }
+      // Before the reason: what a suspension stops, in the member list's words.
+      expect(screen.getByTestId('member-suspension-explain').textContent).toBe(
+        dict['admin.members.rowAction.suspendExplain'],
+      );
+      expect(screen.getByTestId('member-grant-explain').textContent).toBe(
+        dict['admin.memberDetail.grantExplain'],
+      );
+      expect(
+        screen.getByLabelText(dict['admin.memberDetail.grantValidUntil']),
+      ).toBeVisible();
+      expect(screen.getByLabelText(dict['admin.memberDetail.grantReason'])).toBeVisible();
+      expect(screen.getByTestId('create-grant-btn').textContent).toBe(
+        dict['admin.memberDetail.grantSubmitBtn'],
+      );
+      await assertAccessible(container);
+    });
+
+    it(`TestMEM03_SuspendedMemberPageSaysWhenResumingGivesAccessBack_${locale}`, async () => {
+      setMockMemberSuspension({
+        suspended: true,
+        reason: 'Card dispute under review',
+        suspended_at: SUSPENDED_AT,
+        suspended_by: MOCK_ADMIN_ID,
+      });
+      renderAdmin(locale, PAGE);
+      await screen.findByTestId('resume-member-btn');
+      expect(screen.getByTestId('member-suspension-explain').textContent).toBe(
+        dict['admin.members.rowAction.resumeExplain'],
+      );
+    });
+
     it(`TestAT04_SuspendedMemberShowsWhenByYouAndWhyAndIsOfferedOnlyResume_${locale}`, async () => {
       setMockMemberSuspension({
         suspended: true,
@@ -230,6 +272,9 @@ describe("the member page shows the member's suspension and a closed account", (
       );
       expect(screen.queryByTestId('create-grant-btn')).not.toBeInTheDocument();
       expect(screen.queryByTestId('grant-reason')).not.toBeInTheDocument();
+      // Nothing explains a step the account no longer offers.
+      expect(screen.queryByTestId('member-suspension-explain')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('member-grant-explain')).not.toBeInTheDocument();
       await assertAccessible(container);
     });
 

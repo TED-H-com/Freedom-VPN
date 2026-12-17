@@ -336,7 +336,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
         </div>
       )}
 
-      {/* Entitlement & Deadline Breakdown (§9.2, §15.2) */}
+      {/* Access and service dates (§9.2, §15.2) */}
       <section className="card">
         <h2>{t('admin.memberDetail.entitlementBox')}</h2>
         <div className="form-grid" style={{ marginTop: '0.75rem' }}>
@@ -506,6 +506,15 @@ export function AdminMemberDetailPage(): React.ReactElement {
           </p>
         ) : (
           <>
+            {/* The same words as the member list's row dialog: what the step
+                stops or gives back, before the operator gives a reason. */}
+            <p style={{ marginTop: '0.75rem' }} data-testid="member-suspension-explain">
+              {t(
+                suspension.suspended
+                  ? 'admin.members.rowAction.resumeExplain'
+                  : 'admin.members.rowAction.suspendExplain',
+              )}
+            </p>
             <div className="form-group" style={{ marginTop: '0.75rem' }}>
               <label htmlFor="suspend-reason-input">
                 {t('admin.memberDetail.suspendReasonLabel')}
@@ -690,9 +699,14 @@ export function AdminMemberDetailPage(): React.ReactElement {
         </form>
       </section>
 
-      {/* Finite Entitlement Grant */}
-      <section className="card">
+      {/* Access for a limited time: a finite grant (§9.2) */}
+      <section className="card" data-testid="member-grant-section">
         <h2>{t('admin.memberDetail.grantSection')}</h2>
+        {!closed && (
+          <p style={{ marginTop: '0.75rem' }} data-testid="member-grant-explain">
+            {t('admin.memberDetail.grantExplain')}
+          </p>
+        )}
         {closed ? (
           <p style={{ marginTop: '0.75rem' }} data-testid="grant-closed">
             {t('admin.memberDetail.grantClosed')}

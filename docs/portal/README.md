@@ -901,6 +901,24 @@ neither step, as on its member page (section 9l). `TestMEM03_*` in
 `src/pages/__tests__/admin_member_list_suspend.test.tsx` cover both
 languages.
 
+### 9zn. The member page names its sections in plain words (§18.1, MEM03)
+
+The member page heads its sections "Access and service dates",
+"Suspend or resume service", "Give access for a limited time" and
+"Registered devices", in place of the earlier internal terms. Before the
+reason field, the suspension section says what the step does, in the same
+words as the member list's row dialog (section 9zm): a suspension stops all
+of the member's devices whatever they paid, and resuming gives exit access
+back only if the member's plan, payments or grants still cover today. The
+grant section says that a grant gives exit access until its end time even
+without a payment, that it does not lift a suspension, and that a longer
+paid period still counts. Its fields ask when access ends, in UTC, and for
+the reason with an example, and the button reads "Give access until then". A
+closed account shows neither explanation, since it offers neither step.
+`TestMEM03_MemberPageNamesItsSectionsAndSaysWhatEachStepDoes_*` and
+`TestMEM03_SuspendedMemberPageSaysWhenResumingGivesAccessBack_*` in
+`src/pages/__tests__/admin_member_suspension.test.tsx` check it.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

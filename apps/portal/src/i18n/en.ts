@@ -625,7 +625,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.back': '← Back to members list',
   'admin.memberDetail.history': 'Audit history of this member',
   'admin.memberDetail.title': 'Member detail: {name}',
-  'admin.memberDetail.entitlementBox': 'Entitlement & deadline breakdown',
+  'admin.memberDetail.entitlementBox': 'Access and service dates',
   'admin.memberDetail.paidThrough': 'Paid through: {time}',
   'admin.memberDetail.effectiveEnd': 'Service ends: {time}',
   'admin.memberDetail.reconciledAt': 'Last checked with the payment provider: {time}',
@@ -661,8 +661,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.members.noEmail': 'No email address',
   'admin.members.noPlan': 'No plan',
   'admin.members.devicesOfLimit': '{count} of {limit}',
-  'admin.memberDetail.suspendSection':
-    'Admin suspension & resume (overrides payment success)',
+  'admin.memberDetail.suspendSection': 'Suspend or resume service',
   'admin.memberDetail.suspendReasonLabel': 'Reason for suspending or resuming',
   'admin.memberDetail.suspendBtn': 'Suspend member now',
   'admin.memberDetail.resumeBtn': 'Resume member',
@@ -680,12 +679,14 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.closedNoTime':
     'This account is closed. Its settings and suspension can no longer be changed, and it cannot be given a new grant.',
   'admin.memberDetail.grantClosed': 'A closed account cannot be given a new grant.',
-  'admin.memberDetail.grantSection': 'Create finite entitlement grant',
-  'admin.memberDetail.grantValidUntil': 'Grant ends at (UTC, required, never open-ended)',
+  'admin.memberDetail.grantSection': 'Give access for a limited time',
+  'admin.memberDetail.grantExplain':
+    'A grant gives the member exit access until its end time, even without a payment. It does not lift a suspension, and a paid period that runs longer still counts.',
+  'admin.memberDetail.grantValidUntil': 'Access ends at (UTC; every grant has an end)',
   'admin.memberDetail.grantReason':
-    'Grant reason (required, e.g. migration overlap or credit)',
-  'admin.memberDetail.grantSubmitBtn': 'Grant finite access',
-  'admin.memberDetail.devicesSection': 'Member registered devices & revocation',
+    'Reason for the grant (for example, an overlap while the member moves over, or a credit)',
+  'admin.memberDetail.grantSubmitBtn': 'Give access until then',
+  'admin.memberDetail.devicesSection': 'Registered devices',
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.noPolicyNote':

@@ -585,7 +585,7 @@ export const zhTW = {
   'admin.memberDetail.back': '← 返回會員列表',
   'admin.memberDetail.history': '此會員的稽核紀錄',
   'admin.memberDetail.title': '會員詳細管理：{name}',
-  'admin.memberDetail.entitlementBox': '資格與期限分解',
+  'admin.memberDetail.entitlementBox': '使用權與服務日期',
   'admin.memberDetail.paidThrough': '已付費至：{time}',
   'admin.memberDetail.effectiveEnd': '服務截止：{time}',
   'admin.memberDetail.reconciledAt': '最後供應商對帳時間：{time}',
@@ -620,7 +620,7 @@ export const zhTW = {
   'admin.members.noEmail': '未提供電子郵件',
   'admin.members.noPlan': '沒有方案',
   'admin.members.devicesOfLimit': '{count}／{limit} 台',
-  'admin.memberDetail.suspendSection': '人工停權與恢復（優先於付款成功）',
+  'admin.memberDetail.suspendSection': '停權或恢復服務',
   'admin.memberDetail.suspendReasonLabel': '停權或恢復的原因',
   'admin.memberDetail.suspendBtn': '立即人工停權',
   'admin.memberDetail.resumeBtn': '解除人工停權',
@@ -637,11 +637,13 @@ export const zhTW = {
   'admin.memberDetail.closedNoTime':
     '此帳號已關閉，設定與停權狀態都無法再變更，也不能新增授權。',
   'admin.memberDetail.grantClosed': '已關閉的帳號無法新增授權。',
-  'admin.memberDetail.grantSection': '新增有限期人工授權',
-  'admin.memberDetail.grantValidUntil': '授權截止時間（UTC，必填，不可無限期）',
-  'admin.memberDetail.grantReason': '授權理由（必填，例如：移轉並行期或補償）',
-  'admin.memberDetail.grantSubmitBtn': '建立有限期授權',
-  'admin.memberDetail.devicesSection': '會員已登錄裝置與撤銷',
+  'admin.memberDetail.grantSection': '給予有期限的使用權',
+  'admin.memberDetail.grantExplain':
+    '授權會讓會員在結束時間前使用出口，即使沒有付款。授權不會解除停權；若已付費期間更長，仍以已付費期間為準。',
+  'admin.memberDetail.grantValidUntil': '使用權結束時間（UTC；每項授權都有結束時間）',
+  'admin.memberDetail.grantReason': '授權原因（例如：會員轉移期間的重疊時間，或補償）',
+  'admin.memberDetail.grantSubmitBtn': '給予使用權至該時間',
+  'admin.memberDetail.devicesSection': '已登錄裝置',
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.noPolicyNote':
