@@ -69,7 +69,7 @@ func OpenReadOnly(path string) (*Store, error) {
 	}
 	if v > schemaVersion {
 		_ = db.Close()
-		return nil, fmt.Errorf("agentstore: schema %d is newer than supported %d", v, schemaVersion)
+		return nil, &SchemaNewerError{Found: v, Supported: schemaVersion}
 	}
 	return &Store{db: db, path: path}, nil
 }

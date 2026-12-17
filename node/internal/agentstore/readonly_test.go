@@ -180,6 +180,18 @@ func Test17_1_ReadOnlyOpenRefusesANewerSchema(t *testing.T) {
 		}
 		t.Fatalf("newer schema: %v", err)
 	}
+	// Both opens name the schemas, so fvpn-agent can say the database is
+	// from a newer release without reading the text.
+	for name, open := range map[string]func(string) (*Store, error){"Open": Open, "OpenReadOnly": OpenReadOnly} {
+		s, err := open(path)
+		var newer *SchemaNewerError
+		if !errors.As(err, &newer) || newer.Found != 99 || newer.Supported != schemaVersion {
+			if s != nil {
+				_ = s.Close()
+			}
+			t.Fatalf("%s: %#v", name, err)
+		}
+	}
 }
 
 // View reads one committed state: a write the agent commits while the read

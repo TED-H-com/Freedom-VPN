@@ -68,17 +68,12 @@ func enroll(args []string, stderr io.Writer) int {
 	// The token is read from the file or stdin only. The environment is ignored (§6.1).
 	token, err := agent.ReadToken(*tokenFile)
 	if err != nil {
-		fmt.Fprintln(stderr, "fvpn-agent: token file")
+		fmt.Fprintln(stderr, tokenWords(*tokenFile, err))
 		return 1
 	}
 	eng, err := open(*config)
 	if err != nil {
-		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
-			return agent.ExitUsage
-		}
-		fmt.Fprintln(stderr, "fvpn-agent:", err.Error())
-		return 1
+		return openFailed(stderr, err)
 	}
 	defer eng.Close()
 	if err := eng.Enroll(context.Background(), token); err != nil {
@@ -88,7 +83,7 @@ func enroll(args []string, stderr io.Writer) int {
 		return 1
 	}
 	if err := agent.NeutralizeToken(*tokenFile); err != nil {
-		fmt.Fprintln(stderr, "fvpn-agent: token file")
+		fmt.Fprintln(stderr, neutralizeWords(*tokenFile, err))
 		return 1
 	}
 	return 0
@@ -122,12 +117,7 @@ func runWithOpen(args []string, loop bool, open func(string) (runEngine, error))
 	}
 	eng, err := open(*config)
 	if err != nil {
-		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(os.Stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
-			return agent.ExitUsage
-		}
-		fmt.Fprintln(os.Stderr, "fvpn-agent:", err.Error())
-		return 1
+		return openFailed(os.Stderr, err)
 	}
 	defer eng.Close()
 	if loop {
@@ -148,10 +138,13 @@ func runWithOpen(args []string, loop bool, open func(string) (runEngine, error))
 	return 0
 }
 
+// open loads agent.json and starts the agent. A configuration it cannot
+// use comes back as a configError naming the file; a start failure comes
+// back as the agent's StartError.
 func open(path string) (*agent.Engine, error) {
 	cfg, err := agent.LoadConfig(path)
 	if err != nil {
-		return nil, err
+		return nil, &configError{path: path, err: err}
 	}
 	log := slog.New(agent.RedactHandler{Next: slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})})
 	return agent.Start(agent.Options{Config: cfg, Log: log})

@@ -36,12 +36,7 @@ func statusCommand(args []string, stdout, stderr io.Writer, now func() time.Time
 	}
 	cfg, err := agent.LoadConfig(*config)
 	if err != nil {
-		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
-			return agent.ExitUsage
-		}
-		fmt.Fprintln(stderr, "fvpn-agent:", err.Error())
-		return 1
+		return configFailed(stderr, *config, err)
 	}
 	path := cfg.DBPath()
 	st, err := readAgentStatus(context.Background(), path)
@@ -53,7 +48,7 @@ func statusCommand(args []string, stdout, stderr io.Writer, now func() time.Time
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-agent: cannot read the agent database at %s: %v\n", path, err)
+		fmt.Fprintf(stderr, "fvpn-agent: cannot read the agent database at %s: %s.\n", path, databaseWords(err))
 		return 1
 	}
 	if _, err := io.WriteString(stdout, statusWords(st, now().UTC())); err != nil {

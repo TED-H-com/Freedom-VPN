@@ -97,7 +97,7 @@ func Test17_1_AgentStatusUsageAndMissingDatabase(t *testing.T) {
 	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
 	must(t, os.WriteFile(path, []byte("this is not a database file, it is text"), 0o600))
 	code, out, errOut = runStatus(t, "-config", cfgPath)
-	if code != 1 || out != "" || !strings.HasPrefix(errOut, "fvpn-agent: cannot read the agent database at "+path+": ") {
+	if code != 1 || out != "" || errOut != "fvpn-agent: cannot read the agent database at "+path+": it is not an agent database this release can read.\n" {
 		t.Fatalf("damaged database: %d %q %q", code, out, errOut)
 	}
 }
