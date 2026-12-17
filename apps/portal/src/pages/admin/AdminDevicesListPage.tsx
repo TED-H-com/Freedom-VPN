@@ -43,6 +43,48 @@ function parseInitialStatusFilter(raw: string | null): 'all' | DeviceStatus {
   return deviceStatusFilter(raw) ?? 'all';
 }
 
+// Names a device's member by the name an operator knows them by, read from
+// the member record the member page also reads. Until that read answers, or
+// if it fails, the member ID still names and opens the member.
+function DeviceOwner({
+  memberId,
+  deviceId,
+}: {
+  memberId: string;
+  deviceId: string;
+}): React.ReactElement {
+  const { t } = useI18n();
+  const memberQuery = useQuery({
+    queryKey: ['admin', 'member', memberId],
+    queryFn: () => apiClient.getMember(memberId),
+  });
+  const member = memberQuery.data?.data;
+  const name =
+    member === undefined
+      ? null
+      : (member.display_name ?? member.email ?? t('admin.members.noName'));
+  return (
+    <>
+      <Link
+        to={`/admin/members/${memberId}`}
+        data-testid={`admin-device-member-link-${deviceId}`}
+        className={name === null ? 'mono' : undefined}
+      >
+        {name ?? memberId}
+      </Link>
+      {name !== null && (
+        <div
+          className="mono text-muted"
+          style={{ fontSize: '0.75rem' }}
+          data-testid={`admin-device-member-id-${deviceId}`}
+        >
+          {memberId}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function AdminDevicesListPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
@@ -361,13 +403,8 @@ export function AdminDevicesListPage(): React.ReactElement {
                     key={dev.device_id}
                     data-testid={`admin-device-row-${dev.device_id}`}
                   >
-                    <td className="mono" style={{ fontSize: '0.8rem' }}>
-                      <Link
-                        to={`/admin/members/${dev.member_id}`}
-                        data-testid={`admin-device-member-link-${dev.device_id}`}
-                      >
-                        {dev.member_id}
-                      </Link>
+                    <td style={{ fontSize: '0.8rem' }}>
+                      <DeviceOwner memberId={dev.member_id} deviceId={dev.device_id} />
                     </td>
                     <td>
                       <div

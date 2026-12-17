@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, zhTW } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
-import { PRIMARY_MEMBER_ID } from '../../mocks/data';
+import {
+  CONTRACT_EXAMPLES_USED_BY_MOCKS,
+  PRIMARY_DEVICE_ID,
+  PRIMARY_MEMBER_ID,
+} from '../../mocks/data';
 import {
   FENCED_PENDING_DEVICE_ID,
   REVOKED_DEVICE_ID,
@@ -17,8 +22,8 @@ import {
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
 
-// The device list names each device's status in the operator's language and
-// its status filter offers the contract statuses in words. The member page
+// The device list names each device's member and status in the operator's
+// language, and its status filter offers the contract statuses in words. The member page
 // names where each manual access grant came from and shows its window in
 // the operator's local format next to the UTC time, as other admin pages do.
 
@@ -131,6 +136,46 @@ describe('admin device status and access grant words', () => {
       expect(grantWindow).toHaveTextContent(
         formatLocaleWithUtc(SEEDED_GRANT_UNTIL, locale),
       );
+    });
+
+    it(`TestMEM01_DeviceListNamesEachDevicesMember_${locale}`, async () => {
+      const { container } = renderAdmin(locale, '/admin/devices');
+      // The ID line shows once the member record has been read.
+      const memberId = await screen.findByTestId(
+        `admin-device-member-id-${PRIMARY_DEVICE_ID}`,
+      );
+      expect(memberId).toHaveTextContent(PRIMARY_MEMBER_ID);
+      const link = screen.getByTestId(`admin-device-member-link-${PRIMARY_DEVICE_ID}`);
+      expect(link).toHaveTextContent('Member A');
+      expect(link).toHaveAttribute('href', `/admin/members/${PRIMARY_MEMBER_ID}`);
+      await assertAccessible(container);
+    });
+
+    it(`TestMEM01_DeviceListNamesAMemberWithNoNameByEmailOrInWords_${locale}`, async () => {
+      let email: string | null = 'member-a@example.com';
+      server.use(
+        http.get('/api/v1/admin/members/:memberId', () => {
+          const member = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberDetail);
+          member.display_name = null;
+          member.email = email;
+          return HttpResponse.json(member, {
+            headers: { ETag: `"${member.resource_version}"` },
+          });
+        }),
+      );
+      renderAdmin(locale, '/admin/devices');
+      await screen.findByTestId(`admin-device-member-id-${PRIMARY_DEVICE_ID}`);
+      expect(
+        screen.getByTestId(`admin-device-member-link-${PRIMARY_DEVICE_ID}`),
+      ).toHaveTextContent('member-a@example.com');
+
+      email = null;
+      renderAdmin(locale, '/admin/devices');
+      await screen.findByTestId(`admin-device-member-id-${PRIMARY_DEVICE_ID}`);
+      const link: HTMLElement = screen.getByTestId(
+        `admin-device-member-link-${PRIMARY_DEVICE_ID}`,
+      );
+      expect(link.textContent).toBe(dict['admin.members.noName']);
     });
   }
 });

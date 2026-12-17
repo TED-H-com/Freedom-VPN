@@ -1113,6 +1113,19 @@ offered to that group. A group with no exits has no link.
 `src/pages/__tests__/admin_node_list_region_group.test.tsx` covers both
 languages.
 
+### 9zz. The device list names each device's member (§18.1, MEM01)
+
+The "Member Devices" page's `所屬會員` / `Member` column names each
+device's member by their name, or by their email when they gave no name, or
+says `未提供名稱` / `No name given` when they gave neither. The member ID
+stays under the name, and the name opens the member's page. Until the member
+record is read, or if reading it fails, the column shows the member ID alone,
+which still opens the member's page. The column reads the same member record
+the member page reads, so each member is read once however many devices they
+have. `TestMEM01_DeviceListNamesEachDevicesMember_*` and
+`TestMEM01_DeviceListNamesAMemberWithNoNameByEmailOrInWords_*` in
+`src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
