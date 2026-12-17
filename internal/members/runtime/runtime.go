@@ -13,6 +13,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/desiredstate"
 	"github.com/TED-H-com/Freedom-VPN/internal/devices"
 	"github.com/TED-H-com/Freedom-VPN/internal/entitlement"
+	"github.com/TED-H-com/Freedom-VPN/internal/fup"
 	"github.com/TED-H-com/Freedom-VPN/internal/members"
 	"github.com/TED-H-com/Freedom-VPN/internal/members/httpadapter"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
@@ -66,7 +67,7 @@ func New(pool *pgxpool.Pool, c config.Members, identity *devices.IdentityDiscove
 		return nil, e
 	}
 	adapter := &devices.NetBirdAdapter{Pool: pool, Client: nb, Bindings: bindings, DeploymentID: c.NetBirdDeployment, OverlayScope: c.OverlayScope, Identity: identity}
-	return &Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: bs, Connection: Connection(c)}, Adapter: adapter, Compiler: compiler, ReconcileInterval: time.Duration(c.ReconcileSeconds) * time.Second, DeviceInterval: time.Duration(c.DeviceSyncSeconds) * time.Second}, nil
+	return &Services{HTTP: httpadapter.Services{Members: &members.Service{Pool: pool, Entitlements: engine}, Devices: &devices.Service{Pool: pool, Entitlements: engine, Adapter: adapter}, Billing: bs, Connection: Connection(c), FairUse: FairUse(pool)}, Adapter: adapter, Compiler: compiler, ReconcileInterval: time.Duration(c.ReconcileSeconds) * time.Second, DeviceInterval: time.Duration(c.DeviceSyncSeconds) * time.Second}, nil
 }
 
 // Connection is what members are told to connect a device with: the NetBird
@@ -77,6 +78,13 @@ func Connection(c config.Members) *api.MemberConnection {
 		out.SupportEmail = presence.NewNullableWithValue(openapi_types.Email(c.SupportEmail))
 	}
 	return &out
+}
+
+// FairUse reads the tier the fair-use policy applies to each member from the
+// stored fair-use state, for the admin member list and member page. It reads
+// only; the fair-use sweep and usage ingestion compute and store the state.
+func FairUse(pool *pgxpool.Pool) httpadapter.FairUseTiers {
+	return fup.NewEngine(pool, nil, nil, nil)
 }
 
 // NewBilling builds the Stripe client, the payload vault and the billing

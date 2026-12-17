@@ -487,6 +487,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.paidThrough': 'Paid through: {time}',
   'admin.memberDetail.effectiveEnd': 'Service ends: {time}',
   'admin.memberDetail.reconciledAt': 'Last checked with the payment provider: {time}',
+  'admin.memberDetail.usageSection': 'Usage this month',
+  'admin.memberDetail.usageTotal': 'Used: {amount}',
   'admin.memberDetail.suspendSection':
     'Admin suspension & resume (overrides payment success)',
   'admin.memberDetail.suspendReasonLabel': 'Reason for suspending or resuming',
@@ -1526,8 +1528,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.activeRevision': 'Active revision {revision} (generation {generation})',
   'admin.groups.namePlaceholder': 'Asia Premium Exits',
   'admin.memberDetail.authorizedDevices': 'Authorized devices: {count} / {limit}',
-  'admin.members.fupAdjusted': 'Adjusted',
+  'admin.members.fupAdjusted': 'Adjusted, tier {index}',
   'admin.members.fupNormal': 'Normal',
+  'admin.members.fupNoTier': 'No tier applied',
   'admin.members.paidThrough': 'Paid through: {date}',
   'admin.members.suspendedFlag': 'Suspended: {value}',
   'admin.nodeDetail.savedPendingGenerations':

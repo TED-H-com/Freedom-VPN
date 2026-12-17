@@ -35,3 +35,21 @@ export function speedReasonKey(
       : 'member.service.fupAdjustedLabel';
   return 'key' in shown && shown.key === key ? null : key;
 }
+
+/**
+ * How the admin member list and member page name a member's fair-use tier,
+ * from the summary's fair_use_tier_index. Null means the policy applies no
+ * tier this month (shadow mode, or the member is not evaluated yet), so it is
+ * never called normal. Tier 0 is normal speed; a later tier slows the member.
+ */
+export interface MemberTierWords {
+  key: TranslationKey;
+  index?: number;
+  adjusted: boolean;
+}
+
+export function memberTierWords(index: number | null): MemberTierWords {
+  if (index === null) return { key: 'admin.members.fupNoTier', adjusted: false };
+  if (index === 0) return { key: 'admin.members.fupNormal', adjusted: false };
+  return { key: 'admin.members.fupAdjusted', index, adjusted: true };
+}

@@ -48,8 +48,8 @@ The node/desired-state/lease owners must adopt these helpers in their follow-ups
 
 | Operation ID | Contract route | Behavior |
 |---|---|---|
-| `ListMembers` | `GET /admin/members` | Admin page, entitlement-state filter and filter-bound cursor; usage from the usage service. |
-| `GetMember` | `GET /admin/members/{member_id}` | Admin detail, finite grants, subscription reconciliation and strong ETag. |
+| `ListMembers` | `GET /admin/members` | Admin page, entitlement-state filter and filter-bound cursor; usage from the usage service, with `fair_use_tier_index` from the stored fair-use state. |
+| `GetMember` | `GET /admin/members/{member_id}` | Admin detail, finite grants, subscription reconciliation and strong ETag; usage as in the list. |
 | `UpdateMember` | `PATCH /admin/members/{member_id}` | If-Match under the member lock; metadata 200, changed service rights 202. |
 | `CreateMemberGrant` | `POST /admin/members/{member_id}/grants` | Explicit finite, reasoned grant; 202 operation. |
 | `RevokeMemberGrant` | `POST /admin/members/{member_id}/grants/{grant_id}/revoke` | Admin session, CSRF, required reason and `Idempotency-Key`; 202 `member.grant_revoke` receipt. |

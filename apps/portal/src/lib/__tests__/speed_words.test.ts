@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FairUseStatus } from '../../api';
-import { speedName, speedReasonKey } from '../speedWords';
+import { memberTierWords, speedName, speedReasonKey } from '../speedWords';
 
 function status(over: Partial<FairUseStatus>): FairUseStatus {
   return {
@@ -58,5 +58,22 @@ describe('speedWords', () => {
     expect(speedReasonKey(override, speedName(override, 'en'))).toBe(
       'member.service.fupOverrideLabel',
     );
+  });
+
+  it('TestFUP_MemberTierWithoutAnAppliedTierIsNeverCalledNormal', () => {
+    // Shadow mode and members not evaluated this month report no tier.
+    expect(memberTierWords(null)).toEqual({
+      key: 'admin.members.fupNoTier',
+      adjusted: false,
+    });
+    expect(memberTierWords(0)).toEqual({
+      key: 'admin.members.fupNormal',
+      adjusted: false,
+    });
+    expect(memberTierWords(2)).toEqual({
+      key: 'admin.members.fupAdjusted',
+      index: 2,
+      adjusted: true,
+    });
   });
 });

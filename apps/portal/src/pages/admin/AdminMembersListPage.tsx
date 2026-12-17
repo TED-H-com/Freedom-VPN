@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { MemberTierBadge } from '../../components/common/MemberTierBadge';
 import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
 import { formatBytesDual } from '../../lib/decimal';
@@ -116,17 +117,10 @@ export function AdminMembersListPage(): React.ReactElement {
                 </td>
                 <td className="mono">{formatBytesDual(m.usage.total_bytes)}</td>
                 <td>
-                  <span
-                    className={`badge ${
-                      (m.usage.fair_use_tier_index ?? 0) > 0
-                        ? 'badge-warning'
-                        : 'badge-neutral'
-                    }`}
-                  >
-                    {(m.usage.fair_use_tier_index ?? 0) > 0
-                      ? t('admin.members.fupAdjusted')
-                      : t('admin.members.fupNormal')}
-                  </span>
+                  <MemberTierBadge
+                    index={m.usage.fair_use_tier_index}
+                    testId={`member-row-tier-${m.member_id}`}
+                  />
                 </td>
                 <td className="mono" style={{ fontSize: '0.75rem' }}>
                   <div>

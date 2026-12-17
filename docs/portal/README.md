@@ -263,6 +263,24 @@ the assembled Docker stack, real client apps, traffic withdrawal or a production
 deployment (§19.1). The members acceptance record retains its own **F4-04** entry
 until its owner reruns that acceptance; these portal checks do not close it.
 
+### 9a. Admin member fair-use tier (§18.1)
+
+The admin member list and member page show the tier that control reports in
+the member summary's `usage.fair_use_tier_index`, through `MemberTierBadge` and
+`memberTierWords` (`src/lib/speedWords.ts`). Null means no tier applies this
+month, in shadow mode or before the member's first evaluation, and reads
+`未套用級距` / `No tier applied`. Tier 0 reads `正常` / `Normal`. A higher tier
+reads `已調整（級距 {index}）` / `Adjusted, tier {index}` on a warning badge,
+numbered from 0 as the fair-use page numbers tiers. Control fills the field
+from the stored fair-use state for the summary's month
+(`fup.Engine.MemberTierIndex`), the tier the member's own status reports; it
+used to leave the field null, which the list showed as normal. The member page
+also shows the month's usage total in GB and GiB. `TestFUP03_*` in
+`src/pages/__tests__/admin_member_fair_use.test.tsx` and
+`src/lib/__tests__/speed_words.test.ts` cover the words and badges in both
+languages; `TestFUP03_*` in `internal/fup` and `internal/members/httpadapter`
+cover control.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

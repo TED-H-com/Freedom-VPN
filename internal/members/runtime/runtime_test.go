@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/fup"
+	"github.com/google/uuid"
 )
 
 // TestMEM01_ConnectionFromMemberSettings proves that members are told the
@@ -28,5 +30,19 @@ func TestMEM01_ConnectionFromMemberSettings(t *testing.T) {
 				t.Fatalf("connection = %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestFUP03_MemberSummariesReadTheFairUseTierFromTheEngine proves that the
+// member area reads a member's fair-use tier through the fair-use engine, which
+// reports no tier for a member it has not evaluated.
+func TestFUP03_MemberSummariesReadTheFairUseTierFromTheEngine(t *testing.T) {
+	tiers := FairUse(nil)
+	if _, ok := tiers.(*fup.Engine); !ok {
+		t.Fatalf("FairUse = %T, want *fup.Engine", tiers)
+	}
+	idx, err := tiers.MemberTierIndex(t.Context(), uuid.New(), "2026-10")
+	if err != nil || idx != nil {
+		t.Fatalf("a member never evaluated: MemberTierIndex = %v, %v; want nil, nil", idx, err)
 	}
 }

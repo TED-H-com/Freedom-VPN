@@ -107,6 +107,12 @@ func TestFUP02_AT19_PostgresShadowToEnforceAndAppendOnlyGuards(t *testing.T) {
 	if err != nil || fupOutboxCount != 0 {
 		t.Fatalf("expected 0 fup outbox events in shadow mode, got %d (err=%v)", fupOutboxCount, err)
 	}
+	if idx, err := engine.MemberTierIndex(ctx, memberID, periodID); err != nil || idx != nil {
+		t.Fatalf("shadow mode applies no tier: MemberTierIndex = %v, %v", idx, err)
+	}
+	if idx, err := engine.MemberTierIndex(ctx, uuid.New(), periodID); err != nil || idx != nil {
+		t.Fatalf("a member never evaluated has no tier: MemberTierIndex = %v, %v", idx, err)
+	}
 
 	// 2. Create and activate an enforce fair_use policy revision.
 	enforcePayload := testFairUsePolicy(api.FairUsePayloadModeEnforce)
@@ -149,6 +155,9 @@ func TestFUP02_AT19_PostgresShadowToEnforceAndAppendOnlyGuards(t *testing.T) {
 	if evalEnforce1.Generation != 1 || !evalEnforce1.GenerationIncremented || evalEnforce1.EnforcedTierIndex != 1 {
 		t.Fatalf("unexpected enforce eval 1: gen=%d inc=%v tier=%d",
 			evalEnforce1.Generation, evalEnforce1.GenerationIncremented, evalEnforce1.EnforcedTierIndex)
+	}
+	if idx, err := engine.MemberTierIndex(ctx, memberID, periodID); err != nil || idx == nil || *idx != 1 {
+		t.Fatalf("enforce mode applies tier 1: MemberTierIndex = %v, %v", idx, err)
 	}
 
 	err = pool.QueryRow(ctx, `

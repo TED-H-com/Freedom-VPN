@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, ApiError, type OperationResource } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
+import { MemberTierBadge } from '../../components/common/MemberTierBadge';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
@@ -16,6 +17,7 @@ import {
   type MemberSettingsDraft,
 } from '../../lib/memberSettings';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatBytesDual } from '../../lib/decimal';
 import {
   entitlementBadgeClass,
   entitlementStateLabel,
@@ -318,6 +320,24 @@ export function AdminMemberDetailPage(): React.ReactElement {
                 ? formatLocaleWithUtc(m.subscription.last_reconciled_at, locale)
                 : t('common.never'),
             })}
+          </div>
+        </div>
+      </section>
+
+      <section className="card" data-testid="member-usage-section">
+        <h2>{t('admin.memberDetail.usageSection')}</h2>
+        <div className="form-grid" style={{ marginTop: '0.75rem' }}>
+          <div data-testid="member-usage-total">
+            {t('admin.memberDetail.usageTotal', {
+              amount: formatBytesDual(m.usage.total_bytes),
+            })}
+          </div>
+          <div>
+            {t('admin.members.col.fupTier')}{' '}
+            <MemberTierBadge
+              index={m.usage.fair_use_tier_index}
+              testId="member-detail-tier"
+            />
           </div>
         </div>
       </section>
