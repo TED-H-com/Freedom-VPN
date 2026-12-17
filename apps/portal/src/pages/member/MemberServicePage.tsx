@@ -15,6 +15,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { planName } from '../../lib/memberWords';
 import { speedName } from '../../lib/speedWords';
 
 // Each next step is a page the member can go to, or, for help, where to write.
@@ -90,11 +91,7 @@ export function MemberServicePage(): React.ReactElement {
   const actions = me.next_actions.length ? me.next_actions : [stateView.fallbackAction];
   const knownActions = actions.filter((action) => Object.hasOwn(nextSteps, action));
   const resetAt = me.fair_use_reset_at;
-  const planName =
-    ent.plan?.display_name[locale] ??
-    ent.plan?.display_name['zh-TW'] ??
-    ent.plan?.code ??
-    t('common.none');
+  const planText = planName(ent.plan, locale) ?? t('common.none');
   const reasonText = deriveMemberServiceReason(me, locale);
   const supportEmail = me.connection?.support_email ?? null;
   // Until usage answers, the speed is unknown; it is never assumed to be normal.
@@ -178,7 +175,7 @@ export function MemberServicePage(): React.ReactElement {
             style={{ fontSize: '1.35rem' }}
             data-testid="member-plan-name"
           >
-            {planName}
+            {planText}
           </span>
           <span className="metric-desc mono" data-testid="member-device-quota">
             {me.limits.device_limit === null

@@ -5,6 +5,7 @@ import { apiClient, ApiError, type OperationResource } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { MemberTierBadge } from '../../components/common/MemberTierBadge';
+import { UsageQualityBadges } from '../../components/common/UsageQualityBadges';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
@@ -26,6 +27,11 @@ import {
   grantStanding,
   grantStandingBadgeClass,
   grantStandingLabel,
+  planName,
+  providerLabel,
+  providerStatusLabel,
+  reconciliationBadgeClass,
+  reconciliationLabel,
 } from '../../lib/memberWords';
 import { toggleExitGroup } from '../../lib/planDraft';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
@@ -265,7 +271,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
             {t('admin.memberDetail.title', { name: m.display_name ?? m.member_id })}
           </h1>
           <p className="page-subtitle mono">
-            {m.member_id} · {m.email ?? '-'} ·{' '}
+            {m.member_id} · {m.email ?? t('admin.members.noEmail')} ·{' '}
             {t('common.version', { version: etag ?? `"${m.resource_version}"` })}
           </p>
         </div>
@@ -300,6 +306,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
       <section className="card">
         <h2>{t('admin.memberDetail.entitlementBox')}</h2>
         <div className="form-grid" style={{ marginTop: '0.75rem' }}>
+          <div data-testid="member-plan">
+            {t('admin.memberDetail.plan', {
+              plan: planName(m.entitlement.plan, locale) ?? t('admin.members.noPlan'),
+            })}
+          </div>
           <div data-testid="member-paid-through">
             {t('admin.memberDetail.paidThrough', {
               time: m.entitlement.paid_through
@@ -314,14 +325,67 @@ export function AdminMemberDetailPage(): React.ReactElement {
                 : t('common.none'),
             })}
           </div>
-          <div data-testid="member-reconciled-at">
-            {t('admin.memberDetail.reconciledAt', {
-              time: m.subscription?.last_reconciled_at
-                ? formatLocaleWithUtc(m.subscription.last_reconciled_at, locale)
-                : t('common.never'),
-            })}
-          </div>
+          {m.entitlement.grace_until !== null && (
+            <div data-testid="member-grace-until">
+              {t('admin.memberDetail.graceUntil', {
+                time: formatLocaleWithUtc(m.entitlement.grace_until, locale),
+              })}
+            </div>
+          )}
+          {m.entitlement.cancel_at_period_end && (
+            <div data-testid="member-cancels-at-period-end">
+              {t('admin.memberDetail.cancelsAtPeriodEnd')}
+            </div>
+          )}
         </div>
+      </section>
+
+      <section className="card" data-testid="member-subscription-section">
+        <h2>{t('admin.memberDetail.subscriptionSection')}</h2>
+        {m.subscription === null ? (
+          <p style={{ marginTop: '0.75rem' }} data-testid="member-no-subscription">
+            {t('admin.memberDetail.noSubscription')}
+          </p>
+        ) : (
+          <div className="form-grid" style={{ marginTop: '0.75rem' }}>
+            <div data-testid="member-subscription-provider">
+              {t('admin.memberDetail.subscriptionProvider', {
+                provider: inWords(
+                  providerLabel(m.subscription.provider),
+                  m.subscription.provider,
+                ),
+              })}
+            </div>
+            <div data-testid="member-subscription-status">
+              {t('admin.memberDetail.subscriptionStatus', {
+                status: inWords(
+                  providerStatusLabel(m.subscription.provider_status),
+                  m.subscription.provider_status,
+                ),
+              })}
+            </div>
+            <div>
+              {t('admin.memberDetail.reconciliationLabel')}{' '}
+              <span
+                className={`badge ${reconciliationBadgeClass(m.subscription.reconciliation_status)}`}
+                data-testid="member-reconciliation-status"
+                data-status={m.subscription.reconciliation_status}
+              >
+                {inWords(
+                  reconciliationLabel(m.subscription.reconciliation_status),
+                  m.subscription.reconciliation_status,
+                )}
+              </span>
+            </div>
+            <div data-testid="member-reconciled-at">
+              {t('admin.memberDetail.reconciledAt', {
+                time: m.subscription.last_reconciled_at
+                  ? formatLocaleWithUtc(m.subscription.last_reconciled_at, locale)
+                  : t('common.never'),
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="card" data-testid="member-usage-section">
@@ -331,6 +395,21 @@ export function AdminMemberDetailPage(): React.ReactElement {
             {t('admin.memberDetail.usageTotal', {
               amount: formatBytesDual(m.usage.total_bytes),
             })}
+          </div>
+          <div data-testid="member-usage-counted-to">
+            {m.usage.aggregate_as_of
+              ? t('admin.memberDetail.usageCountedTo', {
+                  time: formatLocaleWithUtc(m.usage.aggregate_as_of, locale),
+                })
+              : t('admin.memberDetail.usageNotCountedYet')}
+          </div>
+          <div>
+            {t('admin.memberDetail.usageQualityLabel')}{' '}
+            <UsageQualityBadges
+              quality={m.usage.quality}
+              testId="member-usage-quality"
+              showComplete
+            />
           </div>
           <div>
             {t('admin.members.col.fupTier')}{' '}
@@ -382,11 +461,18 @@ export function AdminMemberDetailPage(): React.ReactElement {
       {/* Member Profile, Groups & Notes Patch */}
       <section className="card">
         <h2>{t('admin.memberDetail.patchSection')}</h2>
-        <div className="mono" style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}>
-          {t('admin.memberDetail.authorizedDevices', {
-            count: String(m.authorized_device_count),
-            limit: String(m.entitlement.device_limit ?? '-'),
-          })}
+        <div
+          style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}
+          data-testid="member-authorized-devices"
+        >
+          {m.entitlement.device_limit === null
+            ? t('admin.memberDetail.authorizedDevicesCount', {
+                count: m.authorized_device_count,
+              })
+            : t('admin.memberDetail.authorizedDevices', {
+                count: m.authorized_device_count,
+                limit: m.entitlement.device_limit,
+              })}
         </div>
         <form onSubmit={(e) => void handleSavePatch(e)} style={{ marginTop: '0.75rem' }}>
           <div className="form-grid">

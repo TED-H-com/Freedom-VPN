@@ -5,19 +5,24 @@ import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { MemberTierBadge } from '../../components/common/MemberTierBadge';
 import { PageNumber } from '../../components/common/PageNumber';
+import { UsageQualityBadges } from '../../components/common/UsageQualityBadges';
 import { useI18n } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBytesDual } from '../../lib/decimal';
 import {
   ENTITLEMENT_STATES,
   entitlementBadgeClass,
   entitlementStateFilter,
   entitlementStateLabel,
+  planName,
 } from '../../lib/memberWords';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminMembersListPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const timeOrNone = (iso: string | null): string =>
+    iso ? formatLocaleWithUtc(iso, locale) : t('common.none');
   const stateWords = (state: string): string => {
     const label = entitlementStateLabel(state);
     return label ? t(label) : state;
@@ -91,12 +96,18 @@ export function AdminMembersListPage(): React.ReactElement {
             {items.map((m) => (
               <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
                 <td>
-                  <div style={{ fontWeight: 600 }}>{m.display_name}</div>
+                  <div
+                    style={{ fontWeight: 600 }}
+                    data-testid={`member-row-name-${m.member_id}`}
+                  >
+                    {m.display_name ?? t('admin.members.noName')}
+                  </div>
                   <div
                     className="mono"
                     style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                    data-testid={`member-row-contact-${m.member_id}`}
                   >
-                    {m.member_id} · {m.email ?? '-'}
+                    {m.member_id} · {m.email ?? t('admin.members.noEmail')}
                   </div>
                 </td>
                 <td>
@@ -108,26 +119,56 @@ export function AdminMembersListPage(): React.ReactElement {
                     {stateWords(m.entitlement.state)}
                   </span>
                 </td>
-                <td className="mono" style={{ fontSize: '0.8rem' }}>
-                  <div>{m.entitlement.plan?.code ?? '-'}</div>
-                  <div>{m.entitlement.effective_service_end ?? '-'}</div>
+                <td style={{ fontSize: '0.8rem' }}>
+                  <div data-testid={`member-row-plan-${m.member_id}`}>
+                    {planName(m.entitlement.plan, locale) ?? t('admin.members.noPlan')}
+                  </div>
+                  <div data-testid={`member-row-end-${m.member_id}`}>
+                    {t('admin.memberDetail.effectiveEnd', {
+                      time: timeOrNone(m.entitlement.effective_service_end),
+                    })}
+                  </div>
                 </td>
-                <td className="mono">
-                  {m.authorized_device_count} / {m.entitlement.device_limit ?? '-'}
+                <td className="mono" data-testid={`member-row-devices-${m.member_id}`}>
+                  {m.entitlement.device_limit === null
+                    ? String(m.authorized_device_count)
+                    : t('admin.members.devicesOfLimit', {
+                        count: m.authorized_device_count,
+                        limit: m.entitlement.device_limit,
+                      })}
                 </td>
-                <td className="mono">{formatBytesDual(m.usage.total_bytes)}</td>
+                <td>
+                  <div className="mono">{formatBytesDual(m.usage.total_bytes)}</div>
+                  <UsageQualityBadges
+                    quality={m.usage.quality}
+                    testId={`member-row-quality-${m.member_id}`}
+                  />
+                </td>
                 <td>
                   <MemberTierBadge
                     index={m.usage.fair_use_tier_index}
                     testId={`member-row-tier-${m.member_id}`}
                   />
                 </td>
-                <td className="mono" style={{ fontSize: '0.75rem' }}>
+                <td
+                  style={{ fontSize: '0.75rem' }}
+                  data-testid={`member-row-payment-${m.member_id}`}
+                >
                   <div>
                     {t('admin.members.paidThrough', {
-                      date: String(m.entitlement.paid_through ?? '-'),
+                      date: timeOrNone(m.entitlement.paid_through),
                     })}
                   </div>
+                  {m.entitlement.grace_until !== null && (
+                    <div>
+                      {t('admin.memberDetail.graceUntil', {
+                        time: timeOrNone(m.entitlement.grace_until),
+                      })}
+                    </div>
+                  )}
+                  {m.entitlement.cancel_at_period_end && (
+                    <div>{t('admin.memberDetail.cancelsAtPeriodEnd')}</div>
+                  )}
                   <div>
                     {t('admin.members.suspendedFlag', {
                       value: m.entitlement.admin_suspended

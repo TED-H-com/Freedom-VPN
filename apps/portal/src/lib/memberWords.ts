@@ -5,8 +5,11 @@ import type {
   EntitlementState,
   GrantSource,
   MemberDevice,
+  PlanRef,
+  SubscriptionSummary,
+  UsageQualityFlags,
 } from '../api';
-import type { TranslationKey } from '../i18n';
+import type { Locale, TranslationKey } from '../i18n';
 
 // Record makes a contract state added later fail typecheck until it has words.
 const ENTITLEMENT_LABELS: Readonly<Record<EntitlementState, TranslationKey>> = {
@@ -183,4 +186,85 @@ export function grantStandingBadgeClass(standing: GrantStanding): string {
 export function grantCanBeWithdrawn(grant: GrantTimes, nowMs: number): boolean {
   const standing = grantStanding(grant, nowMs);
   return standing === 'active' || standing === 'upcoming';
+}
+
+/**
+ * The member's plan as the reader names it: its name in the reader's
+ * language, else its Traditional Chinese name, else its code. Null when the
+ * member has no plan.
+ */
+export function planName(plan: PlanRef | null, locale: Locale): string | null {
+  if (plan === null) return null;
+  const name = plan.display_name[locale] ?? plan.display_name['zh-TW'];
+  return name?.trim() || plan.code;
+}
+
+/**
+ * The usage quality notes that apply to a month's total, most important
+ * first, in the words members see for them. An empty list means the total is
+ * complete.
+ */
+export function usageQualityLabels(quality: UsageQualityFlags): TranslationKey[] {
+  const labels: TranslationKey[] = [];
+  if (quality.gap) labels.push('member.usage.quality.gap');
+  if (quality.reconciliation_in_progress) labels.push('member.usage.quality.reconciling');
+  if (quality.estimated) labels.push('member.usage.quality.estimated');
+  return labels;
+}
+
+// The subscription statuses the billing worker accepts from Stripe.
+const PROVIDER_STATUS_LABELS: Readonly<Record<string, TranslationKey>> = {
+  incomplete: 'admin.memberDetail.providerStatus.incomplete',
+  incomplete_expired: 'admin.memberDetail.providerStatus.incompleteExpired',
+  trialing: 'admin.memberDetail.providerStatus.trialing',
+  active: 'admin.memberDetail.providerStatus.active',
+  past_due: 'admin.memberDetail.providerStatus.pastDue',
+  canceled: 'admin.memberDetail.providerStatus.canceled',
+  unpaid: 'admin.memberDetail.providerStatus.unpaid',
+  paused: 'admin.memberDetail.providerStatus.paused',
+};
+
+const PROVIDER_LABELS: Readonly<Record<string, TranslationKey>> = {
+  stripe: 'admin.memberDetail.provider.stripe',
+};
+
+const RECONCILIATION_LABELS: Readonly<
+  Record<SubscriptionSummary['reconciliation_status'], TranslationKey>
+> = {
+  ok: 'admin.memberDetail.reconciliation.ok',
+  pending: 'admin.memberDetail.reconciliation.pending',
+  anomaly: 'admin.memberDetail.reconciliation.anomaly',
+};
+
+const RECONCILIATION_BADGES: Readonly<
+  Record<SubscriptionSummary['reconciliation_status'], string>
+> = {
+  ok: 'badge-success',
+  pending: 'badge-neutral',
+  anomaly: 'badge-danger',
+};
+
+/**
+ * The words for the payment provider's subscription status, or null for a
+ * status this build does not know; the page then shows the provider's value.
+ */
+export function providerStatusLabel(code: string): TranslationKey | null {
+  return lookup(PROVIDER_STATUS_LABELS, code);
+}
+
+/** The payment provider's name, or null for a provider this build does not know. */
+export function providerLabel(code: string): TranslationKey | null {
+  return lookup(PROVIDER_LABELS, code);
+}
+
+/** The words for how the last check against the payment provider went. */
+export function reconciliationLabel(code: string): TranslationKey | null {
+  return lookup(RECONCILIATION_LABELS, code);
+}
+
+/** A check that found a mismatch is red; one not yet made is grey. */
+export function reconciliationBadgeClass(code: string): string {
+  return Object.hasOwn(RECONCILIATION_BADGES, code)
+    ? RECONCILIATION_BADGES[code as SubscriptionSummary['reconciliation_status']]
+    : 'badge-danger';
 }

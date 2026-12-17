@@ -281,6 +281,33 @@ also shows the month's usage total in GB and GiB. `TestFUP03_*` in
 languages; `TestFUP03_*` in `internal/fup` and `internal/members/httpadapter`
 cover control.
 
+### 9b. Admin member summary words (§18.1)
+
+The admin member list and member page name what the member summary reports in
+the operator's language (`src/lib/memberWords.ts`). The plan reads its
+`display_name` in the reader's language, else its Traditional Chinese name,
+else its code (`planName`, which the member service page shares); a member
+with no plan reads `沒有方案` / `No plan`. A missing name or email reads
+`未提供名稱` / `No name given` or `未提供電子郵件` / `No email address`, and
+times use the local format with `無` / `None` for a missing one. A plan with no
+device limit shows the authorized device count alone. The list's payment
+column adds the grace period end and a line when the subscription cancels at
+the end of the paid period, and is headed `付款與停權` / `Payment and
+suspension`, since it holds no check against the payment provider. The member
+page adds the plan, the grace period end and the cancellation, and a payment
+provider subscription section: the provider, its subscription status in words
+(the eight Stripe statuses the billing worker accepts; any other value shows as
+sent), the last check's result on a badge (`與服務商相符` / `Matches the
+provider`, `尚未核對` / `Not checked yet`, `發現不一致` / `Mismatch found`) and
+the last check time, or a line saying the member has no subscription. The
+usage section says when the month was last counted, or that nothing is
+counted yet, and lists the usage notes members see (`不完整` / `Incomplete`,
+`核對中` / `Being checked`, `含估算` / `Estimated`, or `完整` / `Complete`),
+which the list shows beside the total when any apply (`UsageQualityBadges`).
+`TestENT01_*`, `TestBILL01_*` and `TestMTR04_*` in
+`src/pages/__tests__/admin_member_summary_words.test.tsx` and
+`src/lib/__tests__/member_words.test.ts` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

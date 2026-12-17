@@ -5,6 +5,8 @@ import type {
   EntitlementState,
   GrantSource,
   MemberDevice,
+  PlanRef,
+  SubscriptionSummary,
 } from '../../api';
 import { en, zhTW } from '../../i18n';
 import {
@@ -22,6 +24,12 @@ import {
   grantStanding,
   grantStandingBadgeClass,
   grantStandingLabel,
+  planName,
+  providerLabel,
+  providerStatusLabel,
+  reconciliationBadgeClass,
+  reconciliationLabel,
+  usageQualityLabels,
   type GrantStanding,
 } from '../memberWords';
 
@@ -258,5 +266,118 @@ describe('access grant standing', () => {
       expect(grantStandingBadgeClass(standing)).toMatch(/^badge-/);
     }
     expect(seen.size).toBe(standings.length);
+  });
+});
+
+// The subscription statuses the billing worker accepts from Stripe
+// (internal/billing); any other value is shown as the provider sent it.
+const PROVIDER_STATUSES = [
+  'incomplete',
+  'incomplete_expired',
+  'trialing',
+  'active',
+  'past_due',
+  'canceled',
+  'unpaid',
+  'paused',
+] as const;
+
+const RECONCILIATION_STATES: Record<SubscriptionSummary['reconciliation_status'], true> =
+  {
+    ok: true,
+    pending: true,
+    anomaly: true,
+  };
+
+function plan(display_name: PlanRef['display_name'], code = 'standard'): PlanRef {
+  return {
+    plan_id: '22222222-0000-4000-8000-000000000001',
+    plan_revision_id: '22222222-0000-4000-8000-000000000002',
+    code,
+    display_name,
+  };
+}
+
+describe('plan, payment and usage words', () => {
+  it('TestENT01_PlanIsNamedInTheReadersLanguage', () => {
+    const both = plan({ 'zh-TW': '標準方案', en: 'Standard' });
+    expect(planName(both, 'en')).toBe('Standard');
+    expect(planName(both, 'zh-TW')).toBe('標準方案');
+    // A plan with no English name falls back to its Traditional Chinese name,
+    // and a plan whose name is blank falls back to its code.
+    expect(planName(plan({ 'zh-TW': '標準方案' }), 'en')).toBe('標準方案');
+    expect(planName(plan({ 'zh-TW': '  ' }, 'basic'), 'zh-TW')).toBe('basic');
+    expect(planName(plan({ 'zh-TW': '標準方案', en: ' ' }, 'basic'), 'en')).toBe('basic');
+    expect(planName(null, 'en')).toBeNull();
+  });
+
+  it('TestMTR04_UsageQualityNotesComeMostImportantFirst', () => {
+    expect(
+      usageQualityLabels({
+        estimated: false,
+        gap: false,
+        reconciliation_in_progress: false,
+      }),
+    ).toEqual([]);
+    expect(
+      usageQualityLabels({
+        estimated: true,
+        gap: true,
+        reconciliation_in_progress: true,
+      }),
+    ).toEqual([
+      'member.usage.quality.gap',
+      'member.usage.quality.reconciling',
+      'member.usage.quality.estimated',
+    ]);
+    expect(
+      usageQualityLabels({
+        estimated: true,
+        gap: false,
+        reconciliation_in_progress: false,
+      }),
+    ).toEqual(['member.usage.quality.estimated']);
+  });
+
+  it('TestBILL01_EveryProviderStatusHasDistinctWordsInBothLanguages', () => {
+    for (const dict of [en, zhTW]) {
+      const words = PROVIDER_STATUSES.map((status) => {
+        const key = providerStatusLabel(status);
+        expect(key, status).not.toBeNull();
+        const text = dict[key!];
+        expect(text, status).toBeTruthy();
+        expect(text).not.toBe(status);
+        return text;
+      });
+      expect(new Set(words).size).toBe(words.length);
+      expect(dict[providerLabel('stripe')!]).toBe('Stripe');
+    }
+  });
+
+  it('TestBILL01_EveryCheckResultHasDistinctWordsAndAColour', () => {
+    for (const dict of [en, zhTW]) {
+      const words = Object.keys(RECONCILIATION_STATES).map((status) => {
+        const key = reconciliationLabel(status);
+        expect(key, status).not.toBeNull();
+        expect(dict[key!], status).toBeTruthy();
+        return dict[key!];
+      });
+      expect(new Set(words).size).toBe(words.length);
+    }
+    expect(reconciliationBadgeClass('ok')).toBe('badge-success');
+    expect(reconciliationBadgeClass('pending')).toBe('badge-neutral');
+    expect(reconciliationBadgeClass('anomaly')).toBe('badge-danger');
+    // A result this build does not know is shown as one that needs a look.
+    expect(reconciliationBadgeClass('drifted')).toBe('badge-danger');
+    expect(reconciliationBadgeClass('constructor')).toBe('badge-danger');
+  });
+
+  it('TestBILL01_UnknownProviderValuesStayAsTheProviderSentThem', () => {
+    expect(providerStatusLabel('refunded')).toBeNull();
+    expect(providerStatusLabel('toString')).toBeNull();
+    expect(providerLabel('paypal')).toBeNull();
+    expect(providerLabel('__proto__')).toBeNull();
+    expect(reconciliationLabel('drifted')).toBeNull();
+    expect(reconciliationLabel('hasOwnProperty')).toBeNull();
   });
 });
