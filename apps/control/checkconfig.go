@@ -2,8 +2,10 @@ package control
 
 import (
 	"context"
+	"net/http"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/internal/auth"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
@@ -13,6 +15,25 @@ import (
 // CheckNotReached says what CheckConfig does not reach: startup connects to
 // these, and only a real start proves them.
 const CheckNotReached = "Not checked: the database, the identity provider, NetBird, Stripe and the listening addresses, which only a real start reaches."
+
+// CheckConnectionsNotReached says what CheckConnections does not reach either:
+// control reaches these only when it serves.
+const CheckConnectionsNotReached = "Not checked: NetBird, Stripe and the listening addresses, which only a real start reaches."
+
+// CheckConnections makes the connections control's startup makes before it
+// serves, one result each: it connects to the database and closes the
+// connection, and reads the identity provider's discovery document. It reads
+// and writes no data and changes nothing. A database URL file or control
+// settings that fail their own check skip the connection that needs them.
+// client reaches the identity provider; nil uses the client a start uses.
+// fvpn-control -check-connections prints the results after CheckConfig's.
+func CheckConnections(ctx context.Context, c config.Config, client *http.Client) []startcheck.Result {
+	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+	if c.ValidateControl() != nil {
+		return append(out, startcheck.Skipped("oidc_issuer", "control settings did not pass their check"))
+	}
+	return append(out, startcheck.Run("oidc_issuer", func() error { return auth.CheckIssuer(ctx, c.OIDCIssuer, client) }))
+}
 
 // checkVaultTimeout bounds how long a check waits for the signing vault's
 // lock, which a running control or worker may hold for a moment.

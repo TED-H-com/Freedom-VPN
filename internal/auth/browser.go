@@ -62,7 +62,7 @@ func NewBrowser(ctx context.Context, c BrowserConfig, s Store, client *http.Clie
 		return nil, errors.New("invalid browser authentication configuration")
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = &http.Client{Timeout: DiscoveryTimeout}
 	}
 	provider, e := oidc.NewProvider(oidc.ClientContext(ctx, client), c.Issuer)
 	if e != nil {

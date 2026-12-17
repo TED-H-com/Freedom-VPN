@@ -137,8 +137,8 @@ and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
 configuration and run the file checks a real start makes, without the database
 or the network, then exit. Each setting gets one line: `ok`, `skip` with why, or
 `FAIL` with the setting and a one-line reason. A count follows, then a line on
-what only a real start reaches: the database, the identity provider, NetBird,
-Stripe, and control's listening addresses or the worker's threat feeds. The exit
+what only a real start reaches: the database, NetBird, Stripe, and control's
+identity provider and listening addresses or the worker's threat feeds. The exit
 status is 0 when every check passes and 1 when any fails, and nothing is logged.
 Run it after editing a configuration file and before restarting the service,
 because a failed start logs only the setting name.
@@ -159,6 +159,26 @@ share these checks with startup through `CheckFiles` in
 `TestMain_ControlCheckConfigPrintsEachSettingAndFailsWithoutLogging` and
 `TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging` break one
 file at a time and check that only its line fails and no secret is printed.
+
+`-check-connections` runs the same checks, then makes the connections a start
+makes before it serves, and still changes nothing. Both binaries connect to the
+database once and close the connection; a failure says why in words (the
+server's refusal with its SQLSTATE, a server that did not answer, an address
+where nothing listens, a host name that did not resolve, missing TLS or a
+certificate that did not verify) and never prints the database URL. A connection
+that passes but can leave the host without verified TLS carries the warning a
+start logs. Control also reads the identity provider's discovery document and
+names an issuer that does not match `oidc_issuer`, an HTTP error, a document
+that is not JSON or a certificate this host does not trust. The worker never
+reaches the identity provider. A file or setting that failed its own check skips
+the connection that needs it. `db.Ping` and `auth.CheckIssuer` make the
+connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
+`TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot`,
+`TestAPI01_ControlCheckConnectionsReachesTheDatabaseAndTheIdentityProvider`,
+`TestAPI01_WorkerCheckConnectionsReachesOnlyTheDatabase`,
+`TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` and
+`TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` run them
+against fake servers on loopback ports.
 
 Both services ship as systemd units in `deploy/central/systemd/`:
 `fvpn-control.service` and `fvpn-worker.service`. Each file is, byte for byte,

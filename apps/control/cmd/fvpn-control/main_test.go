@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,5 +247,55 @@ func TestMain_ControlCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testi
 	exit := strings.Index(string(source), "if errors.Is(err, errCheckFailed) {\n\t\t\tos.Exit(1)\n\t\t}")
 	if exit < 0 || exit > strings.Index(string(source), "log.Error(") {
 		t.Fatal("main must exit 1 on errCheckFailed before it logs anything")
+	}
+}
+
+// TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging runs
+// fvpn-control -check-connections: after the -check-config lines it connects to
+// the database, here a loopback port with nothing listening, prints why in
+// words without the database URL, writes no log records, and returns the error
+// main turns into exit status 1. An unreadable configuration stops it before
+// any connection. The identity provider is skipped because the default configuration
+// fails control's own settings check.
+func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSSLROOTCERT", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT", "PGTARGETSESSIONATTRS"} {
+		t.Setenv(name, "")
+	}
+	runCheck := func(t *testing.T, args ...string) string {
+		t.Helper()
+		flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-control", flag.ContinueOnError)
+		os.Args = append([]string{"fvpn-control", "-check-connections"}, args...)
+		var out, logs bytes.Buffer
+		if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); !errors.Is(err, errCheckFailed) {
+			t.Fatalf("-check-connections returned %v, want errCheckFailed", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("-check-connections wrote log records: %q", logs.String())
+		}
+		return out.String()
+	}
+	dir := t.TempDir()
+	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\n" {
+		t.Fatalf("unreadable configuration printed:\n%s", out)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := ln.Addr().String()
+	_ = ln.Close()
+	url := filepath.Join(dir, "database-url")
+	if err := os.WriteFile(url, []byte("postgres://fvpn_control:TEST-ONLY-database-secret@"+closed+"/fvpn?sslmode=disable"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FVPN_DATABASE_URL_FILE", url)
+	out := runCheck(t)
+	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\n") {
+		t.Fatalf("-check-connections printed:\n%s", out)
+	}
+	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {
+		t.Fatalf("-check-connections printed the database URL:\n%s", out)
 	}
 }

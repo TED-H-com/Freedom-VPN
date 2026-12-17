@@ -13,7 +13,20 @@ import (
 
 // CheckNotReached says what CheckConfig does not reach: the worker connects
 // to these, and only a real start proves them.
-const CheckNotReached = "Not checked: the database, the identity provider, NetBird, Stripe and the threat feeds, which only a real start reaches."
+const CheckNotReached = "Not checked: the database, NetBird, Stripe and the threat feeds, which only a real start reaches."
+
+// CheckConnectionsNotReached says what CheckConnections does not reach
+// either: the worker reaches these only when it runs jobs.
+const CheckConnectionsNotReached = "Not checked: NetBird, Stripe and the threat feeds, which only a real start reaches."
+
+// CheckConnections makes the connection the worker's startup makes before it
+// runs jobs: it connects to the database and closes the connection, reading
+// and writing nothing. A database URL file that fails its own check skips it.
+// The worker never reaches the identity provider. fvpn-worker
+// -check-connections prints the result after CheckConfig's.
+func CheckConnections(ctx context.Context, c config.Config) []startcheck.Result {
+	return []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+}
 
 // checkVaultTimeout bounds how long a check waits for a signing vault's
 // lock, which a running control or worker may hold for a moment.

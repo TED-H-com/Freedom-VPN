@@ -1,23 +1,30 @@
 // Package startcheck prints the result of a central service's startup checks
-// on its settings and the files they name, one line per setting, for the
-// -check-config flag of fvpn-control and fvpn-worker.
+// on its settings, the files they name and the connections a start makes, one
+// line per check, for the -check-config and -check-connections flags of
+// fvpn-control and fvpn-worker.
 package startcheck
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 )
 
 // Result is one check: the setting it covers and, when it failed, why. A
-// non-empty Skip says why the check did not apply.
+// non-empty Skip says why the check did not apply. Note is printed after a
+// check that passed but leaves something for the operator to know.
 type Result struct {
 	Setting string
 	Skip    string
 	Err     error
+	Note    string
 }
 
 // Run runs check for setting. A panic in check is a failure, not a crash, so
@@ -35,6 +42,25 @@ func Run(setting string, check func() error) (r Result) {
 
 // Skipped records a check that did not apply, with the reason.
 func Skipped(setting, reason string) Result { return Result{Setting: setting, Skip: reason} }
+
+// Database connects once to the database databaseURLFile names, as a start
+// does before it serves, and closes the connection. It reads and writes
+// nothing. A URL file that cannot be read is reported by its own check, so
+// this one is skipped. A connection that passes but can leave this host
+// without verified TLS carries the warning a start logs.
+func Database(ctx context.Context, databaseURLFile string) Result {
+	dsn, err := config.ReadSecret(databaseURLFile)
+	if err != nil {
+		return Skipped("database", "database_url_file did not pass its check")
+	}
+	r := Run("database", func() error { return db.Ping(ctx, dsn, db.DefaultConnectTimeout) })
+	if r.Err == nil {
+		if unverified, e := db.UnverifiedNetworkTransport(dsn); e == nil && unverified {
+			r.Note = db.UnverifiedTransportWarning
+		}
+	}
+	return r
+}
 
 // DetailRunes bounds the reason printed for one failed check.
 const DetailRunes = 300
@@ -72,6 +98,9 @@ func Write(w io.Writer, program string, results []Result, notChecked string) (in
 			ran++
 			// A loader's error often names the setting itself; say it once.
 			fmt.Fprintf(&b, "FAIL  %s: %s\n", r.Setting, strings.TrimPrefix(Detail(r.Err), r.Setting+": "))
+		case r.Note != "":
+			ran++
+			fmt.Fprintf(&b, "ok    %s: %s\n", r.Setting, Detail(errors.New(r.Note)))
 		default:
 			ran++
 			fmt.Fprintf(&b, "ok    %s\n", r.Setting)

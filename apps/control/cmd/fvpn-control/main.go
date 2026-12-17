@@ -40,6 +40,7 @@ func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	version := flag.Bool("version", false, "print the build and commit, then exit")
 	check := flag.Bool("check-config", false, "check the settings and the files they name without the database or the network, print one line per setting, then exit; exit 1 if any check fails")
+	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read the identity provider's discovery document without changing anything, print one line per check, then exit; exit 1 if any check fails")
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
 	flag.Parse()
 	if *version {
@@ -47,8 +48,8 @@ func run(log *slog.Logger, out io.Writer) error {
 		return e
 	}
 	c, e := config.Load(*file)
-	if *check {
-		return checkConfig(c, e, out)
+	if *check || *connections {
+		return checkConfig(c, e, *connections, out)
 	}
 	if e != nil {
 		return e
@@ -67,7 +68,7 @@ func run(log *slog.Logger, out io.Writer) error {
 		return e
 	}
 	if unverified, e := db.UnverifiedNetworkTransport(dsn); e == nil && unverified {
-		log.Warn("database connection can leave this host without verified TLS; for a database on another host use sslmode=verify-full with sslrootcert")
+		log.Warn(db.UnverifiedTransportWarning)
 	}
 	poolOptions, e := control.PoolOptions(c)
 	if e != nil {
@@ -106,18 +107,24 @@ func run(log *slog.Logger, out io.Writer) error {
 	return control.Run(ctx, app)
 }
 
-// errCheckFailed ends a -check-config run that printed a failed check. main
-// exits 1 for it without the startup failure log line.
+// errCheckFailed ends a -check-config or -check-connections run that printed a
+// failed check. main exits 1 for it without the startup failure log line.
 var errCheckFailed = errors.New("configuration check failed")
 
 // checkConfig prints control.CheckConfig's results for the loaded configuration,
-// or the one failure when the configuration itself did not load.
-func checkConfig(c config.Config, loadErr error, out io.Writer) error {
+// or the one failure when the configuration itself did not load. With
+// connections it adds control.CheckConnections's results.
+func checkConfig(c config.Config, loadErr error, connections bool, out io.Writer) error {
 	results := []startcheck.Result{startcheck.Run("configuration", func() error { return loadErr })}
+	notChecked := control.CheckNotReached
 	if loadErr == nil {
 		results = append(results, control.CheckConfig(context.Background(), c)...)
+		if connections {
+			results = append(results, control.CheckConnections(context.Background(), c, nil)...)
+			notChecked = control.CheckConnectionsNotReached
+		}
 	}
-	failed, e := startcheck.Write(out, "fvpn-control", results, control.CheckNotReached)
+	failed, e := startcheck.Write(out, "fvpn-control", results, notChecked)
 	if e != nil {
 		return e
 	}
