@@ -99,6 +99,11 @@ const DEFINED_VARIABLES = new Set(
   [...STYLES.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
 );
 
+// The product's mark keeps its own fixed colours, the same as the tab icon.
+const OWN_COLOURS = new Set(['components/layout/BrandMark.tsx']);
+const LITERAL_COLOUR =
+  /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|\b(?:rgba?|hsla?)\(/g;
+
 describe('the stylesheet styles what the screens use', () => {
   it('Test18_TheLayoutAndCommonClassesAreFoundAndStyled', () => {
     for (const name of [
@@ -124,6 +129,20 @@ describe('the stylesheet styles what the screens use', () => {
       .filter(([name]) => !DEFINED_CLASSES.has(name))
       .map(([name, path]) => `${name} (${path})`);
     expect(missing).toEqual([]);
+  });
+
+  it('Test18_ScreensTakeTheirColoursFromTheStylesheet', () => {
+    const literal = SOURCES.filter(({ path }) => !OWN_COLOURS.has(path)).flatMap(
+      ({ path, text }) =>
+        [...text.matchAll(LITERAL_COLOUR)].map((match) => `${match[0]} (${path})`),
+    );
+    expect(literal).toEqual([]);
+    for (const path of OWN_COLOURS) {
+      expect(
+        SOURCES.some((source) => source.path === path),
+        `${path} is found`,
+      ).toBe(true);
+    }
   });
 
   it('Test18_EveryColourAndSizeNameTheScreensUseIsDefined', () => {

@@ -146,7 +146,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
             <code
               className="mono"
               style={{
-                background: '#f1f5f9',
+                background: 'var(--bg-subtle)',
                 padding: '0.5rem 0.75rem',
                 borderRadius: 'var(--radius-sm)',
                 fontWeight: 600,

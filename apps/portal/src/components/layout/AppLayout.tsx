@@ -97,11 +97,7 @@ export function AppLayout(): React.ReactElement {
             </span>
           )}
           {session?.authenticated && session.display_label && (
-            <span
-              className="mono"
-              style={{ fontSize: '0.8rem', fontWeight: 400, color: '#cbd5e1' }}
-              data-testid="session-display-label"
-            >
+            <span className="mono top-bar-label" data-testid="session-display-label">
               {session.display_label}
             </span>
           )}

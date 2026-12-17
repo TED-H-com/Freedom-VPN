@@ -543,7 +543,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   padding: '0.5rem 0.75rem',
                   border: '1px solid var(--color-border)',
                   borderRadius: 'var(--radius-sm)',
-                  background: count > 0 ? '#f8fafc' : '#ffffff',
+                  background: count > 0 ? 'var(--bg-page)' : 'var(--bg-surface)',
                 }}
                 data-testid={`bucket-${bucketName}`}
               >
@@ -709,7 +709,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               className="card"
               style={{
                 marginTop: '1rem',
-                background: '#f8fafc',
+                background: 'var(--bg-page)',
                 border: '1px solid var(--color-border)',
               }}
               data-testid="batch-target-detail-panel"
@@ -767,7 +767,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 <div
                   style={{
                     padding: '0.6rem 0.75rem',
-                    background: '#ffffff',
+                    background: 'var(--bg-surface)',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--color-border)',
                   }}
@@ -798,7 +798,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 <div
                   style={{
                     padding: '0.6rem 0.75rem',
-                    background: '#ffffff',
+                    background: 'var(--bg-surface)',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--color-border)',
                   }}
@@ -852,7 +852,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         <div
                           style={{
                             padding: '0.6rem 0.75rem',
-                            background: '#ffffff',
+                            background: 'var(--bg-surface)',
                             borderRadius: 'var(--radius-sm)',
                             border: '1px solid var(--color-border)',
                           }}
@@ -940,7 +940,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         <div
                           style={{
                             padding: '0.6rem 0.75rem',
-                            background: '#ffffff',
+                            background: 'var(--bg-surface)',
                             borderRadius: 'var(--radius-sm)',
                             border: '1px solid var(--color-border)',
                           }}
@@ -1036,7 +1036,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       style={{
                         marginTop: '0.85rem',
                         padding: '0.6rem 0.75rem',
-                        background: '#ffffff',
+                        background: 'var(--bg-surface)',
                         borderRadius: 'var(--radius-sm)',
                         border: '1px solid var(--color-border)',
                       }}

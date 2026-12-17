@@ -98,12 +98,8 @@ export function AdminAddNodePage(): React.ReactElement {
           </p>
 
           <div
-            className="mono"
+            className="code-box"
             style={{
-              background: '#0f172a',
-              color: '#f8fafc',
-              padding: '0.85rem 1rem',
-              borderRadius: 'var(--radius-sm)',
               marginTop: '0.75rem',
               marginBottom: '0.75rem',
               wordBreak: 'break-all',

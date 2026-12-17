@@ -810,7 +810,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div
               style={{
                 padding: '0.6rem 0.75rem',
-                background: '#f8fafc',
+                background: 'var(--bg-page)',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border)',
               }}
@@ -845,7 +845,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div
               style={{
                 padding: '0.6rem 0.75rem',
-                background: '#f8fafc',
+                background: 'var(--bg-page)',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border)',
               }}
@@ -890,7 +890,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
           style={{
             marginTop: '0.75rem',
             padding: '0.75rem',
-            background: '#f8fafc',
+            background: 'var(--bg-page)',
             borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--color-border)',
           }}
@@ -1524,7 +1524,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1550,7 +1550,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1576,7 +1576,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1598,7 +1598,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1635,7 +1635,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1657,7 +1657,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1825,7 +1825,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 style={{
                   fontSize: '0.8rem',
                   padding: '0.5rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   marginTop: '0.35rem',
                 }}
                 data-testid="node-latest-error-checks"
