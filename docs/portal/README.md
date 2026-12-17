@@ -527,6 +527,20 @@ change, so the last success time stays in view. `TestNODE03_*` and
 `TestNODE02_FinishedChangeKeepsTheTimeItWasConfirmed_*` in
 `src/pages/__tests__/admin_node_apply.test.tsx` cover both languages.
 
+### 9r. Node list search and empty lists (§18.1, NODE01, MEM01)
+
+Control pages the node list and has no name search, so a search on the node
+list reads every node that fits the chosen filters (100 a page, up to 20 pages)
+and matches name, region or node ID there. The page says how many of the nodes
+it read match (`nodes-search-scope`) and hides the page buttons while a search
+is in place. If it could not read every node, it says so and asks for narrower
+filters. The node and member lists also say when they are loading, could not
+load, or hold nothing: a fresh install says that it has no nodes or members
+yet, and a filter with no match says so (`nodes-empty-row`,
+`members-empty-row`). `TestNODE01_*` and `TestMEM01_*` in
+`src/pages/__tests__/admin_list_search_and_empty.test.tsx` cover both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

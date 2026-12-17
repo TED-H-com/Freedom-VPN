@@ -521,6 +521,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.members.col.payment': 'Payment and suspension',
   'admin.members.col.actions': 'Actions',
   'admin.members.manageBtn': 'Manage member',
+  'admin.members.loading': 'Loading members…',
+  'admin.members.loadFailed': 'Members could not be loaded. See the error above.',
+  'admin.members.noneYet':
+    'No members yet. A member appears here after their first sign-in.',
+  'admin.members.noneInState': 'No members are in this state.',
 
   'admin.memberDetail.back': '← Back to members list',
   'admin.memberDetail.history': 'Audit history of this member',
@@ -1440,6 +1445,16 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.grants.withdrawConfirm': 'Withdraw access grant',
   'admin.memberDetail.grants.withdrawCancel': 'Keep the grant',
   'admin.nodes.filter.searchPlaceholder': 'Name, region or node ID',
+  'admin.nodes.loading': 'Loading nodes…',
+  'admin.nodes.loadFailed': 'Nodes could not be loaded. See the error above.',
+  'admin.nodes.noneYet':
+    'No nodes yet. Add a node enrollment to get the one-time code a new node uses to join.',
+  'admin.nodes.noneInFilters': 'No nodes match these filters.',
+  'admin.nodes.noMatch': 'No node name, region or ID contains the search text.',
+  'admin.nodes.searchScope':
+    'Searched every node that fits the filters. Matches: {matched} of {read}.',
+  'admin.nodes.searchCutShort':
+    'Searched only the first {read} nodes that fit the filters, so a match may be missing. Matches: {matched}. Choose filters to narrow the list.',
   'common.pagination.page': 'Page {page}',
   'common.unknown': 'Unknown',
   'common.yes': 'Yes',

@@ -20,6 +20,7 @@ import {
   publicationObservedLabel,
   safetyStatusLabel,
 } from '../../lib/nodeStateWords';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
 import { updateStateLabel } from '../../lib/updateWords';
 import { useGroupName } from '../../lib/useGroupName';
@@ -39,28 +40,50 @@ export function AdminNodesListPage(): React.ReactElement {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
 
+  const filters = {
+    publication_intent: PUBLICATION_INTENTS.find((v) => v === pubFilter),
+    control_status: CONTROL_STATUSES.find((v) => v === controlFilter),
+    lifecycle_state: LIFECYCLE_STATES.find((v) => v === lifecycleFilter),
+  };
+  const filtered = Boolean(
+    filters.publication_intent || filters.control_status || filters.lifecycle_state,
+  );
+  const searchText = search.trim().toLowerCase();
+  const searching = searchText !== '';
+
   const nodesQuery = useQuery({
     queryKey: ['admin', 'nodes', pubFilter, controlFilter, lifecycleFilter, cursor],
-    queryFn: () =>
-      apiClient.listNodes({
-        publication_intent: PUBLICATION_INTENTS.find((v) => v === pubFilter),
-        control_status: CONTROL_STATUSES.find((v) => v === controlFilter),
-        lifecycle_state: LIFECYCLE_STATES.find((v) => v === lifecycleFilter),
-        cursor,
-      }),
+    queryFn: () => apiClient.listNodes({ ...filters, cursor }),
   });
 
-  const allItems = nodesQuery.data?.items ?? [];
-  const nextCursor = nodesQuery.data?.next_cursor ?? null;
-  const filteredItems = allItems.filter((node) => {
-    if (!search.trim()) return true;
-    const q = search.trim().toLowerCase();
-    return (
-      (node.name ?? '').toLowerCase().includes(q) ||
-      (node.region ?? '').toLowerCase().includes(q) ||
-      node.node_id.toLowerCase().includes(q)
-    );
+  // Control has no name search, so a search reads every node that fits the
+  // filters and matches here. Searching only the shown page would miss a node
+  // on a later page and still say that nothing matched.
+  const everyNodeQuery = useQuery({
+    queryKey: ['admin', 'nodes', 'every', pubFilter, controlFilter, lifecycleFilter],
+    queryFn: () =>
+      readAllPages((next) => apiClient.listNodes({ ...filters, ...pageQuery(next) })),
+    enabled: searching,
   });
+
+  const shownQuery = searching ? everyNodeQuery : nodesQuery;
+  const nextCursor = nodesQuery.data?.next_cursor ?? null;
+  const filteredItems = (shownQuery.data?.items ?? []).filter(
+    (node) =>
+      !searching ||
+      (node.name ?? '').toLowerCase().includes(searchText) ||
+      (node.region ?? '').toLowerCase().includes(searchText) ||
+      node.node_id.toLowerCase().includes(searchText),
+  );
+  const emptyKey: TranslationKey = shownQuery.isPending
+    ? 'admin.nodes.loading'
+    : shownQuery.isError
+      ? 'admin.nodes.loadFailed'
+      : searching
+        ? 'admin.nodes.noMatch'
+        : filtered
+          ? 'admin.nodes.noneInFilters'
+          : 'admin.nodes.noneYet';
 
   const renderDimensionBadge = (
     testId: string,
@@ -112,9 +135,9 @@ export function AdminNodesListPage(): React.ReactElement {
       </div>
 
       <ApiErrorAlert
-        error={nodesQuery.error}
+        error={shownQuery.error}
         testId="admin-nodes-error"
-        onRetry={loadRetry(nodesQuery.error, nodesQuery.refetch)}
+        onRetry={loadRetry(shownQuery.error, shownQuery.refetch)}
       />
 
       <div className="card">
@@ -193,6 +216,25 @@ export function AdminNodesListPage(): React.ReactElement {
           </div>
         </div>
 
+        {searching && everyNodeQuery.data && (
+          <p
+            className="text-muted"
+            role="status"
+            data-testid="nodes-search-scope"
+            style={{ margin: '0 0 0.75rem' }}
+          >
+            {listCutShort(everyNodeQuery.data)
+              ? t('admin.nodes.searchCutShort', {
+                  matched: filteredItems.length,
+                  read: everyNodeQuery.data.items.length,
+                })
+              : t('admin.nodes.searchScope', {
+                  matched: filteredItems.length,
+                  read: everyNodeQuery.data.items.length,
+                })}
+          </p>
+        )}
+
         <TableRegion label={t('nav.admin.nodes')} testId="nodes-table">
           <thead>
             <tr>
@@ -208,6 +250,18 @@ export function AdminNodesListPage(): React.ReactElement {
             </tr>
           </thead>
           <tbody>
+            {filteredItems.length === 0 && (
+              <tr>
+                <td
+                  colSpan={9}
+                  data-testid="nodes-empty-row"
+                  data-empty={emptyKey}
+                  style={{ textAlign: 'center', color: 'var(--text-muted)' }}
+                >
+                  {t(emptyKey)}
+                </td>
+              </tr>
+            )}
             {filteredItems.map((node) => {
               const health = deriveNodeHealthDimensions(node);
               const controlWords = inWords(
@@ -369,7 +423,7 @@ export function AdminNodesListPage(): React.ReactElement {
           </tbody>
         </TableRegion>
 
-        {(cursorHistory.length > 0 || nextCursor) && (
+        {!searching && (cursorHistory.length > 0 || nextCursor) && (
           <div
             style={{
               display: 'flex',

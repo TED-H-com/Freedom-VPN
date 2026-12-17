@@ -490,6 +490,10 @@ export const zhTW = {
   'admin.members.col.payment': '付款與停權',
   'admin.members.col.actions': '操作',
   'admin.members.manageBtn': '管理會員',
+  'admin.members.loading': '正在載入會員…',
+  'admin.members.loadFailed': '無法載入會員，請參閱上方錯誤訊息。',
+  'admin.members.noneYet': '尚無會員。會員第一次登入後會出現在這裡。',
+  'admin.members.noneInState': '沒有會員處於此資格狀態。',
 
   'admin.memberDetail.back': '← 返回會員列表',
   'admin.memberDetail.history': '此會員的稽核紀錄',
@@ -1337,6 +1341,15 @@ export const zhTW = {
   'admin.memberDetail.grants.withdrawConfirm': '撤回存取授權',
   'admin.memberDetail.grants.withdrawCancel': '保留授權',
   'admin.nodes.filter.searchPlaceholder': '名稱、地區或節點 ID',
+  'admin.nodes.loading': '正在載入節點…',
+  'admin.nodes.loadFailed': '無法載入節點，請參閱上方錯誤訊息。',
+  'admin.nodes.noneYet': '尚無節點。請新增節點啟用碼，新節點會以這組一次性啟用碼加入。',
+  'admin.nodes.noneInFilters': '目前篩選條件下無符合的節點。',
+  'admin.nodes.noMatch': '沒有節點的名稱、地區或 ID 包含搜尋文字。',
+  'admin.nodes.searchScope':
+    '已搜尋所有符合篩選條件的節點。符合：{read} 台中的 {matched} 台。',
+  'admin.nodes.searchCutShort':
+    '只搜尋了符合篩選條件的前 {read} 台節點，可能漏掉符合的節點。符合：{matched} 台。請用篩選條件縮小範圍。',
   'common.pagination.page': '第 {page} 頁',
   'common.unknown': '未知',
   'common.yes': '是',

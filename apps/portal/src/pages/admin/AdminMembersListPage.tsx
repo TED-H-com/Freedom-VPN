@@ -6,7 +6,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { MemberTierBadge } from '../../components/common/MemberTierBadge';
 import { PageNumber } from '../../components/common/PageNumber';
 import { UsageQualityBadges } from '../../components/common/UsageQualityBadges';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBytesDual } from '../../lib/decimal';
 import {
@@ -42,6 +42,13 @@ export function AdminMembersListPage(): React.ReactElement {
 
   const items = membersQuery.data?.items ?? [];
   const nextCursor = membersQuery.data?.next_cursor ?? null;
+  const emptyKey: TranslationKey = membersQuery.isPending
+    ? 'admin.members.loading'
+    : membersQuery.isError
+      ? 'admin.members.loadFailed'
+      : entitlementStateFilter(stateFilter)
+        ? 'admin.members.noneInState'
+        : 'admin.members.noneYet';
 
   return (
     <div data-testid="admin-members-list-page">
@@ -93,6 +100,18 @@ export function AdminMembersListPage(): React.ReactElement {
             </tr>
           </thead>
           <tbody>
+            {items.length === 0 && (
+              <tr>
+                <td
+                  colSpan={8}
+                  data-testid="members-empty-row"
+                  data-empty={emptyKey}
+                  style={{ textAlign: 'center', color: 'var(--text-muted)' }}
+                >
+                  {t(emptyKey)}
+                </td>
+              </tr>
+            )}
             {items.map((m) => (
               <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
                 <td>
