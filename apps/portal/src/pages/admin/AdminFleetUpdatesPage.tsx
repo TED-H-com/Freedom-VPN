@@ -19,6 +19,7 @@ import { useI18n } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { findRetryableFailure } from '../../lib/batchTarget';
+import { useCurrentBatchId } from '../../lib/currentBatch';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { architectureLabel } from '../../lib/nodeStateWords';
@@ -37,9 +38,6 @@ import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
 
-const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
-  ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
-  : '';
 const MOCK_FALLBACK_RELEASE_ID = MOCK_TOOLS_ENABLED
   ? '6d2797d0-b9a5-4724-96af-9b3039d351b1'
   : '';
@@ -77,7 +75,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     setSearchParams(next, { replace: true });
   };
 
-  const initialBatchId = searchParams.get('batch_id') ?? MOCK_FALLBACK_BATCH_ID;
+  const initialBatchId = searchParams.get('batch_id') ?? '';
   const [activeBatchId, setActiveBatchId] = useState<string>(initialBatchId);
   const [batchLookupInput, setBatchLookupInput] = useState<string>(initialBatchId);
   const [selectedTargetNodeId, setSelectedTargetNodeId] = useState<string>('');
@@ -120,6 +118,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
     enabled: !activeBatchId,
   });
+  // With no batch named, the page opens the current update: the batch the
+  // nodes an update reaches name, never an older one a revoked or retired node
+  // still names.
+  const currentBatch = useCurrentBatchId(
+    nodesForBatchDiscoveryQuery.data?.items,
+    !activeBatchId,
+  );
 
   // Every node, to count the nodes an update reaches: all that are not revoked
   // or retired (§13.1).
@@ -166,16 +171,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   });
 
   useEffect(() => {
-    if (!activeBatchId && nodesForBatchDiscoveryQuery.data) {
-      const discovered = nodesForBatchDiscoveryQuery.data.items.find(
-        (n) => n.update?.batch_id,
-      )?.update?.batch_id;
-      if (discovered) {
-        setActiveBatchId(discovered);
-        setBatchLookupInput(discovered);
-      }
+    const discovered = currentBatch.batchId;
+    if (!activeBatchId && discovered) {
+      setActiveBatchId(discovered);
+      setBatchLookupInput(discovered);
     }
-  }, [activeBatchId, nodesForBatchDiscoveryQuery.data]);
+  }, [activeBatchId, currentBatch.batchId]);
 
   useEffect(() => {
     const items = releasesQuery.data?.items ?? [];
@@ -204,7 +205,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   if (
     releasesQuery.isLoading ||
     !releasesQuery.data ||
-    (!activeBatchId && nodesForBatchDiscoveryQuery.isLoading) ||
+    // A batch just found among the nodes opens on the next render.
+    (!activeBatchId &&
+      (nodesForBatchDiscoveryQuery.isLoading ||
+        currentBatch.isLoading ||
+        Boolean(currentBatch.batchId))) ||
     (Boolean(activeBatchId) && batchQuery.isLoading)
   ) {
     return (
@@ -247,17 +252,22 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   ).length;
 
   // With no batch named, a failed node read means the page cannot tell whether
-  // an update is already running.
+  // an update is already running, and so does a failed read of the batches the
+  // nodes name when they name several.
+  const nodeReadFailed =
+    Boolean(nodesForBatchDiscoveryQuery.error) && !nodesForBatchDiscoveryQuery.data;
   const discoveryUnreadable =
-    !activeBatchId &&
-    Boolean(nodesForBatchDiscoveryQuery.error) &&
-    !nodesForBatchDiscoveryQuery.data;
-  // With no batch named and no node naming one, no update is running: the page
-  // says so rather than leaving the space under the lookup empty.
-  const noBatchRunning =
-    !activeBatchId &&
-    nodesForBatchDiscoveryQuery.data !== undefined &&
-    !nodesForBatchDiscoveryQuery.data.items.some((n) => n.update?.batch_id);
+    !activeBatchId && (nodeReadFailed || Boolean(currentBatch.error));
+  const discoveryError = nodeReadFailed
+    ? nodesForBatchDiscoveryQuery.error
+    : currentBatch.error;
+  const discoveryRefetch = nodeReadFailed
+    ? nodesForBatchDiscoveryQuery.refetch
+    : currentBatch.refetch;
+  // With no batch named and no node an update reaches naming one, no update is
+  // running: the page says so rather than leaving the space under the lookup
+  // empty.
+  const noBatchRunning = !activeBatchId && currentBatch.batchId === null;
 
   // Offer the retry when control reports a failed node it would retry. When
   // the check could not finish (it failed, or stopped before reading every
@@ -397,12 +407,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             {t('admin.updates.discoveryFailed')}
           </p>
           <ApiErrorAlert
-            error={nodesForBatchDiscoveryQuery.error}
+            error={discoveryError}
             testId="admin-updates-discovery-error"
-            onRetry={loadRetry(
-              nodesForBatchDiscoveryQuery.error,
-              nodesForBatchDiscoveryQuery.refetch,
-            )}
+            onRetry={loadRetry(discoveryError, discoveryRefetch)}
           />
         </div>
       )}

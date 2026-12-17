@@ -760,6 +760,25 @@ the portal names the last two in plain words.
 `TestAT06_AValidityOver30DaysIsRefusedInWords_*` in
 `src/pages/__tests__/admin_node_reinstall.test.tsx` check them.
 
+### 9zf. The current update (§13.1, §13.12, §18.1, UPD01)
+
+The overview's update card and the release and update page, when no batch is
+named in its address, open the current update. They find it in the node list:
+an update reaches every node that is not revoked or retired, and each such
+node names the batch of its current update job. A revoked or retired node
+keeps naming the batch it last ran, so both pages leave it out, and when the
+nodes name several batches, each is read and the one created last is the
+current update. With no such node naming a batch, the overview counts the
+nodes an update reaches that are not on their desired release, and the page
+says that no update is running. When the node list or one of the batches
+cannot be read, the overview says the count is unknown and the page says it
+could not check for a running update, each with a retry. Mock mode no longer
+opens a fixed batch: it finds the mock's batch through its nodes, as
+production does. `batchesNamedByLiveNodes`, `newestBatchId` and
+`useCurrentBatchId` in `src/lib/currentBatch.ts` do this, and the tests in
+`src/lib/__tests__/current_batch.test.ts` and
+`src/pages/__tests__/admin_current_batch.test.tsx` check it.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -5,15 +5,11 @@ import { apiClient, buildAdminOverviewViewModel } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
+import { useCurrentBatchId } from '../../lib/currentBatch';
 import { formatLocaleWithUtc } from '../../lib/datetime';
-import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 import { batchTargetsAddress } from '../../lib/updateWords';
-
-const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
-  ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
-  : null;
 
 // The update card counts the latest batch's failed, rolled-back and waiting
 // nodes; each state with a count opens the batch's targets in that state.
@@ -35,10 +31,10 @@ export function AdminOverviewPage(): React.ReactElement {
     queryKey: ['admin', 'members', 'all'],
     queryFn: () => readAllPages((cursor) => apiClient.listMembers(pageQuery(cursor))),
   });
-  const activeBatchId =
-    MOCK_FALLBACK_BATCH_ID ??
-    nodesQuery.data?.items.find((n) => n.update?.batch_id)?.update?.batch_id ??
-    null;
+  // The update card counts the current update: the batch the nodes an update
+  // reaches name, never an older one a revoked or retired node still names.
+  const currentBatch = useCurrentBatchId(nodesQuery.data?.items);
+  const activeBatchId = currentBatch.batchId ?? null;
   const batchQuery = useQuery({
     queryKey: ['admin', 'update-batch', activeBatchId],
     queryFn: () => apiClient.getUpdateBatch(activeBatchId!),
@@ -64,6 +60,7 @@ export function AdminOverviewPage(): React.ReactElement {
   if (
     nodesQuery.isLoading ||
     membersQuery.isLoading ||
+    currentBatch.isLoading ||
     !nodesQuery.data ||
     !membersQuery.data
   ) {
@@ -80,8 +77,11 @@ export function AdminOverviewPage(): React.ReactElement {
     batchQuery.data ?? null,
   );
   // A batch read that failed leaves the update count unknown: the count of
-  // nodes off their desired release would read as a real answer.
-  const batchUnreadable = Boolean(batchQuery.error) && !batchQuery.data;
+  // nodes off their desired release would read as a real answer. So does a
+  // failed read of the batches the nodes name, when they name several.
+  const batchUnreadable =
+    Boolean(currentBatch.error) || (Boolean(batchQuery.error) && !batchQuery.data);
+  const batchError = currentBatch.error ?? batchQuery.error;
 
   return (
     <div data-testid="admin-overview-page">
@@ -122,9 +122,12 @@ export function AdminOverviewPage(): React.ReactElement {
             {t('admin.overview.batchUnreadable')}
           </p>
           <ApiErrorAlert
-            error={batchQuery.error}
+            error={batchError}
             testId="admin-overview-batch-error"
-            onRetry={loadRetry(batchQuery.error, batchQuery.refetch)}
+            onRetry={loadRetry(
+              batchError,
+              currentBatch.error ? currentBatch.refetch : batchQuery.refetch,
+            )}
           />
         </div>
       ) : null}

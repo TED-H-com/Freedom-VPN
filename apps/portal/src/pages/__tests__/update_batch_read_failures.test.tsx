@@ -152,20 +152,15 @@ describe('an update batch that could not be read', () => {
     });
 
     it(`Test18_FleetUpdatesSaysItCouldNotCheckForARunningUpdate_${locale}`, async () => {
-      let nodesFailing = false;
+      let nodesFailing = true;
       server.use(
         http.get('/api/v1/admin/nodes', () =>
           nodesFailing ? unavailable('req-discovery-503') : undefined,
         ),
       );
       const user = userEvent.setup();
-      const { container } = renderAt('/admin/updates', locale);
-
       // With no batch named, the page looks for one among the nodes.
-      const lookup = await screen.findByTestId('batch-id-lookup-input');
-      nodesFailing = true;
-      await user.clear(lookup);
-      await user.click(screen.getByTestId('load-batch-btn'));
+      const { container } = renderAt('/admin/updates', locale);
 
       const failed = await screen.findByTestId('admin-updates-discovery-failed');
       expect(failed).toHaveTextContent(dict['admin.updates.discoveryFailed']);

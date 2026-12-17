@@ -271,8 +271,12 @@ export function buildAdminOverviewViewModel(
     ? latestBatch.counts.failed +
       latestBatch.counts.rolled_back +
       latestBatch.counts.waiting_online
-    : nodeItems.filter(
+    : // Without a batch, count the nodes an update reaches that are not on
+      // their desired release; a revoked or retired node gets no update.
+      nodeItems.filter(
         (n) =>
+          n.lifecycle_state !== 'revoked' &&
+          n.lifecycle_state !== 'retired' &&
           Boolean(n.releases.desired_release_id) &&
           n.releases.current_release_id !== n.releases.desired_release_id,
       ).length;
