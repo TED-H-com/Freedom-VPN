@@ -132,6 +132,21 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
     expect(checked).toBe(Object.keys(zhTW).length * 2);
   });
 
+  it('TestLocaleParity_ChineseTextAddressesTheReaderOneWay', () => {
+    // The Traditional Chinese screens address the reader with the polite 您.
+    // A screen that switches to 你 reads as if another product wrote it.
+    const texts: [string, string][] = Object.entries(zhTW);
+    for (const code of KNOWN_API_ERROR_CODES) {
+      texts.push([code, getUserErrorMessage(code, 'zh-TW')]);
+    }
+    let polite = 0;
+    for (const [key, text] of texts) {
+      expect(text, key).not.toContain('你');
+      if (text.includes('您')) polite += 1;
+    }
+    expect(polite).toBeGreaterThan(40);
+  });
+
   it('TestMEM01_ErrorsAMemberCanMeetUsePlainWords', () => {
     // Codes a member's own requests can return; node, release and admin codes are
     // only shown to admins.

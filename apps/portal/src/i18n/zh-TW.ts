@@ -386,7 +386,7 @@ export const zhTW = {
   'admin.enrollment.form.noGroups': '目前還沒有群組。之後可以再把這個節點加入群組：',
   'admin.enrollment.form.expiresHours':
     '啟用碼有效時數（小時，建議預設：預裝出貨 168 小時 / 7 天）',
-  'admin.enrollment.form.notes': '備註（可選，只供你自己參考）',
+  'admin.enrollment.form.notes': '備註（可選，只供您自己參考）',
   'admin.enrollment.form.submitBtn': '產生單次節點啟用碼',
   'admin.enrollment.oneTime.bannerTitle': '啟用碼已建立，只會顯示這一次。',
   'admin.enrollment.oneTime.securityNote':
@@ -481,7 +481,7 @@ export const zhTW = {
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.title': '方案與公平使用政策草稿編輯器',
   'admin.fup.noPolicyNote':
-    '目前還沒有發布公平使用政策。流量門檻與速率是你的營運決定，所以表單一開始是空的，請自行填寫。',
+    '目前還沒有發布公平使用政策。流量門檻與速率是您的營運決定，所以表單一開始是空的，請自行填寫。',
   'admin.fup.policyCodeLabel': '公平使用政策代碼',
   'admin.fup.modeLabel': '政策執行模式',
   'admin.fup.mode.shadow': '試算模式（只計算預期級距與影響，不調整速度）',
@@ -532,7 +532,7 @@ export const zhTW = {
   'admin.dns.reasonInput': '規則原因',
   'admin.dns.addRuleSubmit': '新增規則至草稿',
   'admin.dns.noRuleSetNote':
-    '目前還沒有網域規則集。新增第一條規則時，會以你選擇的代碼建立規則集。',
+    '目前還沒有網域規則集。新增第一條規則時，會以您選擇的代碼建立規則集。',
   'admin.dns.ruleSetCodeLabel': '規則集代碼（小寫英文字母、數字、- 與 _）',
   'admin.dns.previewTitle': '用使用中的規則檢查網域',
   'admin.dns.previewInput': '要檢查的網域',
@@ -576,24 +576,24 @@ export const zhTW = {
   'signInProblem.pageTitle': '登入問題',
   'signInProblem.notFinished.title': '登入沒有完成',
   'signInProblem.notFinished.body':
-    '登入已取消、等候太久，或被開啟了不只一次。你的帳號沒有任何變更。',
+    '登入已取消、等候太久，或被開啟了不只一次。您的帳號沒有任何變更。',
   'signInProblem.notAdmin.title': '這個帳號不是管理員',
   'signInProblem.notAdmin.body':
-    '管理員頁面需要具有管理員角色的帳號。你仍然可以使用會員頁面。',
+    '管理員頁面需要具有管理員角色的帳號。您仍然可以使用會員頁面。',
   'signInProblem.adminMfa.title': '管理員登入需要第二道驗證',
   'signInProblem.adminMfa.body':
-    '管理員登入需要第二道驗證，例如驗證器應用程式或安全金鑰。請先在你的登入服務啟用，再重新登入。',
+    '管理員登入需要第二道驗證，例如驗證器應用程式或安全金鑰。請先在您的登入服務啟用，再重新登入。',
   'signInProblem.tooMany.title': '登入次數過多',
   'signInProblem.tooMany.body': '這個帳號在短時間內登入太多次。請等候一分鐘後再登入。',
   'signInProblem.closed.title': '這個帳號已關閉',
   'signInProblem.closed.body': '這個帳號已關閉，因此無法再登入。',
   'signInProblem.unavailable.title': '無法完成登入',
   'signInProblem.unavailable.body': '登入時伺服器發生問題。請過幾分鐘再試一次。',
-  'signInProblem.unknown.body': '登入沒有完成。你可以再試一次。',
+  'signInProblem.unknown.body': '登入沒有完成。您可以再試一次。',
   'signInProblem.signInAgain': '重新登入',
   'signInProblem.signInAsAdmin': '以管理員身分重新登入',
   'signInProblem.memberPages': '前往會員頁面',
-  'common.localTimeHint': '換算為你的時區：{time}',
+  'common.localTimeHint': '換算為您的時區：{time}',
   'common.duration.day.one': '{n} 天',
   'common.duration.day.other': '{n} 天',
   'common.duration.hour.one': '{n} 小時',
@@ -1234,7 +1234,7 @@ export const zhTW = {
   'admin.fup.planInterval.month': '每月',
   'admin.fup.planInterval.year': '每年',
   'admin.fup.planPriceRefLabel': 'Stripe 價格 ID',
-  'admin.fup.planPriceRefHint': '你在 Stripe 為此方案建立的價格 ID，開頭是 price_。',
+  'admin.fup.planPriceRefHint': '您在 Stripe 為此方案建立的價格 ID，開頭是 price_。',
   'admin.fup.planExitGroupsLabel': '此方案會員可以使用的出口群組',
   'admin.fup.planGroupNotListed': '不在群組清單中',
   'admin.fup.planGroupsLoading': '正在載入出口群組…',
@@ -1243,7 +1243,7 @@ export const zhTW = {
   'admin.fup.planCreated': '已建立方案第 {revision} 版修訂。請在下方啟用，會員才會看到。',
   'admin.fup.planProblemsTitle': '請檢查以下欄位：',
   'admin.fup.overrideNoAdmin':
-    '這次登入沒有標明你的管理員身分，因此無法記錄是誰新增這個例外。請登出後再重新登入。',
+    '這次登入沒有標明您的管理員身分，因此無法記錄是誰新增這個例外。請登出後再重新登入。',
   'admin.memberDetail.grants.col.id': '授權 ID',
   'admin.memberDetail.grants.col.source': '來源',
   'admin.memberDetail.grants.source.adminGrant': '管理員授權',
