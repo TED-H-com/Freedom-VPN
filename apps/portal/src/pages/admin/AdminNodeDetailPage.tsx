@@ -27,6 +27,13 @@ import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { nodeCheckLabel } from '../../lib/nodeCheckWords';
 import { nodeErrorWords } from '../../lib/nodeErrorWords';
 import {
+  architectureLabel,
+  controlStatusLabel,
+  dataHealthLabel,
+  driftFieldLabel,
+  driftValueLabel,
+  platformOsLabel,
+  provisioningStateLabel,
   publicationIntentLabel,
   publicationObservedLabel,
   safetyStatusLabel,
@@ -540,6 +547,79 @@ export function AdminNodeDetailPage(): React.ReactElement {
 
       <ApiErrorAlert error={actionError} testId="node-action-error" />
 
+      {/* What the node reports about itself, each state in words (§5, §18.1) */}
+      <section className="card" data-testid="node-status-section">
+        <h2>{t('admin.nodeDetail.status.title')}</h2>
+        <dl className="form-grid">
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.control')}</dt>
+            <dd data-testid="node-status-control">
+              {inWords(controlStatusLabel(node.control_status), node.control_status)}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.dataHealth')}</dt>
+            <dd data-testid="node-status-data-health">
+              {inWords(dataHealthLabel(node.data_health), node.data_health)}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.nodeDetail.status.provisioning')}
+            </dt>
+            <dd data-testid="node-status-provisioning">
+              {inWords(
+                provisioningStateLabel(node.provisioning_state),
+                node.provisioning_state,
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.platform')}</dt>
+            <dd data-testid="node-status-platform">
+              {node.platform
+                ? t('admin.nodeDetail.status.platformValue', {
+                    os: inWords(platformOsLabel(node.platform.os), node.platform.os),
+                    version: node.platform.os_version,
+                    arch: inWords(
+                      architectureLabel(node.platform.arch),
+                      node.platform.arch,
+                    ),
+                  })
+                : t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.exitIpv4')}</dt>
+            <dd className="mono" data-testid="node-status-exit-ipv4">
+              {node.observed_exit_ipv4 ?? t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.exitIpv6')}</dt>
+            <dd className="mono" data-testid="node-status-exit-ipv6">
+              {node.observed_exit_ipv6 ?? t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.addedAt')}</dt>
+            <dd data-testid="node-status-added-at">
+              {formatLocaleWithUtc(node.created_at, locale)}
+            </dd>
+          </div>
+          {node.retired_at && (
+            <div>
+              <dt style={{ fontWeight: 600 }}>
+                {t('admin.nodeDetail.status.retiredAt')}
+              </dt>
+              <dd data-testid="node-status-retired-at">
+                {formatLocaleWithUtc(node.retired_at, locale)}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
+
       {/* Desired vs Observed comparison (§18.1, §18.3) */}
       <section className="card" data-testid="desired-vs-observed-section">
         <h2>{t('admin.nodeDetail.desiredVsObserved.title')}</h2>
@@ -684,9 +764,12 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <td className="mono" data-testid="observed-member-forwarding">
                 <div>
                   {t('admin.nodeDetail.forwardingObserved', {
-                    value: node.member_forwarding_observed
-                      ? t('common.yes')
-                      : t('common.no'),
+                    value:
+                      node.member_forwarding_observed == null
+                        ? t('common.notReported')
+                        : node.member_forwarding_observed
+                          ? t('common.yes')
+                          : t('common.no'),
                   })}
                 </div>
                 {nodeWithReasons.forwarding_block_reasons &&
@@ -741,22 +824,55 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     })
                   : t('admin.nodeDetail.capacityNotSet')}
               </td>
-              <td data-testid="node-safety-and-exit">
-                {t('admin.nodeDetail.safetyAndExit', {
+              <td data-testid="node-safety-check">
+                {t('admin.nodeDetail.safetyCheck', {
                   safety: inWords(
                     safetyStatusLabel(node.safety_status),
                     node.safety_status,
-                  ),
-                  ip: String(
-                    node.observed_exit_ipv4 ??
-                      node.observed_exit_ipv6 ??
-                      t('common.unknown'),
                   ),
                 })}
               </td>
             </tr>
           </tbody>
         </TableRegion>
+      </section>
+
+      {/* Fields where what the node or its route reports differs from the
+          target, as control records them (§17.4, §18.3) */}
+      <section className="card" data-testid="node-drift-section">
+        <h2>{t('admin.nodeDetail.drift.title')}</h2>
+        {node.drift.length === 0 ? (
+          <p className="text-muted" data-testid="node-drift-none">
+            {t('admin.nodeDetail.drift.none')}
+          </p>
+        ) : (
+          <TableRegion label={t('admin.nodeDetail.drift.title')}>
+            <thead>
+              <tr>
+                <th>{t('admin.nodeDetail.field.setting')}</th>
+                <th>{t('admin.nodeDetail.field.desired')}</th>
+                <th>{t('admin.nodeDetail.field.observed')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {node.drift.map((d, i) => (
+                <tr key={`${d.field}-${i}`} data-testid={`node-drift-row-${i}`}>
+                  <td>{inWords(driftFieldLabel(d.field), d.field)}</td>
+                  <td className="mono">
+                    {d.desired == null
+                      ? t('common.none')
+                      : inWords(driftValueLabel(d.field, d.desired), d.desired)}
+                  </td>
+                  <td className="mono">
+                    {d.observed == null
+                      ? t('common.notReported')
+                      : inWords(driftValueLabel(d.field, d.observed), d.observed)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableRegion>
+        )}
       </section>
 
       {/* Node Update Batch Target & Policy Evidence (§13.12, D-048) */}

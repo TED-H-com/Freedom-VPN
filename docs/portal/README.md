@@ -329,6 +329,26 @@ operation no node has confirmed shows its observed generation as `尚無` /
 `TestD077_*` in `src/pages/__tests__/admin_missing_words.test.tsx` cover both
 languages.
 
+### 9d. Node status and differences from the target (§18.1, NODE02)
+
+The node page opens with a node status card that names, in words, the node's
+connection to control, the check on its member traffic path
+(`data_health`), how far it has applied its own settings
+(`provisioning_state`), its system (for example `Ubuntu 24.04，ARM 64 位元` /
+`Ubuntu 24.04, ARM 64-bit`), the IPv4 and IPv6 exit addresses control has seen,
+when the node was added and, for a retired node, when it was retired. A value
+the node has not reported reads `尚未回報` / `Not yet reported`, and member
+forwarding the node never reported is no longer shown as `否` / `No`. The
+safety check cell no longer carries the exit address. A card below the target
+and reported state table lists each field control records as different from
+the target: the NetBird exit route, its settings, reading it back, and the new
+report a node owes after a restore. Route states read in words; read-back
+failures, settings fingerprints and restore notes show as control wrote them,
+and a field the portal does not know yet shows its name as control sends it.
+With no differences the card says `未記錄任何差異。` / `No differences recorded.`
+`TestNODE02_*` in `src/pages/__tests__/admin_node_status.test.tsx` covers both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

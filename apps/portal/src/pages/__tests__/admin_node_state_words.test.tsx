@@ -173,10 +173,14 @@ describe('admin node state words', () => {
           'admin.nodeDetail.peerRef'
         ].replace('{peer}', 'peer-test-node-01')})`,
       );
-      expect(screen.getByTestId('node-safety-and-exit').textContent).toBe(
-        dict['admin.nodeDetail.safetyAndExit']
-          .replace('{safety}', dict['node.safetyStatus.failed'])
-          .replace('{ip}', '203.0.113.10'),
+      expect(screen.getByTestId('node-safety-check').textContent).toBe(
+        dict['admin.nodeDetail.safetyCheck'].replace(
+          '{safety}',
+          dict['node.safetyStatus.failed'],
+        ),
+      );
+      expect(screen.getByTestId('node-status-exit-ipv4').textContent).toBe(
+        '203.0.113.10',
       );
 
       await assertAccessible(container);
@@ -188,11 +192,18 @@ describe('admin node state words', () => {
         observed_exit_ipv6: null,
       });
       renderAt(locale, `/admin/nodes/${OFFLINE_NODE_ID}`);
-      const cell = await screen.findByTestId('node-safety-and-exit');
+      const cell = await screen.findByTestId('node-safety-check');
       expect(cell.textContent).toBe(
-        dict['admin.nodeDetail.safetyAndExit']
-          .replace('{safety}', dict['node.safetyStatus.unknown'])
-          .replace('{ip}', dict['common.unknown']),
+        dict['admin.nodeDetail.safetyCheck'].replace(
+          '{safety}',
+          dict['node.safetyStatus.unknown'],
+        ),
+      );
+      expect(screen.getByTestId('node-status-exit-ipv4').textContent).toBe(
+        dict['common.notReported'],
+      );
+      expect(screen.getByTestId('node-status-exit-ipv6').textContent).toBe(
+        dict['common.notReported'],
       );
     });
   }

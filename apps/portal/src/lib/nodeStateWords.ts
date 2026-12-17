@@ -1,8 +1,12 @@
 import type {
+  Architecture,
   ControlStatus,
+  DataHealth,
   LifecycleState,
   NodeIncarnationRetireReason,
   NodeIncarnationState,
+  NodePlatform,
+  ProvisioningState,
   PublicationIntent,
   PublicationObserved,
   SafetyStatus,
@@ -30,6 +34,39 @@ const CONTROL_STATUS_LABELS: Readonly<Record<ControlStatus, TranslationKey>> = {
   online: 'node.controlStatus.online',
   stale: 'node.controlStatus.stale',
   offline: 'node.controlStatus.offline',
+};
+
+const DATA_HEALTH_LABELS: Readonly<Record<DataHealth, TranslationKey>> = {
+  unknown: 'node.dataHealth.unknown',
+  healthy: 'node.dataHealth.healthy',
+  degraded: 'node.dataHealth.degraded',
+  failed: 'node.dataHealth.failed',
+};
+
+const PROVISIONING_STATE_LABELS: Readonly<Record<ProvisioningState, TranslationKey>> = {
+  pending: 'node.provisioningState.pending',
+  applying: 'node.provisioningState.applying',
+  ready: 'node.provisioningState.ready',
+  failed: 'node.provisioningState.failed',
+};
+
+const PLATFORM_OS_LABELS: Readonly<Record<NodePlatform['os'], TranslationKey>> = {
+  ubuntu: 'node.platformOs.ubuntu',
+};
+
+const ARCHITECTURE_LABELS: Readonly<Record<Architecture, TranslationKey>> = {
+  amd64: 'node.architecture.amd64',
+  arm64: 'node.architecture.arm64',
+};
+
+// The fields control records when what a node or its route reports differs
+// from the target: the NetBird route checks and the fresh report a node owes
+// after a restore. A field added later shows as control names it.
+const DRIFT_FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
+  netbird_route: 'node.driftField.netbirdRoute',
+  netbird_route_config: 'node.driftField.netbirdRouteConfig',
+  netbird_route_evidence: 'node.driftField.netbirdRouteEvidence',
+  desired_state_restore_observation: 'node.driftField.restoreObservation',
 };
 
 const SAFETY_STATUS_LABELS: Readonly<Record<SafetyStatus, TranslationKey>> = {
@@ -106,6 +143,47 @@ export function publicationObservedLabel(code: string): TranslationKey | null {
 /** The words for a node's connection to control. */
 export function controlStatusLabel(code: string): TranslationKey | null {
   return lookup(CONTROL_STATUS_LABELS, code);
+}
+
+/** The words for the result of the checks on a node's member traffic path. */
+export function dataHealthLabel(code: string): TranslationKey | null {
+  return lookup(DATA_HEALTH_LABELS, code);
+}
+
+/** The words for how far a node has applied its local settings. */
+export function provisioningStateLabel(code: string): TranslationKey | null {
+  return lookup(PROVISIONING_STATE_LABELS, code);
+}
+
+/** The words for the operating system a node reports. */
+export function platformOsLabel(code: string): TranslationKey | null {
+  return lookup(PLATFORM_OS_LABELS, code);
+}
+
+/** The words for the processor type a node reports. */
+export function architectureLabel(code: string): TranslationKey | null {
+  return lookup(ARCHITECTURE_LABELS, code);
+}
+
+/** The words for what differs between a node's target and reported state. */
+export function driftFieldLabel(field: string): TranslationKey | null {
+  return lookup(DRIFT_FIELD_LABELS, field);
+}
+
+// The route differences carry publication states on one or both sides.
+const DRIFT_FIELDS_WITH_PUBLICATION_STATES: ReadonlySet<string> = new Set([
+  'netbird_route',
+  'netbird_route_evidence',
+]);
+
+/**
+ * The words for one side of a difference. Only the NetBird route differences
+ * carry publication states; every other value, such as a read-back failure,
+ * a settings fingerprint or a restore note, is shown as control wrote it.
+ */
+export function driftValueLabel(field: string, value: string): TranslationKey | null {
+  if (!DRIFT_FIELDS_WITH_PUBLICATION_STATES.has(field)) return null;
+  return publicationIntentLabel(value) ?? publicationObservedLabel(value);
 }
 
 /** The words for a node's isolation and policy check result. */

@@ -378,6 +378,11 @@ function buildInitialNodeDetails(): Record<string, NodeDetail> {
   safetyFailed.publication_observed = 'withdrawn';
   safetyFailed.safety_status = 'failed';
   safetyFailed.member_forwarding_observed = false;
+  // NetBird read-back found the published route missing, as control's route
+  // reconciliation records it.
+  safetyFailed.drift = [
+    { field: 'netbird_route', desired: 'published', observed: 'withdrawn' },
+  ];
   safetyFailed.group_ids = [PRIMARY_GROUP_ID];
   safetyFailed.member_group_ids = [PRIMARY_GROUP_ID];
   safetyFailed.resource_version = '19';
@@ -424,6 +429,7 @@ function buildInitialNodeDetails(): Record<string, NodeDetail> {
   offlineNode.data_health = 'unknown';
   offlineNode.safety_status = 'unknown';
   offlineNode.member_forwarding_observed = false;
+  offlineNode.drift = [];
   offlineNode.group_ids = [];
   offlineNode.member_group_ids = [];
   offlineNode.resource_version = '7';

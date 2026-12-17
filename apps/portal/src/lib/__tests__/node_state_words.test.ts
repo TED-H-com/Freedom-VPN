@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { en, type TranslationKey, zhTW } from '../../i18n';
 import {
+  architectureLabel,
   CONTROL_STATUSES,
   controlStatusLabel,
+  dataHealthLabel,
+  driftFieldLabel,
+  driftValueLabel,
   incarnationRetireReasonLabel,
   incarnationStateBadgeClass,
   incarnationStateLabel,
   LIFECYCLE_STATES,
   lifecycleStateLabel,
+  platformOsLabel,
+  provisioningStateLabel,
   PUBLICATION_INTENTS,
   publicationIntentLabel,
   publicationObservedLabel,
@@ -35,6 +41,24 @@ const CASES: Array<[string, (code: string) => TranslationKey | null, string[]]> 
     'lifecycle state',
     lifecycleStateLabel,
     ['enrolling', 'registered', 'revoked', 'retired'],
+  ],
+  ['traffic path check', dataHealthLabel, ['unknown', 'healthy', 'degraded', 'failed']],
+  [
+    'settings on the node',
+    provisioningStateLabel,
+    ['pending', 'applying', 'ready', 'failed'],
+  ],
+  ['system', platformOsLabel, ['ubuntu']],
+  ['processor type', architectureLabel, ['amd64', 'arm64']],
+  [
+    'difference from the target',
+    driftFieldLabel,
+    [
+      'netbird_route',
+      'netbird_route_config',
+      'netbird_route_evidence',
+      'desired_state_restore_observation',
+    ],
   ],
   ['install state', incarnationStateLabel, ['active', 'retired']],
   [
@@ -85,6 +109,26 @@ describe('node state words', () => {
     for (const v of PUBLICATION_INTENTS) expect(publicationIntentLabel(v)).not.toBeNull();
     for (const v of CONTROL_STATUSES) expect(controlStatusLabel(v)).not.toBeNull();
     for (const v of LIFECYCLE_STATES) expect(lifecycleStateLabel(v)).not.toBeNull();
+  });
+
+  it('TestNODE02_RouteDifferencesNamePublicationStatesAndKeepOtherValues', () => {
+    expect(driftValueLabel('netbird_route', 'published')).toBe(
+      publicationIntentLabel('published'),
+    );
+    expect(driftValueLabel('netbird_route', 'withdrawn')).toBe(
+      publicationObservedLabel('withdrawn'),
+    );
+    expect(driftValueLabel('netbird_route_evidence', 'unpublished')).toBe(
+      publicationIntentLabel('unpublished'),
+    );
+    // A read-back failure, a settings fingerprint and a restore note stay as
+    // control wrote them.
+    expect(
+      driftValueLabel('netbird_route_evidence', 'readback_failed:unavailable'),
+    ).toBeNull();
+    expect(driftValueLabel('netbird_route_config', '0a1b2c3d4e5f6071')).toBeNull();
+    expect(driftValueLabel('desired_state_restore_observation', 'published')).toBeNull();
+    expect(driftValueLabel('netbird_route', 'constructor')).toBeNull();
   });
 
   it('TestNODE02_InstallStatesHaveTheirOwnBadges', () => {
