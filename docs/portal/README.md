@@ -693,6 +693,21 @@ a sign-in page or a network that blocks outgoing connections.
 `TestAT06_AUsedCodeDropsTheLostCodeAdviceAndTheNetworkNote_*` in
 `src/pages/__tests__/admin_enrollment_words.test.tsx` check both languages.
 
+### 9zc. Keeping web protection working (§12.6, §18.4, AT21, DNS04)
+
+The member web protection page says how to keep protection working on the
+member's own devices: on Android, search the settings app for Private DNS and
+set it to Off (automatic mode also works, a provider hostname does not); in
+Chrome and Edge, turn off the secure DNS setting (Edge may instead use the
+current service provider); in Firefox, turn off DNS over HTTPS. It says that
+some apps use their own encrypted DNS that protection cannot cover, and that a
+browser or app needs a restart after a change. It also says plainly that a
+device or app set to use other DNS is not protected and that web protection is
+not a filter that cannot be bypassed.
+`TestAT21_WebProtectionSaysHowToTurnOffPrivateDnsAndSecureDns_*` and
+`TestDNS04_WebProtectionIsNotCalledAFilterThatCannotBeBypassed_*` in
+`src/pages/__tests__/member_dns_protection.test.tsx` check both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

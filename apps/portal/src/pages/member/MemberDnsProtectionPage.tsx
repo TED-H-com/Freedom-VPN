@@ -39,6 +39,23 @@ export function MemberDnsProtectionPage(): React.ReactElement {
         <p>{t('member.dns.limitationsBody')}</p>
       </section>
 
+      <section
+        className="card"
+        aria-labelledby="dns-keep-heading"
+        data-testid="dns-keep-card"
+      >
+        <h2 id="dns-keep-heading">{t('member.dns.keepTitle')}</h2>
+        <ul data-testid="dns-keep-steps">
+          <li>{t('member.dns.keepAndroid')}</li>
+          <li>{t('member.dns.keepChrome')}</li>
+          <li>{t('member.dns.keepEdge')}</li>
+          <li>{t('member.dns.keepFirefox')}</li>
+          <li>{t('member.dns.keepApps')}</li>
+        </ul>
+        <p>{t('member.dns.keepRestart')}</p>
+        <p data-testid="dns-keep-limit">{t('member.dns.keepLimit')}</p>
+      </section>
+
       <section className="card" aria-labelledby="dns-false-positive-heading">
         <h2 id="dns-false-positive-heading">{t('member.dns.falsePositiveTitle')}</h2>
         <p data-testid="dns-false-positive-body">

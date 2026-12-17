@@ -1046,6 +1046,21 @@ export const en: Record<TranslationKey, string> = {
     'When protection does not apply: Private DNS & encrypted DNS',
   'member.dns.limitationsBody':
     'If Android "Private DNS" is on, or your browser or an app uses its own encrypted DNS (DoH / DoT) or connects straight to an IP address, its lookups skip our DNS servers and web protection does not apply. After a rule change, existing system or browser caches and open connections may keep the old result until the cache expires or the app restarts.',
+  'member.dns.keepTitle': 'How to keep web protection working',
+  'member.dns.keepAndroid':
+    'Android: in the settings app, search for "Private DNS" and set it to "Off". Automatic mode also works, but a provider hostname sends every lookup to that provider instead of ours.',
+  'member.dns.keepChrome':
+    'Chrome: in the browser settings, find the secure DNS setting and turn it off.',
+  'member.dns.keepEdge':
+    'Edge: in the browser settings, find the secure DNS setting and turn it off, or choose to use your current service provider.',
+  'member.dns.keepFirefox':
+    'Firefox: in the browser settings, open the privacy and security section, find DNS over HTTPS and turn it off.',
+  'member.dns.keepApps':
+    'Other apps: some apps use their own encrypted DNS. Web protection cannot cover them unless the app lets you turn that off.',
+  'member.dns.keepRestart':
+    'After you change a setting, restart the browser or app so it stops using answers it already has.',
+  'member.dns.keepLimit':
+    'A device or app that is set to use other DNS is not protected, and we cannot stop that. Web protection helps against known bad domains; it is not a filter that cannot be bypassed.',
   'member.dns.falsePositiveTitle': 'Reporting false positives',
   'member.dns.falsePositiveBody':
     'If a legitimate domain is mistakenly blocked, please send the domain name (never send full URLs with private paths) to our operator team at {email} for allowlist review.',

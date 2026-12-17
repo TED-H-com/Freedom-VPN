@@ -967,6 +967,21 @@ export const zhTW = {
   'member.dns.limitationsTitle': '防護不生效的情況：私人 DNS 與加密 DNS',
   'member.dns.limitationsBody':
     '若您的手機開啟 Android「私人 DNS（Private DNS）」，或瀏覽器／應用程式自行使用加密 DNS（DoH / DoT）或直接連線 IP 位址，查詢就不會經過本服務的 DNS 伺服器，網站防護也不會生效。此外，規則更新後，作業系統與瀏覽器的既有快取或連線可能要等快取到期或重新啟動應用程式後才會套用新規則。',
+  'member.dns.keepTitle': '如何讓網站防護保持有效',
+  'member.dns.keepAndroid':
+    'Android：在「設定」中搜尋「私人 DNS」（Private DNS），將它設為「關閉」。設為「自動」也可以，但若填入其他供應商的主機名稱，所有查詢都會改送到該供應商，而不是我們的伺服器。',
+  'member.dns.keepChrome':
+    'Chrome：在瀏覽器設定中找到「使用安全 DNS」（Use secure DNS），將它關閉。',
+  'member.dns.keepEdge':
+    'Edge：在瀏覽器設定中找到「使用安全 DNS」（Use secure DNS），將它關閉，或選擇使用目前的服務供應商。',
+  'member.dns.keepFirefox':
+    'Firefox：在瀏覽器設定中開啟「隱私權與安全性」，找到「DNS over HTTPS」並將它關閉。',
+  'member.dns.keepApps':
+    '其他 App：有些 App 會使用自己的加密 DNS。除非該 App 允許您關閉這項功能，否則網站防護無法涵蓋它們。',
+  'member.dns.keepRestart':
+    '變更設定後，請重新啟動瀏覽器或 App，讓它不再沿用先前取得的查詢結果。',
+  'member.dns.keepLimit':
+    '設定為使用其他 DNS 的裝置或 App 不受保護，我們也無法阻止這種情況。網站防護有助於阻擋已知的惡意網域，但不是無法繞過的過濾器。',
   'member.dns.falsePositiveTitle': '誤擋回報與協助',
   'member.dns.falsePositiveBody':
     '若您發現正常網站遭誤擋，請記下完整網域名稱（不需提供完整瀏覽網址路徑）並聯繫管理團隊（{email}）進行允許清單審核。',
