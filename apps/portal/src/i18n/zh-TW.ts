@@ -437,10 +437,13 @@ export const zhTW = {
   'admin.nodeDetail.editForm.notes': '備註，例如節點來源（不影響存取權限）',
   'admin.nodeDetail.editForm.saveBtn': '儲存節點設定',
   'admin.nodeDetail.editForm.simulateConflictBtn': '模擬他人同時修改衝突（觸發 412）',
-  'admin.nodeDetail.errors.title': '節點最近一次回報的錯誤',
+  'admin.nodeDetail.errors.title': '節點最近回報的錯誤',
   'admin.nodeDetail.errors.empty': '目前無異常紀錄',
+  'admin.nodeDetail.errors.count': '共記錄 {count} 項錯誤，最新的在最前面。',
   'admin.nodeDetail.errors.badge': '錯誤',
   'admin.nodeDetail.errors.reference': '錯誤碼 {code}，回報時間：{time}',
+  'admin.nodeDetail.errors.referenceAtStep':
+    '錯誤碼 {code}，發生步驟：{stage}，回報時間：{time}',
 
   // Admin Add Node / Enrollment (§18.2)
   'admin.enrollment.subtitle':

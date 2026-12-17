@@ -25,3 +25,21 @@ export function nodeErrorWords(
   }
   return isKnownErrorCode(code) ? getUserErrorMessage(code, locale) : null;
 }
+
+/**
+ * A node's recent errors, newest first. Errors seen at the same moment keep
+ * the order they were listed in, so an error control adds after the node's
+ * own, such as the node not being serviceable, still follows them. A time
+ * that does not read as one sorts last.
+ */
+export function errorsNewestFirst<E extends { observed_at: string }>(
+  errors: readonly E[],
+): E[] {
+  return errors
+    .map((error, index) => {
+      const at = Date.parse(error.observed_at);
+      return { error, index, at: Number.isNaN(at) ? -Infinity : at };
+    })
+    .sort((a, b) => (a.at === b.at ? a.index - b.index : b.at - a.at))
+    .map(({ error }) => error);
+}

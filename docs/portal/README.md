@@ -1252,6 +1252,25 @@ node. `TestNODE01_NodeListNamesANodeFromItsRow_*`,
 `TestNODE01_NameDialog*` tests in `src/lib/__tests__/node_settings.test.ts`,
 cover both languages.
 
+### 9zzf. The node page lists its recent errors (§18.1, NODE02)
+
+The node page's `節點最近回報的錯誤` / `Recent errors from the node` section
+shows every error control has for the node, not only the first. Control can
+add its own error, such as the node not being serviceable, after the ones the
+node reported, so the newest comes first and errors seen at the same time keep
+the order they were listed in. With more than one, the section says
+`共記錄 {count} 項錯誤，最新的在最前面。` /
+`{count} errors recorded, newest first.`; the newest keeps its list of checks,
+and each earlier one shows its words, what the node sent and its reference
+line. Each reference line names the error code and the step the node was at,
+which is what an operator searches the node's logs for, and leaves the step
+out when the node named none.
+`TestNODE02_NodePageListsEveryRecentErrorNewestFirst_*` and
+`TestNODE02_NodePageSaysWhatEachErrorCodeMeans_*` in
+`src/pages/__tests__/admin_node_error_words.test.tsx`, and
+`TestNODE02_RecentErrorsReadNewestFirst` in
+`src/lib/__tests__/node_error_words.test.ts`, cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

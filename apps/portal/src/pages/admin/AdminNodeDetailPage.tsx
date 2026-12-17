@@ -10,6 +10,7 @@ import {
   isNodeLeaseExpired,
   isProvisionalLeaseWaitingCheck,
   type NodeDetailWithForwardingReasons,
+  type NodeError,
   type OperationResource,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -28,7 +29,7 @@ import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { nodeCheckLabel } from '../../lib/nodeCheckWords';
-import { nodeErrorWords } from '../../lib/nodeErrorWords';
+import { errorsNewestFirst, nodeErrorWords } from '../../lib/nodeErrorWords';
 import {
   architectureLabel,
   controlStatusLabel,
@@ -448,10 +449,43 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const summaryKey = `node.summary.${phraseCode}` as TranslationKey;
   const isRevokedOrRetired =
     node.lifecycle_state === 'revoked' || node.lifecycle_state === 'retired';
-  const latestError = node.recent_errors[0];
-  const latestErrorWords = latestError
-    ? nodeErrorWords(latestError.code, locale, t)
-    : null;
+  // Every error the node page has for the node, newest first: control can add
+  // its own, such as the node not being serviceable, after the node's.
+  const recentErrors = errorsNewestFirst<NodeError>(node.recent_errors);
+  const latestError = recentErrors[0];
+  const earlierErrors = recentErrors.slice(1);
+  const errorBadge = (error: NodeError, testId: string) => (
+    <span
+      className={`badge ${
+        error.code === 'AWAITING_MEMBER_GRANTS' ? 'badge-warning' : 'badge-danger'
+      }`}
+      style={{ marginRight: '0.5rem' }}
+      data-testid={testId}
+    >
+      {error.code === 'AWAITING_MEMBER_GRANTS'
+        ? t('admin.nodeDetail.provisionalLease.waitingStatus')
+        : t('admin.nodeDetail.errors.badge')}
+    </span>
+  );
+  const errorText = (error: NodeError): string => {
+    const words = nodeErrorWords(error.code, locale, t);
+    return words
+      ? `${words}${error.message ? ` (${error.message})` : ''}`
+      : error.message;
+  };
+  // The code and the step the node was at are what an operator searches its
+  // logs for; a node that names no step leaves the step out.
+  const errorReference = (error: NodeError): string =>
+    error.stage.trim()
+      ? t('admin.nodeDetail.errors.referenceAtStep', {
+          code: error.code,
+          stage: error.stage.trim(),
+          time: formatLocaleWithUtc(error.observed_at, locale),
+        })
+      : t('admin.nodeDetail.errors.reference', {
+          code: error.code,
+          time: formatLocaleWithUtc(error.observed_at, locale),
+        });
   const nodeWithReasons = node as NodeDetailWithForwardingReasons;
   const awaitingMemberGrants = isNodeAwaitingMemberGrants(nodeWithReasons);
   const leaseExpired = isNodeLeaseExpired(nodeWithReasons);
@@ -2085,38 +2119,24 @@ export function AdminNodeDetailPage(): React.ReactElement {
           </p>
         ) : (
           <div style={{ marginTop: '0.5rem' }}>
+            {earlierErrors.length > 0 ? (
+              <p className="text-muted" data-testid="node-errors-count">
+                {t('admin.nodeDetail.errors.count', { count: recentErrors.length })}
+              </p>
+            ) : null}
             <details style={{ marginBottom: '0.5rem' }}>
               <summary
                 style={{ cursor: 'pointer', fontWeight: 600 }}
                 data-testid="node-latest-error-summary"
               >
-                <span
-                  className={`badge ${
-                    latestError.code === 'AWAITING_MEMBER_GRANTS'
-                      ? 'badge-warning'
-                      : 'badge-danger'
-                  }`}
-                  style={{ marginRight: '0.5rem' }}
-                  data-testid="node-latest-error-badge"
-                >
-                  {latestError.code === 'AWAITING_MEMBER_GRANTS'
-                    ? t('admin.nodeDetail.provisionalLease.waitingStatus')
-                    : t('admin.nodeDetail.errors.badge')}
-                </span>
-                {latestErrorWords
-                  ? `${latestErrorWords}${
-                      latestError.message ? ` (${latestError.message})` : ''
-                    }`
-                  : latestError.message}
+                {errorBadge(latestError, 'node-latest-error-badge')}
+                {errorText(latestError)}
               </summary>
               <div
                 style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}
                 data-testid="node-latest-error-reference"
               >
-                {t('admin.nodeDetail.errors.reference', {
-                  code: latestError.code,
-                  time: formatLocaleWithUtc(latestError.observed_at, locale),
-                })}
+                {errorReference(latestError)}
               </div>
               <div
                 style={{
@@ -2143,6 +2163,34 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   .join(t('admin.nodeDetail.checkResultSeparator')) || t('common.none')}
               </div>
             </details>
+            {earlierErrors.length > 0 ? (
+              <ul
+                data-testid="node-earlier-errors"
+                style={{ listStyle: 'none', padding: 0, margin: 0 }}
+              >
+                {earlierErrors.map((error, index) => (
+                  <li
+                    key={`${index}-${error.code}`}
+                    data-testid={`node-error-${index + 1}`}
+                    style={{ marginBottom: '0.5rem' }}
+                  >
+                    <div
+                      style={{ fontWeight: 600 }}
+                      data-testid={`node-error-summary-${index + 1}`}
+                    >
+                      {errorBadge(error, `node-error-badge-${index + 1}`)}
+                      {errorText(error)}
+                    </div>
+                    <div
+                      style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}
+                      data-testid={`node-error-reference-${index + 1}`}
+                    >
+                      {errorReference(error)}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         )}
       </section>
