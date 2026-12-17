@@ -146,6 +146,28 @@ function rulesWithOwnColours(): string[] {
   return selectors;
 }
 
+// The rules inside the block for a forced-colours mode, by selector.
+const FORCED_BLOCK =
+  /@media\s*\(forced-colors:\s*active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/.exec(STYLES);
+const FORCED_RULES = new Map<string, string>();
+for (const rule of (FORCED_BLOCK?.[1] ?? '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  for (const selector of (rule[1] ?? '').split(',')) {
+    FORCED_RULES.set(selector.trim(), rule[2] ?? '');
+  }
+}
+
+// Shapes the screens draw only with a background, on an empty element: the
+// usage page's day bars and the menu button's icon.
+const BACKGROUND_ONLY: ReadonlyArray<readonly [string, string]> = [
+  ['usage-chart-bar', 'pages/member/MemberUsagePage.tsx'],
+  ['nav-toggle-icon', 'components/layout/AppLayout.tsx'],
+];
+const SYSTEM_COLOUR = /^(?:Canvas|CanvasText|ButtonText|ButtonFace|Highlight|LinkText)$/;
+
+function declared(body: string, property: string): string | undefined {
+  return new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+);`).exec(body)?.[1]?.trim();
+}
+
 describe('the portal follows the system colour setting', () => {
   it('Test18_ThePageFollowsTheSystemLightOrDarkSetting', () => {
     expect(LIGHT_RULE?.[1]).toMatch(/color-scheme:\s*light dark;/);
@@ -169,6 +191,26 @@ describe('the portal follows the system colour setting', () => {
 
   it('Test18_FocusAndFieldOutlinesStandOutInBothColourSchemes', () => {
     expect(tooFaint(OUTLINE_PAIRS, 3)).toEqual([]);
+  });
+
+  it('Test18_ShapesDrawnOnlyByTheirBackgroundStayVisibleInForcedColours', () => {
+    expect(FORCED_BLOCK, 'a block for a forced-colours mode').not.toBeNull();
+    for (const [name, screen] of BACKGROUND_ONLY) {
+      expect(
+        readFileSync(join(SRC, screen), 'utf8'),
+        `${screen} draws ${name}`,
+      ).toContain(name);
+      const body = FORCED_RULES.get(`.${name}`) ?? '';
+      expect(declared(body, 'forced-color-adjust'), name).toBe('none');
+      expect(declared(body, 'background'), name).toMatch(SYSTEM_COLOUR);
+    }
+    // The dashed outline of a day that is not final keeps a theme colour too,
+    // since the bar no longer takes the theme's colours by itself.
+    const partial = FORCED_RULES.get('.usage-chart-bar-partial') ?? '';
+    expect(declared(partial, 'border-color')).toMatch(SYSTEM_COLOUR);
+    expect(declared(partial, 'background')).toMatch(SYSTEM_COLOUR);
+    const icon = FORCED_RULES.get('.nav-toggle-icon') ?? '';
+    expect(declared(icon, 'box-shadow')?.match(/ButtonText/g)).toHaveLength(2);
   });
 
   it('Test18_OnlyTheTopBarAndDialogShadowKeepFixedColours', () => {

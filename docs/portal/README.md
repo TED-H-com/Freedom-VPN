@@ -1395,6 +1395,21 @@ from the stylesheet itself, and
 in the light colours (`colorScheme: 'light'` in
 `e2e/readme-screenshots.config.ts`).
 
+### 9zzl. Usage bars and the menu icon stay visible in a contrast theme (§18.1, §18.4)
+
+A forced-colours mode, such as a Windows contrast theme, replaces every
+background colour with the theme's own and drops shadows. Text, borders and
+outlines then take the theme's colours by themselves, but two shapes are drawn
+only by their background and would vanish: the day bars of the usage chart
+(section 9zzj) and the three lines of the narrow-screen menu button
+(section 9zzi). A `forced-colors: active` block at the end of `src/styles.css`
+draws them in the theme's text colours instead (`CanvasText` for the bars,
+`ButtonText` for the icon), and keeps the dashed outline of a day that is not
+final in the theme's text colour on the theme's background.
+`Test18_ShapesDrawnOnlyByTheirBackgroundStayVisibleInForcedColours` in
+`src/lib/__tests__/colour_scheme.test.ts` checks both shapes, and that the
+screens still draw them.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

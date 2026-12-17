@@ -865,3 +865,27 @@ a:hover {
     min-height: 44px;
   }
 }
+
+/* A forced-colours mode, such as a Windows contrast theme, replaces every
+   background with the theme's own and drops shadows. The usage bars and the
+   menu icon are drawn only by their background, so they take the theme's
+   text colours instead of disappearing (colour_scheme.test.ts). */
+@media (forced-colors: active) {
+  .usage-chart-bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .usage-chart-bar-partial {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .nav-toggle-icon {
+    forced-color-adjust: none;
+    background: ButtonText;
+    box-shadow:
+      0 -6px 0 ButtonText,
+      0 6px 0 ButtonText;
+  }
+}
