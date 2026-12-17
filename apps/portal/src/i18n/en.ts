@@ -1022,6 +1022,8 @@ export const en: Record<TranslationKey, string> = {
     'No exit is available to you right now. Exits appear here while your service is active and the operator has published exits for your plan.',
 
   'member.devices.quotaSummary': 'Authorized device quota: {used} / {limit} devices',
+  'member.devices.limitReached':
+    'All {limit} of your device places are in use. A new device can still sign in to the app, but it gets no exit until you revoke one of the devices below. The service then authorizes the new device the next time it checks for new devices.',
   'member.devices.quotaHelp':
     'If you reach your device limit, you can revoke an old or lost device here and connect your new device once the revocation is done. You can only view and revoke your own devices.',
   'member.devices.col.name': 'Device name / Platform',

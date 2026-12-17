@@ -38,6 +38,8 @@ const COPY = {
     authorizedPrefix: 'Authorized: ',
     revokedPrefix: 'Revoked: ',
     empty: 'No device has signed in with this account yet.',
+    limitReached:
+      'All 3 of your device places are in use. A new device can still sign in to the app, but it gets no exit until you revoke one of the devices below. The service then authorizes the new device the next time it checks for new devices.',
   },
   'zh-TW': {
     page1: '第 1 頁',
@@ -46,6 +48,8 @@ const COPY = {
     authorizedPrefix: '授權時間：',
     revokedPrefix: '撤銷時間：',
     empty: '此帳號尚無裝置登入。',
+    limitReached:
+      '您的 3 個裝置名額已全部使用。新裝置仍可登入應用程式，但在您撤銷下方其中一台裝置之前無法使用出口。撤銷後，服務下次檢查新裝置時就會授權這台新裝置。',
   },
 } as const;
 
@@ -273,6 +277,36 @@ describe('member device list pages and times', () => {
       expect(screen.getByTestId('member-devices-page-number').textContent).toBe(
         copy.page1,
       );
+    }, 20000);
+
+    it(`TestMEM02_AFullAllowanceSaysWhatHappensToANewDevice_${locale}`, async () => {
+      server.use(
+        http.get('/api/v1/member/devices', () =>
+          HttpResponse.json({
+            ...(list(
+              [
+                device(FIRST_PAGE_PHONE_ID, 'Phone'),
+                device(FIRST_PAGE_LAPTOP_ID, 'Laptop'),
+                device(SECOND_PAGE_ID, 'Tablet'),
+              ],
+              null,
+            ) as object),
+            device_limit: 3,
+            authorized_count: 3,
+          }),
+        ),
+      );
+      const { container } = renderDevices(locale);
+      const warning: HTMLElement = await screen.findByTestId('device-limit-warning');
+      expect(warning.textContent).toBe(copy.limitReached);
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestMEM02_ADeviceListWithRoomShowsNoFullAllowanceWarning_${locale}`, async () => {
+      const { container } = renderDevices(locale);
+      await screen.findByTestId('device-quota-badge');
+      expect(screen.queryByTestId('device-limit-warning')).toBeNull();
+      await assertAccessible(container);
     }, 20000);
 
     it(`TestMEM02_NoDevicesSaysHowToAddOne_${locale}`, async () => {

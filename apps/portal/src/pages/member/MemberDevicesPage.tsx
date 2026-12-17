@@ -150,10 +150,7 @@ export function MemberDevicesPage(): React.ReactElement {
           role="status"
           data-testid="device-limit-warning"
         >
-          {t('member.devices.quotaSummary', {
-            used: authorized_count,
-            limit: device_limit,
-          })}
+          {t('member.devices.limitReached', { limit: device_limit })}
         </div>
       )}
 

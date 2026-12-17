@@ -945,6 +945,8 @@ export const zhTW = {
     '目前沒有可用的出口節點。服務啟用且營運方已為您的方案發布出口節點後，會顯示在這裡。',
 
   'member.devices.quotaSummary': '已授權裝置名額使用量：{used} / {limit} 台',
+  'member.devices.limitReached':
+    '您的 {limit} 個裝置名額已全部使用。新裝置仍可登入應用程式，但在您撤銷下方其中一台裝置之前無法使用出口。撤銷後，服務下次檢查新裝置時就會授權這台新裝置。',
   'member.devices.quotaHelp':
     '若已達方案裝置上限，您可在此撤銷不再使用或遺失的舊裝置，待撤銷完成後即可登錄新裝置。您只能管理及撤銷自己的裝置。',
   'member.devices.col.name': '裝置名稱 ／ 平台',
