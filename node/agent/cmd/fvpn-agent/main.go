@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
 	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
@@ -34,6 +35,8 @@ func main() {
 		fmt.Println(buildinfo.Line("fvpn-agent"))
 	case "usage":
 		os.Exit(usageCommand(os.Args[2:]))
+	case "status":
+		os.Exit(statusCommand(os.Args[2:], os.Stdout, os.Stderr, time.Now))
 	default:
 		usage()
 		os.Exit(2)
@@ -46,6 +49,7 @@ func usageTo(w io.Writer) {
 	fmt.Fprintln(w, "usage: fvpn-agent enroll -config path -token-file path|-")
 	fmt.Fprintln(w, "       fvpn-agent run|step -config path")
 	fmt.Fprintln(w, "       fvpn-agent usage snapshot -config path [-json]")
+	fmt.Fprintln(w, "       fvpn-agent status -config path")
 	fmt.Fprintln(w, "       fvpn-agent version")
 }
 

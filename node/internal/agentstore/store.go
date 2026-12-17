@@ -24,6 +24,23 @@ var ErrStaleGeneration = errors.New("agentstore: stale desired-state generation"
 type Store struct {
 	db   *sql.DB
 	path string
+	// rd is set only inside View, where every read goes through one
+	// read transaction. Elsewhere reads use db.
+	rd queryer
+}
+
+// queryer is the read side that *sql.DB and *sql.Tx share.
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// q is where read methods send their queries.
+func (s *Store) q() queryer {
+	if s.rd != nil {
+		return s.rd
+	}
+	return s.db
 }
 
 // Open creates or opens the database at path. The parent directory is 0700

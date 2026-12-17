@@ -8,4 +8,7 @@
 // Writes use WAL and synchronous=FULL. A safety decision is committed before
 // the agent acknowledges it. The private key, the enrollment token and the
 // NetBird setup key are not stored here.
+//
+// OpenReadOnly is for status reads beside a running agent: it never creates,
+// migrates or writes the database, and View reads one consistent snapshot.
 package agentstore
