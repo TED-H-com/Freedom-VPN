@@ -1169,6 +1169,32 @@ Typed text never reaches control as a member ID.
 `TestMEM01_DeviceListMemberFilterShowsWhyItCouldNotLook_*` in
 `src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
 
+### 9zzc. Publishing says what members will see (§18.2, NODE01)
+
+Before a node is published, its publish dialog on the node list (section 9zj)
+and the publication section of its node page show `會員會看到的內容` /
+`What members will see`: the name members see in their exit list, its region,
+and the member groups that can choose it. The dialog shows the node's own
+groups; the node page shows the groups ticked there, and follows the boxes as
+they change. Control publishes a node that has no name, no region or no
+member group, so the screen says what that means first:
+
+- No member group: no member could choose the exit once it is published.
+- No name or no region: members would see a blank where it should be. The
+  warning says where to set both, on the node page or in the node settings
+  further down the same page.
+
+The warnings inform; publishing still goes ahead when the operator chooses
+to. Unpublishing and stopping forwarding show none of it, and neither does a
+revoked or retired node's page.
+`TestNODE01_NodeListPublishSaysWhatMembersWillSee_*`,
+`TestNODE01_NodeListPublishWarnsWhenNoMemberCouldChooseTheExit_*`,
+`TestNODE01_NodePageSaysWhatMembersWillSeeOfTheTickedGroups_*`,
+`TestNODE01_NodePageSaysWhereToNameAnUnnamedNode_*` and
+`TestNODE01_RevokedNodePageShowsNoPublishPreview_*` in
+`src/pages/__tests__/admin_node_publish_preview.test.tsx` cover both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

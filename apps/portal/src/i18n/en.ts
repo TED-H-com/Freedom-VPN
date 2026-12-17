@@ -315,6 +315,18 @@ export const en: Record<TranslationKey, string> = {
     'Change accepted for {node}. The steps below show when it takes effect.',
   'admin.nodes.noName': 'No name given',
   'admin.nodes.noRegion': 'No region given',
+  'admin.exitPreview.title': 'What members will see',
+  'admin.exitPreview.name': 'Name in the exit list',
+  'admin.exitPreview.region': 'Region',
+  'admin.exitPreview.groups': 'Member groups that can choose it',
+  'admin.exitPreview.noGroupOnNode':
+    'This node has no member group, so no member could choose its exit once it is published.',
+  'admin.exitPreview.noGroupTicked':
+    'No group is ticked, so no member could choose this exit once it is published.',
+  'admin.exitPreview.unnamedOnNodePage':
+    'Members choose an exit by its name and region, and this node is missing at least one of them. You can set both on its node page.',
+  'admin.exitPreview.unnamedHere':
+    'Members choose an exit by its name and region, and this node is missing at least one of them. You can set both in the node settings further down this page.',
   'node.publicationIntent.published': 'Published',
   'node.publicationIntent.unpublished': 'Not published',
   'node.publicationIntent.disabled': 'Disabled',

@@ -14,6 +14,7 @@ import {
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
+import { ExitMemberPreview } from '../../components/common/ExitMemberPreview';
 import { ModalDialog } from '../../components/common/ModalDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
@@ -436,6 +437,16 @@ export function AdminNodesListPage(): React.ReactElement {
                 <p key={key}>{t(key)}</p>
               ))}
             </div>
+            {pending.action.kind === 'published' && (
+              <ExitMemberPreview
+                name={pending.node.name}
+                region={pending.node.region}
+                groupNames={pending.node.member_group_ids.map(groupName)}
+                noGroupWarning="admin.exitPreview.noGroupOnNode"
+                unnamedWarning="admin.exitPreview.unnamedOnNodePage"
+                testId="node-row-action-member-view"
+              />
+            )}
             <div className="form-group">
               <label htmlFor="node-row-action-reason">{t(pending.action.reason)}</label>
               <input

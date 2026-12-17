@@ -298,6 +298,18 @@ export const zhTW = {
   'admin.nodes.rowAction.started': '「{node}」的變更已受理，下方步驟會顯示何時生效。',
   'admin.nodes.noName': '未提供名稱',
   'admin.nodes.noRegion': '未提供地區',
+  'admin.exitPreview.title': '會員會看到的內容',
+  'admin.exitPreview.name': '出口清單中的名稱',
+  'admin.exitPreview.region': '地區',
+  'admin.exitPreview.groups': '可選用的會員群組',
+  'admin.exitPreview.noGroupOnNode':
+    '這個節點沒有任何會員群組，上架後沒有會員能選用它的出口。',
+  'admin.exitPreview.noGroupTicked':
+    '目前沒有勾選任何群組，上架後沒有會員能選用這個出口。',
+  'admin.exitPreview.unnamedOnNodePage':
+    '會員依名稱與地區選擇出口，而這個節點至少缺少其中一項。您可以在節點頁面設定這兩項。',
+  'admin.exitPreview.unnamedHere':
+    '會員依名稱與地區選擇出口，而這個節點至少缺少其中一項。您可以在本頁下方的節點設定中設定這兩項。',
   'node.publicationIntent.published': '已上架',
   'node.publicationIntent.unpublished': '未上架',
   'node.publicationIntent.disabled': '已停用',

@@ -14,6 +14,7 @@ import {
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
+import { ExitMemberPreview } from '../../components/common/ExitMemberPreview';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
@@ -1212,6 +1213,17 @@ export function AdminNodeDetailPage(): React.ReactElement {
             </div>
           )}
         </div>
+
+        {!isRevokedOrRetired && (
+          <ExitMemberPreview
+            name={node.name}
+            region={node.region}
+            groupNames={selectedGroupIds.map(resolveGroupLabel)}
+            noGroupWarning="admin.exitPreview.noGroupTicked"
+            unnamedWarning="admin.exitPreview.unnamedHere"
+            testId="node-publication-member-view"
+          />
+        )}
 
         <div className="form-group" style={{ marginTop: '0.75rem' }}>
           <label htmlFor="node-publication-reason">
