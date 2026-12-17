@@ -241,7 +241,7 @@ func (b *Browser) login(w http.ResponseWriter, r *http.Request) {
 	}
 	f := Flow{State: randomToken(), Browser: randomToken(), Nonce: randomToken(), Verifier: oauth2.GenerateVerifier(), Role: requestedRole, ReturnTo: returnPath(r.URL.Query().Get("return_to")), Expires: time.Now().UTC().Add(b.config.LoginTTL)}
 	if e := b.store.SaveFlow(r.Context(), f); e != nil {
-		apierr.Write(w, r, apierr.New(apierr.DependencyUnavailable, "Login unavailable."))
+		refuse(w, r, problemUnavailable, apierr.New(apierr.DependencyUnavailable, "Login unavailable."))
 		return
 	}
 	cookie(w, flowCookie, f.Browser, int(b.config.LoginTTL.Seconds()))
@@ -249,7 +249,9 @@ func (b *Browser) login(w http.ResponseWriter, r *http.Request) {
 }
 func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	fail := func() { apierr.Write(w, r, apierr.New(apierr.Unauthenticated, "Login verification failed.")) }
+	fail := func() {
+		refuse(w, r, problemNotFinished, apierr.New(apierr.Unauthenticated, "Login verification failed."))
+	}
 	state := r.URL.Query().Get("state")
 	browser := cookieValue(r, flowCookie)
 	cookie(w, flowCookie, "", -1)
@@ -313,7 +315,7 @@ func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if role == Admin && !hasAdminClaim {
-		apierr.Write(w, r, apierr.New(apierr.Forbidden, "Administrator role required."))
+		refuse(w, r, problemNotAdmin, apierr.New(apierr.Forbidden, "Administrator role required."))
 		return
 	}
 	mfa := acr != "" && slices.Contains(b.config.MFAACR, acr)
@@ -335,7 +337,7 @@ func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if role == Admin && !mfa {
-		apierr.Write(w, r, apierr.New(apierr.Forbidden, "Administrator MFA required."))
+		refuse(w, r, problemAdminMFA, apierr.New(apierr.Forbidden, "Administrator MFA required."))
 		return
 	}
 	if delay := b.allowSubject(id.Issuer + "\x00" + b.config.ClientID + "\x00" + id.Subject); delay > 0 {
@@ -345,7 +347,7 @@ func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 		if counter != nil {
 			counter.WithLabelValues("login", "subject").Inc()
 		}
-		apierr.Write(w, r, apierr.New(apierr.RateLimited, "Rate limit exceeded.").WithRetryAfter(delay))
+		refuse(w, r, problemTooMany, apierr.New(apierr.RateLimited, "Rate limit exceeded.").WithRetryAfter(delay))
 		return
 	}
 	if len(label) > 200 {
@@ -362,7 +364,7 @@ func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	_, e = b.store.Login(r.Context(), Identity{Issuer: id.Issuer, ClientScope: b.config.ClientID, Subject: id.Subject, Label: label, Role: role, MFA: mfa, AuthTime: at, Expires: id.Expiry}, newToken, cookieValue(r, cookieNameForRole(role)), b.config.Absolute, requestID)
 	if e != nil {
-		apierr.Write(w, r, e)
+		refuse(w, r, loginProblem(e), e)
 		return
 	}
 	cookie(w, cookieNameForRole(role), newToken, int(b.config.Absolute.Seconds()))

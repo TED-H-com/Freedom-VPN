@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { RoleGuard, SessionCheckInProgress } from './components/layout/RoleGuard';
 import { useSession } from './context/SessionContext';
 import { NotFoundPage } from './pages/common/NotFoundPage';
+import { SignInProblemPage } from './pages/common/SignInProblemPage';
 import { AdminAddNodePage } from './pages/admin/AdminAddNodePage';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminDevicesListPage } from './pages/admin/AdminDevicesListPage';
@@ -48,6 +49,8 @@ export function AppRoutes(): React.ReactElement {
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<RootRedirect />} />
+          {/* Control sends a browser here when it refuses a sign-in; no sign-in is needed to read it. */}
+          <Route path="sign-in-problem" element={<SignInProblemPage />} />
 
           {/* Admin routes guarded by RoleGuard */}
           <Route

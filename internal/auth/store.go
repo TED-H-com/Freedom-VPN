@@ -17,6 +17,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// errAccountClosed marks the refusal of a sign-in to a closed account, so the
+// callback can tell it apart from the other forbidden answers, which share
+// its code. It is only a cause and never reaches the caller.
+var errAccountClosed = errors.New("auth: account is closed")
+
+func accountClosed() *apierr.Error {
+	return apierr.New(apierr.Forbidden, "Account is closed.").WithCause(errAccountClosed)
+}
+
 type Flow struct {
 	State, Browser, Nonce, Verifier string
 	Role                            Role
@@ -162,7 +171,7 @@ func insertOrSelectMemberBinding(ctx context.Context, tx pgx.Tx, i Identity, raw
 			return uuid.Nil, false, apierr.New(apierr.Forbidden, "Identity binding is ambiguous.")
 		}
 		if rechecked[0].closed {
-			return uuid.Nil, false, apierr.New(apierr.Forbidden, "Account is closed.")
+			return uuid.Nil, false, accountClosed()
 		}
 		if rechecked[0].clientScope != i.ClientScope {
 			if err = updateMemberBindingScope(ctx, tx, rechecked[0].memberID, rechecked[0].bindingID, i.Role, i.ClientScope, request); err != nil {
@@ -218,7 +227,7 @@ func (s PostgresStore) Login(ctx context.Context, i Identity, token, old string,
 		}
 		if len(found) == 1 {
 			if found[0].closed {
-				return apierr.New(apierr.Forbidden, "Account is closed.")
+				return accountClosed()
 			}
 			p.ID = found[0].memberID
 			if found[0].clientScope != i.ClientScope {

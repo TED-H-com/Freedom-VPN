@@ -145,6 +145,16 @@ export function buildLoginUrl(
 }
 
 /**
+ * `/auth/login` with no page and no role, for starting over after a refused
+ * sign-in: control picks the role from the account and lands on the start
+ * address, which sends an administrator to the administrator pages and
+ * everyone else to the member pages.
+ */
+export function buildFreshLoginUrl(authBaseUrl?: string): string {
+  return `${getAuthBaseUrl(authBaseUrl)}/login`;
+}
+
+/**
  * Performs a full-page browser redirect to `/auth/login?return_to=<relative path>`.
  */
 export function redirectToLogin(

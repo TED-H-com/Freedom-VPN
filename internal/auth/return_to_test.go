@@ -166,6 +166,13 @@ func newReturnToBrowser(t *testing.T) (*fakeIdP, *memoryStore, *http.ServeMux) {
 // subject and roles, and returns the callback's answer.
 func signIn(t *testing.T, idp *fakeIdP, mux *http.ServeMux, loginPath, subject string, roles []string) *httptest.ResponseRecorder {
 	t.Helper()
+	return signInAccepting(t, idp, mux, loginPath, subject, roles, "")
+}
+
+// signInAccepting is signIn with the callback request's Accept header set to
+// accept, as a browser's page navigation sets it; "" sends none.
+func signInAccepting(t *testing.T, idp *fakeIdP, mux *http.ServeMux, loginPath, subject string, roles []string, accept string) *httptest.ResponseRecorder {
+	t.Helper()
 	login := httptest.NewRecorder()
 	mux.ServeHTTP(login, httptest.NewRequest("GET", loginPath, nil))
 	if login.Code != http.StatusFound {
@@ -180,6 +187,9 @@ func signIn(t *testing.T, idp *fakeIdP, mux *http.ServeMux, loginPath, subject s
 	idp.codes[code] = fakeGrant{nonce: target.Query().Get("nonce"), challenge: target.Query().Get("code_challenge"), subject: subject, roles: roles}
 	idp.mu.Unlock()
 	callback := httptest.NewRequest("GET", "/auth/callback?code="+code+"&state="+url.QueryEscape(target.Query().Get("state")), nil)
+	if accept != "" {
+		callback.Header.Set("Accept", accept)
+	}
 	for _, c := range login.Result().Cookies() {
 		callback.AddCookie(c)
 	}

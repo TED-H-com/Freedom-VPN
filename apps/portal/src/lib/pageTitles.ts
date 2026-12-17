@@ -27,6 +27,7 @@ const PAGE_TITLES: ReadonlyArray<readonly [string, TranslationKey]> = [
   ['/member/usage', 'nav.member.usage'],
   ['/member/billing', 'nav.member.billing'],
   ['/member/dns-protection', 'nav.member.dnsProtection'],
+  ['/sign-in-problem', 'signInProblem.pageTitle'],
 ];
 
 export const PRODUCT_NAME = 'Freedom VPN';

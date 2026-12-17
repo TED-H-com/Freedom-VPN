@@ -619,6 +619,28 @@ export const en: Record<TranslationKey, string> = {
   'notFound.body':
     'There is no page at this address. It may have moved, or the address may be mistyped.',
   'notFound.home': 'Go to the start page',
+  'signInProblem.pageTitle': 'Sign-in problem',
+  'signInProblem.notFinished.title': 'Sign-in did not finish',
+  'signInProblem.notFinished.body':
+    'The sign-in was cancelled, took too long, or was opened more than once. Nothing in your account changed.',
+  'signInProblem.notAdmin.title': 'This account is not an administrator',
+  'signInProblem.notAdmin.body':
+    'The administrator pages need an account with the administrator role. You can still use the member pages.',
+  'signInProblem.adminMfa.title': 'Administrators need a second sign-in step',
+  'signInProblem.adminMfa.body':
+    'Administrator sign-in needs a second step, such as an authenticator app or a security key. Turn one on with your sign-in provider, then sign in again.',
+  'signInProblem.tooMany.title': 'Too many sign-ins',
+  'signInProblem.tooMany.body':
+    'This account signed in too many times in a short time. Wait a minute, then sign in again.',
+  'signInProblem.closed.title': 'This account is closed',
+  'signInProblem.closed.body': 'This account was closed, so it can no longer sign in.',
+  'signInProblem.unavailable.title': 'Sign-in could not be completed',
+  'signInProblem.unavailable.body':
+    'Something went wrong on the server while signing you in. Try again in a few minutes.',
+  'signInProblem.unknown.body': 'Sign-in did not finish. You can try again.',
+  'signInProblem.signInAgain': 'Sign in again',
+  'signInProblem.signInAsAdmin': 'Sign in again as an administrator',
+  'signInProblem.memberPages': 'Go to the member pages',
   'common.localTimeHint': 'On your clock: {time}',
   'common.duration.day.one': '{n} day',
   'common.duration.day.other': '{n} days',
