@@ -1638,10 +1638,21 @@ export const zhTW = {
     '等待發布的第 {revision} 版會以 {source} 的規則放行這個網域。',
   'admin.dns.previewWaitingBlocks':
     '等待發布的第 {revision} 版會以 {source} 的規則阻擋這個網域。',
+  'admin.dns.previewWaitingNoRule': '等待發布的第 {revision} 版沒有這個網域的規則。',
+  'admin.dns.previewRemoveBlockBtn': '移除這條封鎖規則',
+  'admin.dns.rules.col.change': '變更',
+  'admin.dns.removeRule': '移除',
+  'admin.dns.removeRuleFor': '移除 {domain} 的規則',
+  'admin.dns.removeRuleTitle': '要移除 {domain} 的規則嗎？',
+  'admin.dns.removeRuleExplain':
+    '這條規則會從規則集的下一個版本移除。在您發布該版本前，解析器仍會繼續使用它。',
+  'admin.dns.removeRuleReason': '移除規則的原因',
+  'admin.dns.removeRuleKeep': '保留規則',
+  'admin.dns.removeRuleConfirm': '移除規則',
   'admin.dns.rulesTitle': '使用中的規則（{count}）',
   'admin.dns.pendingRulesTitle': '第 {revision} 版等待發布（{count} 條規則）',
   'admin.dns.pendingRulesNote':
-    '新增的規則會加到這個版本。發布之前，解析器仍使用下方的規則。',
+    '您新增或移除的規則會改變這個版本。發布之前，解析器仍使用下方的規則。',
   'admin.updates.releaseOption': '{version}（序號 {sequence} · {arch}）',
   'admin.updates.releases.title': '已登錄的版本',
   'admin.updates.releases.none': '還沒有登錄任何版本。',

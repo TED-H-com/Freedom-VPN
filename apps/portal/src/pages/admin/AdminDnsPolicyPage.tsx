@@ -16,6 +16,7 @@ import {
   type ThreatFeedPayload,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
@@ -188,10 +189,13 @@ function DomainRulesTable({
   rules,
   label,
   testId,
+  onRemove,
 }: {
   rules: DomainRule[];
   label: string;
   testId: string;
+  // Only the rules the next revision builds on can be removed from it.
+  onRemove?: (rule: DomainRule) => void;
 }): React.ReactElement {
   const { t } = useI18n();
   return (
@@ -202,6 +206,7 @@ function DomainRulesTable({
           <th>{t('admin.dns.rules.col.action')}</th>
           <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
           <th>{t('admin.dns.rules.col.reason')}</th>
+          {onRemove && <th>{t('admin.dns.rules.col.change')}</th>}
         </tr>
       </thead>
       <tbody>
@@ -223,6 +228,19 @@ function DomainRulesTable({
             <td>
               <RuleReason code={r.reason} />
             </td>
+            {onRemove && (
+              <td>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="dns-remove-rule-btn"
+                  aria-label={t('admin.dns.removeRuleFor', { domain: r.domain })}
+                  onClick={() => onRemove(r)}
+                >
+                  {t('admin.dns.removeRule')}
+                </button>
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -244,6 +262,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
   const reasonInputRef = useRef<HTMLInputElement>(null);
+  // Removing a rule makes a new revision without it, with its own reason.
+  const [removing, setRemoving] = useState<DomainRule | null>(null);
+  const [removeReason, setRemoveReason] = useState('');
+  const [removeReasonMissing, setRemoveReasonMissing] = useState(false);
+  const [removeSending, setRemoveSending] = useState(false);
+  const [removeError, setRemoveError] = useState<unknown>(null);
   // On a fresh install the first rule creates the rule set, under a code the
   // operator chooses.
   const [ruleSetCode, setRuleSetCode] = useState('');
@@ -608,10 +632,56 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     dns.publish_target && dns.pending_rules && previewResult.validQuery
       ? previewDnsDomainMatch(previewQuery, dns.pending_rules, feedsEnabled)
       : null;
-  const waitingRule =
+  const waitingAnswer =
     waitingResult !== null && waitingResult.outcome !== previewResult.outcome
-      ? waitingResult.matchedRule
-      : undefined;
+      ? waitingResult
+      : null;
+  // The block rule the next revision would keep, which the check offers to
+  // remove: an allow rule cannot override it.
+  const nextResult = waitingResult ?? previewResult;
+  const blockToRemove =
+    nextResult.outcome === 'blocked_admin' ? nextResult.matchedRule : undefined;
+
+  // The rules the next revision builds on: the waiting revision's, or the
+  // rules in use when nothing waits.
+  const nextRevisionRules = dns.pending_rules ?? dns.rules;
+
+  const openRemoveRule = (rule: DomainRule) => {
+    setRemoveReason('');
+    setRemoveReasonMissing(false);
+    setRemoveError(null);
+    setRemoving(rule);
+  };
+  const closeRemoveRule = () => {
+    if (removeSending) return;
+    setRemoving(null);
+  };
+  const sendRemoveRule = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (removing === null || ruleSetDefinitionId === null) return;
+    const why = removeReason.trim();
+    setRemoveReasonMissing(why === '');
+    if (why === '') return;
+    setRemoveSending(true);
+    setRemoveError(null);
+    try {
+      await apiClient.createPolicyRevision({
+        definition_id: ruleSetDefinitionId,
+        type: 'domain_rule_set',
+        schema_version: 1,
+        reason: why,
+        payload: {
+          rules: nextRevisionRules.filter((r) => r.rule_id !== removing.rule_id),
+        },
+      });
+      setRemoving(null);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
+    } catch (err) {
+      setRemoveError(err);
+    } finally {
+      setRemoveSending(false);
+    }
+  };
 
   // Fixing a false block (§12.5): an allow rule outranks the threat feeds, so
   // the add-rule form takes the checked domain as an allow rule for that exact
@@ -1011,27 +1081,46 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                     query: previewResult.canonicalQuery,
                   })}
             </div>
-            {previewResult.outcome === 'blocked_admin' && previewResult.matchedRule && (
-              <p style={{ margin: '0.5rem 0 0' }} data-testid="dns-preview-block-wins">
-                {t('admin.dns.previewBlockWins', {
-                  source: previewResult.matchedRule.domain,
-                })}
-              </p>
-            )}
-            {waitingRule && dns.publish_target && (
+            {previewResult.outcome === 'blocked_admin' &&
+              previewResult.matchedRule &&
+              waitingAnswer === null && (
+                <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-block-wins">
+                  <p style={{ margin: 0 }}>
+                    {t('admin.dns.previewBlockWins', {
+                      source: previewResult.matchedRule.domain,
+                    })}
+                  </p>
+                  {blockToRemove && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ marginTop: '0.5rem' }}
+                      data-testid="dns-preview-remove-block-btn"
+                      onClick={() => openRemoveRule(blockToRemove)}
+                    >
+                      {t('admin.dns.previewRemoveBlockBtn')}
+                    </button>
+                  )}
+                </div>
+              )}
+            {waitingAnswer && dns.publish_target && (
               <p style={{ margin: '0.5rem 0 0' }} data-testid="dns-preview-waiting">
-                {t(
-                  waitingRule.action === 'allow'
-                    ? 'admin.dns.previewWaitingAllows'
-                    : 'admin.dns.previewWaitingBlocks',
-                  {
-                    revision: dns.publish_target.revision,
-                    source: waitingRule.domain,
-                  },
-                )}
+                {waitingAnswer.matchedRule
+                  ? t(
+                      waitingAnswer.matchedRule.action === 'allow'
+                        ? 'admin.dns.previewWaitingAllows'
+                        : 'admin.dns.previewWaitingBlocks',
+                      {
+                        revision: dns.publish_target.revision,
+                        source: waitingAnswer.matchedRule.domain,
+                      },
+                    )
+                  : t('admin.dns.previewWaitingNoRule', {
+                      revision: dns.publish_target.revision,
+                    })}
               </p>
             )}
-            {previewResult.outcome === 'feeds_on_resolver' && !waitingRule && (
+            {previewResult.outcome === 'feeds_on_resolver' && waitingAnswer === null && (
               <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-fix">
                 <p style={{ margin: 0 }}>{t('admin.dns.previewFixFalseBlock')}</p>
                 <button
@@ -1070,6 +1159,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               count: dns.pending_rules.length,
             })}
             testId="dns-pending-rules-table"
+            onRemove={openRemoveRule}
           />
         </section>
       )}
@@ -1081,8 +1171,77 @@ export function AdminDnsPolicyPage(): React.ReactElement {
           rules={dns.rules}
           label={t('admin.dns.rulesTitle', { count: dns.rules.length })}
           testId="dns-rules-table"
+          onRemove={dns.pending_rules ? undefined : openRemoveRule}
         />
       </section>
+
+      {removing && (
+        <ModalDialog
+          labelledBy="dns-remove-rule-title"
+          testId="dns-remove-rule-dialog"
+          onCancel={closeRemoveRule}
+        >
+          <form onSubmit={(event) => void sendRemoveRule(event)}>
+            <h2 id="dns-remove-rule-title" style={{ marginTop: 0 }}>
+              {t('admin.dns.removeRuleTitle', { domain: removing.domain })}
+            </h2>
+            <p data-testid="dns-remove-rule-identity">
+              <span className="mono">{removing.domain}</span> ·{' '}
+              {t(
+                removing.action === 'block'
+                  ? 'admin.dns.rules.action.block'
+                  : 'admin.dns.rules.action.allow',
+              )}
+            </p>
+            <p>{t('admin.dns.removeRuleExplain')}</p>
+            <div className="form-group">
+              <label htmlFor="dns-remove-rule-reason">
+                {t('admin.dns.removeRuleReason')}
+              </label>
+              <input
+                id="dns-remove-rule-reason"
+                data-testid="dns-remove-rule-reason"
+                value={removeReason}
+                aria-required="true"
+                aria-invalid={removeReasonMissing}
+                disabled={removeSending}
+                onChange={(event) => setRemoveReason(event.target.value)}
+              />
+              <ReasonRequired
+                show={removeReasonMissing}
+                testId="dns-remove-rule-reason-required"
+              />
+            </div>
+            <ApiErrorAlert error={removeError} testId="dns-remove-rule-error" />
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'flex-end',
+                marginTop: '1rem',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="dns-remove-rule-cancel"
+                disabled={removeSending}
+                onClick={closeRemoveRule}
+              >
+                {t('admin.dns.removeRuleKeep')}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-danger"
+                data-testid="dns-remove-rule-confirm"
+                disabled={removeSending}
+              >
+                {t('admin.dns.removeRuleConfirm')}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
 
       {/* Create Revision for dns_profile / threat_feed / release_support */}
       <section className="card" data-testid="extra-policy-creator-card">

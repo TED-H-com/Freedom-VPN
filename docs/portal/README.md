@@ -975,6 +975,19 @@ names the block rule. With no threat feed enabled there is nothing to fix and
 no button. `TestDNS01_*` in `src/pages/__tests__/admin_dns_policy.test.tsx`
 cover both languages.
 
+### 9zr. Removing a domain rule (§12.5, §18.1, DNS01)
+
+Each rule the next revision builds on has a `移除` / `Remove` button: the
+rules waiting to be published when a revision waits, otherwise the rules in
+use. The button asks first, names the rule, says that the resolvers keep
+using it until the revision is published, and sends nothing until the
+operator gives a reason. It then creates a new waiting revision without the
+rule, and control's refusal shows inside the dialog with the reason kept.
+The domain check (section 9zq) offers `移除這條封鎖規則` / `Remove this block
+rule` beside a block rule that wins, and says when the waiting revision no
+longer has a rule for the domain. `TestDNS01_*` in
+`src/pages/__tests__/admin_dns_policy.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { AppRoutes } from '../../App';
 import {
+  getUserErrorMessage,
   type DnsProfilePayload,
   type DomainRuleSetPayload,
   type PolicyActivateRequest,
@@ -417,6 +418,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         no: 'No',
         admin: 'Added by an admin',
         falsePositive: 'A threat feed blocked it by mistake',
+        remove: 'Remove',
         types: ['DNS profile', 'Threat feed', 'Release support'],
       },
     ],
@@ -429,6 +431,7 @@ describe('Admin DNS policy page (§12.4)', () => {
         no: '否',
         admin: '管理員新增',
         falsePositive: '威脅名單誤擋',
+        remove: '移除',
         types: ['DNS 設定檔', '威脅情報名單', '發行支援'],
       },
     ],
@@ -476,11 +479,13 @@ describe('Admin DNS policy page (§12.4)', () => {
           .getAllByRole('cell')
           .map((c) => c.textContent),
       );
+      // Nothing waits to be published, so each rule in use can be removed
+      // from the next revision.
       expect(cells).toEqual([
-        ['ads.example.com', text.block, text.yes, text.admin],
-        ['shop.example.com', text.allow, text.no, text.falsePositive],
+        ['ads.example.com', text.block, text.yes, text.admin, text.remove],
+        ['shop.example.com', text.allow, text.no, text.falsePositive, text.remove],
         // A reason code the portal does not know stays as control reports it.
-        ['partner.example.com', text.block, text.yes, 'partner_request'],
+        ['partner.example.com', text.block, text.yes, 'partner_request', text.remove],
       ]);
 
       const options = within(screen.getByTestId('extra-policy-schema-select'))
@@ -1206,6 +1211,183 @@ describe('Fixing a false block from the domain check (§12.5, §18.1)', () => {
       expect(screen.getByTestId('dns-preview-result')).toHaveTextContent(normal);
       expect(screen.queryByTestId('dns-preview-fix')).toBeNull();
       expect(screen.queryByTestId('dns-preview-block-wins')).toBeNull();
+    }, 15000);
+  }
+});
+
+// §12.5 and §18.1: the draft is edited before it is published, so an operator
+// can take a rule out of the next revision, with a reason, from the rules
+// table or from the domain check when a block rule wins.
+describe('Removing a domain rule (§12.5, §18.1)', () => {
+  // The mock rule set: a block rule for example.com and an allow rule.
+  const ALLOW_RULE_ID = '723ffb37-6084-4601-b322-3b4e4f0d4565';
+
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        removeFor: 'Remove the rule for example.com',
+        title: 'Remove the rule for example.com?',
+        identity: 'example.com · Block',
+        explain: 'The resolvers keep using it until you publish that revision.',
+        required: 'Reason: Required',
+        waiting: (count: number) =>
+          `Revision 13 is waiting to be published (${count} rules)`,
+        noRule: 'Revision 13, waiting to be published, has no rule for this domain.',
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        removeFor: '移除 example.com 的規則',
+        title: '要移除 example.com 的規則嗎？',
+        identity: 'example.com · 封鎖',
+        explain: '在您發布該版本前，解析器仍會繼續使用它。',
+        required: '原因：必須填寫',
+        waiting: (count: number) => `第 13 版等待發布（${count} 條規則）`,
+        noRule: '等待發布的第 13 版沒有這個網域的規則。',
+      },
+    ],
+  ] as const) {
+    it(`TestDNS01_RemovingARuleMakesTheNextRevisionWithoutIt_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = capturePolicyCreates();
+      const { container } = renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        const inUse = screen.getByTestId('dns-rules-table');
+        await user.click(within(inUse).getByRole('button', { name: text.removeFor }));
+
+        const dialog = await screen.findByTestId('dns-remove-rule-dialog');
+        expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(
+          text.title,
+        );
+        expect(within(dialog).getByTestId('dns-remove-rule-identity')).toHaveTextContent(
+          text.identity,
+        );
+        expect(dialog).toHaveTextContent(text.explain);
+        expect(within(dialog).getByTestId('dns-remove-rule-reason')).toHaveFocus();
+
+        // No reason, nothing sent.
+        await user.click(within(dialog).getByTestId('dns-remove-rule-confirm'));
+        expect(
+          within(dialog).getByTestId('dns-remove-rule-reason-required'),
+        ).toHaveTextContent(text.required);
+        expect(capture.bodies).toHaveLength(0);
+
+        await user.type(
+          within(dialog).getByTestId('dns-remove-rule-reason'),
+          'The partner site moved to its own domain',
+        );
+        await user.click(within(dialog).getByTestId('dns-remove-rule-confirm'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+        const body = capture.bodies[0];
+        expect(body?.definition_id).toBe(PRIMARY_DNS_RULESET_DEFINITION_ID);
+        expect(body?.type).toBe('domain_rule_set');
+        expect(body?.reason).toBe('The partner site moved to its own domain');
+        expect(
+          (body?.payload as DomainRuleSetPayload).rules.map((r) => r.rule_id),
+        ).toEqual([ALLOW_RULE_ID]);
+        await waitFor(() =>
+          expect(screen.queryByTestId('dns-remove-rule-dialog')).toBeNull(),
+        );
+
+        // The waiting revision now holds one rule and is where rules come
+        // out; the rules in use stay until it is published.
+        const pending = await screen.findByTestId('dns-pending-rules');
+        expect(within(pending).getByRole('heading', { level: 2 })).toHaveTextContent(
+          text.waiting(1),
+        );
+        expect(
+          within(screen.getByTestId('dns-pending-rules-table')).getAllByTestId(
+            'dns-remove-rule-btn',
+          ),
+        ).toHaveLength(1);
+        expect(
+          within(screen.getByTestId('dns-rules-table')).queryByTestId(
+            'dns-remove-rule-btn',
+          ),
+        ).toBeNull();
+        expect(
+          within(screen.getByTestId('dns-rules-table')).getAllByRole('row'),
+        ).toHaveLength(3);
+
+        // The domain check says what changes once the revision is published.
+        await replaceText(user, 'dns-preview-input', 'Sub.Example.COM.');
+        expect(screen.getByTestId('dns-preview-waiting')).toHaveTextContent(text.noRule);
+        expect(screen.queryByTestId('dns-preview-block-wins')).toBeNull();
+        await assertAccessible(container);
+      } finally {
+        capture.stop();
+      }
+    }, 20000);
+  }
+
+  for (const [locale, button, keep] of [
+    ['en', 'Remove this block rule', 'Keep the rule'],
+    ['zh-TW', '移除這條封鎖規則', '保留規則'],
+  ] as const) {
+    it(`TestDNS01_DomainCheckOpensTheBlockRuleRemoval_${locale}`, async () => {
+      const user = userEvent.setup();
+      const capture = capturePolicyCreates();
+      renderDnsPage(locale);
+      try {
+        await screen.findByTestId('admin-dns-policy-page');
+        await replaceText(user, 'dns-preview-input', 'Sub.Example.COM.');
+        const blockWins = screen.getByTestId('dns-preview-block-wins');
+        const open = within(blockWins).getByRole('button', { name: button });
+        await user.click(open);
+
+        const dialog = await screen.findByTestId('dns-remove-rule-dialog');
+        expect(within(dialog).getByTestId('dns-remove-rule-identity')).toHaveTextContent(
+          'example.com',
+        );
+        await user.click(within(dialog).getByRole('button', { name: keep }));
+        expect(screen.queryByTestId('dns-remove-rule-dialog')).toBeNull();
+        expect(open).toHaveFocus();
+        expect(capture.bodies).toHaveLength(0);
+      } finally {
+        capture.stop();
+      }
+    }, 15000);
+
+    it(`TestDNS01_ARefusedRemovalShowsInsideTheDialog_${locale}`, async () => {
+      server.use(
+        http.post('/api/v1/admin/policies', () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'VALIDATION_FAILED',
+                message: 'Rule set is not valid.',
+                request_id: '5d2c8e1a-7b4f-4c3e-9a1d-6e0f2b3c4d5e',
+                retryable: false,
+                details: {},
+              },
+            },
+            { status: 422 },
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      renderDnsPage(locale);
+      await screen.findByTestId('admin-dns-policy-page');
+      const row = within(screen.getByTestId('dns-rules-table'))
+        .getAllByRole('row')
+        .find((r) => r.textContent?.includes('xn--fiqs8s.example'));
+      if (row === undefined) throw new Error('the mock has no allow rule');
+      await user.click(within(row).getByTestId('dns-remove-rule-btn'));
+      const dialog = await screen.findByTestId('dns-remove-rule-dialog');
+      await user.type(within(dialog).getByTestId('dns-remove-rule-reason'), 'Try it');
+      await user.click(within(dialog).getByTestId('dns-remove-rule-confirm'));
+
+      const alert = await within(dialog).findByTestId('dns-remove-rule-error');
+      expect(
+        within(alert).getByTestId('dns-remove-rule-error-message'),
+      ).toHaveTextContent(getUserErrorMessage('VALIDATION_FAILED', locale));
+      // The dialog stays open with the reason, so the operator can retry.
+      expect(screen.getByTestId('dns-remove-rule-dialog')).toBeVisible();
+      expect(within(dialog).getByTestId('dns-remove-rule-reason')).toHaveValue('Try it');
+      expect(screen.queryByTestId('dns-pending-rules')).toBeNull();
     }, 15000);
   }
 });

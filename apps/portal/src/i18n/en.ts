@@ -1763,11 +1763,23 @@ export const en: Record<TranslationKey, string> = {
     'Revision {revision}, waiting to be published, allows this domain by the rule for {source}.',
   'admin.dns.previewWaitingBlocks':
     'Revision {revision}, waiting to be published, blocks this domain by the rule for {source}.',
+  'admin.dns.previewWaitingNoRule':
+    'Revision {revision}, waiting to be published, has no rule for this domain.',
+  'admin.dns.previewRemoveBlockBtn': 'Remove this block rule',
+  'admin.dns.rules.col.change': 'Change',
+  'admin.dns.removeRule': 'Remove',
+  'admin.dns.removeRuleFor': 'Remove the rule for {domain}',
+  'admin.dns.removeRuleTitle': 'Remove the rule for {domain}?',
+  'admin.dns.removeRuleExplain':
+    'The rule comes out of the next revision of the rule set. The resolvers keep using it until you publish that revision.',
+  'admin.dns.removeRuleReason': 'Reason for removing the rule',
+  'admin.dns.removeRuleKeep': 'Keep the rule',
+  'admin.dns.removeRuleConfirm': 'Remove rule',
   'admin.dns.rulesTitle': 'Rules in use ({count})',
   'admin.dns.pendingRulesTitle':
     'Revision {revision} is waiting to be published ({count} rules)',
   'admin.dns.pendingRulesNote':
-    'New rules are added to this revision. Resolvers keep using the rules below until you publish it.',
+    'Rules you add or remove change this revision. Resolvers keep using the rules below until you publish it.',
   'admin.updates.releaseOption': '{version} (sequence {sequence} · {arch})',
   'admin.updates.releases.title': 'Registered releases',
   'admin.updates.releases.none': 'No release is registered yet.',
