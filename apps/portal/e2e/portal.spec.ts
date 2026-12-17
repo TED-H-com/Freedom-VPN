@@ -322,6 +322,46 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     }
   });
 
+  test('TestSEC01_PortalPagesLoadUnderTheFrontsBrowserProtections', async ({ page }) => {
+    // dev-stack serves portal files with nginx/portal-headers.conf, the lines the
+    // production front adds. A page that needed anything the policy refuses would
+    // log a refusal here.
+    const refused: string[] = [];
+    page.on('console', (message) => {
+      if (/Content Security Policy/i.test(message.text())) refused.push(message.text());
+    });
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.defineProperty(window, '__fvpnRefused', { value: seen });
+      document.addEventListener('securitypolicyviolation', (event) => {
+        seen.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    const refusedInPage = () =>
+      page.evaluate(
+        () => (window as unknown as { __fvpnRefused?: string[] }).__fvpnRefused ?? [],
+      );
+
+    for (const [route, pageTestId] of [
+      ['/member/service', 'member-service-page'],
+      ['/admin/nodes', 'admin-nodes-list-page'],
+      ['/admin/audit', 'admin-audit-page'],
+    ]) {
+      const response = await page.goto(route);
+      const headers = response?.headers() ?? {};
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+      expect(headers['content-security-policy']).toContain("script-src 'self'");
+      expect(headers['x-frame-options']).toBe('DENY');
+      expect(headers['x-content-type-options']).toBe('nosniff');
+      expect(headers['referrer-policy']).toBe('no-referrer');
+      await expect(page.getByTestId(pageTestId)).toBeVisible();
+      expect(await refusedInPage(), `${route} needed nothing the policy refuses`).toEqual(
+        [],
+      );
+    }
+    expect(refused).toEqual([]);
+  });
+
   test('TestOperator_NodePatchAnd412PreconditionConflict', async ({ page, request }) => {
     const holdRes = await request.post(`${BASE_URL}/__e2e/hold-node-observations`, {
       data: { hold: true },

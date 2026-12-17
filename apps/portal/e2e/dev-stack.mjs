@@ -35,6 +35,7 @@ import {
 import { createServingLeaseSession } from './serving-lease.mjs';
 import { createAppliedStateFixture } from './applied-state.mjs';
 import { publicationGateDiagnostics as pendingPublicationGates } from './publication-diagnostics.mjs';
+import { readFrontHeaders } from './front-headers.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3451,6 +3452,7 @@ async function main() {
     let currentInteractiveRole = 'member';
     let memberSelectionGeneration = 0;
 
+    const frontHeaders = readFrontHeaders();
     const portalServer = http.createServer(async (req, res) => {
       try {
         const reqUrl = new URL(req.url || '/', portalBaseUrl);
@@ -4056,7 +4058,12 @@ async function main() {
         }
         const ext = path.extname(filePath);
         const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        res.writeHead(200, { 'Content-Type': contentType });
+        // Portal files carry the same lines the production front adds, so the
+        // live suite runs under the production browser protections.
+        res.writeHead(200, {
+          ...Object.fromEntries(frontHeaders),
+          'Content-Type': contentType,
+        });
         fs.createReadStream(filePath).pipe(res);
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
