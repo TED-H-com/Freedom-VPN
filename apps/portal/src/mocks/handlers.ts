@@ -28,6 +28,7 @@ import type {
   UpdateBatchAccepted,
   UpdateBatchCreateRequest,
   UpdateBatchRetryRequest,
+  UpdateJobState,
   UpdateTarget,
 } from '../api/types';
 import type {
@@ -86,6 +87,24 @@ function moveBatchCount(from: string, to: string): void {
   if ((counts[from] ?? 0) > 0) counts[from] = (counts[from] ?? 0) - 1;
   counts[to] = (counts[to] ?? 0) + 1;
 }
+
+// The update job states the contract lists; target_state takes one of them.
+const UPDATE_JOB_STATES: ReadonlySet<string> = new Set<UpdateJobState>([
+  'queued',
+  'waiting_online',
+  'downloading',
+  'verifying',
+  'applying',
+  'checking',
+  'succeeded',
+  'already_current',
+  'failed',
+  'rolled_back',
+  'superseded',
+  'superseded_incarnation',
+  'cancelled_revoked',
+  'cancelled_retired',
+]);
 
 // Makes a node's batch target a failed job, as control reports one whose error
 // a retry can fix (retryable) or cannot (not retryable).
@@ -1279,6 +1298,23 @@ export const handlers = [
     const batchId = String(params.batchId);
     if (batchId !== state.updateBatch.batch_id) {
       return makeErrorResponse(404, 'NOT_FOUND', `Update batch ${batchId} not found.`);
+    }
+    // Like control, target_state returns only the targets in exactly that
+    // state, and the counts still describe the whole batch.
+    const targetState = new URL(request.url).searchParams.get('target_state');
+    if (targetState !== null) {
+      if (!UPDATE_JOB_STATES.has(targetState)) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'Request does not match the API schema.',
+        );
+      }
+      return HttpResponse.json({
+        ...state.updateBatch,
+        targets: state.updateBatch.targets.filter((t) => t.state === targetState),
+        next_cursor: null,
+      });
     }
     return HttpResponse.json(state.updateBatch);
   }),
