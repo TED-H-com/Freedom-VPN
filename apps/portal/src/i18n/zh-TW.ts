@@ -949,6 +949,8 @@ export const zhTW = {
   'member.exits.copyAppNameFailed':
     '這個瀏覽器無法自動複製。請選取應用程式中的名稱後自行複製。',
   'member.exits.col.region': '地區',
+  'member.exits.noName': '未提供名稱',
+  'member.exits.noRegion': '未提供地區',
   'member.exits.col.status': '目前可用狀態',
   'member.exits.col.notes': '連線與使用說明',
   'member.exits.availability.available': '可使用',

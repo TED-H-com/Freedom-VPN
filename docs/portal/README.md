@@ -1180,9 +1180,10 @@ they change. Control publishes a node that has no name, no region or no
 member group, so the screen says what that means first:
 
 - No member group: no member could choose the exit once it is published.
-- No name or no region: members would see a blank where it should be. The
-  warning says where to set both, on the node page or in the node settings
-  further down the same page.
+- No name or no region: members see that the name or region was not given
+  (section 9zzd), which makes the exit harder to pick. The warning says where
+  to set both, on the node page or in the node settings further down the
+  same page.
 
 The warnings inform; publishing still goes ahead when the operator chooses
 to. Unpublishing and stopping forwarding show none of it, and neither does a
@@ -1194,6 +1195,18 @@ revoked or retired node's page.
 `TestNODE01_RevokedNodePageShowsNoPublishPreview_*` in
 `src/pages/__tests__/admin_node_publish_preview.test.tsx` cover both
 languages.
+
+### 9zzd. An exit with no name or region says so (§18.4, EXIT02)
+
+Control lists a published exit even when the operator gave it no name or no
+region; section 9zzc warns the operator before publishing. The member exits
+table then shows `未提供名稱` / `No name given` and `未提供地區` /
+`No region given` in those cells instead of a blank. The exit's name in the
+app still shows with its `複製` / `Copy` button, whose accessible name then
+names the exit by its name in the app. A named exit shows its own name and
+region as before. `TestEXIT02_AnExitWithNoNameOrRegionSaysSoInWords_*` and
+`TestEXIT02_AnExitShowsItsOwnNameAndRegion_*` in
+`src/pages/__tests__/member_exits.test.tsx` cover both languages.
 
 ### 10. Node summary (§18.1)
 

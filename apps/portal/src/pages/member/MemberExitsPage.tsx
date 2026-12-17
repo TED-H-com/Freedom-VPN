@@ -14,6 +14,12 @@ const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   temporarily_unavailable: 'member.exits.availability.temporarily_unavailable',
 };
 
+// Control lists a published exit even when the operator gave it no name or
+// no region, so the page says so in words rather than leaving a blank cell.
+function given(value: string): string | null {
+  return value.trim() === '' ? null : value;
+}
+
 // The exit's name in the NetBird app, with a button that copies it, for
 // members who select the exit from the command line (§18.5).
 function AppExitNameCell({
@@ -21,7 +27,7 @@ function AppExitNameCell({
   displayName,
 }: {
   exitId: string;
-  displayName: string;
+  displayName: string | null;
 }): React.ReactElement {
   const { t } = useI18n();
   const nameCopy = useCopyText();
@@ -38,7 +44,7 @@ function AppExitNameCell({
         aria-label={
           nameCopy.state === 'copied'
             ? undefined
-            : t('member.exits.copyAppNameFor', { name: displayName })
+            : t('member.exits.copyAppNameFor', { name: displayName ?? name })
         }
         onClick={() => void nameCopy.copy(name)}
       >
@@ -120,35 +126,48 @@ export function MemberExitsPage(): React.ReactElement {
                   </td>
                 </tr>
               )}
-              {items.map((exit) => (
-                <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
-                  <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
-                  {/* NetBird lists the exit by its route network ID, not by
+              {items.map((exit) => {
+                const displayName = given(exit.display_name);
+                const region = given(exit.region);
+                return (
+                  <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
+                    <td data-testid={`member-exit-name-${exit.exit_id}`}>
+                      {displayName === null ? (
+                        <span className="text-muted">{t('member.exits.noName')}</span>
+                      ) : (
+                        <span style={{ fontWeight: 600 }}>{displayName}</span>
+                      )}
+                    </td>
+                    {/* NetBird lists the exit by its route network ID, not by
                       its display name, so members need both (§18.4, §18.5). */}
-                  <AppExitNameCell
-                    exitId={exit.exit_id}
-                    displayName={exit.display_name}
-                  />
-                  <td className="mono">{exit.region}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        exit.availability === 'available'
-                          ? 'badge-success'
-                          : 'badge-warning'
-                      }`}
-                      data-availability={exit.availability}
-                    >
-                      {t(AVAILABILITY_LABEL[exit.availability])}
-                    </span>
-                  </td>
-                  <td data-testid={`member-exit-note-${exit.exit_id}`}>
-                    {exit.note
-                      ? (exit.note[locale] ?? exit.note['zh-TW'])
-                      : t('common.none')}
-                  </td>
-                </tr>
-              ))}
+                    <AppExitNameCell exitId={exit.exit_id} displayName={displayName} />
+                    <td data-testid={`member-exit-region-${exit.exit_id}`}>
+                      {region === null ? (
+                        <span className="text-muted">{t('member.exits.noRegion')}</span>
+                      ) : (
+                        <span className="mono">{region}</span>
+                      )}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          exit.availability === 'available'
+                            ? 'badge-success'
+                            : 'badge-warning'
+                        }`}
+                        data-availability={exit.availability}
+                      >
+                        {t(AVAILABILITY_LABEL[exit.availability])}
+                      </span>
+                    </td>
+                    <td data-testid={`member-exit-note-${exit.exit_id}`}>
+                      {exit.note
+                        ? (exit.note[locale] ?? exit.note['zh-TW'])
+                        : t('common.none')}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </TableRegion>
         </div>

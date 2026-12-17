@@ -1026,6 +1026,8 @@ export const en: Record<TranslationKey, string> = {
   'member.exits.copyAppNameFailed':
     'Copying did not work in this browser. Select the name in the app and copy it yourself.',
   'member.exits.col.region': 'Region',
+  'member.exits.noName': 'No name given',
+  'member.exits.noRegion': 'No region given',
   'member.exits.col.status': 'Availability status',
   'member.exits.col.notes': 'Notes',
   'member.exits.availability.available': 'Available',

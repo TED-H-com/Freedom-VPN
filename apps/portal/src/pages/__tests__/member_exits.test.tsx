@@ -36,6 +36,9 @@ const COPY = {
     copied: 'Copied to clipboard',
     copyFailed:
       'Copying did not work in this browser. Select the name in the app and copy it yourself.',
+    noName: 'No name given',
+    noRegion: 'No region given',
+    copyUnnamed: `Copy the app name of ${EXIT_APP_NAME}`,
   },
   'zh-TW': {
     none: '無',
@@ -47,6 +50,9 @@ const COPY = {
     copyName: '複製 Tokyo 1 在應用程式中的名稱',
     copied: '已複製至剪貼簿',
     copyFailed: '這個瀏覽器無法自動複製。請選取應用程式中的名稱後自行複製。',
+    noName: '未提供名稱',
+    noRegion: '未提供地區',
+    copyUnnamed: `複製 ${EXIT_APP_NAME} 在應用程式中的名稱`,
   },
 } as const;
 
@@ -212,6 +218,37 @@ describe('member exit list in words', () => {
       const empty = await screen.findByTestId('member-exits-empty');
       expect(empty.textContent).toContain(copy.empty);
       expect(screen.getByTestId('manual-exit-selection-notice')).toBeInTheDocument();
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestEXIT02_AnExitWithNoNameOrRegionSaysSoInWords_${locale}`, async () => {
+      const user = userEvent.setup();
+      const items = structuredClone(
+        CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberExitList.items,
+      ).map((item) => ({ ...item, display_name: '', region: ' ' }));
+      server.use(
+        http.get('/api/v1/member/exits', () => HttpResponse.json(exitList(null, items))),
+      );
+      const { container } = renderExits(locale);
+      const name: HTMLElement = await screen.findByTestId(`member-exit-name-${EXIT_ID}`);
+      expect(name.textContent).toBe(copy.noName);
+      const region: HTMLElement = screen.getByTestId(`member-exit-region-${EXIT_ID}`);
+      expect(region.textContent).toBe(copy.noRegion);
+      // The copy button still names the exit, by its name in the app.
+      const button: HTMLElement = screen.getByRole('button', { name: copy.copyUnnamed });
+      expect(button.textContent).toBe(copy.copyButton);
+      await user.click(button);
+      expect(await navigator.clipboard.readText()).toBe(EXIT_APP_NAME);
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestEXIT02_AnExitShowsItsOwnNameAndRegion_${locale}`, async () => {
+      const { container } = renderExits(locale);
+      const name: HTMLElement = await screen.findByTestId(`member-exit-name-${EXIT_ID}`);
+      // The contract example the mocks load names the exit Tokyo 1 in jp-tokyo.
+      expect(name.textContent).toBe('Tokyo 1');
+      const region: HTMLElement = screen.getByTestId(`member-exit-region-${EXIT_ID}`);
+      expect(region.textContent).toBe('jp-tokyo');
       await assertAccessible(container);
     }, 20000);
 
