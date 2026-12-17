@@ -1,16 +1,23 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
+  ApiError,
   deriveNodeHealthDimensions,
   deriveNodeSummaryPhrase,
   NODE_ATTENTIONS,
   nodeNeedsAttention,
   type NodeSummaryItem,
+  type OperationResource,
+  type PublicationIntent,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { ConflictDialog } from '../../components/common/ConflictDialog';
+import { ModalDialog } from '../../components/common/ModalDialog';
+import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import {
   CONTROL_STATUSES,
@@ -29,8 +36,111 @@ import { useGroupName } from '../../lib/useGroupName';
 import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
 
+// What each row offers: every publication intent other than the node's own.
+// A revoked or retired node offers none, as on its node page.
+const ROW_ACTIONS: ReadonlyArray<{
+  intent: PublicationIntent;
+  button: TranslationKey;
+  title: TranslationKey;
+  explain: TranslationKey;
+}> = [
+  {
+    intent: 'published',
+    button: 'admin.nodeDetail.pubActions.publishBtn',
+    title: 'admin.nodes.rowAction.publishTitle',
+    explain: 'admin.nodes.rowAction.publishExplain',
+  },
+  {
+    intent: 'unpublished',
+    button: 'admin.nodeDetail.pubActions.unpublishBtn',
+    title: 'admin.nodes.rowAction.unpublishTitle',
+    explain: 'admin.nodes.rowAction.unpublishExplain',
+  },
+  {
+    intent: 'disabled',
+    button: 'admin.nodeDetail.pubActions.disableBtn',
+    title: 'admin.nodes.rowAction.disableTitle',
+    explain: 'admin.nodes.rowAction.disableExplain',
+  },
+];
+
+type RowAction = (typeof ROW_ACTIONS)[number];
+
+function rowActionsFor(node: NodeSummaryItem): readonly RowAction[] {
+  if (node.lifecycle_state === 'revoked' || node.lifecycle_state === 'retired') {
+    return [];
+  }
+  return ROW_ACTIONS.filter((action) => action.intent !== node.publication_intent);
+}
+
 export function AdminNodesListPage(): React.ReactElement {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const nodeName = (node: NodeSummaryItem): string =>
+    node.name ?? t('admin.nodes.noName');
+  // A publication change started from a row: the node, the change and the
+  // operation control accepted for it.
+  const [pending, setPending] = useState<{
+    node: NodeSummaryItem;
+    action: RowAction;
+  } | null>(null);
+  const [reason, setReason] = useState('');
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<unknown>(null);
+  const [conflictError, setConflictError] = useState<ApiError | null>(null);
+  const [started, setStarted] = useState<{
+    node: NodeSummaryItem;
+    operation: OperationResource;
+  } | null>(null);
+
+  const openRowAction = (node: NodeSummaryItem, action: RowAction) => {
+    setPending({ node, action });
+    setReason('');
+    setReasonMissing(false);
+    setSendError(null);
+  };
+  const closeRowAction = () => {
+    if (!sending) setPending(null);
+  };
+
+  const sendRowAction = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pending || sending) return;
+    const typed = reason.trim();
+    setReasonMissing(typed === '');
+    if (typed === '') return;
+    const { node, action } = pending;
+    // The version this row was read at: a change someone made since then is
+    // a conflict to reload, never silently overwritten. The node's member
+    // groups are left out, so they stay as they are.
+    const ifMatch = `"${node.resource_version}"`;
+    const actionId = `row-${action.intent}:${node.node_id}:${node.resource_version}:${typed}`;
+    setSending(true);
+    setSendError(null);
+    try {
+      const operation =
+        action.intent === 'published'
+          ? await apiClient.publishNode(node.node_id, typed, ifMatch, actionId)
+          : action.intent === 'unpublished'
+            ? await apiClient.unpublishNode(node.node_id, typed, ifMatch, actionId)
+            : await apiClient.disableNode(node.node_id, typed, ifMatch, actionId);
+      setPending(null);
+      setReason('');
+      setStarted({ node, operation });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'nodes'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'node', node.node_id] });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 412) {
+        setPending(null);
+        setConflictError(err);
+      } else {
+        setSendError(err);
+      }
+    } finally {
+      setSending(false);
+    }
+  };
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
   const updateJobLine = (state: string): string =>
@@ -179,6 +289,99 @@ export function AdminNodesListPage(): React.ReactElement {
         testId="admin-nodes-error"
         onRetry={loadRetry(shownQuery.error, shownQuery.refetch)}
       />
+
+      <ConflictDialog
+        error={conflictError}
+        onReload={() => {
+          setConflictError(null);
+          void queryClient.invalidateQueries({ queryKey: ['admin', 'nodes'] });
+        }}
+      />
+
+      {started && (
+        <div data-testid="node-row-action-started">
+          <p data-testid="node-row-action-started-text">
+            {t('admin.nodes.rowAction.started', { node: nodeName(started.node) })}
+          </p>
+          <OperationBanner
+            operation={started.operation}
+            onDismiss={() => setStarted(null)}
+            onTerminal={() => {
+              void queryClient.invalidateQueries({ queryKey: ['admin', 'nodes'] });
+            }}
+          />
+        </div>
+      )}
+
+      {pending && (
+        <ModalDialog
+          labelledBy="node-row-action-title"
+          testId="node-row-action-dialog"
+          onCancel={closeRowAction}
+        >
+          <form onSubmit={(event) => void sendRowAction(event)}>
+            <h2 id="node-row-action-title" style={{ marginTop: 0 }}>
+              {t(pending.action.title, { node: nodeName(pending.node) })}
+            </h2>
+            <p
+              className="mono"
+              style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}
+              data-testid="node-row-action-identity"
+            >
+              {pending.node.node_id} · {pending.node.region ?? t('admin.nodes.noRegion')}
+            </p>
+            <p data-testid="node-row-action-explain">{t(pending.action.explain)}</p>
+            <div className="form-group">
+              <label htmlFor="node-row-action-reason">
+                {t('admin.nodeDetail.pubActions.reason')}
+              </label>
+              <input
+                id="node-row-action-reason"
+                data-testid="node-row-action-reason"
+                value={reason}
+                maxLength={500}
+                aria-required="true"
+                aria-invalid={reasonMissing}
+                disabled={sending}
+                onChange={(event) => setReason(event.target.value)}
+              />
+              <ReasonRequired
+                show={reasonMissing}
+                testId="node-row-action-reason-required"
+              />
+            </div>
+            <ApiErrorAlert error={sendError} testId="node-row-action-error" />
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'flex-end',
+                marginTop: '1rem',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="node-row-action-cancel"
+                disabled={sending}
+                onClick={closeRowAction}
+              >
+                {t('admin.nodes.rowAction.cancel')}
+              </button>
+              <button
+                type="submit"
+                className={`btn ${
+                  pending.action.intent === 'published' ? 'btn-primary' : 'btn-danger'
+                }`}
+                data-testid="node-row-action-confirm"
+                disabled={sending}
+              >
+                {t(pending.action.button)}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
 
       <div className="card">
         <div className="form-grid" style={{ marginBottom: '1rem' }}>
@@ -461,13 +664,30 @@ export function AdminNodesListPage(): React.ReactElement {
                   </td>
                   <td>{renderSummaryPhrase(node)}</td>
                   <td>
-                    <Link
-                      to={`/admin/nodes/${node.node_id}`}
-                      className="btn btn-secondary"
-                      data-testid={`manage-node-${node.node_id}`}
-                    >
-                      {t('admin.nodes.viewDetail')}
-                    </Link>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      <Link
+                        to={`/admin/nodes/${node.node_id}`}
+                        className="btn btn-secondary"
+                        data-testid={`manage-node-${node.node_id}`}
+                      >
+                        {t('admin.nodes.viewDetail')}
+                      </Link>
+                      {rowActionsFor(node).map((action) => (
+                        <button
+                          key={action.intent}
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          data-testid={`node-row-${action.intent}-${node.node_id}`}
+                          aria-label={t('admin.nodes.rowAction.forNode', {
+                            action: t(action.button),
+                            node: nodeName(node),
+                          })}
+                          onClick={() => openRowAction(node, action)}
+                        >
+                          {t(action.button)}
+                        </button>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               );

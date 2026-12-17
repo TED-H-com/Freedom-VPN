@@ -281,6 +281,18 @@ export const zhTW = {
   'admin.nodes.col.summary': '服務狀態摘要',
   'admin.nodes.col.actions': '操作',
   'admin.nodes.viewDetail': '檢視與管理',
+  'admin.nodes.rowAction.forNode': '{action}：{node}',
+  'admin.nodes.rowAction.publishTitle': '要上架「{node}」嗎？',
+  'admin.nodes.rowAction.unpublishTitle': '要將「{node}」設為未上架嗎？',
+  'admin.nodes.rowAction.disableTitle': '要停用「{node}」的出口轉送嗎？',
+  'admin.nodes.rowAction.publishExplain':
+    '節點確認路由與資料路徑後，所屬群組的會員才能選用這個出口。尚未就緒的節點會被拒絕，原因會顯示在這裡。節點的會員群組維持不變，可在節點頁面修改。',
+  'admin.nodes.rowAction.unpublishExplain':
+    '會員將不再看到可選用這個出口。節點仍保持註冊，保留設定與歷史，之後可再次上架。若要停止信任這台機器本身，請改在節點頁面撤銷它。',
+  'admin.nodes.rowAction.disableExplain':
+    '經由這個出口的會員流量會立即開始停止：先通知節點停止轉送，再撤除路由。離線節點要等下次連線才會確認，在此之前它能繼續轉送的時間受服務租約限制。健康檢查與更新不會自行重新上架它。',
+  'admin.nodes.rowAction.cancel': '取消',
+  'admin.nodes.rowAction.started': '「{node}」的變更已受理，下方步驟會顯示何時生效。',
   'admin.nodes.noName': '未提供名稱',
   'admin.nodes.noRegion': '未提供地區',
   'node.publicationIntent.published': '已上架',

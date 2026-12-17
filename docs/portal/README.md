@@ -824,6 +824,26 @@ text. In mock mode each change gets its own request ID, which its audit
 record carries. The tests in
 `src/pages/__tests__/admin_operation_audit_link.test.tsx` check it.
 
+### 9zj. The node list changes a node's publication from its row (§18.1, NODE03)
+
+Each node row offers the publication changes that differ from the node's own
+intent: "Publish exit", "Unpublish" and "Stop exit forwarding". A revoked or
+retired node offers none; it comes back only through a reinstall, and
+revoking stays on the node page. Each button names its node for a screen
+reader. Pressing one opens a dialog that names the node, says what the
+change does (publishing is refused while the node is not ready, unpublishing
+keeps the node enrolled, and stopping forwarding starts at once but waits
+for an offline node to confirm), and asks for the operator's reason. Nothing
+is sent without one. The request carries the version the row was read at in
+`If-Match` and no group list, so the node's member groups stay as they are.
+If someone changed the node since the list was read, control's version
+conflict shows the conflict dialog, whose reload reads the list again; the
+change is never sent over the newer version. A refusal such as a node that
+is not ready shows inside the dialog, which keeps the reason. Once control
+accepts the change, the list says so above the table with the progress
+panel, and the row shows the new intent. The tests in
+`src/pages/__tests__/admin_node_list_actions.test.tsx` check it.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
