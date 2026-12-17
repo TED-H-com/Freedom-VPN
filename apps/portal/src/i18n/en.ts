@@ -263,6 +263,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.overview.link.goNodes': 'View nodes list',
   'admin.overview.link.goUpdates': 'View fleet updates',
   'admin.overview.link.goMembers': 'View members',
+  'admin.overview.link.goSuspended': 'View suspended members',
+  'admin.overview.link.goExpired': 'View expired members',
   'admin.overview.link.goOffline': 'View offline nodes',
   'admin.overview.link.goLate': 'View nodes that report late',
   'admin.overview.link.goSafetyNodes': 'View nodes with a failed or expired check',

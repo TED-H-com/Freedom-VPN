@@ -573,6 +573,16 @@ in `api/view-models.ts`), so the card's count and the list it opens agree.
 `TestNODE01_*` in
 `src/pages/__tests__/admin_overview_filters.test.tsx` cover both languages.
 
+### 9u. Member list state filter (§18.1, MEM01)
+
+The member card on the overview counts suspended and expired members together
+and opens the member list filtered to each (`?entitlement_state=suspended`,
+`?entitlement_state=expired`). The member list keeps its access state filter
+in the address, ignores a state it does not know, and starts again from the
+first page when the filter changes, since a page token belongs to the filter
+it was made for. `TestMEM01_*` in
+`src/pages/__tests__/admin_member_filters.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -248,6 +248,8 @@ export const zhTW = {
   'admin.overview.link.goNodes': '前往節點列表',
   'admin.overview.link.goUpdates': '前往發行與更新',
   'admin.overview.link.goMembers': '前往會員管理',
+  'admin.overview.link.goSuspended': '前往停權會員',
+  'admin.overview.link.goExpired': '前往已到期會員',
   'admin.overview.link.goOffline': '前往離線節點',
   'admin.overview.link.goLate': '前往回報延遲的節點',
   'admin.overview.link.goSafetyNodes': '前往檢查失敗或已過期的節點',

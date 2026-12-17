@@ -231,6 +231,18 @@ export function AdminOverviewPage(): React.ReactElement {
           <Link to="/admin/members" style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>
             {t('admin.overview.link.goMembers')} →
           </Link>
+          <Link
+            to="/admin/members?entitlement_state=suspended"
+            style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+          >
+            {t('admin.overview.link.goSuspended')} →
+          </Link>
+          <Link
+            to="/admin/members?entitlement_state=expired"
+            style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+          >
+            {t('admin.overview.link.goExpired')} →
+          </Link>
         </div>
       </div>
     </div>

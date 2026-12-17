@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
@@ -27,15 +27,38 @@ export function AdminMembersListPage(): React.ReactElement {
     const label = entitlementStateLabel(state);
     return label ? t(label) : state;
   };
-  const [stateFilter, setStateFilter] = useState('all');
-  const [cursor, setCursor] = useState<string | undefined>(undefined);
-  const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
+  // The access state filter lives in the address, so the overview's member
+  // card can open the list already filtered and a filtered list can be
+  // shared or reloaded. A value the list does not know is ignored.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const entitlementState = entitlementStateFilter(searchParams.get('entitlement_state'));
+  const stateFilter = entitlementState ?? 'all';
+  const setStateFilter = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    const state = entitlementStateFilter(value);
+    if (state === null) {
+      next.delete('entitlement_state');
+    } else {
+      next.set('entitlement_state', state);
+    }
+    setSearchParams(next, { replace: true });
+  };
+  // A page token belongs to one filter, so a change of address starts again
+  // from the first page.
+  const [paging, setPaging] = useState<{
+    locationKey: string;
+    cursor?: string;
+    history: Array<string | undefined>;
+  }>({ locationKey: location.key, history: [] });
+  const cursor = paging.locationKey === location.key ? paging.cursor : undefined;
+  const cursorHistory = paging.locationKey === location.key ? paging.history : [];
 
   const membersQuery = useQuery({
     queryKey: ['admin', 'members', stateFilter, cursor],
     queryFn: () =>
       apiClient.listMembers({
-        entitlement_state: entitlementStateFilter(stateFilter) ?? undefined,
+        entitlement_state: entitlementState ?? undefined,
         cursor,
       }),
   });
@@ -46,7 +69,7 @@ export function AdminMembersListPage(): React.ReactElement {
     ? 'admin.members.loading'
     : membersQuery.isError
       ? 'admin.members.loadFailed'
-      : entitlementStateFilter(stateFilter)
+      : entitlementState
         ? 'admin.members.noneInState'
         : 'admin.members.noneYet';
 
@@ -71,11 +94,7 @@ export function AdminMembersListPage(): React.ReactElement {
           <select
             id="member-state-filter"
             value={stateFilter}
-            onChange={(e) => {
-              setStateFilter(e.target.value);
-              setCursor(undefined);
-              setCursorHistory([]);
-            }}
+            onChange={(e) => setStateFilter(e.target.value)}
           >
             <option value="all">{t('admin.nodes.filter.all')}</option>
             {ENTITLEMENT_STATES.map(([state, label]) => (
@@ -225,11 +244,13 @@ export function AdminMembersListPage(): React.ReactElement {
               className="btn btn-secondary"
               data-testid="members-prev-page-btn"
               disabled={cursorHistory.length === 0}
-              onClick={() => {
-                const prev = cursorHistory[cursorHistory.length - 1];
-                setCursorHistory((h) => h.slice(0, -1));
-                setCursor(prev);
-              }}
+              onClick={() =>
+                setPaging({
+                  locationKey: location.key,
+                  cursor: cursorHistory[cursorHistory.length - 1],
+                  history: cursorHistory.slice(0, -1),
+                })
+              }
             >
               {t('common.pagination.prev')}
             </button>
@@ -241,8 +262,11 @@ export function AdminMembersListPage(): React.ReactElement {
               disabled={!nextCursor}
               onClick={() => {
                 if (nextCursor) {
-                  setCursorHistory((h) => [...h, cursor]);
-                  setCursor(nextCursor);
+                  setPaging({
+                    locationKey: location.key,
+                    cursor: nextCursor,
+                    history: [...cursorHistory, cursor],
+                  });
                 }
               }}
             >
