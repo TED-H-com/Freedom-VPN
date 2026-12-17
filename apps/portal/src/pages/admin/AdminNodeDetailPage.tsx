@@ -414,7 +414,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
 
       <div className="page-header">
         <div>
-          <h1>{t('admin.nodeDetail.title', { name: node.name ?? node.node_id })}</h1>
+          <h1>
+            {t('admin.nodeDetail.title', { name: node.name ?? t('admin.nodes.noName') })}
+          </h1>
           <p className="page-subtitle mono" data-testid="node-detail-meta">
             {t('admin.nodeDetail.meta', {
               nodeId: node.node_id,

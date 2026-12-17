@@ -602,7 +602,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               {batch.targets.map((target) => (
                 <tr key={target.node_id} data-testid={`batch-target-${target.node_id}`}>
                   <td>
-                    <div style={{ fontWeight: 600 }}>{target.node_name}</div>
+                    <div
+                      style={{ fontWeight: 600 }}
+                      data-testid={`target-node-name-${target.node_id}`}
+                    >
+                      {target.node_name ?? (
+                        <span className="text-muted">{t('admin.nodes.noName')}</span>
+                      )}
+                    </div>
                     <div
                       className="mono"
                       style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
@@ -764,7 +771,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 <div>
                   <h3 style={{ margin: 0 }}>
                     {t('admin.updates.targetDetailTitle', {
-                      hostname: selectedTarget.node_name ?? selectedTarget.node_id,
+                      hostname: selectedTarget.node_name ?? t('admin.nodes.noName'),
                     })}
                   </h3>
                   <div
@@ -790,7 +797,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   style={{ fontSize: '0.8rem' }}
                   data-testid="target-detail-node-link"
                 >
-                  {selectedTarget.node_name} →
+                  {selectedTarget.node_name ?? t('admin.updates.openNodePage')} →
                 </Link>
               </div>
 

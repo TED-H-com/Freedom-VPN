@@ -395,6 +395,18 @@ in words too. `TestUPD02_*` in
 `src/pages/__tests__/admin_registered_releases.test.tsx` and
 `src/lib/__tests__/update_words.test.ts` cover both languages.
 
+### 9h. Nodes with no name or region (§18.2, NODE01)
+
+A node may be added with no name or region. The node list then says
+`未提供名稱` / `No name given` in the name line and `未提供地區` /
+`No region given` in the identity line, which still shows the node's ID once.
+The node page title and the fleet update target row and target detail title
+say `未提供名稱` / `No name given` too; the target detail link to the node page
+reads `開啟節點頁面` / `Open node page`. The update target column is headed
+`節點` / `Node`, since a target carries only the node's name and ID.
+`TestNODE01_*` and `TestUPD02_*` in
+`src/pages/__tests__/admin_unnamed_nodes.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

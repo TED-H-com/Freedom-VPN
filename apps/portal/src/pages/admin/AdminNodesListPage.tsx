@@ -217,13 +217,23 @@ export function AdminNodesListPage(): React.ReactElement {
               return (
                 <tr key={node.node_id} data-testid={`node-row-${node.node_id}`}>
                   <td>
-                    <div style={{ fontWeight: 600 }}>{node.name ?? node.node_id}</div>
+                    <div
+                      style={{ fontWeight: 600 }}
+                      data-testid={`node-name-${node.node_id}`}
+                    >
+                      {node.name ?? (
+                        <span className="text-muted">{t('admin.nodes.noName')}</span>
+                      )}
+                    </div>
                     <div
                       style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
                       data-testid={`node-identity-${node.node_id}`}
                     >
-                      <span className="mono">{node.node_id}</span>
-                      {node.region ? ` · ${node.region}` : ''} ·{' '}
+                      <span className="mono">{node.node_id}</span> ·{' '}
+                      <span data-testid={`node-region-${node.node_id}`}>
+                        {node.region ?? t('admin.nodes.noRegion')}
+                      </span>{' '}
+                      ·{' '}
                       {inWords(
                         lifecycleStateLabel(node.lifecycle_state),
                         node.lifecycle_state,

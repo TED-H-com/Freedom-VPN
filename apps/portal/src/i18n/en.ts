@@ -286,6 +286,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.col.summary': 'Service summary',
   'admin.nodes.col.actions': 'Actions',
   'admin.nodes.viewDetail': 'Manage detail',
+  'admin.nodes.noName': 'No name given',
+  'admin.nodes.noRegion': 'No region given',
   'node.publicationIntent.published': 'Published',
   'node.publicationIntent.unpublished': 'Not published',
   'node.publicationIntent.disabled': 'Disabled',
@@ -464,7 +466,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.verifiedSuccessLabel':
     'Confirmed successful: {count} (nodes already on the target count; rolled back, superseded or cancelled ones never do)',
   'admin.updates.retryFailedBtn': 'Retry failed nodes',
-  'admin.updates.col.node': 'Node / Region / Arch',
+  'admin.updates.col.node': 'Node',
   'admin.updates.col.onlineAtStart': 'Online when the batch started',
   'admin.updates.col.versions': 'Current → target release (last good)',
   'admin.updates.col.bucket': 'Progress',
@@ -477,6 +479,7 @@ export const en: Record<TranslationKey, string> = {
     'Could not check whether an update is already running. Look up a batch by its ID below, or try again.',
   'admin.updates.inspectTargetBtn': 'Inspect target',
   'admin.updates.targetDetailTitle': 'Batch node detail & policy evidence: {hostname}',
+  'admin.updates.openNodePage': 'Open node page',
   'admin.updates.targetDetailPolicyGenLabel':
     'Policy generation confirmed by the candidate',
   'admin.updates.targetDetailPolicyRefsLabel':
