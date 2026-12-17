@@ -1913,9 +1913,13 @@ export const handlers = [
 
     const url = new URL(request.url);
     const resourceType = url.searchParams.get('resource_type');
+    const resourceId = url.searchParams.get('resource_id');
     let items = state.auditEvents;
     if (resourceType) {
       items = items.filter((e) => e.resource.type === resourceType);
+    }
+    if (resourceId) {
+      items = items.filter((e) => e.resource.id === resourceId);
     }
     return HttpResponse.json({
       items,

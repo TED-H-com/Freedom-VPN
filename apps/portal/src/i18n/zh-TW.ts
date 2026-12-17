@@ -339,6 +339,7 @@ export const zhTW = {
 
   // Admin Node Detail (§18.1, §18.3)
   'admin.nodeDetail.back': '← 返回節點列表',
+  'admin.nodeDetail.history': '此節點的稽核紀錄',
   'admin.nodeDetail.title': '節點詳細資訊：{name}',
   'admin.nodeDetail.meta':
     '節點 ID：{nodeId} ｜ 安裝識別碼：{incarnationId} ｜ 版本：{etag}',
@@ -480,6 +481,7 @@ export const zhTW = {
   'admin.members.manageBtn': '管理會員',
 
   'admin.memberDetail.back': '← 返回會員列表',
+  'admin.memberDetail.history': '此會員的稽核紀錄',
   'admin.memberDetail.title': '會員詳細管理：{name}',
   'admin.memberDetail.entitlementBox': '資格與期限分解',
   'admin.memberDetail.paidThrough': '已付費至：{time}',
@@ -608,6 +610,9 @@ export const zhTW = {
   'admin.audit.col.trace': '請求追蹤 ID ／ 操作 ID',
   'admin.audit.col.result': '結果',
   'admin.audit.col.changes': '變更內容',
+  'admin.audit.scope.one': '只顯示單一項目的事件：{resource} {id}',
+  'admin.audit.scope.showAll': '顯示所有項目的事件',
+  'admin.audit.empty': '找不到事件',
 
   // Member Portal (§18.4)
   'common.none': '無',

@@ -13,6 +13,7 @@ import {
   auditChangeLines,
   auditResourceFilter,
   auditResourceLabel,
+  auditResourceScope,
   auditResultLabel,
   type AuditChangeValue,
 } from '../../lib/auditWords';
@@ -86,23 +87,40 @@ export function AdminAuditPage(): React.ReactElement {
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
 
+  // An address from a node or member page limits the log to that one record.
+  // The record changes together with the page, as the type filter does, so
+  // a page token is never sent for another record.
+  const [scope, setScope] = useState(() =>
+    auditResourceScope(
+      searchParams.get('resource_type'),
+      searchParams.get('resource_id'),
+    ),
+  );
+
   useEffect(() => {
     const paramFilter = auditResourceFilter(searchParams.get('resource_type')) ?? 'all';
-    if (paramFilter !== resourceFilter) {
+    const paramScope = auditResourceScope(
+      searchParams.get('resource_type'),
+      searchParams.get('resource_id'),
+    );
+    if (paramFilter !== resourceFilter || paramScope?.id !== scope?.id) {
       setResourceFilter(paramFilter);
+      setScope(paramScope);
       setCursor(undefined);
       setCursorHistory([]);
     }
-  }, [searchParams, resourceFilter]);
+  }, [searchParams, resourceFilter, scope]);
 
   const auditQuery = useQuery({
-    queryKey: ['admin', 'audit', resourceFilter, cursor],
+    queryKey: ['admin', 'audit', resourceFilter, scope?.id ?? null, cursor],
     queryFn: () =>
       apiClient.listAuditEvents({
         resource_type: auditResourceFilter(resourceFilter) ?? undefined,
+        resource_id: scope?.id,
         cursor,
       }),
   });
+  const scopeLabel = scope ? auditResourceLabel(scope.type) : null;
 
   const allItems = auditQuery.data?.items ?? [];
   const nextCursor = auditQuery.data?.next_cursor ?? null;
@@ -149,6 +167,7 @@ export function AdminAuditPage(): React.ReactElement {
               onChange={(e) => {
                 const next = e.target.value;
                 setResourceFilter(next);
+                setScope(null);
                 setCursor(undefined);
                 setCursorHistory([]);
                 if (next === 'all') {
@@ -177,6 +196,35 @@ export function AdminAuditPage(): React.ReactElement {
             />
           </div>
         </div>
+
+        {scope && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              marginBottom: '1rem',
+            }}
+            data-testid="audit-scope"
+          >
+            <span data-testid="audit-scope-text">
+              {t('admin.audit.scope.one', {
+                resource: scopeLabel ? t(scopeLabel) : scope.type,
+                id: scope.id,
+              })}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ fontSize: '0.8rem' }}
+              data-testid="audit-scope-clear"
+              onClick={() => setSearchParams({ resource_type: scope.type })}
+            >
+              {t('admin.audit.scope.showAll')}
+            </button>
+          </div>
+        )}
 
         <TableRegion label={t('nav.admin.audit')} testId="audit-table">
           <thead>
@@ -263,6 +311,16 @@ export function AdminAuditPage(): React.ReactElement {
             })}
           </tbody>
         </TableRegion>
+
+        {auditQuery.data && filtered.length === 0 && (
+          <p
+            className="text-muted"
+            style={{ marginTop: '0.75rem' }}
+            data-testid="audit-empty"
+          >
+            {t('admin.audit.empty')}
+          </p>
+        )}
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div

@@ -419,6 +419,22 @@ to its batch as `開啟更新批次` / `Open update batch` rather than by the ba
 ID. `TestUPD02_*` in `src/pages/__tests__/admin_batch_details.test.tsx` cover
 both languages.
 
+### 9j. One record's audit history (§18.1, SEC01)
+
+The node page and the member page each link to their own history in the audit
+log (`此節點的稽核紀錄` / `Audit history of this node`,
+`此會員的稽核紀錄` / `Audit history of this member`), so the node page shows
+its update history as the spec's node page asks. The link opens
+`/admin/audit?resource_type=…&resource_id=…`; the log then asks control for
+that one record (`resource_id`), says `只顯示單一項目的事件：` /
+`Events for one record only:` with the record's type in words and its ID, and
+offers `顯示所有項目的事件` / `Show events for all records`, which keeps the type
+filter. Choosing another type drops the record too, and the record's ID is
+never sent with another type or page token. An ID that is not a UUID, or one
+without a type control accepts, limits nothing. A log with nothing to show says
+`找不到事件` / `No events found`. `TestSEC01_*` in
+`src/pages/__tests__/admin_audit_history.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

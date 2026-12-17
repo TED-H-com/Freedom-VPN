@@ -48,6 +48,7 @@ import { groupName } from '../../lib/policyWords';
 import { NodeInstallsSection } from './NodeInstallsSection';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { auditHistoryPath } from '../../lib/auditWords';
 import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
 
@@ -408,8 +409,22 @@ export function AdminNodeDetailPage(): React.ReactElement {
 
   return (
     <div data-testid="admin-node-detail-page">
-      <div style={{ marginBottom: '0.75rem' }}>
+      <div
+        style={{
+          marginBottom: '0.75rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+        }}
+      >
         <Link to="/admin/nodes">{t('admin.nodeDetail.back')}</Link>
+        <Link
+          to={auditHistoryPath('node', node.node_id)}
+          data-testid="node-detail-history-link"
+        >
+          {t('admin.nodeDetail.history')} →
+        </Link>
       </div>
 
       <div className="page-header">

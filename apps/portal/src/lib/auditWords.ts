@@ -146,6 +146,28 @@ export function auditResourceFilter(value: string | null): ResourceType | null {
   return AUDIT_RESOURCE_TYPES.find(([type]) => type === value)?.[0] ?? null;
 }
 
+const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The one record an address limits the audit log to, or null. Control takes
+ * a record ID only as a UUID, and the page names the record by its type, so
+ * an ID without a known type, or one that is not a UUID, limits nothing.
+ */
+export function auditResourceScope(
+  type: string | null,
+  id: string | null,
+): { type: ResourceType; id: string } | null {
+  const resourceType = auditResourceFilter(type);
+  if (!resourceType || !id || !RESOURCE_ID.test(id)) return null;
+  return { type: resourceType, id };
+}
+
+/** The audit log address that lists one record's events. */
+export function auditHistoryPath(type: ResourceType, id: string): string {
+  const query = new URLSearchParams({ resource_type: type, resource_id: id });
+  return `/admin/audit?${query.toString()}`;
+}
+
 /**
  * The words for an audit resource type, actor type or result. A code the
  * portal does not know gives null, and the page then shows the code as

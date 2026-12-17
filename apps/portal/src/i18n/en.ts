@@ -360,6 +360,7 @@ export const en: Record<TranslationKey, string> = {
 
   // Admin Node Detail (§18.1, §18.3)
   'admin.nodeDetail.back': '← Back to nodes list',
+  'admin.nodeDetail.history': 'Audit history of this node',
   'admin.nodeDetail.title': 'Node detail: {name}',
   'admin.nodeDetail.meta':
     'Node ID: {nodeId} | Installation ID: {incarnationId} | Version: {etag}',
@@ -510,6 +511,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.members.manageBtn': 'Manage member',
 
   'admin.memberDetail.back': '← Back to members list',
+  'admin.memberDetail.history': 'Audit history of this member',
   'admin.memberDetail.title': 'Member detail: {name}',
   'admin.memberDetail.entitlementBox': 'Entitlement & deadline breakdown',
   'admin.memberDetail.paidThrough': 'Paid through: {time}',
@@ -655,6 +657,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.audit.col.trace': 'Request ID / Operation ID',
   'admin.audit.col.result': 'Result',
   'admin.audit.col.changes': 'Changes',
+  'admin.audit.scope.one': 'Events for one record only: {resource} {id}',
+  'admin.audit.scope.showAll': 'Show events for all records',
+  'admin.audit.empty': 'No events found',
 
   // Member Portal (§18.4)
   'common.none': 'None',

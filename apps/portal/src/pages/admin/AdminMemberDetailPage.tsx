@@ -36,6 +36,7 @@ import {
 import { toggleExitGroup } from '../../lib/planDraft';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { auditHistoryPath } from '../../lib/auditWords';
 import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminMemberDetailPage(): React.ReactElement {
@@ -261,8 +262,22 @@ export function AdminMemberDetailPage(): React.ReactElement {
 
   return (
     <div data-testid="admin-member-detail-page">
-      <div style={{ marginBottom: '0.75rem' }}>
+      <div
+        style={{
+          marginBottom: '0.75rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+        }}
+      >
         <Link to="/admin/members">{t('admin.memberDetail.back')}</Link>
+        <Link
+          to={auditHistoryPath('member', m.member_id)}
+          data-testid="member-detail-history-link"
+        >
+          {t('admin.memberDetail.history')} →
+        </Link>
       </div>
 
       <div className="page-header">
