@@ -296,7 +296,7 @@ func validateOrigins(list []string) error {
 	for _, raw := range list {
 		u, err := url.Parse(raw)
 		if err != nil || !exactOrigin(raw) || isMetadataHost(strings.ToLower(u.Hostname())) {
-			return errors.New("updater: allowed_artifact_origins entry must be scheme://host[:port]")
+			return ErrAllowedOrigin
 		}
 	}
 	return nil

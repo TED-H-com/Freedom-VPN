@@ -58,7 +58,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	if *config != "" {
 		cfg, err := updater.LoadConfig(*config)
 		if err != nil {
-			fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+			configFailed(stderr, *config, err)
 			return 1
 		}
 		path = filepath.Join(cfg.Layout.Journal, updatejournal.FileName)
@@ -68,7 +68,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	}
 	snapshot, err := updatejournal.Snapshot(context.Background(), path)
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: status unavailable: %v\n", err)
+		journalFailed(stderr, path, err)
 		return 1
 	}
 	if *text {
@@ -128,16 +128,16 @@ func command(name string, args []string, stderr io.Writer) int {
 	}
 	cfg, err := updater.LoadConfig(*cfgPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+		configFailed(stderr, *cfgPath, err)
 		return 1
 	}
 	if name == "flush" && cfg.ResultURL == "" {
-		fmt.Fprintln(stderr, "fvpn-updater: flush requires result_url")
+		fmt.Fprintf(stderr, "fvpn-updater: flush sends results to control, and the configuration at %s has no result_url.\n", *cfgPath)
 		return 1
 	}
 	eng, err := cfg.Engine()
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+		engineFailed(stderr, *cfgPath, cfg, err)
 		return 1
 	}
 	defer eng.Close()

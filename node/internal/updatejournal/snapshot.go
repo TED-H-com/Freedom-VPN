@@ -18,6 +18,21 @@ import (
 // SnapshotTimeout bounds an observation even when the caller has no deadline.
 const SnapshotTimeout = time.Second
 
+// ErrSnapshotNotFile means the journal path names something other than a
+// regular file, such as a directory or a symbolic link.
+var ErrSnapshotNotFile = errors.New("updatejournal: snapshot requires a regular database file")
+
+// SnapshotSchemaError is a journal whose schema this release cannot read:
+// Found is below 1 (usually 0) for a database that has no journal schema,
+// and above Supported for one a newer updater wrote.
+type SnapshotSchemaError struct {
+	Found, Supported int
+}
+
+func (e *SnapshotSchemaError) Error() string {
+	return fmt.Sprintf("updatejournal: unsupported snapshot schema %d", e.Found)
+}
+
 // SnapshotState is local durable evidence, not central acceptance. Stage/State
 // use API vocabulary; JournalStage exposes the exact transaction stage.
 // Nil Generation means no job/result has been recorded, not generation zero.
@@ -65,7 +80,7 @@ func Snapshot(ctx context.Context, path string) (SnapshotState, error) {
 		return SnapshotState{}, err
 	}
 	if !info.Mode().IsRegular() {
-		return SnapshotState{}, errors.New("updatejournal: snapshot requires a regular database file")
+		return SnapshotState{}, ErrSnapshotNotFile
 	}
 	u := url.URL{Scheme: "file", Path: path}
 	q := url.Values{"mode": {"ro"}, "_pragma": {"query_only(1)", "busy_timeout(50)"}}
@@ -86,7 +101,7 @@ func Snapshot(ctx context.Context, path string) (SnapshotState, error) {
 		return SnapshotState{}, err
 	}
 	if version < 1 || version > schemaVersion {
-		return SnapshotState{}, fmt.Errorf("updatejournal: unsupported snapshot schema %d", version)
+		return SnapshotState{}, &SnapshotSchemaError{Found: version, Supported: schemaVersion}
 	}
 	return readSnapshot(ctx, tx, version)
 }
