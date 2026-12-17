@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { SessionProvider } from '../../context/SessionContext';
 import { I18nProvider, type Locale } from '../../i18n';
-import { setMockPersona } from '../../mocks/handlers';
+import { SAFETY_FAILED_NODE_ID } from '../../mocks/data';
+import { setMockNodeOverride, setMockPersona } from '../../mocks/handlers';
 import { assertAccessible } from '../../test/setup';
 
 // A new enrollment code is shown once. The panel says so in plain words,
@@ -202,13 +203,16 @@ describe('How to use a new enrollment code (§18.2)', () => {
 
     it(`TestAT07_AReinstallCodeAlsoNamesTheReenrollCommand_${locale}`, async () => {
       const user = userEvent.setup();
+      setMockNodeOverride(SAFETY_FAILED_NODE_ID, {
+        lifecycle_state: 'revoked',
+        publication_intent: 'disabled',
+      });
       renderAddNodePage(locale);
       await screen.findByTestId('admin-add-node-page');
       await user.selectOptions(screen.getByTestId('enr-delivery-select'), 'installer');
-      await user.type(
-        screen.getByTestId('enr-reinstall-node-id-input'),
-        '93bc18d9-26c2-4ec4-bf5b-0c70df89b0cb',
-      );
+      const target = screen.getByTestId('enr-target-select');
+      await within(target).findByRole('option', { name: /Taipei 2/ });
+      await user.selectOptions(target, SAFETY_FAILED_NODE_ID);
       await user.click(screen.getByTestId('create-enrollment-submit-btn'));
 
       const use = await screen.findByTestId('one-time-enrollment-use');

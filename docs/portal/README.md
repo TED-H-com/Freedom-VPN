@@ -729,6 +729,37 @@ older generation and moves the fleet generation on by one, as control does.
 `TestUPD01_AnUpdateFromAnOlderFleetGenerationIsRefused` in
 `src/pages/__tests__/admin_fleet_update_scope.test.tsx` check them.
 
+### 9ze. Reinstalling a node (§6.1, §18.2, AT07)
+
+The add node page no longer asks for a node ID to reinstall. Its first field
+offers a new node or, by name and region, one of the revoked nodes, read from
+the node list, because control accepts a reinstall only for a node whose
+installs are all revoked. A revoked node's page says how to bring the same
+node back and links to the add node page with that node already chosen. For a
+reinstall the form leaves out the name, region and groups, says that the node
+keeps them and its history and stays disabled after it enrolls again until it
+is published on its node page, and sends only the node, the delivery, the
+validity and any notes. A link to a node that is not revoked says so and sets
+the form for a new node. While the node list cannot be read, the node from the
+link stays chosen and the form cannot be sent until it is read or the operator
+chooses a new node. The code's validity can be from 1 minute to 720 hours
+(30 days), as the API allows; a value outside that is refused in words instead
+of being quietly changed, and an empty field leaves the default for the
+delivery to control. The mock refuses a reinstall for an unknown node, a
+retired node or a node whose install is still trusted, as control does, and
+the portal names the last two in plain words.
+`TestAT07_ReinstallPicksARevokedNodeByName_*`,
+`TestAT07_NodePageOpensTheReinstallForARevokedNode_*`,
+`TestAT07_ALinkToANodeThatIsNotRevokedMakesANewNode_*`,
+`TestAT07_ReinstallSendsOnlyTheNodeAndKeepsItsDetails`,
+`TestAT07_ANodeRetiredMeanwhileIsRefusedInWords`,
+`TestAT07_AnUnreadNodeListKeepsTheNodeFromTheLinkAndWaits`,
+`TestAT07_ANodeStillInServiceOffersNoReinstall`,
+`TestAT06_EnrollmentCodeCanLastUpTo30Days`,
+`TestAT06_AnEmptyValidityLeavesTheDefaultToControl` and
+`TestAT06_AValidityOver30DaysIsRefusedInWords_*` in
+`src/pages/__tests__/admin_node_reinstall.test.tsx` check them.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

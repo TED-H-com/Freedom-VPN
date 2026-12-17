@@ -1213,8 +1213,42 @@ export const handlers = [
     }
 
     const body = (await request.json()) as EnrollmentCreateRequest;
+    if (body.node_id !== undefined) {
+      // A reinstall reserves an existing node (§6.1, AT07). Control refuses an
+      // unknown node, a retired node and a node with an install still trusted.
+      // The mock keeps every node's example install list, so it counts only a
+      // node that is not revoked as still holding a trusted install.
+      const node = state.nodes[body.node_id];
+      if (!node) {
+        return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', 'Node not found.');
+      }
+      if (node.lifecycle_state === 'retired') {
+        return makeErrorResponse(409, 'NODE_RETIRED', 'Node is retired.');
+      }
+      const installTrusted =
+        node.lifecycle_state !== 'revoked' &&
+        (state.nodeIncarnations[body.node_id] ?? []).some(
+          (install) => install.state === 'active',
+        );
+      if (installTrusted) {
+        return makeErrorResponse(
+          409,
+          'NODE_INCARNATION_ACTIVE',
+          'Revoke the current incarnation before reinstalling.',
+        );
+      }
+    }
     const created = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.EnrollmentCreated);
     created.enrollment.delivery = body.delivery;
+    if (body.node_id !== undefined) {
+      // Control stores only what the request names on the enrollment and leaves
+      // the node's own name, region and groups as they are.
+      created.enrollment.node_id = body.node_id;
+      created.enrollment.name = body.name ?? null;
+      created.enrollment.region = body.region ?? null;
+      created.enrollment.member_group_ids = body.member_group_ids ?? [];
+      created.enrollment.notes = body.notes ?? null;
+    }
     if (body.name !== undefined) {
       created.enrollment.name = body.name;
     }

@@ -375,6 +375,9 @@ export const zhTW = {
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     '撤銷機器身分不同於設為未上架。設為未上架只是不再向會員提供這個出口；撤銷會停止信任節點的機器憑證，並移除它的 NetBird 對等節點與路由，這台機器要重新加入必須使用新的單次啟用碼。歷史用量與稽核紀錄仍會保留。',
   'admin.nodeDetail.pubActions.revokeBtn': '永久撤銷機器身分',
+  'admin.nodeDetail.reinstall.note':
+    '此節點已撤銷。若要讓同一個節點恢復運作，請產生重新安裝的啟用碼並重新安裝；節點會保留其設定與紀錄。',
+  'admin.nodeDetail.reinstall.link': '產生重新安裝的啟用碼',
   'admin.nodeDetail.revoke.title': '要撤銷這個節點的身分嗎？',
   'admin.nodeDetail.revoke.explain':
     '撤銷後無法復原。中央會立即停止信任節點的憑證並停止向會員提供它的出口，接著移除它的 NetBird 對等節點與路由。節點下次回報時才會確認已停止轉送，因此離線節點在恢復連線前都會維持尚未確認。確認後顯示的處理進度會列出每個步驟。',
@@ -411,8 +414,24 @@ export const zhTW = {
   'admin.enrollment.form.groupsHint': '可以先不選，之後再到節點頁面把它加入群組。',
   'admin.enrollment.form.groupsLoading': '正在載入群組…',
   'admin.enrollment.form.noGroups': '目前還沒有群組。之後可以再把這個節點加入群組：',
-  'admin.enrollment.form.expiresHours':
-    '啟用碼有效時數（小時，建議預設：預裝出貨 168 小時／7 天）',
+  'admin.enrollment.form.expiresHours': '啟用碼有效時數（小時）',
+  'admin.enrollment.form.expiresHint':
+    '可設 1 分鐘至 720 小時（30 天）。留空則使用交付方式的預設值：一鍵安裝腳本 15 分鐘，預裝設備 7 天。',
+  'admin.enrollment.form.expiresInvalid':
+    '啟用碼的有效時間須介於 1 分鐘至 720 小時。請輸入此範圍內的時數，或將欄位留空。',
+  'admin.enrollment.form.target': '要註冊的節點',
+  'admin.enrollment.form.targetNew': '新節點',
+  'admin.enrollment.form.targetRevoked': '重新安裝已撤銷的節點',
+  'admin.enrollment.form.targetFromLink': '連結中的節點',
+  'admin.enrollment.form.targetNode': '{name}，{region}',
+  'admin.enrollment.form.targetHint':
+    '重新安裝會為已撤銷的節點建立新的安裝，並保留同一個節點與其紀錄。只有已撤銷的節點可以重新安裝。',
+  'admin.enrollment.form.targetLoading': '正在載入已撤銷的節點…',
+  'admin.enrollment.form.targetUnavailable':
+    '此連結中的節點無法重新安裝。只有已撤銷的節點可以重新安裝，而此節點尚未撤銷或已不存在。表單已改為新增節點。',
+  'admin.enrollment.form.reinstallKeeps':
+    '節點會保留其名稱、地區、會員群組與紀錄，因此表單不會再詢問這些資料。重新註冊後，節點仍維持已停用，直到您在節點頁面將它上架。',
+  'admin.enrollment.form.reinstallOpenNode': '開啟節點頁面',
   'admin.enrollment.form.notes': '備註（可選，只供您自己參考）',
   'admin.enrollment.form.submitBtn': '產生單次節點啟用碼',
   'admin.enrollment.oneTime.bannerTitle': '啟用碼已建立，只會顯示這一次。',
@@ -1007,8 +1026,6 @@ export const zhTW = {
   'admin.enrollment.form.delivery': '交付方式',
   'admin.enrollment.form.deliveryInstaller': '一鍵安裝腳本（預設 15 分鐘內有效）',
   'admin.enrollment.form.deliveryPreinstalled': '預裝設備出貨（預設 7 天內有效）',
-  'admin.enrollment.form.reinstallNodeId':
-    '重裝既有節點 ID（選填，保留同一個節點並換發新的安裝識別碼）',
   'admin.updates.registerReleaseTitle': '登錄已簽章發行版本',
   'admin.updates.registerReleaseBtn': '登錄新發行版本',
   'admin.updates.needsAttentionBadge': '需人工留意',
@@ -1331,7 +1348,6 @@ export const zhTW = {
   'admin.policies.col.revisions': '修訂',
   'admin.policies.col.action': '操作',
   'admin.policies.reasonLabel': '原因',
-  'admin.enrollment.form.reinstallNodeIdPlaceholder': '選填：要重新安裝的既有節點 ID',
   'admin.enrollment.detail.plannedName': '預定名稱',
   'admin.enrollment.detail.plannedRegion': '預定地區',
   'admin.enrollment.detail.expiresAt': '到期時間',

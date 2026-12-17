@@ -311,12 +311,12 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'The node bootstrap credential delivery deadline has expired.',
   },
   NODE_INCARNATION_ACTIVE: {
-    'zh-TW': '節點目前的實例仍有效，請先撤銷再重新註冊。',
-    en: 'The current node incarnation must be revoked before re-enrollment.',
+    'zh-TW': '此節點目前的安裝仍受信任。請先在節點頁面撤銷節點，再重新安裝。',
+    en: "This node's current installation is still trusted. Revoke the node on its node page before you reinstall it.",
   },
   NODE_RETIRED: {
-    'zh-TW': '此節點已退役，無法重新註冊。',
-    en: 'This node is retired and cannot re-enroll.',
+    'zh-TW': '此節點已退役，無法重新安裝。請改為新增節點。',
+    en: 'This node is retired and cannot be reinstalled. Add it as a new node instead.',
   },
   WEBHOOK_SIGNATURE_INVALID: {
     'zh-TW': '支付供應商 Webhook 簽章驗證失敗。',

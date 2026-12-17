@@ -1315,6 +1315,17 @@ export function AdminNodeDetailPage(): React.ReactElement {
               {t('admin.nodeDetail.pubActions.retireBtn')}
             </button>
           </div>
+          {node.lifecycle_state === 'revoked' && (
+            <p data-testid="node-reinstall" style={{ marginTop: '0.75rem' }}>
+              {t('admin.nodeDetail.reinstall.note')}{' '}
+              <Link
+                to={`/admin/nodes/new?reinstall=${node.node_id}`}
+                data-testid="node-reinstall-link"
+              >
+                {t('admin.nodeDetail.reinstall.link')}
+              </Link>
+            </p>
+          )}
           {endAction === 'revoke' && !isRevokedOrRetired && (
             <form
               onSubmit={(e) => void handleRevoke(e)}

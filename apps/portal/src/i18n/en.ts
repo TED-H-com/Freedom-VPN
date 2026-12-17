@@ -397,6 +397,9 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.pubActions.revokeDistinctNote':
     "Revoking a node identity is not the same as unpublishing. Unpublishing only stops offering the exit to members. Revoking stops trusting the node's certificate and removes its NetBird peer and routes, and the machine needs a new one-time enrollment code to join again. Usage history and audit records are kept.",
   'admin.nodeDetail.pubActions.revokeBtn': 'Permanently revoke node identity',
+  'admin.nodeDetail.reinstall.note':
+    'This node is revoked. To bring the same node back, make a reinstall code and reinstall it; it keeps its settings and history.',
+  'admin.nodeDetail.reinstall.link': 'Make a reinstall code',
   'admin.nodeDetail.revoke.title': 'Revoke this node identity?',
   'admin.nodeDetail.revoke.explain':
     "Revoking cannot be undone. Control stops trusting the node's certificate and stops offering its exit to members at once, then removes its NetBird peer and routes. The node confirms that it stopped forwarding when it next reports, so an offline node stays unconfirmed until it is back. The progress shown after you confirm names each step.",
@@ -437,8 +440,24 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.groupsLoading': 'Loading groups…',
   'admin.enrollment.form.noGroups':
     'There are no groups yet. You can add this node to one later:',
-  'admin.enrollment.form.expiresHours':
-    'Token validity (hours, recommended default: 168h / 7d for pre-installed box)',
+  'admin.enrollment.form.expiresHours': 'Code valid for (hours)',
+  'admin.enrollment.form.expiresHint':
+    'From 1 minute to 720 hours (30 days). Leave it empty to use the default for the delivery: 15 minutes for the install script, 7 days for a pre-installed box.',
+  'admin.enrollment.form.expiresInvalid':
+    'The code can be valid from 1 minute to 720 hours. Enter hours in that range, or leave the field empty.',
+  'admin.enrollment.form.target': 'Node to enroll',
+  'admin.enrollment.form.targetNew': 'A new node',
+  'admin.enrollment.form.targetRevoked': 'Reinstall a revoked node',
+  'admin.enrollment.form.targetFromLink': 'The node from the link',
+  'admin.enrollment.form.targetNode': '{name}, {region}',
+  'admin.enrollment.form.targetHint':
+    'A reinstall gives a revoked node a new installation and keeps the node and its history. Only a revoked node can be reinstalled.',
+  'admin.enrollment.form.targetLoading': 'Loading revoked nodes…',
+  'admin.enrollment.form.targetUnavailable':
+    "The node in this link can't be reinstalled. Only a revoked node can be, and this one is not revoked or no longer exists. The form is set for a new node instead.",
+  'admin.enrollment.form.reinstallKeeps':
+    'The node keeps its name, region, member groups and history, so this form does not ask for them. Once it enrolls again it stays disabled until you publish it on its node page.',
+  'admin.enrollment.form.reinstallOpenNode': 'Open the node page',
   'admin.enrollment.form.notes': 'Notes (optional, for your own reference)',
   'admin.enrollment.form.submitBtn': 'Create one-time enrollment token',
   'admin.enrollment.oneTime.bannerTitle':
@@ -1089,8 +1108,6 @@ export const en: Record<TranslationKey, string> = {
     'Install script (valid 15 minutes by default)',
   'admin.enrollment.form.deliveryPreinstalled':
     'Pre-installed box (valid 7 days by default)',
-  'admin.enrollment.form.reinstallNodeId':
-    'Reinstall existing node ID (optional; keeps the node and issues a new installation ID)',
   'admin.updates.registerReleaseTitle': 'Register signed release',
   'admin.updates.registerReleaseBtn': 'Register release',
   'admin.updates.needsAttentionBadge': 'Needs attention',
@@ -1436,8 +1453,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.policies.col.revisions': 'Revisions',
   'admin.policies.col.action': 'Action',
   'admin.policies.reasonLabel': 'Reason',
-  'admin.enrollment.form.reinstallNodeIdPlaceholder':
-    'Optional: node ID of an existing node you are reinstalling',
   'admin.enrollment.detail.plannedName': 'Planned name',
   'admin.enrollment.detail.plannedRegion': 'Planned region',
   'admin.enrollment.detail.expiresAt': 'Expires',
