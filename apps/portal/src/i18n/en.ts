@@ -996,6 +996,11 @@ export const en: Record<TranslationKey, string> = {
   'member.billing.returnPendingBadge': 'Verifying',
   'member.billing.returnPendingBody':
     'You are back from the payment page, and your payment is being verified. Your service starts once the payment provider confirms the payment to us, not when your browser returns here, so this can take a moment.',
+  'member.billing.returnPendingStopped':
+    'The payment provider has not confirmed a payment yet, so this page has stopped checking by itself. If you paid, your service starts once the provider confirms the payment. Choose "Check again" to look now.',
+  'member.billing.returnPendingPayAgain':
+    'If you left the payment page without paying, you can start the payment again below.',
+  'member.billing.checkAgainBtn': 'Check again',
   'member.billing.loading': 'Loading billing status…',
   'member.billing.settleWithProvider':
     'Your subscription is still open with the payment provider, but this period\'s payment hasn\'t gone through. Choose "Manage billing with the payment provider" to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.',

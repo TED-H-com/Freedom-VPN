@@ -921,6 +921,11 @@ export const zhTW = {
   'member.billing.returnPendingBadge': '確認中',
   'member.billing.returnPendingBody':
     '您已從支付供應商頁面返回，付款目前「確認中」。服務會在支付供應商向我們確認付款後開通，而不是在瀏覽器返回本頁時開通，因此可能需要稍候片刻。',
+  'member.billing.returnPendingStopped':
+    '支付供應商還沒有確認付款，所以本頁已停止自動檢查。如果您已付款，服務會在支付供應商確認付款後開通。請按「再檢查一次」立即查看。',
+  'member.billing.returnPendingPayAgain':
+    '如果您沒有完成付款就離開了付款頁面，可以在下方重新付款。',
+  'member.billing.checkAgainBtn': '再檢查一次',
   'member.billing.loading': '正在載入付款狀態…',
   'member.billing.settleWithProvider':
     '您在支付供應商那邊的訂閱還沒有結束，只是這期款項還沒付清。請按「前往支付供應商管理帳單」補繳款項或更新付款方式，付款確認後服務就會恢復，不需要重新訂閱。',

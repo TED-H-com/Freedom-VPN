@@ -611,6 +611,22 @@ helper builds these addresses and the overview's update card links.
 `TestUPD02_*` in `src/pages/__tests__/admin_node_batch_links.test.tsx` cover
 both languages.
 
+### 9x. Waiting for a payment to be confirmed (§18.4, BILL03)
+
+Billing shows "確認中" / "Verifying" until `GET /member/me` reports a usable
+state; coming back from the payment provider is never taken as payment. While
+it waits it rereads the member every second for the first minute, then every
+ten seconds, and it stops by itself ten minutes after it started waiting. The
+server reports a checkout as waiting for a day, also when the member left the
+provider's page without paying, so the page no longer rereads every second for
+that long. Once it stops, the "確認中" badge and banner stay and the banner says
+that the provider has not confirmed a payment yet, offers "Check again" (which
+reads at once and starts the wait over) and, where a checkout is offered, says
+the member can start the payment again. `paymentWaitInterval` and
+`waitsForPaymentConfirmation` are in `src/lib/paymentWait.ts`; `TestBILL03_*`
+in `src/pages/__tests__/member_billing_wait.test.tsx` run the wait on fake
+timers in both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
