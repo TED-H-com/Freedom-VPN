@@ -405,6 +405,24 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     expect(await response.text()).not.toContain('Mock Service Worker');
   });
 
+  test('TestPortalFront_PortalWithoutScriptsSaysToTurnThemOn', async ({ browser }) => {
+    // With scripts off the portal cannot build its screens, so the page itself
+    // says what is needed instead of staying empty.
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/member/billing`);
+      await expect(page.locator('p[lang="zh-TW"]')).toContainText('JavaScript');
+      await expect(
+        page.getByText(
+          'This portal needs JavaScript. Turn it on in your browser, then reload this page.',
+        ),
+      ).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
   test('TestOperator_NodePatchAnd412PreconditionConflict', async ({ page, request }) => {
     const holdRes = await request.post(`${BASE_URL}/__e2e/hold-node-observations`, {
       data: { hold: true },
