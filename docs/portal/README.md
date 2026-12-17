@@ -98,7 +98,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
   - Displays member link (`/admin/members/{member_id}`), device name / ID / platform, `status` + `authorization_unconfirmed` badge, `authorization_unconfirmed_since` in locale + UTC, and the **Re-authorize** row action.
   - Clicking **Re-authorize** opens a confirmation dialog (`reauthorize-confirm-dialog`), sends `POST /api/v1/admin/members/{member_id}/devices/{device_id}/authorize` with a fresh UUID `Idempotency-Key` per click, displays the `202` `member.device_authorize` operation receipt (`reauthorize-operation-receipt` + `OperationBanner`), and reads the device independently every two seconds until it is `authorized` with no authorization-unconfirmed flag. The receipt links to its real `/api/v1/admin/operations/{id}` resource through the shared `OperationBanner`.
   - A fenced re-grant can return an old, already successful operation. The neutral receipt never presents that status as proof of the new grant. Read-back follows all cursor pages for the target member even after the device leaves the operator’s filter. Clearing the fence while status remains `pending` still displays “waiting”; the device read-back must confirm both conditions. There is no ten-second success timeout. Dismissing the receipt stops this observation.
-  - Member ID filtering is submitted with **Apply member filter**; typing partial UUIDs does not send invalid requests. Native confirmation dialogs support Escape, focus containment and return focus to the initiating action.
+  - The member filter is submitted with **Apply member filter**. It sends a full member ID as it is and finds the member for any other text by name, email address or part of the ID (section 9zzb), so typed text never reaches control as a member ID. Native confirmation dialogs support Escape, focus containment and return focus to the initiating action.
   - Member detail currently lists entitlement grants, not device rows, so it links to the member-filtered devices list and the restore runbook filter rather than adding a second device table.
   - Inline error alerts key copy strictly on `error.code` from `src/api/errors.ts` (`STATE_CONFLICT` on a revoked device, `DEVICE_LIMIT_REACHED` when over the member's device allowance — never keyed on HTTP status code per D-081).
 - **Manual access grants on member detail (`AdminMemberDetailPage.tsx`, `POST /api/v1/admin/members/{member_id}/grants/{grant_id}/revoke`):**
@@ -1137,6 +1137,36 @@ that names no member says so instead, because the list is then empty with
 no other reason given. Until the member record is read, or if the read fails
 another way, no line is added. `TestMEM01_DeviceListFilteredToAMemberSaysWhose_*`
 and `TestMEM01_DeviceListFilteredToAnUnknownMemberSaysSo_*` in
+`src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
+
+### 9zzb. The device list's member filter finds a member by name or email (§18.1, MEM01)
+
+The "Member Devices" page's member filter, `會員名稱、電子郵件或 ID` /
+`Member name, email or ID`, takes what an operator knows about the member.
+A full member ID filters the list as before. Any other text is matched, in any
+case, against every member's name, email address and member ID, the way the
+member list's search matches (section 9zl). Control has no member search, so
+the portal reads every page of the member list first and says
+`正在尋找會員…` / `Looking for the member…` while it reads.
+
+- One member fits: the list is filtered to that member, the field shows the
+  member ID, and the line from section 9zza names the member.
+- Several fit: the list is left as it is and the members are listed with
+  their name, email address and ID, ten at a time, each with a
+  `顯示裝置` / `Show devices` button whose accessible name names the member.
+  The rest are counted, with a hint to type more.
+- None fits: the page says so and leaves the list as it is.
+- The member list could be read only in part: even one match is offered as a
+  choice, not taken, with a note naming how many members were searched,
+  because a member on a page not read may fit as well.
+- The member list cannot be read: the error is shown and the list is left as
+  it is.
+
+Typed text never reaches control as a member ID.
+`TestMEM01_DeviceListFindsAMemberByNameOrEmail_*`,
+`TestMEM01_DeviceListMemberFilterOffersAChoiceOrSaysNoneMatch_*`,
+`TestMEM01_DeviceListMemberFilterSaysWhenItReadOnlyPartOfTheList_*` and
+`TestMEM01_DeviceListMemberFilterShowsWhyItCouldNotLook_*` in
 `src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
 
 ### 10. Node summary (§18.1)

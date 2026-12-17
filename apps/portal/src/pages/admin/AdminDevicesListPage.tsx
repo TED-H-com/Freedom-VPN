@@ -8,6 +8,7 @@ import {
   isDeviceAuthorizationUnconfirmed,
   type AdminDevice,
   type DeviceStatus,
+  type MemberSummary,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { PageNumber } from '../../components/common/PageNumber';
@@ -16,6 +17,7 @@ import {
   type DeviceAuthorizationReceiptData,
 } from '../../components/common/DeviceAuthorizationReceipt';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { auditHistoryPath } from '../../lib/auditWords';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
@@ -29,6 +31,18 @@ import { TableRegion } from '../../components/common/TableRegion';
 import { ModalDialog } from '../../components/common/ModalDialog';
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
+
+const MEMBER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// How many matching members the filter offers to pick from at once.
+const MEMBER_CHOICES_SHOWN = 10;
+
+// What the member filter found for text that is not a member ID.
+interface MemberSearch {
+  matches: MemberSummary[];
+  read: number;
+  cutShort: boolean;
+}
 
 function parseInitialUnconfirmedFilter(raw: string | null): UnconfirmedFilterValue {
   if (raw === 'true') {
@@ -123,6 +137,70 @@ function MemberScope({ memberId }: { memberId: string }): React.ReactElement | n
   return null;
 }
 
+// The members whose name, email or ID holds the filter text, when there is
+// more than one or the list of members was cut short, so the operator picks
+// whose devices to show. With none, it says so.
+function MemberChoices({
+  search,
+  onPick,
+}: {
+  search: MemberSearch;
+  onPick: (memberId: string) => void;
+}): React.ReactElement {
+  const { t } = useI18n();
+  const shown = search.matches.slice(0, MEMBER_CHOICES_SHOWN);
+  const more = search.matches.length - shown.length;
+  return (
+    <div data-testid="admin-devices-member-matches">
+      <p data-testid="admin-devices-member-matches-summary">
+        {search.matches.length === 0
+          ? t('admin.devices.filter.noMemberMatch')
+          : t('admin.devices.filter.pickMember', { count: search.matches.length })}
+      </p>
+      {search.cutShort && (
+        <p className="text-muted" data-testid="admin-devices-member-matches-cut-short">
+          {t('admin.devices.filter.findCutShort', { read: search.read })}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <ul>
+          {shown.map((m) => {
+            const name = m.display_name ?? m.email ?? t('admin.members.noName');
+            return (
+              <li
+                key={m.member_id}
+                data-testid={`admin-devices-member-match-${m.member_id}`}
+              >
+                {name}
+                {m.display_name !== null && m.email !== null && (
+                  <span className="text-muted"> {m.email}</span>
+                )}{' '}
+                <span className="mono text-muted" style={{ fontSize: '0.75rem' }}>
+                  {m.member_id}
+                </span>{' '}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  data-testid={`admin-devices-pick-member-${m.member_id}`}
+                  aria-label={t('admin.devices.filter.showDevicesOf', { name })}
+                  onClick={() => onPick(m.member_id)}
+                >
+                  {t('admin.devices.filter.showDevices')}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {more > 0 && (
+        <p className="text-muted">
+          {t('admin.devices.filter.moreMatches', { count: more })}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AdminDevicesListPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
@@ -149,9 +227,13 @@ export function AdminDevicesListPage(): React.ReactElement {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<DeviceAuthorizationReceiptData | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+  const [memberSearch, setMemberSearch] = useState<MemberSearch | null>(null);
+  const [findingMember, setFindingMember] = useState(false);
+  const [findError, setFindError] = useState<unknown>(null);
 
   useEffect(() => {
     setMemberIdDraft(memberIdFilter);
+    setMemberSearch(null);
   }, [memberIdFilter]);
 
   const syncUrlParams = (
@@ -170,6 +252,48 @@ export function AdminDevicesListPage(): React.ReactElement {
       next.set('member_id', nextMember.trim());
     }
     setSearchParams(next, { replace: true });
+  };
+
+  // The member filter takes a member ID as it is. Other text finds the member
+  // by name, email or part of the ID, the way the member list's search does:
+  // control has no member search, so every member is read and matched here.
+  // One match filters the list to that member; several offer a choice; none
+  // says so. Nothing is sent for text that names no member.
+  const applyMemberFilter = async () => {
+    const text = memberIdDraft.trim();
+    setMemberSearch(null);
+    setFindError(null);
+    if (text === '' || MEMBER_ID.test(text)) {
+      syncUrlParams(unconfirmedFilter, statusFilter, text);
+      return;
+    }
+    setFindingMember(true);
+    try {
+      const every = await queryClient.fetchQuery({
+        queryKey: ['admin', 'members', 'every', 'all'],
+        queryFn: () =>
+          readAllPages((next) => apiClient.listMembers({ ...pageQuery(next) })),
+      });
+      const needle = text.toLowerCase();
+      const matches = every.items.filter(
+        (m) =>
+          (m.display_name ?? '').toLowerCase().includes(needle) ||
+          (m.email ?? '').toLowerCase().includes(needle) ||
+          m.member_id.toLowerCase().includes(needle),
+      );
+      const cutShort = listCutShort(every);
+      const only = matches.length === 1 && !cutShort ? matches[0] : undefined;
+      if (only !== undefined) {
+        setMemberIdDraft(only.member_id);
+        syncUrlParams(unconfirmedFilter, statusFilter, only.member_id);
+      } else {
+        setMemberSearch({ matches, read: every.items.length, cutShort });
+      }
+    } catch (err) {
+      setFindError(err);
+    } finally {
+      setFindingMember(false);
+    }
   };
 
   const trimmedMemberId = memberIdFilter.trim();
@@ -312,7 +436,7 @@ export function AdminDevicesListPage(): React.ReactElement {
           className="form-grid device-filters"
           onSubmit={(event) => {
             event.preventDefault();
-            syncUrlParams(unconfirmedFilter, statusFilter, memberIdDraft);
+            void applyMemberFilter();
           }}
         >
           <div className="form-field">
@@ -358,14 +482,12 @@ export function AdminDevicesListPage(): React.ReactElement {
 
           <div className="form-field">
             <label htmlFor="admin-devices-member-filter">
-              {t('admin.devices.filter.memberId')}
+              {t('admin.devices.filter.member')}
             </label>
             <input
               id="admin-devices-member-filter"
               data-testid="admin-devices-member-filter"
-              className="mono"
               value={memberIdDraft}
-              placeholder="UUID"
               onChange={(e) => {
                 const next = e.target.value;
                 setMemberIdDraft(next);
@@ -377,6 +499,7 @@ export function AdminDevicesListPage(): React.ReactElement {
               className="btn btn-secondary"
               type="submit"
               data-testid="admin-devices-apply-member-filter"
+              disabled={findingMember}
             >
               {t('admin.devices.filter.apply')}
             </button>
@@ -390,6 +513,8 @@ export function AdminDevicesListPage(): React.ReactElement {
                 data-testid="admin-devices-clear-filters-btn"
                 onClick={() => {
                   setMemberIdDraft('');
+                  setMemberSearch(null);
+                  setFindError(null);
                   syncUrlParams('all', 'all', '');
                 }}
               >
@@ -398,6 +523,24 @@ export function AdminDevicesListPage(): React.ReactElement {
             )}
           </div>
         </form>
+
+        {findingMember && (
+          <p className="text-muted" data-testid="admin-devices-member-finding">
+            {t('admin.devices.filter.finding')}
+          </p>
+        )}
+        {findError !== null && (
+          <ApiErrorAlert error={findError} testId="admin-devices-member-find-error" />
+        )}
+        {memberSearch !== null && (
+          <MemberChoices
+            search={memberSearch}
+            onPick={(memberId) => {
+              setMemberSearch(null);
+              syncUrlParams(unconfirmedFilter, statusFilter, memberId);
+            }}
+          />
+        )}
 
         {trimmedMemberId.length > 0 && <MemberScope memberId={trimmedMemberId} />}
 

@@ -1338,7 +1338,18 @@ export const zhTW = {
   'admin.devices.filter.unconfirmedTrue': '待重新確認',
   'admin.devices.filter.unconfirmedFalse': '無待確認狀態',
   'admin.devices.filter.status': '裝置狀態',
-  'admin.devices.filter.memberId': '會員 ID',
+  'admin.devices.filter.member': '會員名稱、電子郵件或 ID',
+  'admin.devices.filter.finding': '正在尋找會員…',
+  'admin.devices.filter.noMemberMatch':
+    '沒有會員的名稱、電子郵件或 ID 包含這段文字，因此清單未變更。',
+  'admin.devices.filter.pickMember':
+    '符合的會員：{count} 位。請選擇要顯示哪位會員的裝置。',
+  'admin.devices.filter.findCutShort':
+    '只搜尋了前 {read} 位會員，因此可能漏掉符合的會員。',
+  'admin.devices.filter.moreMatches':
+    '另有 {count} 位會員符合。請輸入更多名稱、電子郵件或 ID 以縮小範圍。',
+  'admin.devices.filter.showDevices': '顯示裝置',
+  'admin.devices.filter.showDevicesOf': '顯示裝置：{name}',
   'admin.devices.filter.apply': '套用會員篩選',
   'admin.devices.filter.clearFilters': '清除篩選條件',
   'admin.devices.memberScope': '顯示 {name} 的裝置。',

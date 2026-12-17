@@ -1441,7 +1441,18 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.filter.unconfirmedTrue': 'Needs re-authorization',
   'admin.devices.filter.unconfirmedFalse': 'No confirmation pending',
   'admin.devices.filter.status': 'Device status',
-  'admin.devices.filter.memberId': 'Member ID',
+  'admin.devices.filter.member': 'Member name, email or ID',
+  'admin.devices.filter.finding': 'Looking for the member…',
+  'admin.devices.filter.noMemberMatch':
+    'No member name, email address or ID contains this text, so the list is unchanged.',
+  'admin.devices.filter.pickMember':
+    'Members that match: {count}. Choose whose devices to show.',
+  'admin.devices.filter.findCutShort':
+    'Searched only the first {read} members, so a match may be missing.',
+  'admin.devices.filter.moreMatches':
+    'More members match: {count}. Type more of the name, email or ID to narrow the choice.',
+  'admin.devices.filter.showDevices': 'Show devices',
+  'admin.devices.filter.showDevicesOf': 'Show devices of {name}',
   'admin.devices.filter.apply': 'Apply member filter',
   'admin.devices.filter.clearFilters': 'Clear filters',
   'admin.devices.memberScope': 'Showing the devices of {name}.',
