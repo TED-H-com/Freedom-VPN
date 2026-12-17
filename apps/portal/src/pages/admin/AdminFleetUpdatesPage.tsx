@@ -176,6 +176,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     !activeBatchId &&
     Boolean(nodesForBatchDiscoveryQuery.error) &&
     !nodesForBatchDiscoveryQuery.data;
+  // With no batch named and no node naming one, no update is running: the page
+  // says so rather than leaving the space under the lookup empty.
+  const noBatchRunning =
+    !activeBatchId &&
+    nodesForBatchDiscoveryQuery.data !== undefined &&
+    !nodesForBatchDiscoveryQuery.data.items.some((n) => n.update?.batch_id);
 
   const bucketSum = batch ? sumBatchBuckets(batch.counts) : 0;
   const verifiedSuccess = batch ? computeVerifiedSuccessCount(batch.counts) : 0;
@@ -460,6 +466,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           </div>
         </div>
       </section>
+
+      {noBatchRunning && (
+        <section className="card" data-testid="admin-updates-no-batch">
+          <p className="text-muted" style={{ margin: 0 }}>
+            {t('admin.updates.noBatchSelected')}
+          </p>
+        </section>
+      )}
 
       {/* Batch Progress & 12 Mutually Exclusive Buckets (§13.12) */}
       {batch && (

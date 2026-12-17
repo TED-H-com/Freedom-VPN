@@ -5,7 +5,6 @@
 
 export const zhTW = {
   // App Shell & Navigation
-  'app.title': 'Freedom VPN 控制台與會員中心',
   'app.skipToMain': '跳至主要內容',
   'app.language.label': '介面語言',
   'app.language.zhTW': '繁體中文 (zh-TW)',
@@ -167,8 +166,6 @@ export const zhTW = {
   'admin.fup.tierField.nameEn': '英文名稱',
   'admin.fup.tierField.down': '下行速率',
   'admin.fup.tierField.up': '上行速率',
-  'common.nextPage': '載入下一頁',
-  'common.resetPage': '回到第一頁',
   'op.idLabel': '操作 ID',
   'op.requestIdLabel': '請求追蹤 ID',
   'op.generationsLabel': '目標世代：{desired} ／ 已觀測世代：{observed}',
@@ -335,7 +332,6 @@ export const zhTW = {
   'admin.nodeDetail.field.release': '程式版本',
   'admin.nodeDetail.field.memberGroups': '可用會員群組',
   'admin.nodeDetail.field.capacity': '節點總頻寬上限 (上／下行)',
-  'admin.nodeDetail.field.safetyAndIp': '僅限網際網路隔離檢查 ／ 回報出口 IP',
   'admin.nodeDetail.lastAckAt': '節點最後回報時間：{time}',
   'admin.nodeDetail.pubActions.title': '上架、停用與撤銷身分操作',
   'admin.nodeDetail.pubActions.publishBtn': '上架出口',
@@ -370,7 +366,6 @@ export const zhTW = {
   'admin.nodeDetail.errors.empty': '目前無異常紀錄',
   'admin.nodeDetail.errors.badge': '錯誤',
   'admin.nodeDetail.errors.reference': '錯誤碼 {code}，回報時間：{time}',
-  'admin.nodeDetail.history.title': '節點更新歷史',
 
   // Admin Add Node / Enrollment (§18.2)
   'admin.enrollment.subtitle':
@@ -471,7 +466,6 @@ export const zhTW = {
   'admin.memberDetail.grantReason': '授權理由（必填，例如：移轉並行期或補償）',
   'admin.memberDetail.grantSubmitBtn': '建立有限期授權',
   'admin.memberDetail.devicesSection': '會員已登錄裝置與撤銷',
-  'admin.memberDetail.revokeDeviceBtn': '撤銷此裝置',
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.noPolicyNote':
@@ -829,11 +823,6 @@ export const zhTW = {
   'member.service.closedBanner':
     '您的帳號已關閉。所有裝置授權都已撤銷，帳務紀錄依保存政策保留。',
   'admin.nodeDetail.pubActions.unpublishBtn': '設為未上架',
-  'admin.nodeDetail.retireSectionTitle': '退役並移除節點服務',
-  'admin.nodeDetail.retireNote':
-    '退役會撤銷憑證、移除路由並將節點標記為已退役；進行中的更新批次會取消這個節點。',
-  'admin.nodeDetail.retireReasonLabel': '退役原因說明',
-  'admin.nodeDetail.retireBtn': '執行節點退役',
   'admin.nodeDetail.editForm.clearCapacity': '清除節點容量上限',
   'admin.nodeDetail.editForm.capacityHint':
     '以每秒位元數填寫整數，例如 1 Gbps 填 1000000000。要移除容量設定，請勾選下方選項。',
@@ -849,7 +838,7 @@ export const zhTW = {
   'admin.updates.needsAttentionBadge': '需人工留意',
   'admin.updates.unconfirmedBadge': '逾時未確認',
   'admin.updates.noBatchSelected':
-    '目前尚無進行中或已選取的更新批次。請於上方選擇目標版本並按「一次更新全部節點」建立批次。',
+    '目前沒有進行中或已選取的更新批次。請在上方選擇目標版本，再按「一次更新全部節點」開始。',
   'admin.memberDetail.patchSection': '會員名稱、群組與備註',
   'admin.memberDetail.notesLabel': '管理員內部備註',
   'admin.memberDetail.savePatchBtn': '儲存會員設定',

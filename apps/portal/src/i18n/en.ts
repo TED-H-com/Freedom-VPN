@@ -7,7 +7,6 @@ import type { TranslationKey } from './zh-TW';
 
 export const en: Record<TranslationKey, string> = {
   // App Shell & Navigation
-  'app.title': 'Freedom VPN Admin & Member Portal',
   'app.skipToMain': 'Skip to main content',
   'app.language.label': 'Language',
   'app.language.zhTW': '繁體中文 (zh-TW)',
@@ -179,8 +178,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.tierField.nameEn': 'English name',
   'admin.fup.tierField.down': 'Download speed',
   'admin.fup.tierField.up': 'Upload speed',
-  'common.nextPage': 'Load Next Page',
-  'common.resetPage': 'First Page',
   'op.idLabel': 'Operation ID',
   'op.requestIdLabel': 'Request ID',
   'op.generationsLabel': 'Target generation: {desired} / Observed generation: {observed}',
@@ -356,7 +353,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.field.release': 'Software Release',
   'admin.nodeDetail.field.memberGroups': 'Allowed Member Groups',
   'admin.nodeDetail.field.capacity': 'Node Total Capacity (Up / Down)',
-  'admin.nodeDetail.field.safetyAndIp': 'Internet-Only Isolation / Reported Exit IP',
   'admin.nodeDetail.lastAckAt': 'Last report from the node: {time}',
   'admin.nodeDetail.pubActions.title': 'Publish, Unpublish / Disable & Revoke Identity',
   'admin.nodeDetail.pubActions.publishBtn': 'Publish Exit',
@@ -393,7 +389,6 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.errors.empty': 'No recent errors recorded',
   'admin.nodeDetail.errors.badge': 'Error',
   'admin.nodeDetail.errors.reference': 'Error code {code}, reported {time}',
-  'admin.nodeDetail.history.title': 'Node Update History',
 
   // Admin Add Node / Enrollment (§18.2)
   'admin.enrollment.subtitle':
@@ -503,7 +498,6 @@ export const en: Record<TranslationKey, string> = {
     'Grant Reason (required, e.g. migration overlap or credit)',
   'admin.memberDetail.grantSubmitBtn': 'Grant Finite Access',
   'admin.memberDetail.devicesSection': 'Member Registered Devices & Revocation',
-  'admin.memberDetail.revokeDeviceBtn': 'Revoke Device',
 
   // Admin FUP & Plans (§11.1, §18.1)
   'admin.fup.noPolicyNote':
@@ -898,11 +892,6 @@ export const en: Record<TranslationKey, string> = {
   'member.service.closedBanner':
     'Your account is closed. All your device authorizations have been revoked, and billing records are kept as our records policy requires.',
   'admin.nodeDetail.pubActions.unpublishBtn': 'Unpublish',
-  'admin.nodeDetail.retireSectionTitle': 'Retire Node from Service',
-  'admin.nodeDetail.retireNote':
-    'Retiring revokes certificates, withdraws routes and marks the node retired; any update batch in progress cancels this node.',
-  'admin.nodeDetail.retireReasonLabel': 'Retirement Reason',
-  'admin.nodeDetail.retireBtn': 'Retire Node',
   'admin.nodeDetail.editForm.clearCapacity': 'Clear Node Capacity Cap',
   'admin.nodeDetail.editForm.capacityHint':
     'Whole bits per second, for example 1000000000 for 1 Gbps. To remove the capacity, tick the box below.',
@@ -920,7 +909,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.needsAttentionBadge': 'Needs Attention',
   'admin.updates.unconfirmedBadge': 'Unconfirmed',
   'admin.updates.noBatchSelected':
-    'No update batch is currently active or selected. Select a target release above and click "Update All Nodes" to start a batch.',
+    'No update batch is running or selected. Select a target release above and press "Update All Nodes" to start one.',
   'admin.memberDetail.patchSection': 'Member name, groups and notes',
   'admin.memberDetail.notesLabel': 'Internal Admin Notes',
   'admin.memberDetail.savePatchBtn': 'Save Member Settings',

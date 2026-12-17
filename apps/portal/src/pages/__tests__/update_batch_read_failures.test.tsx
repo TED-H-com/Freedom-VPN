@@ -171,6 +171,8 @@ describe('an update batch that could not be read', () => {
       expect(screen.getByTestId('admin-updates-discovery-error')).toHaveTextContent(
         'req-discovery-503',
       );
+      // Without the node read, the page cannot say that no update is running.
+      expect(screen.queryByTestId('admin-updates-no-batch')).toBeNull();
       // Looking up a batch by its ID still works.
       expect(screen.getByTestId('batch-id-lookup-input')).toBeInTheDocument();
       await assertAccessible(container);

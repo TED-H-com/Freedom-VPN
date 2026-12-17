@@ -312,3 +312,45 @@ describe('Admin fleet updates page: the fleet in words', () => {
     );
   });
 });
+
+describe('Admin fleet updates page: says when no update is running (§13.12)', () => {
+  for (const [locale, text] of [
+    ['en', 'No update batch is running or selected.'],
+    ['zh-TW', '目前沒有進行中或已選取的更新批次。'],
+  ] as const) {
+    it(`TestUPD_NoRunningUpdateSaysSo_${locale}`, async () => {
+      // No node names an update batch, as on a fresh install.
+      server.use(
+        http.get('/api/v1/admin/nodes', () =>
+          HttpResponse.json({ items: [], next_cursor: null }),
+        ),
+      );
+      const user = userEvent.setup();
+      const { container } = renderUpdatesPage(locale);
+      // With no batch named, the page looks for one among the nodes.
+      const lookup = await screen.findByTestId('batch-id-lookup-input');
+      await user.clear(lookup);
+      await user.click(screen.getByTestId('load-batch-btn'));
+
+      const note = await screen.findByTestId('admin-updates-no-batch');
+      expect(note).toHaveTextContent(text);
+      expect(screen.queryByTestId('update-batch-progress-card')).toBeNull();
+      await assertAccessible(container);
+    }, 15000);
+  }
+
+  it('TestUPD_RunningUpdateFoundAmongTheNodesShowsNoNote', async () => {
+    const user = userEvent.setup();
+    renderUpdatesPage('en');
+    const lookup = await screen.findByTestId('batch-id-lookup-input');
+    await user.clear(lookup);
+    await user.click(screen.getByTestId('load-batch-btn'));
+
+    // The nodes name the running batch, and the page shows it.
+    await waitFor(() =>
+      expect(screen.getByTestId('batch-id-lookup-input')).not.toHaveValue(''),
+    );
+    await screen.findByTestId('update-batch-progress-card');
+    expect(screen.queryByTestId('admin-updates-no-batch')).toBeNull();
+  }, 15000);
+});
