@@ -67,6 +67,37 @@ const RELEASE_SUPPORT_LABELS: Readonly<Record<Release['support_state'], Translat
     revoked: 'admin.updates.support.revoked',
   };
 
+// Every update job state the contract lists, in the order a target moves
+// through them. The fleet page offers them as its target filter, and control
+// filters a batch's targets by exactly one of them.
+const UPDATE_JOB_STATE_SET: Readonly<Record<UpdateJobState, true>> = {
+  queued: true,
+  waiting_online: true,
+  downloading: true,
+  verifying: true,
+  applying: true,
+  checking: true,
+  succeeded: true,
+  already_current: true,
+  failed: true,
+  rolled_back: true,
+  superseded: true,
+  superseded_incarnation: true,
+  cancelled_revoked: true,
+  cancelled_retired: true,
+};
+
+export const UPDATE_JOB_STATES: readonly UpdateJobState[] = Object.keys(
+  UPDATE_JOB_STATE_SET,
+) as UpdateJobState[];
+
+/** The update job state an address names, or undefined for any other value. */
+export function updateJobStateFilter(value: string | null): UpdateJobState | undefined {
+  return value !== null && Object.hasOwn(UPDATE_JOB_STATE_SET, value)
+    ? (value as UpdateJobState)
+    : undefined;
+}
+
 function lookup<K extends string>(
   table: Readonly<Record<K, TranslationKey>>,
   code: string,

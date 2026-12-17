@@ -583,6 +583,21 @@ first page when the filter changes, since a page token belongs to the filter
 it was made for. `TestMEM01_*` in
 `src/pages/__tests__/admin_member_filters.test.tsx` cover both languages.
 
+### 9v. Fleet update targets by state (§18.1, §18.3, UPD02)
+
+The batch on the releases and updates page lists its nodes with a "Show
+nodes" filter that offers every update state. The filter lives in the address
+next to the batch (`?batch_id=…&target_state=failed`), the page asks control
+for only the nodes in that state (`target_state`), and the progress counts
+above the table still cover the whole batch. A state with no node says so, a
+value that is not an update state (such as the folded `cancelled` count)
+shows every node, and a filter change starts again from the first page. While
+another page or state of the same batch loads, the batch stays on screen. The
+overview's update card opens the latest batch's failed, rolled-back and
+waiting nodes, offering a link only for a state that has nodes.
+`TestUPD02_*` in `src/pages/__tests__/admin_fleet_target_filter.test.tsx`
+cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

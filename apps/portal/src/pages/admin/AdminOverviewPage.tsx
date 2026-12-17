@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, buildAdminOverviewViewModel } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
-import { useI18n } from '../../i18n';
+import { useI18n, type TranslationKey } from '../../i18n';
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
@@ -13,6 +13,16 @@ import { loadRetry } from '../../lib/loadRetry';
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
   : null;
+
+// The update card counts the latest batch's failed, rolled-back and waiting
+// nodes; each state with a count opens the batch's targets in that state.
+const UPDATE_ATTENTION_LINKS: ReadonlyArray<
+  readonly ['failed' | 'rolled_back' | 'waiting_online', TranslationKey]
+> = [
+  ['failed', 'admin.overview.link.goFailedUpdates'],
+  ['rolled_back', 'admin.overview.link.goRolledBackUpdates'],
+  ['waiting_online', 'admin.overview.link.goWaitingUpdates'],
+];
 
 export function AdminOverviewPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -213,6 +223,22 @@ export function AdminOverviewPage(): React.ReactElement {
           <span className="stat-subtext">
             {t('admin.overview.card.updateAttentionDesc')}
           </span>
+          {activeBatchId &&
+            batchQuery.data &&
+            UPDATE_ATTENTION_LINKS.filter(
+              ([state]) => (batchQuery.data?.counts[state] ?? 0) > 0,
+            ).map(([state, key]) => (
+              <Link
+                key={state}
+                to={`/admin/updates?${new URLSearchParams({
+                  batch_id: activeBatchId,
+                  target_state: state,
+                }).toString()}`}
+                style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}
+              >
+                {t(key)} →
+              </Link>
+            ))}
           <Link to="/admin/updates" style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>
             {t('admin.overview.link.goUpdates')} →
           </Link>

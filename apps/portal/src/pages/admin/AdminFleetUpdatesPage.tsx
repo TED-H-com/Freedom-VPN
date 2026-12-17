@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
@@ -29,7 +29,9 @@ import {
   updateBatchStateLabel,
   updateHealthCheckLabel,
   updateHealthResultLabel,
+  updateJobStateFilter,
   updateStateLabel,
+  UPDATE_JOB_STATES,
 } from '../../lib/updateWords';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
@@ -59,15 +61,38 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     label ? t(label) : code;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  // The targets table shows one state when the address names one
+  // (?target_state=failed), so a link can open the nodes it is about; a value
+  // that is not an update state shows every node.
+  const targetState = updateJobStateFilter(searchParams.get('target_state'));
+  const setTargetStateFilter = (value: string): void => {
+    const next = new URLSearchParams(searchParams);
+    const state = updateJobStateFilter(value);
+    if (state) {
+      next.set('target_state', state);
+    } else {
+      next.delete('target_state');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const initialBatchId = searchParams.get('batch_id') ?? MOCK_FALLBACK_BATCH_ID;
   const [activeBatchId, setActiveBatchId] = useState<string>(initialBatchId);
   const [batchLookupInput, setBatchLookupInput] = useState<string>(initialBatchId);
   const [selectedTargetNodeId, setSelectedTargetNodeId] = useState<string>('');
-  const [targetsCursor, setTargetsCursor] = useState<string | undefined>(undefined);
-  const [targetsCursorHistory, setTargetsCursorHistory] = useState<
-    Array<string | undefined>
-  >([]);
+  // Target pages belong to one batch, one state filter and one address: a
+  // change of any of them starts again from the first page.
+  const targetsPagingKey = `${location.key} ${activeBatchId}`;
+  const [targetsPaging, setTargetsPaging] = useState<{
+    key: string;
+    cursor?: string;
+    history: Array<string | undefined>;
+  }>({ key: '', history: [] });
+  const onThesePages = targetsPaging.key === targetsPagingKey;
+  const targetsCursor = onThesePages ? targetsPaging.cursor : undefined;
+  const targetsCursorHistory = onThesePages ? targetsPaging.history : [];
+  const firstTargetsPage = (): void => setTargetsPaging({ key: '', history: [] });
 
   const [selectedReleaseId, setSelectedReleaseId] = useState(MOCK_FALLBACK_RELEASE_ID);
   const [expectedGeneration, setExpectedGeneration] = useState<string>('');
@@ -98,9 +123,24 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   });
 
   const batchQuery = useQuery({
-    queryKey: ['admin', 'update-batch', activeBatchId, targetsCursor],
-    queryFn: () => apiClient.getUpdateBatch(activeBatchId, { cursor: targetsCursor }),
+    queryKey: [
+      'admin',
+      'update-batch',
+      activeBatchId,
+      targetState ?? 'all',
+      targetsCursor,
+    ],
+    queryFn: () =>
+      apiClient.getUpdateBatch(activeBatchId, {
+        cursor: targetsCursor,
+        target_state: targetState,
+      }),
     enabled: Boolean(activeBatchId),
+    // Another page or state of the same batch keeps the batch on screen while
+    // it loads, so the filter and the page buttons do not vanish under the
+    // operator; another batch starts empty.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === activeBatchId ? previous : undefined,
   });
 
   // A batch-wide retry restarts only failed nodes whose error a retry can fix,
@@ -251,8 +291,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       if (created?.batch_id) {
         setActiveBatchId(created.batch_id);
         setBatchLookupInput(created.batch_id);
-        setTargetsCursor(undefined);
-        setTargetsCursorHistory([]);
+        firstTargetsPage();
       }
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
       await queryClient.invalidateQueries({
@@ -494,8 +533,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               onClick={() => {
                 const next = batchLookupInput.trim();
                 setActiveBatchId(next);
-                setTargetsCursor(undefined);
-                setTargetsCursorHistory([]);
+                firstTargetsPage();
                 if (next) {
                   setSearchParams({ batch_id: next });
                 } else {
@@ -673,170 +711,214 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             ))}
           </div>
 
-          <TableRegion
-            label={t('admin.updates.targetCountLabel', { count: batch.target_count })}
-            testId="batch-targets-table"
-          >
-            <thead>
-              <tr>
-                <th>{t('admin.updates.col.node')}</th>
-                <th>{t('admin.updates.col.onlineAtStart')}</th>
-                <th>{t('admin.updates.col.versions')}</th>
-                <th>{t('admin.updates.col.bucket')}</th>
-                <th>{t('admin.updates.col.policyEvidence')}</th>
-                <th>{t('admin.updates.col.error')}</th>
-                <th>{t('admin.updates.col.actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {batch.targets.map((target) => (
-                <tr key={target.node_id} data-testid={`batch-target-${target.node_id}`}>
-                  <td>
-                    <div
-                      style={{ fontWeight: 600 }}
-                      data-testid={`target-node-name-${target.node_id}`}
-                    >
-                      {target.node_name ?? (
-                        <span className="text-muted">{t('admin.nodes.noName')}</span>
-                      )}
-                    </div>
-                    <div
-                      className="mono"
-                      style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                    >
-                      {target.node_id}
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        target.online_at_snapshot ? 'badge-info' : 'badge-warning'
-                      }`}
-                      data-testid={`target-online-at-start-${target.node_id}`}
-                    >
-                      {target.online_at_snapshot
-                        ? t('admin.updates.onlineAtStart')
-                        : t('admin.updates.offlineAtStart')}
-                    </span>
-                  </td>
-                  <td
-                    className="mono"
-                    style={{ fontSize: '0.8rem' }}
-                    data-testid={`target-versions-${target.node_id}`}
-                  >
-                    {target.current_release_id === null
-                      ? t('common.notReported')
-                      : releaseName(target.current_release_id, releases)}{' '}
-                    → {releaseName(batch.release_id, releases)}
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+          <div className="form-group" style={{ maxWidth: '22rem' }}>
+            <label htmlFor="batch-target-state-filter">
+              {t('admin.updates.filter.targetState')}
+            </label>
+            <select
+              id="batch-target-state-filter"
+              data-testid="batch-target-state-filter"
+              value={targetState ?? 'all'}
+              onChange={(e) => setTargetStateFilter(e.target.value)}
+            >
+              <option value="all">{t('admin.updates.filter.allTargets')}</option>
+              {UPDATE_JOB_STATES.map((state) => (
+                <option key={state} value={state}>
+                  {inWords(updateStateLabel(state), state)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {targetState && (
+            <p className="text-muted" data-testid="batch-targets-filter-note">
+              {t('admin.updates.filter.note', {
+                state: inWords(updateStateLabel(targetState), targetState),
+              })}
+            </p>
+          )}
+
+          {targetState &&
+          batch.targets.length === 0 &&
+          targetsCursorHistory.length === 0 ? (
+            <p className="text-muted" data-testid="batch-targets-none-in-state">
+              {t('admin.updates.filter.noneInState', {
+                state: inWords(updateStateLabel(targetState), targetState),
+              })}
+            </p>
+          ) : (
+            <TableRegion
+              label={
+                targetState
+                  ? t('admin.updates.filter.tableLabel', {
+                      state: inWords(updateStateLabel(targetState), targetState),
+                    })
+                  : t('admin.updates.targetCountLabel', { count: batch.target_count })
+              }
+              testId="batch-targets-table"
+            >
+              <thead>
+                <tr>
+                  <th>{t('admin.updates.col.node')}</th>
+                  <th>{t('admin.updates.col.onlineAtStart')}</th>
+                  <th>{t('admin.updates.col.versions')}</th>
+                  <th>{t('admin.updates.col.bucket')}</th>
+                  <th>{t('admin.updates.col.policyEvidence')}</th>
+                  <th>{t('admin.updates.col.error')}</th>
+                  <th>{t('admin.updates.col.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {batch.targets.map((target) => (
+                  <tr key={target.node_id} data-testid={`batch-target-${target.node_id}`}>
+                    <td>
+                      <div
+                        style={{ fontWeight: 600 }}
+                        data-testid={`target-node-name-${target.node_id}`}
+                      >
+                        {target.node_name ?? (
+                          <span className="text-muted">{t('admin.nodes.noName')}</span>
+                        )}
+                      </div>
+                      <div
+                        className="mono"
+                        style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
+                      >
+                        {target.node_id}
+                      </div>
+                    </td>
+                    <td>
                       <span
                         className={`badge ${
-                          target.state === 'succeeded' ||
-                          target.state === 'already_current'
-                            ? 'badge-success'
-                            : target.state === 'rolled_back' || target.state === 'failed'
-                              ? 'badge-danger'
-                              : 'badge-warning'
+                          target.online_at_snapshot ? 'badge-info' : 'badge-warning'
                         }`}
-                        data-testid={`target-bucket-${target.node_id}`}
+                        data-testid={`target-online-at-start-${target.node_id}`}
                       >
-                        {inWords(updateStateLabel(target.state), target.state)}
+                        {target.online_at_snapshot
+                          ? t('admin.updates.onlineAtStart')
+                          : t('admin.updates.offlineAtStart')}
                       </span>
-                      {target.needs_attention && (
-                        <span
-                          className="badge badge-danger"
-                          data-testid={`target-needs-attention-${target.node_id}`}
-                        >
-                          {t('admin.updates.needsAttentionBadge')}
-                        </span>
-                      )}
-                      {target.unconfirmed && (
-                        <span
-                          className="badge badge-warning"
-                          data-testid={`target-unconfirmed-${target.node_id}`}
-                        >
-                          {t('admin.updates.unconfirmedBadge')}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td
-                    className="mono"
-                    style={{ fontSize: '0.75rem' }}
-                    data-testid={`target-policy-evidence-${target.node_id}`}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.25rem',
-                      }}
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.8rem' }}
+                      data-testid={`target-versions-${target.node_id}`}
                     >
-                      <div data-testid={`target-policy-gen-${target.node_id}`}>
-                        <span style={{ color: 'var(--color-text-muted)' }}>
-                          {t('admin.updates.rowPolicyGen')}{' '}
+                      {target.current_release_id === null
+                        ? t('common.notReported')
+                        : releaseName(target.current_release_id, releases)}{' '}
+                      → {releaseName(batch.release_id, releases)}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        <span
+                          className={`badge ${
+                            target.state === 'succeeded' ||
+                            target.state === 'already_current'
+                              ? 'badge-success'
+                              : target.state === 'rolled_back' ||
+                                  target.state === 'failed'
+                                ? 'badge-danger'
+                                : 'badge-warning'
+                          }`}
+                          data-testid={`target-bucket-${target.node_id}`}
+                        >
+                          {inWords(updateStateLabel(target.state), target.state)}
                         </span>
-                        {target.policy_generation != null ? (
-                          <span className="badge badge-info">
-                            {target.policy_generation}
+                        {target.needs_attention && (
+                          <span
+                            className="badge badge-danger"
+                            data-testid={`target-needs-attention-${target.node_id}`}
+                          >
+                            {t('admin.updates.needsAttentionBadge')}
                           </span>
-                        ) : (
-                          <span className="badge badge-warning">
-                            {t('admin.updates.evidenceNotReported')}
+                        )}
+                        {target.unconfirmed && (
+                          <span
+                            className="badge badge-warning"
+                            data-testid={`target-unconfirmed-${target.node_id}`}
+                          >
+                            {t('admin.updates.unconfirmedBadge')}
                           </span>
                         )}
                       </div>
-                      <div data-testid={`target-policy-refs-${target.node_id}`}>
-                        <span style={{ color: 'var(--color-text-muted)' }}>
-                          {t('admin.updates.rowPolicyRefs')}{' '}
-                        </span>
-                        {target.policy_refs != null ? (
-                          <span className="badge badge-info">
-                            {target.policy_refs.length > 0
-                              ? target.policy_refs.join(', ')
-                              : t('admin.updates.policyRefsNone')}
-                          </span>
-                        ) : (
-                          <span className="badge badge-warning">
-                            {t('admin.updates.evidenceNotReported')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td
-                    style={{ fontSize: '0.75rem' }}
-                    data-testid={`target-error-${target.node_id}`}
-                  >
-                    <span className="mono">
-                      {target.current_job?.error_code ?? t('common.none')}
-                    </span>{' '}
-                    (
-                    {(target.last_result_at ?? target.last_observed_at)
-                      ? formatLocaleWithUtc(
-                          target.last_result_at ?? target.last_observed_at,
-                          locale,
-                        )
-                      : t('admin.updates.resultPending')}
-                    )
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
-                      data-testid={`inspect-target-${target.node_id}`}
-                      onClick={() => setSelectedTargetNodeId(target.node_id)}
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.75rem' }}
+                      data-testid={`target-policy-evidence-${target.node_id}`}
                     >
-                      {t('admin.updates.inspectTargetBtn')}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </TableRegion>
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.25rem',
+                        }}
+                      >
+                        <div data-testid={`target-policy-gen-${target.node_id}`}>
+                          <span style={{ color: 'var(--color-text-muted)' }}>
+                            {t('admin.updates.rowPolicyGen')}{' '}
+                          </span>
+                          {target.policy_generation != null ? (
+                            <span className="badge badge-info">
+                              {target.policy_generation}
+                            </span>
+                          ) : (
+                            <span className="badge badge-warning">
+                              {t('admin.updates.evidenceNotReported')}
+                            </span>
+                          )}
+                        </div>
+                        <div data-testid={`target-policy-refs-${target.node_id}`}>
+                          <span style={{ color: 'var(--color-text-muted)' }}>
+                            {t('admin.updates.rowPolicyRefs')}{' '}
+                          </span>
+                          {target.policy_refs != null ? (
+                            <span className="badge badge-info">
+                              {target.policy_refs.length > 0
+                                ? target.policy_refs.join(', ')
+                                : t('admin.updates.policyRefsNone')}
+                            </span>
+                          ) : (
+                            <span className="badge badge-warning">
+                              {t('admin.updates.evidenceNotReported')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td
+                      style={{ fontSize: '0.75rem' }}
+                      data-testid={`target-error-${target.node_id}`}
+                    >
+                      <span className="mono">
+                        {target.current_job?.error_code ?? t('common.none')}
+                      </span>{' '}
+                      (
+                      {(target.last_result_at ?? target.last_observed_at)
+                        ? formatLocaleWithUtc(
+                            target.last_result_at ?? target.last_observed_at,
+                            locale,
+                          )
+                        : t('admin.updates.resultPending')}
+                      )
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem' }}
+                        data-testid={`inspect-target-${target.node_id}`}
+                        onClick={() => setSelectedTargetNodeId(target.node_id)}
+                      >
+                        {t('admin.updates.inspectTargetBtn')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableRegion>
+          )}
 
           {selectedTarget && (
             <div
@@ -1252,11 +1334,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 className="btn btn-secondary"
                 data-testid="batch-targets-prev-btn"
                 disabled={targetsCursorHistory.length === 0}
-                onClick={() => {
-                  const prev = targetsCursorHistory[targetsCursorHistory.length - 1];
-                  setTargetsCursorHistory((h) => h.slice(0, -1));
-                  setTargetsCursor(prev);
-                }}
+                onClick={() =>
+                  setTargetsPaging({
+                    key: targetsPagingKey,
+                    cursor: targetsCursorHistory[targetsCursorHistory.length - 1],
+                    history: targetsCursorHistory.slice(0, -1),
+                  })
+                }
               >
                 {t('common.pagination.prev')}
               </button>
@@ -1271,8 +1355,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 disabled={!batch.next_cursor}
                 onClick={() => {
                   if (batch.next_cursor) {
-                    setTargetsCursorHistory((h) => [...h, targetsCursor]);
-                    setTargetsCursor(batch.next_cursor);
+                    setTargetsPaging({
+                      key: targetsPagingKey,
+                      cursor: batch.next_cursor,
+                      history: [...targetsCursorHistory, targetsCursor],
+                    });
                   }
                 }}
               >

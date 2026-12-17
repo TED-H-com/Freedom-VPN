@@ -262,6 +262,9 @@ export const en: Record<TranslationKey, string> = {
     'Active {active} (slowed {throttled}) / Suspended or expired {inactive}',
   'admin.overview.link.goNodes': 'View nodes list',
   'admin.overview.link.goUpdates': 'View fleet updates',
+  'admin.overview.link.goFailedUpdates': 'View nodes whose update failed',
+  'admin.overview.link.goRolledBackUpdates': 'View nodes whose update was rolled back',
+  'admin.overview.link.goWaitingUpdates': 'View nodes waiting to come online',
   'admin.overview.link.goMembers': 'View members',
   'admin.overview.link.goSuspended': 'View suspended members',
   'admin.overview.link.goExpired': 'View expired members',
@@ -482,6 +485,12 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.batchRelease': 'Target release: {release}',
   'admin.updates.batchStateLabel': 'Batch state: {state}',
   'admin.updates.targetCountLabel': 'Nodes in this batch: {count}',
+  'admin.updates.filter.targetState': 'Show nodes',
+  'admin.updates.filter.allTargets': 'Every node in this batch',
+  'admin.updates.filter.note':
+    'Showing only the nodes in this state: {state}. The counts above still cover the whole batch.',
+  'admin.updates.filter.tableLabel': 'Nodes in this batch in this state: {state}',
+  'admin.updates.filter.noneInState': 'No node in this batch is in this state: {state}.',
   'admin.updates.bucketSumCheck': 'Progress states add up to: {sum} / {targetCount}',
   'admin.updates.verifiedSuccessLabel':
     'Confirmed successful: {count} (nodes already on the target count; rolled back, superseded or cancelled ones never do)',
