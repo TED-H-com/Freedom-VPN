@@ -181,6 +181,50 @@ describe('admin revokes or retires a node', () => {
       await assertAccessible(container);
     }, 20000);
 
+    it(`TestNODE03_ARevokeWithNoAnswerKeepsItsKeyUntilTheReasonChanges_${locale}`, async () => {
+      const keys: string[] = [];
+      server.use(
+        http.post('/api/v1/admin/nodes/:nodeId/revoke', ({ request }) => {
+          keys.push(request.headers.get('Idempotency-Key') ?? '');
+          if (keys.length <= 2) {
+            return HttpResponse.error();
+          }
+          return undefined;
+        }),
+      );
+      const user = userEvent.setup();
+      const { container } = renderAdmin(locale, NODE_PATH);
+      await user.click(await screen.findByTestId('revoke-node-identity-btn'));
+      const reason = await screen.findByTestId('node-revoke-reason');
+      await user.type(reason, 'Key exposed');
+      await user.click(screen.getByTestId('node-revoke-confirm'));
+      expect(await screen.findByTestId('node-action-error')).toHaveTextContent(
+        dict['api.error.unreachable'],
+      );
+      expect(screen.getByTestId('node-revoke-panel')).toBeInTheDocument();
+
+      // The same reason again replays the same request.
+      await user.click(screen.getByTestId('node-revoke-confirm'));
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[0]).not.toBe('');
+      expect(keys[1]).toBe(keys[0]);
+
+      // A new reason is a new request, so the server does not refuse it as a
+      // different body under the same key.
+      await user.clear(screen.getByTestId('node-revoke-reason'));
+      await user.type(
+        screen.getByTestId('node-revoke-reason'),
+        'Key found in a public log',
+      );
+      await user.click(screen.getByTestId('node-revoke-confirm'));
+      expect(await screen.findByTestId('operation-banner')).toBeInTheDocument();
+      expect(keys).toHaveLength(3);
+      expect(keys[2]).not.toBe('');
+      expect(keys[2]).not.toBe(keys[0]);
+      expect(screen.queryByTestId('node-revoke-panel')).toBeNull();
+      await assertAccessible(container);
+    }, 20000);
+
     it(`TestNODE03_RetireAsksBeforeRetiring_${locale}`, async () => {
       const capture = captureEndCommands();
       try {

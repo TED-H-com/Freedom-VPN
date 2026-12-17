@@ -289,7 +289,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
         node.node_id,
         reason,
         etag ?? undefined,
-        `revoke:${node.node_id}:${node.resource_version}`,
+        // The reason is part of the key, as for publish, unpublish and stop
+        // forwarding: a retry after no answer with the same reason replays
+        // the same request, and a new reason is a new request.
+        `revoke:${node.node_id}:${node.resource_version}:${reason}`,
       );
       setActiveOp(op);
       setEndAction(null);
