@@ -445,6 +445,10 @@ export const zhTW = {
   'admin.updates.verifiedSuccessLabel':
     '已確認成功：{count}（已在目標版本者計入；已回復、已取代或已取消者不計入）',
   'admin.updates.retryFailedBtn': '重試失敗的節點',
+  'admin.updates.retryNoneFailed': '此批次中沒有失敗的節點，因此沒有需要重試的項目。',
+  'admin.updates.retryNotAllowed':
+    '控制端不允許再試失敗的節點：重試無法修正它們的錯誤，或已嘗試太多次。',
+  'admin.updates.retryChecking': '正在確認失敗的節點是否可以重試…',
   'admin.updates.col.node': '節點',
   'admin.updates.col.onlineAtStart': '批次開始時是否在線',
   'admin.updates.col.versions': '目前版本 → 目標版本（最後正常版本）',

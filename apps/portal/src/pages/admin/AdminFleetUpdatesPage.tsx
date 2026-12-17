@@ -18,6 +18,7 @@ import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
+import { findRetryableFailure } from '../../lib/batchTarget';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { architectureLabel } from '../../lib/nodeStateWords';
@@ -100,6 +101,22 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     queryKey: ['admin', 'update-batch', activeBatchId, targetsCursor],
     queryFn: () => apiClient.getUpdateBatch(activeBatchId, { cursor: targetsCursor }),
     enabled: Boolean(activeBatchId),
+  });
+
+  // A batch-wide retry restarts only failed nodes whose error a retry can fix,
+  // and control refuses it when there is none. The page asks control for the
+  // batch's failed nodes and offers the retry only when one can be retried.
+  const failedInBatch = batchQuery.data?.counts.failed ?? 0;
+  const retryableFailureQuery = useQuery({
+    queryKey: ['admin', 'update-batch', activeBatchId, 'retryable-failure'],
+    queryFn: () =>
+      findRetryableFailure((cursor) =>
+        apiClient.getUpdateBatch(activeBatchId, {
+          ...pageQuery(cursor),
+          target_state: 'failed',
+        }),
+      ),
+    enabled: Boolean(activeBatchId) && failedInBatch > 0,
   });
 
   useEffect(() => {
@@ -190,6 +207,21 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     !activeBatchId &&
     nodesForBatchDiscoveryQuery.data !== undefined &&
     !nodesForBatchDiscoveryQuery.data.items.some((n) => n.update?.batch_id);
+
+  // Offer the retry when control reports a failed node it would retry. When
+  // the check could not finish (it failed, or stopped before reading every
+  // failed node), still offer it and let control decide.
+  const retryableFailure = retryableFailureQuery.data;
+  const retryOffer: 'offer' | 'noneFailed' | 'notAllowed' | 'checking' =
+    failedInBatch === 0
+      ? 'noneFailed'
+      : retryableFailure
+        ? retryableFailure.target || retryableFailure.cutShort
+          ? 'offer'
+          : 'notAllowed'
+        : retryableFailureQuery.error
+          ? 'offer'
+          : 'checking';
 
   const bucketSum = batch ? sumBatchBuckets(batch.counts) : 0;
   const verifiedSuccess = batch ? computeVerifiedSuccessCount(batch.counts) : 0;
@@ -559,33 +591,50 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="retry-update-reason-input">
-                  {t('admin.updates.retryReasonLabel')}
-                </label>
-                <input
-                  id="retry-update-reason-input"
-                  data-testid="retry-update-reason-input"
-                  value={retryReason}
-                  aria-required="true"
-                  aria-invalid={retryReasonMissing}
-                  onChange={(e) => setRetryReason(e.target.value)}
-                />
-                <ReasonRequired
-                  show={retryReasonMissing}
-                  testId="retry-update-reason-required"
-                />
+            {retryOffer === 'offer' ? (
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="retry-update-reason-input">
+                    {t('admin.updates.retryReasonLabel')}
+                  </label>
+                  <input
+                    id="retry-update-reason-input"
+                    data-testid="retry-update-reason-input"
+                    value={retryReason}
+                    aria-required="true"
+                    aria-invalid={retryReasonMissing}
+                    onChange={(e) => setRetryReason(e.target.value)}
+                  />
+                  <ReasonRequired
+                    show={retryReasonMissing}
+                    testId="retry-update-reason-required"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="retry-failed-targets-btn"
+                  onClick={() => void handleRetryFailed()}
+                >
+                  {t('admin.updates.retryFailedBtn')}
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                data-testid="retry-failed-targets-btn"
-                onClick={() => void handleRetryFailed()}
+            ) : (
+              <p
+                className="text-muted"
+                data-testid="retry-failed-unavailable"
+                role={retryOffer === 'checking' ? 'status' : undefined}
+                style={{ margin: 0, maxWidth: '24rem', fontSize: '0.85rem' }}
               >
-                {t('admin.updates.retryFailedBtn')}
-              </button>
-            </div>
+                {t(
+                  retryOffer === 'noneFailed'
+                    ? 'admin.updates.retryNoneFailed'
+                    : retryOffer === 'notAllowed'
+                      ? 'admin.updates.retryNotAllowed'
+                      : 'admin.updates.retryChecking',
+                )}
+              </p>
+            )}
           </div>
 
           <div

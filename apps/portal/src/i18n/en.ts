@@ -473,6 +473,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.verifiedSuccessLabel':
     'Confirmed successful: {count} (nodes already on the target count; rolled back, superseded or cancelled ones never do)',
   'admin.updates.retryFailedBtn': 'Retry failed nodes',
+  'admin.updates.retryNoneFailed':
+    'No node in this batch has failed, so there is nothing to retry.',
+  'admin.updates.retryNotAllowed':
+    'Control does not allow another try for the failed nodes: a retry cannot fix their errors, or they have been tried too many times.',
+  'admin.updates.retryChecking': 'Checking whether the failed nodes can be retried…',
   'admin.updates.col.node': 'Node',
   'admin.updates.col.onlineAtStart': 'Online when the batch started',
   'admin.updates.col.versions': 'Current → target release (last good)',

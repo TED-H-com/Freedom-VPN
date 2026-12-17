@@ -476,6 +476,19 @@ when the target cannot be retried. `TestUPD02_*` in
 `src/pages/__tests__/admin_node_update_retry.test.tsx` and
 `src/lib/__tests__/batch_target.test.ts` cover both languages.
 
+### 9n. Retry failed nodes only when control would (§18.1, UPD02)
+
+The update page offers `重試失敗的節點` / `Retry failed nodes` only when control
+would retry at least one node: it asks control for the batch's failed nodes
+(`target_state=failed`) and looks for one that control reports as retryable.
+With no failed node it says there is nothing to retry; when every failed node
+has an error a retry cannot fix, or was tried too many times, it says so
+instead of offering a button that control would refuse. If the page cannot
+finish the check, it still offers the retry and control decides. The mock
+answers `target_state` as control does. `TestUPD02_*` in
+`src/pages/__tests__/admin_fleet_retry_offer.test.tsx` and
+`src/lib/__tests__/batch_target.test.ts` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

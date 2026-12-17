@@ -43,3 +43,42 @@ export async function readBatchTargetForNode(
     pages += 1;
   }
 }
+
+// A batch-wide retry restarts only failed targets whose error a retry can fix,
+// and control refuses it when there is none. findRetryableFailure reads the
+// batch's failed targets (the caller asks control for target_state=failed)
+// until it finds one control reports as retryable. cutShort says it stopped
+// after maxPages pages, or at a repeated cursor, before reading every failed
+// target, so a screen can still offer the retry and let control decide.
+
+export interface RetryableFailure {
+  target: UpdateTarget | null;
+  cutShort: boolean;
+}
+
+export async function findRetryableFailure(
+  fetchFailedPage: (cursor: string | undefined) => Promise<UpdateBatchDetail>,
+  maxPages: number = ALL_PAGES_MAX_PAGES,
+): Promise<RetryableFailure> {
+  const seen = new Set<string>();
+  let page = await fetchFailedPage(undefined);
+  let pages = 1;
+  for (;;) {
+    const target = page.targets.find(
+      (candidate) => candidate.state === 'failed' && candidate.retryable,
+    );
+    if (target) {
+      return { target, cutShort: false };
+    }
+    const next = page.next_cursor ?? null;
+    if (!next) {
+      return { target: null, cutShort: false };
+    }
+    if (pages >= maxPages || seen.has(next)) {
+      return { target: null, cutShort: true };
+    }
+    seen.add(next);
+    page = await fetchFailedPage(next);
+    pages += 1;
+  }
+}

@@ -16,8 +16,9 @@ import {
   createInitialMockState,
   FALLBACK_RELEASE_ID,
   PRIMARY_RELEASE_ID,
+  SAFETY_FAILED_NODE_ID,
 } from '../../mocks/data';
-import { setMockPersona } from '../../mocks/handlers';
+import { setMockPersona, setMockUpdateTargetFailed } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
 
@@ -195,6 +196,8 @@ describe('Admin fleet updates page: update and retry record the operator reason 
         (path) =>
           path.startsWith('/api/v1/admin/update-batches/') && path.endsWith('/retry'),
       );
+      // The page offers the retry only when a failed node can be retried.
+      setMockUpdateTargetFailed(SAFETY_FAILED_NODE_ID, { retryable: true });
       renderUpdatesPage(locale);
       try {
         await screen.findByTestId('retry-failed-targets-btn');
