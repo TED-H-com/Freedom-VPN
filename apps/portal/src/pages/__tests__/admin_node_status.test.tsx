@@ -122,6 +122,22 @@ describe('admin node status', () => {
       await assertAccessible(container);
     });
 
+    it(`TestEXIT02_NodePageNamesTheExitAsMembersSeeItInTheApp_${locale}`, async () => {
+      const primary = createInitialMockState('admin').nodes[PRIMARY_NODE_ID];
+      expect(primary?.exit_id).toBe('caba5aec-4b2b-432c-9512-211a7b3e96db');
+
+      const { container } = renderAdmin(locale, `/admin/nodes/${PRIMARY_NODE_ID}`);
+      const section: HTMLElement = await screen.findByTestId('node-status-section');
+      // The route network ID NetBird lists the exit under; TestEXIT02_ in
+      // internal/netbird pins the same value on the control side.
+      expect(screen.getByTestId('node-status-app-exit-name').textContent).toBe(
+        'fvpn-exit-525d4b183cc1becbd640b559',
+      );
+      const labels = Array.from(section.querySelectorAll('dt'), (dt) => dt.textContent);
+      expect(labels).toContain(dict['admin.nodeDetail.status.appExitName']);
+      await assertAccessible(container);
+    });
+
     it(`TestNODE02_NodePageSaysWhatANewNodeHasNotReported_${locale}`, async () => {
       setMockNodeOverride(NEW_NODE_ID, {
         control_status: 'stale',

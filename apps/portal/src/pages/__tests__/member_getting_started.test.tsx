@@ -367,3 +367,38 @@ describe('Member setup guide: stopping an exit and replacing a device (§18.5)',
     }, 20000);
   }
 });
+
+describe('Member setup guide: exit names in the NetBird app (§18.5)', () => {
+  // The contract example exit the mocks load, and the name NetBird lists it by.
+  const EXIT_ID = 'caba5aec-4b2b-432c-9512-211a7b3e96db';
+  const EXIT_APP_NAME = 'fvpn-exit-525d4b183cc1becbd640b559';
+
+  for (const [locale, body, exits] of [
+    [
+      'en',
+      "The app lists each exit by a name that starts with fvpn-exit-, not by the exit name shown on this portal. Available Exits shows each exit's name in the app.",
+      'Available Exits',
+    ],
+    [
+      'zh-TW',
+      '應用程式會以 fvpn-exit- 開頭的名稱列出各個出口，而不是本入口網站顯示的出口名稱。可用出口頁面會列出每個出口在應用程式中的名稱。',
+      '可用出口',
+    ],
+  ] as const) {
+    it(`TestEXIT02_TheGuideSaysWhereToFindEachExitsNameInTheApp_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderGuide(locale, withConnection(ADDRESS), AGENTS.linux);
+      const section: HTMLElement = await screen.findByTestId('exit-names');
+      expect(screen.getByTestId('exit-names-note')).toHaveTextContent(body);
+      await assertAccessible(container);
+
+      const link: HTMLElement = within(section).getByRole('link', { name: exits });
+      expect(link).toHaveAttribute('href', '/member/exits');
+      await user.click(link);
+      const appName: HTMLElement = await screen.findByTestId(
+        `member-exit-app-name-${EXIT_ID}`,
+      );
+      expect(appName.textContent).toBe(EXIT_APP_NAME);
+    }, 20000);
+  }
+});

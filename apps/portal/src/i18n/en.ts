@@ -947,6 +947,8 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.installPage': "NetBird's install page (opens in a new tab)",
   'member.gettingStarted.appLabelsNote':
     "Menu names come from NetBird's own apps and can differ slightly between app versions.",
+  'member.gettingStarted.exitNames':
+    "The app lists each exit by a name that starts with fvpn-exit-, not by the exit name shown on this portal. Available Exits shows each exit's name in the app.",
   'member.gettingStarted.linuxCommandLabel': 'Command for Linux without the desktop app',
   'member.gettingStarted.linuxCommandMissing':
     'The command appears here once the server address is available.',
@@ -976,7 +978,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.linux.connect':
     'Choose "Connect" in the desktop app, or run the command below, then sign in in the browser page that opens with the same account you use for this portal.',
   'member.gettingStarted.linux.exit':
-    'Choose the exit you want under "Exit Nodes" in the desktop app. Without it, "netbird networks list" shows the exits and "netbird networks select" followed by an exit name chooses one. To stop using it, deselect it under "Exit Nodes", or run "netbird networks deselect" followed by the same name.',
+    'Choose the exit you want under "Exit Nodes" in the desktop app. Without it, "netbird networks list" shows the exits and "netbird networks select" followed by an exit\'s name in the app chooses one. To stop using it, deselect it under "Exit Nodes", or run "netbird networks deselect" followed by the same name.',
   'member.gettingStarted.ios.install': 'Install the NetBird app from the App Store.',
   'member.gettingStarted.ios.server':
     "In the app, open Settings → Change Server and confirm; this clears the app's earlier NetBird settings. Enter the server address above in the Server field, leave the setup key empty and tap Change.",
@@ -1003,8 +1005,9 @@ export const en: Record<TranslationKey, string> = {
     'If you lose a device or stop using it, revoke it on My Devices. It loses its VPN connection and frees its place in your device allowance. To connect a new device instead, follow the steps above on that device.',
 
   'member.exits.manualSelectionNotice':
-    'Important: you choose an exit by hand in the NetBird app on your device. This page shows the exits your plan includes and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',
+    'Important: you choose an exit by hand in the NetBird app on your device, where each exit is listed by its name in the app. This page shows the exits your plan includes, their names in the app and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',
   'member.exits.col.name': 'Exit name',
+  'member.exits.col.appName': 'Name in the app',
   'member.exits.col.region': 'Region',
   'member.exits.col.status': 'Availability status',
   'member.exits.col.notes': 'Notes',
@@ -1871,6 +1874,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.status.platformValue': '{os} {version}, {arch}',
   'admin.nodeDetail.status.exitIpv4': 'Exit address seen (IPv4)',
   'admin.nodeDetail.status.exitIpv6': 'Exit address seen (IPv6)',
+  'admin.nodeDetail.status.appExitName': 'Exit name in the NetBird app',
   'admin.nodeDetail.status.addedAt': 'Added',
   'admin.nodeDetail.status.retiredAt': 'Retired',
   'admin.nodeDetail.drift.title': 'Differences from the target state',

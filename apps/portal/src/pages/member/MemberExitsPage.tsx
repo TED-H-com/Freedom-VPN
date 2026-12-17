@@ -6,6 +6,7 @@ import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
+import { appExitName } from '../../lib/appExitName';
 
 const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   available: 'member.exits.availability.available',
@@ -58,6 +59,7 @@ export function MemberExitsPage(): React.ReactElement {
             <thead>
               <tr>
                 <th>{t('member.exits.col.name')}</th>
+                <th>{t('member.exits.col.appName')}</th>
                 <th>{t('member.exits.col.region')}</th>
                 <th>{t('member.exits.col.status')}</th>
                 <th>{t('member.exits.col.notes')}</th>
@@ -66,7 +68,7 @@ export function MemberExitsPage(): React.ReactElement {
             <tbody>
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={4} data-testid="member-exits-empty">
+                  <td colSpan={5} data-testid="member-exits-empty">
                     {t('member.exits.empty')}
                   </td>
                 </tr>
@@ -74,6 +76,14 @@ export function MemberExitsPage(): React.ReactElement {
               {items.map((exit) => (
                 <tr key={exit.exit_id} data-testid={`member-exit-row-${exit.exit_id}`}>
                   <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
+                  {/* NetBird lists the exit by its route network ID, not by
+                      its display name, so members need both (§18.4, §18.5). */}
+                  <td
+                    className="mono"
+                    data-testid={`member-exit-app-name-${exit.exit_id}`}
+                  >
+                    {appExitName(exit.exit_id)}
+                  </td>
                   <td className="mono">{exit.region}</td>
                   <td>
                     <span

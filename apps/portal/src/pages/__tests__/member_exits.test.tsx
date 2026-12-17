@@ -18,6 +18,9 @@ import { assertAccessible } from '../../test/setup';
 const EXIT_ID = 'caba5aec-4b2b-432c-9512-211a7b3e96db';
 // An exit that control returns on the second page of the list.
 const LATER_EXIT_ID = '00000000-0000-4000-8000-000000000301';
+// The route network ID NetBird lists EXIT_ID under; TestEXIT02_ in
+// internal/netbird pins the same value on the control side.
+const EXIT_APP_NAME = 'fvpn-exit-525d4b183cc1becbd640b559';
 
 // Independent expected copy: do not derive expectations from the dictionaries.
 const COPY = {
@@ -25,11 +28,15 @@ const COPY = {
     none: 'None',
     loading: 'Loading exits…',
     empty: 'No exit is available to you right now.',
+    appNameHeader: 'Name in the app',
+    noticeAppName: 'where each exit is listed by its name in the app',
   },
   'zh-TW': {
     none: '無',
     loading: '正在載入出口節點…',
     empty: '目前沒有可用的出口節點。',
+    appNameHeader: '應用程式中的名稱',
+    noticeAppName: '應用程式列出的是各出口在應用程式中的名稱',
   },
 } as const;
 
@@ -76,6 +83,20 @@ describe('member exit list in words', () => {
       expect(screen.getByTestId('member-exits-table').textContent).not.toMatch(
         /(^|\s)[-—](\s|$)/,
       );
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestEXIT02_EachExitShowsItsNameInTheApp_${locale}`, async () => {
+      const { container } = renderExits(locale);
+      const appName: HTMLElement = await screen.findByTestId(
+        `member-exit-app-name-${EXIT_ID}`,
+      );
+      expect(appName.textContent).toBe(EXIT_APP_NAME);
+      const table: HTMLElement = screen.getByTestId('member-exits-table');
+      const headers = Array.from(table.querySelectorAll('th'), (th) => th.textContent);
+      expect(headers).toContain(copy.appNameHeader);
+      const notice: HTMLElement = screen.getByTestId('manual-exit-selection-notice');
+      expect(notice.textContent).toContain(copy.noticeAppName);
       await assertAccessible(container);
     }, 20000);
 

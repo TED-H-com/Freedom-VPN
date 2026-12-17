@@ -1064,6 +1064,31 @@ settings form labels its notes `備註，例如節點來源（不影響存取權
 `TestNODE03_NodeNotesLabelSaysWhatTheNotesHold_*` in
 `src/pages/__tests__/admin_heading_words.test.tsx` cover both languages.
 
+### 9zw. Exit names in the NetBird app (§18.4, §18.5, EXIT02)
+
+NetBird apps list an exit by its route network ID, which starts with
+`fvpn-exit-` and never changes when the exit is renamed, not by the display
+name the portal shows. So the member exits table adds a column
+`應用程式中的名稱` / `Name in the app` beside each exit's name, and its notice
+says the app lists each exit by that name. The setup guide says the same once a
+system is chosen and links to the exits page, and the Linux step that selects
+an exit from the command line asks for the exit's name in the app. The admin
+node page shows the same value as `NetBird 應用程式中的出口名稱` /
+`Exit name in the NetBird app`, so an operator can match a member's report to
+the node. The portal computes the name from the exit ID in
+`src/lib/appExitName.ts` with the same rule control uses when it creates the
+route (`stableName` in `internal/netbird/reconcile.go`).
+`TestEXIT02_NamesAnExitAsTheRouteNetworkIDThatNetBirdLists` in
+`src/lib/__tests__/app_exit_name.test.ts` and
+`TestEXIT02_RouteNetworkIDIsTheNamePortalShowsMembers` in
+`internal/netbird/appname_test.go` pin the same example ID and name on both
+sides. `TestEXIT02_EachExitShowsItsNameInTheApp_*` in
+`src/pages/__tests__/member_exits.test.tsx`,
+`TestEXIT02_TheGuideSaysWhereToFindEachExitsNameInTheApp_*` in
+`src/pages/__tests__/member_getting_started.test.tsx` and
+`TestEXIT02_NodePageNamesTheExitAsMembersSeeItInTheApp_*` in
+`src/pages/__tests__/admin_node_status.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -872,6 +872,8 @@ export const zhTW = {
   'member.gettingStarted.installPage': 'NetBird 官方安裝頁面（在新分頁開啟）',
   'member.gettingStarted.appLabelsNote':
     '選單名稱取自 NetBird 官方應用程式，不同版本的名稱可能略有不同。',
+  'member.gettingStarted.exitNames':
+    '應用程式會以 fvpn-exit- 開頭的名稱列出各個出口，而不是本入口網站顯示的出口名稱。可用出口頁面會列出每個出口在應用程式中的名稱。',
   'member.gettingStarted.linuxCommandLabel': '未安裝桌面應用程式時使用的 Linux 指令',
   'member.gettingStarted.linuxCommandMissing': '取得伺服器網址後，指令會顯示在這裡。',
   'member.gettingStarted.copyCommandBtn': '複製指令',
@@ -899,7 +901,7 @@ export const zhTW = {
   'member.gettingStarted.linux.connect':
     '在桌面應用程式選擇「Connect」，或執行下方的指令，再於開啟的瀏覽器頁面中以登入本入口網站的同一個帳號登入。',
   'member.gettingStarted.linux.exit':
-    '在桌面應用程式的「Exit Nodes」選擇您要使用的出口。未安裝桌面應用程式時，「netbird networks list」會列出出口，「netbird networks select」加上出口名稱即可選用。若要停止使用，請在「Exit Nodes」取消選取，或執行「netbird networks deselect」加上同一個出口名稱。',
+    '在桌面應用程式的「Exit Nodes」選擇您要使用的出口。未安裝桌面應用程式時，「netbird networks list」會列出出口，「netbird networks select」加上出口在應用程式中的名稱即可選用。若要停止使用，請在「Exit Nodes」取消選取，或執行「netbird networks deselect」加上同一個出口名稱。',
   'member.gettingStarted.ios.install': '從 App Store 安裝 NetBird 應用程式。',
   'member.gettingStarted.ios.server':
     '在應用程式中開啟 Settings → Change Server 並確認；這會清除應用程式先前的 NetBird 設定。在 Server 欄位輸入上方的伺服器網址，setup key 留空，然後點選 Change。',
@@ -926,8 +928,9 @@ export const zhTW = {
     '若裝置遺失或不再使用，請到「我的裝置」撤銷它。這台裝置會中斷 VPN 連線，並釋出它占用的裝置名額。要改用新裝置時，請在新裝置上依照上方步驟設定。',
 
   'member.exits.manualSelectionNotice':
-    '重要提示：出口必須在您裝置上的 NetBird 應用程式內手動選擇。本頁面只顯示您的方案可使用的出口與目前狀態，無法從網頁替您的應用程式切換出口；清單順序也不代表速度快慢。',
+    '重要提示：出口必須在您裝置上的 NetBird 應用程式內手動選擇，應用程式列出的是各出口在應用程式中的名稱。本頁面只顯示您的方案可使用的出口、它們在應用程式中的名稱與目前狀態，無法從網頁替您的應用程式切換出口；清單順序也不代表速度快慢。',
   'member.exits.col.name': '出口名稱',
+  'member.exits.col.appName': '應用程式中的名稱',
   'member.exits.col.region': '地區',
   'member.exits.col.status': '目前可用狀態',
   'member.exits.col.notes': '連線與使用說明',
@@ -1742,6 +1745,7 @@ export const zhTW = {
   'admin.nodeDetail.status.platformValue': '{os} {version}，{arch}',
   'admin.nodeDetail.status.exitIpv4': '觀測到的出口位址（IPv4）',
   'admin.nodeDetail.status.exitIpv6': '觀測到的出口位址（IPv6）',
+  'admin.nodeDetail.status.appExitName': 'NetBird 應用程式中的出口名稱',
   'admin.nodeDetail.status.addedAt': '加入時間',
   'admin.nodeDetail.status.retiredAt': '退役時間',
   'admin.nodeDetail.drift.title': '與目標狀態的差異',

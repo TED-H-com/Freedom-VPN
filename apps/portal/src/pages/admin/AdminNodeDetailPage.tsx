@@ -18,6 +18,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
+import { appExitName } from '../../lib/appExitName';
 import { readBatchTargetForNode } from '../../lib/batchTarget';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatDurationWords, secondsBetween } from '../../lib/duration';
@@ -652,6 +653,15 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.exitIpv6')}</dt>
             <dd className="mono" data-testid="node-status-exit-ipv6">
               {node.observed_exit_ipv6 ?? t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.nodeDetail.status.appExitName')}
+            </dt>
+            {/* The name members pick this exit by in the NetBird app. */}
+            <dd className="mono" data-testid="node-status-app-exit-name">
+              {appExitName(node.exit_id)}
             </dd>
           </div>
           <div>

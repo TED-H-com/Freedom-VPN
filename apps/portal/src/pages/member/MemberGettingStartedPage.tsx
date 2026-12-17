@@ -295,6 +295,18 @@ export function MemberGettingStartedPage(): React.ReactElement {
               </div>
             )}
 
+            {/* The app lists exits by their route network ID (§18.5). */}
+            <div data-testid="exit-names">
+              <p data-testid="exit-names-note">{t('member.gettingStarted.exitNames')}</p>
+              <Link
+                to="/member/exits"
+                className="btn btn-secondary"
+                data-testid="exit-names-link"
+              >
+                {t('nav.member.exits')}
+              </Link>
+            </div>
+
             <p className="text-muted" data-testid="app-labels-note">
               {t('member.gettingStarted.appLabelsNote')}
             </p>

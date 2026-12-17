@@ -147,6 +147,10 @@ Names use `fvpn-<kind>-` plus 24 hex characters of SHA-256 of the internal ID.
 They remain stable across retries and display-name changes. NetBird network IDs
 are stable machine labels; the route description carries the friendly name.
 Native app display of that friendly name remains a manual acceptance item.
+Until it passes, the portal shows each exit's network ID beside its display
+name on the member exits page and the admin node page.
+`apps/portal/src/lib/appExitName.ts` computes it with the same rule, and the
+`TestEXIT02_` tests in `internal/netbird` and in the portal pin one example.
 A stable-name match is a recovery mechanism, never member identity proof.
 
 ## Retry, hashes and completion
