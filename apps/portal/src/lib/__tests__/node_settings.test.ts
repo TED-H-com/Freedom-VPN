@@ -174,34 +174,57 @@ describe('src/lib/nodeSettings', () => {
   });
 
   it('TestNODE01_NameDialogSendsOnlyANewNameOrRegion', () => {
-    expect(nodeNamePatch({ name: 'Exit A', region: 'TW' }, SAVED)).toEqual({
+    const groups = [GROUP_A];
+    expect(
+      nodeNamePatch({ name: 'Exit A', region: 'TW', groupIds: groups }, SAVED),
+    ).toEqual({ patch: {}, problems: [] });
+    expect(
+      nodeNamePatch({ name: '  Exit B ', region: 'TW', groupIds: groups }, SAVED),
+    ).toEqual({ patch: { name: 'Exit B' }, problems: [] });
+    expect(
+      nodeNamePatch({ name: 'Exit A', region: 'JP', groupIds: groups }, SAVED),
+    ).toEqual({ patch: { region: 'JP' }, problems: [] });
+  });
+
+  it('TestNODE01_NameDialogNamesAnUnnamedNode', () => {
+    const unnamed = { name: null, region: null, member_group_ids: [] };
+    expect(nodeNamePatch({ name: '', region: '', groupIds: [] }, unnamed)).toEqual({
       patch: {},
       problems: [],
     });
-    expect(nodeNamePatch({ name: '  Exit B ', region: 'TW' }, SAVED)).toEqual({
-      patch: { name: 'Exit B' },
-      problems: [],
-    });
-    expect(nodeNamePatch({ name: 'Exit A', region: 'JP' }, SAVED)).toEqual({
-      patch: { region: 'JP' },
+    expect(
+      nodeNamePatch(
+        { name: 'Osaka 1', region: 'jp-osaka', groupIds: [GROUP_A] },
+        unnamed,
+      ),
+    ).toEqual({
+      patch: { name: 'Osaka 1', region: 'jp-osaka', member_group_ids: [GROUP_A] },
       problems: [],
     });
   });
 
-  it('TestNODE01_NameDialogNamesAnUnnamedNode', () => {
-    const unnamed = { name: null, region: null };
-    expect(nodeNamePatch({ name: '', region: '' }, unnamed)).toEqual({
-      patch: {},
-      problems: [],
-    });
-    expect(nodeNamePatch({ name: 'Osaka 1', region: 'jp-osaka' }, unnamed)).toEqual({
-      patch: { name: 'Osaka 1', region: 'jp-osaka' },
+  it('TestNODE01_NameDialogSendsTheGroupsOnlyWhenTheyChange', () => {
+    const two = { ...SAVED, member_group_ids: [GROUP_A, 'group-b'] };
+    // The same groups in another order are no change.
+    expect(
+      nodeNamePatch(
+        { name: 'Exit A', region: 'TW', groupIds: ['group-b', GROUP_A] },
+        two,
+      ),
+    ).toEqual({ patch: {}, problems: [] });
+    expect(
+      nodeNamePatch({ name: 'Exit A', region: 'TW', groupIds: [GROUP_A] }, two),
+    ).toEqual({ patch: { member_group_ids: [GROUP_A] }, problems: [] });
+    // Unticking every group is sent as an empty list, never left out.
+    expect(nodeNamePatch({ name: 'Exit A', region: 'TW', groupIds: [] }, SAVED)).toEqual({
+      patch: { member_group_ids: [] },
       problems: [],
     });
   });
 
   it('TestNODE01_NameDialogCannotClearOrOverfillANameOrRegion', () => {
-    expect(nodeNamePatch({ name: ' ', region: '' }, SAVED)).toEqual({
+    const groups = [GROUP_A];
+    expect(nodeNamePatch({ name: ' ', region: '', groupIds: groups }, SAVED)).toEqual({
       patch: {},
       problems: [
         { field: '/name', reason: 'required' },
@@ -209,7 +232,10 @@ describe('src/lib/nodeSettings', () => {
       ],
     });
     expect(
-      nodeNamePatch({ name: 'n'.repeat(101), region: 'r'.repeat(65) }, SAVED),
+      nodeNamePatch(
+        { name: 'n'.repeat(101), region: 'r'.repeat(65), groupIds: groups },
+        SAVED,
+      ),
     ).toEqual({
       patch: {},
       problems: [
@@ -218,7 +244,10 @@ describe('src/lib/nodeSettings', () => {
       ],
     });
     expect(
-      nodeNamePatch({ name: 'n'.repeat(100), region: 'r'.repeat(64) }, SAVED).problems,
+      nodeNamePatch(
+        { name: 'n'.repeat(100), region: 'r'.repeat(64), groupIds: groups },
+        SAVED,
+      ).problems,
     ).toEqual([]);
   });
 });

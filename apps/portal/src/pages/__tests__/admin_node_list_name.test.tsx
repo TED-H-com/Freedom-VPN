@@ -11,20 +11,24 @@ import { en, I18nProvider, type Locale, zhTW } from '../../i18n';
 import {
   createInitialMockState,
   OFFLINE_NODE_ID,
+  PRIMARY_GROUP_ID,
   PRIMARY_NODE_ID,
   SAFETY_FAILED_NODE_ID,
+  SECONDARY_GROUP_ID,
 } from '../../mocks/data';
 import { setMockNodeOverride, setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
 
-// The node list names a node and sets its region from the node's own row
-// (§18.1, and §18.2 step 4: after its checks pass, the node gets the name and
-// region members will see before it is published). The dialog sends only what
-// changed, at the version the row was read at, so a change someone made since
-// then is a conflict to reload. It cannot clear a name or a region, and it
-// leaves the node's member groups and capacity as they are. Publishing a node
-// with no name or region offers to set them first.
+// The node list names a node, sets its region and picks its member groups
+// from the node's own row (§18.1 naming and grouping, and §18.2 step 4: after
+// its checks pass, the node gets the name, region and groups members will see
+// before it is published). The dialog sends only what changed, at the version
+// the row was read at, so a change someone made since then is a conflict to
+// reload. It cannot clear a name or a region, and it leaves the node's
+// capacity as it is. A new name or region is stored at once; a change of
+// groups starts an operation the list follows. Publishing a node with no
+// name, region or group offers to set them first.
 
 function renderAdmin(locale: Locale, path: string) {
   cleanup();
@@ -121,6 +125,25 @@ describe('node list naming', () => {
         expect(name).toHaveValue('Singapore 3');
         expect(region).toHaveValue('sg-central');
         expect(name).toHaveFocus();
+        // Singapore 3 has no member group yet: the operator's groups are
+        // offered unticked, and the dialog says what that means.
+        const groups: HTMLElement = within(dialog).getByRole('group', {
+          name: dict['admin.nodeDetail.editForm.groups'],
+        });
+        const primary: HTMLElement = await within(groups).findByRole('checkbox', {
+          name: /Standard Member Exits/,
+        });
+        expect(primary).toHaveAttribute(
+          'data-testid',
+          `node-row-name-group-${PRIMARY_GROUP_ID}`,
+        );
+        expect(primary).not.toBeChecked();
+        expect(
+          within(groups).getByTestId(`node-row-name-group-${SECONDARY_GROUP_ID}`),
+        ).not.toBeChecked();
+        expect(
+          within(groups).getByTestId('node-row-name-no-group-ticked'),
+        ).toHaveTextContent(dict['admin.exitPreview.noGroupTicked']);
         await assertAccessible(container);
 
         await user.clear(name);
@@ -197,6 +220,59 @@ describe('node list naming', () => {
       }
     });
 
+    it(`TestNODE01_NodeListPicksANodesMemberGroupsFromItsRow_${locale}`, async () => {
+      const capture = capturePatches();
+      try {
+        const user = userEvent.setup();
+        renderAdmin(locale, '/admin/nodes');
+        await user.click(await screen.findByTestId(`node-row-name-${PRIMARY_NODE_ID}`));
+        const dialog: HTMLElement = await screen.findByTestId('node-row-name-dialog');
+        const primary: HTMLElement = await within(dialog).findByTestId(
+          `node-row-name-group-${PRIMARY_GROUP_ID}`,
+        );
+        const secondary: HTMLElement = within(dialog).getByTestId(
+          `node-row-name-group-${SECONDARY_GROUP_ID}`,
+        );
+        // Tokyo 1 starts with its own group ticked.
+        expect(primary).toBeChecked();
+        expect(secondary).not.toBeChecked();
+        expect(within(dialog).queryByTestId('node-row-name-no-group-ticked')).toBeNull();
+
+        // Unticking every group says no member could choose the exit.
+        await user.click(primary);
+        expect(within(dialog).getByTestId('node-row-name-no-group-ticked')).toBeVisible();
+        await user.click(primary);
+        await user.click(secondary);
+        await user.click(within(dialog).getByTestId('node-row-name-save'));
+
+        await waitFor(() => expect(capture.sent).toHaveLength(1));
+        const [sent] = capture.sent;
+        expect(sent?.ifMatch).toBe(`"${initialVersion(PRIMARY_NODE_ID)}"`);
+        // Only the groups: the name and region are left out.
+        expect(sent?.body).toEqual({
+          member_group_ids: [PRIMARY_GROUP_ID, SECONDARY_GROUP_ID],
+        });
+
+        // A change of groups goes to the node, so the list follows its
+        // progress instead of saying it is done.
+        await waitFor(() =>
+          expect(screen.queryByTestId('node-row-name-dialog')).toBeNull(),
+        );
+        expect(screen.getByTestId('node-row-action-started-text')).toHaveTextContent(
+          fill(dict['admin.nodes.rowAction.started'], { node: 'Tokyo 1' }),
+        );
+        expect(screen.getByTestId('operation-banner')).toBeVisible();
+        expect(screen.queryByTestId('node-row-name-saved')).toBeNull();
+        await waitFor(() =>
+          expect(screen.getByTestId(`node-row-${PRIMARY_NODE_ID}`)).toHaveTextContent(
+            'Default Members Group',
+          ),
+        );
+      } finally {
+        capture.stop();
+      }
+    });
+
     it(`TestNODE01_PublishingAnUnnamedNodeOffersToNameItFirst_${locale}`, async () => {
       setMockNodeOverride(OFFLINE_NODE_ID, { name: null, region: null });
       const capture = capturePatches();
@@ -222,32 +298,63 @@ describe('node list naming', () => {
         expect(region).toHaveValue('');
         await user.type(name, 'Singapore 3');
         await user.type(region, 'sg-central');
+        await user.click(
+          await within(dialog).findByTestId(`node-row-name-group-${PRIMARY_GROUP_ID}`),
+        );
         await user.click(within(dialog).getByTestId('node-row-name-save'));
 
         await waitFor(() => expect(capture.sent).toHaveLength(1));
         expect(capture.sent[0]?.body).toEqual({
           name: 'Singapore 3',
           region: 'sg-central',
+          member_group_ids: [PRIMARY_GROUP_ID],
         });
+        // The progress names the node by its new name.
         await waitFor(() =>
-          expect(screen.getByTestId('node-row-name-saved')).toHaveTextContent(
-            fill(dict['admin.nodes.rowName.saved'], { node: 'Singapore 3' }),
+          expect(screen.getByTestId('node-row-action-started-text')).toHaveTextContent(
+            fill(dict['admin.nodes.rowAction.started'], { node: 'Singapore 3' }),
           ),
         );
 
-        // Once named, publishing no longer offers to name it first.
+        // Once named and grouped, publishing no longer offers to set them first.
         await waitFor(() =>
           expect(screen.getByTestId(`node-region-${OFFLINE_NODE_ID}`)).toHaveTextContent(
             'sg-central',
           ),
         );
+        await waitFor(() =>
+          expect(screen.getByTestId(`node-row-${OFFLINE_NODE_ID}`)).toHaveTextContent(
+            'Standard Member Exits',
+          ),
+        );
         await user.click(screen.getByTestId(`node-row-published-${OFFLINE_NODE_ID}`));
         const again: HTMLElement = await screen.findByTestId('node-row-action-dialog');
         expect(within(again).queryByTestId('node-row-action-name-first')).toBeNull();
-        expect(screen.queryByTestId('node-row-name-saved')).toBeNull();
       } finally {
         capture.stop();
       }
+    });
+
+    it(`TestNODE01_PublishingANodeWithNoGroupOffersToPickOneFirst_${locale}`, async () => {
+      // Singapore 3 has a name and a region but no member group; Tokyo 1,
+      // not published here, has all three.
+      setMockNodeOverride(PRIMARY_NODE_ID, { publication_intent: 'unpublished' });
+      const user = userEvent.setup();
+      renderAdmin(locale, '/admin/nodes');
+      await user.click(
+        await screen.findByTestId(`node-row-published-${OFFLINE_NODE_ID}`),
+      );
+      const publish: HTMLElement = await screen.findByTestId('node-row-action-dialog');
+      await user.click(within(publish).getByTestId('node-row-action-name-first'));
+      const dialog: HTMLElement = await screen.findByTestId('node-row-name-dialog');
+      expect(within(dialog).getByTestId('node-row-name-name')).toHaveValue('Singapore 3');
+      expect(within(dialog).getByTestId('node-row-name-no-group-ticked')).toBeVisible();
+
+      // A named node with a group is published without the offer.
+      await user.click(within(dialog).getByTestId('node-row-name-cancel'));
+      await user.click(screen.getByTestId(`node-row-published-${PRIMARY_NODE_ID}`));
+      const other: HTMLElement = await screen.findByTestId('node-row-action-dialog');
+      expect(within(other).queryByTestId('node-row-action-name-first')).toBeNull();
     });
 
     it(`TestNODE01_NodeListNameChangedSinceReadIsAConflictToReload_${locale}`, async () => {

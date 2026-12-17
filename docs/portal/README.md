@@ -1180,11 +1180,13 @@ they change. Control publishes a node that has no name, no region or no
 member group, so the screen says what that means first:
 
 - No member group: no member could choose the exit once it is published.
+  The node list's publish dialog also opens the dialog that picks the
+  node's groups (section 9zze).
 - No name or no region: members see that the name or region was not given
   (section 9zzd), which makes the exit harder to pick. The warning says where
   to set both, on the node page or in the node settings further down the
-  same page; the node list's publish dialog also opens the name dialog
-  (section 9zze).
+  same page; the node list's publish dialog also opens the dialog that
+  sets both (section 9zze).
 
 The warnings inform; publishing still goes ahead when the operator chooses
 to. Unpublishing and stopping forwarding show none of it, and neither does a
@@ -1209,31 +1211,40 @@ region as before. `TestEXIT02_AnExitWithNoNameOrRegionSaysSoInWords_*` and
 `TestEXIT02_AnExitShowsItsOwnNameAndRegion_*` in
 `src/pages/__tests__/member_exits.test.tsx` cover both languages.
 
-### 9zze. The node list names a node and sets its region from its row (§18.1, §18.2, NODE01)
+### 9zze. The node list names a node and picks its groups from its row (§18.1, §18.2, NODE01)
 
 Each node row that offers publication changes (section 9zj) also offers
-`名稱與地區` / `Name and region`, whose accessible name names the node. It
-opens a dialog that shows the node ID, says that members see this name and
-region in their exit list once the node is published, and starts from the
-node's current name and region. `儲存名稱與地區` / `Save name and region`
-sends only what changed, at the version the row was read at, through the
-contract's node update; the node's member groups and capacity are left out,
-so they stay as they are. A name or region alone is stored at once, so the
+`名稱、地區與群組` / `Name, region and groups`, whose accessible name names
+the node. It opens a dialog that shows the node ID, says what members see
+once the node is published, and starts from the node's current name, region
+and member groups. The groups are the operator's own, read from every page
+of the group list, ticked where the node has them; a group the node has that
+the list does not still shows, so unticking it can be undone. With no group
+ticked, the dialog says that no member could choose the exit once it is
+published.
+
+`儲存變更` / `Save changes` sends only what changed, at the version the row
+was read at, through the contract's node update; the capacity is left out,
+so it stays as it is. A new name or region alone is stored at once, so the
 list says `已儲存「{node}」的名稱與地區。` /
-`Saved the name and region of {node}.` and starts no operation.
+`Saved the name and region of {node}.` and starts no operation. A change of
+groups changes the node's policy, so the list shows the change's progress
+under the node's new name until the node applies it.
 
 Nothing is sent when nothing changed; the dialog says so. A name or region
 cannot be cleared or made longer than control takes; the dialog names the
 field and what is wrong. A change someone made since the list was read is a
 conflict to reload, never overwritten, and any other refusal shows inside
-the dialog with what was typed. A revoked node's row offers no name change.
+the dialog with what was typed. A revoked node's row offers no such change.
 
-When the publish dialog warns that a node has no name or no region (section
-9zzc), it also offers `先設定名稱與地區` / `Set name and region first`, which
-opens the same dialog for that node.
-`TestNODE01_NodeListNamesANodeFromItsRow_*`,
+When the publish dialog warns that a node has no name, no region or no
+member group (section 9zzc), it also offers `先設定名稱、地區與群組` /
+`Set name, region and groups first`, which opens the same dialog for that
+node. `TestNODE01_NodeListNamesANodeFromItsRow_*`,
 `TestNODE01_NodeListNameDialogSaysWhenNothingChangedOrAFieldIsCleared_*`,
+`TestNODE01_NodeListPicksANodesMemberGroupsFromItsRow_*`,
 `TestNODE01_PublishingAnUnnamedNodeOffersToNameItFirst_*`,
+`TestNODE01_PublishingANodeWithNoGroupOffersToPickOneFirst_*`,
 `TestNODE01_NodeListNameChangedSinceReadIsAConflictToReload_*`,
 `TestNODE01_ARefusedNameShowsInsideTheDialog_*` and
 `TestNODE01_ARevokedNodeOffersNoNameChangeFromItsRow_*` in

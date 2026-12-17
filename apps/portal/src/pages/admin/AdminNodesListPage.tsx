@@ -33,7 +33,7 @@ import {
 import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { loadRetry } from '../../lib/loadRetry';
-import { nodeNamePatch } from '../../lib/nodeSettings';
+import { type NodeNameDraft, nodeNamePatch } from '../../lib/nodeSettings';
 import { batchTargetsAddress, updateStateLabel } from '../../lib/updateWords';
 import { useGroupName } from '../../lib/useGroupName';
 import { useReleaseName } from '../../lib/useReleaseName';
@@ -135,10 +135,15 @@ export function AdminNodesListPage(): React.ReactElement {
     if (!sending) setPending(null);
   };
 
-  // Naming a node from its row (§18.2 step 4): a new name or region alone,
-  // which control stores at once without touching the node's policy.
+  // Naming a node and picking its member groups from its row (§18.2 step 4).
+  // A new name or region alone is stored at once; a change of groups also
+  // changes the node's policy, so it starts an operation the list follows.
   const [naming, setNaming] = useState<NodeSummaryItem | null>(null);
-  const [nameDraft, setNameDraft] = useState({ name: '', region: '' });
+  const [nameDraft, setNameDraft] = useState<NodeNameDraft>({
+    name: '',
+    region: '',
+    groupIds: [],
+  });
   const [nameProblems, setNameProblems] = useState<FieldErrorLike[]>([]);
   const [nameUnchanged, setNameUnchanged] = useState(false);
   const [nameSaving, setNameSaving] = useState(false);
@@ -148,7 +153,11 @@ export function AdminNodesListPage(): React.ReactElement {
   const openNaming = (node: NodeSummaryItem) => {
     setPending(null);
     setNaming(node);
-    setNameDraft({ name: node.name ?? '', region: node.region ?? '' });
+    setNameDraft({
+      name: node.name ?? '',
+      region: node.region ?? '',
+      groupIds: [...node.member_group_ids],
+    });
     setNameProblems([]);
     setNameUnchanged(false);
     setNameError(null);
@@ -156,6 +165,12 @@ export function AdminNodesListPage(): React.ReactElement {
   };
   const closeNaming = () => {
     if (!nameSaving) setNaming(null);
+  };
+  const toggleNameGroup = (groupId: string, checked: boolean) => {
+    setNameDraft((prev) => {
+      const rest = prev.groupIds.filter((id) => id !== groupId);
+      return { ...prev, groupIds: checked ? [...rest, groupId] : rest };
+    });
   };
 
   const saveNaming = async (event: React.FormEvent) => {
@@ -182,7 +197,12 @@ export function AdminNodesListPage(): React.ReactElement {
       if ('config_generation' in updated.data) {
         setNamed(patch.name ?? nodeName(node));
       } else {
-        setStarted({ node, operation: updated.data });
+        // A change of groups goes to the node; a new name is already stored,
+        // so the progress names the node by it.
+        setStarted({
+          node: { ...node, name: patch.name ?? node.name },
+          operation: updated.data,
+        });
       }
       await queryClient.invalidateQueries({ queryKey: ['admin', 'nodes'] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', node.node_id] });
@@ -373,6 +393,16 @@ export function AdminNodesListPage(): React.ReactElement {
   if (group !== undefined && group !== NO_GROUP && !groupOptions.includes(group)) {
     groupOptions.push(group);
   }
+  // The name dialog offers the same groups. A saved or ticked group missing
+  // from the list still shows, so unticking it can be undone; until the list
+  // arrives, every group would look unlisted.
+  const listedGroupIds = new Set((groupsQuery.data?.items ?? []).map((g) => g.group_id));
+  const unlistedNameGroupIds =
+    naming && groupsQuery.data
+      ? [...new Set([...naming.member_group_ids, ...nameDraft.groupIds])].filter(
+          (id) => !listedGroupIds.has(id),
+        )
+      : [];
 
   const shownQuery = readsEveryNode ? everyNodeQuery : nodesQuery;
   const nextCursor = nodesQuery.data?.next_cursor ?? null;
@@ -533,6 +563,63 @@ export function AdminNodesListPage(): React.ReactElement {
                 }
               />
             </div>
+            <fieldset className="form-group" data-testid="node-row-name-groups">
+              <legend>{t('admin.nodeDetail.editForm.groups')}</legend>
+              <ApiErrorAlert
+                error={groupsQuery.error}
+                testId="node-row-name-groups-error"
+                onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
+              />
+              {groupsQuery.isLoading && (
+                <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
+              )}
+              {!groupsQuery.isLoading &&
+                !groupsQuery.error &&
+                listedGroupIds.size === 0 &&
+                unlistedNameGroupIds.length === 0 && (
+                  <div data-testid="node-row-name-no-groups">
+                    {t('admin.memberDetail.noGroups')}{' '}
+                    <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
+                  </div>
+                )}
+              {(groupsQuery.data?.items ?? []).map((g) => (
+                <div key={g.group_id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`node-row-name-group-${g.group_id}`}
+                      checked={nameDraft.groupIds.includes(g.group_id)}
+                      disabled={nameSaving}
+                      onChange={(e) => toggleNameGroup(g.group_id, e.target.checked)}
+                    />{' '}
+                    {g.name} <span className="mono">{g.code}</span>
+                  </label>
+                </div>
+              ))}
+              {unlistedNameGroupIds.map((id) => (
+                <div key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-testid={`node-row-name-group-${id}`}
+                      checked={nameDraft.groupIds.includes(id)}
+                      disabled={nameSaving}
+                      onChange={(e) => toggleNameGroup(id, e.target.checked)}
+                    />{' '}
+                    <span className="mono">{id}</span> {t('admin.fup.planGroupNotListed')}
+                  </label>
+                </div>
+              ))}
+              {nameDraft.groupIds.length === 0 && (
+                <p
+                  className="alert alert-warning"
+                  style={{ margin: '0.5rem 0 0' }}
+                  data-testid="node-row-name-no-group-ticked"
+                >
+                  {t('admin.exitPreview.noGroupTicked')}
+                </p>
+              )}
+            </fieldset>
             {nameProblems.length > 0 && (
               <div
                 className="alert alert-danger"
@@ -615,7 +702,9 @@ export function AdminNodesListPage(): React.ReactElement {
               />
             )}
             {pending.action.kind === 'published' &&
-              (pending.node.name === null || pending.node.region === null) && (
+              (pending.node.name === null ||
+                pending.node.region === null ||
+                pending.node.member_group_ids.length === 0) && (
                 <p>
                   <button
                     type="button"
