@@ -495,6 +495,12 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.openBatch': 'Open update batch',
   'admin.nodeDetail.updateBatchUnreadable':
     "The update batch could not be loaded, so this node's update evidence is unknown.",
+  'admin.nodeDetail.updateRetry.title': "This node's update failed",
+  'admin.nodeDetail.updateRetry.explain':
+    'Control allows another try. A retry starts the update again on this node only, and the other nodes in the batch are not touched.',
+  'admin.nodeDetail.updateRetry.button': "Retry this node's update",
+  'admin.nodeDetail.updateRetry.notAllowed':
+    "This node's update failed, and control does not allow another try: a retry cannot fix this error, or the update has been tried too many times.",
 
   // Admin Members (§9.2, §18.1)
   'admin.members.subtitle':

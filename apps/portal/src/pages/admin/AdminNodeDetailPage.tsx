@@ -18,6 +18,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
+import { readBatchTargetForNode } from '../../lib/batchTarget';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatDurationWords, secondsBetween } from '../../lib/duration';
 import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
@@ -72,6 +73,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const [publicationReasonMissing, setPublicationReasonMissing] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
   const [revokeReasonMissing, setRevokeReasonMissing] = useState(false);
+  // Retrying this node's failed update also asks for the operator's reason.
+  const [retryReason, setRetryReason] = useState('');
+  const [retryReasonMissing, setRetryReasonMissing] = useState(false);
+  const [retryError, setRetryError] = useState<unknown>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<{
     desired: string;
     applied: string | null;
@@ -106,16 +111,23 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const etag = nodeQuery.data?.etag ?? null;
   const nodeBatchId = node?.update?.batch_id ?? null;
 
+  // The batch lists its targets a page at a time, so the page reads on until
+  // it finds this node's target, which can be on any page.
   const nodeBatchQuery = useQuery({
-    queryKey: ['admin', 'update-batch', nodeBatchId],
-    queryFn: () => apiClient.getUpdateBatch(nodeBatchId!),
+    queryKey: ['admin', 'update-batch', nodeBatchId, 'node', nodeId],
+    queryFn: () =>
+      readBatchTargetForNode(
+        (cursor) => apiClient.getUpdateBatch(nodeBatchId!, pageQuery(cursor)),
+        nodeId,
+      ),
     enabled: Boolean(nodeBatchId),
   });
-  const nodeUpdateTarget =
-    nodeBatchQuery.data?.targets.find((target) => target.node_id === node?.node_id) ??
-    null;
+  const nodeBatch = nodeBatchQuery.data?.batch ?? null;
+  const nodeUpdateTarget = nodeBatchQuery.data?.target ?? null;
   // A batch read that failed leaves the evidence unknown, not missing.
   const nodeBatchUnreadable = Boolean(nodeBatchQuery.error) && !nodeBatchQuery.data;
+  // So does a search that stopped before the last page without finding it.
+  const nodeTargetUnknown = nodeBatchUnreadable || Boolean(nodeBatchQuery.data?.cutShort);
   const updateStateCode: string | null =
     nodeUpdateTarget?.state ?? node?.update?.state ?? null;
 
@@ -331,6 +343,44 @@ export function AdminNodeDetailPage(): React.ReactElement {
     }
   };
 
+  // Retries only this node's failed update, never the rest of its batch.
+  // Control refuses a target that is no longer retryable, so the form shows
+  // only while the batch reports this target as one control would retry.
+  const handleRetryNodeUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const batchId = node.update?.batch_id;
+    const target = nodeUpdateTarget;
+    if (!batchId || !target) {
+      return;
+    }
+    const reason = retryReason.trim();
+    setRetryReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
+    setRetryError(null);
+    try {
+      const op = await apiClient.retryUpdateBatch(
+        batchId,
+        { target_ids: [target.target_id], reason },
+        // A retry after no answer with the same reason replays the same
+        // request; a later failed attempt or a new reason is a new request.
+        `retry:${batchId}:${target.target_id}:${target.attempts}:${reason}`,
+      );
+      setActiveOp(op);
+      setRetryReason('');
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'update-batch'] });
+    } catch (err) {
+      setRetryError(err);
+      // A refusal can mean the target moved on; read it again so the page
+      // shows what control now reports.
+      if (err instanceof ApiError && err.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: ['admin', 'update-batch'] });
+      }
+    }
+  };
+
   // Sends only what the operator changed: control recomputes the node's
   // policy whenever the groups or the capacity are sent, so a new name or
   // note alone must not send them.
@@ -535,6 +585,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
         onDismiss={() => setActiveOp(null)}
         onTerminal={() => {
           void queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
+          void queryClient.invalidateQueries({ queryKey: ['admin', 'update-batch'] });
         }}
       />
 
@@ -913,15 +964,13 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 {t(
                   // Once the batch is read the line names the release it
                   // installs; the batch ID stays only while it cannot be read.
-                  nodeBatchQuery.data
+                  nodeBatch
                     ? 'admin.nodeDetail.updateSummaryRelease'
                     : node.update?.batch_id
                       ? 'admin.nodeDetail.updateSummary'
                       : 'admin.nodeDetail.updateSummaryNoBatch',
                   {
-                    release: nodeBatchQuery.data
-                      ? releaseName(nodeBatchQuery.data.release_id)
-                      : '',
+                    release: nodeBatch ? releaseName(nodeBatch.release_id) : '',
                     batch: String(node.update?.batch_id ?? ''),
                     generation:
                       nodeUpdateTarget?.generation ??
@@ -990,7 +1039,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   <span className="badge badge-info">
                     {nodeUpdateTarget.policy_generation}
                   </span>
-                ) : nodeBatchUnreadable ? (
+                ) : nodeTargetUnknown ? (
                   <span className="badge badge-neutral">
                     {t('admin.updates.evidenceUnavailable')}
                   </span>
@@ -1027,7 +1076,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                       ? nodeUpdateTarget.policy_refs.join(', ')
                       : t('admin.updates.policyRefsNone')}
                   </span>
-                ) : nodeBatchUnreadable ? (
+                ) : nodeTargetUnknown ? (
                   <span className="badge badge-neutral">
                     {t('admin.updates.evidenceUnavailable')}
                   </span>
@@ -1039,6 +1088,67 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </div>
             </div>
           </div>
+
+          {/* Retry this node's failed update (§18.1 node detail) */}
+          {/* Control retries no update on a revoked or retired node. */}
+          {nodeUpdateTarget?.retryable &&
+            node.update?.batch_id &&
+            !isRevokedOrRetired && (
+              <form
+                onSubmit={(e) => void handleRetryNodeUpdate(e)}
+                noValidate
+                style={{ marginTop: '0.75rem' }}
+                aria-labelledby="node-update-retry-title"
+                data-testid="node-update-retry"
+              >
+                <h3 id="node-update-retry-title" style={{ fontSize: '0.95rem' }}>
+                  {t('admin.nodeDetail.updateRetry.title')}
+                </h3>
+                <p
+                  style={{ fontSize: '0.85rem' }}
+                  data-testid="node-update-retry-explain"
+                >
+                  {t('admin.nodeDetail.updateRetry.explain')}
+                </p>
+                <div className="form-group">
+                  <label htmlFor="node-update-retry-reason">
+                    {t('admin.updates.retryReasonLabel')}
+                  </label>
+                  <input
+                    id="node-update-retry-reason"
+                    data-testid="node-update-retry-reason"
+                    value={retryReason}
+                    maxLength={500}
+                    aria-required="true"
+                    aria-invalid={retryReasonMissing}
+                    onChange={(e) => setRetryReason(e.target.value)}
+                  />
+                  <ReasonRequired
+                    show={retryReasonMissing}
+                    testId="node-update-retry-reason-required"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-secondary"
+                  data-testid="node-update-retry-btn"
+                >
+                  {t('admin.nodeDetail.updateRetry.button')}
+                </button>
+              </form>
+            )}
+          {nodeUpdateTarget?.state === 'failed' &&
+            !nodeUpdateTarget.retryable &&
+            !isRevokedOrRetired && (
+              <p
+                className="text-muted"
+                style={{ fontSize: '0.85rem', marginTop: '0.75rem' }}
+                data-testid="node-update-retry-not-allowed"
+              >
+                {t('admin.nodeDetail.updateRetry.notAllowed')}
+              </p>
+            )}
+          <ApiErrorAlert error={retryError} testId="node-update-retry-error" />
         </section>
       )}
 

@@ -465,6 +465,12 @@ export const zhTW = {
   'admin.nodeDetail.openBatch': '開啟更新批次',
   'admin.nodeDetail.updateBatchUnreadable':
     '無法載入更新批次，因此這個節點的更新證據目前未知。',
+  'admin.nodeDetail.updateRetry.title': '這個節點的更新失敗',
+  'admin.nodeDetail.updateRetry.explain':
+    '控制端允許再試一次。重試只會重新開始這個節點的更新，批次中的其他節點不受影響。',
+  'admin.nodeDetail.updateRetry.button': '重試這個節點的更新',
+  'admin.nodeDetail.updateRetry.notAllowed':
+    '這個節點的更新失敗，但控制端不允許再試：重試無法修正這個錯誤，或這次更新已嘗試太多次。',
 
   // Admin Members (§9.2, §18.1)
   'admin.members.subtitle':

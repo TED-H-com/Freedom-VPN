@@ -460,6 +460,22 @@ grant stays possible, since control still accepts it. `TestAT04_*` and
 `TestENT01_*` in `src/pages/__tests__/admin_member_suspension.test.tsx` cover
 both languages and the mock's refusals.
 
+### 9m. Retry a node's failed update (§18.1, UPD02)
+
+The node page offers `重試這個節點的更新` / `Retry this node's update` when the
+node's update failed and control reports the job as retryable, and the node is
+not revoked or retired. The retry asks for the operator's reason and names only
+this node's target, so the other nodes in the batch are untouched; the progress
+panel then follows the retry. A failed update that control will not retry
+(an error a retry cannot fix, or too many tries) says so instead of offering
+the button. The page finds the node's target on any page of the batch, not only
+the first, and says the update evidence is unavailable if it stops looking
+before it finds it. The mock refuses a retry as control does: `404
+RESOURCE_NOT_FOUND` for a target outside the batch and `409 STATE_CONFLICT`
+when the target cannot be retried. `TestUPD02_*` in
+`src/pages/__tests__/admin_node_update_retry.test.tsx` and
+`src/lib/__tests__/batch_target.test.ts` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

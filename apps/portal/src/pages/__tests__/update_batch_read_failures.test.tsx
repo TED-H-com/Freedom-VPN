@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
 import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, type TranslationKey, zhTW } from '../../i18n';
-import { PRIMARY_NODE_ID } from '../../mocks/data';
+import { SAFETY_FAILED_NODE_ID } from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
@@ -74,14 +74,15 @@ function failBatchReads(requestId: string): { stop: () => void } {
 describe('the node page names the update state', () => {
   for (const [locale, dict] of LOCALES) {
     it(`TestUPD_NodePageNamesTheUpdateStateInWords_${locale}`, async () => {
-      const { container } = renderAt(`/admin/nodes/${PRIMARY_NODE_ID}`, locale);
+      // The mock's first node has no update; this one is in the batch.
+      const { container } = renderAt(`/admin/nodes/${SAFETY_FAILED_NODE_ID}`, locale);
 
       const section = await screen.findByTestId('node-update-target-evidence-section');
-      // The batch reports this node's target as updated.
+      // The batch reports this node's target as rolled back.
       await waitFor(() =>
-        expect(section).toHaveTextContent(dict['admin.updates.state.succeeded']),
+        expect(section).toHaveTextContent(dict['admin.updates.state.rolledBack']),
       );
-      expect(section).not.toHaveTextContent('succeeded');
+      expect(section).not.toHaveTextContent('rolled_back');
       await assertAccessible(container);
     });
   }
@@ -92,7 +93,7 @@ describe('an update batch that could not be read', () => {
     it(`Test18_NodePageSaysTheUpdateBatchCouldNotLoad_${locale}`, async () => {
       const batch = failBatchReads('req-node-batch-503');
       const user = userEvent.setup();
-      const { container } = renderAt(`/admin/nodes/${PRIMARY_NODE_ID}`, locale);
+      const { container } = renderAt(`/admin/nodes/${SAFETY_FAILED_NODE_ID}`, locale);
 
       const alert = await screen.findByTestId('node-update-batch-error');
       expect(alert).toHaveTextContent('req-node-batch-503');
@@ -116,11 +117,11 @@ describe('an update batch that could not be read', () => {
       await waitFor(() =>
         expect(screen.queryByTestId('node-update-batch-error')).not.toBeInTheDocument(),
       );
-      // This target has not reported its policy yet.
-      expect(screen.getByTestId('node-detail-target-policy-gen')).toHaveTextContent(
-        dict['admin.updates.evidenceNotReported'],
-      );
-      expect(section).toHaveTextContent(dict['admin.updates.state.succeeded']);
+      // Once read, the batch's own evidence replaces "unknown".
+      const policyGen = screen.getByTestId('node-detail-target-policy-gen');
+      expect(policyGen).toHaveTextContent('127');
+      expect(policyGen).not.toHaveTextContent(dict['admin.updates.evidenceUnavailable']);
+      expect(section).toHaveTextContent(dict['admin.updates.state.rolledBack']);
     });
 
     it(`Test18_OverviewSaysTheUpdateCountIsUnknown_${locale}`, async () => {

@@ -28,6 +28,7 @@ import type {
   UpdateBatchAccepted,
   UpdateBatchCreateRequest,
   UpdateBatchRetryRequest,
+  UpdateTarget,
 } from '../api/types';
 import type {
   NodeDetailWithForwardingReasons,
@@ -72,6 +73,38 @@ export function setMockRolledBackCandidateHealth(mode: 'populated' | 'null'): vo
   target.health = source.health;
   target.candidate_health = source.candidate_health ?? null;
   target.last_result = source;
+}
+
+type UpdateErrorCode = NonNullable<
+  NonNullable<UpdateTarget['current_job']>['error_code']
+>;
+
+// Moves one count of the batch from a target's old state to its new one, so
+// every target stays in exactly one count, as control reports them.
+function moveBatchCount(from: string, to: string): void {
+  const counts = state.updateBatch.counts as unknown as Record<string, number>;
+  if ((counts[from] ?? 0) > 0) counts[from] = (counts[from] ?? 0) - 1;
+  counts[to] = (counts[to] ?? 0) + 1;
+}
+
+// Makes a node's batch target a failed job, as control reports one whose error
+// a retry can fix (retryable) or cannot (not retryable).
+export function setMockUpdateTargetFailed(
+  nodeId: string,
+  options: { retryable: boolean; errorCode?: UpdateErrorCode; attempts?: number },
+): UpdateTarget {
+  const target = state.updateBatch.targets.find((t) => t.node_id === nodeId);
+  if (!target) throw new Error(`no update target for node ${nodeId}`);
+  moveBatchCount(target.state, 'failed');
+  target.state = 'failed';
+  target.retryable = options.retryable;
+  target.attempts = options.attempts ?? 1;
+  if (target.current_job) {
+    target.current_job.state = 'failed';
+    target.current_job.attempt = target.attempts;
+    target.current_job.error_code = options.errorCode ?? 'DEPENDENCY_UNAVAILABLE';
+  }
+  return structuredClone(target);
 }
 
 export function setMockNodeIdentityConflict(
@@ -1271,6 +1304,69 @@ export const handlers = [
           false,
           { field: 'reason' },
         );
+      }
+
+      // As control: every named target must be in the batch and retryable;
+      // with none named, every retryable target is retried, and a batch with
+      // none is refused.
+      const targetIds = retryBody.target_ids;
+      if (targetIds !== undefined) {
+        if (!Array.isArray(targetIds) || targetIds.length < 1) {
+          return makeErrorResponse(
+            422,
+            'VALIDATION_FAILED',
+            'target_ids must name at least one target',
+            false,
+            { field: 'target_ids' },
+          );
+        }
+        for (const id of targetIds) {
+          if (!state.updateBatch.targets.some((t) => t.target_id === id)) {
+            return makeErrorResponse(
+              404,
+              'RESOURCE_NOT_FOUND',
+              'Retry target is outside this batch',
+            );
+          }
+        }
+        if (
+          state.updateBatch.targets.some(
+            (t) => targetIds.includes(t.target_id) && !t.retryable,
+          )
+        ) {
+          return makeErrorResponse(
+            409,
+            'STATE_CONFLICT',
+            'Selected target is not retryable or has newer work',
+          );
+        }
+      }
+      const chosen = state.updateBatch.targets.filter(
+        (t) =>
+          t.retryable && (targetIds === undefined || targetIds.includes(t.target_id)),
+      );
+      if (chosen.length === 0) {
+        return makeErrorResponse(
+          409,
+          'STATE_CONFLICT',
+          'No retryable current failed targets',
+        );
+      }
+
+      // Each retried target gets a new attempt, queued until its node takes it.
+      for (const target of chosen) {
+        moveBatchCount(target.state, 'queued');
+        target.state = 'queued';
+        target.retryable = false;
+        target.attempts += 1;
+        if (target.current_job) {
+          target.current_job.state = 'queued';
+          target.current_job.attempt = target.attempts;
+          target.current_job.error_code = null;
+          target.current_job.stage = null;
+          target.current_job.started_at = null;
+          target.current_job.finished_at = null;
+        }
       }
 
       const op = createTrackedOperation('update_batch.retry', 'update_batch', batchId, [

@@ -723,7 +723,9 @@ function buildInitialUpdateBatch(): UpdateBatchDetail {
     rolledBackTarget.health = rolledBackResult.health;
     rolledBackTarget.candidate_health = rolledBackResult.candidate_health ?? null;
     rolledBackTarget.last_result = rolledBackResult;
-    rolledBackTarget.retryable = true;
+    // Control offers a retry only for a failed job whose error a retry can
+    // fix; a rolled-back or waiting target is never retryable.
+    rolledBackTarget.retryable = false;
     rolledBackTarget.needs_attention = true;
     rolledBackTarget.unconfirmed = false;
     rolledBackTarget.policy_generation = '127';
@@ -746,7 +748,7 @@ function buildInitialUpdateBatch(): UpdateBatchDetail {
     waitingOfflineTarget.previous_release_id = null;
     waitingOfflineTarget.health = null;
     waitingOfflineTarget.candidate_health = null;
-    waitingOfflineTarget.retryable = true;
+    waitingOfflineTarget.retryable = false;
     waitingOfflineTarget.needs_attention = false;
     waitingOfflineTarget.unconfirmed = true;
     waitingOfflineTarget.policy_generation = null;
