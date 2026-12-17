@@ -9,6 +9,7 @@ import {
   type UpdateHealth,
   type UpdateTargetWithResult,
 } from '../../api';
+import { getUserErrorMessage, isKnownErrorCode } from '../../api/errors';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
@@ -18,8 +19,11 @@ import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
+import { architectureLabel } from '../../lib/nodeStateWords';
 import { releaseName, releaseNames } from '../../lib/policyWords';
 import {
+  releaseSupportLabel,
+  releaseVerificationLabel,
   updateBatchStateLabel,
   updateHealthCheckLabel,
   updateHealthResultLabel,
@@ -147,6 +151,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   const releases = releasesQuery.data.items;
   const fleet = releasesQuery.data.fleet;
+  // Each architecture in words; one the portal does not know keeps its code.
+  const architectureWords = (codes: readonly string[]): string =>
+    codes.map((code) => inWords(architectureLabel(code), code)).join(', ');
   const batch = batchQuery.data ?? null;
   const selectedTarget =
     batch?.targets.find((target) => target.node_id === selectedTargetNodeId) ??
@@ -354,7 +361,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   {t('admin.updates.releaseOption', {
                     version: String(rel.product_version),
                     sequence: String(rel.release_sequence),
-                    arch: rel.architectures.join(', '),
+                    arch: architectureWords(rel.architectures),
                   })}
                 </option>
               ))}
@@ -1178,6 +1185,128 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           )}
         </section>
       )}
+
+      {/* Every registered release with its architectures, signature check,
+          approval, serving and compatibility (§18.1, UPD02). */}
+      <section className="card" data-testid="registered-releases-card">
+        <h2>{t('admin.updates.releases.title')}</h2>
+        {releases.length === 0 ? (
+          <p className="text-muted" data-testid="registered-releases-none">
+            {t('admin.updates.releases.none')}
+          </p>
+        ) : (
+          <TableRegion
+            label={t('admin.updates.releases.title')}
+            testId="registered-releases-table"
+          >
+            <thead>
+              <tr>
+                <th>{t('admin.updates.releases.col.release')}</th>
+                <th>{t('admin.updates.releases.col.architectures')}</th>
+                <th>{t('admin.updates.releases.col.signature')}</th>
+                <th>{t('admin.updates.releases.col.support')}</th>
+                <th>{t('admin.updates.releases.col.serving')}</th>
+                <th>{t('admin.updates.releases.col.compatibility')}</th>
+                <th>{t('admin.updates.releases.col.registered')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {releases.map((rel) => {
+                const id = rel.release_id;
+                const compat = rel.compatibility;
+                const verificationError = rel.verification_error;
+                return (
+                  <tr key={id} data-testid={`release-row-${id}`}>
+                    <td data-testid={`release-name-${id}`}>
+                      <strong>{rel.product_version}</strong>
+                      <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                        {t('admin.updates.releases.sequence', {
+                          sequence: rel.release_sequence,
+                        })}
+                      </div>
+                      {rel.is_fleet_default && (
+                        <span
+                          className="badge badge-info"
+                          data-testid={`release-fleet-default-${id}`}
+                        >
+                          {t('admin.updates.releases.fleetDefault')}
+                        </span>
+                      )}
+                    </td>
+                    <td data-testid={`release-architectures-${id}`}>
+                      {architectureWords(rel.architectures)}
+                    </td>
+                    <td data-testid={`release-signature-${id}`}>
+                      <span
+                        className={`badge ${
+                          rel.verification_state === 'verified'
+                            ? 'badge-success'
+                            : rel.verification_state === 'rejected'
+                              ? 'badge-danger'
+                              : 'badge-neutral'
+                        }`}
+                      >
+                        {inWords(
+                          releaseVerificationLabel(rel.verification_state),
+                          rel.verification_state,
+                        )}
+                      </span>
+                      {verificationError && (
+                        <div
+                          className="text-danger"
+                          style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
+                          data-testid={`release-signature-error-${id}`}
+                        >
+                          {isKnownErrorCode(verificationError)
+                            ? getUserErrorMessage(verificationError, locale)
+                            : verificationError}
+                        </div>
+                      )}
+                    </td>
+                    <td data-testid={`release-support-${id}`}>
+                      {inWords(releaseSupportLabel(rel.support_state), rel.support_state)}
+                    </td>
+                    <td data-testid={`release-serving-${id}`}>
+                      {t(rel.serving_allowed ? 'common.yes' : 'common.no')}
+                    </td>
+                    <td
+                      data-testid={`release-compatibility-${id}`}
+                      style={{ fontSize: '0.8rem' }}
+                    >
+                      <div>
+                        {t('admin.updates.releases.controlApi', {
+                          major: compat.control_api_major,
+                        })}
+                      </div>
+                      <div>
+                        {t('admin.updates.releases.minimumUpdater', {
+                          version: compat.minimum_updater_version,
+                        })}
+                      </div>
+                      <div>
+                        {t('admin.updates.releases.stateSchema', {
+                          from: compat.state_schema_from.join(', '),
+                          to: compat.state_schema_to,
+                        })}
+                      </div>
+                      <div>
+                        {t(
+                          compat.requires_service_restart
+                            ? 'admin.updates.restartRequiredYes'
+                            : 'admin.updates.restartRequiredNo',
+                        )}
+                      </div>
+                    </td>
+                    <td data-testid={`release-registered-${id}`}>
+                      {formatLocaleWithUtc(rel.registered_at, locale)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </TableRegion>
+        )}
+      </section>
 
       {/* Register Signed Release Manifest (§13.2, §13.3) */}
       <section className="card" data-testid="register-release-card">

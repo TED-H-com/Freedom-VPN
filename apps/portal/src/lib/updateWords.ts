@@ -1,5 +1,6 @@
 import type {
   HealthCheckStatus,
+  Release,
   UpdateBatchState,
   UpdateHealth,
   UpdateJobState,
@@ -49,6 +50,23 @@ const HEALTH_RESULT_LABELS: Readonly<Record<HealthCheckStatus, TranslationKey>> 
   not_run: 'admin.updates.healthResult.notRun',
 };
 
+// The release support form on the DNS page names the signature check with the
+// same words.
+const RELEASE_VERIFICATION_LABELS: Readonly<
+  Record<Release['verification_state'], TranslationKey>
+> = {
+  verifying: 'admin.dns.releaseSupportForm.verification.verifying',
+  verified: 'admin.dns.releaseSupportForm.verification.verified',
+  rejected: 'admin.dns.releaseSupportForm.verification.rejected',
+};
+
+const RELEASE_SUPPORT_LABELS: Readonly<Record<Release['support_state'], TranslationKey>> =
+  {
+    approved: 'admin.updates.support.approved',
+    not_approved: 'admin.updates.support.notApproved',
+    revoked: 'admin.updates.support.revoked',
+  };
+
 function lookup<K extends string>(
   table: Readonly<Record<K, TranslationKey>>,
   code: string,
@@ -78,4 +96,14 @@ export function updateHealthCheckLabel(code: string): TranslationKey | null {
 /** The words for a health check's result. */
 export function updateHealthResultLabel(code: string): TranslationKey | null {
   return lookup(HEALTH_RESULT_LABELS, code);
+}
+
+/** The words for a registered release's signature check. */
+export function releaseVerificationLabel(code: string): TranslationKey | null {
+  return lookup(RELEASE_VERIFICATION_LABELS, code);
+}
+
+/** The words for whether the release support policy approves a release for updates. */
+export function releaseSupportLabel(code: string): TranslationKey | null {
+  return lookup(RELEASE_SUPPORT_LABELS, code);
 }

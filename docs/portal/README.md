@@ -377,6 +377,24 @@ update job shows its state in words (`最近一次更新：已自動退回` /
 and a node with no update job shows no line. `TestNODE01_*` and `TestUPD02_*`
 in `src/pages/__tests__/admin_node_list_groups.test.tsx` cover both languages.
 
+### 9g. Registered releases (§18.1, UPD02)
+
+The release and update page lists every registered release under
+`已登錄的版本` / `Registered releases`, in the order control returns them, with
+its version and sequence, a fleet default badge on the fleet default, its
+architectures (`x86 64 位元, ARM 64 位元` / `x86 64-bit, ARM 64-bit`), its
+signature check and approval for updates in words (the signature words are
+the release support form's), whether nodes may keep running it, what it needs
+(control API version, minimum updater, node state schema and whether it
+restarts the data-plane service) and when it was registered. A rejected
+signature check shows the error in words when the portal knows its code. A
+state, architecture or error code the portal does not know keeps its code. With
+no release registered the page says `還沒有登錄任何版本。` /
+`No release is registered yet.` The target release picker names architectures
+in words too. `TestUPD02_*` in
+`src/pages/__tests__/admin_registered_releases.test.tsx` and
+`src/lib/__tests__/update_words.test.ts` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

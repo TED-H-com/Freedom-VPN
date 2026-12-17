@@ -12,7 +12,6 @@ import {
   type OperationResource,
   type PolicyDefinition,
   type PolicyRevisionCreate,
-  type Release,
   type ReleaseSupportPayload,
   type ThreatFeedPayload,
 } from '../../api';
@@ -56,6 +55,7 @@ import {
 } from '../../lib/threatFeedDraft';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
+import { releaseVerificationLabel } from '../../lib/updateWords';
 import { TableRegion } from '../../components/common/TableRegion';
 
 // The threat feed form's choice for a feed that does not exist yet.
@@ -85,14 +85,6 @@ const RELEASE_CHOICE_LABELS: Readonly<Record<ReleaseSupportChoice, TranslationKe
   serving: 'admin.dns.releaseSupportForm.choice.serving',
   revoked: 'admin.dns.releaseSupportForm.choice.revoked',
   unlisted: 'admin.dns.releaseSupportForm.choice.unlisted',
-};
-
-const RELEASE_VERIFICATION_LABELS: Readonly<
-  Record<Release['verification_state'], TranslationKey>
-> = {
-  verifying: 'admin.dns.releaseSupportForm.verification.verifying',
-  verified: 'admin.dns.releaseSupportForm.verification.verified',
-  rejected: 'admin.dns.releaseSupportForm.verification.rejected',
 };
 
 type FeedTextKey = Exclude<keyof ThreatFeedDraft, 'categories' | 'format'>;
@@ -240,6 +232,9 @@ function DomainRulesTable({
 
 export function AdminDnsPolicyPage(): React.ReactElement {
   const { t, locale } = useI18n();
+  // A code the portal does not know shows as control reports it.
+  const inWords = (label: TranslationKey | null, code: string): string =>
+    label ? t(label) : code;
   const queryClient = useQueryClient();
 
   const [domainInput, setDomainInput] = useState('');
@@ -1419,7 +1414,10 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                           </select>
                           <div style={{ fontSize: '0.8rem', marginTop: '4px' }}>
                             {item
-                              ? t(RELEASE_VERIFICATION_LABELS[item.verification_state])
+                              ? inWords(
+                                  releaseVerificationLabel(item.verification_state),
+                                  item.verification_state,
+                                )
                               : t('admin.dns.releaseSupportForm.notRegistered')}
                           </div>
                         </div>
