@@ -988,6 +988,19 @@ rule` beside a block rule that wins, and says when the waiting revision no
 longer has a rule for the domain. `TestDNS01_*` in
 `src/pages/__tests__/admin_dns_policy.test.tsx` cover both languages.
 
+### 9zs. Fair-use overrides that have ended (§11.1, §18.1, FUP04)
+
+An override on the fair-use page whose end time has passed no longer changes
+any speed, and control refuses a fair-use revision that still holds one. The
+page marks such a row `已於 {time} 結束` / `Ended {time}`, says above the
+table that the next revision leaves it out while earlier revisions keep it,
+and sends the next revision without it. A new override that ends at or before
+the current time is refused before it is added, with control's own reason in
+words. Each override row opens its member's page, and its `移除` / `Remove`
+button names the member to screen readers. `TestFUP04_*` in
+`src/pages/__tests__/admin_fup_plan.test.tsx` and
+`src/lib/__tests__/fup_override.test.ts` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

@@ -29,7 +29,7 @@ import {
   type FieldErrorLike,
 } from '../../lib/fieldErrors';
 import { validateFupPolicyDraft, type FupValidationError } from '../../lib/fup';
-import { fupOverrideProblems } from '../../lib/fupOverride';
+import { fupOverrideHasEnded, fupOverrideProblems } from '../../lib/fupOverride';
 import {
   planDraftFrom,
   planDraftProblems,
@@ -126,6 +126,9 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const [apiError, setApiError] = useState<unknown>(null);
 
   const fupVm = fupQuery.data ? buildFupPolicyViewModel(fupQuery.data) : null;
+  // Overrides whose end time has passed: shown as ended, left out of the next revision.
+  const renderNow = Date.now();
+  const anyOverrideEnded = overrides.some((o) => fupOverrideHasEnded(o, renderNow));
   const fupDef = fupQuery.data?.items.find((d) => d.type === 'fair_use') ?? null;
   const planDef = fupQuery.data?.items.find((d) => d.type === 'plan') ?? null;
   const dnsProfileDef =
@@ -218,12 +221,15 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const handleAddOverride = () => {
     // Record who added the override, why, and the speeds the operator chose;
     // never invent any of them.
-    const problems = fupOverrideProblems({
-      memberId: newOverrideMemberId,
-      downBps: newOverrideDownBps,
-      upBps: newOverrideUpBps,
-      validUntil: newOverrideValidUntil,
-    });
+    const problems = fupOverrideProblems(
+      {
+        memberId: newOverrideMemberId,
+        downBps: newOverrideDownBps,
+        upBps: newOverrideUpBps,
+        validUntil: newOverrideValidUntil,
+      },
+      Date.now(),
+    );
     const overrideReason = newOverrideReason.trim();
     setOverrideProblems(problems);
     setOverrideNeedsAdmin(!adminId);
@@ -282,6 +288,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
     setValidationPassed(true);
 
     try {
+      // An override that has ended changes no speed, and control refuses a
+      // revision that still holds one, so the next revision leaves it out.
+      const submitNow = Date.now();
+      const runningOverrides = overrides.filter(
+        (o) => !fupOverrideHasEnded(o, submitNow),
+      );
       const createPayload: PolicyRevisionCreate = fupDef
         ? buildFairUseRevisionCreate(fupDef, {
             mode,
@@ -318,11 +330,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
                 down_bps: Number.parseInt(minimumRateBps, 10),
                 up_bps: Number.parseInt(minimumRateBps, 10),
               },
-              overrides,
+              overrides: runningOverrides,
             },
           };
       if (createPayload.type === 'fair_use') {
-        createPayload.payload.overrides = overrides;
+        createPayload.payload.overrides = runningOverrides;
       }
 
       const createdRev = await apiClient.createPolicyRevision(createPayload);
@@ -773,6 +785,15 @@ export function AdminFupPolicyPage(): React.ReactElement {
             </div>
           )}
 
+          {anyOverrideEnded && (
+            <p
+              className="text-muted"
+              style={{ fontSize: '0.85rem', marginTop: '0.75rem' }}
+              data-testid="fup-overrides-ended-note"
+            >
+              {t('admin.fup.overridesEndedNote')}
+            </p>
+          )}
           {overrides.length > 0 && (
             <TableRegion
               label={t('admin.fup.overridesTitle')}
@@ -789,32 +810,49 @@ export function AdminFupPolicyPage(): React.ReactElement {
                 </tr>
               </thead>
               <tbody>
-                {overrides.map((ov) => (
-                  <tr key={ov.member_id} data-testid={`fup-override-row-${ov.member_id}`}>
-                    <td className="mono">{ov.member_id}</td>
-                    <td data-testid={`fup-override-rates-${ov.member_id}`}>
-                      {formatBpsMbps(String(ov.down_bps))} /{' '}
-                      {formatBpsMbps(String(ov.up_bps))}
-                    </td>
-                    <td data-testid={`fup-override-until-${ov.member_id}`}>
-                      {formatLocaleWithUtc(ov.valid_until, locale)}
-                    </td>
-                    <td>{ov.reason}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() =>
-                          setOverrides((prev) =>
-                            prev.filter((x) => x.member_id !== ov.member_id),
-                          )
-                        }
-                      >
-                        {t('admin.fup.removeTierBtn')}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {overrides.map((ov) => {
+                  const ended = fupOverrideHasEnded(ov, renderNow);
+                  return (
+                    <tr
+                      key={ov.member_id}
+                      data-testid={`fup-override-row-${ov.member_id}`}
+                      data-ended={String(ended)}
+                    >
+                      <td className="mono">
+                        <Link to={`/admin/members/${ov.member_id}`}>{ov.member_id}</Link>
+                      </td>
+                      <td data-testid={`fup-override-rates-${ov.member_id}`}>
+                        {formatBpsMbps(String(ov.down_bps))} /{' '}
+                        {formatBpsMbps(String(ov.up_bps))}
+                      </td>
+                      <td data-testid={`fup-override-until-${ov.member_id}`}>
+                        {ended
+                          ? t('admin.fup.overrideEnded', {
+                              time: formatLocaleWithUtc(ov.valid_until, locale),
+                            })
+                          : formatLocaleWithUtc(ov.valid_until, locale)}
+                      </td>
+                      <td>{ov.reason}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          data-testid="fup-override-remove-btn"
+                          aria-label={t('admin.fup.removeOverrideFor', {
+                            member: ov.member_id,
+                          })}
+                          onClick={() =>
+                            setOverrides((prev) =>
+                              prev.filter((x) => x.member_id !== ov.member_id),
+                            )
+                          }
+                        >
+                          {t('admin.fup.removeTierBtn')}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </TableRegion>
           )}

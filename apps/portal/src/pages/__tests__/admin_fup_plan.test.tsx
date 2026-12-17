@@ -598,3 +598,146 @@ describe("Admin fair-use page: the operator's own thresholds and speeds", () => 
     }, 20000);
   }
 });
+
+// §11.1: an override is time-limited. Once its end time passes it changes no
+// speed, and control refuses a fair-use revision that still holds it, so the
+// page marks it as ended and the next revision leaves it out.
+const ENDED_MEMBER_ID = '7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d';
+const RUNNING_MEMBER_ID = '8b7c6d5e-4f3a-4b2c-9d0e-1f2a3b4c5d6e';
+
+function overrideFor(memberId: string, validUntil: string) {
+  return {
+    member_id: memberId,
+    down_bps: 50000000,
+    up_bps: 25000000,
+    priority: 1,
+    valid_until: validUntil,
+    reason: 'Support case',
+    actor_id: MOCK_ADMIN_ID,
+  };
+}
+
+/** The mock policies with one override that has ended and one still running. */
+function withEndedAndRunningOverrides() {
+  server.use(
+    http.get('/api/v1/admin/policies', () => {
+      const list = buildInitialPolicyDefinitions();
+      const overrides = [
+        overrideFor(ENDED_MEMBER_ID, '2020-01-01T00:00:00Z'),
+        overrideFor(RUNNING_MEMBER_ID, '2099-01-01T00:00:00Z'),
+      ];
+      for (const def of list.items) {
+        for (const rev of [def.active_revision, def.latest_revision]) {
+          if (rev?.type === 'fair_use') {
+            rev.payload.overrides = structuredClone(overrides);
+          }
+        }
+      }
+      return HttpResponse.json(list);
+    }),
+  );
+}
+
+describe('Admin fair-use page: overrides that have ended (§11.1, FUP04)', () => {
+  for (const [locale, text] of [
+    [
+      'en',
+      {
+        ended: 'Ended ',
+        note: 'An override that has ended no longer changes any speed.',
+        removeFor: (id: string) => `Remove the override for member ${id}`,
+      },
+    ],
+    [
+      'zh-TW',
+      {
+        ended: '結束',
+        note: '已結束的例外覆寫不再影響任何速度。',
+        removeFor: (id: string) => `移除會員 ${id} 的例外覆寫`,
+      },
+    ],
+  ] as const) {
+    it(`TestFUP04_EndedOverrideIsMarkedAndLeftOutOfTheNextRevision_${locale}`, async () => {
+      const user = userEvent.setup();
+      withEndedAndRunningOverrides();
+      const capture = capturePolicyCreates();
+      const { container } = renderFupPage(locale);
+      try {
+        const endedRow = await screen.findByTestId(`fup-override-row-${ENDED_MEMBER_ID}`);
+        const runningRow = screen.getByTestId(`fup-override-row-${RUNNING_MEMBER_ID}`);
+        expect(endedRow).toHaveAttribute('data-ended', 'true');
+        expect(runningRow).toHaveAttribute('data-ended', 'false');
+        expect(
+          screen.getByTestId(`fup-override-until-${ENDED_MEMBER_ID}`),
+        ).toHaveTextContent(text.ended);
+        expect(
+          screen.getByTestId(`fup-override-until-${RUNNING_MEMBER_ID}`),
+        ).not.toHaveTextContent(text.ended);
+        expect(screen.getByTestId('fup-overrides-ended-note')).toHaveTextContent(
+          text.note,
+        );
+
+        // Each row opens its member and names the member on its remove button.
+        expect(
+          within(runningRow).getByRole('link', { name: RUNNING_MEMBER_ID }),
+        ).toHaveAttribute('href', `/admin/members/${RUNNING_MEMBER_ID}`);
+        expect(
+          within(endedRow).getByRole('button', { name: text.removeFor(ENDED_MEMBER_ID) }),
+        ).toBeInTheDocument();
+
+        await typeInto(user, screen.getByTestId('fup-reason'), 'Tidy overrides');
+        await user.click(screen.getByTestId('fup-submit-btn'));
+        await waitFor(() => expect(capture.bodies).toHaveLength(1));
+        const sent = capture.bodies[0];
+        const overrides = sent?.type === 'fair_use' ? (sent.payload.overrides ?? []) : [];
+        expect(overrides.map((o) => o.member_id)).toEqual([RUNNING_MEMBER_ID]);
+        await assertAccessible(container);
+      } finally {
+        capture.stop();
+      }
+    }, 20000);
+  }
+
+  it('TestFUP04_RemovingTheEndedOverrideTakesTheNoteAway', async () => {
+    const user = userEvent.setup();
+    withEndedAndRunningOverrides();
+    renderFupPage('en');
+    const endedRow = await screen.findByTestId(`fup-override-row-${ENDED_MEMBER_ID}`);
+    await user.click(
+      within(endedRow).getByRole('button', {
+        name: `Remove the override for member ${ENDED_MEMBER_ID}`,
+      }),
+    );
+    expect(
+      screen.queryByTestId(`fup-override-row-${ENDED_MEMBER_ID}`),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('fup-overrides-ended-note')).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId(`fup-override-row-${RUNNING_MEMBER_ID}`),
+    ).toBeInTheDocument();
+  }, 15000);
+
+  for (const [locale, line] of [
+    ['en', 'Valid until: Must be later than now'],
+    ['zh-TW', '有效截止時間：必須晚於現在'],
+  ] as const) {
+    it(`TestFUP04_NewOverrideMustEndAfterNow_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderFupPage(locale);
+      await screen.findByTestId('admin-fup-policy-page');
+      await typeInto(user, screen.getByTestId('fup-override-member-id-input'), MEMBER_ID);
+      await typeOverrideSpeeds(user, '50000000', '20000000');
+      await typeInto(user, screen.getByTestId('fup-override-reason'), 'Exam week');
+      await typeInto(
+        user,
+        field(container, 'fup-override-until'),
+        '2020-01-01T00:00:00Z',
+      );
+      await user.click(screen.getByTestId('fup-add-override-btn'));
+      expect(screen.getByTestId('fup-override-problems')).toHaveTextContent(line);
+      expect(
+        screen.queryByTestId(`fup-override-row-${MEMBER_ID}`),
+      ).not.toBeInTheDocument();
+    }, 15000);
+  }
+});

@@ -162,6 +162,7 @@ export const zhTW = {
   'fieldError.reason.commercialBasis': '必須說明允許商業使用的依據',
   'fieldError.reason.servingEmpty': '至少需要一個版本',
   'fieldError.reason.publishFirst': '請先發布一份',
+  'fieldError.reason.future': '必須晚於現在',
   'admin.fup.tierFieldAria': '級距 {index}：{field}',
   'admin.fup.tierField.nameZh': '中文名稱',
   'admin.fup.tierField.nameEn': '英文名稱',
@@ -1437,6 +1438,10 @@ export const zhTW = {
   'admin.fup.overrideCol.member': '會員 ID',
   'admin.fup.overrideCol.rates': '下行 ／ 上行',
   'admin.fup.overrideCol.validUntil': '有效至',
+  'admin.fup.overrideEnded': '已於 {time} 結束',
+  'admin.fup.overridesEndedNote':
+    '已結束的例外覆寫不再影響任何速度。下一個版本不會包含它；先前的版本仍保留紀錄。',
+  'admin.fup.removeOverrideFor': '移除會員 {member} 的例外覆寫',
   'admin.fup.planCodeLabel': '方案代碼',
   'admin.fup.planDeviceLimitLabel': '裝置上限',
   'admin.fup.planPriceLabel': '價格，以最小貨幣單位計，例如分',

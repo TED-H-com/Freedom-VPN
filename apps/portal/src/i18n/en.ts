@@ -174,6 +174,7 @@ export const en: Record<TranslationKey, string> = {
   'fieldError.reason.commercialBasis': 'Must say what allows commercial use',
   'fieldError.reason.servingEmpty': 'At least one release is needed',
   'fieldError.reason.publishFirst': 'Publish one first',
+  'fieldError.reason.future': 'Must be later than now',
   'admin.fup.tierFieldAria': 'Tier {index}: {field}',
   'admin.fup.tierField.nameZh': 'Chinese name',
   'admin.fup.tierField.nameEn': 'English name',
@@ -1544,6 +1545,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.overrideCol.member': 'Member ID',
   'admin.fup.overrideCol.rates': 'Download / upload',
   'admin.fup.overrideCol.validUntil': 'Valid until',
+  'admin.fup.overrideEnded': 'Ended {time}',
+  'admin.fup.overridesEndedNote':
+    'An override that has ended no longer changes any speed. The next revision leaves it out; earlier revisions keep it.',
+  'admin.fup.removeOverrideFor': 'Remove the override for member {member}',
   'admin.fup.planCodeLabel': 'Plan code',
   'admin.fup.planDeviceLimitLabel': 'Device limit',
   'admin.fup.planPriceLabel': 'Price in minor units, such as cents',
