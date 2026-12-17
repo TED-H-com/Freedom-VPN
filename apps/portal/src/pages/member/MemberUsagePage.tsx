@@ -10,6 +10,8 @@ import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
 import { loadRetry } from '../../lib/loadRetry';
 import { speedName, speedReasonKey } from '../../lib/speedWords';
 import { TableRegion } from '../../components/common/TableRegion';
+import type { UsageDay } from '../../api/types';
+import { usageChart, type UsageBar } from '../../lib/usageChart';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
   {
@@ -18,6 +20,64 @@ const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', Translat
     estimated: 'member.usage.quality.estimated',
     reconciling: 'member.usage.quality.reconciling',
   };
+
+// A bar's height in percent with one decimal place. A day with any recorded
+// bytes keeps at least 1% so it stays visible; a day with none draws no bar.
+function barPercent(share: number): number {
+  return share > 0 ? Math.max(Math.round(share * 1000) / 10, 1) : 0;
+}
+
+// The daily chart draws one bar for each listed day, scaled to the busiest day,
+// so a member sees how the month went at a glance. A day whose data is not
+// final has a dashed outline and shows only what was recorded so far. The
+// table below holds the same figures for screen readers and exact values.
+function DailyUsageChart({ days }: { days: UsageDay[] }): React.ReactElement | null {
+  const { t } = useI18n();
+  const chart = usageChart(days);
+  const first = chart.bars[0];
+  const last = chart.bars[chart.bars.length - 1];
+  if (!first || !last) return null;
+  return (
+    <figure className="usage-chart" data-testid="usage-daily-chart">
+      <div className="usage-chart-bars" aria-hidden="true">
+        {chart.bars.map((bar: UsageBar) => (
+          <span
+            key={bar.date}
+            className={
+              bar.final ? 'usage-chart-bar' : 'usage-chart-bar usage-chart-bar-partial'
+            }
+            style={{ height: `${barPercent(bar.share)}%` }}
+            title={`${bar.date}: ${formatBytesDual(bar.totalBytes)}`}
+            data-testid={`usage-chart-bar-${bar.date}`}
+          />
+        ))}
+      </div>
+      <div className="usage-chart-axis" aria-hidden="true">
+        <span className="mono">{first.date}</span>
+        {last !== first && <span className="mono">{last.date}</span>}
+      </div>
+      <figcaption className="usage-chart-caption">
+        <span>{t('member.usage.chart.about')}</span>{' '}
+        <span data-testid="usage-chart-busiest">
+          {chart.busiest
+            ? t('member.usage.chart.busiest', {
+                date: chart.busiest.date,
+                amount: formatBytesDual(chart.busiest.totalBytes),
+              })
+            : t('member.usage.chart.nothingYet')}
+        </span>
+        {chart.anyNotFinal && (
+          <>
+            {' '}
+            <span data-testid="usage-chart-not-final">
+              {t('member.usage.chart.notFinal')}
+            </span>
+          </>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
 
 export function MemberUsagePage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -196,6 +256,7 @@ export function MemberUsagePage(): React.ReactElement {
 
       <section className="card">
         <h2>{t('member.usage.daily.title', { count: u.days.length })}</h2>
+        <DailyUsageChart days={u.days} />
         <TableRegion
           label={t('member.usage.daily.title', { count: u.days.length })}
           testId="usage-daily-table"

@@ -705,6 +705,50 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* The member's daily usage chart: one bar per listed UTC day, scaled to the
+   busiest day. A day whose data is not final has a dashed outline. */
+.usage-chart {
+  margin: 0.75rem 0 0;
+}
+
+.usage-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 120px;
+  padding-top: 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.usage-chart-bar {
+  flex: 1 1 0;
+  min-width: 3px;
+  max-width: 28px;
+  background: var(--primary);
+  border-radius: 3px 3px 0 0;
+}
+
+.usage-chart-bar-partial {
+  background: var(--warning-bg);
+  border: 2px dashed var(--warning);
+  border-bottom: none;
+}
+
+.usage-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.usage-chart-caption {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
 @media (max-width: 768px) {
   .app-body {
     flex-direction: column;

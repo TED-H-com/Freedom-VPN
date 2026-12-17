@@ -1022,6 +1022,11 @@ export const zhTW = {
   'member.usage.quality.reconciling': '核對中',
   'member.usage.quality.ok': '完整',
   'member.usage.loading': '正在載入用量…',
+  'member.usage.chart.about': '每個長條是一天記錄到的總用量，包含上傳與下載。',
+  'member.usage.chart.busiest': '用量最多的一天：{date}，{amount}。',
+  'member.usage.chart.nothingYet': '這些日子還沒有記錄到用量。',
+  'member.usage.chart.notFinal':
+    '虛線外框的長條代表該日資料尚未確定，只顯示目前已記錄的用量。',
   'member.usage.daily.title': '每日明細（UTC，共 {count} 天）',
   'member.usage.daily.date': '日期（UTC）',
   'member.usage.daily.upload': '上行',

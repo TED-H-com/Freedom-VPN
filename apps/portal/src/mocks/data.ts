@@ -272,6 +272,12 @@ export function buildMemberSelfForPersona(persona: MockPersona): MemberSelf {
   return base;
 }
 
+// Relative use on each day of the mock month: four weeks of the same pattern,
+// 100 parts in all, so 28 days add up to the mock's monthly totals.
+const MOCK_USAGE_DAY_WEIGHTS: readonly number[] = [
+  3, 2, 2, 3, 4, 6, 5, 3, 2, 2, 3, 4, 6, 5, 3, 2, 2, 3, 4, 6, 5, 3, 2, 2, 3, 4, 6, 5,
+];
+
 export function buildMemberUsageForPersona(persona: MockPersona): MemberUsageResponse {
   const base = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberUsage);
   if (persona === 'member_throttled') {
@@ -285,6 +291,15 @@ export function buildMemberUsageForPersona(persona: MockPersona): MemberUsageRes
     download_bytes: '80000000000',
     total_bytes: '120000000000',
   };
+  // One complete day for each day of the month so far, adding up to the
+  // totals above, so the usage chart has a month to draw.
+  base.days = MOCK_USAGE_DAY_WEIGHTS.map((weight: number, index: number) => ({
+    date: `2026-10-${String(index + 1).padStart(2, '0')}`,
+    upload_bytes: String(400_000_000 * weight),
+    download_bytes: String(800_000_000 * weight),
+    total_bytes: String(1_200_000_000 * weight),
+    quality: { estimated: false, gap: false, reconciliation_in_progress: false },
+  }));
   base.quality = {
     estimated: false,
     gap: false,

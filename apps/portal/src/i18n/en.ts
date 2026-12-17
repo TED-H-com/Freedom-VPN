@@ -1102,6 +1102,12 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.quality.reconciling': 'Being checked',
   'member.usage.quality.ok': 'Complete',
   'member.usage.loading': 'Loading usage…',
+  'member.usage.chart.about':
+    "Each bar is one day's recorded total, upload and download together.",
+  'member.usage.chart.busiest': 'Busiest day: {date}, {amount}.',
+  'member.usage.chart.nothingYet': 'Nothing has been recorded on these days yet.',
+  'member.usage.chart.notFinal':
+    'A bar with a dashed outline is a day whose data is not final yet, so it shows only what was recorded so far.',
   'member.usage.daily.title': 'Daily breakdown (UTC, {count} days)',
   'member.usage.daily.date': 'Date (UTC)',
   'member.usage.daily.upload': 'Upload',

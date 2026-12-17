@@ -1345,6 +1345,30 @@ keeps only whether it is open. `Test18_TheMenuButtonSaysWhetherTheMenuIsOpen_*`,
 `src/pages/__tests__/app_menu.test.tsx` cover both languages and the
 stylesheet's narrow-screen rules.
 
+### 9zzj. The usage page draws the month as one bar per day (§18.4, MTR04)
+
+Above the daily table, `用量與速度` / `Usage & Speed` draws one bar for each day
+the server lists, oldest first, scaled to the busiest day, so a member sees how
+the month went at a glance. The caption says what a bar is and names the
+busiest day with its amount (`用量最多的一天：{date}，{amount}。` /
+`Busiest day: {date}, {amount}.`), or says
+`這些日子還沒有記錄到用量。` / `Nothing has been recorded on these days yet.`
+when every listed day is zero. A day whose data is incomplete, estimated or
+still being checked has a dashed outline and shows only what was recorded so
+far, and the caption then explains the outline
+(`虛線外框的長條代表該日資料尚未確定，只顯示目前已記錄的用量。` /
+`A bar with a dashed outline is a day whose data is not final yet, so it shows only what was recorded so far.`).
+The chart never draws a day the server did not list, and a response with no
+days draws no chart. The bars are hidden from screen readers, because the
+table below carries the same figures. `src/lib/usageChart.ts` finds the busiest
+day with `BigInt`, since day totals can pass 2^53, and only the resulting
+share of the busiest day becomes a number. `TestMTR04_Chart*` in
+`src/lib/__tests__/usage_chart.test.ts` and `TestMTR04_UsageChart*` and
+`TestMTR04_UsageWithNoListedDaysDrawsNoChart` in
+`src/pages/__tests__/member_usage_chart.test.tsx` cover both languages. In
+mock mode the active member's month lists 28 complete days that add up to its
+monthly totals.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
