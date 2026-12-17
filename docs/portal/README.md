@@ -1126,6 +1126,19 @@ have. `TestMEM01_DeviceListNamesEachDevicesMember_*` and
 `TestMEM01_DeviceListNamesAMemberWithNoNameByEmailOrInWords_*` in
 `src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
 
+### 9zza. The device list says whose devices it shows (§18.1, MEM01)
+
+When the "Member Devices" page is filtered to one member (its `member_id`
+address parameter, which the member page's "Manage this member’s devices"
+link sets), a line under the filters names that member, by name, else
+email, else `未提供名稱` / `No name given`, with a `開啟會員頁面` /
+`Open member page` link whose accessible name names the member. A member ID
+that names no member says so instead, because the list is then empty with
+no other reason given. Until the member record is read, or if the read fails
+another way, no line is added. `TestMEM01_DeviceListFilteredToAMemberSaysWhose_*`
+and `TestMEM01_DeviceListFilteredToAnUnknownMemberSaysSo_*` in
+`src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

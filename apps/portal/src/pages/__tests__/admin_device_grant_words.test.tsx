@@ -23,9 +23,10 @@ import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
 
 // The device list names each device's member and status in the operator's
-// language, and its status filter offers the contract statuses in words. The member page
-// names where each manual access grant came from and shows its window in
-// the operator's local format next to the UTC time, as other admin pages do.
+// language, says whose devices it shows when filtered to one member, and its
+// status filter offers the contract statuses in words. The member page names
+// where each manual access grant came from and shows its window in the
+// operator's local format next to the UTC time, as other admin pages do.
 
 const SEEDED_GRANT_ID = '76ac64d8-90ab-4f50-bf95-c811abb1ac7a';
 const SEEDED_GRANT_FROM = '2026-10-20T00:00:00Z';
@@ -176,6 +177,42 @@ describe('admin device status and access grant words', () => {
         `admin-device-member-link-${PRIMARY_DEVICE_ID}`,
       );
       expect(link.textContent).toBe(dict['admin.members.noName']);
+    });
+
+    it(`TestMEM01_DeviceListFilteredToAMemberSaysWhose_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderAdmin(
+        locale,
+        `/admin/devices?member_id=${PRIMARY_MEMBER_ID}`,
+      );
+      const scope = await screen.findByTestId('admin-devices-member-scope');
+      expect(scope).toHaveTextContent(
+        dict['admin.devices.memberScope'].replace('{name}', 'Member A'),
+      );
+      const link: HTMLElement = screen.getByTestId('admin-devices-member-scope-link');
+      expect(link).toHaveTextContent(dict['admin.devices.openMemberPage']);
+      expect(link).toHaveAccessibleName(
+        dict['admin.devices.openMemberPageFor'].replace('{name}', 'Member A'),
+      );
+      expect(link).toHaveAttribute('href', `/admin/members/${PRIMARY_MEMBER_ID}`);
+      await assertAccessible(container);
+
+      // Clearing the filter lists every member's devices and drops the line.
+      await user.click(screen.getByTestId('admin-devices-clear-filters-btn'));
+      await waitFor(() =>
+        expect(screen.queryByTestId('admin-devices-member-scope')).toBeNull(),
+      );
+    });
+
+    it(`TestMEM01_DeviceListFilteredToAnUnknownMemberSaysSo_${locale}`, async () => {
+      const unknownMember = '6f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7';
+      renderAdmin(locale, `/admin/devices?member_id=${unknownMember}`);
+      const scope = await screen.findByTestId('admin-devices-member-scope');
+      expect(scope).toHaveTextContent(dict['admin.devices.memberScopeUnknown']);
+      expect(screen.queryByTestId('admin-devices-member-scope-link')).toBeNull();
+      expect(await screen.findByTestId('admin-devices-empty-row')).toHaveTextContent(
+        dict['admin.devices.empty'],
+      );
     });
   }
 });

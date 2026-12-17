@@ -1444,6 +1444,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.filter.memberId': 'Member ID',
   'admin.devices.filter.apply': 'Apply member filter',
   'admin.devices.filter.clearFilters': 'Clear filters',
+  'admin.devices.memberScope': 'Showing the devices of {name}.',
+  'admin.devices.memberScopeUnknown':
+    'No member has this ID, so the list shows no devices.',
+  'admin.devices.openMemberPage': 'Open member page',
+  'admin.devices.openMemberPageFor': 'Open member page for {name}',
   'admin.devices.col.member': 'Member',
   'admin.devices.col.device': 'Device name / ID / platform',
   'admin.devices.col.status': 'Authorization status',

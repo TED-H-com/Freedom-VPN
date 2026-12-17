@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ApiError,
   apiClient,
   createUuidV4,
   isDeviceAuthorizationUnconfirmed,
@@ -83,6 +84,43 @@ function DeviceOwner({
       )}
     </>
   );
+}
+
+// When the list is filtered to one member, says whose devices it shows, read
+// from the member record the member page also reads, and opens that page. A
+// member ID that names no member says so, because the list is then empty with
+// no other reason given. Until the read answers, or if it fails another way,
+// nothing is added and the filter field still shows the ID.
+function MemberScope({ memberId }: { memberId: string }): React.ReactElement | null {
+  const { t } = useI18n();
+  const memberQuery = useQuery({
+    queryKey: ['admin', 'member', memberId],
+    queryFn: () => apiClient.getMember(memberId),
+  });
+  const member = memberQuery.data?.data;
+  if (member !== undefined) {
+    const name = member.display_name ?? member.email ?? t('admin.members.noName');
+    return (
+      <p data-testid="admin-devices-member-scope">
+        {t('admin.devices.memberScope', { name })}{' '}
+        <Link
+          to={`/admin/members/${encodeURIComponent(memberId)}`}
+          data-testid="admin-devices-member-scope-link"
+          aria-label={t('admin.devices.openMemberPageFor', { name })}
+        >
+          {t('admin.devices.openMemberPage')}
+        </Link>
+      </p>
+    );
+  }
+  if (memberQuery.error instanceof ApiError && memberQuery.error.status === 404) {
+    return (
+      <p data-testid="admin-devices-member-scope" className="text-muted">
+        {t('admin.devices.memberScopeUnknown')}
+      </p>
+    );
+  }
+  return null;
 }
 
 export function AdminDevicesListPage(): React.ReactElement {
@@ -360,6 +398,8 @@ export function AdminDevicesListPage(): React.ReactElement {
             )}
           </div>
         </form>
+
+        {trimmedMemberId.length > 0 && <MemberScope memberId={trimmedMemberId} />}
 
         <TableRegion
           label={t('nav.admin.devices')}
