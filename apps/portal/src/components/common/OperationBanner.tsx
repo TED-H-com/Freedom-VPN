@@ -3,6 +3,7 @@ import {
   apiClient,
   buildOperationStepViewModel,
   getApiBaseUrl,
+  getUserErrorMessage,
   hasOfflineRouteWithdrawnWarning,
   isTerminalOperationStatus,
   type OperationResource,
@@ -151,6 +152,16 @@ export function OperationBanner({
   const isSucceeded = current.status === 'succeeded' && !isPolling;
 
   const isMember = scope === 'member';
+  // An admin reads what a finished change's failure means and what to do
+  // first; the error code, then the operation ID on the line below, are for
+  // looking it up.
+  const adminError =
+    !isMember &&
+    !receiptOnly &&
+    !isRunningOrPending &&
+    (isPartial || current.status === 'failed')
+      ? current.error
+      : null;
   const isMemberFailure =
     isMember &&
     !receiptOnly &&
@@ -219,6 +230,16 @@ export function OperationBanner({
               {t('op.confirmedAt', {
                 time: formatLocaleWithUtc(current.completed_at, locale),
               })}
+            </p>
+          )}
+          {adminError && (
+            <p style={{ margin: '6px 0 0' }} data-testid="operation-error">
+              <span data-testid="operation-error-words">
+                {getUserErrorMessage(adminError.code, locale)}
+              </span>{' '}
+              <span data-testid="operation-error-code">
+                {t('api.error.codeLabel', { code: adminError.code })}
+              </span>
             </p>
           )}
           {isMemberFailure && (

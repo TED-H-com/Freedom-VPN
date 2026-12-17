@@ -794,6 +794,20 @@ page, each past install opens the enrollment it used. `auditRecordPage` and
 `src/lib/__tests__/audit_record_page.test.ts` and
 `src/pages/__tests__/admin_audit_record_links.test.tsx` check it.
 
+### 9zh. A failed change in words (§18.3, SEC01)
+
+When a change an admin made fails or only partly finishes, the progress panel
+first says in words what the failure means and what to do, from the error
+code control gives the operation, then the error code itself, then the
+operation ID and request ID. The words are the ones the portal shows for the
+same code when a request fails (`getUserErrorMessage` in
+`src/api/errors.ts`), so a code the portal does not know reads as a general
+failure with the reference to give. A failed step keeps its own code and
+note beside it. A change still under way, one that succeeded or was
+replaced by a newer one, and a reused receipt show no error line. Members keep their own words and the help line,
+never the code. The tests in
+`src/components/common/__tests__/operation_error_words.test.tsx` check it.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
