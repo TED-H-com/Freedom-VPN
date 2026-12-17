@@ -911,10 +911,17 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 data-testid="node-update-summary"
               >
                 {t(
-                  node.update?.batch_id
-                    ? 'admin.nodeDetail.updateSummary'
-                    : 'admin.nodeDetail.updateSummaryNoBatch',
+                  // Once the batch is read the line names the release it
+                  // installs; the batch ID stays only while it cannot be read.
+                  nodeBatchQuery.data
+                    ? 'admin.nodeDetail.updateSummaryRelease'
+                    : node.update?.batch_id
+                      ? 'admin.nodeDetail.updateSummary'
+                      : 'admin.nodeDetail.updateSummaryNoBatch',
                   {
+                    release: nodeBatchQuery.data
+                      ? releaseName(nodeBatchQuery.data.release_id)
+                      : '',
                     batch: String(node.update?.batch_id ?? ''),
                     generation:
                       nodeUpdateTarget?.generation ??

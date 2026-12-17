@@ -1645,6 +1645,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.drift.none': 'No differences recorded.',
   'admin.nodeDetail.updateSummary':
     'Batch {batch} · generation {generation} · state {state}',
+  'admin.nodeDetail.updateSummaryRelease':
+    'Update to {release} · generation {generation} · state {state}',
   'admin.nodeDetail.feedEvidence': '{feed} ({rules} rules, sha256 {sha}…)',
   'admin.nodeDetail.checksLabel': 'Checks:',
   'admin.nodeDetail.checkResult': '{check}: {result}',

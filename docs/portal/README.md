@@ -435,6 +435,16 @@ without a type control accepts, limits nothing. A log with nothing to show says
 `找不到事件` / `No events found`. `TestSEC01_*` in
 `src/pages/__tests__/admin_audit_history.test.tsx` cover both languages.
 
+### 9k. Node update line names the release (§18.1, UPD02)
+
+The node page's update line names the release the node's batch installs, by its
+version (`更新至 1.1.0 · 世代 … · 狀態 …` / `Update to 1.1.0 · generation … ·
+state …`), instead of the batch's ID. The batch ID stays in the line only while
+the batch cannot be read, since the page then cannot see the release; a job
+outside any batch still says `不屬於任何批次` / `Not part of a batch`.
+`TestUPD02_*` in `src/pages/__tests__/admin_node_update_summary.test.tsx` cover
+both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

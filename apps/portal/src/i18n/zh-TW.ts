@@ -1529,6 +1529,8 @@ export const zhTW = {
   'admin.nodeDetail.drift.title': '與目標狀態的差異',
   'admin.nodeDetail.drift.none': '未記錄任何差異。',
   'admin.nodeDetail.updateSummary': '批次 {batch} · 世代 {generation} · 狀態 {state}',
+  'admin.nodeDetail.updateSummaryRelease':
+    '更新至 {release} · 世代 {generation} · 狀態 {state}',
   'admin.nodeDetail.feedEvidence': '{feed}（{rules} 條規則，sha256 {sha}…）',
   'admin.nodeDetail.checksLabel': '檢查：',
   'admin.nodeDetail.checkResult': '{check}：{result}',
