@@ -1369,6 +1369,32 @@ share of the busiest day becomes a number. `TestMTR04_Chart*` in
 mock mode the active member's month lists 28 complete days that add up to its
 monthly totals.
 
+### 9zzk. The portal follows the system's dark setting (§18.1, §18.4)
+
+When the device asks for dark colours, every page of the portal, the member
+pages and the administrator pages alike, draws light text on a dark background
+without a setting of its own; otherwise it keeps the light colours shown in the
+screenshots. The colours live only in the stylesheet (`src/styles.css`): its
+first `:root` rule holds the light ones, and a `prefers-color-scheme: dark`
+block chooses a dark value for every one of them, including form fields, the
+red buttons that stop or remove something, command boxes and the rows of the
+progress panel. The top bar and the product's mark look the same in both, and
+`index.html` names both colour schemes, so a dark device draws a dark page from
+the start instead of a white one before the stylesheet loads. In both schemes
+every text is at least 4.5 to 1 against what it sits on, and focus rings and
+field borders at least 3 to 1.
+`Test18_ThePageFollowsTheSystemLightOrDarkSetting`,
+`Test18_TheDarkSettingChoosesEveryColour`,
+`Test18_TextIsReadableInBothColourSchemes`,
+`Test18_FocusAndFieldOutlinesStandOutInBothColourSchemes` and
+`Test18_OnlyTheTopBarAndDialogShadowKeepFixedColours` in
+`src/lib/__tests__/colour_scheme.test.ts` measure the contrast of each pair
+from the stylesheet itself, and
+`TestPortalFront_PageFollowsTheSystemColourSettingBeforeItsStyles` in
+`e2e/index-page.test.mjs` covers the page head. The README screenshots stay
+in the light colours (`colorScheme: 'light'` in
+`e2e/readme-screenshots.config.ts`).
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

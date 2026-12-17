@@ -10,6 +10,20 @@ function indexHtml() {
   return fs.readFileSync(path.join(PORTAL_DIR, 'index.html'), 'utf8');
 }
 
+// The page names both colour schemes before the stylesheet loads, so a
+// browser set to dark colours draws a dark page from the start instead of a
+// white one.
+test('TestPortalFront_PageFollowsTheSystemColourSettingBeforeItsStyles', () => {
+  const html = indexHtml();
+  const metas = [...html.matchAll(/<meta name="color-scheme" content="([^"]*)" \/>/g)];
+  assert.equal(metas.length, 1, 'index.html names its colour schemes once');
+  assert.equal(metas[0][1], 'light dark');
+  assert.ok(
+    html.indexOf('name="color-scheme"') < html.indexOf('</head>'),
+    'the colour schemes are named in the head',
+  );
+});
+
 // The portal is built by its script. A browser with scripts turned off would
 // otherwise show an empty page, so the page says what is needed in both of
 // the portal's languages, each marked with its language for screen readers.
