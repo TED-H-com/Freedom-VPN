@@ -931,6 +931,10 @@ export const zhTW = {
     '重要提示：出口必須在您裝置上的 NetBird 應用程式內手動選擇，應用程式列出的是各出口在應用程式中的名稱。本頁面只顯示您的方案可使用的出口、它們在應用程式中的名稱與目前狀態，無法從網頁替您的應用程式切換出口；清單順序也不代表速度快慢。',
   'member.exits.col.name': '出口名稱',
   'member.exits.col.appName': '應用程式中的名稱',
+  'member.exits.copyAppNameBtn': '複製',
+  'member.exits.copyAppNameFor': '複製 {name} 在應用程式中的名稱',
+  'member.exits.copyAppNameFailed':
+    '這個瀏覽器無法自動複製。請選取應用程式中的名稱後自行複製。',
   'member.exits.col.region': '地區',
   'member.exits.col.status': '目前可用狀態',
   'member.exits.col.notes': '連線與使用說明',

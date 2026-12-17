@@ -1008,6 +1008,10 @@ export const en: Record<TranslationKey, string> = {
     'Important: you choose an exit by hand in the NetBird app on your device, where each exit is listed by its name in the app. This page shows the exits your plan includes, their names in the app and whether they are available, but it cannot switch your app for you, and the list order does not rank exits by speed.',
   'member.exits.col.name': 'Exit name',
   'member.exits.col.appName': 'Name in the app',
+  'member.exits.copyAppNameBtn': 'Copy',
+  'member.exits.copyAppNameFor': 'Copy the app name of {name}',
+  'member.exits.copyAppNameFailed':
+    'Copying did not work in this browser. Select the name in the app and copy it yourself.',
   'member.exits.col.region': 'Region',
   'member.exits.col.status': 'Availability status',
   'member.exits.col.notes': 'Notes',

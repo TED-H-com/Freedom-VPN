@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { SessionProvider } from '../../context/SessionContext';
 import { I18nProvider, type Locale } from '../../i18n';
@@ -30,6 +31,11 @@ const COPY = {
     empty: 'No exit is available to you right now.',
     appNameHeader: 'Name in the app',
     noticeAppName: 'where each exit is listed by its name in the app',
+    copyButton: 'Copy',
+    copyName: 'Copy the app name of Tokyo 1',
+    copied: 'Copied to clipboard',
+    copyFailed:
+      'Copying did not work in this browser. Select the name in the app and copy it yourself.',
   },
   'zh-TW': {
     none: '無',
@@ -37,6 +43,10 @@ const COPY = {
     empty: '目前沒有可用的出口節點。',
     appNameHeader: '應用程式中的名稱',
     noticeAppName: '應用程式列出的是各出口在應用程式中的名稱',
+    copyButton: '複製',
+    copyName: '複製 Tokyo 1 在應用程式中的名稱',
+    copied: '已複製至剪貼簿',
+    copyFailed: '這個瀏覽器無法自動複製。請選取應用程式中的名稱後自行複製。',
   },
 } as const;
 
@@ -72,6 +82,10 @@ function exitList(note: unknown, items?: unknown[]): unknown {
   return { ...list, items: list.items.map((item) => ({ ...item, note })) };
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('member exit list in words', () => {
   for (const locale of LOCALES) {
     const copy = COPY[locale];
@@ -97,6 +111,45 @@ describe('member exit list in words', () => {
       expect(headers).toContain(copy.appNameHeader);
       const notice: HTMLElement = screen.getByTestId('manual-exit-selection-notice');
       expect(notice.textContent).toContain(copy.noticeAppName);
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestEXIT02_CopiesAnExitsNameInTheApp_${locale}`, async () => {
+      const user = userEvent.setup();
+      const { container } = renderExits(locale);
+      const button: HTMLElement = await screen.findByRole('button', {
+        name: copy.copyName,
+      });
+      expect(button.textContent).toBe(copy.copyButton);
+      await user.click(button);
+      expect(await navigator.clipboard.readText()).toBe(EXIT_APP_NAME);
+      const copied: HTMLElement = screen.getByTestId(
+        `member-exit-copy-app-name-${EXIT_ID}`,
+      );
+      expect(copied.textContent).toBe(copy.copied);
+      expect(
+        screen.queryByTestId(`member-exit-copy-app-name-failed-${EXIT_ID}`),
+      ).toBeNull();
+      await assertAccessible(container);
+    }, 20000);
+
+    it(`TestEXIT02_SaysToCopyTheNameByHandWhenCopyingFails_${locale}`, async () => {
+      const user = userEvent.setup();
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(
+        new Error('denied by the browser'),
+      );
+      const { container } = renderExits(locale);
+      const button: HTMLElement = await screen.findByRole('button', {
+        name: copy.copyName,
+      });
+      await user.click(button);
+      const failed: HTMLElement = await screen.findByTestId(
+        `member-exit-copy-app-name-failed-${EXIT_ID}`,
+      );
+      expect(failed.textContent).toBe(copy.copyFailed);
+      expect(button.textContent).toBe(copy.copyButton);
+      const appName: HTMLElement = screen.getByTestId(`member-exit-app-name-${EXIT_ID}`);
+      expect(appName.textContent).toBe(EXIT_APP_NAME);
       await assertAccessible(container);
     }, 20000);
 

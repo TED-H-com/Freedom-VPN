@@ -7,11 +7,58 @@ import { pageQuery, readAllPages } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
 import { appExitName } from '../../lib/appExitName';
+import { useCopyText } from '../../lib/copyText';
 
 const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   available: 'member.exits.availability.available',
   temporarily_unavailable: 'member.exits.availability.temporarily_unavailable',
 };
+
+// The exit's name in the NetBird app, with a button that copies it, for
+// members who select the exit from the command line (§18.5).
+function AppExitNameCell({
+  exitId,
+  displayName,
+}: {
+  exitId: string;
+  displayName: string;
+}): React.ReactElement {
+  const { t } = useI18n();
+  const nameCopy = useCopyText();
+  const name = appExitName(exitId);
+  return (
+    <td>
+      <span className="mono" data-testid={`member-exit-app-name-${exitId}`}>
+        {name}
+      </span>{' '}
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        data-testid={`member-exit-copy-app-name-${exitId}`}
+        aria-label={
+          nameCopy.state === 'copied'
+            ? undefined
+            : t('member.exits.copyAppNameFor', { name: displayName })
+        }
+        onClick={() => void nameCopy.copy(name)}
+      >
+        {nameCopy.state === 'copied'
+          ? t('common.copied')
+          : t('member.exits.copyAppNameBtn')}
+      </button>
+      {nameCopy.state === 'failed' && (
+        <div
+          className="alert alert-warning"
+          role="alert"
+          style={{ marginTop: '0.5rem' }}
+          data-testid={`member-exit-copy-app-name-failed-${exitId}`}
+        >
+          {t('member.exits.copyAppNameFailed')}
+        </div>
+      )}
+    </td>
+  );
+}
 
 export function MemberExitsPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -78,12 +125,10 @@ export function MemberExitsPage(): React.ReactElement {
                   <td style={{ fontWeight: 600 }}>{exit.display_name}</td>
                   {/* NetBird lists the exit by its route network ID, not by
                       its display name, so members need both (§18.4, §18.5). */}
-                  <td
-                    className="mono"
-                    data-testid={`member-exit-app-name-${exit.exit_id}`}
-                  >
-                    {appExitName(exit.exit_id)}
-                  </td>
+                  <AppExitNameCell
+                    exitId={exit.exit_id}
+                    displayName={exit.display_name}
+                  />
                   <td className="mono">{exit.region}</td>
                   <td>
                     <span

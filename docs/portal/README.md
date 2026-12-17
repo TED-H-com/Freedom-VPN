@@ -1089,6 +1089,18 @@ sides. `TestEXIT02_EachExitShowsItsNameInTheApp_*` in
 `TestEXIT02_NodePageNamesTheExitAsMembersSeeItInTheApp_*` in
 `src/pages/__tests__/admin_node_status.test.tsx` cover both languages.
 
+### 9zx. Copy an exit's name in the app (§18.5, EXIT02)
+
+A member who selects an exit from the command line has to type its name in the
+app, which is 34 characters long. Each row of the member exits table has a
+`複製` / `Copy` button beside that name. The button's accessible name says
+which exit's name it copies, it reads `已複製至剪貼簿` / `Copied to clipboard`
+once the browser accepts the copy, and a browser that refuses the copy shows a
+warning that says to select the name and copy it by hand, while the name stays
+on the screen. `TestEXIT02_CopiesAnExitsNameInTheApp_*` and
+`TestEXIT02_SaysToCopyTheNameByHandWhenCopyingFails_*` in
+`src/pages/__tests__/member_exits.test.tsx` cover both outcomes.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in
