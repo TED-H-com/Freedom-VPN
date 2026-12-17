@@ -1324,6 +1324,27 @@ approval state. `TestDNS01_FeedSourceShowsProviderSourceLicenseAndBlocks_*`,
 `TestDNS01_Feed*` tests in `src/lib/__tests__/threat_feed_source.test.ts`, cover
 both languages and the period's edges.
 
+### 9zzi. On a narrow screen the menu folds behind a Menu button (§18.1, §18.4)
+
+On a screen up to 768 pixels wide the side menu folds behind a `選單` / `Menu`
+button at the top of the page, so a member on a phone sees the page first
+instead of every menu entry above it. The button says whether the menu is open
+(`aria-expanded`) and names the menu it opens (`aria-controls`); an
+administrator finds both the administrator and member menus behind the same
+button. Choosing a page, the current one included, folds the menu again, and
+moving to another page puts focus on the page as it does on a wide screen
+(section 4a). Escape
+pressed inside the open menu folds it and puts focus back on the button. On a
+wider screen the button is hidden and the menu stays open beside the page. The
+stylesheet decides when the menu folds (`src/styles.css`); `AppLayout.tsx`
+keeps only whether it is open. `Test18_TheMenuButtonSaysWhetherTheMenuIsOpen_*`,
+`Test18_ChoosingAPageClosesTheMenu_*`,
+`Test18_EscapeInsideTheMenuClosesItAndReturnsToItsButton`,
+`Test18_AnAdminSeesBothMenusBehindTheSameButton` and
+`Test18_TheMenuFoldsOnlyOnANarrowScreen` in
+`src/pages/__tests__/app_menu.test.tsx` cover both languages and the
+stylesheet's narrow-screen rules.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

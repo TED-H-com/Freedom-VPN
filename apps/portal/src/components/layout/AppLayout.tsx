@@ -76,6 +76,29 @@ export function AppLayout(): React.ReactElement {
 
   const isAdmin = Boolean(session?.authenticated && session.role === 'admin');
 
+  // On a narrow screen the menu folds behind its Menu button, so a member on a
+  // phone sees the page first. The stylesheet decides when it folds; here the
+  // button only says whether it is open. Choosing a page closes it.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const closeMenu = (): void => setMenuOpen(false);
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+  // Escape from inside the open menu closes it and returns to its button.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      if (!navRef.current?.contains(document.activeElement)) return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
+
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link">
@@ -212,88 +235,138 @@ export function AppLayout(): React.ReactElement {
       )}
 
       <div className="app-body">
-        <nav className="sidebar" aria-label={t('app.nav.primary')}>
-          {isAdmin && (
-            <>
-              <div className="nav-section-title">{t('nav.admin.heading')}</div>
-              <ul className="nav-list">
-                <li>
-                  <NavLink to="/admin" end>
-                    {t('nav.admin.overview')}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/nodes" end>
-                    {t('nav.admin.nodes')}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/groups" data-testid="nav-admin-groups">
-                    {t('nav.admin.groups')}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/nodes/new">{t('nav.admin.addNode')}</NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/updates">{t('nav.admin.updates')}</NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/members">{t('nav.admin.members')}</NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/devices" data-testid="nav-admin-devices">
-                    {t('nav.admin.devices')}
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/policies/fup">{t('nav.admin.fup')}</NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/policies/dns">{t('nav.admin.dns')}</NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/audit">{t('nav.admin.audit')}</NavLink>
-                </li>
-                <li>
-                  <NavLink to="/admin/settings" data-testid="nav-admin-settings">
-                    {t('nav.admin.settings')}
-                  </NavLink>
-                </li>
-              </ul>
-            </>
-          )}
+        <nav
+          className={menuOpen ? 'sidebar nav-open' : 'sidebar'}
+          aria-label={t('app.nav.primary')}
+          ref={navRef}
+        >
+          <button
+            type="button"
+            className="nav-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="primary-menu"
+            data-testid="menu-toggle"
+            ref={menuButtonRef}
+            onClick={() => setMenuOpen((open: boolean) => !open)}
+          >
+            <span className="nav-toggle-icon" aria-hidden="true" />
+            {t('app.nav.menu')}
+          </button>
+          <div id="primary-menu" className="nav-menu">
+            {isAdmin && (
+              <>
+                <div className="nav-section-title">{t('nav.admin.heading')}</div>
+                <ul className="nav-list">
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin" end>
+                      {t('nav.admin.overview')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/nodes" end>
+                      {t('nav.admin.nodes')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink
+                      onClick={closeMenu}
+                      to="/admin/groups"
+                      data-testid="nav-admin-groups"
+                    >
+                      {t('nav.admin.groups')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/nodes/new">
+                      {t('nav.admin.addNode')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/updates">
+                      {t('nav.admin.updates')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/members">
+                      {t('nav.admin.members')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink
+                      onClick={closeMenu}
+                      to="/admin/devices"
+                      data-testid="nav-admin-devices"
+                    >
+                      {t('nav.admin.devices')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/policies/fup">
+                      {t('nav.admin.fup')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/policies/dns">
+                      {t('nav.admin.dns')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink onClick={closeMenu} to="/admin/audit">
+                      {t('nav.admin.audit')}
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink
+                      onClick={closeMenu}
+                      to="/admin/settings"
+                      data-testid="nav-admin-settings"
+                    >
+                      {t('nav.admin.settings')}
+                    </NavLink>
+                  </li>
+                </ul>
+              </>
+            )}
 
-          <div className="nav-section-title">{t('nav.member.heading')}</div>
-          <ul className="nav-list">
-            <li>
-              <NavLink to="/member" end>
-                {t('nav.member.service')}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/member/getting-started">
-                {t('nav.member.gettingStarted')}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink to="/member/exits">{t('nav.member.exits')}</NavLink>
-            </li>
-            <li>
-              <NavLink to="/member/devices">{t('nav.member.devices')}</NavLink>
-            </li>
-            <li>
-              <NavLink to="/member/usage">{t('nav.member.usage')}</NavLink>
-            </li>
-            <li>
-              <NavLink to="/member/billing">{t('nav.member.billing')}</NavLink>
-            </li>
-            <li>
-              <NavLink to="/member/dns-protection">
-                {t('nav.member.dnsProtection')}
-              </NavLink>
-            </li>
-          </ul>
+            <div className="nav-section-title">{t('nav.member.heading')}</div>
+            <ul className="nav-list">
+              <li>
+                <NavLink onClick={closeMenu} to="/member" end>
+                  {t('nav.member.service')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink onClick={closeMenu} to="/member/getting-started">
+                  {t('nav.member.gettingStarted')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink onClick={closeMenu} to="/member/exits">
+                  {t('nav.member.exits')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink onClick={closeMenu} to="/member/devices">
+                  {t('nav.member.devices')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink onClick={closeMenu} to="/member/usage">
+                  {t('nav.member.usage')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink onClick={closeMenu} to="/member/billing">
+                  {t('nav.member.billing')}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink onClick={closeMenu} to="/member/dns-protection">
+                  {t('nav.member.dnsProtection')}
+                </NavLink>
+              </li>
+            </ul>
+          </div>
         </nav>
 
         <main id="main-content" className="main-content" tabIndex={-1} ref={mainRef}>

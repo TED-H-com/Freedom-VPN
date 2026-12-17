@@ -1432,6 +1432,7 @@ export const zhTW = {
     '請再試一次。若持續發生，請重新整理頁面；若仍無法解決，請尋求協助。',
   'errorBoundary.details': '技術細節',
   'app.nav.primary': '主要導覽',
+  'app.nav.menu': '選單',
   'admin.overview.loading': '正在載入總覽…',
   'admin.nodeDetail.loading': '正在載入節點資料…',
   'admin.memberDetail.loading': '正在載入會員資料…',

@@ -1543,6 +1543,7 @@ export const en: Record<TranslationKey, string> = {
     'Try again. If it keeps happening, reload the page, and ask for help if that does not fix it.',
   'errorBoundary.details': 'Technical details',
   'app.nav.primary': 'Primary navigation',
+  'app.nav.menu': 'Menu',
   'admin.overview.loading': 'Loading the overview…',
   'admin.nodeDetail.loading': 'Loading this node…',
   'admin.memberDetail.loading': 'Loading this member…',
