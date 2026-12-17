@@ -27,10 +27,11 @@ import { assertAccessible } from '../../test/setup';
 
 // The node list offers a node's publication changes from its own row (§18.1):
 // publish, unpublish and stop forwarding, each the intents other than the
-// node's own, and none for a revoked node. Each asks first, says what the
-// change does, takes the operator's reason, and sends the version the row was
-// read at, so a change someone made since then is a conflict to reload, never
-// overwritten. The node's member groups are left as they are.
+// node's own, and none for a revoked node, which offers its reinstall code
+// instead. Each asks first, says what the change does, takes the operator's
+// reason, and sends the version the row was read at, so a change someone made
+// since then is a conflict to reload, never overwritten. The node's member
+// groups are left as they are. Revoking from a row has its own tests.
 
 function renderAdmin(locale: Locale, path: string) {
   cleanup();
@@ -117,6 +118,12 @@ describe('node list publication changes', () => {
         rowButtonName('admin.nodeDetail.pubActions.disableBtn', 'Tokyo 1'),
       );
       expect(screen.queryByTestId(`node-row-published-${PRIMARY_NODE_ID}`)).toBeNull();
+      // Any node still enrolled can also be revoked; only a revoked one is
+      // reinstalled.
+      expect(
+        screen.getByTestId(`node-row-revoke-${PRIMARY_NODE_ID}`),
+      ).toHaveAccessibleName(rowButtonName('admin.nodes.rowAction.revokeBtn', 'Tokyo 1'));
+      expect(screen.queryByTestId(`node-row-reinstall-${PRIMARY_NODE_ID}`)).toBeNull();
 
       // Singapore 3 has stopped forwarding: it can be published or unpublished.
       expect(
@@ -126,14 +133,27 @@ describe('node list publication changes', () => {
       );
       expect(screen.getByTestId(`node-row-unpublished-${OFFLINE_NODE_ID}`)).toBeVisible();
       expect(screen.queryByTestId(`node-row-disabled-${OFFLINE_NODE_ID}`)).toBeNull();
+      expect(screen.getByTestId(`node-row-revoke-${OFFLINE_NODE_ID}`)).toBeVisible();
 
-      // A revoked node offers none; it comes back only through a reinstall.
+      // A revoked node offers none; it comes back only through a reinstall,
+      // which its row opens.
       const revokedRow = screen.getByTestId(`node-row-${SAFETY_FAILED_NODE_ID}`);
-      for (const intent of ['published', 'unpublished', 'disabled']) {
+      for (const kind of ['published', 'unpublished', 'disabled', 'revoke']) {
         expect(
-          within(revokedRow).queryByTestId(`node-row-${intent}-${SAFETY_FAILED_NODE_ID}`),
+          within(revokedRow).queryByTestId(`node-row-${kind}-${SAFETY_FAILED_NODE_ID}`),
         ).toBeNull();
       }
+      const reinstall = within(revokedRow).getByTestId(
+        `node-row-reinstall-${SAFETY_FAILED_NODE_ID}`,
+      );
+      expect(reinstall).toHaveAccessibleName(
+        rowButtonName('admin.nodeDetail.reinstall.link', 'Taipei 2'),
+      );
+      expect(reinstall).toHaveTextContent(dict['admin.nodeDetail.reinstall.link']);
+      expect(reinstall).toHaveAttribute(
+        'href',
+        `/admin/nodes/new?reinstall=${SAFETY_FAILED_NODE_ID}`,
+      );
       await assertAccessible(container);
     });
 

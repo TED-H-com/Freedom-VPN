@@ -36,41 +36,64 @@ import { useGroupName } from '../../lib/useGroupName';
 import { useReleaseName } from '../../lib/useReleaseName';
 import { TableRegion } from '../../components/common/TableRegion';
 
-// What each row offers: every publication intent other than the node's own.
-// A revoked or retired node offers none, as on its node page.
-const ROW_ACTIONS: ReadonlyArray<{
-  intent: PublicationIntent;
+// What each row offers: every publication intent other than the node's own,
+// then revoking the node's identity, with the node page's own words for it.
+// A revoked or retired node offers none of these, as on its node page; a
+// revoked one offers its reinstall code instead.
+interface RowAction {
+  kind: PublicationIntent | 'revoke';
   button: TranslationKey;
   title: TranslationKey;
-  explain: TranslationKey;
-}> = [
+  explain: readonly TranslationKey[];
+  reason: TranslationKey;
+  confirm: TranslationKey;
+  cancel: TranslationKey;
+}
+
+const ROW_ACTIONS: readonly RowAction[] = [
   {
-    intent: 'published',
+    kind: 'published',
     button: 'admin.nodeDetail.pubActions.publishBtn',
     title: 'admin.nodes.rowAction.publishTitle',
-    explain: 'admin.nodes.rowAction.publishExplain',
+    explain: ['admin.nodes.rowAction.publishExplain'],
+    reason: 'admin.nodeDetail.pubActions.reason',
+    confirm: 'admin.nodeDetail.pubActions.publishBtn',
+    cancel: 'admin.nodes.rowAction.cancel',
   },
   {
-    intent: 'unpublished',
+    kind: 'unpublished',
     button: 'admin.nodeDetail.pubActions.unpublishBtn',
     title: 'admin.nodes.rowAction.unpublishTitle',
-    explain: 'admin.nodes.rowAction.unpublishExplain',
+    explain: ['admin.nodes.rowAction.unpublishExplain'],
+    reason: 'admin.nodeDetail.pubActions.reason',
+    confirm: 'admin.nodeDetail.pubActions.unpublishBtn',
+    cancel: 'admin.nodes.rowAction.cancel',
   },
   {
-    intent: 'disabled',
+    kind: 'disabled',
     button: 'admin.nodeDetail.pubActions.disableBtn',
     title: 'admin.nodes.rowAction.disableTitle',
-    explain: 'admin.nodes.rowAction.disableExplain',
+    explain: ['admin.nodes.rowAction.disableExplain'],
+    reason: 'admin.nodeDetail.pubActions.reason',
+    confirm: 'admin.nodeDetail.pubActions.disableBtn',
+    cancel: 'admin.nodes.rowAction.cancel',
+  },
+  {
+    kind: 'revoke',
+    button: 'admin.nodes.rowAction.revokeBtn',
+    title: 'admin.nodes.rowAction.revokeTitle',
+    explain: ['admin.nodeDetail.revoke.explain', 'admin.nodeDetail.revoke.afterward'],
+    reason: 'admin.nodeDetail.revoke.reason',
+    confirm: 'admin.nodeDetail.revoke.confirm',
+    cancel: 'admin.nodeDetail.revoke.cancel',
   },
 ];
-
-type RowAction = (typeof ROW_ACTIONS)[number];
 
 function rowActionsFor(node: NodeSummaryItem): readonly RowAction[] {
   if (node.lifecycle_state === 'revoked' || node.lifecycle_state === 'retired') {
     return [];
   }
-  return ROW_ACTIONS.filter((action) => action.intent !== node.publication_intent);
+  return ROW_ACTIONS.filter((action) => action.kind !== node.publication_intent);
 }
 
 export function AdminNodesListPage(): React.ReactElement {
@@ -78,8 +101,8 @@ export function AdminNodesListPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const nodeName = (node: NodeSummaryItem): string =>
     node.name ?? t('admin.nodes.noName');
-  // A publication change started from a row: the node, the change and the
-  // operation control accepted for it.
+  // A change started from a row: the node, the change and the operation
+  // control accepted for it.
   const [pending, setPending] = useState<{
     node: NodeSummaryItem;
     action: RowAction;
@@ -115,16 +138,18 @@ export function AdminNodesListPage(): React.ReactElement {
     // a conflict to reload, never silently overwritten. The node's member
     // groups are left out, so they stay as they are.
     const ifMatch = `"${node.resource_version}"`;
-    const actionId = `row-${action.intent}:${node.node_id}:${node.resource_version}:${typed}`;
+    const actionId = `row-${action.kind}:${node.node_id}:${node.resource_version}:${typed}`;
     setSending(true);
     setSendError(null);
     try {
       const operation =
-        action.intent === 'published'
+        action.kind === 'published'
           ? await apiClient.publishNode(node.node_id, typed, ifMatch, actionId)
-          : action.intent === 'unpublished'
+          : action.kind === 'unpublished'
             ? await apiClient.unpublishNode(node.node_id, typed, ifMatch, actionId)
-            : await apiClient.disableNode(node.node_id, typed, ifMatch, actionId);
+            : action.kind === 'disabled'
+              ? await apiClient.disableNode(node.node_id, typed, ifMatch, actionId)
+              : await apiClient.revokeNode(node.node_id, typed, ifMatch, actionId);
       setPending(null);
       setReason('');
       setStarted({ node, operation });
@@ -330,11 +355,13 @@ export function AdminNodesListPage(): React.ReactElement {
             >
               {pending.node.node_id} · {pending.node.region ?? t('admin.nodes.noRegion')}
             </p>
-            <p data-testid="node-row-action-explain">{t(pending.action.explain)}</p>
+            <div data-testid="node-row-action-explain">
+              {pending.action.explain.map((key) => (
+                <p key={key}>{t(key)}</p>
+              ))}
+            </div>
             <div className="form-group">
-              <label htmlFor="node-row-action-reason">
-                {t('admin.nodeDetail.pubActions.reason')}
-              </label>
+              <label htmlFor="node-row-action-reason">{t(pending.action.reason)}</label>
               <input
                 id="node-row-action-reason"
                 data-testid="node-row-action-reason"
@@ -366,17 +393,17 @@ export function AdminNodesListPage(): React.ReactElement {
                 disabled={sending}
                 onClick={closeRowAction}
               >
-                {t('admin.nodes.rowAction.cancel')}
+                {t(pending.action.cancel)}
               </button>
               <button
                 type="submit"
                 className={`btn ${
-                  pending.action.intent === 'published' ? 'btn-primary' : 'btn-danger'
+                  pending.action.kind === 'published' ? 'btn-primary' : 'btn-danger'
                 }`}
                 data-testid="node-row-action-confirm"
                 disabled={sending}
               >
-                {t(pending.action.button)}
+                {t(pending.action.confirm)}
               </button>
             </div>
           </form>
@@ -674,10 +701,10 @@ export function AdminNodesListPage(): React.ReactElement {
                       </Link>
                       {rowActionsFor(node).map((action) => (
                         <button
-                          key={action.intent}
+                          key={action.kind}
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          data-testid={`node-row-${action.intent}-${node.node_id}`}
+                          data-testid={`node-row-${action.kind}-${node.node_id}`}
                           aria-label={t('admin.nodes.rowAction.forNode', {
                             action: t(action.button),
                             node: nodeName(node),
@@ -687,6 +714,19 @@ export function AdminNodesListPage(): React.ReactElement {
                           {t(action.button)}
                         </button>
                       ))}
+                      {node.lifecycle_state === 'revoked' && (
+                        <Link
+                          to={`/admin/nodes/new?reinstall=${node.node_id}`}
+                          className="btn btn-secondary btn-sm"
+                          data-testid={`node-row-reinstall-${node.node_id}`}
+                          aria-label={t('admin.nodes.rowAction.forNode', {
+                            action: t('admin.nodeDetail.reinstall.link'),
+                            node: nodeName(node),
+                          })}
+                        >
+                          {t('admin.nodeDetail.reinstall.link')}
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -304,10 +304,12 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.rowAction.publishExplain':
     "Members in this node's groups can choose its exit once the node confirms its routes and data path. A node that is not ready yet is refused, and the reason shows here. Its member groups stay as they are; you can change them on its node page.",
   'admin.nodes.rowAction.unpublishExplain':
-    'Members are no longer offered this exit. The node stays enrolled and keeps its settings and history, so you can publish it again later. To stop trusting the machine itself, revoke it on its node page instead.',
+    'Members are no longer offered this exit. The node stays enrolled and keeps its settings and history, so you can publish it again later. To stop trusting the machine itself, revoke it instead.',
   'admin.nodes.rowAction.disableExplain':
     'Member traffic through this exit starts stopping at once: the node is told to stop forwarding, then its routes are withdrawn. An offline node confirms this only when it next connects, and until then its serving lease limits how long it can keep forwarding. Health checks and updates never publish it again by themselves.',
   'admin.nodes.rowAction.cancel': 'Cancel',
+  'admin.nodes.rowAction.revokeBtn': 'Revoke',
+  'admin.nodes.rowAction.revokeTitle': 'Revoke {node}?',
   'admin.nodes.rowAction.started':
     'Change accepted for {node}. The steps below show when it takes effect.',
   'admin.nodes.noName': 'No name given',

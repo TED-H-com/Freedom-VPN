@@ -828,21 +828,42 @@ record carries. The tests in
 
 Each node row offers the publication changes that differ from the node's own
 intent: "Publish exit", "Unpublish" and "Stop exit forwarding". A revoked or
-retired node offers none; it comes back only through a reinstall, and
-revoking stays on the node page. Each button names its node for a screen
-reader. Pressing one opens a dialog that names the node, says what the
-change does (publishing is refused while the node is not ready, unpublishing
-keeps the node enrolled, and stopping forwarding starts at once but waits
-for an offline node to confirm), and asks for the operator's reason. Nothing
-is sent without one. The request carries the version the row was read at in
-`If-Match` and no group list, so the node's member groups stay as they are.
-If someone changed the node since the list was read, control's version
-conflict shows the conflict dialog, whose reload reads the list again; the
-change is never sent over the newer version. A refusal such as a node that
-is not ready shows inside the dialog, which keeps the reason. Once control
-accepts the change, the list says so above the table with the progress
-panel, and the row shows the new intent. The tests in
+retired node offers none; it comes back only through a reinstall, which a
+revoked node's row opens (section 9zk). Each button names its node for a
+screen reader. Pressing one opens a dialog that names the node, says what
+the change does (publishing is refused while the node is not ready,
+unpublishing keeps the node enrolled, and stopping forwarding starts at once
+but waits for an offline node to confirm), and asks for the operator's
+reason. Nothing is sent without one. The request carries the version the row
+was read at in `If-Match` and no group list, so the node's member groups
+stay as they are. If someone changed the node since the list was read,
+control's version conflict shows the conflict dialog, whose reload reads the
+list again; the change is never sent over the newer version. A refusal such
+as a node that is not ready shows inside the dialog, which keeps the reason.
+Once control accepts the change, the list says so above the table with the
+progress panel, and the row shows the new intent. The tests in
 `src/pages/__tests__/admin_node_list_actions.test.tsx` check it.
+
+### 9zk. The node list revokes a node from its row (§18.1, NODE03)
+
+Each row of a node that is still enrolled also offers "Revoke", which names
+its node for a screen reader. It opens the row's dialog in the node page's
+own words: revoking cannot be undone, control stops trusting the node's
+certificate and stops offering its exit at once, an offline node confirms
+that it stopped forwarding only when it is back, and the machine joins again
+only with a new code. Nothing is sent without the operator's reason.
+"Revoke node identity" sends it with the version the row was read at in
+`If-Match`; "Keep the node" or Escape closes the dialog without sending
+anything and puts focus back on the row's button. If someone changed the
+node since the list was read, the conflict dialog shows and nothing is
+revoked. Once control accepts the revoke, the list says so above the table
+with the progress panel, and the row reads the node as revoked. It then
+offers no more changes, only "Make a reinstall code", which opens the add
+node page with that node chosen (section 9ze).
+`TestNODE03_RevokingFromTheListSaysWhatHappensAndAsksForAReason_*`,
+`TestNODE03_KeepingTheNodeSendsNothingAndReturnsFocus_*` and
+`TestNODE03_ARevokeAfterAChangeIsAConflictToReload_*` in
+`src/pages/__tests__/admin_node_list_revoke.test.tsx` check it.
 
 ### 10. Node summary (§18.1)
 
