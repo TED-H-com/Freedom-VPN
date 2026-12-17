@@ -18,6 +18,11 @@ import { formatLocaleWithUtc } from '../../lib/datetime';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 import {
+  memberPaymentStatusLabel,
+  memberRenewalLabel,
+  planName,
+} from '../../lib/memberWords';
+import {
   PAYMENT_WAIT_LIMIT_MS,
   paymentWaitInterval,
   waitsForPaymentConfirmation,
@@ -98,6 +103,10 @@ export function MemberBillingPage(): React.ReactElement {
   const me = selfQuery.data;
   const ent = me.entitlement;
   const stateView = deriveMemberServiceState(me);
+  // MEM01, BILL02: the plan, how the member's payments stand with the provider,
+  // and whether the subscription renews or ends with the paid period.
+  const planText = planName(ent.plan, locale) ?? t('common.none');
+  const renewalLabel = memberRenewalLabel(me.subscription);
   // BILL01: a new checkout is offered only while there is no usable service and
   // paying could restore it; suspended, closed and unknown states go to support.
   // While the subscription is still open with the provider the API refuses a new
@@ -272,6 +281,25 @@ export function MemberBillingPage(): React.ReactElement {
               {t(stateView.label)}
             </dd>
           </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('member.service.planLabel')}</dt>
+            <dd data-testid="billing-current-plan">{planText}</dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('member.billing.paymentStatusLabel')}</dt>
+            <dd
+              data-testid="billing-payment-status"
+              data-status={me.subscription?.provider_status ?? 'none'}
+            >
+              {t(memberPaymentStatusLabel(me.subscription))}
+            </dd>
+          </div>
+          {renewalLabel !== null && (
+            <div>
+              <dt style={{ fontWeight: 600 }}>{t('member.billing.renewalLabel')}</dt>
+              <dd data-testid="billing-renewal">{t(renewalLabel)}</dd>
+            </div>
+          )}
           <div>
             <dt style={{ fontWeight: 600 }}>{t('member.service.paidThroughLabel')}</dt>
             <dd className="mono">

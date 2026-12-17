@@ -627,6 +627,21 @@ the member can start the payment again. `paymentWaitInterval` and
 in `src/pages/__tests__/member_billing_wait.test.tsx` run the wait on fake
 timers in both languages.
 
+### 9y. Billing plan, payment status and renewal (§18.4, MEM01, BILL02)
+
+Billing names the current plan (or "無" / "None" before the first payment),
+the payment status in words for every status the payment provider reports
+(for example "付款正常" / "Payments are up to date", "最近一次付款沒有成功" /
+"The latest payment did not go through" and "尚未訂閱" / "No subscription
+yet"), and a status the page has no words for says so instead of showing the
+provider's code. A renewal line says whether the subscription renews at the
+end of each paid period or ends when the paid period ends after a cancellation
+at period end; it is left out where neither can be said, such as a failed
+payment or an ended subscription. `memberPaymentStatusLabel` and
+`memberRenewalLabel` are in `src/lib/memberWords.ts`; `TestMEM01_*` and
+`TestBILL02_*` in `src/pages/__tests__/member_billing_summary.test.tsx` check
+both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

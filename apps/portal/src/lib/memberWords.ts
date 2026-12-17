@@ -268,3 +268,49 @@ export function reconciliationBadgeClass(code: string): string {
     ? RECONCILIATION_BADGES[code as SubscriptionSummary['reconciliation_status']]
     : 'badge-danger';
 }
+
+// What each subscription status the billing worker accepts means for the
+// member's own payments, in the words of the member's billing page.
+const MEMBER_PAYMENT_STATUS_LABELS: Readonly<Record<string, TranslationKey>> = {
+  incomplete: 'member.billing.paymentStatus.incomplete',
+  incomplete_expired: 'member.billing.paymentStatus.incompleteExpired',
+  trialing: 'member.billing.paymentStatus.trialing',
+  active: 'member.billing.paymentStatus.active',
+  past_due: 'member.billing.paymentStatus.pastDue',
+  canceled: 'member.billing.paymentStatus.canceled',
+  unpaid: 'member.billing.paymentStatus.unpaid',
+  paused: 'member.billing.paymentStatus.paused',
+};
+
+/**
+ * The member's payment status from the provider's subscription status: no
+ * subscription yet, a status in words, or a plain note for a status this
+ * build does not know. Members never see the provider's raw value.
+ */
+export function memberPaymentStatusLabel(
+  subscription: SubscriptionSummary | null,
+): TranslationKey {
+  if (subscription === null) return 'member.billing.paymentStatus.none';
+  return (
+    lookup(MEMBER_PAYMENT_STATUS_LABELS, subscription.provider_status) ??
+    'member.billing.paymentStatus.unknown'
+  );
+}
+
+/**
+ * Whether the subscription ends or renews when the paid period ends: a
+ * scheduled cancellation for any subscription that has not ended, and
+ * automatic renewal only while payments are up to date or in a trial. Null
+ * when neither can be said.
+ */
+export function memberRenewalLabel(
+  subscription: SubscriptionSummary | null,
+): TranslationKey | null {
+  if (subscription === null) return null;
+  const status = subscription.provider_status;
+  if (status === 'canceled' || status === 'incomplete_expired') return null;
+  if (subscription.cancel_at_period_end) return 'member.billing.renewal.ends';
+  if (status === 'active' || status === 'trialing')
+    return 'member.billing.renewal.renews';
+  return null;
+}

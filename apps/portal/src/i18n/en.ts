@@ -1001,6 +1001,21 @@ export const en: Record<TranslationKey, string> = {
   'member.billing.returnPendingPayAgain':
     'If you left the payment page without paying, you can start the payment again below.',
   'member.billing.checkAgainBtn': 'Check again',
+  'member.billing.paymentStatusLabel': 'Payment status',
+  'member.billing.paymentStatus.none': 'No subscription yet',
+  'member.billing.paymentStatus.incomplete': 'Waiting for the first payment',
+  'member.billing.paymentStatus.incompleteExpired': 'The first payment was not completed',
+  'member.billing.paymentStatus.trialing': 'Trial period',
+  'member.billing.paymentStatus.active': 'Payments are up to date',
+  'member.billing.paymentStatus.pastDue': 'The latest payment did not go through',
+  'member.billing.paymentStatus.canceled': 'Subscription ended',
+  'member.billing.paymentStatus.unpaid': 'Payment overdue and not yet paid',
+  'member.billing.paymentStatus.paused': 'Subscription paused',
+  'member.billing.paymentStatus.unknown':
+    'The payment provider reports a status this page cannot show',
+  'member.billing.renewalLabel': 'Renewal',
+  'member.billing.renewal.ends': 'Ends when the paid period ends; it will not renew',
+  'member.billing.renewal.renews': 'Renews automatically at the end of each paid period',
   'member.billing.loading': 'Loading billing status…',
   'member.billing.settleWithProvider':
     'Your subscription is still open with the payment provider, but this period\'s payment hasn\'t gone through. Choose "Manage billing with the payment provider" to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.',
