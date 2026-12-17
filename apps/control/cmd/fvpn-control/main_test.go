@@ -134,3 +134,47 @@ func TestMain_ControlSizesItsPoolFromTheSetting(t *testing.T) {
 		t.Fatalf("run must open its one pool with db.Open(ctx, dsn, opts), where opts comes from control.PoolOptions on the configuration config.Load returned; found %d db.Open calls", opens)
 	}
 }
+
+// TestMain_ControlLogsItsBuildAtStartup reads run in main.go: the startup
+// "effective configuration" record must carry a "build" field set to
+// buildinfo.Line("fvpn-control"), so an operator can tell from the first log line
+// which release and commit is running.
+func TestMain_ControlLogsItsBuildAtStartup(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		if msg, ok := call.Args[0].(*ast.BasicLit); !ok || msg.Value != `"effective configuration"` {
+			return true
+		}
+		for i := 1; i+1 < len(call.Args); i += 2 {
+			key, ok := call.Args[i].(*ast.BasicLit)
+			if !ok || key.Value != `"build"` {
+				continue
+			}
+			value, ok := call.Args[i+1].(*ast.CallExpr)
+			if !ok || len(value.Args) != 1 {
+				continue
+			}
+			s, ok := value.Fun.(*ast.SelectorExpr)
+			if !ok {
+				continue
+			}
+			pkg, ok := s.X.(*ast.Ident)
+			arg, argOK := value.Args[0].(*ast.BasicLit)
+			if ok && argOK && pkg.Name == "buildinfo" && s.Sel.Name == "Line" && arg.Value == `"fvpn-control"` {
+				found++
+			}
+		}
+		return true
+	})
+	if found != 1 {
+		t.Fatalf("main.go logs the build on the effective configuration record %d times, want 1", found)
+	}
+}

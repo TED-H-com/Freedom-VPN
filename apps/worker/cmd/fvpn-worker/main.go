@@ -13,6 +13,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/db/poolmetrics"
+	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -38,7 +39,7 @@ func run(log *slog.Logger) error {
 	if e != nil {
 		return e
 	}
-	log.Info("effective configuration", "config", c.Effective())
+	log.Info("effective configuration", "build", buildinfo.Line("fvpn-worker"), "config", c.Effective())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	maxConns, e := worker.PoolSize(c.WorkerConcurrency)

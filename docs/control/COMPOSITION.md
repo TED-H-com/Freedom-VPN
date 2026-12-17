@@ -121,6 +121,13 @@ event names, never secrets or configuration values. A failed setting can return
 `config.SettingError`; the binary logs only its setting name, not the wrapped
 error or file contents. Members uses this for `members_config_file`.
 
+The first record each process writes, `effective configuration`, also carries a
+`build` field from `pkg/buildinfo`, for example
+`fvpn-control v1.4.0 (commit 0123456789ab)`. A `modified` note there means the binary
+was built from a checkout with uncommitted changes, so it is not a release build.
+`TestMain_ControlLogsItsBuildAtStartup` and `TestMain_WorkerLogsItsBuildAtStartup`
+keep the field on both binaries.
+
 | Central `Config` Setting | Domain | Required Inner Settings | Purpose |
 |---|---|---|---|
 | `members_config_file` | `members` | Provider/entitlement/device settings (`internal/config/members.go`) | Billing, entitlements, and member device provisioning. |
