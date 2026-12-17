@@ -162,3 +162,42 @@ func TestMain_WorkerVersionPrintsTheBuildAndStops(t *testing.T) {
 		t.Fatalf("-version wrote log records: %q", logs.String())
 	}
 }
+
+// TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging runs
+// fvpn-worker -check-config: it prints one line per setting to standard output,
+// writes no log records, and returns the error main turns into exit status 1
+// without logging; an unreadable configuration stops it after one line.
+func TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	runCheck := func(t *testing.T, args ...string) string {
+		t.Helper()
+		flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-worker", flag.ContinueOnError)
+		os.Args = append([]string{"fvpn-worker", "-check-config"}, args...)
+		var out, logs bytes.Buffer
+		if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); !errors.Is(err, errCheckFailed) {
+			t.Fatalf("-check-config returned %v, want errCheckFailed", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("-check-config wrote log records: %q", logs.String())
+		}
+		return out.String()
+	}
+	absent := filepath.Join(t.TempDir(), "absent")
+	t.Setenv("FVPN_DATABASE_URL_FILE", absent)
+	if out := runCheck(t, "-config", absent+".json"); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\n" {
+		t.Fatalf("unreadable configuration printed:\n%s", out)
+	}
+	out := runCheck(t)
+	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database_url_file: cannot read secret file\n") || !strings.Contains(out, "checks failed; fvpn-worker does not start until they pass.\n") {
+		t.Fatalf("configuration with absent files printed:\n%s", out)
+	}
+	source, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit := strings.Index(string(source), "if errors.Is(err, errCheckFailed) {\n\t\t\tos.Exit(1)\n\t\t}")
+	if exit < 0 || exit > strings.Index(string(source), "log.Error(") {
+		t.Fatal("main must exit 1 on errCheckFailed before it logs anything")
+	}
+}

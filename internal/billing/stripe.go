@@ -39,19 +39,31 @@ type Stripe struct {
 	now       func() time.Time
 }
 
-func NewStripe(c StripeConfig) (*Stripe, error) {
-	read := func(path string) ([]byte, error) {
-		f, err := os.Open(path)
-		if err != nil {
-			return nil, ErrProvider
-		}
-		defer f.Close()
-		b, err := io.ReadAll(io.LimitReader(f, 4097))
-		if err != nil || len(b) > 4096 || len(strings.TrimSpace(string(b))) == 0 {
-			return nil, ErrProvider
-		}
-		return []byte(strings.TrimSpace(string(b))), nil
+// readSecret reads a Stripe key or webhook secret file: readable, at most 4096
+// bytes, and not empty once surrounding space is trimmed.
+func readSecret(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, ErrProvider
 	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 4097))
+	if err != nil || len(b) > 4096 || len(strings.TrimSpace(string(b))) == 0 {
+		return nil, ErrProvider
+	}
+	return []byte(strings.TrimSpace(string(b))), nil
+}
+
+// CheckSecretFile reports whether NewStripe would accept path as a key or
+// webhook secret file. It keeps nothing it reads.
+func CheckSecretFile(path string) error {
+	b, err := readSecret(path)
+	clear(b)
+	return err
+}
+
+func NewStripe(c StripeConfig) (*Stripe, error) {
+	read := readSecret
 	key, err := read(c.APIKeyFile)
 	if err != nil {
 		return nil, err

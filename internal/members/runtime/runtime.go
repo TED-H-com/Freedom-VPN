@@ -4,6 +4,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -91,27 +92,7 @@ func FairUse(pool *pgxpool.Pool) httpadapter.FairUseTiers {
 // service from a validated members configuration, as control and the worker
 // use them. fvpn-billing-inventory uses it to queue replays.
 func NewBilling(pool *pgxpool.Pool, c config.Members, engine *entitlement.Store) (*billing.Service, error) {
-	if c.LiveMode == nil {
-		return nil, errors.New("live_mode required")
-	}
-	provider, e := billing.NewStripe(billing.StripeConfig{APIKeyFile: c.APIKeyFile, WebhookSecretFiles: c.WebhookSecretFiles, LiveMode: *c.LiveMode, PortalSessionTTL: time.Duration(c.PortalTTLSeconds) * time.Second})
-	if e != nil {
-		return nil, e
-	}
-	keys := map[string][]byte{}
-	defer func() {
-		for _, key := range keys {
-			clear(key)
-		}
-	}()
-	for id, path := range c.VaultKeyFiles {
-		key, e := os.ReadFile(path)
-		if e != nil {
-			return nil, errors.New("cannot read billing vault key")
-		}
-		keys[id] = key
-	}
-	vault, e := billing.NewVault(c.VaultActiveKey, keys)
+	provider, vault, e := billingParts(c)
 	if e != nil {
 		return nil, e
 	}
@@ -129,4 +110,68 @@ func WithCompiler(ctx context.Context, compiler Compiler) context.Context {
 func CompilerFromContext(ctx context.Context) Compiler {
 	compiler, _ := ctx.Value(compilerContextKey{}).(Compiler)
 	return compiler
+}
+
+// billingParts builds the Stripe client and the payload vault from c and the
+// files it names. Neither needs the database or the network.
+func billingParts(c config.Members) (*billing.Stripe, *billing.Vault, error) {
+	if c.LiveMode == nil {
+		return nil, nil, errors.New("live_mode required")
+	}
+	provider, e := billing.NewStripe(billing.StripeConfig{APIKeyFile: c.APIKeyFile, WebhookSecretFiles: c.WebhookSecretFiles, LiveMode: *c.LiveMode, PortalSessionTTL: time.Duration(c.PortalTTLSeconds) * time.Second})
+	if e != nil {
+		return nil, nil, e
+	}
+	keys := map[string][]byte{}
+	defer func() {
+		for _, key := range keys {
+			clear(key)
+		}
+	}()
+	for id, path := range c.VaultKeyFiles {
+		key, e := os.ReadFile(path)
+		if e != nil {
+			return nil, nil, &config.SettingError{Name: "vault_key_files", Err: errors.New("cannot read billing vault key")}
+		}
+		keys[id] = key
+	}
+	vault, e := billing.NewVault(c.VaultActiveKey, keys)
+	if e != nil {
+		return nil, nil, &config.SettingError{Name: "vault_key_files", Err: fmt.Errorf("%w: each key must be 32 bytes and vault_active_key must name one of them", e)}
+	}
+	return provider, vault, nil
+}
+
+// CheckFiles makes the checks New makes on c and the files it names that need
+// no database or network: the entitlement settings, the Stripe key and each
+// webhook secret, the billing vault keys and the NetBird token. fvpn-control
+// and fvpn-worker run it for -check-config. A failure names the setting it
+// came from; nothing it reads is kept.
+func CheckFiles(c config.Members) error {
+	if e := c.Validate(); e != nil {
+		return e
+	}
+	ec, e := c.Entitlements()
+	if e != nil {
+		return e
+	}
+	if _, e = entitlement.NewStore(ec); e != nil {
+		return e
+	}
+	unreadable := errors.New("must be a readable file of at most 4096 bytes that is not empty")
+	if billing.CheckSecretFile(c.APIKeyFile) != nil {
+		return &config.SettingError{Name: "api_key_file", Err: unreadable}
+	}
+	for i, path := range c.WebhookSecretFiles {
+		if billing.CheckSecretFile(path) != nil {
+			return &config.SettingError{Name: fmt.Sprintf("webhook_secret_files[%d]", i), Err: unreadable}
+		}
+	}
+	if _, _, e = billingParts(c); e != nil {
+		return e
+	}
+	if _, e = netbird.TokenFile(c.NetBirdTokenFile).Token(context.Background()); e != nil {
+		return &config.SettingError{Name: "netbird_token_file", Err: errors.New("cannot read NetBird token")}
+	}
+	return nil
 }

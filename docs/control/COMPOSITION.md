@@ -133,6 +133,33 @@ before reading configuration or secrets, so an operator can check an installed
 binary before restarting the service. `TestMain_ControlVersionPrintsTheBuildAndStops`
 and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
 
+`fvpn-control -check-config` and `fvpn-worker -check-config` read the same
+configuration and run the file checks a real start makes, without the database
+or the network, then exit. Each setting gets one line: `ok`, `skip` with why, or
+`FAIL` with the setting and a one-line reason. A count follows, then a line on
+what only a real start reaches: the database, the identity provider, NetBird,
+Stripe, and control's listening addresses or the worker's threat feeds. The exit
+status is 0 when every check passes and 1 when any fails, and nothing is logged.
+Run it after editing a configuration file and before restarting the service,
+because a failed start logs only the setting name.
+
+Control checks its own settings, `database_url_file`, `oidc_secret_file` (skipped
+when unset), the TLS pair, `agent_ca_file`, and the members, nodes, policies and
+usage files. The worker checks `database_url_file`, `worker_concurrency` against
+the pool, and the members, DNS, nodes, policies and usage files. Inside a domain
+file the reason names the inner setting: the members file checks the payment key
+and webhook secret files, the vault keys and the NetBird token; the nodes file
+checks the NetBird token, the signing vault, the node CA against its key, retired
+CAs and release origins; the usage file opens its signing vault. Both binaries
+share these checks with startup through `CheckFiles` in
+`internal/members/runtime` and `internal/nodes/httpwire`.
+`TestAPI01_ControlCheckConfigPassesACompleteConfiguration`,
+`TestAPI01_ControlCheckConfigNamesEachFailingSetting`,
+`TestAPI01_WorkerCheckConfigNamesEachFailingSetting`,
+`TestMain_ControlCheckConfigPrintsEachSettingAndFailsWithoutLogging` and
+`TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging` break one
+file at a time and check that only its line fails and no secret is printed.
+
 Both services ship as systemd units in `deploy/central/systemd/`:
 `fvpn-control.service` and `fvpn-worker.service`. Each file is, byte for byte,
 the unit printed in the deploy guide's section on starting the services under
