@@ -407,6 +407,18 @@ reads `開啟節點頁面` / `Open node page`. The update target column is heade
 `TestNODE01_*` and `TestUPD02_*` in
 `src/pages/__tests__/admin_unnamed_nodes.test.tsx` cover both languages.
 
+### 9i. Update batch details (§18.1, UPD02)
+
+The update batch card is headed `更新批次進度` / `Update batch progress` and
+says when the batch started and who started it (`由您於 … 開始` /
+`Started … by you` for the signed-in administrator, otherwise the
+administrator's ID), the reason given (`未記錄原因` / `No reason recorded` when
+it is empty), whether nodes restart their data-plane service during the update,
+when the batch last changed, and its ID once as a reference. The node page links
+to its batch as `開啟更新批次` / `Open update batch` rather than by the batch's
+ID. `TestUPD02_*` in `src/pages/__tests__/admin_batch_details.test.tsx` cover
+both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

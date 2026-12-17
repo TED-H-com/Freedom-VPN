@@ -14,6 +14,7 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
+import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
@@ -50,6 +51,7 @@ const UPDATE_HEALTH_CHECK_KEYS: ReadonlyArray<keyof UpdateHealth> = [
 
 export function AdminFleetUpdatesPage(): React.ReactElement {
   const { t, locale } = useI18n();
+  const { session } = useSession();
   // Each state, check and result in words; a code the portal does not know
   // shows as control reports it.
   const inWords = (label: ReturnType<typeof updateStateLabel>, code: string): string =>
@@ -497,7 +499,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             }}
           >
             <div>
-              <h2>{t('admin.updates.batchTitle', { batchId: batch.batch_id })}</h2>
+              <h2>{t('admin.updates.batchTitle')}</h2>
               <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
                 <span data-testid="batch-release">
                   {t('admin.updates.batchRelease', {
@@ -515,6 +517,45 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                     targetCount: batch.target_count,
                   })}
                 </span>
+              </div>
+              <div
+                style={{
+                  fontSize: '0.85rem',
+                  color: 'var(--color-text-muted)',
+                  marginTop: '0.35rem',
+                }}
+                data-testid="batch-details"
+              >
+                <div data-testid="batch-started">
+                  {batch.created_by === session?.admin_id
+                    ? t('admin.updates.batchStartedByYou', {
+                        time: formatLocaleWithUtc(batch.created_at, locale),
+                      })
+                    : t('admin.updates.batchStartedBy', {
+                        time: formatLocaleWithUtc(batch.created_at, locale),
+                        admin: batch.created_by,
+                      })}
+                </div>
+                <div data-testid="batch-reason">
+                  {batch.reason.trim()
+                    ? t('admin.updates.batchReason', { reason: batch.reason })
+                    : t('admin.updates.batchNoReason')}
+                </div>
+                <div data-testid="batch-restart">
+                  {t(
+                    batch.requires_service_restart
+                      ? 'admin.updates.restartRequiredYes'
+                      : 'admin.updates.restartRequiredNo',
+                  )}
+                </div>
+                <div data-testid="batch-updated-at">
+                  {t('admin.updates.batchUpdatedAt', {
+                    time: formatLocaleWithUtc(batch.updated_at, locale),
+                  })}
+                </div>
+                <div className="mono" data-testid="batch-id">
+                  {t('admin.updates.batchId', { id: batch.batch_id })}
+                </div>
               </div>
             </div>
 

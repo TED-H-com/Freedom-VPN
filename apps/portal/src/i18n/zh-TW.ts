@@ -430,7 +430,13 @@ export const zhTW = {
   'admin.updates.noApprovedRelease': '還沒有已核准的版本，所以沒有可以更新節點的版本。',
   'admin.updates.acceptedBanner':
     '已受理：已建立更新批次，正在追蹤各節點進度，尚未完成。',
-  'admin.updates.batchTitle': '更新批次進度：{batchId}',
+  'admin.updates.batchTitle': '更新批次進度',
+  'admin.updates.batchStartedBy': '由管理員 {admin} 於 {time} 開始',
+  'admin.updates.batchStartedByYou': '由您於 {time} 開始',
+  'admin.updates.batchReason': '原因：{reason}',
+  'admin.updates.batchNoReason': '未記錄原因',
+  'admin.updates.batchUpdatedAt': '最後變更：{time}',
+  'admin.updates.batchId': '批次 ID {id}',
   'admin.updates.batchRelease': '目標版本：{release}',
   'admin.updates.batchStateLabel': '批次整體狀態：{state}',
   'admin.updates.targetCountLabel': '批次節點總數：{count}',
@@ -455,6 +461,7 @@ export const zhTW = {
   'admin.updates.targetDetailPolicyGenLabel': '候選版本確認的政策世代',
   'admin.updates.targetDetailPolicyRefsLabel': '候選版本確認的政策參照',
   'admin.nodeDetail.updateEvidenceTitle': '節點更新批次目標與政策證據',
+  'admin.nodeDetail.openBatch': '開啟更新批次',
   'admin.nodeDetail.updateBatchUnreadable':
     '無法載入更新批次，因此這個節點的更新證據目前未知。',
 

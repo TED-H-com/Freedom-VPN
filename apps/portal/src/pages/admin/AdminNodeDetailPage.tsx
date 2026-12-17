@@ -919,7 +919,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 style={{ fontSize: '0.8rem' }}
                 data-testid="node-detail-batch-link"
               >
-                {node.update.batch_id} →
+                {t('admin.nodeDetail.openBatch')} →
               </Link>
             )}
           </div>

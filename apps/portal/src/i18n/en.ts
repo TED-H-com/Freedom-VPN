@@ -458,7 +458,13 @@ export const en: Record<TranslationKey, string> = {
     'No release is approved yet, so there is nothing to update the nodes to.',
   'admin.updates.acceptedBanner':
     "Accepted: the update batch is created and each node's progress is tracked here; it is not done yet.",
-  'admin.updates.batchTitle': 'Update batch progress: {batchId}',
+  'admin.updates.batchTitle': 'Update batch progress',
+  'admin.updates.batchStartedBy': 'Started {time} by administrator {admin}',
+  'admin.updates.batchStartedByYou': 'Started {time} by you',
+  'admin.updates.batchReason': 'Reason: {reason}',
+  'admin.updates.batchNoReason': 'No reason recorded',
+  'admin.updates.batchUpdatedAt': 'Last changed {time}',
+  'admin.updates.batchId': 'Batch ID {id}',
   'admin.updates.batchRelease': 'Target release: {release}',
   'admin.updates.batchStateLabel': 'Batch state: {state}',
   'admin.updates.targetCountLabel': 'Nodes in this batch: {count}',
@@ -485,6 +491,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.targetDetailPolicyRefsLabel':
     'Policy references confirmed by the candidate',
   'admin.nodeDetail.updateEvidenceTitle': 'Node update target & policy evidence',
+  'admin.nodeDetail.openBatch': 'Open update batch',
   'admin.nodeDetail.updateBatchUnreadable':
     "The update batch could not be loaded, so this node's update evidence is unknown.",
 
