@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiClient, type AuditEvent } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { OperationBanner } from '../../components/common/OperationBanner';
 import { PageNumber } from '../../components/common/PageNumber';
 import { type TranslateFn, useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
@@ -122,6 +123,31 @@ export function AdminAuditPage(): React.ReactElement {
   });
   const scopeLabel = scope ? auditResourceLabel(scope.type) : null;
 
+  // A recorded change that control carried out in the background names its
+  // operation. The admin can open that operation to see each step, such as
+  // a member's new access reaching NetBird and the exit nodes.
+  const [openProgress, setOpenProgress] = useState<{
+    operationId: string;
+    action: string;
+  } | null>(null);
+  const progressHeadingRef = useRef<HTMLHeadingElement>(null);
+  const progressOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const operationQuery = useQuery({
+    queryKey: ['admin', 'operation', openProgress?.operationId ?? null],
+    queryFn: () => apiClient.getOperation(openProgress?.operationId ?? ''),
+    enabled: openProgress !== null,
+  });
+  useEffect(() => {
+    if (openProgress !== null) {
+      progressHeadingRef.current?.focus();
+    }
+  }, [openProgress]);
+  const closeProgress = () => {
+    setOpenProgress(null);
+    progressOpenerRef.current?.focus();
+    progressOpenerRef.current = null;
+  };
+
   const allItems = auditQuery.data?.items ?? [];
   const nextCursor = auditQuery.data?.next_cursor ?? null;
   const filtered = allItems.filter((evt) => {
@@ -153,6 +179,37 @@ export function AdminAuditPage(): React.ReactElement {
         testId="admin-audit-error"
         onRetry={loadRetry(auditQuery.error, auditQuery.refetch)}
       />
+
+      {openProgress && (
+        <section
+          className="card"
+          data-testid="audit-operation"
+          aria-labelledby="audit-operation-title"
+        >
+          <h2 id="audit-operation-title" tabIndex={-1} ref={progressHeadingRef}>
+            {t('admin.audit.progressTitle', { action: openProgress.action })}
+          </h2>
+          {operationQuery.isPending && (
+            <p role="status" data-testid="audit-operation-loading">
+              {t('admin.audit.progressLoading')}
+            </p>
+          )}
+          <ApiErrorAlert
+            error={operationQuery.error}
+            testId="audit-operation-error"
+            onRetry={loadRetry(operationQuery.error, operationQuery.refetch)}
+          />
+          {operationQuery.data && <OperationBanner operation={operationQuery.data} />}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            data-testid="audit-operation-close"
+            onClick={closeProgress}
+          >
+            {t('admin.audit.progressClose')}
+          </button>
+        </section>
+      )}
 
       <div className="card">
         <div className="form-grid" style={{ marginBottom: '1rem' }}>
@@ -243,6 +300,7 @@ export function AdminAuditPage(): React.ReactElement {
               const actorLabel = auditActorLabel(evt.actor.type);
               const resourceLabel = auditResourceLabel(evt.resource.type);
               const resultLabel = auditResultLabel(evt.result);
+              const actionWords = actionLabel ? t(actionLabel) : evt.action;
               return (
                 <tr
                   key={evt.audit_event_id}
@@ -263,9 +321,10 @@ export function AdminAuditPage(): React.ReactElement {
                   <td>
                     <div
                       style={{ fontWeight: 600 }}
+                      id={`audit-action-${evt.audit_event_id}`}
                       data-testid={`audit-action-${evt.audit_event_id}`}
                     >
-                      {actionLabel ? t(actionLabel) : evt.action}
+                      {actionWords}
                     </div>
                     {actionLabel && (
                       <div
@@ -290,7 +349,27 @@ export function AdminAuditPage(): React.ReactElement {
                       <div>{t('admin.audit.requestRef', { id: evt.request_id })}</div>
                     )}
                     {evt.operation_id && (
-                      <div>{t('admin.audit.operationRef', { id: evt.operation_id })}</div>
+                      <div>
+                        <div>
+                          {t('admin.audit.operationRef', { id: evt.operation_id })}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}
+                          data-testid={`audit-operation-btn-${evt.audit_event_id}`}
+                          aria-describedby={`audit-action-${evt.audit_event_id}`}
+                          onClick={(e) => {
+                            const operationId = evt.operation_id;
+                            if (operationId) {
+                              progressOpenerRef.current = e.currentTarget;
+                              setOpenProgress({ operationId, action: actionWords });
+                            }
+                          }}
+                        >
+                          {t('admin.audit.showProgress')}
+                        </button>
+                      </div>
                     )}
                     {!evt.request_id && !evt.operation_id && t('common.none')}
                   </td>

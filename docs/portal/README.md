@@ -489,6 +489,19 @@ answers `target_state` as control does. `TestUPD02_*` in
 `src/pages/__tests__/admin_fleet_retry_offer.test.tsx` and
 `src/lib/__tests__/batch_target.test.ts` cover both languages.
 
+### 9o. Follow a change to its last step from the audit log (§18.1, SEC01, ENT01)
+
+A change that control carries out in the background, such as suspending a
+member or publishing a node, names its operation in the audit log. Each such
+row offers `查看處理進度` / `Show progress`, which reads the operation
+(`GET /admin/operations/{operation_id}`) and lists every step in words: for a
+member, whether the new access reached NetBird (`netbird`) and the exit nodes
+(`nodes`). This is how the member page's "view access sync" works: the member
+page opens its own audit history (9j), and each change there shows its
+progress. The member page also says when control last recalculated the
+member's access (`entitlement.computed_at`). `TestSEC01_*` and `TestENT01_*` in
+`src/pages/__tests__/admin_audit_progress.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

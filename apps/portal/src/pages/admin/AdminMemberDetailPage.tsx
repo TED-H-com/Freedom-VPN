@@ -371,6 +371,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
               {t('admin.memberDetail.cancelsAtPeriodEnd')}
             </div>
           )}
+          <div data-testid="member-entitlement-computed-at">
+            {t('admin.memberDetail.entitlementComputedAt', {
+              time: formatLocaleWithUtc(m.entitlement.computed_at, locale),
+            })}
+          </div>
         </div>
       </section>
 
