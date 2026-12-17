@@ -2,7 +2,7 @@ import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AppLayout } from './components/layout/AppLayout';
-import { RoleGuard } from './components/layout/RoleGuard';
+import { RoleGuard, SessionCheckInProgress } from './components/layout/RoleGuard';
 import { useSession } from './context/SessionContext';
 import { NotFoundPage } from './pages/common/NotFoundPage';
 import { AdminAddNodePage } from './pages/admin/AdminAddNodePage';
@@ -27,12 +27,19 @@ import { MemberGettingStartedPage } from './pages/member/MemberGettingStartedPag
 import { MemberServicePage } from './pages/member/MemberServicePage';
 import { MemberUsagePage } from './pages/member/MemberUsagePage';
 
+// The start address waits for the sign-in check, so a member is never sent to
+// the administrator pages while it runs. A signed-in administrator goes to the
+// administrator pages; everyone else goes to the member pages, where signing in
+// asks for a member session. Administrators sign in from /admin.
 function RootRedirect(): React.ReactElement {
-  const { session } = useSession();
-  if (session?.role === 'member') {
-    return <Navigate to="/member" replace />;
+  const { session, isLoading } = useSession();
+  if (isLoading) {
+    return <SessionCheckInProgress />;
   }
-  return <Navigate to="/admin" replace />;
+  if (session?.authenticated && session.role === 'admin') {
+    return <Navigate to="/admin" replace />;
+  }
+  return <Navigate to="/member" replace />;
 }
 
 export function AppRoutes(): React.ReactElement {

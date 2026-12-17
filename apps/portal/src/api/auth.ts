@@ -46,6 +46,21 @@ export function inferRoleFromPath(pathname?: string): SessionRole | undefined {
   return undefined;
 }
 
+/**
+ * The role a session check asks for on this page. The start address asks for
+ * the member session: with one role signed in, control answers with that role
+ * whatever is asked, and with both signed in it would refuse a check that
+ * names neither, so the start address picks the member pages.
+ */
+export function sessionRoleForPath(pathname?: string): SessionRole | undefined {
+  const path =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  if (path === '/' || path === '') {
+    return 'member';
+  }
+  return inferRoleFromPath(path);
+}
+
 export function getAuthBaseUrl(override?: string): string {
   const raw = override ?? import.meta.env.VITE_AUTH_BASE_URL ?? DEFAULT_AUTH_BASE_URL;
   const trimmed = raw.trim().replace(/\/+$/, '');
@@ -160,7 +175,7 @@ export async function getAuthSession(
   role?: SessionRole,
 ): Promise<AuthSession> {
   const base = getAuthBaseUrl(authBaseUrl);
-  const effectiveRole = role ?? inferRoleFromPath();
+  const effectiveRole = role ?? sessionRoleForPath();
   const query = effectiveRole ? `?role=${encodeURIComponent(effectiveRole)}` : '';
   let response: Response;
   let text: string;

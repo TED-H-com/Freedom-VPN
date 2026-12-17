@@ -5,6 +5,21 @@ import { ApiErrorAlert } from '../common/ApiErrorAlert';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 
+/** Shown while the portal checks whether the browser is signed in. */
+export function SessionCheckInProgress(): React.ReactElement {
+  const { t } = useI18n();
+  return (
+    <div
+      className="card"
+      role="status"
+      aria-live="polite"
+      data-testid="session-check-in-progress"
+    >
+      {t('auth.loadingSession')}
+    </div>
+  );
+}
+
 interface RoleGuardProps {
   requiredRole: SessionRole;
   children: React.ReactNode;
@@ -21,11 +36,7 @@ export function RoleGuard({
   const currentRelativePath = `${location.pathname}${location.search}${location.hash}`;
 
   if (isLoading) {
-    return (
-      <div className="card" role="status" aria-live="polite">
-        {t('auth.loadingSession')}
-      </div>
-    );
+    return <SessionCheckInProgress />;
   }
 
   // Only a refused sign-in means the browser is signed out; no answer, or a
