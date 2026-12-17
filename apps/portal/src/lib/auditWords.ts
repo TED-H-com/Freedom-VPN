@@ -149,6 +149,33 @@ export function auditResourceFilter(value: string | null): ResourceType | null {
 const RESOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * True for a whole ID as control records it. Control filters the audit log by
+ * request ID and actor ID only when given the whole ID.
+ */
+export function isWholeId(value: string): boolean {
+  return RESOURCE_ID.test(value);
+}
+
+/**
+ * The start of a local calendar day, from a date field's YYYY-MM-DD, as the
+ * UTC time control takes for occurred_from and occurred_to. plusDays 1 gives
+ * the start of the next day, so an until date includes its whole day. Null for
+ * a value that is not a day control can take.
+ */
+export function localDayStartUtc(day: string, plusDays = 0): string | null {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!parts) return null;
+  const start = new Date(
+    Number(parts[1]),
+    Number(parts[2]) - 1,
+    Number(parts[3]) + plusDays,
+  );
+  const year = start.getUTCFullYear();
+  if (Number.isNaN(start.getTime()) || year < 1 || year > 9999) return null;
+  return start.toISOString().replace('.000Z', 'Z');
+}
+
+/**
  * The one record an address limits the audit log to, or null. Control takes
  * a record ID only as a UUID, and the page names the record by its type, so
  * an ID without a known type, or one that is not a UUID, limits nothing.

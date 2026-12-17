@@ -541,6 +541,22 @@ yet, and a filter with no match says so (`nodes-empty-row`,
 `src/pages/__tests__/admin_list_search_and_empty.test.tsx` cover both
 languages.
 
+### 9s. Audit log search (§18.1, SEC01)
+
+The audit log is paged, so its search box looks only at the events on the
+page on screen and says so in its label. A request ID, an actor ID and a
+from and until date go to control instead (`request_id`, `actor_id`,
+`occurred_from`, `occurred_to`), which searches the whole log: the request ID
+an error message shows finds its event wherever it is. The dates are the
+browser's local days, sent as the start of the from day and of the day after
+the until day. The portal sends an ID only once it is whole and sends nothing
+while the until date is before the from date, and says what to fix beside the
+field (`audit-request-id-problem`, `audit-actor-id-problem`,
+`audit-dates-problem`). Changing any of these starts again from the first
+page, since control refuses a page token made for other filters.
+`TestSEC01_*` in `src/pages/__tests__/admin_audit_search.test.tsx` cover both
+languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

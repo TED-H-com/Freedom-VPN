@@ -682,7 +682,16 @@ export const en: Record<TranslationKey, string> = {
   'admin.audit.subtitle':
     'Read-only history of configuration and permission changes, with sensitive data removed. Entries are only ever added; there is no delete button.',
   'admin.audit.filter.resource': 'Filter by resource type',
-  'admin.audit.filter.search': 'Search request ID, actor or action',
+  'admin.audit.filter.search': 'Search this page by request ID, actor or action',
+  'admin.audit.filter.requestId': 'Request ID',
+  'admin.audit.filter.actorId': 'Actor ID',
+  'admin.audit.filter.from': 'From date',
+  'admin.audit.filter.until': 'Until date',
+  'admin.audit.filter.idInvalid':
+    'Enter the whole ID, as an error message or this log shows it.',
+  'admin.audit.filter.datesReversed': 'The until date is before the from date.',
+  'admin.audit.filter.scopeHint':
+    'The request ID, actor ID and dates search the whole log. The search box looks only at the events on this page.',
   'admin.audit.col.time': 'Occurred at',
   'admin.audit.col.actor': 'Actor / Role',
   'admin.audit.col.action': 'Action / Resource',

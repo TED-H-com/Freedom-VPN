@@ -16,6 +16,8 @@ import {
   auditResourceLabel,
   auditResourceScope,
   auditResultLabel,
+  isWholeId,
+  localDayStartUtc,
   type AuditChangeValue,
 } from '../../lib/auditWords';
 import { loadRetry } from '../../lib/loadRetry';
@@ -86,6 +88,12 @@ export function AdminAuditPage(): React.ReactElement {
   const [resourceFilter, setResourceFilter] = useState(initialResourceFilter);
   const [search, setSearch] = useState('');
   const [cursor, setCursor] = useState<string | undefined>(undefined);
+  // Control searches the whole log by a whole request ID, a whole actor ID
+  // and a period. The search box above them looks only at the shown page.
+  const [requestIdText, setRequestIdText] = useState('');
+  const [actorIdText, setActorIdText] = useState('');
+  const [fromDay, setFromDay] = useState('');
+  const [untilDay, setUntilDay] = useState('');
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
 
   // An address from a node or member page limits the log to that one record.
@@ -112,14 +120,43 @@ export function AdminAuditPage(): React.ReactElement {
     }
   }, [searchParams, resourceFilter, scope]);
 
+  const requestId = requestIdText.trim().toLowerCase();
+  const actorId = actorIdText.trim().toLowerCase();
+  const requestIdBad = requestId !== '' && !isWholeId(requestId);
+  const actorIdBad = actorId !== '' && !isWholeId(actorId);
+  const occurredFrom = fromDay ? localDayStartUtc(fromDay) : null;
+  const occurredTo = untilDay ? localDayStartUtc(untilDay, 1) : null;
+  const datesReversed =
+    occurredFrom !== null && occurredTo !== null && occurredFrom >= occurredTo;
+  const filtersBlocked = requestIdBad || actorIdBad || datesReversed;
+  const restartPaging = () => {
+    setCursor(undefined);
+    setCursorHistory([]);
+  };
+
   const auditQuery = useQuery({
-    queryKey: ['admin', 'audit', resourceFilter, scope?.id ?? null, cursor],
+    queryKey: [
+      'admin',
+      'audit',
+      resourceFilter,
+      scope?.id ?? null,
+      requestId,
+      actorId,
+      occurredFrom,
+      occurredTo,
+      cursor,
+    ],
     queryFn: () =>
       apiClient.listAuditEvents({
         resource_type: auditResourceFilter(resourceFilter) ?? undefined,
         resource_id: scope?.id,
+        request_id: requestId || undefined,
+        actor_id: actorId || undefined,
+        occurred_from: occurredFrom ?? undefined,
+        occurred_to: occurredTo ?? undefined,
         cursor,
       }),
+    enabled: !filtersBlocked,
   });
   const scopeLabel = scope ? auditResourceLabel(scope.type) : null;
 
@@ -252,7 +289,102 @@ export function AdminAuditPage(): React.ReactElement {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="audit-request-id">{t('admin.audit.filter.requestId')}</label>
+            <input
+              id="audit-request-id"
+              className="mono"
+              value={requestIdText}
+              aria-invalid={requestIdBad}
+              aria-describedby={requestIdBad ? 'audit-request-id-problem' : undefined}
+              onChange={(e) => {
+                setRequestIdText(e.target.value);
+                restartPaging();
+              }}
+            />
+            {requestIdBad && (
+              <div
+                id="audit-request-id-problem"
+                className="text-danger"
+                style={{ fontSize: '0.85rem' }}
+                data-testid="audit-request-id-problem"
+              >
+                {t('admin.audit.filter.idInvalid')}
+              </div>
+            )}
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="audit-actor-id">{t('admin.audit.filter.actorId')}</label>
+            <input
+              id="audit-actor-id"
+              className="mono"
+              value={actorIdText}
+              aria-invalid={actorIdBad}
+              aria-describedby={actorIdBad ? 'audit-actor-id-problem' : undefined}
+              onChange={(e) => {
+                setActorIdText(e.target.value);
+                restartPaging();
+              }}
+            />
+            {actorIdBad && (
+              <div
+                id="audit-actor-id-problem"
+                className="text-danger"
+                style={{ fontSize: '0.85rem' }}
+                data-testid="audit-actor-id-problem"
+              >
+                {t('admin.audit.filter.idInvalid')}
+              </div>
+            )}
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="audit-from-day">{t('admin.audit.filter.from')}</label>
+            <input
+              id="audit-from-day"
+              type="date"
+              value={fromDay}
+              onChange={(e) => {
+                setFromDay(e.target.value);
+                restartPaging();
+              }}
+            />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label htmlFor="audit-until-day">{t('admin.audit.filter.until')}</label>
+            <input
+              id="audit-until-day"
+              type="date"
+              value={untilDay}
+              aria-invalid={datesReversed}
+              aria-describedby={datesReversed ? 'audit-dates-problem' : undefined}
+              onChange={(e) => {
+                setUntilDay(e.target.value);
+                restartPaging();
+              }}
+            />
+            {datesReversed && (
+              <div
+                id="audit-dates-problem"
+                className="text-danger"
+                style={{ fontSize: '0.85rem' }}
+                data-testid="audit-dates-problem"
+              >
+                {t('admin.audit.filter.datesReversed')}
+              </div>
+            )}
+          </div>
         </div>
+        <p
+          className="text-muted"
+          style={{ marginTop: 0 }}
+          data-testid="audit-filter-hint"
+        >
+          {t('admin.audit.filter.scopeHint')}
+        </p>
 
         {scope && (
           <div

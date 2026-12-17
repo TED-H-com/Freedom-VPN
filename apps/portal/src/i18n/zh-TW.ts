@@ -632,7 +632,15 @@ export const zhTW = {
   'admin.audit.subtitle':
     '唯讀、已去除敏感資料的設定與權限變更歷史，只會新增，不提供刪除紀錄的按鈕。',
   'admin.audit.filter.resource': '資源類型篩選',
-  'admin.audit.filter.search': '搜尋請求追蹤 ID、操作者或動作',
+  'admin.audit.filter.search': '在本頁搜尋請求追蹤 ID、操作者或動作',
+  'admin.audit.filter.requestId': '請求追蹤 ID',
+  'admin.audit.filter.actorId': '操作者 ID',
+  'admin.audit.filter.from': '起始日期',
+  'admin.audit.filter.until': '結束日期',
+  'admin.audit.filter.idInvalid': '請輸入完整 ID，即錯誤訊息或本紀錄顯示的 ID。',
+  'admin.audit.filter.datesReversed': '結束日期早於起始日期。',
+  'admin.audit.filter.scopeHint':
+    '請求追蹤 ID、操作者 ID 與日期會搜尋整份紀錄；搜尋框只查看本頁的事件。',
   'admin.audit.col.time': '發生時間',
   'admin.audit.col.actor': '操作者 ／ 角色',
   'admin.audit.col.action': '動作 ／ 資源',

@@ -2182,6 +2182,35 @@ export const handlers = [
     if (resourceId) {
       items = items.filter((e) => e.resource.id === resourceId);
     }
+    // Control matches a whole request ID or actor ID and an occurred_from
+    // (inclusive) to occurred_to (exclusive) period.
+    const requestId = url.searchParams.get('request_id');
+    const actorId = url.searchParams.get('actor_id');
+    const occurredFrom = url.searchParams.get('occurred_from');
+    const occurredTo = url.searchParams.get('occurred_to');
+    if (
+      occurredFrom &&
+      occurredTo &&
+      Date.parse(occurredFrom) >= Date.parse(occurredTo)
+    ) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'Time range must be increasing.',
+      );
+    }
+    if (requestId) {
+      items = items.filter((e) => e.request_id === requestId);
+    }
+    if (actorId) {
+      items = items.filter((e) => e.actor.id === actorId);
+    }
+    if (occurredFrom) {
+      items = items.filter((e) => Date.parse(e.occurred_at) >= Date.parse(occurredFrom));
+    }
+    if (occurredTo) {
+      items = items.filter((e) => Date.parse(e.occurred_at) < Date.parse(occurredTo));
+    }
     return HttpResponse.json({
       items,
       next_cursor: null,
