@@ -919,6 +919,27 @@ closed account shows neither explanation, since it offers neither step.
 `TestMEM03_SuspendedMemberPageSaysWhenResumingGivesAccessBack_*` in
 `src/pages/__tests__/admin_member_suspension.test.tsx` check it.
 
+### 9zo. The member list gives a member access for a limited time from its row (§18.1, ENT01)
+
+Each row of a member whose account is open also offers "Give access",
+whether or not the member is suspended, and names its member for a screen
+reader. The row's dialog names the member by ID and email address and says
+what a grant does, in the member page's words (section 9zn). The end field
+starts 14 days ahead in UTC, as on the member page, and shows the typed time
+on the operator's own clock. Nothing is sent until the end is a UTC time in
+the form `2027-01-31T00:00:00Z` and the operator has typed a reason; the
+dialog says which one is missing next to its field. "Give access until then"
+sends the grant with its end and reason; "Cancel" or Escape closes the
+dialog without sending anything and puts focus back on the row's button. For
+a suspended member, the dialog says that the grant gives exit access only
+after an administrator resumes them, and only until its end time. When
+control accepts the grant, the list says so above the table with the
+progress panel, and the row shows the member's new end of service once
+control has applied it. If control refuses, for example because the account
+was closed after the list was read, the dialog stays open and says why. A
+closed account offers no grant (section 9l). `TestENT01_*` in
+`src/pages/__tests__/admin_member_list_grant.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

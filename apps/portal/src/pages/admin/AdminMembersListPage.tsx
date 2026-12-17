@@ -9,6 +9,7 @@ import {
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
+import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { MemberTierBadge } from '../../components/common/MemberTierBadge';
 import { ModalDialog } from '../../components/common/ModalDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
@@ -30,14 +31,15 @@ import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
 
 // What a row offers: suspending a member who is not suspended, or resuming
-// one who is, in the member page's own words. A closed account offers
-// neither, as on its member page.
+// one who is, and access for a limited time, in the member page's own words.
+// A closed account offers none of them, as on its member page.
 interface RowAction {
-  kind: 'suspend' | 'resume';
+  kind: 'suspend' | 'resume' | 'grant';
   button: TranslationKey;
   title: TranslationKey;
   explain: TranslationKey;
   confirm: TranslationKey;
+  reasonLabel: TranslationKey;
 }
 
 const SUSPEND: RowAction = {
@@ -46,6 +48,7 @@ const SUSPEND: RowAction = {
   title: 'admin.members.rowAction.suspendTitle',
   explain: 'admin.members.rowAction.suspendExplain',
   confirm: 'admin.memberDetail.suspendBtn',
+  reasonLabel: 'admin.memberDetail.suspendReasonLabel',
 };
 
 const RESUME: RowAction = {
@@ -54,13 +57,37 @@ const RESUME: RowAction = {
   title: 'admin.members.rowAction.resumeTitle',
   explain: 'admin.members.rowAction.resumeExplain',
   confirm: 'admin.memberDetail.resumeBtn',
+  reasonLabel: 'admin.memberDetail.suspendReasonLabel',
 };
 
-function rowActionFor(member: MemberSummary): RowAction | null {
+// A grant is offered whether or not the member is suspended, as on the member
+// page; the dialog says when a suspension keeps it from giving access.
+const GRANT: RowAction = {
+  kind: 'grant',
+  button: 'admin.members.rowAction.grantBtn',
+  title: 'admin.members.rowAction.grantTitle',
+  explain: 'admin.memberDetail.grantExplain',
+  confirm: 'admin.memberDetail.grantSubmitBtn',
+  reasonLabel: 'admin.memberDetail.grantReason',
+};
+
+function rowActionsFor(member: MemberSummary): RowAction[] {
   if (member.account_status === 'closed') {
-    return null;
+    return [];
   }
-  return member.entitlement.admin_suspended ? RESUME : SUSPEND;
+  return [member.entitlement.admin_suspended ? RESUME : SUSPEND, GRANT];
+}
+
+// The end the member page starts from: 14 days ahead, in UTC to the second.
+function defaultGrantEnd(): string {
+  return new Date(Date.now() + 14 * 86400_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+// The contract's form for a grant's end: an RFC 3339 time in UTC.
+const GRANT_END = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
+
+function isGrantEnd(value: string): boolean {
+  return GRANT_END.test(value) && !Number.isNaN(Date.parse(value));
 }
 
 export function AdminMembersListPage(): React.ReactElement {
@@ -68,14 +95,17 @@ export function AdminMembersListPage(): React.ReactElement {
   const queryClient = useQueryClient();
   const memberName = (member: MemberSummary): string =>
     member.display_name ?? t('admin.members.noName');
-  // A suspension change started from a row: the member, the change, and the
-  // operation control accepted for it (none when access stays as it was).
+  // A change started from a row: the member, the change, and the operation
+  // control accepted for it (none when access stays as it was).
   const [pending, setPending] = useState<{
     member: MemberSummary;
     action: RowAction;
   } | null>(null);
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
+  // When a grant from a row ends; the reason field above is its reason.
+  const [until, setUntil] = useState('');
+  const [untilInvalid, setUntilInvalid] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<unknown>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
@@ -88,6 +118,8 @@ export function AdminMembersListPage(): React.ReactElement {
     setPending({ member, action });
     setReason('');
     setReasonMissing(false);
+    setUntil(action.kind === 'grant' ? defaultGrantEnd() : '');
+    setUntilInvalid(false);
     setSendError(null);
   };
   const closeRowAction = () => {
@@ -98,9 +130,37 @@ export function AdminMembersListPage(): React.ReactElement {
     event.preventDefault();
     if (!pending || sending) return;
     const typed = reason.trim();
-    setReasonMissing(typed === '');
-    if (typed === '') return;
     const { member, action } = pending;
+    const end = until.trim();
+    const endBad = action.kind === 'grant' && !isGrantEnd(end);
+    setReasonMissing(typed === '');
+    setUntilInvalid(endBad);
+    if (typed === '' || endBad) return;
+    if (action.kind === 'grant') {
+      setSending(true);
+      setSendError(null);
+      try {
+        // Retrying the same end and reason replays the request; a new end
+        // or reason is a new grant.
+        const operation = await apiClient.createMemberGrant(
+          member.member_id,
+          { source: 'admin_grant', valid_until: end, reason: typed },
+          `row-grant:${member.member_id}:${end}:${typed}`,
+        );
+        setPending(null);
+        setReason('');
+        setStarted({ member, operation });
+        await queryClient.invalidateQueries({ queryKey: ['admin', 'members'] });
+        await queryClient.invalidateQueries({
+          queryKey: ['admin', 'member', member.member_id],
+        });
+      } catch (err) {
+        setSendError(err);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     // The version this row was read at: a change someone made since then is
     // a conflict to reload, never silently overwritten.
     const ifMatch = `"${member.resource_version}"`;
@@ -277,9 +337,49 @@ export function AdminMembersListPage(): React.ReactElement {
               {pending.member.email ?? t('admin.members.noEmail')}
             </p>
             <p data-testid="member-row-action-explain">{t(pending.action.explain)}</p>
+            {pending.action.kind === 'grant' &&
+              pending.member.entitlement.admin_suspended && (
+                <p data-testid="member-row-grant-suspended">
+                  {t('admin.members.rowAction.grantWhileSuspended')}
+                </p>
+              )}
+            {pending.action.kind === 'grant' && (
+              <div className="form-group">
+                <label htmlFor="member-row-grant-until">
+                  {t('admin.memberDetail.grantValidUntil')}
+                </label>
+                <input
+                  id="member-row-grant-until"
+                  data-testid="member-row-grant-until"
+                  className="mono"
+                  value={until}
+                  aria-required="true"
+                  aria-invalid={untilInvalid}
+                  aria-describedby={
+                    untilInvalid
+                      ? 'member-row-grant-until-error member-row-grant-until-local'
+                      : 'member-row-grant-until-local'
+                  }
+                  disabled={sending}
+                  onChange={(event) => setUntil(event.target.value)}
+                />
+                {untilInvalid && (
+                  <div
+                    id="member-row-grant-until-error"
+                    role="alert"
+                    className="text-danger"
+                    style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}
+                    data-testid="member-row-grant-until-error"
+                  >
+                    {t('admin.members.rowAction.grantUntilInvalid')}
+                  </div>
+                )}
+                <LocalTimeHint value={until} id="member-row-grant-until-local" />
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="member-row-action-reason">
-                {t('admin.memberDetail.suspendReasonLabel')}
+                {t(pending.action.reasonLabel)}
               </label>
               <input
                 id="member-row-action-reason"
@@ -401,7 +501,7 @@ export function AdminMembersListPage(): React.ReactElement {
               </tr>
             )}
             {items.map((m) => {
-              const action = rowActionFor(m);
+              const actions = rowActionsFor(m);
               return (
                 <tr key={m.member_id} data-testid={`member-row-${m.member_id}`}>
                   <td>
@@ -495,8 +595,9 @@ export function AdminMembersListPage(): React.ReactElement {
                       >
                         {t('admin.members.manageBtn')}
                       </Link>
-                      {action && (
+                      {actions.map((action) => (
                         <button
+                          key={action.kind}
                           type="button"
                           className="btn btn-secondary btn-sm"
                           data-testid={`member-row-${action.kind}-${m.member_id}`}
@@ -508,7 +609,7 @@ export function AdminMembersListPage(): React.ReactElement {
                         >
                           {t(action.button)}
                         </button>
-                      )}
+                      ))}
                     </div>
                   </td>
                 </tr>

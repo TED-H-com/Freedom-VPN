@@ -1767,6 +1767,11 @@ export const handlers = [
     ) {
       state.memberDetail.entitlement.effective_service_end = body.valid_until;
     }
+    const summary = primaryMemberSummary();
+    if (summary && summary.member_id === memberId) {
+      summary.entitlement.effective_service_end =
+        state.memberDetail.entitlement.effective_service_end;
+    }
 
     // Like control, the operation and the audit record belong to the new
     // grant, not to the member.

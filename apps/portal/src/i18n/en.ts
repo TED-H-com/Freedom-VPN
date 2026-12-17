@@ -616,6 +616,12 @@ export const en: Record<TranslationKey, string> = {
     "All of this member's devices stop using the exits once the nodes apply the change, whatever the member has paid. A later payment does not lift the suspension; only resuming does. The member's pages say that an administrator suspended the service. Devices, usage and history are kept.",
   'admin.members.rowAction.resumeExplain':
     'Resuming lifts the suspension. The member gets exit access back only if their plan, payments or grants still cover today; a member whose service period has ended stays without access.',
+  'admin.members.rowAction.grantBtn': 'Give access',
+  'admin.members.rowAction.grantTitle': 'Give {member} access for a limited time?',
+  'admin.members.rowAction.grantWhileSuspended':
+    'This member is suspended, so the grant gives exit access only after an administrator resumes them, and only until its end time.',
+  'admin.members.rowAction.grantUntilInvalid':
+    'Enter when access ends as a UTC time, such as 2027-01-31T00:00:00Z.',
   'admin.members.rowAction.cancel': 'Cancel',
   'admin.members.rowAction.started':
     'Change accepted for {member}. The steps below show when it takes effect.',

@@ -577,6 +577,12 @@ export const zhTW = {
     '節點套用變更後，這位會員的所有裝置都會停止使用出口，不論會員是否已付款。之後的付款不會解除停權，只有恢復才會解除。會員頁面會顯示管理員已暫停服務。裝置、用量與歷史紀錄都會保留。',
   'admin.members.rowAction.resumeExplain':
     '恢復會解除停權。只有在會員的方案、付款或人工授權仍涵蓋今天時，會員才會重新取得出口使用權；服務期間已結束的會員仍無法使用。',
+  'admin.members.rowAction.grantBtn': '給予使用權',
+  'admin.members.rowAction.grantTitle': '要給予「{member}」有期限的使用權嗎？',
+  'admin.members.rowAction.grantWhileSuspended':
+    '此會員已停權，因此要等管理員恢復該會員後，授權才會給予出口使用權，且只到授權的結束時間為止。',
+  'admin.members.rowAction.grantUntilInvalid':
+    '請以 UTC 時間輸入使用權結束時間，格式如 2027-01-31T00:00:00Z。',
   'admin.members.rowAction.cancel': '取消',
   'admin.members.rowAction.started': '「{member}」的變更已受理，下方步驟會顯示何時生效。',
   'admin.members.rowAction.saved':
