@@ -1022,6 +1022,25 @@ reported an update result says so for that node, not for the whole batch.
 `TestNODE01_*` in `src/pages/__tests__/admin_node_state_words.test.tsx`
 covers both languages.
 
+### 9zu. Policy, settings, DNS and update headings (§18.1, DNS01, UPD02)
+
+Headings and buttons on the policy, settings, DNS and update pages say what
+they hold or do in plain words, with no "&" joining two ideas and no terms
+such as "candidate" or "semantics". The policy list reads `政策修訂與啟用` /
+`Policy revisions and activation`, its button `檢視變更後啟用` /
+`Review changes and activate`, and its dialog `要啟用這個政策修訂嗎？` /
+`Activate this policy revision?` with `啟用修訂` / `Activate revision`. The
+fair-use page publishes with `驗證並發布新修訂` /
+`Check and publish a new revision`. The settings page says
+`新的上限何時生效` / `When a new limit takes effect` and labels the default
+`預設值與上限` / `Default and maximum`. The DNS page names its feed section
+`威脅名單更新狀態` / `Threat feed updates`. On the update page a rolled-back
+node shows `失敗版本的健康檢查` / `Health checks of the release that failed`
+and `新版本健康檢查：` / `New release health checks:`. The node list numbers
+its columns `3. 政策與隔離有效` / `3. Policy and isolation valid` and
+`4. 更新狀態與版本` / `4. Update and release`. Tests in
+`src/pages/__tests__/admin_heading_words.test.tsx` cover both languages.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

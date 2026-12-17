@@ -726,7 +726,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       within(screen.getByTestId('restored-health-check-tunnel_probe')).getByText('通過'),
     ).toBeInTheDocument();
     expect(screen.getByTestId('target-detail-candidate-health-null')).toHaveTextContent(
-      '尚未回報候選版本的健康檢查',
+      '節點沒有回報新版本的健康檢查',
     );
 
     // 3. Target with no current receipt (waiting_online) shows explicit "no evidence" state rather than blanks
@@ -768,7 +768,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
       'applies only to serving leases issued or renewed after you save it',
     );
     expect(screen.getByTestId('fleet-config-semantics-copy')).toHaveTextContent(
-      'Already issued leases keep their existing value until renewal',
+      'Leases already issued keep their value until they are renewed',
     );
     expect(screen.getByTestId('fleet-config-semantics-copy')).toHaveTextContent(
       '86400 seconds (24 hours) is the ceiling, not a recommendation',

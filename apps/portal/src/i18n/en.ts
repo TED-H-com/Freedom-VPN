@@ -293,8 +293,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodes.col.publication': 'Exit publishing',
   'admin.nodes.col.controlOnline': '1. Control online',
   'admin.nodes.col.dataAvailable': '2. Data path available',
-  'admin.nodes.col.policyValid': '3. Policy & isolation valid',
-  'admin.nodes.col.updateComplete': '4. Update complete & release',
+  'admin.nodes.col.policyValid': '3. Policy and isolation valid',
+  'admin.nodes.col.updateComplete': '4. Update and release',
   'admin.nodes.col.summary': 'Service summary',
   'admin.nodes.col.actions': 'Actions',
   'admin.nodes.viewDetail': 'Manage detail',
@@ -714,7 +714,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.addTierBtn': '+ Add tier',
   'admin.fup.noTiers': 'No tiers yet. Add the first tier, which starts at 0 bytes.',
   'admin.fup.removeTierBtn': 'Remove',
-  'admin.fup.validateAndPublishBtn': 'Validate & publish policy revision',
+  'admin.fup.validateAndPublishBtn': 'Check and publish a new revision',
   'admin.fup.validationPassed':
     'Draft validation passed: strictly increasing thresholds, valid bidirectional rates, complete coverage.',
   'fup.validation.emptyTiers': 'Define at least one tier (tier 0).',
@@ -1176,10 +1176,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.addOverrideBtn': '+ Add temporary override',
   'admin.fup.planSectionTitle': 'New plan revision',
   'admin.fup.createPlanBtn': 'Create plan revision',
-  'admin.policies.listTitle': 'Registered policy revisions & activation',
-  'admin.policies.activateBtn': 'Preview diff & activate',
-  'admin.policies.confirmDialogTitle': 'Confirm policy revision activation & diff',
-  'admin.policies.confirmActivateBtn': 'Confirm & activate',
+  'admin.policies.listTitle': 'Policy revisions and activation',
+  'admin.policies.activateBtn': 'Review changes and activate',
+  'admin.policies.confirmDialogTitle': 'Activate this policy revision?',
+  'admin.policies.confirmActivateBtn': 'Activate revision',
   'admin.policies.cancelActivateBtn': 'Cancel',
   'admin.dns.otherSchemasTitle':
     'Create a DNS profile, threat feed or release support revision',
@@ -1253,7 +1253,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.servingRead.rejected': 'Rejected',
   'admin.nodeDetail.servingRead.diagnostic': 'Diagnostic detail',
 
-  'admin.dns.threatFeedStatus.title': 'Threat feed refresh & last-good status',
+  'admin.dns.threatFeedStatus.title': 'Threat feed updates',
   'admin.dns.threatFeedStatus.bootstrapEmpty':
     'First download not done yet; the feed is still empty',
   'admin.dns.threatFeedStatus.lastGood': 'Healthy: serving the latest verified copy',
@@ -1348,10 +1348,11 @@ export const en: Record<TranslationKey, string> = {
     'Rolled-back target release health comparison',
   'admin.updates.rollbackHealth.restoredTitle': 'Restored release health checks',
   'admin.updates.rollbackHealth.restoredReleaseLabel': 'Restored running release:',
-  'admin.updates.rollbackHealth.candidateTitle': 'Failed candidate release health checks',
-  'admin.updates.rollbackHealth.candidateReleaseLabel': 'Failed candidate release:',
+  'admin.updates.rollbackHealth.candidateTitle':
+    'Health checks of the release that failed',
+  'admin.updates.rollbackHealth.candidateReleaseLabel': 'Release that failed:',
   'admin.updates.rollbackHealth.candidateNullNotice':
-    'Candidate health checks not reported (for example, rolled back before the candidate was checked)',
+    'The node did not report health checks for the new release (for example, it rolled back before checking it)',
   'admin.updates.rollbackHealth.restoredNullNotice':
     'Restored release health checks not reported',
   'admin.updates.rollbackHealth.noReceiptEvidenceTitle':
@@ -1366,15 +1367,15 @@ export const en: Record<TranslationKey, string> = {
   'admin.settings.loading': 'Loading fleet configuration…',
   'admin.settings.currentCardTitle': 'Current Fleet Settings',
   'admin.settings.currentSecondsLabel': 'Current offline serving limit',
-  'admin.settings.defaultSecondsLabel': 'Recommended default & ceiling',
+  'admin.settings.defaultSecondsLabel': 'Default and maximum',
   'admin.settings.secondsInWords': '{seconds} seconds ({words})',
   'admin.settings.updatedAtLabel': 'Last updated',
   'admin.settings.resourceVersionLabel': 'Settings version',
-  'admin.settings.semanticsTitle': 'Lease issuance semantics & ceiling',
+  'admin.settings.semanticsTitle': 'When a new limit takes effect',
   'admin.settings.semanticsNewLeasesOnly':
     'The new value applies only to serving leases issued or renewed after you save it.',
   'admin.settings.semanticsExistingLeases':
-    'Already issued leases keep their existing value until renewal (no retroactive shortening or extension; the monotonic replay rule is unchanged).',
+    'Leases already issued keep their value until they are renewed. Saving never shortens or extends a lease that is already running.',
   'admin.settings.semanticsCeilingNote':
     '86400 seconds (24 hours) is the ceiling, not a recommendation.',
   'admin.settings.sub900Warning':
@@ -1842,7 +1843,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.rowPolicyGen': 'Policy generation:',
   'admin.updates.rowPolicyRefs': 'Policy references:',
   'admin.updates.previousReleaseLabel': 'Previous release:',
-  'admin.updates.candidateHealthLabel': 'Candidate release health:',
+  'admin.updates.candidateHealthLabel': 'New release health checks:',
   'admin.fup.activeRevision': 'Active revision {revision} (generation {generation})',
   'admin.groups.namePlaceholder': 'Asia Premium Exits',
   'admin.memberDetail.authorizedDevices': 'Authorized devices: {count} / {limit}',
