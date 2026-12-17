@@ -133,6 +133,15 @@ before reading configuration or secrets, so an operator can check an installed
 binary before restarting the service. `TestMain_ControlVersionPrintsTheBuildAndStops`
 and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
 
+Both services ship as systemd units in `deploy/central/systemd/`:
+`fvpn-control.service` and `fvpn-worker.service`. Each file is, byte for byte,
+the unit printed in the deploy guide's section on starting the services under
+systemd, so copying the file and pasting the guide install the same unit. Both
+run as `fvpn` with only `-config /etc/fvpn/control.json`, read their own
+database secret file, and the worker starts after control.
+`TestHandover_ShippedCentralUnitsAreTheDeployGuideUnits` keeps the files and
+the guide equal and checks those settings.
+
 | Central `Config` Setting | Domain | Required Inner Settings | Purpose |
 |---|---|---|---|
 | `members_config_file` | `members` | Provider/entitlement/device settings (`internal/config/members.go`) | Billing, entitlements, and member device provisioning. |

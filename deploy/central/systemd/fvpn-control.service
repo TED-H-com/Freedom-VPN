@@ -1,0 +1,22 @@
+# /etc/systemd/system/fvpn-control.service
+[Unit]
+Description=Freedom VPN Central Control API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fvpn
+Group=fvpn
+Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url
+ExecStart=/usr/local/bin/fvpn-control -config /etc/fvpn/control.json
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/fvpn/staging-authority/vault
+ReadOnlyPaths=/etc/fvpn
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+# /etc/systemd/system/fvpn-worker.service
+[Unit]
+Description=Freedom VPN Background Worker
+After=network-online.target fvpn-control.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fvpn
+Group=fvpn
+Environment=FVPN_METRICS_ADDRESS=127.0.0.1:9092
+Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url
+ExecStart=/usr/local/bin/fvpn-worker -config /etc/fvpn/control.json
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/fvpn/staging-authority/vault/lock
+ReadOnlyPaths=/etc/fvpn
+
+[Install]
+WantedBy=multi-user.target
