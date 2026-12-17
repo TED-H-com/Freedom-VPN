@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -21,7 +23,7 @@ import (
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(log); err != nil {
+	if err := run(log, os.Stdout); err != nil {
 		var setting interface{ Setting() string }
 		if errors.As(err, &setting) {
 			log.Error("invalid startup setting", "setting", setting.Setting())
@@ -30,10 +32,15 @@ func main() {
 		os.Exit(1)
 	}
 }
-func run(log *slog.Logger) error {
+func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
+	version := flag.Bool("version", false, "print the build and commit, then exit")
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
 	flag.Parse()
+	if *version {
+		_, e := fmt.Fprintln(out, buildinfo.Line("fvpn-control"))
+		return e
+	}
 	c, e := config.Load(*file)
 	if e != nil {
 		return e

@@ -1,9 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"flag"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -176,5 +182,27 @@ func TestMain_ControlLogsItsBuildAtStartup(t *testing.T) {
 	})
 	if found != 1 {
 		t.Fatalf("main.go logs the build on the effective configuration record %d times, want 1", found)
+	}
+}
+
+// TestMain_ControlVersionPrintsTheBuildAndStops runs fvpn-control -version: it must
+// print one line naming the program and its build, and return before it reads
+// configuration or a database secret.
+func TestMain_ControlVersionPrintsTheBuildAndStops(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-control", flag.ContinueOnError)
+	os.Args = []string{"fvpn-control", "-version", "-config", filepath.Join(t.TempDir(), "absent-config.json")}
+	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(t.TempDir(), "absent-database-secret"))
+	var out, logs bytes.Buffer
+	if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); err != nil {
+		t.Fatalf("-version: %v", err)
+	}
+	line := out.String()
+	if !strings.HasPrefix(line, "fvpn-control ") || !strings.HasSuffix(line, "\n") || strings.Count(line, "\n") != 1 {
+		t.Fatalf("-version printed %q, want one line starting with %q", line, "fvpn-control ")
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("-version wrote log records: %q", logs.String())
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"go/ast"
@@ -24,7 +25,7 @@ func TestAPI01_StartupPoolBoundBeforeDatabase(t *testing.T) {
 	t.Setenv("FVPN_WORKER_CONCURRENCY", "12")
 	// No secret exists: the budget must reject startup before a database read.
 	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(t.TempDir(), "absent-database-secret"))
-	err := run(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	err := run(slog.New(slog.NewTextHandler(io.Discard, nil)), io.Discard)
 	var bound *worker.PoolBudgetError
 	if !errors.As(err, &bound) || bound.Maximum != 11 || !strings.Contains(err.Error(), "largest accepted worker_concurrency is 11") {
 		t.Fatalf("startup: %v", err)
@@ -137,5 +138,27 @@ func TestMain_WorkerLogsItsBuildAtStartup(t *testing.T) {
 	})
 	if found != 1 {
 		t.Fatalf("main.go logs the build on the effective configuration record %d times, want 1", found)
+	}
+}
+
+// TestMain_WorkerVersionPrintsTheBuildAndStops runs fvpn-worker -version: it must
+// print one line naming the program and its build, and return before it reads
+// configuration or a database secret.
+func TestMain_WorkerVersionPrintsTheBuildAndStops(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-worker", flag.ContinueOnError)
+	os.Args = []string{"fvpn-worker", "-version", "-config", filepath.Join(t.TempDir(), "absent-config.json")}
+	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(t.TempDir(), "absent-database-secret"))
+	var out, logs bytes.Buffer
+	if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); err != nil {
+		t.Fatalf("-version: %v", err)
+	}
+	line := out.String()
+	if !strings.HasPrefix(line, "fvpn-worker ") || !strings.HasSuffix(line, "\n") || strings.Count(line, "\n") != 1 {
+		t.Fatalf("-version printed %q, want one line starting with %q", line, "fvpn-worker ")
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("-version wrote log records: %q", logs.String())
 	}
 }

@@ -128,6 +128,11 @@ was built from a checkout with uncommitted changes, so it is not a release build
 `TestMain_ControlLogsItsBuildAtStartup` and `TestMain_WorkerLogsItsBuildAtStartup`
 keep the field on both binaries.
 
+`fvpn-control -version` and `fvpn-worker -version` print the same line and exit 0
+before reading configuration or secrets, so an operator can check an installed
+binary before restarting the service. `TestMain_ControlVersionPrintsTheBuildAndStops`
+and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
+
 | Central `Config` Setting | Domain | Required Inner Settings | Purpose |
 |---|---|---|---|
 | `members_config_file` | `members` | Provider/entitlement/device settings (`internal/config/members.go`) | Billing, entitlements, and member device provisioning. |
