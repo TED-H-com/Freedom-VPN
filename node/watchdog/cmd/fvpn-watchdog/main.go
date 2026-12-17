@@ -5,10 +5,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/watchdog"
 	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
@@ -16,58 +18,86 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		usage()
+		usage(os.Stderr)
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "run", "once":
-		os.Exit(run(os.Args[1], os.Args[2:]))
+	case "run", "once", "check":
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := command(ctx, os.Args[1], os.Args[2:], os.Stdout, os.Stderr, deps{
+			enforce: watchdog.SystemEnforcer{},
+			log:     slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+		})
+		stop()
+		os.Exit(code)
 	case "version":
 		fmt.Println(buildinfo.Line("fvpn-watchdog"))
 	default:
-		usage()
+		usage(os.Stderr)
 		os.Exit(2)
 	}
 }
 
-func usage() {
-	fmt.Fprintln(os.Stderr, "usage: fvpn-watchdog run|once -config path")
-	fmt.Fprintln(os.Stderr, "       fvpn-watchdog version")
+func usage(w io.Writer) {
+	fmt.Fprintln(w, "usage: fvpn-watchdog run|once|check -config path")
+	fmt.Fprintln(w, "       fvpn-watchdog version")
 }
 
-func run(cmd string, args []string) int {
+// deps are what a command reaches outside the process. mono is nil for the
+// real monotonic clock.
+type deps struct {
+	enforce watchdog.Enforcer
+	mono    func() (time.Duration, error)
+	log     *slog.Logger
+}
+
+// command runs run, once or check. run and once take the node lock and may
+// install the fail-closed baseline; check takes no lock and writes nothing.
+// Exit 0 means the command did its job, 1 that it could not, 2 a usage error.
+func command(ctx context.Context, cmd string, args []string, stdout, stderr io.Writer, d deps) int {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
 	config := fs.String("config", "", "path to agent.json")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if fs.NArg() != 0 || *config == "" {
-		usage()
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *config == "" {
+		usage(stderr)
 		return 2
 	}
 	cfg, err := watchdog.LoadConfig(*config)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchdog: config")
+		fmt.Fprintf(stderr, "fvpn-watchdog: cannot use the configuration at %s: %s.\n", *config, configWords(err))
 		return 1
+	}
+	bootPath := cfg.BootIDFile
+	if bootPath == "" {
+		bootPath = watchdog.KernelBootIDPath
 	}
 	boot, err := watchdog.ReadBootID(cfg.BootIDFile)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "watchdog: boot id")
+		fmt.Fprintf(stderr, "fvpn-watchdog: cannot read this boot's id from %s: %s. Without it the watchdog cannot tell this boot's heartbeat from an earlier one.\n",
+			bootPath, bootIDWords(err))
 		return 1
 	}
-	w := &watchdog.Watch{Config: cfg, Enforce: watchdog.SystemEnforcer{}, BootID: boot,
-		Log: slog.New(slog.NewJSONHandler(os.Stderr, nil))}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	if cmd == "once" {
-		if err := w.Once(ctx); err != nil {
-			fmt.Fprintln(os.Stderr, "watchdog: check failed")
+	w := &watchdog.Watch{Config: cfg, Enforce: d.enforce, BootID: boot, Log: d.log, NowMono: d.mono}
+	switch cmd {
+	case "check":
+		p, err := w.Check(ctx)
+		if err != nil {
+			fmt.Fprintln(stderr, "fvpn-watchdog: "+stepWords(cfg, err))
 			return 1
 		}
+		fmt.Fprint(stdout, checkLines(cfg, p))
+		return 0
+	case "once":
+		p, err := w.Pass(ctx)
+		if err != nil {
+			fmt.Fprintln(stderr, "fvpn-watchdog: "+passFailureWords(cfg, p, err))
+			return 1
+		}
+		fmt.Fprintln(stdout, "fvpn-watchdog: "+passWords(cfg, p))
 		return 0
 	}
 	if err := w.Run(ctx); err != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "watchdog: stopped")
+		fmt.Fprintln(stderr, "fvpn-watchdog: stopped")
 		return 1
 	}
 	return 0

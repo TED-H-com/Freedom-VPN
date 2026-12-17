@@ -364,6 +364,8 @@ The generated updater start command uses a fixed shell command for the two servi
 
 The watchdog is a separate service. Stopping or crashing the agent does not stop the watchdog.
 
+`fvpn-watchdog check -config /etc/vpn-node/agent.json` says what the watchdog would decide now and changes nothing. It takes no lock and reads only the agent heartbeat, this machine's monotonic clock and whether `table inet fvpn` exists. It prints a `heartbeat:` line (how long ago the agent wrote it, its generation, whether it serves members, whether it confirmed the fail-closed baseline and its policy deadline) and a `decision:` line (leave the rules as they are, or install the fail-closed baseline and why). `fvpn-watchdog once` does one pass and says in a sentence what it did: left the rules as they are, skipped the pass because another program holds the node lock, or installed the fail-closed baseline and why. Both exit `0` when they did their job, `1` when they could not, and `2` on a usage error. A configuration or boot id the watchdog cannot use, a lock it cannot take and a baseline write that failed each get a message that names the file or the step and what is wrong, without the underlying error text. `fvpn-watchdog run` logs a failed pass once as `watchdog pass failed` with its `step` and `kind` (`missing`, `permission_denied` or `failed`), and logs `watchdog pass recovered` when passes succeed again; it keeps trying on every pass either way.
+
 ## Exit codes
 
 | Exit | Name | When |
@@ -402,7 +404,7 @@ These sentences are what a test or an operator can check.
 
 The lock file is `/var/lib/vpn-node/update.lock`. The installer, the agent, and the updater use `LOCK_EX|LOCK_NB` on that file. The holder record is JSON `{pid, boot_id, start_time}` written only after the flock succeeds. The file is not unlinked when the lock is busy. `start_time` is field 22 of `/proc/<pid>/stat`.
 
-`packaging/installer` uses the exported `node/nodelock` package. Lock holders use the kernel boot id first and configured `boot_id` only as fallback. The agent takes the lock inside `node/agent/engine.go` while it applies a serving dataplane, and releases it at the end of that apply. The updater takes it for `run`, `apply`, `recover`, `flush` and retention. The watchdog does not take it. The installer holds it across filesystem and nft changes and releases it before starting `fvpn-updater`.
+`packaging/installer` uses the exported `node/nodelock` package. Lock holders use the kernel boot id first and configured `boot_id` only as fallback. The agent takes the lock inside `node/agent/engine.go` while it applies a serving dataplane, and releases it at the end of that apply. The updater takes it for `run`, `apply`, `recover`, `flush` and retention. The watchdog tries it before each pass and skips that pass while another program holds it; `fvpn-watchdog check` does not take it. The installer holds it across filesystem and nft changes and releases it before starting `fvpn-updater`.
 
 ## Lab wrappers
 

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
@@ -96,8 +97,23 @@ func LoadConfig(path string) (Config, error) {
 	if int64(c.WatchdogIntervalSeconds) > maxSeconds {
 		return Config{}, errors.New("watchdog: watchdog_interval_seconds is out of range")
 	}
-	if c.Datapath.MemberIngress == "" || c.Datapath.Uplink == "" || c.Datapath.SNAT == "" {
-		return Config{}, errors.New("watchdog: datapath is incomplete")
+	var missing []string
+	for _, f := range []struct{ key, value string }{
+		{"datapath.member_ingress", c.Datapath.MemberIngress},
+		{"datapath.uplink", c.Datapath.Uplink},
+		{"datapath.snat", c.Datapath.SNAT},
+	} {
+		if f.value == "" {
+			missing = append(missing, f.key)
+		}
+	}
+	switch len(missing) {
+	case 0:
+	case 1:
+		return Config{}, fmt.Errorf("watchdog: datapath is incomplete: %s is not set", missing[0])
+	default:
+		return Config{}, fmt.Errorf("watchdog: datapath is incomplete: %s and %s are not set",
+			strings.Join(missing[:len(missing)-1], ", "), missing[len(missing)-1])
 	}
 	return c, nil
 }
@@ -124,30 +140,37 @@ type Watch struct {
 // Once checks liveness once. A healthy node does not touch the ruleset, so a
 // restart of the watchdog cannot restart a kernel timeout (§16.3).
 func (w *Watch) Once(ctx context.Context) error {
+	_, err := w.Pass(ctx)
+	return err
+}
+
+// Pass is Once that also says what the pass found and did. Its error is a
+// *StepError naming the step that failed.
+func (w *Watch) Pass(ctx context.Context) (Pass, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if w.Enforce == nil {
-		return errors.New("watchdog: no enforcer")
+		return Pass{Outcome: OutcomeNotRun}, &StepError{Step: StepEnforcer, Err: errors.New("watchdog: no enforcer")}
 	}
 	dp, err := w.Config.datapath()
 	if err != nil {
-		return err
+		return Pass{Outcome: OutcomeNotRun}, &StepError{Step: StepDatapath, Err: err}
 	}
 	// Serialize with Apply. Re-read the heartbeat after acquiring the lock:
 	// an old expiry/stale decision must not erase a just-installed renewal.
 	if w.Config.LockPath != "" {
 		lock, err := nodelock.TryAcquire(w.Config.LockPath)
 		if errors.Is(err, nodelock.ErrBusy) {
-			return nil
+			return Pass{Outcome: OutcomeLockBusy}, nil
 		}
 		if err != nil {
-			return err
+			return Pass{Outcome: OutcomeNotRun}, &StepError{Step: StepLock, Err: err}
 		}
 		defer lock.Release()
 	}
 	reason, beat, mono := w.baselineDecision(ctx)
 	if reason == "" {
-		return nil
+		return Pass{Outcome: OutcomeHealthy, Beat: beat, Mono: mono}, nil
 	}
 	log := w.Log
 	if log == nil {
@@ -162,7 +185,7 @@ func (w *Watch) Once(ctx context.Context) error {
 	reason, beat, mono = w.baselineDecision(ctx)
 	if reason == "" {
 		log.Info("baseline canceled", "writer", "watchdog", "cause", "heartbeat_refreshed")
-		return nil
+		return Pass{Outcome: OutcomeCanceled, Beat: beat, Mono: mono}, nil
 	}
 	log.Info("baseline write", "writer", "watchdog", "phase", "begin", "cause", reason,
 		"mono_ns", int64(mono), "heartbeat_mono_ns", int64(beat.Mono),
@@ -171,7 +194,12 @@ func (w *Watch) Once(ctx context.Context) error {
 	end, _ := w.mono()
 	log.Info("baseline write", "writer", "watchdog", "phase", "end", "cause", reason,
 		"mono_ns", int64(end), "succeeded", err == nil)
-	return err
+	p := Pass{Outcome: OutcomeBaselineWritten, Cause: reason, Beat: beat, Mono: mono}
+	if err != nil {
+		p.Outcome = OutcomeBaselineFailed
+		return p, &StepError{Step: StepBaseline, Err: err}
+	}
+	return p, nil
 }
 
 func (w *Watch) baselineDecision(ctx context.Context) (string, Beat, time.Duration) {
@@ -180,19 +208,19 @@ func (w *Watch) baselineDecision(ctx context.Context) (string, Beat, time.Durati
 	beat, readErr := ReadHeartbeat(w.Config.HeartbeatPath)
 	mono, err := w.mono()
 	if err != nil || mono <= 0 {
-		return "clock_unavailable", beat, mono
+		return CauseClockUnavailable, beat, mono
 	}
 	if readErr != nil {
-		return "heartbeat_unreadable", beat, mono
+		return CauseHeartbeatUnreadable, beat, mono
 	}
 	if w.BootID != uuid.Nil && beat.BootID != w.BootID {
-		return "boot_changed", beat, mono
+		return CauseBootChanged, beat, mono
 	}
 	if beat.Mono > mono {
-		return "heartbeat_in_future", beat, mono
+		return CauseHeartbeatInFuture, beat, mono
 	}
 	if mono-beat.Mono > time.Duration(w.Config.WatchdogStaleSeconds)*time.Second {
-		return "heartbeat_stale", beat, mono
+		return CauseHeartbeatStale, beat, mono
 	}
 	// Startup uncertainty must not erase retained rules before the successor
 	// can judge them. The old receipt's boot, time and staleness checks above
@@ -201,22 +229,22 @@ func (w *Watch) baselineDecision(ctx context.Context) (string, Beat, time.Durati
 	adopting := beat.Reason == AdoptionPending && !beat.Serving && !beat.BaselineOK &&
 		beat.Generation > 0 && beat.PolicyExpires > 0 && w.BootID != uuid.Nil && beat.BootID == w.BootID
 	if !adopting && (!beat.BaselineOK || beat.Reason == AdoptionPending) {
-		return "baseline_unverified", beat, mono
+		return CauseBaselineUnverified, beat, mono
 	}
 	if beat.PolicyExpires > 0 && mono >= beat.PolicyExpires {
-		return "policy_expired", beat, mono
+		return CausePolicyExpired, beat, mono
 	}
 	if beat.Serving && beat.PolicyExpires <= 0 {
-		return "serving_without_deadline", beat, mono
+		return CauseServingWithoutDeadline, beat, mono
 	}
 	readCtx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	ok, err := w.Enforce.BaselinePresent(readCtx)
 	if err != nil {
-		return "baseline_unreadable", beat, mono
+		return CauseBaselineUnreadable, beat, mono
 	}
 	if !ok {
-		return "baseline_missing", beat, mono
+		return CauseBaselineMissing, beat, mono
 	}
 	return "", beat, mono
 }
@@ -241,9 +269,12 @@ func (w *Watch) Run(ctx context.Context) error {
 	if interval <= 0 {
 		interval = time.Second
 	}
+	var failed string
 	for {
-		if err := w.Once(ctx); err != nil && ctx.Err() == nil {
+		_, err := w.Pass(ctx)
+		if ctx.Err() == nil {
 			// Keep looping. The next pass retries the baseline.
+			failed = w.notePass(err, failed)
 		}
 		t := time.NewTimer(interval)
 		select {
