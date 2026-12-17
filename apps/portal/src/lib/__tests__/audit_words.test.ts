@@ -4,6 +4,7 @@ import { en, type TranslationKey, zhTW } from '../../i18n';
 import {
   AUDIT_RESOURCE_TYPES,
   auditActorLabel,
+  auditChangeLines,
   auditResourceFilter,
   auditResourceLabel,
   auditResultLabel,
@@ -97,5 +98,95 @@ describe('src/lib/auditWords', () => {
     expect(auditResourceLabel('policy')).toBeNull();
     expect(auditActorLabel('hasOwnProperty')).toBeNull();
     expect(auditResultLabel('__proto__')).toBeNull();
+  });
+
+  it('TestSEC01_AuditChangesNameEachFieldOnceWithBothSides', () => {
+    expect(
+      auditChangeLines({
+        before: { publication_intent: 'unpublished' },
+        after: { publication_intent: 'published' },
+      }),
+    ).toEqual([
+      {
+        field: 'publication_intent',
+        before: { kind: 'text', text: 'unpublished' },
+        after: { kind: 'text', text: 'published' },
+        same: false,
+      },
+    ]);
+
+    // Fields before the change come first, then fields only the after side
+    // has. A missing field and a null are both "not set"; control's
+    // placeholder for a value it does not record is "hidden", never shown.
+    expect(
+      auditChangeLines({
+        before: { state: 'active', note: null, setup_key: '[REDACTED]' },
+        after: {
+          reason: 'Planned work',
+          state: 'active',
+          enabled: false,
+          limits: { up: 10 },
+        },
+      }),
+    ).toEqual([
+      {
+        field: 'state',
+        before: { kind: 'text', text: 'active' },
+        after: { kind: 'text', text: 'active' },
+        same: true,
+      },
+      {
+        field: 'note',
+        before: { kind: 'notSet' },
+        after: { kind: 'notSet' },
+        same: true,
+      },
+      {
+        field: 'setup_key',
+        before: { kind: 'hidden' },
+        after: { kind: 'notSet' },
+        same: false,
+      },
+      {
+        field: 'reason',
+        before: { kind: 'notSet' },
+        after: { kind: 'text', text: 'Planned work' },
+        same: false,
+      },
+      {
+        field: 'enabled',
+        before: { kind: 'notSet' },
+        after: { kind: 'no' },
+        same: false,
+      },
+      {
+        field: 'limits',
+        before: { kind: 'notSet' },
+        after: { kind: 'text', text: '{"up":10}' },
+        same: false,
+      },
+    ]);
+
+    expect(
+      auditChangeLines({
+        before: { max: 1800, on: true },
+        after: { max: 3600, on: true },
+      }),
+    ).toEqual([
+      {
+        field: 'max',
+        before: { kind: 'text', text: '1800' },
+        after: { kind: 'text', text: '3600' },
+        same: false,
+      },
+      { field: 'on', before: { kind: 'yes' }, after: { kind: 'yes' }, same: true },
+    ]);
+  });
+
+  it('TestSEC01_AuditChangesWithNothingRecordedHaveNoLines', () => {
+    expect(auditChangeLines({ before: null, after: null })).toEqual([]);
+    expect(auditChangeLines({ before: {}, after: {} })).toEqual([]);
+    expect(auditChangeLines(undefined)).toEqual([]);
+    expect(auditChangeLines(null)).toEqual([]);
   });
 });

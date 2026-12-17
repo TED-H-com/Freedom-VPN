@@ -1,21 +1,78 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { apiClient } from '../../api';
+import { apiClient, type AuditEvent } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { PageNumber } from '../../components/common/PageNumber';
-import { useI18n } from '../../i18n';
+import { type TranslateFn, useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   AUDIT_RESOURCE_TYPES,
   auditActionLabel,
   auditActorLabel,
+  auditChangeLines,
   auditResourceFilter,
   auditResourceLabel,
   auditResultLabel,
+  type AuditChangeValue,
 } from '../../lib/auditWords';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
+
+function changeWords(value: AuditChangeValue, t: TranslateFn): React.ReactNode {
+  switch (value.kind) {
+    case 'notSet':
+      return <em>{t('admin.audit.changes.notSet')}</em>;
+    case 'hidden':
+      return <em>{t('admin.audit.changes.hidden')}</em>;
+    case 'yes':
+      return t('common.yes');
+    case 'no':
+      return t('common.no');
+    case 'text':
+      return value.text;
+  }
+}
+
+/**
+ * What an audit event changed, one field per line: the field as control
+ * records it, then the value before and after. A value control does not
+ * record is named as hidden, never shown as its placeholder.
+ */
+function AuditChanges({
+  id,
+  changes,
+  t,
+}: {
+  id: string;
+  changes: AuditEvent['changes'];
+  t: TranslateFn;
+}): React.ReactElement {
+  const lines = auditChangeLines(changes);
+  if (lines.length === 0) {
+    return (
+      <span className="text-muted" data-testid={`audit-changes-${id}`}>
+        {t('admin.audit.changes.none')}
+      </span>
+    );
+  }
+  return (
+    <ul className="audit-changes" data-testid={`audit-changes-${id}`}>
+      {lines.map((line) => (
+        <li key={line.field} data-testid={`audit-change-${id}-${line.field}`}>
+          <code>{line.field}</code>:{' '}
+          {line.same ? (
+            changeWords(line.after, t)
+          ) : (
+            <>
+              {changeWords(line.before, t)} → {changeWords(line.after, t)}
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function AdminAuditPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -129,6 +186,7 @@ export function AdminAuditPage(): React.ReactElement {
               <th>{t('admin.audit.col.action')}</th>
               <th>{t('admin.audit.col.trace')}</th>
               <th>{t('admin.audit.col.result')}</th>
+              <th>{t('admin.audit.col.changes')}</th>
             </tr>
           </thead>
           <tbody>
@@ -175,15 +233,18 @@ export function AdminAuditPage(): React.ReactElement {
                       <span className="mono">{evt.resource.id}</span>
                     </div>
                   </td>
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>
-                      {t('admin.audit.requestRef', { id: String(evt.request_id) })}
-                    </div>
-                    <div>
-                      {t('admin.audit.operationRef', {
-                        id: String(evt.operation_id ?? '-'),
-                      })}
-                    </div>
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.75rem' }}
+                    data-testid={`audit-trace-${evt.audit_event_id}`}
+                  >
+                    {evt.request_id && (
+                      <div>{t('admin.audit.requestRef', { id: evt.request_id })}</div>
+                    )}
+                    {evt.operation_id && (
+                      <div>{t('admin.audit.operationRef', { id: evt.operation_id })}</div>
+                    )}
+                    {!evt.request_id && !evt.operation_id && t('common.none')}
                   </td>
                   <td>
                     <span
@@ -193,17 +254,9 @@ export function AdminAuditPage(): React.ReactElement {
                     >
                       {resultLabel ? t(resultLabel) : evt.result}
                     </span>
-                    <div
-                      className="mono"
-                      style={{
-                        fontSize: '0.75rem',
-                        marginTop: '0.25rem',
-                        color: 'var(--color-text-muted)',
-                      }}
-                    >
-                      {JSON.stringify(evt.changes?.before ?? null)} →{' '}
-                      {JSON.stringify(evt.changes?.after ?? null)}
-                    </div>
+                  </td>
+                  <td>
+                    <AuditChanges id={evt.audit_event_id} changes={evt.changes} t={t} />
                   </td>
                 </tr>
               );

@@ -170,3 +170,66 @@ export function auditResultLabel(code: string): TranslationKey | null {
 export function auditActionLabel(code: string): TranslationKey | null {
   return lookup(ACTION_LABELS, code);
 }
+
+/** What one side of a recorded change holds, ready to put into words. */
+export type AuditChangeValue =
+  | { kind: 'notSet' }
+  | { kind: 'hidden' }
+  | { kind: 'yes' }
+  | { kind: 'no' }
+  | { kind: 'text'; text: string };
+
+/** One field of an audit event's changes, before and after. */
+export interface AuditChangeLine {
+  field: string;
+  before: AuditChangeValue;
+  after: AuditChangeValue;
+  /** Both sides hold the same value, so the line shows it once. */
+  same: boolean;
+}
+
+// Control writes this in place of a value it must not record.
+const REDACTED = '[REDACTED]';
+
+function changeValue(
+  side: Record<string, unknown> | null | undefined,
+  field: string,
+): AuditChangeValue {
+  const value = side && Object.hasOwn(side, field) ? side[field] : undefined;
+  if (value === null || value === undefined) return { kind: 'notSet' };
+  if (value === REDACTED) return { kind: 'hidden' };
+  if (value === true) return { kind: 'yes' };
+  if (value === false) return { kind: 'no' };
+  if (typeof value === 'string') return { kind: 'text', text: value };
+  if (typeof value === 'number') return { kind: 'text', text: String(value) };
+  return { kind: 'text', text: JSON.stringify(value) };
+}
+
+function sameValue(a: AuditChangeValue, b: AuditChangeValue): boolean {
+  if (a.kind !== b.kind) return false;
+  return a.kind !== 'text' || a.text === (b as { text: string }).text;
+}
+
+/**
+ * The fields an audit event's changes name, one line each, in the order the
+ * record lists them: the fields before the change first, then any field only
+ * the after side has. A field missing on one side, or recorded as null,
+ * was not set there.
+ */
+export function auditChangeLines(
+  changes: AuditEvent['changes'] | null | undefined,
+): AuditChangeLine[] {
+  const before = changes?.before ?? null;
+  const after = changes?.after ?? null;
+  const fields: string[] = [];
+  for (const side of [before, after]) {
+    for (const field of Object.keys(side ?? {})) {
+      if (!fields.includes(field)) fields.push(field);
+    }
+  }
+  return fields.map((field) => {
+    const b = changeValue(before, field);
+    const a = changeValue(after, field);
+    return { field, before: b, after: a, same: sameValue(b, a) };
+  });
+}

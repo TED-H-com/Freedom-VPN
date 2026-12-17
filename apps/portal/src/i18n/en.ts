@@ -594,7 +594,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.audit.col.actor': 'Actor / Role',
   'admin.audit.col.action': 'Action / Resource',
   'admin.audit.col.trace': 'Request ID / Operation ID',
-  'admin.audit.col.result': 'Result & sanitized diff',
+  'admin.audit.col.result': 'Result',
+  'admin.audit.col.changes': 'Changes',
 
   // Member Portal (§18.4)
   'common.none': 'None',
@@ -1347,6 +1348,9 @@ export const en: Record<TranslationKey, string> = {
   'common.version': 'Version: {version}',
   'admin.audit.requestRef': 'Request {id}',
   'admin.audit.operationRef': 'Operation {id}',
+  'admin.audit.changes.none': 'No changes recorded',
+  'admin.audit.changes.notSet': 'not set',
+  'admin.audit.changes.hidden': 'hidden',
   'admin.audit.actor.admin': 'Admin',
   'admin.audit.actor.member': 'Member',
   'admin.audit.actor.node': 'Node',

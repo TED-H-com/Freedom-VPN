@@ -548,7 +548,8 @@ export const zhTW = {
   'admin.audit.col.actor': '操作者 ／ 角色',
   'admin.audit.col.action': '動作 ／ 資源',
   'admin.audit.col.trace': '請求追蹤 ID ／ 操作 ID',
-  'admin.audit.col.result': '結果與去敏前後差異',
+  'admin.audit.col.result': '結果',
+  'admin.audit.col.changes': '變更內容',
 
   // Member Portal (§18.4)
   'common.none': '無',
@@ -1247,6 +1248,9 @@ export const zhTW = {
   'common.version': '版本：{version}',
   'admin.audit.requestRef': '請求 {id}',
   'admin.audit.operationRef': '作業 {id}',
+  'admin.audit.changes.none': '未記錄任何變更',
+  'admin.audit.changes.notSet': '未設定',
+  'admin.audit.changes.hidden': '已隱藏',
   'admin.audit.actor.admin': '管理員',
   'admin.audit.actor.member': '會員',
   'admin.audit.actor.node': '節點',

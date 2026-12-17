@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../../App';
+import type { AuditEventList } from '../../api';
 import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, type Locale, zhTW } from '../../i18n';
 import { setMockPersona } from '../../mocks/handlers';
@@ -49,6 +51,49 @@ function captureAuditQueries(): { sent: URLSearchParams[]; stop: () => void } {
   server.events.on('request:start', listener);
   return { sent, stop: () => server.events.removeListener('request:start', listener) };
 }
+
+const CREATED_ID = '3d1a9c55-7a43-4b8e-9d0e-5b8c2f6a1e01';
+const UNCHANGED_ID = '3d1a9c55-7a43-4b8e-9d0e-5b8c2f6a1e02';
+const REQUEST_ID = '0b6f2e1c-1f0a-4c3e-8a55-2d7e9b4c6a10';
+
+// One event recorded without a request or operation, which creates a record
+// with a hidden value, a switch turned off and a nested value; one recorded
+// for a request with nothing to show as changed.
+const CHANGES_LIST: AuditEventList = {
+  items: [
+    {
+      audit_event_id: CREATED_ID,
+      occurred_at: '2026-10-28T15:00:00Z',
+      actor: { type: 'system', id: null },
+      action: 'node.update',
+      resource: { type: 'node', id: '93bc18d9-26c2-4ec4-bf5b-0c70df89b0cb' },
+      request_id: null,
+      operation_id: null,
+      result: 'succeeded',
+      changes: {
+        before: null,
+        after: {
+          reason: 'Planned work',
+          setup_key: '[REDACTED]',
+          enabled: false,
+          limits: { up: 10 },
+        },
+      },
+    },
+    {
+      audit_event_id: UNCHANGED_ID,
+      occurred_at: '2026-10-28T14:00:00Z',
+      actor: { type: 'admin', id: '6a7d5389-5347-41a4-9cd7-768e07072254' },
+      action: 'node.update',
+      resource: { type: 'node', id: '93bc18d9-26c2-4ec4-bf5b-0c70df89b0cb' },
+      request_id: REQUEST_ID,
+      operation_id: null,
+      result: 'failed',
+      changes: { before: null, after: null },
+    },
+  ],
+  next_cursor: null,
+};
 
 const LOCALES: Array<[Locale, typeof en]> = [
   ['en', en],
@@ -113,6 +158,70 @@ describe('admin audit log words', () => {
       await user.clear(search);
       await user.type(search, 'no such action words');
       expect(within(table).queryAllByTestId(/^audit-row-/)).toHaveLength(0);
+    });
+
+    it(`TestSEC01_AuditLogShowsEachChangedFieldOnItsOwnLine_${locale}`, async () => {
+      const { container } = renderAudit(locale);
+      const table = await screen.findByTestId('audit-table');
+      const [row] = await within(table).findAllByTestId(/^audit-row-/);
+      const id = row!.getAttribute('data-testid')!.replace('audit-row-', '');
+
+      expect(
+        within(table).getByRole('columnheader', {
+          name: dict['admin.audit.col.changes'],
+        }),
+      ).toBeInTheDocument();
+      // The recorded field, then the value before and after; no raw JSON.
+      expect(
+        screen.getByTestId(`audit-change-${id}-publication_intent`),
+      ).toHaveTextContent('publication_intent: unpublished → published');
+      expect(screen.getByTestId(`audit-changes-${id}`)).not.toHaveTextContent('{');
+
+      await assertAccessible(container);
+    });
+
+    it(`TestSEC01_AuditLogNamesMissingAndHiddenValuesInWords_${locale}`, async () => {
+      server.use(
+        http.get('/api/v1/admin/audit-events', () => HttpResponse.json(CHANGES_LIST)),
+      );
+      const { container } = renderAudit(locale);
+      const created = await screen.findByTestId(`audit-row-${CREATED_ID}`);
+      const notSet = dict['admin.audit.changes.notSet'];
+
+      expect(screen.getByTestId(`audit-change-${CREATED_ID}-reason`)).toHaveTextContent(
+        `reason: ${notSet} → Planned work`,
+      );
+      expect(
+        screen.getByTestId(`audit-change-${CREATED_ID}-setup_key`),
+      ).toHaveTextContent(`setup_key: ${notSet} → ${dict['admin.audit.changes.hidden']}`);
+      expect(screen.getByTestId(`audit-change-${CREATED_ID}-enabled`)).toHaveTextContent(
+        `enabled: ${notSet} → ${dict['common.no']}`,
+      );
+      expect(screen.getByTestId(`audit-change-${CREATED_ID}-limits`)).toHaveTextContent(
+        `limits: ${notSet} → {"up":10}`,
+      );
+      expect(created).not.toHaveTextContent('[REDACTED]');
+
+      // A request or operation the event does not name is left out, never
+      // shown as "null"; with neither, the cell says there is none.
+      expect(screen.getByTestId(`audit-trace-${CREATED_ID}`)).toHaveTextContent(
+        dict['common.none'],
+      );
+      expect(created).not.toHaveTextContent('null');
+
+      const unchanged = screen.getByTestId(`audit-row-${UNCHANGED_ID}`);
+      expect(screen.getByTestId(`audit-changes-${UNCHANGED_ID}`)).toHaveTextContent(
+        dict['admin.audit.changes.none'],
+      );
+      expect(screen.getByTestId(`audit-trace-${UNCHANGED_ID}`)).toHaveTextContent(
+        dict['admin.audit.requestRef'].replace('{id}', REQUEST_ID),
+      );
+      expect(screen.getByTestId(`audit-trace-${UNCHANGED_ID}`)).not.toHaveTextContent(
+        dict['admin.audit.operationRef'].replace(' {id}', '').replace('{id}', ''),
+      );
+      expect(unchanged).not.toHaveTextContent('null');
+
+      await assertAccessible(container);
     });
 
     it(`TestSEC01_AuditFilterIgnoresATypeControlWouldRefuse_${locale}`, async () => {
