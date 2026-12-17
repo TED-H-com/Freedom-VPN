@@ -1410,6 +1410,29 @@ final in the theme's text colour on the theme's background.
 `src/lib/__tests__/colour_scheme.test.ts` checks both shapes, and that the
 screens still draw them.
 
+### 9zzm. The portal can be added to a phone's home screen (§18.1, §18.4)
+
+A member who checks their usage or devices from a phone can add the portal to
+the home screen and open it like an app, without the browser's address bar.
+`index.html` names `public/manifest.webmanifest`, which gives the app the
+page's own title, opens it at `/` (the start address sends each person to the
+admin or member pages, section 4a), and colours the phone's bar like the
+portal's top bar. The home-screen icons are the product mark from
+`public/favicon.svg`, drawn by `home-icons.mjs` in every build and by the dev
+server, so the repository keeps one drawing and no image files made from it:
+rounded with clear corners at 192 and 512 pixels, a full square for iPhones
+(`apple-touch-icon.png`), and a full square with the mark kept inside the
+circle a phone may cut out (`icon-maskable-512.png`). The drawing may use only
+rectangles, circles and straight strokes along the axes; anything else stops
+the build. The portal adds no service worker, so the app always loads the
+current release. Sign-in and payment pages on other sites open in the
+browser's own window over the app and return to it. `e2e/home-screen.test.mjs`
+checks the manifest and the page's links to it, draws each icon and checks
+that it is the mark in its colours, and checks that the drawing stops on a
+mark it cannot read. `TestPortalFront_PublicFilesAreServedAsThemselves` in
+`e2e/front-site.test.mjs` checks that the front serves every public file and
+drawn icon as itself.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

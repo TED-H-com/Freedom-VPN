@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { HOME_ICONS } from '../home-icons.mjs';
 import { readFrontHeaders } from './front-headers.mjs';
 import {
   FRONT_HEADERS_INCLUDE,
@@ -125,6 +126,35 @@ test('TestPortalFront_PagesAreAskedForAgainAndBuiltFilesAreKept', () => {
     assert.equal(answer.status, 200, uri);
     assert.equal(answer.file, uri);
     assert.equal(headerValue(answer, 'Cache-Control'), KEEP, uri);
+  }
+});
+
+test('TestPortalFront_PublicFilesAreServedAsThemselves', () => {
+  // The public folder's files and the home-screen icons the build draws
+  // (home-icons.mjs) keep their names, so the front serves each one as
+  // itself, asked for again like the page, never as index.html. The build
+  // leaves the mock service worker out.
+  const names = [
+    ...fs
+      .readdirSync(path.join(PORTAL_DIR, 'public'))
+      .filter((name) => name !== 'mockServiceWorker.js'),
+    ...HOME_ICONS.map((icon) => icon.fileName),
+  ];
+  assert.ok(names.includes('favicon.svg'));
+  assert.ok(names.includes('manifest.webmanifest'));
+  assert.ok(names.includes('apple-touch-icon.png'));
+  const site = readFrontSite();
+  for (const name of names) {
+    const uri = `/${name}`;
+    const exists = (u) => ({
+      file: u === uri || BUILT_FILES.has(u),
+      dir: BUILT_DIRS.has(u),
+    });
+    const answer = resolveFront(site, uri, exists);
+    assert.equal(answer.status, 200, uri);
+    assert.equal(answer.file, uri, uri);
+    assert.equal(answer.proxied, undefined, uri);
+    assert.equal(headerValue(answer, 'Cache-Control'), 'no-cache', uri);
   }
 });
 

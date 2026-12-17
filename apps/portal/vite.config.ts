@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import type { Plugin } from 'vite';
+import type { Plugin, ViteDevServer } from 'vite';
+import { HOME_ICONS, drawHomeIcon } from './home-icons.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -25,6 +27,41 @@ function noMockWorkerInBuild(): Plugin {
   };
 }
 
+// The home-screen icons that public/manifest.webmanifest and index.html name
+// are drawn from the product mark (public/favicon.svg) by home-icons.mjs, so
+// the repository keeps the one drawing and no image files. A build writes
+// them beside index.html; the dev server draws them when asked.
+function homeScreenIcons(): Plugin {
+  const mark = () =>
+    fs.readFileSync(path.join(__dirname, 'public', 'favicon.svg'), 'utf8');
+  return {
+    name: 'fvpn-home-screen-icons',
+    generateBundle() {
+      for (const icon of HOME_ICONS) {
+        this.emitFile({
+          type: 'asset',
+          fileName: icon.fileName,
+          source: drawHomeIcon(mark(), icon),
+        });
+      }
+    },
+    configureServer(server: ViteDevServer) {
+      server.middlewares.use(
+        (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+          const asked = (req.url ?? '').split('?')[0];
+          const icon = HOME_ICONS.find((i) => asked === `/${i.fileName}`);
+          if (!icon) {
+            next();
+            return;
+          }
+          res.setHeader('Content-Type', 'image/png');
+          res.end(drawHomeIcon(mark(), icon));
+        },
+      );
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const apiMockEnv = process.env.VITE_API_MOCK;
   const mockEnabled =
@@ -35,7 +72,7 @@ export default defineConfig(({ mode }) => {
     'https://127.0.0.1:8443';
 
   return {
-    plugins: [react(), noMockWorkerInBuild()],
+    plugins: [react(), noMockWorkerInBuild(), homeScreenIcons()],
     resolve: {
       alias: {
         '@contracts': path.resolve(repoRoot, 'contracts/ts'),
