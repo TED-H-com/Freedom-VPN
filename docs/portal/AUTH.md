@@ -58,6 +58,7 @@ Note: Client-side route guards are defense-in-depth UX only; `fvpn-control` inde
 
 - `buildLoginUrl(returnTo)` and `sanitizeReturnTo(returnTo)` in `src/api/auth.ts` enforce that `return_to` is strictly a relative path starting with a single `/`.
 - Absolute URLs (`https://...`, `http://...`), protocol-relative URLs (`//evil.example.com`), backslash paths (`/\\...`), and non-path schemes (`javascript:`, `data:`) are rejected and normalized to `'/'`.
+- `fvpn-control` checks `return_to` again before it keeps it with the login flow (`oidc_login_flows.return_to`, migration `00200`): only a path on the portal's own origin, at most 2048 characters, with one leading `/`, no backslash and no control characters. After the provider approves the sign-in, `/auth/callback` checks the stored value once more and sends the browser back to that page, or to `/` when there is none. A sign-in started from `/admin/...` (its query and fragment ignored) asks for the administrator role. Tests: `TestAUTH01_SignInReturnsToThePageThatAskedForIt` and `TestAUTH01_ReturnPathKeepsOnlyPortalPaths` in `internal/auth/return_to_test.go`.
 
 ---
 

@@ -20,7 +20,10 @@ import (
 type Flow struct {
 	State, Browser, Nonce, Verifier string
 	Role                            Role
-	Expires                         time.Time
+	// ReturnTo is the portal page that asked for sign-in, already checked by
+	// returnPath; empty means the start address.
+	ReturnTo string
+	Expires  time.Time
 }
 type Identity struct {
 	Issuer, ClientScope, Subject, Label string
@@ -47,18 +50,25 @@ func (s PostgresStore) SaveFlow(ctx context.Context, f Flow) error {
 		r := string(f.Role)
 		role = &r
 	}
-	_, e := s.Pool.Exec(ctx, `INSERT INTO oidc_login_flows(state_hash,browser_hash,nonce,verifier,role,expires_at,id) VALUES($1,$2,$3,$4,$5,$6,$7)`, digest(f.State), digest(f.Browser), f.Nonce, f.Verifier, role, f.Expires, uuid.Must(uuid.NewV7()))
+	var returnTo *string
+	if f.ReturnTo != "" {
+		returnTo = &f.ReturnTo
+	}
+	_, e := s.Pool.Exec(ctx, `INSERT INTO oidc_login_flows(state_hash,browser_hash,nonce,verifier,role,return_to,expires_at,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, digest(f.State), digest(f.Browser), f.Nonce, f.Verifier, role, returnTo, f.Expires, uuid.Must(uuid.NewV7()))
 	return e
 }
 func (s PostgresStore) ConsumeFlow(ctx context.Context, state, browser string) (Flow, error) {
 	var f Flow
-	var role *string
-	e := s.Pool.QueryRow(ctx, `DELETE FROM oidc_login_flows WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>clock_timestamp() RETURNING nonce,verifier,role,expires_at`, digest(state), digest(browser)).Scan(&f.Nonce, &f.Verifier, &role, &f.Expires)
+	var role, returnTo *string
+	e := s.Pool.QueryRow(ctx, `DELETE FROM oidc_login_flows WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>clock_timestamp() RETURNING nonce,verifier,role,return_to,expires_at`, digest(state), digest(browser)).Scan(&f.Nonce, &f.Verifier, &role, &returnTo, &f.Expires)
 	if e != nil {
 		return f, e
 	}
 	if role != nil {
 		f.Role = Role(*role)
+	}
+	if returnTo != nil {
+		f.ReturnTo = *returnTo
 	}
 	if after, ok := strings.CutPrefix(f.Verifier, string(Admin)+":"); ok {
 		if f.Role == "" {

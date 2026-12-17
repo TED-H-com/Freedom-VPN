@@ -11,10 +11,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -231,13 +233,13 @@ func (b *Browser) login(w http.ResponseWriter, r *http.Request) {
 		}
 		requestedRole = Role(values[0])
 	} else if rt := r.URL.Query().Get("return_to"); rt != "" {
-		if rt == "/admin" || strings.HasPrefix(rt, "/admin/") {
+		if adminPath(rt) {
 			requestedRole = Admin
 		} else {
 			requestedRole = Member
 		}
 	}
-	f := Flow{State: randomToken(), Browser: randomToken(), Nonce: randomToken(), Verifier: oauth2.GenerateVerifier(), Role: requestedRole, Expires: time.Now().UTC().Add(b.config.LoginTTL)}
+	f := Flow{State: randomToken(), Browser: randomToken(), Nonce: randomToken(), Verifier: oauth2.GenerateVerifier(), Role: requestedRole, ReturnTo: returnPath(r.URL.Query().Get("return_to")), Expires: time.Now().UTC().Add(b.config.LoginTTL)}
 	if e := b.store.SaveFlow(r.Context(), f); e != nil {
 		apierr.Write(w, r, apierr.New(apierr.DependencyUnavailable, "Login unavailable."))
 		return
@@ -364,7 +366,47 @@ func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cookie(w, cookieNameForRole(role), newToken, int(b.config.Absolute.Seconds()))
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	landing := returnPath(f.ReturnTo)
+	if landing == "" {
+		landing = "/"
+	}
+	http.Redirect(w, r, landing, http.StatusSeeOther)
+}
+
+// maxReturnTo bounds the page address a login flow keeps; the column's
+// constraint uses the same limit.
+const maxReturnTo = 2048
+
+// returnPath keeps a sign-in's return_to only when it is a path on the
+// portal's own origin: one leading slash, no scheme, host or user, no
+// backslash (some browsers read it as a slash) and no control characters.
+// Anything else returns "", and the callback lands on the start address.
+// The callback checks the stored value again, so a row written by an older
+// release or by hand cannot send the browser elsewhere.
+func returnPath(raw string) string {
+	if raw == "" || len(raw) > maxReturnTo || raw[0] != '/' || strings.HasPrefix(raw, "//") || strings.ContainsRune(raw, '\\') || !utf8.ValidString(raw) {
+		return ""
+	}
+	for _, c := range raw {
+		if c < 0x20 || c == 0x7f {
+			return ""
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.User != nil || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
+		return ""
+	}
+	return raw
+}
+
+// adminPath reports whether a return_to names an administrator page; its
+// query and fragment do not change which page it is.
+func adminPath(raw string) bool {
+	path := raw
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	return path == "/admin" || strings.HasPrefix(path, "/admin/")
 }
 func (b *Browser) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
