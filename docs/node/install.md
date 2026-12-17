@@ -46,6 +46,8 @@ Pass `--token-file <path>` or omit it and type the token at the interactive prom
 
 On a re-run of a node that already has identity, a missing token file is ignored. The first successful install has already shredded it.
 
+When enrollment fails, `fvpn-agent enroll` prints `fvpn-agent: enrollment failed:` and the reason in words, and the installer exits 1. A refusal from control is named from its error code: control does not know the enrollment code, the code has expired, was revoked or was already used by another install, the node was revoked or retired after its code was used, or the node's current install is still active. A failure to reach control is named by its kind: the host name in `control_url` did not resolve, nothing accepts connections at the address, the address cannot be reached, control did not answer in time, the address answers without TLS, control's certificate is not signed by an authority in `server_ca_file`, does not name the host or is expired, or `control_url` leads to the agent listener, which asks for a node certificate the machine does not have yet; enroll at the public listener with `--enroll-url`. The reason never includes the enrollment code (`node/agent/enrollfailure.go`).
+
 ## What install changes (§6.3)
 
 `install` records each host change in `/var/lib/vpn-node/install/journal.json` before it makes the change. The record stores the action and the previous value. On failure it restores only that scope.

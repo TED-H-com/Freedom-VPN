@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -22,7 +23,7 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "enroll":
-		os.Exit(enroll(os.Args[2:]))
+		os.Exit(enroll(os.Args[2:], os.Stderr))
 	case "run":
 		os.Exit(run(os.Args[2:], true))
 	case "step":
@@ -39,47 +40,51 @@ func main() {
 	}
 }
 
-func usage() {
-	fmt.Fprintln(os.Stderr, "usage: fvpn-agent enroll -config path -token-file path|-")
-	fmt.Fprintln(os.Stderr, "       fvpn-agent run|step -config path")
-	fmt.Fprintln(os.Stderr, "       fvpn-agent usage snapshot -config path [-json]")
-	fmt.Fprintln(os.Stderr, "       fvpn-agent version")
+func usage() { usageTo(os.Stderr) }
+
+func usageTo(w io.Writer) {
+	fmt.Fprintln(w, "usage: fvpn-agent enroll -config path -token-file path|-")
+	fmt.Fprintln(w, "       fvpn-agent run|step -config path")
+	fmt.Fprintln(w, "       fvpn-agent usage snapshot -config path [-json]")
+	fmt.Fprintln(w, "       fvpn-agent version")
 }
 
-func enroll(args []string) int {
+func enroll(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("enroll", flag.ContinueOnError)
 	config := fs.String("config", "", "path to agent.json")
 	tokenFile := fs.String("token-file", "", "enrollment token file, or - for stdin")
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(stderr)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 0 || *config == "" || *tokenFile == "" {
-		usage()
+		usageTo(stderr)
 		return 2
 	}
 	// The token is read from the file or stdin only. The environment is ignored (§6.1).
 	token, err := agent.ReadToken(*tokenFile)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-agent: token file")
+		fmt.Fprintln(stderr, "fvpn-agent: token file")
 		return 1
 	}
 	eng, err := open(*config)
 	if err != nil {
 		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(os.Stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
+			fmt.Fprintln(stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
 			return agent.ExitUsage
 		}
-		fmt.Fprintln(os.Stderr, "fvpn-agent:", err.Error())
+		fmt.Fprintln(stderr, "fvpn-agent:", err.Error())
 		return 1
 	}
 	defer eng.Close()
 	if err := eng.Enroll(context.Background(), token); err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-agent: enrollment failed")
+		// The reason names control's error code or the kind of network
+		// failure, never the token (§6.1).
+		fmt.Fprintln(stderr, "fvpn-agent: enrollment failed:", agent.EnrollFailure(err))
 		return 1
 	}
 	if err := agent.NeutralizeToken(*tokenFile); err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-agent: token file")
+		fmt.Fprintln(stderr, "fvpn-agent: token file")
 		return 1
 	}
 	return 0
