@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient, type AuditEvent } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
@@ -11,7 +11,9 @@ import {
   AUDIT_RESOURCE_TYPES,
   auditActionLabel,
   auditActorLabel,
+  auditActorPage,
   auditChangeLines,
+  auditRecordPage,
   auditResourceFilter,
   auditResourceLabel,
   auditResourceScope,
@@ -433,6 +435,12 @@ export function AdminAuditPage(): React.ReactElement {
               const resourceLabel = auditResourceLabel(evt.resource.type);
               const resultLabel = auditResultLabel(evt.result);
               const actionWords = actionLabel ? t(actionLabel) : evt.action;
+              const recordPage = auditRecordPage(evt.resource.type, evt.resource.id);
+              // The acting node gets its own link only when the record is not
+              // that same node's page.
+              const actorPage = auditActorPage(evt.actor);
+              const actingNodePage =
+                actorPage && actorPage.path !== recordPage?.path ? actorPage : null;
               return (
                 <tr
                   key={evt.audit_event_id}
@@ -449,6 +457,17 @@ export function AdminAuditPage(): React.ReactElement {
                     <span className="badge badge-neutral">
                       {actorLabel ? t(actorLabel) : evt.actor.type}
                     </span>
+                    {actingNodePage && (
+                      <div style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                        <Link
+                          to={actingNodePage.path}
+                          data-testid={`audit-actor-link-${evt.audit_event_id}`}
+                          aria-describedby={`audit-action-${evt.audit_event_id}`}
+                        >
+                          {t(actingNodePage.label)}
+                        </Link>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <div
@@ -471,6 +490,17 @@ export function AdminAuditPage(): React.ReactElement {
                       {resourceLabel ? t(resourceLabel) : evt.resource.type}{' '}
                       <span className="mono">{evt.resource.id}</span>
                     </div>
+                    {recordPage && (
+                      <div style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                        <Link
+                          to={recordPage.path}
+                          data-testid={`audit-record-link-${evt.audit_event_id}`}
+                          aria-describedby={`audit-action-${evt.audit_event_id}`}
+                        >
+                          {t(recordPage.label)}
+                        </Link>
+                      </div>
+                    )}
                   </td>
                   <td
                     className="mono"

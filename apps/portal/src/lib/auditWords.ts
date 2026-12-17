@@ -196,6 +196,53 @@ export function auditHistoryPath(type: ResourceType, id: string): string {
 }
 
 /**
+ * The portal page of a record that the audit log names, with the words of its
+ * link, or null when the portal has no page for that kind of record or the ID
+ * is not a whole ID as control records it. A node, an enrollment and a member
+ * each have their own page; an update batch opens on the release and update
+ * page. Other records, such as a release, a policy or a device, have no page
+ * of their own to open.
+ */
+export function auditRecordPage(
+  type: string,
+  id: string | null,
+): { path: string; label: TranslationKey } | null {
+  if (!id || !RESOURCE_ID.test(id)) return null;
+  switch (type) {
+    case 'node':
+      return { path: `/admin/nodes/${id}`, label: 'admin.updates.openNodePage' };
+    case 'enrollment':
+      return {
+        path: `/admin/enrollments/${id}`,
+        label: 'admin.audit.openEnrollmentPage',
+      };
+    case 'member':
+      return { path: `/admin/members/${id}`, label: 'admin.audit.openMemberPage' };
+    case 'update_batch':
+      return {
+        path: `/admin/updates?${new URLSearchParams({ batch_id: id }).toString()}`,
+        label: 'admin.nodeDetail.openBatch',
+      };
+    default:
+      return null;
+  }
+}
+
+/**
+ * The page of the node that recorded an audit event itself, or null for any
+ * other actor. Control records a node's own reports with the node's ID as the
+ * actor, so the log can open that node even when the record is something else,
+ * such as one node's part in an update.
+ */
+export function auditActorPage(
+  actor: AuditEvent['actor'],
+): { path: string; label: TranslationKey } | null {
+  if (actor.type !== 'node') return null;
+  const page = auditRecordPage('node', actor.id);
+  return page ? { path: page.path, label: 'admin.audit.openActingNodePage' } : null;
+}
+
+/**
  * The words for an audit resource type, actor type or result. A code the
  * portal does not know gives null, and the page then shows the code as
  * control reports it.

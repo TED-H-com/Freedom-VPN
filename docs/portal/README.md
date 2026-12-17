@@ -779,6 +779,21 @@ production does. `batchesNamedByLiveNodes`, `newestBatchId` and
 `src/lib/__tests__/current_batch.test.ts` and
 `src/pages/__tests__/admin_current_batch.test.tsx` check it.
 
+### 9zg. Audit rows open their record (§18.1, §18.2, SEC01)
+
+Each audit log row opens the page of the record it names when the portal has
+one: a node, an enrollment, a member or an update batch, which opens on the
+release and update page. A row that a node recorded about something else,
+such as its part in an update, also opens that node's page; a node's record
+about itself opens it once. Other records, such as a release, a policy or a
+device, have no page of their own, and an ID that is not whole opens nothing.
+The API has no list of enrollments, so the log is how an admin finds an
+enrollment page again: filter by enrollment and open the row. On the node
+page, each past install opens the enrollment it used. `auditRecordPage` and
+`auditActorPage` in `src/lib/auditWords.ts` pick the page, and the tests in
+`src/lib/__tests__/audit_record_page.test.ts` and
+`src/pages/__tests__/admin_audit_record_links.test.tsx` check it.
+
 ### 10. Node summary (§18.1)
 
 `deriveNodeSummaryPhrase` (`src/api/view-models.ts`) evaluates these 13 rules in

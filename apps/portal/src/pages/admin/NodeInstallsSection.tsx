@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { PageNumber } from '../../components/common/PageNumber';
@@ -88,10 +89,17 @@ export function NodeInstallsSection({ nodeId }: { nodeId: string }): React.React
                         {t('admin.nodeDetail.installs.current')}
                       </span>
                     )}
+                    {/* The enrollment that created this install; its page says
+                        when it was used and what it was for. */}
                     <div style={{ fontSize: '0.75rem' }}>
-                      {t('admin.nodeDetail.installs.enrollment', {
-                        id: install.enrollment_id,
-                      })}
+                      <Link
+                        to={`/admin/enrollments/${install.enrollment_id}`}
+                        data-testid={`node-install-enrollment-${id}`}
+                      >
+                        {t('admin.nodeDetail.installs.enrollment', {
+                          id: install.enrollment_id,
+                        })}
+                      </Link>
                     </div>
                   </td>
                   <td data-testid={`node-install-state-${id}`} data-state={install.state}>
