@@ -362,6 +362,39 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     expect(refused).toEqual([]);
   });
 
+  test('TestPortalFront_UpgradedPortalIsFetchedAgainAndOldFilesFailPlainly', async ({
+    request,
+  }) => {
+    // dev-stack answers portal paths the way nginx/portal-site.conf does. The
+    // page is asked for again on every visit, so a browser picks up a new
+    // release's file names, and each named built file may be kept.
+    const front = await request.get(`${BASE_URL}/`);
+    expect(front.status()).toBe(200);
+    expect(front.headers()['content-type']).toContain('text/html');
+    expect(front.headers()['cache-control']).toBe('no-cache');
+    const built = [
+      ...(await front.text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g),
+    ].map((match) => match[1]);
+    expect(built.length, 'the built page loads its script from /assets/').toBeGreaterThan(
+      0,
+    );
+    for (const file of built) {
+      const response = await request.get(`${BASE_URL}${file}`);
+      expect(response.status(), file).toBe(200);
+      expect(response.headers()['cache-control'], file).toBe(
+        'public, max-age=31536000, immutable',
+      );
+    }
+
+    // A page left open from an older release asks for a file that is gone. It
+    // gets an error, never the page as a script, and the error is not kept.
+    const gone = await request.get(`${BASE_URL}/assets/index-from-an-older-release.js`);
+    expect(gone.status()).toBe(404);
+    expect(gone.headers()['content-type'] ?? '').not.toContain('text/html');
+    expect(gone.headers()['cache-control']).toBeUndefined();
+    expect(gone.headers()['x-frame-options']).toBe('DENY');
+  });
+
   test('TestOperator_NodePatchAnd412PreconditionConflict', async ({ page, request }) => {
     const holdRes = await request.post(`${BASE_URL}/__e2e/hold-node-observations`, {
       data: { hold: true },
