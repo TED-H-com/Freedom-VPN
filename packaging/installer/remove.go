@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Remove stops and disables the product units and deletes only the nft
@@ -29,10 +30,18 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	if lk != nil {
 		defer lk.Release()
 	}
-	for _, unit := range stopOrder {
-		_ = env.services().Stop(ctx, unit)
+	// A unit that is still running after its stop keeps using the network
+	// objects, identity and state that come after it, so remove stops there.
+	for i, unit := range stopOrder {
+		stopErr := env.services().Stop(ctx, unit)
+		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+			return nil, unitStillRunning(unit, state, stopErr, stopOrder[i+1:], purge)
+		}
 		_ = env.services().Disable(ctx, unit)
-		_ = os.Remove(filepath.Join(l.SystemdDir, unit))
+		file := filepath.Join(l.SystemdDir, unit)
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, errf(ExitFailed, "failed", "cannot delete the unit file %s: %s; %s", file, removeWords(err), removeLeft(stopOrder[i+1:], purge))
+		}
 	}
 	_ = env.services().DaemonReload(ctx)
 	if err := removeOwnedNetwork(ctx, env); err != nil {
@@ -59,16 +68,49 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	return &Result{Status: statusRemoved, Message: msg}, nil
 }
 
+// unitRunning reports whether systemctl is-active names a state in which
+// the unit's program may still be running.
+func unitRunning(state string) bool {
+	switch state {
+	case "active", "activating", "deactivating", "reloading", "refreshing":
+		return true
+	}
+	return false
+}
+
+// unitStillRunning says which unit did not stop and what remove left.
+func unitStillRunning(unit, state string, stopErr error, after []string, purge bool) error {
+	why := ""
+	if stopErr != nil {
+		why = "the stop failed: " + unitWords(stopErr) + "; "
+	}
+	return errf(ExitFailed, "failed", "%s is still %s after remove asked systemd to stop it; %s%s", unit, state, why, removeLeft(after, purge))
+}
+
+// removeLeft says what remove did not do after it stopped, and how to
+// finish. after lists the units it did not reach.
+func removeLeft(after []string, purge bool) string {
+	parts := []string{}
+	if len(after) > 0 {
+		parts = append(parts, "did not stop or remove "+andList(after))
+	}
+	parts = append(parts, "did not undo the network namespace, dummy links or IPv4 forwarding the installer set up")
+	command := "fvpn-node-install remove"
+	if purge {
+		parts = append(parts, "did not purge identity, the usage store or the update journal")
+		command += " --purge"
+	}
+	text := parts[len(parts)-1]
+	if len(parts) > 1 {
+		text = strings.Join(parts[:len(parts)-1], ", ") + ", and " + text
+	}
+	return "remove stopped there: it " + text + "; run " + command + " again once that is fixed"
+}
+
 // removeStopped adds to a network-object refusal what remove did not do,
 // so the operator knows a second run is needed. The refusal's code and exit
 // status stay.
 func removeStopped(err error, purge bool) error {
 	e := AsError(err)
-	left := "undo the network namespace, dummy links or IPv4 forwarding the installer set up"
-	command := "fvpn-node-install remove"
-	if purge {
-		left += ", or purge identity, the usage store and the update journal"
-		command += " --purge"
-	}
-	return errf(e.Exit, e.Code, "%s; remove stopped there and did not %s, so run %s again once that is fixed", e.Msg, left, command)
+	return errf(e.Exit, e.Code, "%s; %s", e.Msg, removeLeft(nil, purge))
 }

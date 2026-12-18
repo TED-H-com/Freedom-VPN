@@ -203,9 +203,9 @@ func Test6_3_RemoveSaysWhatItLeftForASecondRun(t *testing.T) {
 			if e == nil || e.Code != "NFT_MARKER" || e.Exit != ExitFailed {
 				t.Fatalf("purge=%t: %v", purge, err)
 			}
-			tail := "; remove stopped there and did not undo the network namespace, dummy links or IPv4 forwarding the installer set up, so run fvpn-node-install remove again once that is fixed"
+			tail := "; remove stopped there: it did not undo the network namespace, dummy links or IPv4 forwarding the installer set up; run fvpn-node-install remove again once that is fixed"
 			if purge {
-				tail = "; remove stopped there and did not undo the network namespace, dummy links or IPv4 forwarding the installer set up, or purge identity, the usage store and the update journal, so run fvpn-node-install remove --purge again once that is fixed"
+				tail = "; remove stopped there: it did not undo the network namespace, dummy links or IPv4 forwarding the installer set up, and did not purge identity, the usage store or the update journal; run fvpn-node-install remove --purge again once that is fixed"
 			}
 			if !strings.HasPrefix(e.Msg, "cannot read the nftables ruleset: ") || !strings.HasSuffix(e.Msg, tail) {
 				t.Fatalf("purge=%t: %q", purge, e.Msg)
