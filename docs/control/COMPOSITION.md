@@ -193,22 +193,40 @@ members' checkouts and billing portal on control, the billing jobs that change
 members' access on the worker, or only the checkout for a plan with a failed
 price. When checks with different effects fail, the count names each effect,
 separated by semicolons. A file or setting that failed its own check skips the
-connection that needs it. Control's `-check-connections` then leaves only the
-listening addresses unchecked, and the worker's only the threat feeds.
-`db.Ping`, `auth.CheckIssuer`, the NetBird client's `CheckAccess` and the Stripe
-client's `CheckPrices` make the connections;
-`TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
+connection that needs it. The worker last fetches the source of each active
+threat feed once, as its next refresh would, with `feed_max_removal_percent`
+from `dns_config_file`, and stores nothing: no list, refresh state, audit row or
+event, and it takes no refresh lease. It reads the feeds from the database, so a
+database that did not pass skips this check, and with no active feed there is
+nothing to fetch. One line per feed, named by its feed code, says in words why a
+refresh would refuse what the source sends (an approval period that has not
+started or has ended, a source address a refresh does not fetch from, no answer,
+an HTTP error, content over its size limit or other than the approved digest
+while no good list is stored, or a list that is empty or changes more than the
+removal and addition bounds allow) and never prints the source address or what
+it sent. The worker's start fetches no feed, so the count then says that it
+starts and that a failed feed's refreshes keep its last good list. Control's
+`-check-connections` then leaves only the listening addresses unchecked, and the
+worker's only whether NetBird accepts the changes its jobs make, since its
+NetBird check only reads, and each release's files, which it downloads only when
+it verifies that release. `db.Ping`, `auth.CheckIssuer`, the NetBird
+client's `CheckAccess`, the Stripe client's `CheckPrices` and `dnsfeeds.Check`
+make the connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
 `TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot`,
 `TestAT28_CheckAccessOnlyReadsTheGroupList`,
 `TestAT28_NetBirdCheckReadsTheGroupListAndSaysWhyNot`,
 `TestBILL01_CheckPricesListsWhatKeepsACheckoutFromSellingEachPrice`,
 `TestBILL01_StripeCheckReadsEachPriceAndSaysWhyNot`,
+`TestD054_CheckWordsSayWhyARefreshRefusesTheSource`,
 `TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart`,
 `TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndStripe`,
 `TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe`,
 `TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` and
 `TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` run them
 against fake servers on loopback ports.
+`TestD054_CheckFetchesEachActiveFeedAndStoresNothing` and
+`TestAPI01_WorkerCheckConnectionsFetchesEachActiveThreatFeed` also use a test
+database.
 
 Both services ship as systemd units in `deploy/central/systemd/`:
 `fvpn-control.service` and `fvpn-worker.service`. Each file is, byte for byte,

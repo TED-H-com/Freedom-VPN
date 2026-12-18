@@ -4218,6 +4218,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT r.id,r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' ORDER BY r.payload->>'feed_code',r.id",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT r.id,r.payload->>'feed_code',s.last_success_at FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed'",
    "roles": [
     "fvpn_worker"

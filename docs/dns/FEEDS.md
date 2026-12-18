@@ -100,6 +100,8 @@ WHERE r.type = 'threat_feed';
 
 After repairing an upstream, allow the next cadence attempt; activation of a new revision triggers bootstrap immediately. Reactivating a previously approved revision forces another verification before the previous next-due time. Do not write the projection tables manually. Portal presentation and the devstack-hosted approved feed fixture are owned by their respective follow-ups; the admin status read is available through the policy list. Production fetching keeps the SSRF guard enabled; tests inject a transport to local `httptest` TLS fixtures, with no public feed traffic.
 
+To see what the next refresh would make of each source without waiting for it, run `fvpn-worker -check-connections` (with the worker's `-config`). After its database, NetBird and Stripe lines it fetches the source of every active threat feed once, as a refresh would, with `feed_max_removal_percent` from `dns_config_file`, and stores nothing: no content, refresh state, audit row or event, and no refresh lease, so a running worker is not held up. Each feed gets one line named by its `feed_code`, `ok` or `FAIL` with the reason in words and the refresh result above in brackets; it never prints the source URL or anything the source sent. A failure does not stop the worker from starting, and the count line says that a failed feed's refreshes keep its last-good content. With no active feed, or when the database or `dns_config_file` did not pass its own check, the line is a skip.
+
 ## 2. Candidate Threat & Category Feeds (`待決策`)
 
 All candidate feeds below are marked **`待決策` (Pending Business Decision)** and require owner sign-off before enabling in a paid/commercial VPN service.

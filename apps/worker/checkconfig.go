@@ -2,11 +2,14 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/dnsfeeds"
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/httpwire"
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
@@ -16,9 +19,10 @@ import (
 // to these, and only a real start proves them.
 const CheckNotReached = "Not checked: the database, NetBird, Stripe and the threat feeds, which only a real start reaches."
 
-// CheckConnectionsNotReached says what CheckConnections does not reach
-// either: the worker reaches these only when it runs jobs.
-const CheckConnectionsNotReached = "Not checked: the threat feeds, which only a real start reaches."
+// CheckConnectionsNotReached says what CheckConnections does not show: its
+// NetBird check only reads, and the worker's jobs also change NetBird; and a
+// release's files are downloaded only when the worker verifies it.
+const CheckConnectionsNotReached = "Not checked: whether NetBird accepts the changes the worker's jobs make, since the NetBird check only reads, and each release's files, which the worker downloads only when it verifies that release."
 
 // NetBirdLater is what does not work while the worker's NetBird check fails:
 // its start does not call NetBird, but its member and node jobs do.
@@ -27,6 +31,14 @@ const NetBirdLater = "its jobs that call NetBird fail, so new devices, access ch
 // StripeLater is what does not work while the worker's Stripe check fails:
 // its start does not call Stripe, but its billing jobs do.
 const StripeLater = "its billing jobs that call Stripe fail, so paid and changed subscriptions wait to change members' access"
+
+// FeedLater is what does not work while a threat feed's check fails: the
+// worker's start fetches no feed, but its refreshes do, and a refused refresh
+// keeps the feed's last good list.
+const FeedLater = "its threat feed refreshes fail, so DNS profiles keep the last good list of each failed feed and are not published while a feed they use has none"
+
+// feedsLabel names the threat feed check while there is no feed to name.
+const feedsLabel = "threat feeds"
 
 // CheckConnections makes the connection the worker's startup makes before it
 // runs jobs: it connects to the database and closes the connection, reading
@@ -39,10 +51,15 @@ const StripeLater = "its billing jobs that call Stripe fail, so paid and changed
 // Last it reads each price in price_ids from Stripe with the key in
 // members_config_file, as its billing jobs call Stripe with that key; that
 // changes nothing at Stripe, and a failure there also leaves the start to go
-// ahead. The worker never reaches the identity provider. client reaches
-// NetBird and stripe reaches Stripe; nil uses the client a start uses.
-// fvpn-worker -check-connections prints the results after CheckConfig's.
-func CheckConnections(ctx context.Context, c config.Config, client, stripe *http.Client) []startcheck.Result {
+// ahead. Then it fetches the source of each active threat feed once, as the
+// worker's next refresh of it would, with the removal bound in
+// dns_config_file, and stores nothing (dnsfeeds.Check); one line per feed
+// says why a refresh would refuse what the source sends, and a failure leaves
+// the start to go ahead too. The worker never reaches the identity provider.
+// client reaches NetBird, stripe reaches Stripe and feeds reaches the threat
+// feed sources; nil uses the client a start uses. fvpn-worker
+// -check-connections prints the results after CheckConfig's.
+func CheckConnections(ctx context.Context, c config.Config, client, stripe, feeds *http.Client) []startcheck.Result {
 	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
 	var loaded *config.Members
 	members := startcheck.NetBirdFile{Setting: "members_config_file"}
@@ -55,7 +72,64 @@ func CheckConnections(ctx context.Context, c config.Config, client, stripe *http
 		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile}
 	}
 	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, client, NetBirdLater)...)
-	return append(out, startcheck.Stripe(ctx, "members_config_file", loaded, stripe, StripeLater))
+	out = append(out, startcheck.Stripe(ctx, "members_config_file", loaded, stripe, StripeLater))
+	return append(out, checkFeeds(ctx, c, out[0], feeds)...)
+}
+
+// checkFeeds fetches each active threat feed's source once with the removal
+// bound in dns_config_file, skipping when the database did not pass its check
+// or dns_config_file cannot be loaded.
+func checkFeeds(ctx context.Context, c config.Config, database startcheck.Result, client *http.Client) []startcheck.Result {
+	if database.Skip != "" || database.Err != nil {
+		return []startcheck.Result{startcheck.Skipped(feedsLabel, "the database did not pass its check")}
+	}
+	d, err := config.LoadDNS(c.DNSConfigFile)
+	if err != nil {
+		return []startcheck.Result{startcheck.Skipped(feedsLabel, "dns_config_file did not pass its check")}
+	}
+	removal := dnsfeeds.DefaultMaxRemovalPercent
+	if d.FeedMaxRemovalPercent != nil {
+		removal = *d.FeedMaxRemovalPercent
+	}
+	failed := func(err error) []startcheck.Result {
+		r := startcheck.Run(feedsLabel, func() error { return err })
+		r.Later = FeedLater
+		return []startcheck.Result{r}
+	}
+	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	if err != nil {
+		return failed(errors.New("could not read the active threat feeds: database_url_file could not be read again"))
+	}
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 1})
+	if err != nil {
+		return failed(errors.New("could not read the active threat feeds: " + err.Error()))
+	}
+	defer pool.Close()
+	checked, err := dnsfeeds.Check(ctx, pool, client, removal, time.Now())
+	if err != nil {
+		return failed(err)
+	}
+	if len(checked) == 0 {
+		return []startcheck.Result{startcheck.Skipped(feedsLabel, "no threat feed is active, so there is no source to fetch")}
+	}
+	out := make([]startcheck.Result, 0, len(checked))
+	for _, f := range checked {
+		label := "threat feed " + f.FeedCode
+		if f.FeedCode == "" {
+			label = "threat feed revision " + f.Revision.String()
+		}
+		r := startcheck.Run(label, func() error {
+			if f.Reason == "" {
+				return nil
+			}
+			return errors.New(f.Words())
+		})
+		if r.Err != nil {
+			r.Later = FeedLater
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // checkVaultTimeout bounds how long a check waits for a signing vault's

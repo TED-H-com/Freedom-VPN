@@ -46,6 +46,30 @@ func netbirdFake(t *testing.T) (*httptest.Server, func() []string) {
 	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), seen...) }
 }
 
+// pointAtNetBird points c's members and nodes files at the NetBird fake nb,
+// the nodes file sharing the members file's token file, and returns the
+// members settings it wrote.
+func pointAtNetBird(t *testing.T, c *config.Config, nb *httptest.Server) config.Members {
+	t.Helper()
+	raw, err := os.ReadFile(c.MembersConfigFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members config.Members
+	if err := json.Unmarshal(raw, &members); err != nil {
+		t.Fatal(err)
+	}
+	members.NetBirdURL = nb.URL + "/api"
+	if raw, err = json.Marshal(members); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(c.MembersConfigFile, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.NodesConfigFile = nodestest.New(t, nodestest.NetBird{URL: nb.URL + "/api", Deployment: members.NetBirdDeployment, TokenFile: members.NetBirdTokenFile}).Path
+	return members
+}
+
 // toStripe sends what is addressed to Stripe's API host to a fake at host
 // instead, through base, which trusts the fake's certificate.
 type toStripe struct {
@@ -95,7 +119,9 @@ func stripeFake(t *testing.T, status int) (*http.Client, func() int64) {
 // still starts and what waits, since its start calls neither. The worker never
 // reaches the identity provider, so there is no line for it; neither the
 // database URL, a token nor the Stripe key is ever printed, and a file that
-// failed its own check skips the connection that needs it.
+// failed its own check skips the connection that needs it. The threat feed
+// check reads the active feeds from the database, so a database that did not
+// pass skips it (the integration test fetches real feeds).
 func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testing.T) {
 	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSSLROOTCERT", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT", "PGTARGETSESSIONATTRS"} {
 		t.Setenv(name, "")
@@ -112,23 +138,7 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	if err := os.WriteFile(c.DatabaseURLFile, []byte("postgres://fvpn_worker:TEST-ONLY-database-secret@"+closed+"/fvpn?sslmode=disable"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Point both files at the fake, sharing the members file's token file.
-	raw, err := os.ReadFile(c.MembersConfigFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var members config.Members
-	if err := json.Unmarshal(raw, &members); err != nil {
-		t.Fatal(err)
-	}
-	members.NetBirdURL = nb.URL + "/api"
-	if raw, err = json.Marshal(members); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(c.MembersConfigFile, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	c.NodesConfigFile = nodestest.New(t, nodestest.NetBird{URL: nb.URL + "/api", Deployment: members.NetBirdDeployment, TokenFile: members.NetBirdTokenFile}).Path
+	members := pointAtNetBird(t, &c, nb)
 	lines := func(results []startcheck.Result) string {
 		var out bytes.Buffer
 		if _, err := startcheck.Write(&out, "fvpn-worker", results, CheckConnectionsNotReached); err != nil {
@@ -139,11 +149,12 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 		}
 		return out.String()
 	}
-	out := lines(CheckConnections(context.Background(), c, nb.Client(), stripe))
+	out := lines(CheckConnections(context.Background(), c, nb.Client(), stripe, nil))
 	want := "fvpn-worker configuration check\n" +
 		"FAIL  database: nothing accepts connections at the database address\n" +
 		"ok    NetBird (members_config_file and nodes_config_file)\n" +
 		"ok    Stripe (members_config_file)\n" +
+		"skip  threat feeds: the database did not pass its check\n" +
 		"1 of 3 checks failed; fvpn-worker does not start until they pass.\n" +
 		CheckConnectionsNotReached + "\n"
 	if out != want {
@@ -162,7 +173,7 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	}
 	c.NodesConfigFile = nodestest.New(t, nodestest.NetBird{URL: nb.URL + "/api", Deployment: members.NetBirdDeployment, TokenFile: revoked}).Path
 	refused, _ := stripeFake(t, http.StatusUnauthorized)
-	out = lines(CheckConnections(context.Background(), c, nb.Client(), refused))
+	out = lines(CheckConnections(context.Background(), c, nb.Client(), refused, nil))
 	for _, line := range []string{
 		"\nok    NetBird (members_config_file)\n",
 		"\nFAIL  NetBird (nodes_config_file): NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)\n",
@@ -178,12 +189,13 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	c.DatabaseURLFile = filepath.Join(t.TempDir(), "absent")
 	c.MembersConfigFile = filepath.Join(t.TempDir(), "absent")
 	c.NodesConfigFile = filepath.Join(t.TempDir(), "absent")
-	out = lines(CheckConnections(context.Background(), c, nb.Client(), stripe))
+	out = lines(CheckConnections(context.Background(), c, nb.Client(), stripe, nil))
 	for _, line := range []string{
 		"\nskip  database: database_url_file did not pass its check\n",
 		"\nskip  NetBird (members_config_file): members_config_file did not pass its check\n",
 		"\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\n",
 		"\nskip  Stripe (members_config_file): members_config_file did not pass its check\n",
+		"\nskip  threat feeds: the database did not pass its check\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Fatalf("output:\n%s\nwant the line %q", out, strings.TrimSpace(line))

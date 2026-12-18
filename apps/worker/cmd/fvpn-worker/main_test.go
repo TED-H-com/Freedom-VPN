@@ -210,8 +210,9 @@ func TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testin
 // main turns into exit status 1. An unreadable configuration stops it before
 // any connection. NetBird's group list is read only with node and member files
 // that passed their own checks, so here both NetBird lines are skips, and so is
-// the Stripe line, which needs a members file that passed. The worker never
-// reaches the identity provider.
+// the Stripe line, which needs a members file that passed, and the threat
+// feed line, which needs the database. The worker never reaches the identity
+// provider.
 func TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *testing.T) {
 	originalFlags, originalArgs := flag.CommandLine, os.Args
 	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
@@ -247,7 +248,7 @@ func TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *tes
 	}
 	t.Setenv("FVPN_DATABASE_URL_FILE", url)
 	out := runCheck(t)
-	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\n") {
+	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nskip  threat feeds: the database did not pass its check\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {
