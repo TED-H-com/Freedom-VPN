@@ -1,0 +1,76 @@
+import type { DnsPolicyEvidence, EntitlementState } from '../api';
+import type { TranslationKey } from '../i18n';
+
+// Record makes a contract state added later fail typecheck until it has words.
+const ENTITLEMENT_LABELS: Readonly<Record<EntitlementState, TranslationKey>> = {
+  pending_payment: 'member.service.state.pending_payment',
+  active: 'member.service.state.active',
+  cancel_at_period_end: 'member.service.state.cancel_at_period_end',
+  past_due: 'member.service.state.past_due',
+  grace: 'member.service.state.grace',
+  expired: 'member.service.state.expired',
+  suspended: 'member.service.state.suspended',
+  closed: 'member.service.state.closed',
+};
+
+/**
+ * Every access state control reports for a member, in contract order, with
+ * the words members already see for it. The admin state filter offers
+ * exactly these, so it never sends a state control would refuse.
+ */
+export const ENTITLEMENT_STATES = Object.entries(ENTITLEMENT_LABELS) as ReadonlyArray<
+  readonly [EntitlementState, TranslationKey]
+>;
+
+// Service still runs in these states; the member keeps access.
+const ENTITLEMENT_SERVING: ReadonlySet<string> = new Set([
+  'active',
+  'cancel_at_period_end',
+]);
+// Service needs a payment or ends soon.
+const ENTITLEMENT_ATTENTION: ReadonlySet<string> = new Set([
+  'pending_payment',
+  'past_due',
+  'grace',
+]);
+
+const DNS_APPLY_LABELS: Readonly<Record<DnsPolicyEvidence['outcome'], TranslationKey>> = {
+  applied: 'admin.nodeDetail.dnsEvidence.result.applied',
+  partial: 'admin.nodeDetail.dnsEvidence.result.partial',
+  failed: 'admin.nodeDetail.dnsEvidence.result.failed',
+  not_run: 'admin.nodeDetail.dnsEvidence.result.notRun',
+};
+
+function lookup<K extends string>(
+  table: Readonly<Record<K, TranslationKey>>,
+  code: string,
+): TranslationKey | null {
+  return Object.hasOwn(table, code) ? (table[code as K] ?? null) : null;
+}
+
+/** The words for an access state, or null for a state this build does not know. */
+export function entitlementStateLabel(code: string): TranslationKey | null {
+  return lookup(ENTITLEMENT_LABELS, code);
+}
+
+/** The state to filter by, or null when the value is not a contract state. */
+export function entitlementStateFilter(value: string | null): EntitlementState | null {
+  if (value === null || !Object.hasOwn(ENTITLEMENT_LABELS, value)) return null;
+  return value as EntitlementState;
+}
+
+/**
+ * Badge colour for an access state: green while service runs, amber while
+ * it waits on a payment, red once service has stopped. An unknown state is
+ * never shown as running.
+ */
+export function entitlementBadgeClass(code: string): string {
+  if (ENTITLEMENT_SERVING.has(code)) return 'badge-success';
+  if (ENTITLEMENT_ATTENTION.has(code)) return 'badge-warning';
+  return 'badge-danger';
+}
+
+/** The words for the node's DNS apply result, or null for an unknown result. */
+export function dnsApplyResultLabel(code: string): TranslationKey | null {
+  return lookup(DNS_APPLY_LABELS, code);
+}
