@@ -171,9 +171,9 @@ func runMain(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{})
 	if err != nil {
-		return fmt.Errorf("connect database: %w", err)
+		return err
 	}
 	defer pool.Close()
 

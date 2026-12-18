@@ -27,9 +27,9 @@ func run() int {
 	defer stop()
 	ctx, cancel := context.WithTimeout(signalCtx, 10*time.Minute)
 	defer cancel()
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "database connection failed")
+		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	defer pool.Close()

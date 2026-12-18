@@ -229,7 +229,7 @@ func openClient(ctx context.Context, configFile string) (bootstrapper, func(), e
 		return nil, nil, err
 	}
 	// One connection holds the adapters' lock; one more serves the reads.
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 2})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 2})
 	if err != nil {
 		return nil, nil, err
 	}

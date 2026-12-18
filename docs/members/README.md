@@ -542,6 +542,12 @@ runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.js
   on what the operator did not see. Closing a member that is already closed
   prints its `closed_at`, changes nothing and exits `0`. Usage errors exit `2`;
   other failures exit `1`.
+- When it cannot reach the database, it prints `database connection failed`
+  and why, for example `nothing accepts connections at the database address`
+  or the server's own refusal with its SQLSTATE, never the connection string,
+  and exits `1`. Every operator command that opens the database, `fvpn-migrate`
+  included, says it the same way; `fvpn-control -check-connections` gives the
+  same reason for the services.
 - `-reason` is required, up to 500 characters, but it is not recorded: the
   audit event records only that the account closed, and the request record
   keeps a hash of the reason. Keep the reason in your own ticket.

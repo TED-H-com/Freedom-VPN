@@ -545,9 +545,9 @@ func openStore(ctx context.Context, configFile string) (store, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 2})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 2})
 	if err != nil {
-		return nil, nil, fmt.Errorf("connect database: %w", err)
+		return nil, nil, err
 	}
 	s, err := newDBStore(pool, pCfg.FUPMode)
 	if err != nil {

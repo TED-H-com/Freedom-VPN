@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -281,5 +282,34 @@ func TestHelpAsksForTheUsage(t *testing.T) {
 		if err := run(t.Context(), args, &out, runAt, noOpen); !errors.Is(err, flag.ErrHelp) || out.Len() != 0 {
 			t.Fatalf("run(%v) = %v, output %q; want flag.ErrHelp and no output", args, err, out.String())
 		}
+	}
+}
+
+// TestAFailedConnectionSaysWhy proves the purge opens
+// the database through OpenWithReason, so a failed connection names its
+// reason and never the connection string.
+func TestAFailedConnectionSaysWhy(t *testing.T) {
+	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT"} {
+		t.Setenv(name, "")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	urlFile := filepath.Join(t.TempDir(), "database-retention.url")
+	if err := os.WriteFile(urlFile, []byte("postgres://fvpn_retention:TEST-ONLY-password@"+addr+"/fvpn?sslmode=disable\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = openPool(t.Context(), config.Config{DatabaseURLFile: urlFile})
+	want := "database connection failed: nothing accepts connections at the database address"
+	if err == nil || err.Error() != want {
+		t.Fatalf("openPool error = %v, want %q", err, want)
+	}
+	if strings.Contains(err.Error(), "TEST-ONLY-password") || strings.Contains(err.Error(), addr) {
+		t.Fatalf("openPool error %q repeats the connection string", err)
 	}
 }

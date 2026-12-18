@@ -257,7 +257,7 @@ func openPool(ctx context.Context, c config.Config) (purger, func(), error) {
 	}
 	// A first purge on a long-running database can delete many rows in one
 	// statement, so allow it more than the 30-second service default.
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 1, StatementTimeout: 30 * time.Minute, LockTimeout: 30 * time.Second})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 1, StatementTimeout: 30 * time.Minute, LockTimeout: 30 * time.Second})
 	if err != nil {
 		return nil, nil, err
 	}

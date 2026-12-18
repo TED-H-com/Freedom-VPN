@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"net"
 	"testing"
 )
 
@@ -79,6 +81,44 @@ func TestMissingDatabaseAddressExits2(t *testing.T) {
 		}
 		if read != 1 || stdout.Len() != 0 || stderr.String() != "FVPN_DATABASE_URL is required\n" {
 			t.Fatalf("%s: reads %d, stdout %q, stderr %q", name, read, stdout.String(), stderr.String())
+		}
+	}
+}
+
+// TestAFailedConnectionSaysWhy proves a command that cannot connect prints
+// "database connection failed", the words the deployment guide's read-back
+// waits for, then the reason, never the connection string, and exits 1.
+func TestAFailedConnectionSaysWhy(t *testing.T) {
+	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT"} {
+		t.Setenv(name, "")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dsn := "postgres://fvpn_migrator:TEST-ONLY-password@" + addr + "/fvpn?sslmode=disable"
+	for _, name := range []string{"up", "status", "grants"} {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{name}, func(string) string { return dsn }, &stdout, &stderr)
+		want := "database connection failed: nothing accepts connections at the database address\n"
+		if code != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Fatalf("%s: exit %d, stdout %q, stderr %q; want 1, nothing and %q", name, code, stdout.String(), stderr.String(), want)
+		}
+	}
+}
+
+func TestConnectFailureKeepsTheGuidesWords(t *testing.T) {
+	for in, want := range map[string]string{
+		"database connection failed":                  "database connection failed",
+		"database connection failed: nothing accepts": "database connection failed: nothing accepts",
+		"invalid database configuration":              "database connection failed: invalid database configuration",
+	} {
+		if got := connectFailure(errors.New(in)); got != want {
+			t.Fatalf("connectFailure(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

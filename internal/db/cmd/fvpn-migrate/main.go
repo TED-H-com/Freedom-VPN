@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -71,9 +72,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	defer stop()
 	ctx, cancel := context.WithTimeout(signalCtx, 10*time.Minute)
 	defer cancel()
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{StatementTimeout: 5 * time.Minute, LockTimeout: time.Minute})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{StatementTimeout: 5 * time.Minute, LockTimeout: time.Minute})
 	if err != nil {
-		fmt.Fprintln(stderr, "database connection failed")
+		fmt.Fprintln(stderr, connectFailure(err))
 		return 1
 	}
 	defer pool.Close()
@@ -108,6 +109,17 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 // applyGrants runs the runtime grant file in one transaction, then prints how many
 // tables each runtime role reaches and whether fvpn_backup reads all data. An error
 // prints its SQLSTATE and message, such as a missing role, never credentials.
+// connectFailure is the line fvpn-migrate prints when it cannot connect. It
+// starts with "database connection failed", the words the deployment guide's
+// read-back waits for, and goes on with the reason the connection found.
+func connectFailure(err error) string {
+	const failed = "database connection failed"
+	if s := err.Error(); strings.HasPrefix(s, failed) {
+		return s
+	}
+	return failed + ": " + err.Error()
+}
+
 func applyGrants(ctx context.Context, pool *pgxpool.Pool, stdout, stderr io.Writer) int {
 	if err := grants.Apply(ctx, pool); err != nil {
 		var pgErr *pgconn.PgError

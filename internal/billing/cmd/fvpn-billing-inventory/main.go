@@ -554,7 +554,7 @@ func openSource(ctx context.Context, configFile string, replay bool) (source, fu
 	if err != nil {
 		return nil, nil, err
 	}
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 1})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 1})
 	if err != nil {
 		return nil, nil, err
 	}

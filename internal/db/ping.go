@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // DefaultConnectTimeout is how long Ping waits for the database server when
@@ -83,4 +84,25 @@ func connectReason(err error, timeout time.Duration) error {
 		return errors.New("the database server does not offer TLS, which the database URL's sslmode requires")
 	}
 	return errors.New("database connection failed")
+}
+
+// OpenWithReason opens a pool as Open does. Open keeps one fixed error for a
+// connection that fails, so a service's start never carries more than that;
+// an operator command, whose output the operator reads at the terminal, opens
+// with this instead. When Open cannot connect, it connects once more with
+// Ping and adds Ping's reason in words, for example "database connection
+// failed: nothing accepts connections at the database address". It returns
+// Open's error alone when ctx is done, when Ping gives the same words, or when
+// the second connection succeeds. A server that does not answer is waited for
+// twice, once by each connection.
+func OpenWithReason(ctx context.Context, dsn string, opts OpenOptions) (*pgxpool.Pool, error) {
+	pool, err := Open(ctx, dsn, opts)
+	if err == nil || ctx.Err() != nil {
+		return pool, err
+	}
+	reason := Ping(ctx, dsn, opts.ConnectTimeout)
+	if reason == nil || ctx.Err() != nil || reason.Error() == err.Error() {
+		return nil, err
+	}
+	return nil, fmt.Errorf("%w: %w", err, reason)
 }

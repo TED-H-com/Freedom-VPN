@@ -568,7 +568,7 @@ func openSource(ctx context.Context, configFile string, write bool) (source, fun
 	if write {
 		conns = 2
 	}
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: conns})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: conns})
 	if err != nil {
 		return nil, nil, err
 	}
