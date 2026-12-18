@@ -69,6 +69,8 @@ Order:
 11. Release the lock, then start units in this order: `fvpn-updater-recover`, `fvpn-watchdog`, `fvpn-agent`, `fvpn-netbird`, `fvpn-node-netbird-up`, `fvpn-updater.timer`.
 12. Probe the installed release's `fvpn-updater seed --help` and record its exit code and stderr. When available, run `seed --config /etc/vpn-node/updater.json --manifest <retained envelope> --tree <current release tree>`; the updater re-verifies the baseline and records the verified current baseline itself; seed alone does not advance last-good or prove health.
 
+When steps 1 to 3 or the NetBird step stop the install, the last line says what this host is missing and how to get it: every host program that is not installed, with the Ubuntu packages that provide them (`nft` is in `nftables`, `tc` and `ip` are in `iproute2`); why the WireGuard probe failed; that systemd is not process 1; how this host differs from Ubuntu 24.04 on amd64 or arm64; or which NetBird step failed. `ip`, `curl`, `gpg` and `apt-get` print their own reason just above that line. A `netbird` that is already installed at another version is never replaced: put `netbird=0.82.0` in its place or use a host without it.
+
 `host_reserve_bps` is required and has no default (待實測, §8). `--snat` is a non-loopback IPv4 address. Member and uplink names must match `^fv[a-z0-9_-]{1,13}$` and must differ. Defaults are `fvmb0` and `fvup0`.
 
 `--desired-trust` is the node trust store for desired state. When it is omitted,

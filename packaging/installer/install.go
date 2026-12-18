@@ -107,7 +107,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
 		out, verr := env.output(ctx, "netbird", "version")
 		if verr != nil || !netbirdVersionOK(string(out)) {
-			return nil, errf(ExitDependency, "NETBIRD_VERSION", "installed netbird is not %s", NetBirdPin)
+			return nil, errf(ExitDependency, "NETBIRD_VERSION", "%s; %s", netbirdVersionWords(path, out, verr), netbirdKeepWords)
 		}
 	}
 

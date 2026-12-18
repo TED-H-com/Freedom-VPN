@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -31,17 +32,69 @@ func fileWords(err error) string {
 // notSetWords names the flags that were not given: "--a is not set",
 // "--a and --b are not set" or "--a, --b and --c are not set".
 func notSetWords(flags []string) string {
-	verb := " is not set"
-	if len(flags) > 1 {
-		verb = " are not set"
-	}
 	switch len(flags) {
 	case 0:
 		return ""
 	case 1:
-		return flags[0] + verb
+		return flags[0] + " is not set"
 	}
-	return strings.Join(flags[:len(flags)-1], ", ") + " and " + flags[len(flags)-1] + verb
+	return andList(flags) + " are not set"
+}
+
+// andList joins words as "a", "a and b" or "a, b and c".
+func andList(words []string) string {
+	switch len(words) {
+	case 0:
+		return ""
+	case 1:
+		return words[0]
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}
+
+// toolPackage names the Ubuntu 24.04 package that provides a host program
+// the installer needs.
+func toolPackage(name string) string {
+	switch name {
+	case "nft":
+		return "nftables"
+	case "tc", "ip":
+		return "iproute2"
+	case "systemctl":
+		return "systemd"
+	default:
+		return name
+	}
+}
+
+// missingToolsWords names the host programs that are not installed and the
+// Ubuntu packages that provide them, each package once.
+func missingToolsWords(names []string) string {
+	var pkgs []string
+	for _, name := range names {
+		pkg := toolPackage(name)
+		if !slices.Contains(pkgs, pkg) {
+			pkgs = append(pkgs, pkg)
+		}
+	}
+	noun, verb, them := "program", "is", "it"
+	if len(names) > 1 {
+		noun, verb, them = "programs", "are", "them"
+	}
+	return fmt.Sprintf("the host %s %s %s not installed; on Ubuntu %s install %s with apt-get install %s",
+		noun, andList(names), verb, SupportedOSVersion, them, strings.Join(pkgs, " "))
+}
+
+// plainValue returns s as it is when it holds only letters, digits,
+// spaces and . _ - +, and quoted otherwise, so a value read from a host
+// file cannot break the line.
+func plainValue(s string) string {
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(" ._-+", r)) {
+			return strconv.Quote(s)
+		}
+	}
+	return s
 }
 
 // originRule is the shape every origin flag must have.
@@ -143,6 +196,14 @@ func lockRefusal(l Layout, err error) error {
 // prints its own reason just above the installer's line, so an exit status
 // points there. It never carries the enrollment code (§18.2).
 func enrollWords(err error) string {
+	return childWords("fvpn-agent enroll", "fvpn-agent", err)
+}
+
+// childWords says why a program the installer ran did not succeed. what is
+// the command in words. shownBy names the program whose own output Env.run
+// passed through, so an exit status points to the line above; it is empty
+// when the output was captured and not shown.
+func childWords(what, shownBy string, err error) string {
 	var refusal *Error
 	var exited *exec.ExitError
 	var notRun *exec.Error
@@ -151,16 +212,20 @@ func enrollWords(err error) string {
 	case errors.As(err, &refusal):
 		return refusal.Msg
 	case errors.As(err, &exited):
-		if code := exited.ExitCode(); code >= 0 {
-			return fmt.Sprintf("fvpn-agent enroll stopped with exit status %d; the line above from fvpn-agent says why", code)
+		code := exited.ExitCode()
+		if code < 0 {
+			return what + " was stopped by a signal before it finished"
 		}
-		return "fvpn-agent enroll was stopped by a signal before it finished"
+		if shownBy == "" {
+			return fmt.Sprintf("%s stopped with exit status %d", what, code)
+		}
+		return fmt.Sprintf("%s stopped with exit status %d; the line above from %s says why", what, code, shownBy)
 	case errors.As(err, &notRun):
 		return fmt.Sprintf("cannot run %s: %s", notRun.Name, runWords(notRun.Err))
 	case errors.As(err, &notStarted) && notStarted.Op == "fork/exec":
 		return fmt.Sprintf("cannot run %s: %s", notStarted.Path, runWords(notStarted.Err))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return "fvpn-agent enroll was stopped before it finished"
+		return what + " was stopped before it finished"
 	default:
 		return oneLine(err.Error())
 	}

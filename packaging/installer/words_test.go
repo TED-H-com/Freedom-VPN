@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -493,6 +495,209 @@ func Test6_2_EnrollWordsNameTheCause(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := enrollWords(tc.err); got != tc.want {
 				t.Fatalf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// commandFails makes the one host command line return err; other commands
+// run as before.
+func commandFails(env *Env, line string, err error) {
+	next := env.Command
+	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if filepath.Base(name)+" "+strings.Join(args, " ") == line {
+			return nil, err
+		}
+		return next(ctx, name, args...)
+	}
+}
+
+// exitStatus is a real *exec.ExitError with the given status.
+func exitStatus(t *testing.T, code int) error {
+	t.Helper()
+	err := exec.Command("sh", "-c", "exit "+strconv.Itoa(code)).Run()
+	if err == nil {
+		t.Fatal("sh exited 0")
+	}
+	return err
+}
+
+func Test6_3_InstallNamesWhatTheHostIsMissing(t *testing.T) {
+	install := func(t *testing.T, env *Env, dir string) error {
+		t.Helper()
+		fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
+		_, err := Install(context.Background(), env, mustReq(t, dir, fx))
+		return err
+	}
+	without := func(env *Env, missing ...string) {
+		next := env.LookPath
+		env.LookPath = func(name string) (string, error) {
+			for _, m := range missing {
+				if name == m {
+					return "", exec.ErrNotFound
+				}
+			}
+			return next(name)
+		}
+	}
+
+	t.Run("programs", func(t *testing.T) {
+		dir := t.TempDir()
+		env := baseEnv(t, dir)
+		without(env, "nft", "conntrack", "tc")
+		got := refusalText(t, install(t, env, dir), ExitDependency)
+		want := "DEPENDENCY_UNAVAILABLE: the host programs nft, tc and conntrack are not installed; on Ubuntu 24.04 install them with apt-get install nftables iproute2 conntrack"
+		if got != want {
+			t.Fatalf("got  %s\nwant %s", got, want)
+		}
+	})
+	t.Run("one program", func(t *testing.T) {
+		dir := t.TempDir()
+		env := baseEnv(t, dir)
+		without(env, "ip")
+		got := refusalText(t, install(t, env, dir), ExitDependency)
+		want := "DEPENDENCY_UNAVAILABLE: the host program ip is not installed; on Ubuntu 24.04 install it with apt-get install iproute2"
+		if got != want {
+			t.Fatalf("got  %s\nwant %s", got, want)
+		}
+	})
+	t.Run("no WireGuard", func(t *testing.T) {
+		dir := t.TempDir()
+		env := baseEnv(t, dir)
+		commandFails(env, "ip link add fvwprobe type wireguard", exitStatus(t, 2))
+		got := refusalText(t, install(t, env, dir), ExitDependency)
+		want := "DEPENDENCY_UNAVAILABLE: cannot create a WireGuard interface: ip link add fvwprobe type wireguard stopped with exit status 2; the line above from ip says why; this needs WireGuard in the kernel and permission to add network interfaces, as root on the host and not in an unprivileged container"
+		if got != want {
+			t.Fatalf("got  %s\nwant %s", got, want)
+		}
+	})
+	t.Run("probe interface left", func(t *testing.T) {
+		dir := t.TempDir()
+		env := baseEnv(t, dir)
+		commandFails(env, "ip link delete fvwprobe", exitStatus(t, 1))
+		got := refusalText(t, install(t, env, dir), ExitDependency)
+		want := "DEPENDENCY_UNAVAILABLE: cannot remove the WireGuard probe interface fvwprobe: ip link delete fvwprobe stopped with exit status 1; the line above from ip says why; remove it with ip link delete fvwprobe and run this again"
+		if got != want {
+			t.Fatalf("got  %s\nwant %s", got, want)
+		}
+	})
+	t.Run("no systemctl", func(t *testing.T) {
+		t.Setenv("FVPN_INSTALL_SERVICE_MANAGER", "")
+		env := baseEnv(t, t.TempDir())
+		env.AssumeSystemd = false
+		env.Services = nil
+		without(env, "systemctl")
+		got := refusalText(t, requireSystemd(env), ExitDependency)
+		want := "DEPENDENCY_UNAVAILABLE: the host program systemctl is not installed; on Ubuntu 24.04 install it with apt-get install systemd"
+		if got != want {
+			t.Fatalf("got  %s\nwant %s", got, want)
+		}
+	})
+
+	platform := []struct {
+		name, osRelease, arch, kernel, want string
+	}{
+		{"other system", "ID=debian\nVERSION_ID=\"12\"\n", "amd64", "", "UNSUPPORTED_PLATFORM: this installer supports only Ubuntu 24.04 on amd64 or arm64, and OSRELEASE has ID debian and VERSION_ID 12"},
+		{"other version", "ID=ubuntu\nVERSION_ID=\"22.04\"\n", "arm64", "", "UNSUPPORTED_PLATFORM: this installer supports only Ubuntu 24.04 on amd64 or arm64, and OSRELEASE has ID ubuntu and VERSION_ID 22.04"},
+		{"other architecture", "ID=ubuntu\nVERSION_ID=\"24.04\"\n", "riscv64", "", "UNSUPPORTED_PLATFORM: this installer supports only Ubuntu 24.04 on amd64 or arm64, and this host's architecture is riscv64"},
+		{"both", "ID=debian\nVERSION_ID=12\n", "386", "", "UNSUPPORTED_PLATFORM: this installer supports only Ubuntu 24.04 on amd64 or arm64, and OSRELEASE has ID debian and VERSION_ID 12, and this host's architecture is 386"},
+		{"unnamed", "NAME=box\n", "amd64", "", "UNSUPPORTED_PLATFORM: this installer supports only Ubuntu 24.04 on amd64 or arm64, and OSRELEASE has no ID and no VERSION_ID"},
+		{"odd value", "ID=\"a;b\"\nVERSION_ID=1\n", "amd64", "", "UNSUPPORTED_PLATFORM: this installer supports only Ubuntu 24.04 on amd64 or arm64, and OSRELEASE has ID \"a;b\" and VERSION_ID 1"},
+		{"kernel", "ID=ubuntu\nVERSION_ID=24.04\n", "amd64", "Darwin 23.1.0", "UNSUPPORTED_PLATFORM: this host's kernel is Darwin 23.1.0, and the node needs Linux"},
+	}
+	for _, tc := range platform {
+		t.Run(tc.name, func(t *testing.T) {
+			env := baseEnv(t, t.TempDir())
+			if err := os.WriteFile(env.Layout.OSRelease, []byte(tc.osRelease), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			env.Arch = tc.arch
+			if tc.kernel != "" {
+				env.Kernel = tc.kernel
+			}
+			_, err := Identify(env)
+			got := refusalText(t, err, ExitPlatform)
+			if want := strings.ReplaceAll(tc.want, "OSRELEASE", env.Layout.OSRelease); got != want {
+				t.Fatalf("got  %s\nwant %s", got, want)
+			}
+		})
+	}
+	t.Run("no os-release", func(t *testing.T) {
+		env := baseEnv(t, t.TempDir())
+		if err := os.Remove(env.Layout.OSRelease); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Identify(env)
+		got := refusalText(t, err, ExitPlatform)
+		want := "UNSUPPORTED_PLATFORM: cannot read " + env.Layout.OSRelease + ": there is no such file; the installer reads it to check that this host runs Ubuntu 24.04"
+		if got != want {
+			t.Fatalf("got  %s\nwant %s", got, want)
+		}
+	})
+}
+
+func Test6_3_NetbirdInstallSaysWhyItStopped(t *testing.T) {
+	keep := "; the installer installs netbird only on a host without it and does not replace one, so put netbird 0.82.0 in its place or use a host without netbird"
+	cases := []struct {
+		name    string
+		netbird bool
+		missing []string
+		line    string
+		err     func(t *testing.T) error
+		version string
+		want    string
+	}{
+		{name: "curl and gpg", missing: []string{"curl", "gpg"},
+			want: "DEPENDENCY_UNAVAILABLE: the host programs curl and gpg are not installed; on Ubuntu 24.04 install them with apt-get install curl gpg; the installer uses them to install netbird 0.82.0 from pkgs.netbird.io"},
+		{name: "gpg", missing: []string{"gpg"},
+			want: "DEPENDENCY_UNAVAILABLE: the host program gpg is not installed; on Ubuntu 24.04 install it with apt-get install gpg; the installer uses it to install netbird 0.82.0 from pkgs.netbird.io"},
+		{name: "key fetch", line: "curl -fsSL -o KEYRING.asc https://pkgs.netbird.io/debian/public.key", err: func(t *testing.T) error { return exitStatus(t, 6) },
+			want: "DEPENDENCY_UNAVAILABLE: cannot fetch the NetBird repository key https://pkgs.netbird.io/debian/public.key: curl stopped with exit status 6; the line above from curl says why; check that this host can reach pkgs.netbird.io over HTTPS"},
+		{name: "key convert", line: "gpg --batch --yes --dearmor -o KEYRING KEYRING.asc", err: func(t *testing.T) error { return exitStatus(t, 2) },
+			want: "DEPENDENCY_UNAVAILABLE: cannot write the NetBird repository key to KEYRING: gpg --dearmor stopped with exit status 2; the line above from gpg says why"},
+		{name: "package lists", line: "apt-get update", err: func(t *testing.T) error { return exitStatus(t, 100) },
+			want: "DEPENDENCY_UNAVAILABLE: cannot read the package lists after adding the NetBird repository in APTLIST: apt-get update stopped with exit status 100; the line above from apt-get says why"},
+		{name: "package install", line: "apt-get install -y --no-install-recommends netbird=0.82.0", err: func(t *testing.T) error { return exitStatus(t, 100) },
+			want: "DEPENDENCY_UNAVAILABLE: cannot install netbird 0.82.0: apt-get install netbird=0.82.0 stopped with exit status 100; the line above from apt-get says why"},
+		{name: "installed but wrong", version: "0.81.0\n",
+			want: "NETBIRD_VERSION: after installing netbird 0.82.0 from pkgs.netbird.io, netbird reports version 0.81.0, and this release needs 0.82.0"},
+		{name: "other version present", netbird: true, version: "9.9.9\n",
+			want: "NETBIRD_VERSION: the netbird at /usr/bin/netbird reports version 9.9.9, and this release needs 0.82.0" + keep},
+		{name: "silent version", netbird: true, version: "\n",
+			want: "NETBIRD_VERSION: the netbird at /usr/bin/netbird reports version nothing, and this release needs 0.82.0" + keep},
+		{name: "version unreadable", netbird: true, line: "netbird version", err: func(t *testing.T) error { return exitStatus(t, 1) },
+			want: "NETBIRD_VERSION: cannot read the version of the netbird at /usr/bin/netbird: netbird version stopped with exit status 1, and this release needs netbird 0.82.0" + keep},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			env := baseEnv(t, dir)
+			l := env.layout()
+			fill := strings.NewReplacer("KEYRING", l.Keyring, "APTLIST", l.AptList)
+			base := env.LookPath
+			env.LookPath = func(name string) (string, error) {
+				if (name == "netbird" && !tc.netbird) || slices.Contains(tc.missing, name) {
+					return "", exec.ErrNotFound
+				}
+				return base(name)
+			}
+			if tc.version != "" {
+				next := env.Command
+				env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+					if filepath.Base(name) == "netbird" && len(args) == 1 && args[0] == "version" {
+						return []byte(tc.version), nil
+					}
+					return next(ctx, name, args...)
+				}
+			}
+			if tc.line != "" {
+				commandFails(env, fill.Replace(tc.line), tc.err(t))
+			}
+			fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
+			_, err := Install(context.Background(), env, mustReq(t, dir, fx))
+			got := refusalText(t, err, ExitDependency)
+			if want := fill.Replace(tc.want); got != want {
+				t.Fatalf("got  %s\nwant %s", got, want)
 			}
 		})
 	}
