@@ -124,11 +124,13 @@ describe('admin device status and access grant words', () => {
       );
       expect(source).toHaveAttribute('data-source', 'migration');
 
+      // The page's own text is compared as it is, because the local format
+      // can hold a thin space that toHaveTextContent would turn into a space.
       const grantWindow = screen.getByTestId(`admin-grant-window-${SEEDED_GRANT_ID}`);
-      expect(grantWindow).toHaveTextContent(
+      expect(grantWindow.textContent).toContain(
         formatLocaleWithUtc(SEEDED_GRANT_FROM, locale),
       );
-      expect(grantWindow).toHaveTextContent(
+      expect(grantWindow.textContent).toContain(
         formatLocaleWithUtc(SEEDED_GRANT_UNTIL, locale),
       );
     });
