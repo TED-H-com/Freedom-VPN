@@ -274,11 +274,11 @@ func renderUpdater(l Layout, p Platform, manifest api.ReleaseManifest, node node
 	}
 	nodeID, err := uuid.Parse(node.NodeID)
 	if err != nil {
-		return nil, errf(ExitFailed, "failed", "identity node_id is not a UUID")
+		return nil, errf(ExitFailed, "failed", "the node identity file %s has a node_id that is not a UUID", l.nodeFile())
 	}
 	inc, err := uuid.Parse(node.NodeIncarnationID)
 	if err != nil {
-		return nil, errf(ExitFailed, "failed", "identity incarnation is not a UUID")
+		return nil, errf(ExitFailed, "failed", "the node identity file %s has a node_incarnation_id that is not a UUID", l.nodeFile())
 	}
 	policy, usage := 1, 1
 	if len(manifest.Compatibility.PolicySchemaVersions) > 0 {
@@ -334,11 +334,11 @@ func renderUpdater(l Layout, p Platform, manifest api.ReleaseManifest, node node
 func readNode(l Layout) (nodeInfo, error) {
 	raw, err := os.ReadFile(l.nodeFile())
 	if err != nil {
-		return nodeInfo{}, err
+		return nodeInfo{}, errf(ExitFailed, "failed", "cannot read the node identity file %s: %s", l.nodeFile(), fileWords(err))
 	}
 	var n nodeInfo
 	if err := json.Unmarshal(raw, &n); err != nil {
-		return nodeInfo{}, errf(ExitFailed, "failed", "identity node file is not readable")
+		return nodeInfo{}, errf(ExitFailed, "failed", "the node identity file %s is not valid JSON", l.nodeFile())
 	}
 	return n, nil
 }

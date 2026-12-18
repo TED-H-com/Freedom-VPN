@@ -22,7 +22,7 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	lk, err := tryLock(ctx, l)
 	if err != nil {
 		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
+			return nil, lockRefusal(l, err)
 		}
 		lk = nil
 	}

@@ -1,10 +1,13 @@
 package installer
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"net/url"
+	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
@@ -118,4 +121,59 @@ func httpsURLProblem(raw string) string {
 		return "names no host"
 	}
 	return ""
+}
+
+// lockRefusal says why the update lock could not be taken and names the
+// lock file. Another run holding it stays busy (exit 3); a cancelled wait
+// is returned as it is.
+func lockRefusal(l Layout, err error) error {
+	switch {
+	case errors.Is(err, errBusy):
+		return errf(ExitBusy, "busy", "another installer or updater run holds the update lock %s; run this again when it has finished", l.LockPath)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
+		return errf(ExitFailed, "failed", "cannot take the update lock %s: %s", l.LockPath, fileWords(err))
+	default:
+		return errf(ExitFailed, "failed", "cannot take the update lock %s: it could not be opened or locked", l.LockPath)
+	}
+}
+
+// enrollWords says why `fvpn-agent enroll` did not succeed. The agent
+// prints its own reason just above the installer's line, so an exit status
+// points there. It never carries the enrollment code (§18.2).
+func enrollWords(err error) string {
+	var refusal *Error
+	var exited *exec.ExitError
+	var notRun *exec.Error
+	var notStarted *fs.PathError
+	switch {
+	case errors.As(err, &refusal):
+		return refusal.Msg
+	case errors.As(err, &exited):
+		if code := exited.ExitCode(); code >= 0 {
+			return fmt.Sprintf("fvpn-agent enroll stopped with exit status %d; the line above from fvpn-agent says why", code)
+		}
+		return "fvpn-agent enroll was stopped by a signal before it finished"
+	case errors.As(err, &notRun):
+		return fmt.Sprintf("cannot run %s: %s", notRun.Name, runWords(notRun.Err))
+	case errors.As(err, &notStarted) && notStarted.Op == "fork/exec":
+		return fmt.Sprintf("cannot run %s: %s", notStarted.Path, runWords(notStarted.Err))
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "fvpn-agent enroll was stopped before it finished"
+	default:
+		return oneLine(err.Error())
+	}
+}
+
+// runWords says why a program could not be started.
+func runWords(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "there is no such file"
+	case errors.Is(err, fs.ErrPermission):
+		return "it is not executable"
+	default:
+		return "it could not be started"
+	}
 }

@@ -113,10 +113,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 
 	lk, err := tryLock(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
-		}
-		return nil, err
+		return nil, lockRefusal(l, err)
 	}
 	released := false
 	release := func() {
@@ -275,7 +272,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	if !identityPresent(l) {
 		if err := enrollAgent(ctx, env, l, req.TokenFile, req.EnrollURL); err != nil {
-			return fail(errf(ExitFailed, "failed", "enrollment failed: %s", oneLine(err.Error())))
+			kept := "the token file " + req.TokenFile + " was kept for another try"
+			if tempToken != "" {
+				kept = "the token typed at the prompt was not kept"
+			}
+			return fail(errf(ExitFailed, "failed", "enrollment failed: %s; %s", enrollWords(err), kept))
 		}
 		if tempToken == "" {
 			_ = shredFile(req.TokenFile)

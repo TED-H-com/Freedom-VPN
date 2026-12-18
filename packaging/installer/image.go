@@ -105,14 +105,11 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	}
 	lk, err := tryLock(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
-		}
-		return nil, err
+		return nil, lockRefusal(l, err)
 	}
 	defer lk.Release()
 	if err := enrollAgent(ctx, env, l, token, cfg.EnrollURL); err != nil {
-		return nil, errf(ExitFailed, "failed", "enrollment failed")
+		return nil, errf(ExitFailed, "failed", "enrollment failed: %s; the token file %s was kept, so first boot tries again at the next boot or when %s is started again", enrollWords(err), token, UnitFirstboot)
 	}
 	_ = shredFile(token)
 	if err := refreshUpdaterIdentity(l); err != nil {
@@ -124,7 +121,7 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 			continue
 		}
 		if err := env.services().Enable(ctx, unit); err != nil {
-			return nil, errf(ExitFailed, "failed", "enabling %s failed", unit)
+			return nil, errf(ExitFailed, "failed", "enabling %s failed: %s", unit, oneLine(err.Error()))
 		}
 	}
 	for _, unit := range startOrder {
@@ -148,11 +145,14 @@ func NetbirdUp(ctx context.Context, env *Env) error {
 	l := env.layout()
 	raw, err := os.ReadFile(l.netbirdFile())
 	if err != nil {
-		return errf(ExitFailed, "failed", "netbird config is missing")
+		return errf(ExitFailed, "failed", "cannot read the NetBird settings %s: %s", l.netbirdFile(), fileWords(err))
 	}
 	var cfg netbirdConfig
-	if err := json.Unmarshal(raw, &cfg); err != nil || cfg.ManagementURL == "" {
-		return errf(ExitFailed, "failed", "netbird config is missing the management URL")
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return errf(ExitFailed, "failed", "the NetBird settings %s are not valid JSON", l.netbirdFile())
+	}
+	if cfg.ManagementURL == "" {
+		return errf(ExitFailed, "failed", "the NetBird settings %s have no management_url", l.netbirdFile())
 	}
 	key := filepath.Join(l.IdentityDir, "setup.key")
 	deadline := time.Now().Add(60 * time.Second)
@@ -161,11 +161,11 @@ func NetbirdUp(ctx context.Context, env *Env) error {
 			break
 		}
 		if time.Now().After(deadline) {
-			return errf(ExitFailed, "failed", "setup key file was not written")
+			return errf(ExitFailed, "failed", "the setup key file %s was not written within 60 seconds; enrollment writes it", key)
 		}
 		select {
 		case <-ctx.Done():
-			return errf(ExitFailed, "failed", "setup key file was not written")
+			return errf(ExitFailed, "failed", "the setup key file %s was not written before the wait was stopped", key)
 		case <-time.After(200 * time.Millisecond):
 		}
 	}

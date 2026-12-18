@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"github.com/TED-H-com/Freedom-VPN/node/nodelock"
 	"github.com/TED-H-com/Freedom-VPN/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
@@ -269,6 +272,227 @@ func Test13_4_VerifyArchiveNamesTheFileItCouldNotUse(t *testing.T) {
 			e := AsError(err)
 			if e.Exit != ExitFailed || e.Error() != tc.want {
 				t.Fatalf("exit %d\ngot  %q\nwant %q", e.Exit, e.Error(), tc.want)
+			}
+		})
+	}
+}
+
+// failEnroll makes `fvpn-agent enroll` return err; other commands run as before.
+func failEnroll(env *Env, err error) {
+	next := env.Command
+	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if strings.HasSuffix(name, "fvpn-agent") && len(args) > 0 && args[0] == "enroll" {
+			return nil, err
+		}
+		return next(ctx, name, args...)
+	}
+}
+
+// installed returns an env with an enrolled node and a fresh token file.
+func installed(t *testing.T) (*Env, string) {
+	t.Helper()
+	dir := t.TempDir()
+	env := baseEnv(t, dir)
+	fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
+	if _, err := Install(context.Background(), env, mustReq(t, dir, fx)); err != nil {
+		t.Fatal(err)
+	}
+	token := filepath.Join(dir, "token-re")
+	writeToken(t, token)
+	return env, token
+}
+
+func refusalText(t *testing.T, err error, exit int) string {
+	t.Helper()
+	if err == nil {
+		t.Fatal("the command succeeded")
+	}
+	e := AsError(err)
+	if e.Exit != exit {
+		t.Fatalf("exit %d, want %d: %v", e.Exit, exit, err)
+	}
+	return e.Error()
+}
+
+func Test6_2_ReenrollSaysWhyItStopped(t *testing.T) {
+	stopped := "the node's services stay stopped until reenroll succeeds or they are started again"
+
+	t.Run("enrollment failed", func(t *testing.T) {
+		env, token := installed(t)
+		key := hashFile(t, filepath.Join(env.Layout.IdentityDir, "key.pem"))
+		failEnroll(env, exec.Command("sh", "-c", "exit 3").Run())
+		_, err := Reenroll(context.Background(), env, token)
+		want := "failed: enrollment failed: fvpn-agent enroll stopped with exit status 3; the line above from fvpn-agent says why; the old identity was put back, and " + stopped + "; the token file " + token + " was kept"
+		if got := refusalText(t, err, ExitFailed); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+		if hashFile(t, filepath.Join(env.Layout.IdentityDir, "key.pem")) != key {
+			t.Fatal("the old identity was not put back")
+		}
+		if _, err := os.Stat(token); err != nil {
+			t.Fatal("the token file was not kept")
+		}
+	})
+
+	t.Run("agent missing", func(t *testing.T) {
+		env, token := installed(t)
+		agent := filepath.Join(t.TempDir(), "fvpn-agent")
+		failEnroll(env, exec.Command(agent).Run())
+		_, err := Reenroll(context.Background(), env, token)
+		got := refusalText(t, err, ExitFailed)
+		if !strings.HasPrefix(got, "failed: enrollment failed: cannot run "+agent+": there is no such file; the old identity was put back") {
+			t.Fatalf("got %q", got)
+		}
+	})
+
+	t.Run("no identity", func(t *testing.T) {
+		dir := t.TempDir()
+		env := baseEnv(t, dir)
+		token := filepath.Join(dir, "token-re")
+		writeToken(t, token)
+		_, err := Reenroll(context.Background(), env, token)
+		want := "failed: there is no enrolled identity to retire: " + env.Layout.nodeFile() + " does not exist; install enrolls a node that has none"
+		if got := refusalText(t, err, ExitFailed); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+	})
+
+	t.Run("lock busy", func(t *testing.T) {
+		env, token := installed(t)
+		lk, err := nodelock.TryAcquire(env.Layout.LockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lk.Release()
+		_, err = Reenroll(context.Background(), env, token)
+		want := "busy: another installer or updater run holds the update lock " + env.Layout.LockPath + "; run this again when it has finished"
+		if got := refusalText(t, err, ExitBusy); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+	})
+
+	t.Run("damaged first-boot settings", func(t *testing.T) {
+		env, token := installed(t)
+		if err := os.WriteFile(env.Layout.firstbootFile(), []byte("{not json"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Reenroll(context.Background(), env, token)
+		want := "failed: the first-boot settings " + env.Layout.firstbootFile() + " are not valid JSON"
+		if got := refusalText(t, err, ExitFailed); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+	})
+}
+
+func Test6_2_RetireRefusalSaysWhatWasPutBack(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "retired")
+	stopped := "the node's services stay stopped until reenroll succeeds or they are started again"
+	err := retireRefusal(dest, &os.LinkError{Op: "rename", Err: syscall.EXDEV}, nil)
+	want := "failed: cannot retire the identity into " + dest + ": it is on another file system; nothing had been moved yet, and " + stopped
+	if got := refusalText(t, err, ExitFailed); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+
+	src := filepath.Join(dir, "node.json")
+	if err := os.WriteFile(src, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(src, filepath.Join(dest, "node.json")); err != nil {
+		t.Fatal(err)
+	}
+	err = retireRefusal(dest, &os.LinkError{Op: "rename", Err: syscall.ENOSPC}, [][2]string{{src, filepath.Join(dest, "node.json")}})
+	want = "failed: cannot retire the identity into " + dest + ": the disk is full; the old identity was put back, and " + stopped
+	if got := refusalText(t, err, ExitFailed); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Fatal("the moved file was not put back")
+	}
+
+	err = retireRefusal(dest, &os.LinkError{Op: "rename", Err: syscall.EIO}, [][2]string{{src, filepath.Join(dest, "gone.json")}})
+	want = "failed: cannot retire the identity into " + dest + ": the move failed; the old identity could not all be put back, and what was not is still under " + dest + "; " + stopped
+	if got := refusalText(t, err, ExitFailed); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}
+
+func Test6_3_FirstBootSaysWhyItStopped(t *testing.T) {
+	prepared := func(t *testing.T) *Env {
+		env, _ := installed(t)
+		if _, err := ImagePrepare(context.Background(), env, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(env.Layout.MachineID, []byte("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		writeToken(t, env.Layout.firstbootToken())
+		return env
+	}
+
+	t.Run("enrollment failed", func(t *testing.T) {
+		env := prepared(t)
+		failEnroll(env, exec.Command("sh", "-c", "exit 3").Run())
+		_, err := FirstBoot(context.Background(), env)
+		token := env.Layout.firstbootToken()
+		want := "failed: enrollment failed: fvpn-agent enroll stopped with exit status 3; the line above from fvpn-agent says why; the token file " + token + " was kept, so first boot tries again at the next boot or when " + UnitFirstboot + " is started again"
+		if got := refusalText(t, err, ExitFailed); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+		if _, err := os.Stat(token); err != nil {
+			t.Fatal("the token file was not kept")
+		}
+	})
+
+	t.Run("damaged first-boot settings", func(t *testing.T) {
+		env := prepared(t)
+		if err := os.WriteFile(env.Layout.firstbootFile(), []byte("{not json"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := FirstBoot(context.Background(), env)
+		want := "failed: the first-boot settings " + env.Layout.firstbootFile() + " are not valid JSON"
+		if got := refusalText(t, err, ExitFailed); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+	})
+
+	t.Run("lock busy", func(t *testing.T) {
+		env := prepared(t)
+		lk, err := nodelock.TryAcquire(env.Layout.LockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lk.Release()
+		_, err = FirstBoot(context.Background(), env)
+		want := "busy: another installer or updater run holds the update lock " + env.Layout.LockPath + "; run this again when it has finished"
+		if got := refusalText(t, err, ExitBusy); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+	})
+}
+
+func Test6_2_EnrollWordsNameTheCause(t *testing.T) {
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "fvpn-agent")
+	if err := os.WriteFile(plain, []byte("not a program\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"exit status", exec.Command("sh", "-c", "exit 5").Run(), "fvpn-agent enroll stopped with exit status 5; the line above from fvpn-agent says why"},
+		{"not executable", exec.Command(plain).Run(), "cannot run " + plain + ": it is not executable"},
+		{"stopped", context.Canceled, "fvpn-agent enroll was stopped before it finished"},
+		{"installer refusal", errf(ExitFailed, "failed", "the agent configuration X has no control_url"), "the agent configuration X has no control_url"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := enrollWords(tc.err); got != tc.want {
+				t.Fatalf("got  %q\nwant %q", got, tc.want)
 			}
 		})
 	}

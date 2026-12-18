@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -52,10 +51,7 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	l := env.layout()
 	lk, err := tryLock(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
-		}
-		return nil, err
+		return nil, lockRefusal(l, err)
 	}
 	defer lk.Release()
 	cur, err := upgradeCurrent(ctx, env)
