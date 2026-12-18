@@ -561,6 +561,7 @@ Milestones, gates and work packages come from the Project Plan v1.0. Durations a
 | w80-policy-words | Admin screens name policy types, DNS rule values and fleet releases in words. | done (#717) |
 | w81-node-settings | The node settings form sends only what changed and assumes no capacity. | done (#718) |
 | w82-audit-words | The audit log names actors, results and resources in words. | done (#719) |
+| w83-update-words | Fleet update progress names states, checks and online status in words. | done (#720) |
 | w4-at-members: acceptance tests for members, devices, entitlements and billing against the lab | WP10 | harness merged (#64): 75 live subchecks pass; AT01–AT22 blocked on member admission (setup-key peer has no NetBird user), the serving node and operator runs |
 | w4-at-members follow-up 1 | Members harness re-run on main: native admission through the shared issuer (D-052), last-slot race, device isolation, usage receipts, billing permutations, D-054 feed readback; ten full ATs stay blocked on serving, forwarding and resolver-document delivery | done (#89) |
 | w4-at-members follow-up 2 | product-API inputs + shared serving baseline, real payment truth, D-056/D-061 typed delivery evidence; 202 subchecks pass, 10 ATs blocked on F2-01 lease renewal (agent f9) and F2-05 node restart token wait (devstack) | done (#133) |
