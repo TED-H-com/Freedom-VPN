@@ -19,7 +19,7 @@ func retainArchive(l Layout, j *Journal, src, arch string, v Verified) error {
 		}
 	}
 	if sum == "" {
-		return errf(ExitFailed, "failed", "archive architecture is missing")
+		return errf(ExitFailed, "failed", "the release manifest lists no archive for the %s architecture", arch)
 	}
 	dst := filepath.Join(l.StagingDir, sum+".tar.zst")
 	if st, err := os.Lstat(dst); err == nil && st.Mode().IsRegular() && release.CheckArtifact(v.Manifest, arch, dst) == nil {
@@ -32,7 +32,7 @@ func retainArchive(l Layout, j *Journal, src, arch string, v Verified) error {
 			return err
 		}
 		if err := release.CheckArtifact(v.Manifest, arch, tmp); err != nil {
-			return errf(ExitFailed, "failed", "retained archive check failed")
+			return errf(ExitFailed, "failed", "the copy of the release archive kept for the updater in %s does not match the manifest's size and SHA-256", dst)
 		}
 		if err := os.Rename(tmp, dst); err != nil {
 			return err

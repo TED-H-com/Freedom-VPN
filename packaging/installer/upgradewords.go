@@ -9,6 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"github.com/TED-H-com/Freedom-VPN/node/updater"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 )
 
 // errStatusRelease is the updater status naming a current release that is
@@ -116,5 +119,101 @@ func rollbackWords(err error, l Layout) string {
 	if err == nil {
 		return "the install journal put back every file this run had changed"
 	}
-	return "putting back the files this run had changed also failed: " + writeWords(err) + "; the install journal " + l.journalFile() + " lists each file and where the copy of what it held before is kept"
+	return "putting back the files this run had changed also failed: " + undoCause(err) + "; the install journal " + l.journalFile() + " lists each file and where the copy of what it held before is kept"
+}
+
+// undoWords says whether the install journal undid what a failed install
+// run had changed: directories, files, links, the nft marker, IPv4
+// forwarding and a NetBird package it had added.
+func undoWords(err error, l Layout) string {
+	if err == nil {
+		return "install undid the changes this run had made"
+	}
+	return "undoing the changes this run had made also failed: " + undoCause(err) + "; the install journal " + l.journalFile() + " lists each change"
+}
+
+// undoCause is why the first undo step failed: the journal's own refusal or
+// why the file could not be put back.
+func undoCause(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Msg
+	}
+	return writeWords(err)
+}
+
+// stepRefusal names the file step that failed and why it could not be
+// written. An installer error already names its step and is kept.
+func stepRefusal(err error, format string, args ...any) error {
+	var e *Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return errf(ExitFailed, "failed", "%s: %s", fmt.Sprintf(format, args...), writeWords(err))
+}
+
+// readRefusal is stepRefusal for a step that only reads a path.
+func readRefusal(err error, format string, args ...any) error {
+	var e *Error
+	if errors.As(err, &e) {
+		return e
+	}
+	return errf(ExitFailed, "failed", "%s: %s", fmt.Sprintf(format, args...), fileWords(err))
+}
+
+// installFailure keeps the code and exit status of the step that stopped an
+// install run, says why in one line and says what the rollback did.
+func installFailure(err, undo error, l Layout) error {
+	var e *Error
+	if !errors.As(err, &e) {
+		e = errf(ExitFailed, "failed", "%s", oneLine(err.Error()))
+	}
+	return &Error{Exit: e.Exit, Code: e.Code, Msg: e.Msg + "; " + undoWords(undo, l)}
+}
+
+// unitStopRefusal says that stopping unit failed and records that in the
+// install journal; a journal that cannot take the record is named too.
+func unitStopRefusal(j *Journal, unit, format string, args ...any) error {
+	e := errf(ExitFailed, "failed", format, args...)
+	if err := j.Note("stop-failed", unit, unit, e.Error()); err != nil {
+		e.Msg += "; " + undoCause(err)
+	}
+	return e
+}
+
+// startFailure says why install stopped after the release was in place.
+// That rollback keeps the release and stops only the services this run
+// started.
+func startFailure(err, undo error) error {
+	var e *Error
+	if !errors.As(err, &e) {
+		e = errf(ExitFailed, "failed", "%s", oneLine(err.Error()))
+	}
+	kept := "the release stays installed, and install stopped the services this run had started"
+	if undo != nil {
+		kept = "the release stays installed, but stopping the services this run had started also failed: " + undoCause(undo)
+	}
+	return &Error{Exit: e.Exit, Code: e.Code, Msg: e.Msg + "; " + kept}
+}
+
+// unpackWords says why the updater's unpacker refused a release archive
+// whose size and SHA-256 already matched the signed manifest.
+func unpackWords(err error) string {
+	var op *updater.OpError
+	if !errors.As(err, &op) {
+		return writeWords(err)
+	}
+	switch op.Code {
+	case apierr.DiskSpaceLow:
+		return "the disk does not have room for the unpacked release"
+	case apierr.SizeMismatch:
+		return "it unpacks to more than the manifest's installed size"
+	case apierr.HashMismatch:
+		return "it is not a zstd-compressed archive"
+	default:
+		if op.Detail == "" {
+			return "it holds an entry the installer does not unpack"
+		}
+		return "it holds an entry the installer does not unpack (" + op.Detail + ")"
+	}
 }

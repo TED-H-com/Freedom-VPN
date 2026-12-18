@@ -169,11 +169,10 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 
 	j, err := openJournal(env)
 	if err != nil {
-		return nil, err
+		return nil, errf(ExitFailed, "failed", "cannot start the install journal in %s: %s", l.InstallDir, writeWords(err))
 	}
 	fail := func(e error) (*Result, error) {
-		_ = j.Rollback(ctx)
-		return nil, e
+		return nil, installFailure(e, j.Rollback(ctx), l)
 	}
 	if err := makeDirs(j, l); err != nil {
 		return fail(err)
@@ -202,9 +201,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return fail(err)
 		}
 		if err := stopForBinaryReplace(ctx, env.services(), UnitAgent); err != nil {
-			stopErr := errf(ExitFailed, "failed", "stopping %s for a changed agent.json failed: %s", UnitAgent, oneLine(err.Error()))
-			journalErr := j.Note("stop-failed", UnitAgent, UnitAgent, stopErr.Error())
-			return fail(errors.Join(stopErr, journalErr))
+			return fail(unitStopRefusal(j, UnitAgent, "stopping %s for a changed agent.json failed: %s", UnitAgent, oneLine(err.Error())))
 		}
 	}
 	if has && !same {
@@ -213,9 +210,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 				return fail(err)
 			}
 			if err := stopForBinaryReplace(ctx, env.services(), unit); err != nil {
-				stopErr := errf(ExitFailed, "failed", "stopping %s for binary replace failed: %s", unit, oneLine(err.Error()))
-				journalErr := j.Note("stop-failed", unit, unit, stopErr.Error())
-				return fail(errors.Join(stopErr, journalErr))
+				return fail(unitStopRefusal(j, unit, "stopping %s to replace its release failed: %s", unit, oneLine(err.Error())))
 			}
 		}
 	}
@@ -236,11 +231,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return fail(err)
 	}
 	if err := env.services().DaemonReload(ctx); err != nil {
-		return fail(err)
+		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", oneLine(err.Error())))
 	}
 	for _, unit := range requiredUnits {
 		if err := env.services().Enable(ctx, unit); err != nil {
-			return fail(err)
+			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, oneLine(err.Error())))
 		}
 	}
 	if err := writePublic(j, l, req); err != nil {
@@ -312,16 +307,14 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	release()
 	for _, unit := range startOrder {
 		if err := j.Note("start", unit, unit, "started"); err != nil {
-			_ = j.Rollback(ctx)
-			return nil, err
+			return nil, startFailure(err, j.Rollback(ctx))
 		}
 		if err := env.services().Start(ctx, unit); err != nil {
-			_ = j.Rollback(ctx)
-			return nil, errf(ExitFailed, "failed", "starting %s failed: %s", unit, oneLine(err.Error()))
+			return nil, startFailure(errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, oneLine(err.Error()), unit), j.Rollback(ctx))
 		}
 	}
 	if err := j.Finish(); err != nil {
-		return nil, err
+		return nil, errf(ExitFailed, "failed", "cannot record the finished install in the install journal %s: %s; the release is installed and its services were started", l.journalFile(), writeWords(err))
 	}
 	baseline, err := seedBaseline(ctx, env)
 	if err != nil {
@@ -380,7 +373,7 @@ func copyInto(j *Journal, src, dst string) error {
 	}
 	raw, err := os.ReadFile(src)
 	if err != nil {
-		return errf(ExitFailed, "failed", "cannot read input file")
+		return errf(ExitFailed, "failed", "cannot read %s: %s", src, fileWords(err))
 	}
 	return j.WriteFile(dst, raw, 0o644)
 }

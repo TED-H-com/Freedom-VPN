@@ -696,8 +696,19 @@ func Test6_3_NetbirdInstallSaysWhyItStopped(t *testing.T) {
 			fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
 			_, err := Install(context.Background(), env, mustReq(t, dir, fx))
 			got := refusalText(t, err, ExitDependency)
-			if want := fill.Replace(tc.want); got != want {
+			want := fill.Replace(tc.want)
+			if !tc.netbird {
+				// The NetBird step runs inside the install journal, so
+				// the refusal also says what install put back.
+				want += "; install undid the changes this run had made"
+			}
+			if got != want {
 				t.Fatalf("got  %s\nwant %s", got, want)
+			}
+			for _, left := range []string{l.Keyring, l.Keyring + ".asc", l.AptList} {
+				if _, err := os.Lstat(left); !os.IsNotExist(err) {
+					t.Fatalf("%s is still there after the refusal: %v", left, err)
+				}
 			}
 		})
 	}

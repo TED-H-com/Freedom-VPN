@@ -113,7 +113,10 @@ func openJournal(env *Env) (*Journal, error) {
 
 func (j *Journal) record(rec Record) error {
 	j.file.Records = append(j.file.Records, rec)
-	return j.flush()
+	if err := j.flush(); err != nil {
+		return errf(ExitFailed, "failed", "cannot write the install journal %s: %s", j.path, writeWords(err))
+	}
+	return nil
 }
 
 // Seal keeps every record so far across a later rollback (§6.2).
@@ -129,6 +132,19 @@ func (j *Journal) Finish() error {
 	j.file.Phase = "committed"
 	j.file.Undone = false
 	return j.flush()
+}
+
+// isDirOrLinkToDir reports whether an existing path can hold a directory:
+// a directory, or a symbolic link to one, such as /var on another disk.
+func isDirOrLinkToDir(st os.FileInfo, path string) bool {
+	if st.IsDir() {
+		return true
+	}
+	if st.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	target, err := os.Stat(path)
+	return err == nil && target.IsDir()
 }
 
 // Rollback undoes records after Commit, once. Missing files are ignored.
@@ -238,7 +254,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 func (j *Journal) Chmod(path string, mode os.FileMode) error {
 	st, err := os.Stat(path)
 	if err != nil {
-		return err
+		return readRefusal(err, "cannot read the mode of %s", path)
 	}
 	if st.Mode().Perm() == mode.Perm() {
 		return nil
@@ -250,21 +266,29 @@ func (j *Journal) Chmod(path string, mode os.FileMode) error {
 	}); err != nil {
 		return err
 	}
-	return os.Chmod(path, mode)
+	if err := os.Chmod(path, mode); err != nil {
+		return stepRefusal(err, "cannot set the mode of %s to %04o", path, mode.Perm())
+	}
+	return nil
 }
 
-// MkdirAll records every missing path, then creates it. sticky is set only
-// on VarDir and InstallDir, which rollback keeps as the evidence of the attempt.
+// MkdirAll records every missing path, then creates it. sticky is set on
+// VarDir and InstallDir, which rollback keeps as the evidence of the attempt,
+// and on a directory outside the installer layout, such as the apt sources
+// directory, which rollback never removes (§6.3).
 func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 	path = filepath.Clean(path)
 	var missing []string
 	for cur := path; ; {
-		_, err := os.Lstat(cur)
+		st, err := os.Lstat(cur)
 		if err == nil {
+			if !isDirOrLinkToDir(st, cur) {
+				return errf(ExitFailed, "failed", "cannot create the directory %s: %s is not a directory, and the installer does not replace it", path, cur)
+			}
 			break
 		}
 		if !os.IsNotExist(err) {
-			return err
+			return readRefusal(err, "cannot look at %s", cur)
 		}
 		missing = append(missing, cur)
 		parent := filepath.Dir(cur)
@@ -276,7 +300,7 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 	l := j.env.layout()
 	for i := len(missing) - 1; i >= 0; i-- {
 		p := missing[i]
-		sticky := p == l.VarDir || p == l.InstallDir
+		sticky := p == l.VarDir || p == l.InstallDir || !l.owns(p)
 		if err := j.record(Record{
 			Action: "mkdir", Path: p, Prev: "absent",
 			Mode: fmt.Sprintf("%04o", mode.Perm()), Sticky: sticky,
@@ -284,10 +308,10 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 			return err
 		}
 		if err := os.Mkdir(p, mode); err != nil && !os.IsExist(err) {
-			return err
+			return stepRefusal(err, "cannot create the directory %s", p)
 		}
 		if err := os.Chmod(p, mode); err != nil {
-			return err
+			return stepRefusal(err, "cannot set the mode of %s to %04o", p, mode.Perm())
 		}
 	}
 	return nil
@@ -310,10 +334,10 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		prevMode = fmt.Sprintf("%04o", st.Mode().Perm())
 		backup = filepath.Join(j.env.layout().blobDir(), fmt.Sprintf("%d-%s", len(j.file.Records), filepath.Base(path)))
 		if err := copyFile(path, backup, 0o600); err != nil {
-			return err
+			return stepRefusal(err, "cannot keep a copy of %s in %s before replacing it", path, backup)
 		}
 	} else if !os.IsNotExist(err) {
-		return err
+		return readRefusal(err, "cannot look at %s", path)
 	}
 	if err := j.record(Record{
 		Action: "write", Path: path, Prev: prev, PrevMode: prevMode,
@@ -322,12 +346,15 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return stepRefusal(err, "cannot create the directory %s", filepath.Dir(path))
 	}
 	if err := write(); err != nil {
-		return err
+		return stepRefusal(err, "cannot write %s", path)
 	}
-	return os.Chmod(path, mode)
+	if err := os.Chmod(path, mode); err != nil {
+		return stepRefusal(err, "cannot set the mode of %s to %04o", path, mode.Perm())
+	}
+	return nil
 }
 
 // Symlink records the previous target, then points link at target.
@@ -337,12 +364,15 @@ func (j *Journal) Symlink(link, target string) error {
 	if t, err := os.Readlink(link); err == nil {
 		prev = t
 	} else if !os.IsNotExist(err) {
-		return err
+		return readRefusal(err, "cannot read the link %s", link)
 	}
 	if err := j.record(Record{Action: "symlink", Path: link, Prev: prev, Data: target}); err != nil {
 		return err
 	}
-	return fsutil.SwitchSymlink(link, target)
+	if err := fsutil.SwitchSymlink(link, target); err != nil {
+		return stepRefusal(err, "cannot point %s to %s", link, target)
+	}
+	return nil
 }
 
 func (j *Journal) Note(action, path, data, note string) error {

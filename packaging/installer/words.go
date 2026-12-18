@@ -24,6 +24,8 @@ func fileWords(err error) string {
 		return "permission denied"
 	case errors.Is(err, syscall.EISDIR):
 		return "it is a directory"
+	case errors.Is(err, syscall.ENOTDIR):
+		return "a file is where a directory should be"
 	default:
 		return "it could not be read"
 	}

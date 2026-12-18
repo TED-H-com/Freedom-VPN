@@ -45,7 +45,7 @@ func installUnits(j *Journal, l Layout, releaseID string) error {
 	for _, name := range requiredUnits {
 		raw, err := os.ReadFile(filepath.Join(srcDir, name))
 		if err != nil {
-			return errf(ExitFailed, "failed", "release is missing unit %s", name)
+			return errf(ExitFailed, "failed", "cannot read the systemd unit %s from the release in %s: %s", name, srcDir, fileWords(err))
 		}
 		body := rewriteUnit(string(raw), l)
 		if err := j.WriteFile(filepath.Join(l.SystemdDir, name), []byte(body), 0o644); err != nil {
@@ -110,7 +110,7 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 	}
 	f, err := os.Open(artifact)
 	if err != nil {
-		return err
+		return errf(ExitFailed, "failed", "cannot read the release archive %s: %s", artifact, fileWords(err))
 	}
 	defer f.Close()
 	var max int64
@@ -120,7 +120,7 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 		}
 	}
 	if max <= 0 {
-		return errf(ExitFailed, "failed", "manifest has no installed size")
+		return errf(ExitFailed, "failed", "the release manifest gives no installed size for the %s archive, and install unpacks a release only up to that size", arch)
 	}
 	err = updater.ExtractArchive(f, dest, updater.ExtractOptions{
 		MaxBytes: max,
@@ -128,18 +128,18 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 	})
 	if err != nil {
 		_ = os.RemoveAll(dest)
-		return errf(ExitFailed, "failed", "extract failed")
+		return errf(ExitFailed, "failed", "cannot unpack the release archive %s into %s: %s", artifact, dest, unpackWords(err))
 	}
 	for _, name := range []string{"fvpn-agent", "fvpn-updater", "fvpn-watchdog", "fvpn-node-install"} {
 		if _, err := os.Stat(filepath.Join(dest, name)); err != nil {
 			_ = os.RemoveAll(dest)
-			return errf(ExitFailed, "failed", "release is missing %s", name)
+			return errf(ExitFailed, "failed", "the release archive has no %s program, so it is not a complete node release", name)
 		}
 	}
 	for _, name := range requiredUnits {
 		if _, err := os.Stat(filepath.Join(dest, "lib", "systemd", name)); err != nil {
 			_ = os.RemoveAll(dest)
-			return errf(ExitFailed, "failed", "release is missing unit %s", name)
+			return errf(ExitFailed, "failed", "the release archive has no systemd unit %s, so it is not a complete node release", name)
 		}
 	}
 	return nil

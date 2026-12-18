@@ -54,6 +54,7 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 	}
 	asc := l.Keyring + ".asc"
 	if err := env.run(ctx, "curl", "-fsSL", "-o", asc, netbirdKeyURL); err != nil {
+		_ = os.Remove(asc)
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot fetch the NetBird repository key %s: %s; check that this host can reach pkgs.netbird.io over HTTPS", netbirdKeyURL, childWords("curl", "curl", err))
 	}
 	if err := env.run(ctx, "gpg", "--batch", "--yes", "--dearmor", "-o", l.Keyring, asc); err != nil {
