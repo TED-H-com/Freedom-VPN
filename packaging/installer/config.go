@@ -425,7 +425,7 @@ func repairUpdaterReporting(ctx context.Context, env *Env, req InstallRequest) e
 	}
 	j, err := openJournal(env)
 	if err != nil {
-		return repairRefusal("cannot start the install journal in %s: %s", l.InstallDir, writeWords(err))
+		return repairRefusal("%s", AsError(stepRefusal(err, "cannot start the install journal in %s", l.InstallDir)).Msg)
 	}
 	what := ""
 	for _, w := range []struct {

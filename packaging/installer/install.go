@@ -151,7 +151,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return nil, err
 		}
 		if err := fsutil.WriteFileAtomic(l.releaseManifest(id), verified.Raw, 0o600); err != nil {
-			return nil, err
+			return nil, stepRefusal(err, "cannot write the release manifest %s", l.releaseManifest(id))
 		}
 		release()
 		baseline, err := seedBaseline(ctx, env)
@@ -169,7 +169,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 
 	j, err := openJournal(env)
 	if err != nil {
-		return nil, errf(ExitFailed, "failed", "cannot start the install journal in %s: %s", l.InstallDir, writeWords(err))
+		return nil, stepRefusal(err, "cannot start the install journal in %s", l.InstallDir)
 	}
 	fail := func(e error) (*Result, error) {
 		return nil, installFailure(e, j.Rollback(ctx), l)

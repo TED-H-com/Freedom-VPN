@@ -107,7 +107,10 @@ func recordEnrollURL(l Layout, enrollURL string) error {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(l.firstbootFile()), 0o755); err != nil {
-		return err
+		return stepRefusal(err, "cannot create the directory %s", filepath.Dir(l.firstbootFile()))
 	}
-	return fsutil.WriteFileAtomic(l.firstbootFile(), raw, 0o644)
+	if err := fsutil.WriteFileAtomic(l.firstbootFile(), raw, 0o644); err != nil {
+		return stepRefusal(err, "cannot write the first-boot settings %s", l.firstbootFile())
+	}
+	return nil
 }

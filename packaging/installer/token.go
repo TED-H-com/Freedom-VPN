@@ -117,28 +117,32 @@ func promptToken() (string, error) {
 }
 
 // writeTokenTemp stores a prompted token in a 0600 file under dir.
+// A refusal names the folder, never the token.
 func writeTokenTemp(dir, token string) (string, error) {
+	refuse := func(err error) (string, error) {
+		return "", stepRefusal(err, "cannot keep the enrollment token typed at the prompt in a private file in %s", dir)
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+		return refuse(err)
 	}
 	f, err := os.CreateTemp(dir, ".enroll-token-*")
 	if err != nil {
-		return "", err
+		return refuse(err)
 	}
 	name := f.Name()
 	if err := f.Chmod(0o600); err != nil {
 		_ = f.Close()
 		_ = os.Remove(name)
-		return "", err
+		return refuse(err)
 	}
 	if _, err := io.WriteString(f, token); err != nil {
 		_ = f.Close()
 		_ = shredFile(name)
-		return "", err
+		return refuse(err)
 	}
 	if err := f.Close(); err != nil {
 		_ = shredFile(name)
-		return "", err
+		return refuse(err)
 	}
 	return name, nil
 }

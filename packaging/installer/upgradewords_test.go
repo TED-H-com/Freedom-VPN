@@ -206,6 +206,7 @@ func Test13_4_UpgradeWordsNameTheCause(t *testing.T) {
 		syscall.ENOTDIR:         "a file is where a directory should be",
 		syscall.EISDIR:          "it is a directory",
 		syscall.ENOENT:          "a directory in its path is missing",
+		syscall.EEXIST:          "something else is already at that path",
 		errors.New("TEST ONLY"): "it could not be written",
 	} {
 		if got := writeWords(&fs.PathError{Op: "mkdir", Path: "/srv/x", Err: err}); got != want {

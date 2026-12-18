@@ -145,7 +145,7 @@ func reconcileMarker(ctx context.Context, env *Env) error {
 	}
 	j, err := openJournal(env)
 	if err != nil {
-		return err
+		return stepRefusal(err, "cannot start the install journal in %s", env.layout().InstallDir)
 	}
 	if _, err := ensureTable(ctx, env, j); err != nil {
 		_ = j.Rollback(ctx)

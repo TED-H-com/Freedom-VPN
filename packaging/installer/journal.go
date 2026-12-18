@@ -63,7 +63,7 @@ func prepareJournal(env *Env) error {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return err
+		return readRefusal(err, "cannot read the install journal %s", path)
 	}
 	var f journalFile
 	if json.Unmarshal(raw, &f) != nil || f.Phase != "open" || f.Undone {
@@ -71,16 +71,20 @@ func prepareJournal(env *Env) error {
 	}
 	j := &Journal{env: env, path: path, file: f}
 	if err := j.Rollback(context.Background()); err != nil {
-		return err
+		return errf(ExitFailed, "failed", "an earlier run stopped part way, and undoing its changes failed: %s; the install journal %s lists each change", undoCause(err), path)
 	}
-	return rotateJournal(env, path)
+	if err := rotateJournal(env, path); err != nil {
+		e := AsError(err)
+		return errf(e.Exit, e.Code, "%s; the changes of the earlier run that stopped part way were undone first", e.Msg)
+	}
+	return nil
 }
 
 func rotateJournal(env *Env, path string) error {
 	stamp := env.now().UTC().Format("20060102T150405.000000000Z")
 	dest := filepath.Join(env.layout().InstallDir, "journal-"+stamp+".json")
 	if err := os.Rename(path, dest); err != nil && !os.IsNotExist(err) {
-		return err
+		return stepRefusal(err, "cannot move the install journal %s to %s", path, dest)
 	}
 	return nil
 }

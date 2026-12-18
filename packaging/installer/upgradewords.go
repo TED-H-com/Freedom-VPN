@@ -34,6 +34,8 @@ func writeWords(err error) string {
 		return "it is a directory"
 	case errors.Is(err, fs.ErrNotExist):
 		return "a directory in its path is missing"
+	case errors.Is(err, syscall.EEXIST):
+		return "something else is already at that path"
 	default:
 		return "it could not be written"
 	}

@@ -127,7 +127,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	_ = shredFile(tokenFile)
 	if enrollURL != "" {
 		if err := recordEnrollURL(l, target); err != nil {
-			return nil, err
+			return nil, identityRefusal("%s", AsError(err).Msg)
 		}
 	}
 	if err := refreshUpdaterIdentity(l); err != nil {
