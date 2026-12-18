@@ -50,6 +50,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 	case d == "not_installed":
 		return "No install has finished on this machine: " + l.installedFile() + " is missing or unreadable. Run install."
 	case d == "updater_journal":
+		if rep.updaterProblem != "" {
+			return "Check could not read which release the updater serves: " + rep.updaterProblem + "."
+		}
 		return "The updater's journal could not be read, or it names no current release although install handed it one. " + status + " says why."
 	case d == "updater_recovery_required":
 		return "An update failed and no release the updater may use can serve, so member forwarding stays off. " + status + " names the failed stage; a new update to a release that has not been revoked can bring the node back."

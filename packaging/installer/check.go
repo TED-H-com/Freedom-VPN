@@ -43,6 +43,9 @@ type CheckReport struct {
 	// markerProblem says why the ownership marker could not be confirmed,
 	// for the installer_marker reason. It is empty when it could.
 	markerProblem string
+	// updaterProblem says why check could not read which release the
+	// updater serves, for the updater_journal reason.
+	updaterProblem string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -122,8 +125,10 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 	} else {
 		rep.Drifts = append(rep.Drifts, "not_installed")
 	}
+	journal := filepath.Join(l.UpdateJournal, "journal.db")
 	if st, err := readUpdaterStatus(ctx, env, rep.Baseline.Status == "seeded"); err != nil {
 		rep.Drifts = append(rep.Drifts, "updater_journal")
+		rep.updaterProblem = updaterStatusWords(l, journal, err)
 	} else if st != nil {
 		rep.Updater = st
 		if st.RecoveryRequired {
@@ -142,6 +147,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 			}
 		} else if rep.Baseline.Status == "seeded" {
 			rep.Drifts = append(rep.Drifts, "updater_journal")
+			rep.updaterProblem = "the update journal " + journal + " records no current release, although the last install or reenroll handed the updater its release"
 		}
 	}
 	for _, d := range dirModes(l) {
