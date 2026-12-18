@@ -40,6 +40,9 @@ type CheckReport struct {
 	// reasons says each drift in words for the text form. JSON keeps the
 	// drift codes alone.
 	reasons []string
+	// markerProblem says why the ownership marker could not be confirmed,
+	// for the installer_marker reason. It is empty when it could.
+	markerProblem string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -106,6 +109,9 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 	// absence is informational; a legacy or malformed marker is drift.
 	if err != nil || rep.Marker.LegacyOwner {
 		rep.Drifts = append(rep.Drifts, "installer_marker")
+	}
+	if err != nil {
+		rep.markerProblem = AsError(err).Msg
 	}
 	rep.Baseline = readBaseline(l)
 	if has {

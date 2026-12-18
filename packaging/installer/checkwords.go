@@ -43,6 +43,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 		if rep.Marker.LegacyOwner {
 			return "The ownership marker an older installer left in nft table inet " + l.NFTTable + " is still there; install and upgrade move it to table inet " + rep.Marker.Table + "." + rerun
 		}
+		if rep.markerProblem != "" {
+			return "The installer could not confirm its ownership marker: " + rep.markerProblem + "."
+		}
 		return "nft's rule set could not be read, or table inet " + rep.Marker.Table + " holds objects the installer did not create. The installer leaves objects it did not create alone; `nft list table inet " + rep.Marker.Table + "` shows what is there."
 	case d == "not_installed":
 		return "No install has finished on this machine: " + l.installedFile() + " is missing or unreadable. Run install."

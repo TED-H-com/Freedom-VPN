@@ -121,7 +121,7 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 		// Send two commands in the same nft transaction instead.
 		if err := env.run(ctx, "nft", "create", "table", "inet", table, ";",
 			"add", "chain", "inet", table, "owner", `{ comment "managed-by=fvpn-node-install"; }`); err != nil {
-			return false, err
+			return false, errf(ExitFailed, "failed", "cannot create the installer's marker table inet %s: %s", table, childWords("nft create table inet "+table, "nft", err))
 		}
 	}
 	if st.LegacyOwner {
@@ -131,7 +131,7 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 			return false, err
 		}
 		if err := env.run(ctx, "nft", "delete", "chain", "inet", env.layout().NFTTable, "owner"); err != nil {
-			return false, err
+			return false, errf(ExitFailed, "failed", "cannot remove the empty chain owner an older installer left in table inet %s: %s", env.layout().NFTTable, childWords("nft delete chain inet "+env.layout().NFTTable+" owner", "nft", err))
 		}
 	}
 	if !st.Present || st.LegacyOwner {
@@ -139,8 +139,11 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if !after.Present || after.LegacyOwner {
-			return false, errf(ExitFailed, "NFT_MARKER", "installer marker read-back mismatch")
+		if !after.Present {
+			return false, errf(ExitFailed, "NFT_MARKER", "nft create table inet %s finished, but nft -j list ruleset does not list the table", table)
+		}
+		if after.LegacyOwner {
+			return false, errf(ExitFailed, "NFT_MARKER", "nft delete chain inet %s owner finished, but nft -j list ruleset still lists the chain", env.layout().NFTTable)
 		}
 	}
 	return !st.Present || st.LegacyOwner, nil

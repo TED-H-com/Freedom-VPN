@@ -24,26 +24,41 @@ func (l Layout) sysctlFile() string {
 // agent's forward chain still decides what crosses the node.
 func enableForwarding(j *Journal, l Layout) error {
 	if err := os.MkdirAll(l.SysctlDir, 0o755); err != nil {
-		return err
+		return stepRefusal(err, "cannot create the directory %s for the setting that keeps IPv4 forwarding on", l.SysctlDir)
 	}
 	if err := j.WriteFile(l.sysctlFile(), []byte(forwardingConf), 0o644); err != nil {
 		return err
 	}
 	cur, err := os.ReadFile(l.ProcIPForward)
 	if err != nil {
-		return errf(ExitPlatform, "UNSUPPORTED_PLATFORM", "IPv4 forwarding control %s is not readable", l.ProcIPForward)
+		return errf(ExitPlatform, "UNSUPPORTED_PLATFORM", "cannot read the IPv4 forwarding control %s: %s, and the exit needs IPv4 forwarding to carry member traffic", l.ProcIPForward, fileWords(err))
 	}
 	prev := strings.TrimSpace(string(cur))
 	if prev == "1" {
 		return nil
 	}
 	if prev != "0" {
-		return errf(ExitFailed, "failed", "IPv4 forwarding control has an unexpected value")
+		return errf(ExitFailed, "failed", "the IPv4 forwarding control %s holds %s, not 0 or 1, so the installer does not change it", l.ProcIPForward, forwardValue(prev))
 	}
 	if err := j.record(Record{Action: "sysctl", Path: l.ProcIPForward, Prev: prev}); err != nil {
 		return err
 	}
-	return os.WriteFile(l.ProcIPForward, []byte("1\n"), 0o644)
+	if err := os.WriteFile(l.ProcIPForward, []byte("1\n"), 0o644); err != nil {
+		return stepRefusal(err, "cannot turn on IPv4 forwarding by writing 1 to %s", l.ProcIPForward)
+	}
+	return nil
+}
+
+// forwardValue shows what the forwarding control held, kept short so a
+// strange file cannot fill the line.
+func forwardValue(v string) string {
+	if v == "" {
+		return "nothing"
+	}
+	if len(v) > 40 {
+		v = v[:40] + "..."
+	}
+	return plainValue(v)
 }
 
 // forwardingOn reports whether the drop-in is the installer's and IPv4
