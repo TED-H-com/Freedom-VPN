@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
-  extractMinimumServingVersionLabel,
   extractTargetRollbackHealth,
   type OperationResource,
   type ReleaseRegisterRequest,
@@ -16,6 +15,7 @@ import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n } from '../../i18n';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
+import { releaseNames } from '../../lib/policyWords';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
@@ -66,11 +66,6 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const releasesQuery = useQuery({
     queryKey: ['admin', 'releases'],
     queryFn: () => apiClient.listReleases(),
-  });
-
-  const policiesQuery = useQuery({
-    queryKey: ['admin', 'policies', 'release_support'],
-    queryFn: () => apiClient.listPolicies({ type: 'release_support' }),
   });
 
   const nodesForBatchDiscoveryQuery = useQuery({
@@ -142,10 +137,17 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     approvedReleases.find((r) => r.release_id === selectedReleaseId) ??
     approvedReleases[0] ??
     null;
-  const minServingLabel = extractMinimumServingVersionLabel(
-    policiesQuery.data,
-    fleet.serving_release_ids,
-  );
+  // What control reports for the fleet, named by version where the release
+  // list has the release.
+  const fleetDefaultName =
+    fleet.fleet_default_release_id === null
+      ? t('common.none')
+      : (releaseNames([fleet.fleet_default_release_id], releases)[0] ??
+        fleet.fleet_default_release_id);
+  const servingNames =
+    fleet.serving_release_ids.length > 0
+      ? releaseNames(fleet.serving_release_ids, releases).join(', ')
+      : t('common.none');
 
   const bucketSum = batch ? sumBatchBuckets(batch.counts) : 0;
   const verifiedSuccess = batch ? computeVerifiedSuccessCount(batch.counts) : 0;
@@ -248,14 +250,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <span className="badge badge-info mono" data-testid="fleet-default-release">
-            {t('admin.updates.currentFleetDefault', {
-              releaseId: fleet.fleet_default_release_id ?? '-',
-            })}
+            {t('admin.updates.currentFleetDefault', { release: fleetDefaultName })}
           </span>
           <span className="badge badge-neutral mono" data-testid="min-serving-version">
-            {t('admin.updates.minServingVersion', {
-              version: minServingLabel,
-            })}
+            {t('admin.updates.servingReleases', { versions: servingNames })}
           </span>
         </div>
       </div>

@@ -1,0 +1,40 @@
+import type { PolicyType, Release } from '../api';
+import type { TranslationKey } from '../i18n';
+
+/** Each policy type in words, for the screens that list or create policies. */
+export const POLICY_TYPE_LABELS: Readonly<Record<PolicyType, TranslationKey>> = {
+  plan: 'admin.policies.type.plan',
+  fair_use: 'admin.policies.type.fairUse',
+  dns_profile: 'admin.policies.type.dnsProfile',
+  domain_rule_set: 'admin.policies.type.domainRuleSet',
+  threat_feed: 'admin.policies.type.threatFeed',
+  release_support: 'admin.policies.type.releaseSupport',
+};
+
+const DNS_RULE_REASON_LABELS: Readonly<Record<string, TranslationKey>> = {
+  admin_rule: 'admin.dns.rules.reason.adminRule',
+  false_positive: 'admin.dns.rules.reason.falsePositive',
+};
+
+/**
+ * The words for a DNS rule's reason code, or null for a code the portal does
+ * not know, which the page then shows as control reports it.
+ */
+export function dnsRuleReasonLabel(code: string): TranslationKey | null {
+  return Object.hasOwn(DNS_RULE_REASON_LABELS, code)
+    ? (DNS_RULE_REASON_LABELS[code] ?? null)
+    : null;
+}
+
+/**
+ * Each release by its version from the release list. A release the list does
+ * not have keeps its ID, so the screen never names a version it cannot see.
+ */
+export function releaseNames(
+  ids: readonly string[],
+  releases: readonly Release[],
+): string[] {
+  return ids.map(
+    (id) => releases.find((r) => r.release_id === id)?.product_version ?? id,
+  );
+}

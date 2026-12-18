@@ -32,6 +32,7 @@ import {
   MAX_BLOCKED_TTL_SECONDS,
 } from '../../lib/dnsProfileDraft';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
+import { dnsRuleReasonLabel, POLICY_TYPE_LABELS } from '../../lib/policyWords';
 import {
   RELEASE_SUPPORT_CHOICES,
   type ReleaseSupportChoice,
@@ -177,6 +178,14 @@ function pinActiveRevisions(
 
 const RULE_SET_CODE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
+// A reason code the portal knows is shown in words; any other is shown as
+// control reports it.
+function RuleReason({ code }: { code: string }): React.ReactElement {
+  const { t } = useI18n();
+  const label = dnsRuleReasonLabel(code);
+  return label ? <>{t(label)}</> : <span className="mono">{code}</span>;
+}
+
 function DomainRulesTable({
   rules,
   testId,
@@ -204,11 +213,17 @@ function DomainRulesTable({
                 <span
                   className={`badge ${r.action === 'block' ? 'badge-danger' : 'badge-success'}`}
                 >
-                  {r.action}
+                  {t(
+                    r.action === 'block'
+                      ? 'admin.dns.rules.action.block'
+                      : 'admin.dns.rules.action.allow',
+                  )}
                 </span>
               </td>
-              <td className="mono">{String(r.include_subdomains)}</td>
-              <td>{r.reason}</td>
+              <td>{t(r.include_subdomains ? 'common.yes' : 'common.no')}</td>
+              <td>
+                <RuleReason code={r.reason} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -992,9 +1007,13 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                   )
                 }
               >
-                <option value="dns_profile">dns_profile</option>
-                <option value="threat_feed">threat_feed</option>
-                <option value="release_support">release_support</option>
+                {(['dns_profile', 'threat_feed', 'release_support'] as const).map(
+                  (type) => (
+                    <option key={type} value={type}>
+                      {t(POLICY_TYPE_LABELS[type])}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
             <div className="form-group">
