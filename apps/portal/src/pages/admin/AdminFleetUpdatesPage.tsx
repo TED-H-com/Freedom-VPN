@@ -16,6 +16,12 @@ import { useI18n } from '../../i18n';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { releaseNames } from '../../lib/policyWords';
+import {
+  updateBatchStateLabel,
+  updateHealthCheckLabel,
+  updateHealthResultLabel,
+  updateStateLabel,
+} from '../../lib/updateWords';
 
 const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
   ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
@@ -34,6 +40,10 @@ const UPDATE_HEALTH_CHECK_KEYS: ReadonlyArray<keyof UpdateHealth> = [
 
 export function AdminFleetUpdatesPage(): React.ReactElement {
   const { t } = useI18n();
+  // Each state, check and result in words; a code the portal does not know
+  // shows as control reports it.
+  const inWords = (label: ReturnType<typeof updateStateLabel>, code: string): string =>
+    label ? t(label) : code;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -430,8 +440,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             <div>
               <h2>{t('admin.updates.batchTitle', { batchId: batch.batch_id })}</h2>
               <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-                {t('admin.updates.batchStateLabel', { state: batch.state })} ·{' '}
-                {t('admin.updates.targetCountLabel', { count: batch.target_count })} ·{' '}
+                {t('admin.updates.batchStateLabel', {
+                  state: inWords(updateBatchStateLabel(batch.state), batch.state),
+                })}{' '}
+                · {t('admin.updates.targetCountLabel', { count: batch.target_count })} ·{' '}
                 <span className="mono" data-testid="bucket-sum-check">
                   {t('admin.updates.bucketSumCheck', {
                     sum: bucketSum,
@@ -498,11 +510,8 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 }}
                 data-testid={`bucket-${bucketName}`}
               >
-                <div
-                  className="mono"
-                  style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
-                >
-                  {bucketName}
+                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                  {inWords(updateStateLabel(bucketName), bucketName)}
                 </div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>{count}</div>
               </div>
@@ -514,7 +523,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               <thead>
                 <tr>
                   <th>{t('admin.updates.col.node')}</th>
-                  <th>{t('admin.updates.col.pubIntent')}</th>
+                  <th>{t('admin.updates.col.onlineAtStart')}</th>
                   <th>{t('admin.updates.col.versions')}</th>
                   <th>{t('admin.updates.col.bucket')}</th>
                   <th>{t('admin.updates.col.policyEvidence')}</th>
@@ -535,8 +544,15 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       </div>
                     </td>
                     <td>
-                      <span className="badge badge-info">
-                        online_at_snapshot: {String(target.online_at_snapshot)}
+                      <span
+                        className={`badge ${
+                          target.online_at_snapshot ? 'badge-info' : 'badge-warning'
+                        }`}
+                        data-testid={`target-online-at-start-${target.node_id}`}
+                      >
+                        {target.online_at_snapshot
+                          ? t('admin.updates.onlineAtStart')
+                          : t('admin.updates.offlineAtStart')}
                       </span>
                     </td>
                     <td className="mono" style={{ fontSize: '0.8rem' }}>
@@ -556,7 +572,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                           }`}
                           data-testid={`target-bucket-${target.node_id}`}
                         >
-                          {target.state}
+                          {inWords(updateStateLabel(target.state), target.state)}
                         </span>
                         {target.needs_attention && (
                           <span
@@ -590,7 +606,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       >
                         <div data-testid={`target-policy-gen-${target.node_id}`}>
                           <span style={{ color: 'var(--color-text-muted)' }}>
-                            policy_generation:{' '}
+                            {t('admin.updates.rowPolicyGen')}{' '}
                           </span>
                           {target.policy_generation != null ? (
                             <span className="badge badge-info">
@@ -604,7 +620,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         </div>
                         <div data-testid={`target-policy-refs-${target.node_id}`}>
                           <span style={{ color: 'var(--color-text-muted)' }}>
-                            policy_refs:{' '}
+                            {t('admin.updates.rowPolicyRefs')}{' '}
                           </span>
                           {target.policy_refs != null ? (
                             <span className="badge badge-info">
@@ -679,7 +695,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       node: String(selectedTarget.node_id),
                       generation: String(selectedTarget.generation),
                     })}{' '}
-                    <span data-testid="target-detail-state">{selectedTarget.state}</span>
+                    <span data-testid="target-detail-state">
+                      {inWords(
+                        updateStateLabel(selectedTarget.state),
+                        selectedTarget.state,
+                      )}
+                    </span>
                   </div>
                 </div>
                 <Link
@@ -845,7 +866,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                                     }}
                                     data-testid={`restored-health-check-${checkKey}`}
                                   >
-                                    <span className="mono">{checkKey}</span>
+                                    <span>
+                                      {inWords(
+                                        updateHealthCheckLabel(checkKey),
+                                        checkKey,
+                                      )}
+                                    </span>
                                     <span
                                       className={`badge ${
                                         checkVal === 'passed'
@@ -855,7 +881,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                                             : 'badge-warning'
                                       }`}
                                     >
-                                      {checkVal}
+                                      {inWords(
+                                        updateHealthResultLabel(checkVal),
+                                        checkVal,
+                                      )}
                                     </span>
                                   </div>
                                 );
@@ -926,7 +955,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                                     }}
                                     data-testid={`candidate-health-check-${checkKey}`}
                                   >
-                                    <span className="mono">{checkKey}</span>
+                                    <span>
+                                      {inWords(
+                                        updateHealthCheckLabel(checkKey),
+                                        checkKey,
+                                      )}
+                                    </span>
                                     <span
                                       className={`badge ${
                                         checkVal === 'passed'
@@ -936,7 +970,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                                             : 'badge-warning'
                                       }`}
                                     >
-                                      {checkVal}
+                                      {inWords(
+                                        updateHealthResultLabel(checkVal),
+                                        checkVal,
+                                      )}
                                     </span>
                                   </div>
                                 );
@@ -985,7 +1022,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       >
                         <div>
                           <span style={{ color: 'var(--color-text-muted)' }}>
-                            previous_release_id:{' '}
+                            {t('admin.updates.previousReleaseLabel')}{' '}
                           </span>
                           <span
                             className="badge badge-warning mono"
@@ -1004,7 +1041,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         </div>
                         <div data-testid="target-detail-candidate-health-null">
                           <span style={{ color: 'var(--color-text-muted)' }}>
-                            candidate_health:{' '}
+                            {t('admin.updates.candidateHealthLabel')}{' '}
                           </span>
                           <span className="badge badge-warning mono">
                             {t('admin.updates.evidenceNotReported')}

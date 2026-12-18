@@ -529,7 +529,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     // Inspect rolled-back target (modeled on internal/fleetupdate/testdata/at26-direct-rollback.json)
     await page.getByTestId(`inspect-target-${rollbackNodeId}`).click();
     await expect(page.getByTestId('target-detail-node-id')).toContainText(rollbackNodeId);
-    await expect(page.getByTestId('target-detail-state')).toHaveText('rolled_back');
+    await expect(page.getByTestId('target-detail-state')).toHaveText('已自動退回');
     await expect(page.getByTestId('target-detail-rollback-health-section')).toBeVisible();
     await expect(page.getByTestId('target-detail-restored-release-id')).toHaveText(
       'cdb25ffa-5395-400c-ad3e-b32899f14bb8',
@@ -544,9 +544,12 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'dns_policy',
       'tunnel_probe',
     ]) {
-      await expect(page.getByTestId(`restored-health-check-${checkKey}`)).toContainText(
-        'passed',
-      );
+      // 通過 is "passed" and 未通過 is "failed".
+      await expect(
+        page
+          .getByTestId(`restored-health-check-${checkKey}`)
+          .getByText('通過', { exact: true }),
+      ).toBeVisible();
     }
     for (const checkKey of [
       'processes',
@@ -554,13 +557,17 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'internet_only',
       'dns_policy',
     ]) {
-      await expect(page.getByTestId(`candidate-health-check-${checkKey}`)).toContainText(
-        'passed',
-      );
+      await expect(
+        page
+          .getByTestId(`candidate-health-check-${checkKey}`)
+          .getByText('通過', { exact: true }),
+      ).toBeVisible();
     }
-    await expect(page.getByTestId('candidate-health-check-tunnel_probe')).toContainText(
-      'failed',
-    );
+    await expect(
+      page
+        .getByTestId('candidate-health-check-tunnel_probe')
+        .getByText('未通過', { exact: true }),
+    ).toBeVisible();
 
     // Inspect target with no current receipt (waiting_online) -> explicit "no evidence" state rather than blanks
     await page.getByTestId(`inspect-target-${secondaryNodeId}`).click();
