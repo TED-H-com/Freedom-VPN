@@ -52,7 +52,7 @@ func Test6_3_InstallNamesTheFileStepItCouldNotFinish(t *testing.T) {
 		env, req := fresh(t)
 		journal := writeJournal(t, env, `{"phase":"open","commit":0,"records":[{"action":"write","path":"/nonexistent-TEST-ONLY/file","prev":"absent"}]}`)
 		_, err := Install(context.Background(), env, req)
-		want := "failed: an earlier run stopped part way, and undoing its changes failed: rollback refused a path outside the installer layout; the install journal " + journal + " lists each change"
+		want := "failed: an earlier run stopped part way, and undoing its changes failed: rollback refused to remove or restore /nonexistent-TEST-ONLY/file: it is outside the installer layout; the install journal " + journal + " lists each change"
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}
