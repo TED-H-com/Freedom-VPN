@@ -326,6 +326,10 @@ export const zhTW = {
     '啟用碼只在建立當下顯示一次，之後無法再讀取。若遺失，請撤銷此啟用碼並重新建立。',
   'admin.enrollment.detail.stateLabel': '目前狀態：{state}',
   'admin.enrollment.detail.revokeBtn': '撤銷未使用的啟用碼',
+  'admin.enrollment.state.pending': '尚未使用',
+  'admin.enrollment.state.consumed': '已由節點使用',
+  'admin.enrollment.state.expired': '已過期',
+  'admin.enrollment.state.revoked': '已撤銷',
 
   // Admin Fleet Update (§13.12)
   'admin.updates.title': '發行版本與全部節點更新',
@@ -976,7 +980,7 @@ export const zhTW = {
   'admin.enrollment.form.reinstallNodeIdPlaceholder': '選填：要重新安裝的既有節點 ID',
   'admin.enrollment.detail.plannedName': '預定名稱',
   'admin.enrollment.detail.plannedRegion': '預定地區',
-  'admin.enrollment.detail.expiresAt': '到期時間（UTC）',
+  'admin.enrollment.detail.expiresAt': '到期時間',
   'admin.enrollment.detail.secretAvailable': '密鑰仍可檢視',
   'admin.dns.rules.col.domain': '網域',
   'admin.dns.rules.col.action': '動作',

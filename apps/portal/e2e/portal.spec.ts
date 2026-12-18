@@ -455,13 +455,17 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page).toHaveURL(/\/admin\/enrollments\//);
     await expect(page.getByTestId('admin-enrollment-detail-page')).toBeVisible();
     await expect(page.getByTestId('enrollment-secret-gone-notice')).toBeVisible();
-    await expect(page.getByTestId('secret-available-flag')).toHaveText('false');
+    await expect(page.getByTestId('secret-available-flag')).toHaveText('否');
     await expect(page.getByTestId('one-time-enrollment-banner')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(rawSecretToken!);
 
     // 5. Revoke the unused enrollment token
     await page.getByTestId('revoke-enrollment-btn').click();
-    await expect(page.getByTestId('enrollment-state-badge')).toContainText('revoked');
+    await expect(page.getByTestId('enrollment-state-badge')).toContainText('已撤銷');
+    await expect(page.getByTestId('enrollment-state-badge')).toHaveAttribute(
+      'data-state',
+      'revoked',
+    );
   });
 
   test('TestAT23_AT24_UpdateBatchProgressNeedsAttentionAndUnconfirmed', async ({

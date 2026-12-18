@@ -171,13 +171,17 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('navigate-enrollment-status-link'));
     expect(await screen.findByTestId('admin-enrollment-detail-page')).toBeInTheDocument();
     expect(screen.getByTestId('enrollment-secret-gone-notice')).toBeInTheDocument();
-    expect(screen.getByTestId('secret-available-flag')).toHaveTextContent('false');
+    expect(screen.getByTestId('secret-available-flag')).toHaveTextContent('否');
     expect(screen.queryByText(tokenValue)).not.toBeInTheDocument();
 
     // Revoke unused enrollment token
     await user.click(screen.getByTestId('revoke-enrollment-btn'));
     await waitFor(() => {
-      expect(screen.getByTestId('enrollment-state-badge')).toHaveTextContent('revoked');
+      expect(screen.getByTestId('enrollment-state-badge')).toHaveTextContent('已撤銷');
+      expect(screen.getByTestId('enrollment-state-badge')).toHaveAttribute(
+        'data-state',
+        'revoked',
+      );
     });
   });
 
@@ -431,7 +435,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
   it('TestEnrollmentDetailDirectRoute_ShowsPendingEnrollmentWithoutPlaintextToken', async () => {
     renderAt(`/admin/enrollments/${PRIMARY_ENROLLMENT_ID}`, 'admin');
     expect(await screen.findByTestId('admin-enrollment-detail-page')).toBeInTheDocument();
-    expect(screen.getByTestId('secret-available-flag')).toHaveTextContent('false');
+    expect(screen.getByTestId('secret-available-flag')).toHaveTextContent('否');
   });
 
   it('TestD057_AdminGroupsPage_ListCreateConflict409AndValidation422', async () => {
