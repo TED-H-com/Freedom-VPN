@@ -65,9 +65,11 @@ describe('admin node check words', () => {
       expect(passedBadge).toHaveAttribute('data-status', 'passed');
       expect(passedBadge).toHaveClass('badge-success');
 
+      // The local time is compared with the page's own text, because it can
+      // hold a thin space that toHaveTextContent would turn into a plain space.
       expect(
-        screen.getByTestId('node-check-observed-at-internet_only'),
-      ).toHaveTextContent(formatLocaleWithUtc(SEEDED_OBSERVED_AT, locale));
+        screen.getByTestId('node-check-observed-at-internet_only').textContent,
+      ).toContain(formatLocaleWithUtc(SEEDED_OBSERVED_AT, locale));
       // The error code is what an operator searches logs and docs for.
       expect(screen.getByTestId('node-check-error-code-internet_only')).toHaveTextContent(
         'NODE_NOT_SERVICEABLE',
