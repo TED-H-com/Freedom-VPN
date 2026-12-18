@@ -46,6 +46,7 @@ func connectionsFixture(t *testing.T, issuerSuffix string) (config.Config, *http
 	_ = ln.Close()
 	c := checkConfigFixture(t)
 	c.OIDCIssuer = provider.URL
+	c.PublicAddress, c.AgentAddress, c.MetricsAddress = "127.0.0.1:0", "127.0.0.1:0", "127.0.0.1:0"
 	if err := os.WriteFile(c.DatabaseURLFile, []byte("postgres://fvpn_control:TEST-ONLY-database-secret@"+closed+"/fvpn?sslmode=disable"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,10 @@ func TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndSt
 		"FAIL  database: nothing accepts connections at the database address\n" +
 		"ok    oidc_issuer\n" +
 		"ok    Stripe (members_config_file)\n" +
-		"1 of 3 checks failed; fvpn-control does not start until they pass.\n" +
+		"ok    public_address 127.0.0.1:0\n" +
+		"ok    agent_address 127.0.0.1:0\n" +
+		"ok    metrics_address 127.0.0.1:0\n" +
+		"1 of 6 checks failed; fvpn-control does not start until they pass.\n" +
 		CheckConnectionsNotReached + "\n"
 	if out != want {
 		t.Fatalf("output:\n%s\nwant:\n%s", out, want)
@@ -147,7 +151,7 @@ func TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndSt
 		stripe, _ := stripeFake(t, tc.id, tc.status)
 		c, client := connectionsFixture(t, "")
 		out := connectionLines(t, CheckConnections(context.Background(), c, client, stripe))
-		for _, line := range []string{"\n" + tc.line, "\n2 of 3 checks failed; fvpn-control does not start until 1 of them passes, and until the other passes, " + tc.later + ".\n"} {
+		for _, line := range []string{"\n" + tc.line, "\n2 of 6 checks failed; fvpn-control does not start until 1 of them passes, and until the other passes, " + tc.later + ".\n"} {
 			if !strings.Contains(out, line) {
 				t.Fatalf("%s: output:\n%s\nwant the line %q", tc.name, out, strings.TrimSpace(line))
 			}

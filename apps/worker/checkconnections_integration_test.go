@@ -45,6 +45,7 @@ func TestAPI01_WorkerCheckConnectionsFetchesEachActiveThreatFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := workerCheckFixture(t)
+	c.MetricsAddress = "127.0.0.1:0"
 	if err := os.WriteFile(c.DatabaseURLFile, []byte(dsn), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestAPI01_WorkerCheckConnectionsFetchesEachActiveThreatFeed(t *testing.T) {
 		}
 	}
 
-	wantLines(t, run(t, c), "skip  threat feeds: no threat feed is active, so there is no source to fetch", "All 4 checks passed.")
+	wantLines(t, run(t, c), "skip  threat feeds: no threat feed is active, so there is no source to fetch", "All 5 checks passed.")
 
 	now := time.Now().UTC()
 	payload := api.ThreatFeedPayload{Provider: "TEST ONLY", FeedCode: "local-feed", LicenseName: "TEST ONLY", LicenseUrl: "https://example.com/license", CommercialUseBasis: "TEST ONLY fixture approval", Attribution: presence.NewNullNullable[string](), SourceUrl: "https://example.com/feed", Format: api.ThreatFeedPayloadFormatDomainList, Categories: []api.ThreatFeedPayloadCategories{api.ThreatFeedPayloadCategoriesMalware}, ContentSha256: fmt.Sprintf("%x", sha256.Sum256([]byte(body.Load().(string)))), MaxSizeBytes: 4096, ValidFrom: now.Add(-time.Hour), ValidUntil: now.Add(48 * time.Hour), UpdateIntervalSeconds: 300}
@@ -113,14 +114,14 @@ func TestAPI01_WorkerCheckConnectionsFetchesEachActiveThreatFeed(t *testing.T) {
 	}
 	before := stored()
 
-	wantLines(t, run(t, c), "ok    threat feed local-feed", "All 5 checks passed.")
+	wantLines(t, run(t, c), "ok    threat feed local-feed", "All 6 checks passed.")
 	if n := fetches.Load(); n != 1 {
 		t.Fatalf("the source was fetched %d times, want once", n)
 	}
 	body.Store("other.example.com\n")
 	wantLines(t, run(t, c),
 		"FAIL  threat feed local-feed: its source sends content other than the content approved for this revision (the SHA-256 digest differs), and no good list is stored for it yet; review what the source sends and approve a revision with that content's digest (content_mismatch)",
-		"1 of 5 checks failed; fvpn-worker starts, but until it passes, "+FeedLater+".")
+		"1 of 6 checks failed; fvpn-worker starts, but until it passes, "+FeedLater+".")
 	if after := stored(); after != before {
 		t.Fatalf("the check changed what is stored:\nbefore %s\nafter  %s", before, after)
 	}

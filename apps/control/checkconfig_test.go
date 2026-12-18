@@ -69,11 +69,12 @@ func TestAPI01_ControlCheckConfigPassesACompleteConfiguration(t *testing.T) {
 		"skip  oidc_secret_file: not set; control signs in to the identity provider without a client secret",
 		"ok    tls_certificate_file and tls_key_file",
 		"ok    agent_ca_file",
+		"ok    metrics_address",
 		"ok    members_config_file",
 		"ok    nodes_config_file",
 		"ok    policies_config_file",
 		"ok    usage_config_file",
-		"All 8 checks passed.",
+		"All 9 checks passed.",
 		CheckNotReached,
 	}, "\n") + "\n"
 	if failed != 0 || out != want {
@@ -124,6 +125,8 @@ func TestAPI01_ControlCheckConfigNamesEachFailingSetting(t *testing.T) {
 			replace(t, c.TLSKeyFile, newReloadTestCA(t).issue(9, time.Now().Add(time.Hour), false).key)
 		}},
 		{"agent CA not PEM", "agent_ca_file", "invalid agent CA", func(t *testing.T, c *config.Config) { replace(t, c.AgentCAFile, []byte("not a certificate")) }},
+		{"metrics on every interface", "metrics_address", metricsAddressReason, func(_ *testing.T, c *config.Config) { c.MetricsAddress = "0.0.0.0:9091" }},
+		{"metrics on a host name", "metrics_address", metricsAddressReason, func(_ *testing.T, c *config.Config) { c.MetricsAddress = "localhost:9091" }},
 		{"members file absent", "members_config_file", "cannot open member configuration", func(_ *testing.T, c *config.Config) {
 			c.MembersConfigFile = filepath.Join(filepath.Dir(c.DatabaseURLFile), "absent.json")
 		}},
@@ -196,7 +199,7 @@ func TestAPI01_ControlCheckConfigNamesEachFailingSetting(t *testing.T) {
 			if strings.Contains(line, tc.setting+": "+tc.setting+": ") {
 				t.Fatalf("failed line names its setting twice: %q", line)
 			}
-			if !strings.Contains(out, "1 of 8 checks failed; fvpn-control does not start until they pass.\n") && !strings.Contains(out, "1 of 9 checks failed; fvpn-control does not start until they pass.\n") {
+			if !strings.Contains(out, "1 of 9 checks failed; fvpn-control does not start until they pass.\n") && !strings.Contains(out, "1 of 10 checks failed; fvpn-control does not start until they pass.\n") {
 				t.Fatalf("summary missing:\n%s", out)
 			}
 			if strings.Contains(out, "synthetic") || strings.Contains(out, "TEST-ONLY-database-secret") {

@@ -19,8 +19,8 @@ import (
 )
 
 // CheckNotReached says what CheckConfig does not reach: the worker connects
-// to these, and only a real start proves them.
-const CheckNotReached = "Not checked: the database, NetBird, Stripe, the threat feeds and release storage, which only a real start reaches."
+// to these and opens metrics_address, and CheckConnections reaches them.
+const CheckNotReached = "Not checked: the database, NetBird, Stripe, the threat feeds, release storage and metrics_address, which -check-connections reaches."
 
 // CheckConnectionsNotReached says what CheckConnections does not show: its
 // NetBird check only reads, and the worker's jobs also change NetBird; and its
@@ -81,11 +81,14 @@ type Clients struct {
 // worker's next refresh of it would, with the removal bound in
 // dns_config_file, and stores nothing (dnsfeeds.Check); one line per feed
 // says why a refresh would refuse what the source sends, and a failure leaves
-// the start to go ahead too. Last it reaches each release storage origin in
+// the start to go ahead too. Then it reaches each release storage origin in
 // nodes_config_file as the worker's release verification downloads from it,
 // and downloads nothing (releases.CheckStorage); one line per origin, and a
-// failure leaves the start to go ahead as well. The worker never reaches the
-// identity provider. fvpn-worker -check-connections prints the results after
+// failure leaves the start to go ahead as well. Last it opens metrics_address
+// as Run does and closes it, accepting no connection, so a port another
+// program holds, a port below 1024 or an address this host does not have
+// fails here as it would stop a start. The worker never reaches the identity
+// provider. fvpn-worker -check-connections prints the results after
 // CheckConfig's.
 func CheckConnections(ctx context.Context, c config.Config, clients Clients) []startcheck.Result {
 	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
@@ -104,7 +107,8 @@ func CheckConnections(ctx context.Context, c config.Config, clients Clients) []s
 	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, clients.NetBird, NetBirdLater)...)
 	out = append(out, startcheck.Stripe(ctx, "members_config_file", loaded, clients.Stripe, StripeLater))
 	out = append(out, checkFeeds(ctx, c, out[0], clients.Feeds)...)
-	return append(out, checkStorage(ctx, loadedNodes, clients.Storage)...)
+	out = append(out, checkStorage(ctx, loadedNodes, clients.Storage)...)
+	return append(out, startcheck.Listen(ctx, "fvpn-worker", []startcheck.Address{{Setting: "metrics_address", Address: c.MetricsAddress}})...)
 }
 
 // checkStorage reaches each distinct release storage origin of

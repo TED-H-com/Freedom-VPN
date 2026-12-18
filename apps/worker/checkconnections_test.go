@@ -165,6 +165,7 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	stripe, stripeRequests := stripeFake(t, 0)
 	storage, storageRequests := storageFake(t, false)
 	c := workerCheckFixture(t)
+	c.MetricsAddress = "127.0.0.1:0"
 	if err := os.WriteFile(c.DatabaseURLFile, []byte("postgres://fvpn_worker:TEST-ONLY-database-secret@"+closed+"/fvpn?sslmode=disable"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,8 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 		"ok    Stripe (members_config_file)\n" +
 		"skip  threat feeds: the database did not pass its check\n" +
 		"ok    release storage releases.example.invalid\n" +
-		"1 of 4 checks failed; fvpn-worker does not start until they pass.\n" +
+		"ok    metrics_address 127.0.0.1:0\n" +
+		"1 of 5 checks failed; fvpn-worker does not start until they pass.\n" +
 		CheckConnectionsNotReached + "\n"
 	if out != want {
 		t.Fatalf("output:\n%s\nwant:\n%s", out, want)
@@ -214,7 +216,7 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 		"\nFAIL  NetBird (nodes_config_file): NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)\n",
 		"\nFAIL  Stripe (members_config_file): Stripe did not accept the API key in api_key_file",
 		"\nFAIL  release storage releases.example.invalid: nothing accepts connections at the storage's address\n",
-		"\n4 of 5 checks failed; fvpn-worker does not start until 1 of them passes, and until the others pass, " + NetBirdLater + "; " + StripeLater + "; " + StorageLater + ".\n",
+		"\n4 of 6 checks failed; fvpn-worker does not start until 1 of them passes, and until the others pass, " + NetBirdLater + "; " + StripeLater + "; " + StorageLater + ".\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Fatalf("output:\n%s\nwant the line %q", out, strings.TrimSpace(line))

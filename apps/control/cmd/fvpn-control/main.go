@@ -28,19 +28,31 @@ func main() {
 		if errors.Is(err, errCheckFailed) {
 			os.Exit(1)
 		}
-		var setting interface{ Setting() string }
-		if errors.As(err, &setting) {
-			log.Error("invalid startup setting", "setting", setting.Setting())
-		}
-		log.Error("control stopped", "error_code", "STARTUP_OR_RUNTIME_FAILURE")
+		logStopped(log, err)
 		os.Exit(1)
 	}
 }
+
+// logStopped logs why control stopped without logging err itself: the
+// setting that failed its check, or the listening address it could not use
+// with the setting, the address and the reason in words, then the stop.
+func logStopped(log *slog.Logger, err error) {
+	var setting interface{ Setting() string }
+	if errors.As(err, &setting) {
+		log.Error("invalid startup setting", "setting", setting.Setting())
+	}
+	var listen *startcheck.ListenError
+	if errors.As(err, &listen) {
+		log.Error("listening address unusable", "setting", listen.Setting, "address", listen.Address, "reason", listen.Reason)
+	}
+	log.Error("control stopped", "error_code", "STARTUP_OR_RUNTIME_FAILURE")
+}
+
 func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	version := flag.Bool("version", false, "print the build and commit, then exit")
 	check := flag.Bool("check-config", false, "check the settings and the files they name without the database or the network, print one line per setting, then exit; exit 1 if any check fails")
-	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read the identity provider's discovery document and each plan price from Stripe without changing anything, print one line per check, then exit; exit 1 if any check fails")
+	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read the identity provider's discovery document and each plan price from Stripe, and open each listening address and close it, without changing anything; print one line per check, then exit; exit 1 if any check fails")
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
 	flag.Parse()
 	if *version {

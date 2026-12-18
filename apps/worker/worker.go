@@ -15,6 +15,7 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
 	centralconfig "github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/httpapi"
 	usagepkg "github.com/TED-H-com/Freedom-VPN/internal/usage"
@@ -1144,10 +1145,20 @@ func (a *Application) Run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	ctx = a.context(ctx)
+	// Bind metrics_address before the dispatcher or a runner starts, so a
+	// failure starts no work. It is a *startcheck.ListenError naming the
+	// setting, the address and why, which fvpn-worker logs.
+	listener, err := startcheck.Open(ctx, "fvpn-worker", startcheck.Address{Setting: "metrics_address", Address: a.server.Addr}, nil)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
 	results := make(chan error, len(a.runners)+2)
 	go func() { results <- a.dispatcher.Run(ctx) }()
 	go func() {
-		e := a.server.ListenAndServe()
+		e := a.server.Serve(listener)
 		if errors.Is(e, http.ErrServerClosed) {
 			e = nil
 		}
@@ -1157,7 +1168,6 @@ func (a *Application) Run(ctx context.Context) error {
 		go func() { results <- run(ctx) }()
 	}
 	remaining := cap(results)
-	var err error
 	select {
 	case <-ctx.Done():
 	case err = <-results:

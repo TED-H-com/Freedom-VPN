@@ -70,7 +70,9 @@ registry over plain HTTP on `Config.MetricsAddress` (default `127.0.0.1:9091`).
 The address must use a loopback IP literal and port; port zero is supported for
 tests. The listener is bound, logged with its actual address, supervised and shut
 down with the public/agent listeners. A bind failure closes any sockets already
-opened. Choose separate metrics ports when control and worker run on the same host.
+opened and stops control with the `listening address unusable` line described
+under `-check-connections` below. Choose separate metrics ports when control and
+worker run on the same host.
 `fvpn_control_http_requests_total{route,status}` counts public/agent responses after
 panic recovery, using normalized route templates, fixed auth/health routes and
 `unmatched` for unknown routes. It contains no resource IDs or raw URLs; metrics
@@ -137,15 +139,16 @@ and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
 configuration and run the file checks a real start makes, without the database
 or the network, then exit. Each setting gets one line: `ok`, `skip` with why, or
 `FAIL` with the setting and a one-line reason. A count follows, then a line on
-what only a real start reaches: the database and Stripe, and control's identity
-provider and listening addresses or the worker's NetBird, threat feeds and
-release storage. The exit
+what only a real start reaches: the database, Stripe and the listening
+addresses, and control's identity provider or the worker's NetBird, threat feeds
+and release storage. The exit
 status is 0 when every check passes and 1 when any fails, and nothing is logged.
 Run it after editing a configuration file and before restarting the service,
 because a failed start logs only the setting name.
 
 Control checks its own settings, `database_url_file`, `oidc_secret_file` (skipped
-when unset), the TLS pair, `agent_ca_file`, and the members, nodes, policies and
+when unset), the TLS pair, `agent_ca_file`, `metrics_address` (a loopback IP
+address and port, as its start requires), and the members, nodes, policies and
 usage files. The worker checks `database_url_file`, `worker_concurrency` against
 the pool, and the members, DNS, nodes, policies and usage files. Inside a domain
 file the reason names the inner setting: the members file checks the payment key
@@ -206,7 +209,7 @@ an HTTP error, content over its size limit or other than the approved digest
 while no good list is stored, or a list that is empty or changes more than the
 removal and addition bounds allow) and never prints the source address or what
 it sent. The worker's start fetches no feed, so the count then says that it
-starts and that a failed feed's refreshes keep its last good list. Last the
+starts and that a failed feed's refreshes keep its last good list. Then the
 worker reaches each origin in the nodes file's `release_origins` once, the way
 its verification of a newly registered release downloads that release's files:
 it resolves the host, refuses a host that resolves to an address that is not
@@ -218,13 +221,31 @@ address that is not public, a certificate this host does not trust, no answer
 or nothing listening), and a nodes file that did not pass skips it. The
 worker's start downloads no release file, so the count then says that it starts
 and that releases registered meanwhile fail their verification, which is final:
-such a release has to be signed again under a new release ID. Control's
-`-check-connections` then leaves only the listening addresses unchecked, and the
-worker's only whether NetBird accepts the changes its jobs make, since its
-NetBird check only reads, and whether release storage holds each release's
-files, since the storage check downloads none. `db.Ping`, `auth.CheckIssuer`,
-the NetBird client's `CheckAccess`, the Stripe client's `CheckPrices`,
-`dnsfeeds.Check` and `releases.CheckStorage` make the connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
+such a release has to be signed again under a new release ID. Last both
+binaries open each listening address their start opens, in the same order, keep
+them open until every one was tried and then close them all: control's
+`public_address`, `agent_address` and `metrics_address`, and the worker's
+`metrics_address`. One line per address, named by its setting and address, says
+why not in words (empty, not a host and port, a port that is not a number from 0
+to 65535 or a service name this host knows, a host name that did not resolve, no
+network interface with that IP address, no networking for that IP version, a
+port below 1024, which needs a capability the shipped systemd unit does not
+grant, the port of an earlier setting, or another program on the port, such as
+the binary itself still running). Run it while the service is stopped, or each
+address the running service holds fails. A control `metrics_address` that failed
+its own check skips its line. Both starts open the same addresses before any
+other work, the worker now before its dispatcher and runners, and a start that
+cannot open one stops and logs `listening address unusable` with the setting,
+the address and the reason in words, never the operating system's error text,
+before the stop line. Control's `-check-connections` then leaves only whether
+members, nodes and monitoring reach the listening addresses over the network,
+since it opens each one on this host only, and the worker's only whether NetBird
+accepts the changes its jobs make, since its NetBird check only reads, and
+whether release storage holds each release's files, since the storage check
+downloads none. `db.Ping`, `auth.CheckIssuer`, the NetBird client's
+`CheckAccess`, the Stripe client's `CheckPrices`, `dnsfeeds.Check`,
+`releases.CheckStorage` and `startcheck.Listen` make the connections;
+`TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
 `TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot`,
 `TestAT28_CheckAccessOnlyReadsTheGroupList`,
 `TestAT28_NetBirdCheckReadsTheGroupListAndSaysWhyNot`,
@@ -233,12 +254,23 @@ the NetBird client's `CheckAccess`, the Stripe client's `CheckPrices`,
 `TestD054_CheckWordsSayWhyARefreshRefusesTheSource`,
 `TestUPD02_CheckStorageAcceptsAnyAnswerAndDownloadsNothing`,
 `TestUPD02_CheckStorageSaysWhyItCannotReachTheOrigin`,
+`TestAPI01_ListenSaysWhyAnAddressCannotBeOpened`,
+`TestAPI01_ListenOpensEveryAddressTogetherAndClosesThem`,
 `TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart`,
 `TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndStripe`,
 `TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe`,
 `TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` and
 `TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` run them
 against fake servers on loopback ports.
+`TestAPI01_ControlNamesTheListeningAddressItCannotOpen`,
+`TestAPI01_ControlCheckConnectionsOpensEachListeningAddressAndClosesIt`,
+`TestAPI01_WorkerNamesTheMetricsAddressItCannotOpen`,
+`TestAPI01_WorkerCheckConnectionsOpensMetricsAddressAndClosesIt`,
+`TestMain_ControlLogsWhichListeningAddressStoppedIt` and
+`TestMain_WorkerLogsWhichListeningAddressStoppedIt` check the lines for ports
+that are in use, shared or on no interface of this host, that no work starts
+when one cannot be opened, and that the log names the setting, the address and
+the reason without the operating system's error text.
 `TestD054_CheckFetchesEachActiveFeedAndStoresNothing` and
 `TestAPI01_WorkerCheckConnectionsFetchesEachActiveThreatFeed` also use a test
 database.

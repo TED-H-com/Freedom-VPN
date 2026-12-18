@@ -26,23 +26,36 @@ func main() {
 		if errors.Is(err, errCheckFailed) {
 			os.Exit(1)
 		}
-		var setting interface{ Setting() string }
-		if errors.As(err, &setting) {
-			log.Error("invalid startup setting", "setting", setting.Setting())
-		}
-		var budget *worker.PoolBudgetError
-		if errors.As(err, &budget) {
-			log.Error(budget.Error())
-		}
-		log.Error("worker stopped", "error_code", "STARTUP_OR_RUNTIME_FAILURE")
+		logStopped(log, err)
 		os.Exit(1)
 	}
 }
+
+// logStopped logs why the worker stopped without logging err itself: the
+// setting that failed its check, the pool budget it exceeded, or the
+// listening address it could not use with the setting, the address and the
+// reason in words, then the stop.
+func logStopped(log *slog.Logger, err error) {
+	var setting interface{ Setting() string }
+	if errors.As(err, &setting) {
+		log.Error("invalid startup setting", "setting", setting.Setting())
+	}
+	var budget *worker.PoolBudgetError
+	if errors.As(err, &budget) {
+		log.Error(budget.Error())
+	}
+	var listen *startcheck.ListenError
+	if errors.As(err, &listen) {
+		log.Error("listening address unusable", "setting", listen.Setting, "address", listen.Address, "reason", listen.Reason)
+	}
+	log.Error("worker stopped", "error_code", "STARTUP_OR_RUNTIME_FAILURE")
+}
+
 func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	version := flag.Bool("version", false, "print the build and commit, then exit")
 	check := flag.Bool("check-config", false, "check the settings and the files they name without the database or the network, print one line per setting, then exit; exit 1 if any check fails")
-	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database, read NetBird's group list and each plan price from Stripe, fetch each active threat feed's source, and reach each release storage origin, without changing, storing or downloading anything; print one line per check, then exit; exit 1 if any check fails")
+	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database, read NetBird's group list and each plan price from Stripe, fetch each active threat feed's source, reach each release storage origin, and open metrics_address and close it, without changing, storing or downloading anything; print one line per check, then exit; exit 1 if any check fails")
 	flag.Parse()
 	if *version {
 		_, e := fmt.Fprintln(out, buildinfo.Line("fvpn-worker"))

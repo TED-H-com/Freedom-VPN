@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/apps/worker"
+	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 )
 
 func TestAPI01_StartupPoolBoundBeforeDatabase(t *testing.T) {
@@ -247,11 +249,37 @@ func TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *tes
 		t.Fatal(err)
 	}
 	t.Setenv("FVPN_DATABASE_URL_FILE", url)
+	t.Setenv("FVPN_METRICS_ADDRESS", "127.0.0.1:0")
 	out := runCheck(t)
-	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nskip  threat feeds: the database did not pass its check\nskip  release storage: nodes_config_file did not pass its check\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\n") {
+	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nskip  threat feeds: the database did not pass its check\nskip  release storage: nodes_config_file did not pass its check\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {
 		t.Fatalf("-check-connections printed the database URL:\n%s", out)
+	}
+}
+
+// TestMain_WorkerLogsWhichListeningAddressStoppedIt shows what fvpn-worker logs
+// when a listening address stops it: the setting, the address and the reason
+// in our own words, never the operating system's error text, then the stop.
+func TestMain_WorkerLogsWhichListeningAddressStoppedIt(t *testing.T) {
+	logs := func(err error) string {
+		var out bytes.Buffer
+		logStopped(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		}})), err)
+		return out.String()
+	}
+	err := fmt.Errorf("start: %w", &startcheck.ListenError{Setting: "metrics_address", Address: "127.0.0.1:9092", Reason: "another program already listens on that port, such as an fvpn-worker that is still running", Err: errors.New("TEST ONLY operating system text")})
+	want := `level=ERROR msg="listening address unusable" setting=metrics_address address=127.0.0.1:9092 reason="another program already listens on that port, such as an fvpn-worker that is still running"` + "\n" +
+		`level=ERROR msg="worker stopped" error_code=STARTUP_OR_RUNTIME_FAILURE` + "\n"
+	if got := logs(err); got != want {
+		t.Fatalf("logs:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := logs(errors.New("TEST ONLY operating system text")), `level=ERROR msg="worker stopped" error_code=STARTUP_OR_RUNTIME_FAILURE`+"\n"; got != want {
+		t.Fatalf("logs for another error:\n%s\nwant:\n%s", got, want)
 	}
 }

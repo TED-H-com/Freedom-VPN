@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/apps/control"
+	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 )
 
 // TestMain_ControlServesItsPoolMetrics reads run in main.go: it must register
@@ -292,11 +294,39 @@ func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *te
 		t.Fatal(err)
 	}
 	t.Setenv("FVPN_DATABASE_URL_FILE", url)
+	for _, name := range []string{"FVPN_PUBLIC_ADDRESS", "FVPN_AGENT_ADDRESS", "FVPN_METRICS_ADDRESS"} {
+		t.Setenv(name, "127.0.0.1:0")
+	}
 	out := runCheck(t)
-	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\nskip  Stripe (members_config_file): members_config_file did not pass its check\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\n") {
+	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nok    public_address 127.0.0.1:0\nok    agent_address 127.0.0.1:0\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {
 		t.Fatalf("-check-connections printed the database URL:\n%s", out)
+	}
+}
+
+// TestMain_ControlLogsWhichListeningAddressStoppedIt shows what fvpn-control logs
+// when a listening address stops it: the setting, the address and the reason
+// in our own words, never the operating system's error text, then the stop.
+func TestMain_ControlLogsWhichListeningAddressStoppedIt(t *testing.T) {
+	logs := func(err error) string {
+		var out bytes.Buffer
+		logStopped(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		}})), err)
+		return out.String()
+	}
+	err := fmt.Errorf("start: %w", &startcheck.ListenError{Setting: "agent_address", Address: "127.0.0.1:9443", Reason: "another program already listens on that port, such as an fvpn-control that is still running", Err: errors.New("TEST ONLY operating system text")})
+	want := `level=ERROR msg="listening address unusable" setting=agent_address address=127.0.0.1:9443 reason="another program already listens on that port, such as an fvpn-control that is still running"` + "\n" +
+		`level=ERROR msg="control stopped" error_code=STARTUP_OR_RUNTIME_FAILURE` + "\n"
+	if got := logs(err); got != want {
+		t.Fatalf("logs:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := logs(errors.New("TEST ONLY operating system text")), `level=ERROR msg="control stopped" error_code=STARTUP_OR_RUNTIME_FAILURE`+"\n"; got != want {
+		t.Fatalf("logs for another error:\n%s\nwant:\n%s", got, want)
 	}
 }
