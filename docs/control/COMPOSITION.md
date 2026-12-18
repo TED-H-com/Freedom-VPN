@@ -137,8 +137,8 @@ and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
 configuration and run the file checks a real start makes, without the database
 or the network, then exit. Each setting gets one line: `ok`, `skip` with why, or
 `FAIL` with the setting and a one-line reason. A count follows, then a line on
-what only a real start reaches: the database, NetBird, Stripe, and control's
-identity provider and listening addresses or the worker's threat feeds. The exit
+what only a real start reaches: the database and Stripe, and control's identity
+provider and listening addresses or the worker's NetBird and threat feeds. The exit
 status is 0 when every check passes and 1 when any fails, and nothing is logged.
 Run it after editing a configuration file and before restarting the service,
 because a failed start logs only the setting name.
@@ -177,16 +177,35 @@ the same server, account and token file; control makes no NetBird call. A
 failure says why in words (a token NetBird refused, a server with no group
 list, no answer, a certificate this host does not trust) and never prints the
 token. The worker's start does not call NetBird, so the count then says that
-it starts and that its NetBird jobs fail until the check passes. A file or
-setting that failed its own check skips the connection that needs it.
-`db.Ping`, `auth.CheckIssuer` and the NetBird client's `CheckAccess` make the
-connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
+it starts and that its NetBird jobs fail until the check passes. Both binaries
+also read each price in the members file's `price_ids` from Stripe once, with
+the key in its `api_key_file`: control's member checkouts and billing portal
+and the worker's billing jobs call Stripe with that key. The reads change
+nothing at Stripe. A failure says why in words (a key Stripe refused or
+restricted, a key of the other mode than `live_mode`, a rate limit, no answer
+or a certificate this host does not trust) and never prints the key or what
+Stripe sent. When Stripe accepts the key, a price a checkout cannot sell is
+named by its place in `price_ids`, with why: Stripe has no such price for that
+key, or it is archived, one-time or metered, since a checkout starts a
+subscription for a quantity of 1. Neither start calls Stripe, so the count then
+says that the binary starts and what does not work until the check passes:
+members' checkouts and billing portal on control, the billing jobs that change
+members' access on the worker, or only the checkout for a plan with a failed
+price. When checks with different effects fail, the count names each effect,
+separated by semicolons. A file or setting that failed its own check skips the
+connection that needs it. Control's `-check-connections` then leaves only the
+listening addresses unchecked, and the worker's only the threat feeds.
+`db.Ping`, `auth.CheckIssuer`, the NetBird client's `CheckAccess` and the Stripe
+client's `CheckPrices` make the connections;
+`TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
 `TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot`,
 `TestAT28_CheckAccessOnlyReadsTheGroupList`,
 `TestAT28_NetBirdCheckReadsTheGroupListAndSaysWhyNot`,
+`TestBILL01_CheckPricesListsWhatKeepsACheckoutFromSellingEachPrice`,
+`TestBILL01_StripeCheckReadsEachPriceAndSaysWhyNot`,
 `TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart`,
-`TestAPI01_ControlCheckConnectionsReachesTheDatabaseAndTheIdentityProvider`,
-`TestAPI01_WorkerCheckConnectionsReachesTheDatabaseAndNetBird`,
+`TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndStripe`,
+`TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe`,
 `TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` and
 `TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` run them
 against fake servers on loopback ports.

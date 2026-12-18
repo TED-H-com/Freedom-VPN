@@ -92,7 +92,8 @@ func Detail(err error) string {
 // failures and notChecked, the line that says what the check does not reach.
 // The count says whether program starts: a failed check without Later stops
 // it, and each failed check with Later lets it start but says what does not
-// work until that check passes. It returns how many checks failed.
+// work until that check passes, each Later once, separated by semicolons. It
+// returns how many checks failed.
 func Write(w io.Writer, program string, results []Result, notChecked string) (int, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s configuration check\n", program)
@@ -126,10 +127,10 @@ func Write(w io.Writer, program string, results []Result, notChecked string) (in
 	case stopping == failed:
 		fmt.Fprintf(&b, "%d of %d checks failed; %s does not start until they pass.\n", failed, ran, program)
 	case stopping == 0:
-		fmt.Fprintf(&b, "%d of %d checks failed; %s starts, but until %s, %s.\n", failed, ran, program, passes(failed, "it passes", "they pass"), strings.Join(later, " and "))
+		fmt.Fprintf(&b, "%d of %d checks failed; %s starts, but until %s, %s.\n", failed, ran, program, passes(failed, "it passes", "they pass"), strings.Join(later, "; "))
 	default:
 		fmt.Fprintf(&b, "%d of %d checks failed; %s does not start until %s, and until %s, %s.\n", failed, ran, program,
-			passes(stopping, "1 of them passes", fmt.Sprintf("%d of them pass", stopping)), passes(failed-stopping, "the other passes", "the others pass"), strings.Join(later, " and "))
+			passes(stopping, "1 of them passes", fmt.Sprintf("%d of them pass", stopping)), passes(failed-stopping, "the other passes", "the others pass"), strings.Join(later, "; "))
 	}
 	if notChecked != "" {
 		fmt.Fprintf(&b, "%s\n", notChecked)

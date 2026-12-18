@@ -18,11 +18,15 @@ const CheckNotReached = "Not checked: the database, NetBird, Stripe and the thre
 
 // CheckConnectionsNotReached says what CheckConnections does not reach
 // either: the worker reaches these only when it runs jobs.
-const CheckConnectionsNotReached = "Not checked: Stripe and the threat feeds, which only a real start reaches."
+const CheckConnectionsNotReached = "Not checked: the threat feeds, which only a real start reaches."
 
 // NetBirdLater is what does not work while the worker's NetBird check fails:
 // its start does not call NetBird, but its member and node jobs do.
 const NetBirdLater = "its jobs that call NetBird fail, so new devices, access changes and exit publishing wait"
+
+// StripeLater is what does not work while the worker's Stripe check fails:
+// its start does not call Stripe, but its billing jobs do.
+const StripeLater = "its billing jobs that call Stripe fail, so paid and changed subscriptions wait to change members' access"
 
 // CheckConnections makes the connection the worker's startup makes before it
 // runs jobs: it connects to the database and closes the connection, reading
@@ -32,20 +36,26 @@ const NetBirdLater = "its jobs that call NetBird fail, so new devices, access ch
 // NetBird with; that changes nothing in NetBird either, and a failure there
 // leaves the start to go ahead, so its line says what waits instead. A file
 // or setting that failed its own check skips the connection that needs it.
-// The worker never reaches the identity provider. client reaches NetBird; nil
-// uses the client a start uses. fvpn-worker -check-connections prints the
-// results after CheckConfig's.
-func CheckConnections(ctx context.Context, c config.Config, client *http.Client) []startcheck.Result {
+// Last it reads each price in price_ids from Stripe with the key in
+// members_config_file, as its billing jobs call Stripe with that key; that
+// changes nothing at Stripe, and a failure there also leaves the start to go
+// ahead. The worker never reaches the identity provider. client reaches
+// NetBird and stripe reaches Stripe; nil uses the client a start uses.
+// fvpn-worker -check-connections prints the results after CheckConfig's.
+func CheckConnections(ctx context.Context, c config.Config, client, stripe *http.Client) []startcheck.Result {
 	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+	var loaded *config.Members
 	members := startcheck.NetBirdFile{Setting: "members_config_file"}
 	if m, e := config.LoadMembersForIssuer(c.MembersConfigFile, c.OIDCIssuer); e == nil {
+		loaded = &m
 		members = startcheck.NetBirdFile{Setting: members.Setting, Loaded: true, URL: m.NetBirdURL, Deployment: m.NetBirdDeployment, TokenFile: m.NetBirdTokenFile}
 	}
 	nodes := startcheck.NetBirdFile{Setting: "nodes_config_file"}
 	if n, e := config.LoadNodes(c.NodesConfigFile); e == nil {
 		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile}
 	}
-	return append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, client, NetBirdLater)...)
+	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, client, NetBirdLater)...)
+	return append(out, startcheck.Stripe(ctx, "members_config_file", loaded, stripe, StripeLater))
 }
 
 // checkVaultTimeout bounds how long a check waits for a signing vault's

@@ -65,6 +65,8 @@ func TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart(t *testing.T) {
 			"1 of 2 checks failed; fvpn-test starts, but until it passes, TEST ONLY jobs fail.\n"},
 		{"two later", []Result{later("A", refused), later("B", refused)},
 			"2 of 2 checks failed; fvpn-test starts, but until they pass, TEST ONLY jobs fail.\n"},
+		{"two different later", []Result{later("A", refused), {Setting: "B", Err: refused, Later: "TEST ONLY other jobs fail"}, later("C", refused)},
+			"3 of 3 checks failed; fvpn-test starts, but until they pass, TEST ONLY jobs fail; TEST ONLY other jobs fail.\n"},
 		{"one of each", []Result{stops, later("A", refused)},
 			"2 of 2 checks failed; fvpn-test does not start until 1 of them passes, and until the other passes, TEST ONLY jobs fail.\n"},
 		{"two stop, two later", []Result{stops, stops, later("A", refused), later("B", refused)},

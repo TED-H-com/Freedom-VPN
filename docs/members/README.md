@@ -509,6 +509,15 @@ checks `api_key_file` and each `webhook_secret_files` entry as `-check-config`
 does. `TestBILL01_WordsSayWhatStripeAnswered` and
 `TestBILL01_InventorySaysWhyStripeRefused` cover the words.
 
+`fvpn-control -check-connections` and `fvpn-worker -check-connections` make a
+lighter check before a restart, without the database: they read each price in
+`price_ids` once with the key in `api_key_file` and say in the same words why
+Stripe refused the key, and, when it accepts the key, which listed price a
+checkout cannot sell because Stripe has no such price for that key or it is
+archived, one-time or metered. They do not compare prices with plan revisions;
+`-prices` above does. The control and worker guide in
+`docs/control/COMPOSITION.md` says what each line means.
+
 ## Closing an account (`fvpn-member-admin`)
 
 The §9.2 state table gives an account a `closed` state that ends its device

@@ -256,7 +256,8 @@ func TestMain_ControlCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testi
 // words without the database URL, writes no log records, and returns the error
 // main turns into exit status 1. An unreadable configuration stops it before
 // any connection. The identity provider is skipped because the default configuration
-// fails control's own settings check.
+// fails control's own settings check, and Stripe because its members file fails
+// its own.
 func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *testing.T) {
 	originalFlags, originalArgs := flag.CommandLine, os.Args
 	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
@@ -292,7 +293,7 @@ func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *te
 	}
 	t.Setenv("FVPN_DATABASE_URL_FILE", url)
 	out := runCheck(t)
-	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\n") {
+	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\nskip  Stripe (members_config_file): members_config_file did not pass its check\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {

@@ -40,7 +40,7 @@ func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	version := flag.Bool("version", false, "print the build and commit, then exit")
 	check := flag.Bool("check-config", false, "check the settings and the files they name without the database or the network, print one line per setting, then exit; exit 1 if any check fails")
-	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read the identity provider's discovery document without changing anything, print one line per check, then exit; exit 1 if any check fails")
+	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read the identity provider's discovery document and each plan price from Stripe without changing anything, print one line per check, then exit; exit 1 if any check fails")
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
 	flag.Parse()
 	if *version {
@@ -120,7 +120,7 @@ func checkConfig(c config.Config, loadErr error, connections bool, out io.Writer
 	if loadErr == nil {
 		results = append(results, control.CheckConfig(context.Background(), c)...)
 		if connections {
-			results = append(results, control.CheckConnections(context.Background(), c, nil)...)
+			results = append(results, control.CheckConnections(context.Background(), c, nil, nil)...)
 			notChecked = control.CheckConnectionsNotReached
 		}
 	}

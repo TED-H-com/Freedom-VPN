@@ -42,7 +42,7 @@ func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	version := flag.Bool("version", false, "print the build and commit, then exit")
 	check := flag.Bool("check-config", false, "check the settings and the files they name without the database or the network, print one line per setting, then exit; exit 1 if any check fails")
-	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read NetBird's group list without changing anything, print one line per check, then exit; exit 1 if any check fails")
+	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read NetBird's group list and each plan price from Stripe without changing anything, print one line per check, then exit; exit 1 if any check fails")
 	flag.Parse()
 	if *version {
 		_, e := fmt.Fprintln(out, buildinfo.Line("fvpn-worker"))
@@ -91,14 +91,14 @@ var errCheckFailed = errors.New("configuration check failed")
 
 // checkConfig prints worker.CheckConfig's results for the loaded configuration,
 // or the one failure when the configuration itself did not load. With
-// connections it adds worker.CheckConnections's result.
+// connections it adds worker.CheckConnections's results.
 func checkConfig(c config.Config, loadErr error, connections bool, out io.Writer) error {
 	results := []startcheck.Result{startcheck.Run("configuration", func() error { return loadErr })}
 	notChecked := worker.CheckNotReached
 	if loadErr == nil {
 		results = append(results, worker.CheckConfig(context.Background(), c)...)
 		if connections {
-			results = append(results, worker.CheckConnections(context.Background(), c, nil)...)
+			results = append(results, worker.CheckConnections(context.Background(), c, nil, nil)...)
 			notChecked = worker.CheckConnectionsNotReached
 		}
 	}
