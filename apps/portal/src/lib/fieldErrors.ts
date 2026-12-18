@@ -66,6 +66,9 @@ const FIELD_LABELS: Readonly<Record<string, TranslationKey>> = {
   rate_limit: 'fieldError.field.rates',
   fair_use_revision_id: 'fieldError.field.fairUsePolicy',
   dns_profile_revision_id: 'fieldError.field.dnsProfile',
+  profile_code: 'fieldError.field.profileCode',
+  block_response: 'fieldError.field.blockResponse',
+  blocked_ttl_seconds: 'fieldError.field.blockedTtl',
 };
 
 // Reason tokens the API reports. Anything else reads as "not valid".
