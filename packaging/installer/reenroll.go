@@ -136,7 +136,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	release()
 	for _, unit := range startOrder {
 		if err := env.services().Start(ctx, unit); err != nil {
-			return nil, errf(ExitFailed, "failed", "starting %s failed: %s", unit, oneLine(err.Error()))
+			return nil, startRefusal(unit, "the node enrolled with its new identity", err)
 		}
 	}
 	baseline, err := seedBaseline(ctx, env)

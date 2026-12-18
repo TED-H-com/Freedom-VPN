@@ -69,7 +69,7 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	for _, unit := range requiredUnits {
 		if unit == UnitFirstboot {
 			if err := env.services().Enable(ctx, unit); err != nil {
-				return nil, err
+				return nil, errf(ExitFailed, "failed", "enabling %s failed: %s; image-prepare removed the node's identity, but a clone of this disk does not enroll at its first boot until %s is enabled", unit, unitWords(err), unit)
 			}
 			continue
 		}
@@ -121,12 +121,12 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 			continue
 		}
 		if err := env.services().Enable(ctx, unit); err != nil {
-			return nil, errf(ExitFailed, "failed", "enabling %s failed: %s", unit, oneLine(err.Error()))
+			return nil, errf(ExitFailed, "failed", "enabling %s failed: %s; the node enrolled, but first boot stopped before starting its services", unit, unitWords(err))
 		}
 	}
 	for _, unit := range startOrder {
 		if err := env.services().Start(ctx, unit); err != nil {
-			return nil, errf(ExitFailed, "failed", "starting %s failed: %s", unit, oneLine(err.Error()))
+			return nil, startRefusal(unit, "the node enrolled", err)
 		}
 	}
 	node, err := readNode(l)

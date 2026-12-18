@@ -158,9 +158,9 @@ func Test13_4_UpgradeSaysWhyItStopped(t *testing.T) {
 	})
 	t.Run("updater run fails", func(t *testing.T) {
 		env, dir := installed(t)
-		env.Services = startFails{MemServices: NewMemServices(), unit: UnitUpdater, err: errors.New("start fvpn-updater.service: exit status 1: TEST ONLY unit log")}
+		env.Services = startFails{MemServices: NewMemServices(), unit: UnitUpdater, err: errors.New("TEST ONLY unit refusal")}
 		res, err := upgrade(t, env, dir, newID, "11")
-		refusal(t, err, "updater_failed", "release "+newID+" is staged, but starting fvpn-updater.service failed: start fvpn-updater.service: exit status 1: TEST ONLY unit log; fvpn-updater status says what the updater did with the release")
+		refusal(t, err, "updater_failed", "release "+newID+" is staged, but starting fvpn-updater.service failed: TEST ONLY unit refusal; fvpn-updater status says what the updater did with the release")
 		if res == nil || res.Status != statusStaged || res.Message != "staged; the updater run did not succeed; fvpn-updater status says what it did with the release" {
 			t.Fatalf("result: %+v", res)
 		}

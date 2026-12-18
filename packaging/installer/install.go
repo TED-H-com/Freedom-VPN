@@ -201,7 +201,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return fail(err)
 		}
 		if err := stopForBinaryReplace(ctx, env.services(), UnitAgent); err != nil {
-			return fail(unitStopRefusal(j, UnitAgent, "stopping %s for a changed agent.json failed: %s", UnitAgent, oneLine(err.Error())))
+			return fail(unitStopRefusal(j, UnitAgent, "stopping %s for a changed agent.json failed: %s", UnitAgent, unitWords(err)))
 		}
 	}
 	if has && !same {
@@ -210,7 +210,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 				return fail(err)
 			}
 			if err := stopForBinaryReplace(ctx, env.services(), unit); err != nil {
-				return fail(unitStopRefusal(j, unit, "stopping %s to replace its release failed: %s", unit, oneLine(err.Error())))
+				return fail(unitStopRefusal(j, unit, "stopping %s to replace its release failed: %s", unit, unitWords(err)))
 			}
 		}
 	}
@@ -231,11 +231,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return fail(err)
 	}
 	if err := env.services().DaemonReload(ctx); err != nil {
-		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", oneLine(err.Error())))
+		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err)))
 	}
 	for _, unit := range requiredUnits {
 		if err := env.services().Enable(ctx, unit); err != nil {
-			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, oneLine(err.Error())))
+			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, unitWords(err)))
 		}
 	}
 	if err := writePublic(j, l, req); err != nil {
@@ -310,7 +310,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return nil, startFailure(err, j.Rollback(ctx))
 		}
 		if err := env.services().Start(ctx, unit); err != nil {
-			return nil, startFailure(errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, oneLine(err.Error()), unit), j.Rollback(ctx))
+			return nil, startFailure(errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, unitWords(err), unit), j.Rollback(ctx))
 		}
 	}
 	if err := j.Finish(); err != nil {

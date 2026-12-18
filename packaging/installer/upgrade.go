@@ -133,7 +133,7 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 			UpdaterCommand: cmd,
 			Message:        "staged; the updater run did not succeed; fvpn-updater status says what it did with the release",
 		}, errf(ExitFailed, "updater_failed", "release %s is staged, but starting %s failed: %s; fvpn-updater status says what the updater did with the release",
-			id, UnitUpdater, oneLine(err.Error()))
+			id, UnitUpdater, unitWords(err))
 	}
 	return &Result{
 		Status: statusStaged, ReleaseID: id, ManifestSHA256: verified.SHA,

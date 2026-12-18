@@ -135,10 +135,7 @@ func seedWords(what string, r CommandResult, said bool) string {
 func firstLine(s string) string {
 	for _, line := range strings.Split(s, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
-			if len(line) > 200 {
-				line = line[:200] + "..."
-			}
-			return line
+			return cutLine(line)
 		}
 	}
 	return ""
