@@ -110,23 +110,32 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	err := run(ctx, os.Args[1:], os.Stdout, openSource)
 	cancel()
+	if code := finish(os.Stderr, err); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// finish prints what stopped the command, with each NetBird failure said in
+// words, and returns the exit status: 0 for none or -h, 2 for a usage
+// mistake, 3 for findings, 1 otherwise.
+func finish(stderr io.Writer, err error) int {
 	if err == nil {
-		return
+		return 0
 	}
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, usage)
-		return
+		fmt.Fprintln(stderr, usage)
+		return 0
 	}
-	fmt.Fprintf(os.Stderr, "fvpn-netbird-inventory: %v\n", err)
+	fmt.Fprintf(stderr, "fvpn-netbird-inventory: %s\n", netbird.Words(err))
 	var u usageError
 	switch {
 	case errors.As(err, &u):
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+		fmt.Fprintln(stderr, usage)
+		return 2
 	case errors.Is(err, errFindings):
-		os.Exit(3)
+		return 3
 	default:
-		os.Exit(1)
+		return 1
 	}
 }
 
@@ -557,8 +566,8 @@ func openSource(ctx context.Context, configFile string, write bool) (source, fun
 		return nil, nil, err
 	}
 	token := netbird.TokenFile(nodes.NetBirdTokenFile)
-	if _, err := token.Token(ctx); err != nil {
-		return nil, nil, errors.New("cannot read NetBird token")
+	if err := token.Problem(); err != nil {
+		return nil, nil, fmt.Errorf("cannot read NetBird token in netbird_token_file: %w", err)
 	}
 	dsn, err := config.ReadSecret(c.DatabaseURLFile)
 	if err != nil {

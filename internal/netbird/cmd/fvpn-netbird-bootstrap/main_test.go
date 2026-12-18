@@ -138,3 +138,42 @@ func TestBootstrapHelp(t *testing.T) {
 		}
 	}
 }
+
+// TestAT08_BootstrapCommandSaysWhyNetBirdRefused proves the line main prints
+// says in words what NetBird answered, keeps the command's own words for a
+// conflict, and keeps the exit statuses.
+func TestAT08_BootstrapCommandSaysWhyNetBirdRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"token refused", &netbird.Error{Kind: netbird.Unauthorized, Status: 401}, "fvpn-netbird-bootstrap: NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)\n"},
+		{"role too narrow", &netbird.Error{Kind: netbird.Unauthorized, Status: 403}, "fvpn-netbird-bootstrap: NetBird accepted the token in netbird_token_file but refused the request; the service user the token belongs to needs the admin role (unauthorized, HTTP 403)\n"},
+		{"server down", &netbird.Error{Kind: netbird.Unavailable}, "fvpn-netbird-bootstrap: no answer came from the NetBird management server at netbird_url; check that the address is right, that this host can reach it over HTTPS and that it trusts the server's certificate (unavailable)\n"},
+		{"another policy uses All", &netbird.Error{Kind: netbird.Conflict, Status: 409}, "fvpn-netbird-bootstrap: a policy other than Default uses the All group; change it in NetBird first: NetBird refused the change because what it holds now conflicts with it (conflict, HTTP 409)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &stub{removeErr: tc.err}
+			var out, stderr bytes.Buffer
+			err := run(t.Context(), []string{"-config", "/etc/fvpn/control.json", "remove-default-policy"}, &out, s.open(t))
+			if code := finish(&stderr, err); code != 1 || stderr.String() != tc.want {
+				t.Fatalf("exit %d, stderr %q, want 1 and %q", code, stderr.String(), tc.want)
+			}
+			if out.Len() != 0 {
+				t.Fatalf("output on error: %q", out.String())
+			}
+		})
+	}
+	var stderr bytes.Buffer
+	if code := finish(&stderr, nil); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("no error: exit %d, stderr %q", code, stderr.String())
+	}
+	if code := finish(&stderr, flag.ErrHelp); code != 0 || stderr.String() != usage+"\n" {
+		t.Fatalf("-h: exit %d, stderr %q", code, stderr.String())
+	}
+	stderr.Reset()
+	if code := finish(&stderr, run(t.Context(), nil, &bytes.Buffer{}, (&stub{}).open(t))); code != 2 || stderr.String() != "fvpn-netbird-bootstrap: -config is required\n"+usage+"\n" {
+		t.Fatalf("usage mistake: exit %d, stderr %q", code, stderr.String())
+	}
+}

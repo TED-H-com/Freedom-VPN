@@ -52,19 +52,29 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	err := run(ctx, os.Args[1:], os.Stdout, openClient)
 	cancel()
-	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(os.Stderr, usage)
-			return
-		}
-		fmt.Fprintf(os.Stderr, "fvpn-netbird-bootstrap: %v\n", err)
-		var u usageError
-		if errors.As(err, &u) {
-			fmt.Fprintln(os.Stderr, usage)
-			os.Exit(2)
-		}
-		os.Exit(1)
+	if code := finish(os.Stderr, err); code != 0 {
+		os.Exit(code)
 	}
+}
+
+// finish prints what stopped the command, with a NetBird failure said in
+// words, and returns the exit status: 0 for none or -h, 2 for a usage
+// mistake, 1 otherwise.
+func finish(stderr io.Writer, err error) int {
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stderr, usage)
+		return 0
+	}
+	fmt.Fprintf(stderr, "fvpn-netbird-bootstrap: %s\n", netbird.Words(err))
+	var u usageError
+	if errors.As(err, &u) {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	return 1
 }
 
 // list collects a repeated flag.
@@ -102,7 +112,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		defer closeClient()
 		if err := client.RemoveDefaultPolicy(ctx); err != nil {
 			if netbird.IsKind(err, netbird.Conflict) {
-				return errors.New("a policy other than Default uses the All group; change it in NetBird first: " + err.Error())
+				return fmt.Errorf("a policy other than Default uses the All group; change it in NetBird first: %w", err)
 			}
 			return err
 		}
@@ -127,7 +137,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		access.PaidGroupIDs = paid
 		if err := client.BootstrapAccess(ctx, access); err != nil {
 			if netbird.IsKind(err, netbird.Conflict) {
-				return errors.New("NetBird does not match the request, for example a resolver peer has another address: " + err.Error())
+				return fmt.Errorf("NetBird does not match the request, for example a resolver peer has another address: %w", err)
 			}
 			return err
 		}
@@ -221,8 +231,8 @@ func openClient(ctx context.Context, configFile string) (bootstrapper, func(), e
 		return nil, nil, err
 	}
 	token := netbird.TokenFile(nodes.NetBirdTokenFile)
-	if _, err := token.Token(ctx); err != nil {
-		return nil, nil, errors.New("cannot read NetBird token")
+	if err := token.Problem(); err != nil {
+		return nil, nil, fmt.Errorf("cannot read NetBird token in netbird_token_file: %w", err)
 	}
 	dsn, err := config.ReadSecret(c.DatabaseURLFile)
 	if err != nil {

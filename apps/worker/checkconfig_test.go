@@ -104,12 +104,23 @@ func TestAPI01_WorkerCheckConfigNamesEachFailingSetting(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"node NetBird token empty", "FAIL  nodes_config_file: netbird_token_file: empty secret file", func(t *testing.T, c *config.Config) {
+		{"node NetBird token empty", "FAIL  nodes_config_file: netbird_token_file: cannot read NetBird token: it is empty", func(t *testing.T, c *config.Config) {
 			n, err := config.LoadNodes(c.NodesConfigFile)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(n.NetBirdTokenFile, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		// Every NetBird call the worker makes would be refused as unauthorized,
+		// so the start check refuses a token file others can read.
+		{"node NetBird token readable by others", "FAIL  nodes_config_file: netbird_token_file: cannot read NetBird token: its group or other users have access (mode 0644)", func(t *testing.T, c *config.Config) {
+			n, err := config.LoadNodes(c.NodesConfigFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(n.NetBirdTokenFile, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}},

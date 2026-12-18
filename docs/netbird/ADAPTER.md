@@ -42,7 +42,11 @@ not a substitute for the G2 forwarding boundary (§8.2).
 Operators run `RemoveDefaultPolicy` and `BootstrapAccess` with
 `fvpn-netbird-bootstrap` (`internal/netbird/cmd/fvpn-netbird-bootstrap`). It
 reads Control's configuration for the NetBird token and the central database,
-and prints one JSON status line. The `access` step takes each resolver as
+and prints one JSON status line. When a NetBird call fails, `netbird.Words`
+makes its last line say what NetBird answered and which setting to look at,
+then the category and HTTP status in brackets, for example
+`fvpn-netbird-bootstrap: NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)`.
+`fvpn-netbird-inventory` does the same. The `access` step takes each resolver as
 `PEER_ID=OVERLAY_IP` and the ops ports explicitly, and fills the paid groups
 from `KnownPaidGroups`: the `paid:` group bindings this deployment has already
 confirmed by read-back. It refuses to run before the worker has created any
@@ -196,6 +200,11 @@ forwarding, leases and existing-flow revocation remain G2/Agent work.
 
 `Config.Token` accepts a `SecretSource`; `TokenFile` checks regular-file mode
 (no group/other permissions), caps size and rereads on each call for rotation.
+`TokenFile.Problem` applies the same rules in the same order and says which one
+a file fails, without its path or contents. Control's and the worker's start
+checks use it for both `netbird_token_file` settings, so a file the adapter
+would refuse on every call stops the start, for example
+`netbird_token_file: cannot read NetBird token: its group or other users have access (mode 0644); give it mode 0600, so only its owner can read it`.
 Production URLs require HTTPS. `AllowInsecureHTTP` is an explicit dev-only
 opt-in. The package has no logger, and error strings contain only a category
 and HTTP status, never URLs, bodies, headers, token-source errors or certificates.

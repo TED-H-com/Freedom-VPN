@@ -16,6 +16,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/enrollment"
 	"github.com/TED-H-com/Freedom-VPN/internal/fleetupdate"
 	"github.com/TED-H-com/Freedom-VPN/internal/leases"
+	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki"
 	"github.com/TED-H-com/Freedom-VPN/internal/releases"
@@ -113,10 +114,11 @@ func authority(ctx context.Context, c config.Nodes, log *slog.Logger) (*signing.
 	if e := c.Validate(); e != nil {
 		return nil, nil, nil, e
 	}
-	// Validate the configured credential at startup; the adapter reloads it for
-	// rotation and never retains/logs this validation result.
-	if _, e := config.ReadSecret(c.NetBirdTokenFile); e != nil {
-		return nil, nil, nil, &config.SettingError{Name: "netbird_token_file", Err: e}
+	// Validate the configured credential at startup by the adapter's own rules,
+	// so a file the adapter would refuse on every call stops the start instead;
+	// the adapter reloads it for rotation and never retains/logs this result.
+	if e := netbird.TokenFile(c.NetBirdTokenFile).Problem(); e != nil {
+		return nil, nil, nil, &config.SettingError{Name: "netbird_token_file", Err: fmt.Errorf("cannot read NetBird token: %w", e)}
 	}
 	provider, e := signing.OpenFileProviderContext(ctx, c.ProviderDirectory)
 	if e != nil {

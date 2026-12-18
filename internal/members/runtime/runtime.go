@@ -59,8 +59,8 @@ func New(pool *pgxpool.Pool, c config.Members, identity *devices.IdentityDiscove
 	// Validate the configured file at startup while retaining TokenFile's
 	// per-request reload for rotation. Never retain or log the returned token.
 	token := netbird.TokenFile(c.NetBirdTokenFile)
-	if _, e := token.Token(context.Background()); e != nil {
-		return nil, errors.New("cannot read NetBird token")
+	if e := token.Problem(); e != nil {
+		return nil, fmt.Errorf("cannot read NetBird token: %w", e)
 	}
 	bindings := devices.NetBirdBindings{Pool: pool}
 	nb, e := netbird.New(netbird.Config{BaseURL: c.NetBirdURL, DeploymentID: c.NetBirdDeployment, Token: token, Bindings: bindings})
@@ -170,8 +170,8 @@ func CheckFiles(c config.Members) error {
 	if _, _, e = billingParts(c); e != nil {
 		return e
 	}
-	if _, e = netbird.TokenFile(c.NetBirdTokenFile).Token(context.Background()); e != nil {
-		return &config.SettingError{Name: "netbird_token_file", Err: errors.New("cannot read NetBird token")}
+	if e = netbird.TokenFile(c.NetBirdTokenFile).Problem(); e != nil {
+		return &config.SettingError{Name: "netbird_token_file", Err: fmt.Errorf("cannot read NetBird token: %w", e)}
 	}
 	return nil
 }

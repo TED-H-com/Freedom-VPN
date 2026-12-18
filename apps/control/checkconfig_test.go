@@ -136,7 +136,7 @@ func TestAPI01_ControlCheckConfigNamesEachFailingSetting(t *testing.T) {
 				replace(t, path, make([]byte, 31))
 			}
 		}},
-		{"member NetBird token gone", "members_config_file", "netbird_token_file: cannot read NetBird token", func(t *testing.T, c *config.Config) {
+		{"member NetBird token gone", "members_config_file", "netbird_token_file: cannot read NetBird token: the file does not exist", func(t *testing.T, c *config.Config) {
 			if err := os.Remove(members(t, *c).NetBirdTokenFile); err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +154,14 @@ func TestAPI01_ControlCheckConfigNamesEachFailingSetting(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"node NetBird token empty", "nodes_config_file", "netbird_token_file: empty secret file", func(t *testing.T, c *config.Config) { replace(t, nodes(t, *c).NetBirdTokenFile, nil) }},
+		{"node NetBird token empty", "nodes_config_file", "netbird_token_file: cannot read NetBird token: it is empty", func(t *testing.T, c *config.Config) { replace(t, nodes(t, *c).NetBirdTokenFile, nil) }},
+		// The adapter refuses a token file others can read on every call, so
+		// the start check refuses it too instead of passing it.
+		{"node NetBird token readable by others", "nodes_config_file", "netbird_token_file: cannot read NetBird token: its group or other users have access (mode 0644); give it mode 0600", func(t *testing.T, c *config.Config) {
+			if err := os.Chmod(nodes(t, *c).NetBirdTokenFile, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{"policies file absent", "policies_config_file", "cannot open policies configuration", func(_ *testing.T, c *config.Config) {
 			c.PoliciesConfigFile = filepath.Join(filepath.Dir(c.DatabaseURLFile), "absent.json")
 		}},
