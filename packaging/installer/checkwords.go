@@ -1,8 +1,13 @@
 package installer
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // driftReasons says in words what each entry of rep.Drifts means, in the
@@ -48,6 +53,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 		}
 		return "nft's rule set could not be read, or table inet " + rep.Marker.Table + " holds objects the installer did not create. The installer leaves objects it did not create alone; `nft list table inet " + rep.Marker.Table + "` shows what is there."
 	case d == "not_installed":
+		if rep.installedProblem != "" {
+			return rep.installedProblem
+		}
 		return "No install has finished on this machine: " + l.installedFile() + " is missing or unreadable. Run install."
 	case d == "updater_journal":
 		if rep.updaterProblem != "" {
@@ -69,6 +77,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 	case d == "units":
 		return "The unit files in " + l.SystemdDir + " differ from the ones release " + rep.ReleaseID + " ships." + rerun
 	case d == "current":
+		if rep.currentProblem != "" {
+			return rep.currentProblem + " " + status + " says which release the updater switched to."
+		}
 		return l.CurrentLink + " does not lead to release " + rep.ReleaseID + ". A check while an update runs can see this for a moment, so check again once the update has finished; " + status + " says which release the updater switched to."
 	case strings.HasPrefix(d, "unit "+UnitUpdater+" "):
 		return "The updater's last run failed. " + status + " names the stage and the error."
@@ -89,6 +100,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 		}
 		return "The last install or reenroll could not hand its release to the updater as the starting point for updates; " + l.baselineFile() + " holds the updater's exit code and message."
 	case d == "pending_release":
+		if rep.pendingProblem != "" {
+			return "The upgrade hand-off " + l.pendingUpgrade() + " " + rep.pendingProblem + "."
+		}
 		return l.pendingUpgrade() + " holds an upgrade hand-off that could not be read."
 	case d == "netbird":
 		return "The netbird command is missing, or `netbird version` failed. The node needs NetBird " + NetBirdPin + "."
@@ -110,4 +124,42 @@ func quoteVersion(v string) string {
 		v = string(r[:80]) + "…"
 	}
 	return "\"" + v + "\""
+}
+
+// installedWords says why check found no install record: the file is
+// missing, could not be read, or is not a record that names a release.
+func installedWords(l Layout) string {
+	raw, err := os.ReadFile(l.installedFile())
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "No install has finished on this machine: " + l.installedFile() + " is missing. Run install."
+	case err != nil:
+		return "Check cannot read the install record " + l.installedFile() + ": " + fileWords(err) + ", so it cannot tell which release install recorded."
+	}
+	var st installedState
+	if json.Unmarshal(raw, &st) != nil {
+		return "The install record " + l.installedFile() + " is not JSON, so check cannot tell which release install recorded."
+	}
+	return "The install record " + l.installedFile() + " names no release, so check cannot tell which release install recorded."
+}
+
+// currentWords says why the current release link does not lead to
+// release want: it is missing, leads to a directory that is missing,
+// cannot be followed, or leads to another directory.
+func currentWords(l Layout, want, target string, err error) string {
+	should := "; it should lead to release " + want + "."
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if dest, lerr := os.Readlink(l.CurrentLink); lerr == nil {
+			return l.CurrentLink + " leads to " + dest + ", which is missing" + should
+		}
+		return l.CurrentLink + " is missing" + should
+	case errors.Is(err, fs.ErrPermission):
+		return l.CurrentLink + " cannot be followed: permission denied" + should
+	case errors.Is(err, syscall.ELOOP):
+		return l.CurrentLink + " cannot be followed: its links lead round in a loop" + should
+	case err != nil:
+		return l.CurrentLink + " cannot be followed" + should
+	}
+	return l.CurrentLink + " leads to " + target + ", not to release " + want + ". A check while an update runs can see this for a moment, so check again once the update has finished;"
 }

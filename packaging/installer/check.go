@@ -46,6 +46,13 @@ type CheckReport struct {
 	// updaterProblem says why check could not read which release the
 	// updater serves, for the updater_journal reason.
 	updaterProblem string
+	// installedProblem, currentProblem and pendingProblem say why the
+	// install record, the current release link and the upgrade hand-off
+	// could not be used, for the not_installed, current and
+	// pending_release reasons.
+	installedProblem string
+	currentProblem   string
+	pendingProblem   string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -124,6 +131,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		rep.ManifestSHA256 = inst.ManifestSHA256
 	} else {
 		rep.Drifts = append(rep.Drifts, "not_installed")
+		rep.installedProblem = installedWords(l)
 	}
 	journal := filepath.Join(l.UpdateJournal, "journal.db")
 	if st, err := readUpdaterStatus(ctx, env, rep.Baseline.Status == "seeded"); err != nil {
@@ -172,6 +180,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		target, err := filepath.EvalSymlinks(l.CurrentLink)
 		if err != nil || target != l.releaseDir(rep.ReleaseID) {
 			rep.Drifts = append(rep.Drifts, "current")
+			rep.currentProblem = currentWords(l, rep.ReleaseID, target, err)
 		}
 		for _, unit := range expectActive {
 			state, _ := env.services().Active(ctx, unit)
@@ -199,11 +208,13 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		var pending pendingRelease
 		if json.Unmarshal(raw, &pending) != nil {
 			rep.Drifts = append(rep.Drifts, "pending_release")
+			rep.pendingProblem = "is not JSON"
 		} else {
 			rep.PendingRelease = &pending
 		}
 	} else if !os.IsNotExist(err) {
 		rep.Drifts = append(rep.Drifts, "pending_release")
+		rep.pendingProblem = "could not be read: " + fileWords(err)
 	}
 	rep.Lock = readLock(l)
 	if n, nerr := readNode(l); nerr == nil && n.NodeIncarnationID != "" {
