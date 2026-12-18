@@ -204,6 +204,7 @@ func Test13_4_UpgradeWordsNameTheCause(t *testing.T) {
 		syscall.ENOSPC:          "the disk is full",
 		syscall.EROFS:           "the file system is read-only",
 		syscall.ENOTDIR:         "a file is where a directory should be",
+		syscall.EISDIR:          "it is a directory",
 		syscall.ENOENT:          "a directory in its path is missing",
 		errors.New("TEST ONLY"): "it could not be written",
 	} {

@@ -30,6 +30,8 @@ func writeWords(err error) string {
 		return "the file system is read-only"
 	case errors.Is(err, syscall.ENOTDIR):
 		return "a file is where a directory should be"
+	case errors.Is(err, syscall.EISDIR):
+		return "it is a directory"
 	case errors.Is(err, fs.ErrNotExist):
 		return "a directory in its path is missing"
 	default:

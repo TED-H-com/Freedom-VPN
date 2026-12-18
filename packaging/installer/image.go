@@ -32,14 +32,23 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	for _, unit := range stopOrder {
 		_ = env.services().Stop(ctx, unit)
 	}
+	// A file that stays behind would be cloned with the disk, so each
+	// deletion that fails stops image-prepare and names the file.
 	for _, name := range identityNames {
-		_ = os.Remove(filepath.Join(l.IdentityDir, name))
+		if err := deleteForImage(filepath.Join(l.IdentityDir, name), "node identity file"); err != nil {
+			return nil, err
+		}
 	}
 	for _, name := range append(append([]string{}, stateNamesBound...), "usage.db", "usage.db-wal", "usage.db-shm") {
-		_ = os.Remove(filepath.Join(l.StateDir, name))
+		if err := deleteForImage(filepath.Join(l.StateDir, name), "node state file"); err != nil {
+			return nil, err
+		}
 	}
-	_ = removeDirContents(l.NetbirdLib)
-	_ = removeDirContents(l.NetbirdEtc)
+	for _, dir := range []string{l.NetbirdLib, l.NetbirdEtc} {
+		if err := clearForImage(dir, "NetBird state"); err != nil {
+			return nil, err
+		}
+	}
 	if err := removeSSHHostKeys(l.SSHDir); err != nil {
 		return nil, err
 	}
@@ -58,10 +67,10 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 		return nil, err
 	}
 	if err := os.MkdirAll(l.EtcDir, 0o755); err != nil {
-		return nil, err
+		return nil, imageRefusal("cannot create the directory %s: %s", l.EtcDir, writeWords(err))
 	}
 	if err := os.WriteFile(l.firstbootFile(), raw, 0o644); err != nil {
-		return nil, err
+		return nil, imageRefusal("cannot write the first-boot settings %s: %s", l.firstbootFile(), writeWords(err))
 	}
 	// A clone must not start the agent or netbird-up before enrollment.
 	// netbird-up waits for setup.key and would hold the boot transaction
@@ -182,33 +191,17 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-func removeDirContents(dir string) error {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func removeSSHHostKeys(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return err
+		return imageRefusal("cannot read the SSH directory %s: %s", dir, fileWords(err))
 	}
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), "ssh_host_") {
-			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !os.IsNotExist(err) {
+			if err := deleteForImage(filepath.Join(dir, e.Name()), "SSH host key"); err != nil {
 				return err
 			}
 		}
@@ -221,9 +214,9 @@ func resetMachineID(path string) error {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return err
+		return imageRefusal("cannot check the machine ID file %s: %s", path, fileWords(err))
 	}
-	return os.WriteFile(path, nil, 0o644)
+	return emptyMachineID(path)
 }
 
 func resetMachineIDIfRegular(path string) error {
@@ -232,12 +225,21 @@ func resetMachineIDIfRegular(path string) error {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		return err
+		return imageRefusal("cannot check the machine ID file %s: %s", path, fileWords(err))
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
 		return nil
 	}
-	return os.WriteFile(path, nil, 0o644)
+	return emptyMachineID(path)
+}
+
+// emptyMachineID truncates a machine ID file so systemd makes a new id at
+// the clone's first boot.
+func emptyMachineID(path string) error {
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		return imageRefusal("cannot empty the machine ID file %s: %s", path, writeWords(err))
+	}
+	return nil
 }
 
 func ensureMachineID(l Layout) error {
@@ -254,7 +256,7 @@ func ensureMachineID(l Layout) error {
 func writeMachineIDIfEmpty(path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return firstBootRefusal("cannot read the machine ID file %s: %s", path, fileWords(err))
 	}
 	text := strings.TrimSpace(string(raw))
 	if text != "" && text != "uninitialized" {
@@ -262,11 +264,14 @@ func writeMachineIDIfEmpty(path string) error {
 	}
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
-		return err
+		return firstBootRefusal("cannot make a new machine ID for %s: the system's random number source could not be read", path)
 	}
 	id := hex.EncodeToString(buf) + "\n"
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return firstBootRefusal("cannot create the directory %s: %s", filepath.Dir(path), writeWords(err))
 	}
-	return os.WriteFile(path, []byte(id), 0o644)
+	if err := os.WriteFile(path, []byte(id), 0o644); err != nil {
+		return firstBootRefusal("cannot write a new machine ID to %s: %s", path, writeWords(err))
+	}
+	return nil
 }
