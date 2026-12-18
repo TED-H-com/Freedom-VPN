@@ -123,11 +123,11 @@ func (s *Stripe) send(ctx context.Context, method, path string, values url.Value
 	}
 	response, err := s.client.Do(req)
 	if err != nil {
-		return 0, ErrProvider
+		return 0, &ProviderFailure{}
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return response.StatusCode, ErrProvider
+		return response.StatusCode, answered(response)
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<20+1))
 	if err != nil || len(raw) > 4<<20 || json.Unmarshal(raw, out) != nil {

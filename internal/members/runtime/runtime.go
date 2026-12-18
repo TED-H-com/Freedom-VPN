@@ -142,6 +142,22 @@ func billingParts(c config.Members) (*billing.Stripe, *billing.Vault, error) {
 	return provider, vault, nil
 }
 
+// CheckStripeFiles makes the checks billing.NewStripe makes on the Stripe key
+// file and each webhook secret file, and names the setting that fails. Nothing
+// it reads is kept.
+func CheckStripeFiles(c config.Members) error {
+	unreadable := errors.New("must be a readable file of at most 4096 bytes that is not empty")
+	if billing.CheckSecretFile(c.APIKeyFile) != nil {
+		return &config.SettingError{Name: "api_key_file", Err: unreadable}
+	}
+	for i, path := range c.WebhookSecretFiles {
+		if billing.CheckSecretFile(path) != nil {
+			return &config.SettingError{Name: fmt.Sprintf("webhook_secret_files[%d]", i), Err: unreadable}
+		}
+	}
+	return nil
+}
+
 // CheckFiles makes the checks New makes on c and the files it names that need
 // no database or network: the entitlement settings, the Stripe key and each
 // webhook secret, the billing vault keys and the NetBird token. fvpn-control
@@ -158,14 +174,8 @@ func CheckFiles(c config.Members) error {
 	if _, e = entitlement.NewStore(ec); e != nil {
 		return e
 	}
-	unreadable := errors.New("must be a readable file of at most 4096 bytes that is not empty")
-	if billing.CheckSecretFile(c.APIKeyFile) != nil {
-		return &config.SettingError{Name: "api_key_file", Err: unreadable}
-	}
-	for i, path := range c.WebhookSecretFiles {
-		if billing.CheckSecretFile(path) != nil {
-			return &config.SettingError{Name: fmt.Sprintf("webhook_secret_files[%d]", i), Err: unreadable}
-		}
+	if e = CheckStripeFiles(c); e != nil {
+		return e
 	}
 	if _, _, e = billingParts(c); e != nil {
 		return e

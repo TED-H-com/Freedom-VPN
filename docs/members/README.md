@@ -499,6 +499,16 @@ dashboard. `TestBILL01_ComparePriceNamesEveryDifference` and
 and `TestMEM01_CheckoutCandidatesSayWhyAPlanIsLeftOut` covers why a plan is
 left out.
 
+When a Stripe call fails, this check and the subscription and event
+inventories print one line on stderr that says in words what Stripe answered,
+followed by the HTTP status, and exit 1, for example
+`fvpn-billing-inventory: read Stripe subscriptions: Stripe did not accept the API key in api_key_file; ... (HTTP 401)`.
+A host that cannot reach Stripe ends with `(no answer)`, and a key made for the
+other mode than `live_mode` is named as such. Before reading Stripe the command
+checks `api_key_file` and each `webhook_secret_files` entry as `-check-config`
+does. `TestBILL01_WordsSayWhatStripeAnswered` and
+`TestBILL01_InventorySaysWhyStripeRefused` cover the words.
+
 ## Closing an account (`fvpn-member-admin`)
 
 The §9.2 state table gives an account a `closed` state that ends its device

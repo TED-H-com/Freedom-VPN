@@ -48,6 +48,10 @@
 // lists price_ids no active plan uses. It changes nothing at Stripe or in the
 // database. Exit status 3 means at least one offered plan is marked mismatch,
 // or the page offers no plan at all.
+//
+// A Stripe call that fails is printed on stderr in plain words, followed by
+// the HTTP status Stripe answered with or "no answer" (billing.Words), and the
+// command exits 1.
 package main
 
 import (
@@ -142,23 +146,30 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	err := run(ctx, os.Args[1:], os.Stdout, openSource)
 	cancel()
+	os.Exit(finish(os.Stderr, err))
+}
+
+// finish prints err to w, with a failed Stripe call said in plain words
+// (billing.Words), and returns the exit status: 0 for none or -h, 2 for a
+// usage mistake, 3 for findings and 1 for anything else.
+func finish(w io.Writer, err error) int {
 	if err == nil {
-		return
+		return 0
 	}
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, usage)
-		return
+		fmt.Fprintln(w, usage)
+		return 0
 	}
-	fmt.Fprintf(os.Stderr, "fvpn-billing-inventory: %v\n", err)
+	fmt.Fprintf(w, "fvpn-billing-inventory: %s\n", billing.Words(err))
 	var u usageError
 	switch {
 	case errors.As(err, &u):
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+		fmt.Fprintln(w, usage)
+		return 2
 	case errors.Is(err, errFindings), errors.Is(err, errEventFindings), errors.Is(err, errPriceFindings), errors.Is(err, errNoOffer):
-		os.Exit(3)
+		return 3
 	default:
-		os.Exit(1)
+		return 1
 	}
 }
 
@@ -544,6 +555,9 @@ func openSource(ctx context.Context, configFile string, replay bool) (source, fu
 	}
 	if m.Provider != "stripe" || m.LiveMode == nil {
 		return nil, nil, errors.New("members configuration must name the stripe provider and live_mode")
+	}
+	if err := membersruntime.CheckStripeFiles(m); err != nil {
+		return nil, nil, fmt.Errorf("members configuration: %w", err)
 	}
 	stripe, err := billing.NewStripe(billing.StripeConfig{APIKeyFile: m.APIKeyFile, WebhookSecretFiles: m.WebhookSecretFiles,
 		LiveMode: *m.LiveMode, PortalSessionTTL: time.Duration(m.PortalTTLSeconds) * time.Second})
