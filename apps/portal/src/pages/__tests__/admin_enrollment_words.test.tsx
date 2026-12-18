@@ -51,7 +51,9 @@ describe('admin enrollment words', () => {
       expect(badge).toHaveAttribute('data-state', 'pending');
       expect(badge).not.toHaveTextContent('pending');
 
-      expect(screen.getByTestId('enrollment-expires-at')).toHaveTextContent(
+      // The local time is compared with the page's own text, because it can
+      // hold a thin space that toHaveTextContent would turn into a plain space.
+      expect(screen.getByTestId('enrollment-expires-at').textContent).toContain(
         formatLocaleWithUtc(SEEDED_EXPIRES_AT, locale),
       );
       const secret = screen.getByTestId('secret-available-flag');
