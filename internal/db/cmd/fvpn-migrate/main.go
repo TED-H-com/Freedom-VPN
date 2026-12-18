@@ -1,6 +1,10 @@
 // fvpn-migrate uses FVPN_DATABASE_URL and never prints connection credentials.
 // `up` applies forward migrations, `status` lists them, and `grants` applies the
-// least-privilege runtime grants in db/grants/runtime.sql after `up`.
+// least-privilege runtime grants in db/grants/runtime.sql after `up`. When a
+// command stops, it says why in words: which migration failed and whether its
+// changes were rolled back, a migration left out of order, or the database
+// server's refusal with its SQLSTATE. `up` and `status` also say when the
+// database records a migration newer than this release carries.
 package main
 
 import (
@@ -12,9 +16,9 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/db/grants"
+	"github.com/TED-H-com/Freedom-VPN/db/migrations"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,7 +34,12 @@ Commands:
   grants  apply the least-privilege runtime grants (run after up)
 
 The database is read from FVPN_DATABASE_URL, which is required. Connection
-credentials are never printed.`
+credentials are never printed.
+
+When a command stops, it says why on stderr. up applies migrations only in
+order and names the migration that failed and what stays applied. up and
+status still exit 0, with a note on stderr, when the database records a
+migration newer than this release carries.`
 
 func main() { os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 
@@ -70,9 +79,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	}
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(signalCtx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(signalCtx, runLimit)
 	defer cancel()
-	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{StatementTimeout: 5 * time.Minute, LockTimeout: time.Minute})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{StatementTimeout: statementLimit, LockTimeout: lockLimit})
 	if err != nil {
 		fmt.Fprintln(stderr, connectFailure(err))
 		return 1
@@ -80,28 +89,52 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	defer pool.Close()
 	var database string
 	if err = pool.QueryRow(ctx, "SELECT current_database()").Scan(&database); err != nil {
-		fmt.Fprintln(stderr, "database identity query failed")
+		fmt.Fprintln(stderr, "database identity query failed: "+reason(ctx, err))
 		return 1
 	}
 	fmt.Fprintf(stdout, "current_database=%q\n", database)
-	if name == "up" {
-		if err = db.Migrate(ctx, pool); err != nil {
-			fmt.Fprintln(stderr, "migration failed; inspect database diagnostics using authorized tooling")
-			return 1
-		}
-		fmt.Fprintln(stdout, "migrations applied")
-		return 0
-	}
-	if name == "grants" {
+	switch name {
+	case "up":
+		return up(ctx, pool, stdout, stderr)
+	case "grants":
 		return applyGrants(ctx, pool, stdout, stderr)
 	}
-	status, err := db.MigrationStatus(ctx, pool)
+	state, err := db.ReadMigrationState(ctx, pool)
 	if err != nil {
-		fmt.Fprintln(stderr, "migration status failed")
+		fmt.Fprintln(stderr, "migration status failed: "+reason(ctx, err))
 		return 1
 	}
-	for _, s := range status {
+	for _, s := range state.Status {
 		fmt.Fprintf(stdout, "%05d %s\n", s.Source.Version, s.State)
+	}
+	if note := aheadNote(state); note != "" {
+		fmt.Fprintln(stderr, note)
+	}
+	return 0
+}
+
+// up reads what the database records first. It applies nothing while one of
+// this release's migrations is left behind a later one, since migrations run
+// only in order; otherwise it applies the pending ones and, if one fails, says
+// which and why. Either way it says when the database was migrated past this
+// release.
+func up(ctx context.Context, pool *pgxpool.Pool, stdout, stderr io.Writer) int {
+	state, err := db.ReadMigrationState(ctx, pool)
+	if err != nil {
+		fmt.Fprintln(stderr, "migration failed: could not read which migrations the database records: "+reason(ctx, err))
+		return 1
+	}
+	if missing := outOfOrder(state); len(missing) > 0 {
+		fmt.Fprintln(stderr, outOfOrderFailure(state, missing))
+		return 1
+	}
+	if err = db.Migrate(ctx, pool); err != nil {
+		fmt.Fprintln(stderr, upFailure(ctx, err, migrations.FS))
+		return 1
+	}
+	fmt.Fprintln(stdout, "migrations applied")
+	if note := aheadNote(state); note != "" {
+		fmt.Fprintln(stderr, note)
 	}
 	return 0
 }
