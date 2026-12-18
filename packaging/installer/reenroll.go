@@ -57,13 +57,17 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if err != nil {
 		return nil, err
 	}
-	target := recorded.EnrollURL
+	target, from := recorded.EnrollURL, "the enroll_url recorded in "+l.firstbootFile()
 	if enrollURL != "" {
 		cfg, loadErr := updater.LoadConfig(l.updaterConfig())
 		target, err = enrollOrigin(enrollURL, loadErr == nil && cfg.AllowLoopback)
 		if err != nil {
 			return nil, err
 		}
+		from = "--enroll-url"
+	}
+	if err := reenrollReach(ctx, env, l, target, from); err != nil {
+		return nil, err
 	}
 	lk, err := tryLock(ctx, l)
 	if err != nil {

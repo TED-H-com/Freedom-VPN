@@ -56,6 +56,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	l := env.layout()
 	tempToken := ""
 	if !identityPresent(l) {
+		// Enrollment needs control, so check that its address answers
+		// before asking for a code or changing anything on the host.
+		if err := installReach(ctx, env, req); err != nil {
+			return nil, err
+		}
 		if req.TokenFile == "" {
 			line, err := promptToken()
 			if err != nil {
