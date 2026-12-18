@@ -1,21 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { apiClient, type ResourceType } from '../../api';
+import { apiClient } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
+import {
+  AUDIT_RESOURCE_TYPES,
+  auditActorLabel,
+  auditResourceFilter,
+  auditResourceLabel,
+  auditResultLabel,
+} from '../../lib/auditWords';
 
 export function AdminAuditPage(): React.ReactElement {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialResourceFilter = searchParams.get('resource_type') || 'all';
+  // A resource type control does not know lists everything, since control
+  // would refuse the filter.
+  const initialResourceFilter =
+    auditResourceFilter(searchParams.get('resource_type')) ?? 'all';
   const [resourceFilter, setResourceFilter] = useState(initialResourceFilter);
   const [search, setSearch] = useState('');
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
 
   useEffect(() => {
-    const paramFilter = searchParams.get('resource_type') || 'all';
+    const paramFilter = auditResourceFilter(searchParams.get('resource_type')) ?? 'all';
     if (paramFilter !== resourceFilter) {
       setResourceFilter(paramFilter);
       setCursor(undefined);
@@ -27,8 +37,7 @@ export function AdminAuditPage(): React.ReactElement {
     queryKey: ['admin', 'audit', resourceFilter, cursor],
     queryFn: () =>
       apiClient.listAuditEvents({
-        resource_type:
-          resourceFilter !== 'all' ? (resourceFilter as ResourceType) : undefined,
+        resource_type: auditResourceFilter(resourceFilter) ?? undefined,
         cursor,
       }),
   });
@@ -80,20 +89,11 @@ export function AdminAuditPage(): React.ReactElement {
               }}
             >
               <option value="all">{t('admin.nodes.filter.all')}</option>
-              <option value="node">node</option>
-              <option value="enrollment">enrollment</option>
-              <option value="exit">exit</option>
-              <option value="member">member</option>
-              <option value="member_device">member_device</option>
-              <option value="entitlement_grant">entitlement_grant</option>
-              <option value="policy">policy</option>
-              <option value="policy_definition">policy_definition</option>
-              <option value="policy_revision">policy_revision</option>
-              <option value="release">release</option>
-              <option value="update_batch">update_batch</option>
-              <option value="fleet_config">fleet_config</option>
-              <option value="member_group">member_group</option>
-              <option value="admin_identity">admin_identity</option>
+              {AUDIT_RESOURCE_TYPES.map(([type, label]) => (
+                <option key={type} value={type}>
+                  {t(label)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -120,56 +120,64 @@ export function AdminAuditPage(): React.ReactElement {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((evt) => (
-                <tr
-                  key={evt.audit_event_id}
-                  data-testid={`audit-row-${evt.audit_event_id}`}
-                >
-                  <td className="mono" style={{ fontSize: '0.8rem' }}>
-                    {evt.occurred_at}
-                  </td>
-                  <td>
-                    <div className="mono">{evt.actor.id}</div>
-                    <span className="badge badge-neutral">{evt.actor.type}</span>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{evt.action}</div>
-                    <div className="mono" style={{ fontSize: '0.75rem' }}>
-                      {evt.resource.type}:{evt.resource.id}
-                    </div>
-                  </td>
-                  <td className="mono" style={{ fontSize: '0.75rem' }}>
-                    <div>
-                      {t('admin.audit.requestRef', { id: String(evt.request_id) })}
-                    </div>
-                    <div>
-                      {t('admin.audit.operationRef', {
-                        id: String(evt.operation_id ?? '-'),
-                      })}
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        evt.result === 'succeeded' ? 'badge-success' : 'badge-danger'
-                      }`}
-                    >
-                      {evt.result}
-                    </span>
-                    <div
-                      className="mono"
-                      style={{
-                        fontSize: '0.75rem',
-                        marginTop: '0.25rem',
-                        color: 'var(--color-text-muted)',
-                      }}
-                    >
-                      {JSON.stringify(evt.changes?.before ?? null)} →{' '}
-                      {JSON.stringify(evt.changes?.after ?? null)}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((evt) => {
+                const actorLabel = auditActorLabel(evt.actor.type);
+                const resourceLabel = auditResourceLabel(evt.resource.type);
+                const resultLabel = auditResultLabel(evt.result);
+                return (
+                  <tr
+                    key={evt.audit_event_id}
+                    data-testid={`audit-row-${evt.audit_event_id}`}
+                  >
+                    <td className="mono" style={{ fontSize: '0.8rem' }}>
+                      {evt.occurred_at}
+                    </td>
+                    <td>
+                      <div className="mono">{evt.actor.id}</div>
+                      <span className="badge badge-neutral">
+                        {actorLabel ? t(actorLabel) : evt.actor.type}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{evt.action}</div>
+                      <div style={{ fontSize: '0.75rem' }}>
+                        {resourceLabel ? t(resourceLabel) : evt.resource.type}{' '}
+                        <span className="mono">{evt.resource.id}</span>
+                      </div>
+                    </td>
+                    <td className="mono" style={{ fontSize: '0.75rem' }}>
+                      <div>
+                        {t('admin.audit.requestRef', { id: String(evt.request_id) })}
+                      </div>
+                      <div>
+                        {t('admin.audit.operationRef', {
+                          id: String(evt.operation_id ?? '-'),
+                        })}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          evt.result === 'succeeded' ? 'badge-success' : 'badge-danger'
+                        }`}
+                      >
+                        {resultLabel ? t(resultLabel) : evt.result}
+                      </span>
+                      <div
+                        className="mono"
+                        style={{
+                          fontSize: '0.75rem',
+                          marginTop: '0.25rem',
+                          color: 'var(--color-text-muted)',
+                        }}
+                      >
+                        {JSON.stringify(evt.changes?.before ?? null)} →{' '}
+                        {JSON.stringify(evt.changes?.after ?? null)}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
