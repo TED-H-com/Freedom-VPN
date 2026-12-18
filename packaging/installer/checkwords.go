@@ -65,7 +65,11 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 	case d == "updater_recovery_required":
 		return "An update failed and no release the updater may use can serve, so member forwarding stays off. " + status + " names the failed stage; a new update to a release that has not been revoked can bring the node back."
 	case strings.HasPrefix(d, "directory "):
-		return "Directory " + strings.TrimPrefix(d, "directory ") + " is missing." + rerun
+		path := strings.TrimPrefix(d, "directory ")
+		if problem := rep.dirProblems[path]; problem != "" {
+			return "Directory " + path + " " + problem + "." + rerun
+		}
+		return "Directory " + path + " is missing." + rerun
 	case strings.HasPrefix(d, "mode "):
 		path := strings.TrimPrefix(d, "mode ")
 		for _, ds := range rep.Directories {
@@ -91,8 +95,14 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 		}
 		return name + " is not running (" + reported + "). `journalctl -u " + name + "` says why."
 	case d == "identity":
+		if rep.identityProblem != "" {
+			return rep.identityProblem
+		}
 		return "This node has no identity: " + l.nodeFile() + " is missing, so the agent cannot sign in to control as this node."
 	case d == "ip_forward":
+		if rep.forwardingProblem != "" {
+			return rep.forwardingProblem + rerun
+		}
 		return "IPv4 forwarding is off, or " + l.sysctlFile() + " is missing or changed, so the exit cannot forward member traffic." + rerun
 	case d == "baseline":
 		if rep.Baseline != nil && rep.Baseline.Status == "unreadable" {
@@ -105,6 +115,12 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 		}
 		return l.pendingUpgrade() + " holds an upgrade hand-off that could not be read."
 	case d == "netbird":
+		if rep.Netbird.Daemon == "missing" {
+			return "No netbird command was found on this machine. The node needs NetBird " + NetBirdPin + "."
+		}
+		if rep.Netbird.versionProblem != "" {
+			return "Check could not read the NetBird version: " + rep.Netbird.versionProblem + ". The node needs NetBird " + NetBirdPin + "."
+		}
 		return "The netbird command is missing, or `netbird version` failed. The node needs NetBird " + NetBirdPin + "."
 	case d == "netbird_version":
 		return "NetBird reports " + quoteVersion(rep.Netbird.Version) + "; the node runs NetBird " + NetBirdPin + " only, and install refuses another version."
@@ -162,4 +178,68 @@ func currentWords(l Layout, want, target string, err error) string {
 		return l.CurrentLink + " cannot be followed" + should
 	}
 	return l.CurrentLink + " leads to " + target + ", not to release " + want + ". A check while an update runs can see this for a moment, so check again once the update has finished;"
+}
+
+// statWords says why a path could not be checked, naming a file that
+// stands where a directory above the path should be.
+func statWords(err error) string {
+	if errors.Is(err, syscall.ENOTDIR) {
+		return "a file stands where a directory above it should be"
+	}
+	return fileWords(err)
+}
+
+// dirWords says what check found where a directory should be: nothing,
+// something else (err is nil), or a path it could not check.
+func dirWords(err error) string {
+	switch {
+	case err == nil:
+		return "is not a directory: something else is at that path, and install needs a directory there, so move that away first"
+	case errors.Is(err, fs.ErrNotExist):
+		return "is missing"
+	case errors.Is(err, syscall.ENOTDIR):
+		return "could not be checked: a file stands where a directory above it should be, so move that file away first"
+	}
+	return "could not be checked: " + statWords(err)
+}
+
+// identityWords says why check found no node identity. It is empty when
+// the node file is simply missing, which the identity reason already says.
+func identityWords(l Layout) string {
+	_, err := os.Stat(l.nodeFile())
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return "Check could not tell whether this node has an identity: " + l.nodeFile() + " could not be checked: " + statWords(err) + "."
+}
+
+// forwardingWords says which part of IPv4 forwarding is off: the running
+// value, or the drop-in that keeps it on after a reboot. It is empty when
+// it finds both as install left them.
+func forwardingWords(l Layout) string {
+	var said []string
+	cur, err := os.ReadFile(l.ProcIPForward)
+	switch {
+	case err != nil:
+		said = append(said, "Check could not read "+l.ProcIPForward+": "+fileWords(err)+", so it cannot tell whether IPv4 forwarding is on.")
+	case strings.TrimSpace(string(cur)) != "1":
+		value := oneLine(string(cur))
+		if r := []rune(value); len(r) > 20 {
+			value = string(r[:20]) + "…"
+		}
+		if value == "" {
+			value = "nothing"
+		}
+		said = append(said, "IPv4 forwarding is off now ("+l.ProcIPForward+" reads "+plainValue(value)+"), so the exit cannot forward member traffic.")
+	}
+	conf, err := os.ReadFile(l.sysctlFile())
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		said = append(said, l.sysctlFile()+" is missing, so IPv4 forwarding would be off after a reboot.")
+	case err != nil:
+		said = append(said, "Check could not read "+l.sysctlFile()+": "+fileWords(err)+", so it cannot tell whether IPv4 forwarding stays on after a reboot.")
+	case string(conf) != forwardingConf:
+		said = append(said, l.sysctlFile()+" differs from the file install wrote, so IPv4 forwarding may be off after a reboot.")
+	}
+	return strings.Join(said, " ")
 }

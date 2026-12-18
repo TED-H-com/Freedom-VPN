@@ -53,6 +53,13 @@ type CheckReport struct {
 	installedProblem string
 	currentProblem   string
 	pendingProblem   string
+	// dirProblems, identityProblem and forwardingProblem say what check
+	// found at a directory that is not one, at the node identity it could
+	// not find, and in the IPv4 forwarding that is off, for the directory,
+	// identity and ip_forward reasons.
+	dirProblems       map[string]string
+	identityProblem   string
+	forwardingProblem string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -95,6 +102,9 @@ type IdentityStatus struct {
 type NetbirdStatus struct {
 	Version string `json:"version,omitempty"`
 	Daemon  string `json:"daemon"`
+	// versionProblem says why `netbird version` gave no version, for the
+	// netbird reason. JSON leaves it out.
+	versionProblem string
 }
 
 // Check reads the host and returns exit 0 when healthy and ExitDrifted
@@ -164,6 +174,10 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		if sterr != nil || !st.IsDir() {
 			ds.OK = false
 			rep.Drifts = append(rep.Drifts, "directory "+d.path)
+			if rep.dirProblems == nil {
+				rep.dirProblems = map[string]string{}
+			}
+			rep.dirProblems[d.path] = dirWords(sterr)
 		} else {
 			ds.Mode = formatMode(st.Mode().Perm())
 			ds.OK = st.Mode().Perm() == d.mode
@@ -196,9 +210,11 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		}
 		if !identityPresent(l) {
 			rep.Drifts = append(rep.Drifts, "identity")
+			rep.identityProblem = identityWords(l)
 		}
 		if !forwardingOn(l) {
 			rep.Drifts = append(rep.Drifts, "ip_forward")
+			rep.forwardingProblem = forwardingWords(l)
 		}
 	}
 	if rep.Baseline.Status == "failed" || rep.Baseline.Status == "unreadable" {
@@ -300,7 +316,12 @@ func readNetbird(ctx context.Context, env *Env) NetbirdStatus {
 	}
 	out, err := env.output(ctx, "netbird", "version")
 	st := NetbirdStatus{Daemon: "unknown"}
-	if err == nil {
+	switch {
+	case err != nil:
+		st.versionProblem = childWords("`netbird version`", "", err)
+	case strings.TrimSpace(string(out)) == "":
+		st.versionProblem = "`netbird version` printed nothing"
+	default:
 		st.Version = strings.TrimSpace(string(out))
 	}
 	status, serr := env.output(ctx, "netbird", "status", "--daemon-addr", env.layout().netbirdAddr())

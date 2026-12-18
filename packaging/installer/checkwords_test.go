@@ -45,7 +45,7 @@ func TestPKG01_CheckSaysWhatEachDriftMeansAndRerunRepairsIt(t *testing.T) {
 		"  mode " + l.StateDir + ": Directory " + l.StateDir + " has mode 0755; it should be 0700." + rerun + "\n",
 		"  units: The unit files in " + l.SystemdDir + " differ from the ones release " + id + " ships." + rerun + "\n",
 		"  unit " + UnitAgent + " failed: " + UnitAgent + " is not running (systemd reports failed). `journalctl -u " + UnitAgent + "` says why.\n",
-		"  ip_forward: IPv4 forwarding is off, or " + l.sysctlFile() + " is missing or changed, so the exit cannot forward member traffic." + rerun + "\n",
+		"  ip_forward: IPv4 forwarding is off now (" + l.ProcIPForward + " reads 0), so the exit cannot forward member traffic." + rerun + "\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("check text lacks %q:\n%s", want, text)
