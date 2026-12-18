@@ -110,13 +110,42 @@ func stripeFake(t *testing.T, status int) (*http.Client, func() int64) {
 	return &http.Client{Transport: toStripe{base: srv.Client().Transport, host: srv.Listener.Addr().String()}}, seen.Load
 }
 
+// storageFake answers release storage over TLS on a loopback port and records
+// every request. Its client sends every dial to the fake and checks the fake's
+// certificate under its own name, so the fixture's release origin never
+// reaches DNS. A closed fake has nothing listening on its address.
+func storageFake(t *testing.T, closed bool) (*http.Client, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	addr := srv.Listener.Addr().String()
+	tr := srv.Client().Transport.(*http.Transport).Clone()
+	tr.TLSClientConfig.ServerName = "example.com"
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	if closed {
+		srv.Close()
+	}
+	return &http.Client{Transport: tr}, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), seen...) }
+}
+
 // TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe makes the
 // connection the worker's start makes before it runs jobs, and reads NetBird's
 // group list with the NetBird settings its member and node jobs use: once
 // when members_config_file and nodes_config_file name the same settings, once
 // for each when they differ. It also reads each plan price from Stripe with
-// the key its billing jobs use. A NetBird or Stripe failure says the worker
-// still starts and what waits, since its start calls neither. The worker never
+// the key its billing jobs use, and reaches the release storage origin its
+// release verification downloads from with one HEAD request, downloading
+// nothing. A NetBird, Stripe or storage failure says the worker still starts
+// and what waits, since its start calls none of them. The worker never
 // reaches the identity provider, so there is no line for it; neither the
 // database URL, a token nor the Stripe key is ever printed, and a file that
 // failed its own check skips the connection that needs it. The threat feed
@@ -134,6 +163,7 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	_ = ln.Close()
 	nb, requests := netbirdFake(t)
 	stripe, stripeRequests := stripeFake(t, 0)
+	storage, storageRequests := storageFake(t, false)
 	c := workerCheckFixture(t)
 	if err := os.WriteFile(c.DatabaseURLFile, []byte("postgres://fvpn_worker:TEST-ONLY-database-secret@"+closed+"/fvpn?sslmode=disable"), 0o600); err != nil {
 		t.Fatal(err)
@@ -149,13 +179,14 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 		}
 		return out.String()
 	}
-	out := lines(CheckConnections(context.Background(), c, nb.Client(), stripe, nil))
+	out := lines(CheckConnections(context.Background(), c, Clients{NetBird: nb.Client(), Stripe: stripe, Storage: storage}))
 	want := "fvpn-worker configuration check\n" +
 		"FAIL  database: nothing accepts connections at the database address\n" +
 		"ok    NetBird (members_config_file and nodes_config_file)\n" +
 		"ok    Stripe (members_config_file)\n" +
 		"skip  threat feeds: the database did not pass its check\n" +
-		"1 of 3 checks failed; fvpn-worker does not start until they pass.\n" +
+		"ok    release storage releases.example.invalid\n" +
+		"1 of 4 checks failed; fvpn-worker does not start until they pass.\n" +
 		CheckConnectionsNotReached + "\n"
 	if out != want {
 		t.Fatalf("output:\n%s\nwant:\n%s", out, want)
@@ -166,6 +197,9 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	if n := stripeRequests(); n != 1 {
 		t.Fatalf("Stripe saw %d requests, want one read of the one price", n)
 	}
+	if got := storageRequests(); len(got) != 1 || got[0] != "HEAD /" {
+		t.Fatalf("release storage requests = %v, want one HEAD of the root", got)
+	}
 
 	revoked := filepath.Join(t.TempDir(), "netbird-token")
 	if err := os.WriteFile(revoked, []byte("TEST-ONLY revoked token"), 0o600); err != nil {
@@ -173,29 +207,32 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	}
 	c.NodesConfigFile = nodestest.New(t, nodestest.NetBird{URL: nb.URL + "/api", Deployment: members.NetBirdDeployment, TokenFile: revoked}).Path
 	refused, _ := stripeFake(t, http.StatusUnauthorized)
-	out = lines(CheckConnections(context.Background(), c, nb.Client(), refused, nil))
+	gone, _ := storageFake(t, true)
+	out = lines(CheckConnections(context.Background(), c, Clients{NetBird: nb.Client(), Stripe: refused, Storage: gone}))
 	for _, line := range []string{
 		"\nok    NetBird (members_config_file)\n",
 		"\nFAIL  NetBird (nodes_config_file): NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)\n",
 		"\nFAIL  Stripe (members_config_file): Stripe did not accept the API key in api_key_file",
-		"\n3 of 4 checks failed; fvpn-worker does not start until 1 of them passes, and until the others pass, " + NetBirdLater + "; " + StripeLater + ".\n",
+		"\nFAIL  release storage releases.example.invalid: nothing accepts connections at the storage's address\n",
+		"\n4 of 5 checks failed; fvpn-worker does not start until 1 of them passes, and until the others pass, " + NetBirdLater + "; " + StripeLater + "; " + StorageLater + ".\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Fatalf("output:\n%s\nwant the line %q", out, strings.TrimSpace(line))
 		}
 	}
 
-	before, stripeBefore := len(requests()), stripeRequests()
+	before, stripeBefore, storageBefore := len(requests()), stripeRequests(), len(storageRequests())
 	c.DatabaseURLFile = filepath.Join(t.TempDir(), "absent")
 	c.MembersConfigFile = filepath.Join(t.TempDir(), "absent")
 	c.NodesConfigFile = filepath.Join(t.TempDir(), "absent")
-	out = lines(CheckConnections(context.Background(), c, nb.Client(), stripe, nil))
+	out = lines(CheckConnections(context.Background(), c, Clients{NetBird: nb.Client(), Stripe: stripe, Storage: storage}))
 	for _, line := range []string{
 		"\nskip  database: database_url_file did not pass its check\n",
 		"\nskip  NetBird (members_config_file): members_config_file did not pass its check\n",
 		"\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\n",
 		"\nskip  Stripe (members_config_file): members_config_file did not pass its check\n",
 		"\nskip  threat feeds: the database did not pass its check\n",
+		"\nskip  release storage: nodes_config_file did not pass its check\n",
 	} {
 		if !strings.Contains(out, line) {
 			t.Fatalf("output:\n%s\nwant the line %q", out, strings.TrimSpace(line))
@@ -206,5 +243,32 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	}
 	if n := stripeRequests(); n != stripeBefore {
 		t.Fatalf("a members file that failed its check reached Stripe %d times", n-stripeBefore)
+	}
+	if got := storageRequests(); len(got) != storageBefore {
+		t.Fatalf("a nodes file that failed its check reached release storage: %v", got[storageBefore:])
+	}
+}
+
+// TestAPI01_WorkerStorageCheckReachesEachOriginOnce reaches every release
+// storage origin in nodes_config_file once: origins that differ only in the
+// case of their host or a trailing slash are one origin, and each line names
+// the origin by its host.
+func TestAPI01_WorkerStorageCheckReachesEachOriginOnce(t *testing.T) {
+	storage, requests := storageFake(t, false)
+	n := &config.Nodes{FetchSeconds: 5, ReleaseOrigins: []string{"https://releases.example.invalid", "https://RELEASES.example.invalid/", "https://mirror.example.invalid"}}
+	var out bytes.Buffer
+	if _, err := startcheck.Write(&out, "fvpn-worker", checkStorage(context.Background(), n, storage), CheckConnectionsNotReached); err != nil {
+		t.Fatal(err)
+	}
+	want := "fvpn-worker configuration check\n" +
+		"ok    release storage releases.example.invalid\n" +
+		"ok    release storage mirror.example.invalid\n" +
+		"All 2 checks passed.\n" +
+		CheckConnectionsNotReached + "\n"
+	if out.String() != want {
+		t.Fatalf("output:\n%s\nwant:\n%s", out.String(), want)
+	}
+	if got := requests(); len(got) != 2 {
+		t.Fatalf("release storage requests = %v, want one per origin", got)
 	}
 }

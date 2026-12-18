@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
@@ -12,17 +14,19 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/dnsfeeds"
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/httpwire"
+	"github.com/TED-H-com/Freedom-VPN/internal/releases"
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
 )
 
 // CheckNotReached says what CheckConfig does not reach: the worker connects
 // to these, and only a real start proves them.
-const CheckNotReached = "Not checked: the database, NetBird, Stripe and the threat feeds, which only a real start reaches."
+const CheckNotReached = "Not checked: the database, NetBird, Stripe, the threat feeds and release storage, which only a real start reaches."
 
 // CheckConnectionsNotReached says what CheckConnections does not show: its
-// NetBird check only reads, and the worker's jobs also change NetBird; and a
-// release's files are downloaded only when the worker verifies it.
-const CheckConnectionsNotReached = "Not checked: whether NetBird accepts the changes the worker's jobs make, since the NetBird check only reads, and each release's files, which the worker downloads only when it verifies that release."
+// NetBird check only reads, and the worker's jobs also change NetBird; and its
+// release storage check downloads no file, while the worker downloads each
+// release's files when it verifies that release.
+const CheckConnectionsNotReached = "Not checked: whether NetBird accepts the changes the worker's jobs make, since the NetBird check only reads, and whether release storage holds each release's files, since the storage check downloads none."
 
 // NetBirdLater is what does not work while the worker's NetBird check fails:
 // its start does not call NetBird, but its member and node jobs do.
@@ -37,8 +41,30 @@ const StripeLater = "its billing jobs that call Stripe fail, so paid and changed
 // keeps the feed's last good list.
 const FeedLater = "its threat feed refreshes fail, so DNS profiles keep the last good list of each failed feed and are not published while a feed they use has none"
 
+// StorageLater is what does not work while a release storage check fails:
+// the worker's start downloads no release file, but its verification of each
+// newly registered release does, and a failed verification is final.
+const StorageLater = "releases registered meanwhile fail their verification, and a release whose verification failed has to be signed again under a new release ID before it can be registered"
+
 // feedsLabel names the threat feed check while there is no feed to name.
 const feedsLabel = "threat feeds"
+
+// storageLabel names the release storage check while there is no origin to
+// name.
+const storageLabel = "release storage"
+
+// Clients are the HTTP clients CheckConnections reaches each service with;
+// a nil client uses the one a start uses.
+type Clients struct {
+	// NetBird reaches NetBird's API.
+	NetBird *http.Client
+	// Stripe reaches Stripe's API.
+	Stripe *http.Client
+	// Feeds reaches the threat feed sources.
+	Feeds *http.Client
+	// Storage reaches the release storage origins.
+	Storage *http.Client
+}
 
 // CheckConnections makes the connection the worker's startup makes before it
 // runs jobs: it connects to the database and closes the connection, reading
@@ -55,11 +81,13 @@ const feedsLabel = "threat feeds"
 // worker's next refresh of it would, with the removal bound in
 // dns_config_file, and stores nothing (dnsfeeds.Check); one line per feed
 // says why a refresh would refuse what the source sends, and a failure leaves
-// the start to go ahead too. The worker never reaches the identity provider.
-// client reaches NetBird, stripe reaches Stripe and feeds reaches the threat
-// feed sources; nil uses the client a start uses. fvpn-worker
-// -check-connections prints the results after CheckConfig's.
-func CheckConnections(ctx context.Context, c config.Config, client, stripe, feeds *http.Client) []startcheck.Result {
+// the start to go ahead too. Last it reaches each release storage origin in
+// nodes_config_file as the worker's release verification downloads from it,
+// and downloads nothing (releases.CheckStorage); one line per origin, and a
+// failure leaves the start to go ahead as well. The worker never reaches the
+// identity provider. fvpn-worker -check-connections prints the results after
+// CheckConfig's.
+func CheckConnections(ctx context.Context, c config.Config, clients Clients) []startcheck.Result {
 	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
 	var loaded *config.Members
 	members := startcheck.NetBirdFile{Setting: "members_config_file"}
@@ -68,12 +96,43 @@ func CheckConnections(ctx context.Context, c config.Config, client, stripe, feed
 		members = startcheck.NetBirdFile{Setting: members.Setting, Loaded: true, URL: m.NetBirdURL, Deployment: m.NetBirdDeployment, TokenFile: m.NetBirdTokenFile}
 	}
 	nodes := startcheck.NetBirdFile{Setting: "nodes_config_file"}
+	var loadedNodes *config.Nodes
 	if n, e := config.LoadNodes(c.NodesConfigFile); e == nil {
+		loadedNodes = &n
 		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile}
 	}
-	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, client, NetBirdLater)...)
-	out = append(out, startcheck.Stripe(ctx, "members_config_file", loaded, stripe, StripeLater))
-	return append(out, checkFeeds(ctx, c, out[0], feeds)...)
+	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, clients.NetBird, NetBirdLater)...)
+	out = append(out, startcheck.Stripe(ctx, "members_config_file", loaded, clients.Stripe, StripeLater))
+	out = append(out, checkFeeds(ctx, c, out[0], clients.Feeds)...)
+	return append(out, checkStorage(ctx, loadedNodes, clients.Storage)...)
+}
+
+// checkStorage reaches each distinct release storage origin of
+// nodes_config_file once, within its fetch_seconds, skipping when the file
+// cannot be loaded.
+func checkStorage(ctx context.Context, n *config.Nodes, client *http.Client) []startcheck.Result {
+	if n == nil {
+		return []startcheck.Result{startcheck.Skipped(storageLabel, "nodes_config_file did not pass its check")}
+	}
+	timeout := time.Duration(n.FetchSeconds) * time.Second
+	seen := map[string]bool{}
+	var out []startcheck.Result
+	for _, origin := range n.ReleaseOrigins {
+		host := origin
+		if u, e := url.Parse(origin); e == nil && u.Host != "" {
+			host = strings.ToLower(u.Host)
+		}
+		if seen[host] {
+			continue
+		}
+		seen[host] = true
+		r := startcheck.Run(storageLabel+" "+host, func() error { return releases.CheckStorage(ctx, origin, timeout, client) })
+		if r.Err != nil {
+			r.Later = StorageLater
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // checkFeeds fetches each active threat feed's source once with the removal

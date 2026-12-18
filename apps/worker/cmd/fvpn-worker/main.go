@@ -42,7 +42,7 @@ func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	version := flag.Bool("version", false, "print the build and commit, then exit")
 	check := flag.Bool("check-config", false, "check the settings and the files they name without the database or the network, print one line per setting, then exit; exit 1 if any check fails")
-	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database, read NetBird's group list and each plan price from Stripe, and fetch each active threat feed's source, without changing or storing anything; print one line per check, then exit; exit 1 if any check fails")
+	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database, read NetBird's group list and each plan price from Stripe, fetch each active threat feed's source, and reach each release storage origin, without changing, storing or downloading anything; print one line per check, then exit; exit 1 if any check fails")
 	flag.Parse()
 	if *version {
 		_, e := fmt.Fprintln(out, buildinfo.Line("fvpn-worker"))
@@ -98,7 +98,7 @@ func checkConfig(c config.Config, loadErr error, connections bool, out io.Writer
 	if loadErr == nil {
 		results = append(results, worker.CheckConfig(context.Background(), c)...)
 		if connections {
-			results = append(results, worker.CheckConnections(context.Background(), c, nil, nil, nil)...)
+			results = append(results, worker.CheckConnections(context.Background(), c, worker.Clients{})...)
 			notChecked = worker.CheckConnectionsNotReached
 		}
 	}

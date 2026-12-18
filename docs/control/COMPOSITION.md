@@ -138,7 +138,8 @@ configuration and run the file checks a real start makes, without the database
 or the network, then exit. Each setting gets one line: `ok`, `skip` with why, or
 `FAIL` with the setting and a one-line reason. A count follows, then a line on
 what only a real start reaches: the database and Stripe, and control's identity
-provider and listening addresses or the worker's NetBird and threat feeds. The exit
+provider and listening addresses or the worker's NetBird, threat feeds and
+release storage. The exit
 status is 0 when every check passes and 1 when any fails, and nothing is logged.
 Run it after editing a configuration file and before restarting the service,
 because a failed start logs only the setting name.
@@ -205,19 +206,33 @@ an HTTP error, content over its size limit or other than the approved digest
 while no good list is stored, or a list that is empty or changes more than the
 removal and addition bounds allow) and never prints the source address or what
 it sent. The worker's start fetches no feed, so the count then says that it
-starts and that a failed feed's refreshes keep its last good list. Control's
+starts and that a failed feed's refreshes keep its last good list. Last the
+worker reaches each origin in the nodes file's `release_origins` once, the way
+its verification of a newly registered release downloads that release's files:
+it resolves the host, refuses a host that resolves to an address that is not
+public, completes the TLS handshake and sends one `HEAD` request for the
+origin's root, waiting at most `fetch_seconds`. Any HTTP answer passes, since storage need not
+serve its root, and it downloads nothing. One line per origin, named by its
+host, says why not in words (a host name that did not resolve or resolves to an
+address that is not public, a certificate this host does not trust, no answer
+or nothing listening), and a nodes file that did not pass skips it. The
+worker's start downloads no release file, so the count then says that it starts
+and that releases registered meanwhile fail their verification, which is final:
+such a release has to be signed again under a new release ID. Control's
 `-check-connections` then leaves only the listening addresses unchecked, and the
 worker's only whether NetBird accepts the changes its jobs make, since its
-NetBird check only reads, and each release's files, which it downloads only when
-it verifies that release. `db.Ping`, `auth.CheckIssuer`, the NetBird
-client's `CheckAccess`, the Stripe client's `CheckPrices` and `dnsfeeds.Check`
-make the connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
+NetBird check only reads, and whether release storage holds each release's
+files, since the storage check downloads none. `db.Ping`, `auth.CheckIssuer`,
+the NetBird client's `CheckAccess`, the Stripe client's `CheckPrices`,
+`dnsfeeds.Check` and `releases.CheckStorage` make the connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
 `TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot`,
 `TestAT28_CheckAccessOnlyReadsTheGroupList`,
 `TestAT28_NetBirdCheckReadsTheGroupListAndSaysWhyNot`,
 `TestBILL01_CheckPricesListsWhatKeepsACheckoutFromSellingEachPrice`,
 `TestBILL01_StripeCheckReadsEachPriceAndSaysWhyNot`,
 `TestD054_CheckWordsSayWhyARefreshRefusesTheSource`,
+`TestUPD02_CheckStorageAcceptsAnyAnswerAndDownloadsNothing`,
+`TestUPD02_CheckStorageSaysWhyItCannotReachTheOrigin`,
 `TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart`,
 `TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndStripe`,
 `TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe`,
