@@ -42,6 +42,8 @@ mean every platform and failure scenario has passed acceptance.
 
 ## Handover guide revisions
 
+[Follow-up 110](handover/follow-up-110.md) records #700 through #713 at `52b95b21`. #700 added contract revision 17 and published follow-up 109. #702 fixes a payment fake test that failed when its two calls crossed a second boundary. The other twelve make the admin forms start from what control reports and send only what the operator entered: the DNS page drops its invented resolvers and sample domains, the threat feed, release support, DNS profile, plan, fair-use and member settings forms start from the newest revision or empty, DNS rule set publish and roll back pick real revisions, the add node page starts empty and offers the operator's groups, and every write that control records with a reason waits for the operator's own reason. `GET /auth/session` now returns `admin_id` for admins, and the fair-use page records it as a new override's `actor_id` (#705). None adds a migration or changes the contract.
+
 [Follow-up 109](handover/follow-up-109.md) records #699 at `7f656dad`, which published follow-up 108, and carries the guide changes for contract revision 17, which arrives in the same pull request as this cut. `GET /member/me` now returns `connection`: the NetBird management address members enter in the NetBird app, taken from the scheme and host of `netbird_url` in `members.json`, and the optional support email from the new `support_email` setting. The member Getting Started page shows and copies that address, and the web protection page names that email for false-positive reports; before, both pages showed fixed example values. The guides name OpenAPI `1.13.0`, revision 17, with the same 50 operations. The member guide points to the address on the Getting Started page in both languages, the deploy guide and the first deployment walkthrough add `support_email` to `members.json`, and the walkthrough's `members.go` line references follow the code. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
 
 [Follow-up 108](handover/follow-up-108.md) records #696 through #698 at `1d493033`. #696 published follow-up 107 with the plan price check in the deploy guide and the first deployment walkthrough. #697 names a member's second paid subscription: when a member paid two checkouts before either subscription bound, the worker refuses to bind the second while the first is active, its webhook stays `failed` with `last_error_code` `MEMBER_ALREADY_SUBSCRIBED` instead of `BILLING_SYNC_FAILED` and binds on a retry once the first is no longer active, and `fvpn-billing-inventory` lists it as `manual`, naming the active subscription, instead of `replay`. #698 gives the integration tests 30 seconds to connect to their test databases on a busy CI runner. Neither adds a migration or changes the contract.
@@ -167,9 +169,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 109](handover/follow-up-109.md) preserves #699
-at `7f656dad`. The earlier [follow-up 108](handover/follow-up-108.md)
-retains #696 through #698 at `1d493033`. Later results have their own acceptance records.
+[follow-up 110](handover/follow-up-110.md) preserves #700 through #713
+at `52b95b21`. The earlier [follow-up 109](handover/follow-up-109.md)
+retains #699 at `7f656dad`. Later results have their own acceptance records.
 Unit and integration tests, Linux lab
 tests, actual app devices and production deployments each establish different
 evidence. This guide does not announce a production release or replace unfinished

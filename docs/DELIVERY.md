@@ -31,6 +31,8 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 交接指南修訂
 
+[Follow-up 110](handover/follow-up-110.md) 記錄 `52b95b21` 的 #700 至 #713。#700 新增合約修訂 17 並發布 follow-up 109。#702 修正付款模擬測試在兩次呼叫跨越秒數邊界時失敗的問題。其餘十二項讓管理表單從 control 回報的內容開始，只送出營運者輸入的值：DNS 頁面移除虛構的解析器與範例網域，威脅情資、版本支援、DNS 設定檔、方案、公平使用與會員設定表單從最新修訂或空白開始，DNS 規則集發布與回復選用真實的修訂，新增節點頁面從空白開始並提供營運者的群組，且所有 control 會記錄原因的寫入都會等營運者填寫自己的原因。`GET /auth/session` 現在會為管理員回傳 `admin_id`，公平使用頁面以它作為新例外設定的 `actor_id`（#705）。這些變更都沒有新增遷移或變更合約。
+
 [Follow-up 109](handover/follow-up-109.md) 記錄 `7f656dad` 的 #699（即發布 follow-up 108 的變更），並附上合約修訂 17 的指南更新；合約修訂 17 與本切點在同一個合併請求中提交。`GET /member/me` 現在會回傳 `connection`：會員在 NetBird 應用程式中輸入的 NetBird 管理伺服器網址（取自 `members.json` 中 `netbird_url` 的通訊協定與主機），以及新設定 `support_email` 提供的選填客服信箱。會員的開始使用頁面會顯示並可複製這個網址，網站防護說明頁面則在誤擋回報處列出這個信箱；先前兩個頁面顯示的都是固定的範例值。各指南改為 OpenAPI `1.13.0`、修訂 17，操作數仍為 50。會員指南以兩種語言請會員使用開始使用頁面上的網址，部署指南與首次部署逐步指南在 `members.json` 加入 `support_email`，逐步指南引用的 `members.go` 行號也隨程式碼更新。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
 
 [Follow-up 108](handover/follow-up-108.md) 記錄 `1d493033` 的 #696 至 #698。#696 發布 follow-up 107，部署指南與首次部署逐步說明加入方案價格檢查。#697 為會員的第二筆付費訂閱命名：會員在任一訂閱綁定前付了兩次結帳時，第一筆仍有效期間 worker 拒絕綁定第二筆，其 webhook 維持 `failed`，`last_error_code` 為 `MEMBER_ALREADY_SUBSCRIBED` 而非 `BILLING_SYNC_FAILED`，待第一筆不再有效後重試即可綁定；`fvpn-billing-inventory` 將它列為 `manual` 並指出有效的訂閱，而非 `replay`。#698 讓整合測試在忙碌的 CI 執行器上最多等候 30 秒連上測試資料庫。兩者都沒有新增遷移或變更合約。
@@ -155,9 +157,9 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 109](handover/follow-up-109.md)
-保存 `7f656dad` 的 #699 交付切點；較早的
-[follow-up 108](handover/follow-up-108.md) 保留 `1d493033` 的 #696 至 #698。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 110](handover/follow-up-110.md)
+保存 `52b95b21` 的 #700 至 #713 交付切點；較早的
+[follow-up 109](handover/follow-up-109.md) 保留 `7f656dad` 的 #699。後續成果以各項驗收紀錄為準。
 單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
 本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
 

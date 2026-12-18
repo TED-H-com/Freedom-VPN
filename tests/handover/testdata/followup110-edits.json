@@ -1,0 +1,110 @@
+[
+  {
+    "path": "README.md",
+    "offset": 8603,
+    "before": "**Latest archived checkpoint:** [follow-up 109](docs/handover/follow-up-109.md), #699 at 7f656dad.\n**Previous archived checkpoint:** [follow-up 108](docs/handover/follow-up-108.md), #696 through #698 at 1d493033.\n",
+    "after": "**Latest archived checkpoint:** [follow-up 110](docs/handover/follow-up-110.md), #700 through #713 at 52b95b21.\n**Previous archived checkpoint:** [follow-up 109](docs/handover/follow-up-109.md), #699 at 7f656dad.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 7911,
+    "before": "**最近封存的交付切點：**[follow-up 109](docs/handover/follow-up-109.md)，#699，版本 7f656dad。\n**前次封存的交付切點：**[follow-up 108](docs/handover/follow-up-108.md)，#696 至 #698，版本 1d493033。\n",
+    "after": "**最近封存的交付切點：**[follow-up 110](docs/handover/follow-up-110.md)，#700 至 #713，版本 52b95b21。\n**前次封存的交付切點：**[follow-up 109](docs/handover/follow-up-109.md)，#699，版本 7f656dad。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3422,
+    "before": "",
+    "after": "\n[Follow-up 110](handover/follow-up-110.md) records #700 through #713 at `52b95b21`. #700 added contract revision 17 and published follow-up 109. #702 fixes a payment fake test that failed when its two calls crossed a second boundary. The other twelve make the admin forms start from what control reports and send only what the operator entered: the DNS page drops its invented resolvers and sample domains, the threat feed, release support, DNS profile, plan, fair-use and member settings forms start from the newest revision or empty, DNS rule set publish and roll back pick real revisions, the add node page starts empty and offers the operator's groups, and every write that control records with a reason waits for the operator's own reason. `GET /auth/session` now returns `admin_id` for admins, and the fair-use page records it as a new override's `actor_id` (#705). None adds a migration or changes the contract.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 58900,
+    "before": "[follow-up 109](handover/follow-up-109.md) preserves #699\nat `7f656dad`. The earlier [follow-up 108](handover/follow-up-108.md)\nretains #696 through #698 at `1d493033`. Later results have their own acceptance records.\n",
+    "after": "[follow-up 110](handover/follow-up-110.md) preserves #700 through #713\nat `52b95b21`. The earlier [follow-up 109](handover/follow-up-109.md)\nretains #699 at `7f656dad`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 2888,
+    "before": "",
+    "after": "\n[Follow-up 110](handover/follow-up-110.md) 記錄 `52b95b21` 的 #700 至 #713。#700 新增合約修訂 17 並發布 follow-up 109。#702 修正付款模擬測試在兩次呼叫跨越秒數邊界時失敗的問題。其餘十二項讓管理表單從 control 回報的內容開始，只送出營運者輸入的值：DNS 頁面移除虛構的解析器與範例網域，威脅情資、版本支援、DNS 設定檔、方案、公平使用與會員設定表單從最新修訂或空白開始，DNS 規則集發布與回復選用真實的修訂，新增節點頁面從空白開始並提供營運者的群組，且所有 control 會記錄原因的寫入都會等營運者填寫自己的原因。`GET /auth/session` 現在會為管理員回傳 `admin_id`，公平使用頁面以它作為新例外設定的 `actor_id`（#705）。這些變更都沒有新增遷移或變更合約。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 55614,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 109](handover/follow-up-109.md)\n保存 `7f656dad` 的 #699 交付切點；較早的\n[follow-up 108](handover/follow-up-108.md) 保留 `1d493033` 的 #696 至 #698。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 110](handover/follow-up-110.md)\n保存 `52b95b21` 的 #700 至 #713 交付切點；較早的\n[follow-up 109](handover/follow-up-109.md) 保留 `7f656dad` 的 #699。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/control/AUTH.md",
+    "offset": 830,
+    "before": "| `GET /auth/session` | Returns 200 with `{\"authenticated\":false}` for absent/expired sessions. Otherwise returns authenticated, role, display_label, mfa_verified and member_id only for members. Returns the CSRF token in `X-CSRF-Token`. |\n",
+    "after": "| `GET /auth/session` | Returns 200 with `{\"authenticated\":false}` for absent/expired sessions. Otherwise returns authenticated, role, display_label, mfa_verified, and either member_id for members or admin_id for admins. Returns the CSRF token in `X-CSRF-Token`. |\n"
+  },
+  {
+    "path": "docs/control/AUTH.md",
+    "offset": 20291,
+    "before": "mounts one `getMember`. Fleet updates mounts three at once (releases,\n",
+    "after": "mounts `getMember` and `listAdminGroups` (2). Fleet updates mounts three at once (releases,\n"
+  },
+  {
+    "path": "docs/control/AUTH.md",
+    "offset": 20585,
+    "before": "the batch when a node carries `batch_id`. Settings, DNS, fair-use,\nenrollment detail, and groups each mount one. The node list and the member\n",
+    "after": "the batch when a node carries `batch_id`. Fair-use mounts\n`listPolicies` and `listAdminGroups` (2), and add node mounts\n`listAdminGroups` (1). Settings, DNS, enrollment detail, and groups each\nmount one; DNS adds `listReleases` when release support is picked in its\npolicy revision form. The node list and the member\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 109](follow-up-109.md).\n",
+    "after": "**Current cut:** [follow-up 110](follow-up-110.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; the registers below retain that cut's content.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 108](follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 109](../handover/follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 108](../handover/follow-up-108.md), #696 through #698 at `1d493033`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 110](../handover/follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 109](../handover/follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 109](../handover/follow-up-109.md), #699 at `7f656dad`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 108](../handover/follow-up-108.md), #696 through #698 at `1d493033`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 110](../handover/follow-up-110.md), #700 through #713 at `52b95b21`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 109](../handover/follow-up-109.md), #699 at `7f656dad`; the registers below retain that cut's content.\n"
+  }
+]
