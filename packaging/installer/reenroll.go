@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -218,11 +219,11 @@ func moveTree(src, dst string, moved *[][2]string) error {
 func refreshUpdaterIdentity(l Layout) error {
 	_, err := updater.LoadConfig(l.updaterConfig())
 	if err != nil {
-		why := "it is not a valid updater configuration"
+		why := "it is not a valid updater configuration; " + l.updaterBin() + " status -config " + l.updaterConfig() + " says which setting is wrong"
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
 			why = fileWords(err)
 		}
-		return errf(ExitFailed, "failed", "cannot read the updater configuration %s: %s", l.updaterConfig(), why)
+		return identityRefusal("cannot read the updater configuration %s: %s", l.updaterConfig(), why)
 	}
 	node, err := readNode(l)
 	if err != nil {
@@ -240,11 +241,11 @@ func refreshUpdaterIdentity(l Layout) error {
 	// resolves the kernel boot id for runtime use, not for writing to disk.
 	original, err := os.ReadFile(l.updaterConfig())
 	if err != nil {
-		return err
+		return identityRefusal("cannot read the updater configuration %s: %s", l.updaterConfig(), fileWords(err))
 	}
 	var cfg map[string]json.RawMessage
-	if err := json.Unmarshal(original, &cfg); err != nil {
-		return err
+	if err := json.Unmarshal(original, &cfg); err != nil || cfg == nil {
+		return identityRefusal("the updater configuration %s is not a JSON object", l.updaterConfig())
 	}
 	cfg["node_id"], _ = json.Marshal(id)
 	cfg["incarnation_id"], _ = json.Marshal(inc)
@@ -252,5 +253,14 @@ func refreshUpdaterIdentity(l Layout) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(l.updaterConfig(), raw, 0o644)
+	if err := os.WriteFile(l.updaterConfig(), raw, 0o644); err != nil {
+		return identityRefusal("cannot write the updater configuration %s: %s", l.updaterConfig(), writeWords(err))
+	}
+	return nil
+}
+
+// identityRefusal stops after enrollment, before any service starts: the
+// agent holds its new identity and the updater settings do not name it yet.
+func identityRefusal(format string, args ...any) error {
+	return errf(ExitFailed, "failed", "%s; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started", fmt.Sprintf(format, args...))
 }

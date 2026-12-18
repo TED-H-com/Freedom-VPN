@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"regexp"
@@ -387,11 +388,11 @@ func repairUpdaterReporting(ctx context.Context, env *Env, req InstallRequest) e
 	l := env.layout()
 	raw, err := os.ReadFile(l.updaterConfig())
 	if err != nil {
-		return err
+		return repairRefusal("cannot read the updater settings %s: %s", l.updaterConfig(), fileWords(err))
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
-		return errf(ExitFailed, "failed", "updater config cannot be read")
+		return repairRefusal("the updater settings %s are not a JSON object", l.updaterConfig())
 	}
 	origin, err := controlOrigin(req.ControlURL, req.AllowLoopback)
 	if err != nil {
@@ -412,7 +413,7 @@ func repairUpdaterReporting(ctx context.Context, env *Env, req InstallRequest) e
 	}
 	ca, err := os.ReadFile(req.ServerCA)
 	if err != nil {
-		return err
+		return repairRefusal("cannot read --server-ca %s: %s", req.ServerCA, fileWords(err))
 	}
 	installedCA, _ := os.ReadFile(l.serverCA())
 	if !changed && bytes.Equal(ca, installedCA) {
@@ -424,16 +425,30 @@ func repairUpdaterReporting(ctx context.Context, env *Env, req InstallRequest) e
 	}
 	j, err := openJournal(env)
 	if err != nil {
-		return err
+		return repairRefusal("cannot start the install journal in %s: %s", l.InstallDir, writeWords(err))
 	}
-	if err = j.WriteFile(l.serverCA(), ca, 0o644); err == nil {
-		err = j.WriteFile(l.updaterConfig(), raw, 0o644)
+	what := ""
+	for _, w := range []struct {
+		path string
+		data []byte
+	}{{l.serverCA(), ca}, {l.updaterConfig(), raw}} {
+		if err = j.WriteFile(w.path, w.data, 0o644); err != nil {
+			what = journalWriteWords(w.path, err)
+			break
+		}
 	}
 	if err == nil {
-		err = j.Finish()
+		if err = j.Finish(); err != nil {
+			what = "cannot record the finished change in the install journal " + l.journalFile() + ": " + writeWords(err)
+		}
 	}
 	if err != nil {
-		_ = j.Rollback(ctx)
+		return errf(ExitFailed, "failed", "the updater settings were not brought up to date: %s; %s", what, rollbackWords(j.Rollback(ctx), l))
 	}
-	return err
+	return nil
+}
+
+// repairRefusal stops the already-installed path before it changes a file.
+func repairRefusal(format string, args ...any) error {
+	return errf(ExitFailed, "failed", "%s; this release is already installed, and install changed nothing", fmt.Sprintf(format, args...))
 }

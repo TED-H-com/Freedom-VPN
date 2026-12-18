@@ -99,3 +99,22 @@ func updaterStatusWords(l Layout, journal string, err error) string {
 		return "fvpn-updater status could not read the update journal" + see
 	}
 }
+
+// journalWriteWords says why the install journal could not replace path: its
+// own refusal (a symbolic link) or why the write failed.
+func journalWriteWords(path string, err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Msg
+	}
+	return "cannot replace " + path + ": " + writeWords(err)
+}
+
+// rollbackWords says whether the install journal put back what a failed run
+// had changed.
+func rollbackWords(err error, l Layout) string {
+	if err == nil {
+		return "the install journal put back every file this run had changed"
+	}
+	return "putting back the files this run had changed also failed: " + writeWords(err) + "; the install journal " + l.journalFile() + " lists each file and where the copy of what it held before is kept"
+}

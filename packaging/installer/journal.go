@@ -304,7 +304,7 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 	backup := ""
 	if st, err := os.Lstat(path); err == nil {
 		if st.Mode()&os.ModeSymlink != 0 {
-			return errf(ExitFailed, "failed", "refusing to replace a symlink")
+			return errf(ExitFailed, "failed", "%s is a symbolic link, and the installer replaces only regular files", path)
 		}
 		prev = "present"
 		prevMode = fmt.Sprintf("%04o", st.Mode().Perm())
