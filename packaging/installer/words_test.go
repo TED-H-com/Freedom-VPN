@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -396,6 +397,12 @@ func Test6_2_RetireRefusalSaysWhatWasPutBack(t *testing.T) {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 
+	err = retireRefusal(dest, &fs.PathError{Op: "mkdir", Path: dest, Err: syscall.EACCES}, nil)
+	want = "failed: cannot retire the identity into " + dest + ": the folder " + dest + " could not be created: permission denied; nothing had been moved yet, and " + stopped
+	if got := refusalText(t, err, ExitFailed); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+
 	src := filepath.Join(dir, "node.json")
 	if err := os.WriteFile(src, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
@@ -406,8 +413,8 @@ func Test6_2_RetireRefusalSaysWhatWasPutBack(t *testing.T) {
 	if err := os.Rename(src, filepath.Join(dest, "node.json")); err != nil {
 		t.Fatal(err)
 	}
-	err = retireRefusal(dest, &os.LinkError{Op: "rename", Err: syscall.ENOSPC}, [][2]string{{src, filepath.Join(dest, "node.json")}})
-	want = "failed: cannot retire the identity into " + dest + ": the disk is full; the old identity was put back, and " + stopped
+	err = retireRefusal(dest, &os.LinkError{Op: "rename", Old: filepath.Join(dir, "key.pem"), New: filepath.Join(dest, "key.pem"), Err: syscall.ENOSPC}, [][2]string{{src, filepath.Join(dest, "node.json")}})
+	want = "failed: cannot retire the identity into " + dest + ": " + filepath.Join(dir, "key.pem") + " could not be moved there: the disk is full; the old identity was put back, and " + stopped
 	if got := refusalText(t, err, ExitFailed); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}

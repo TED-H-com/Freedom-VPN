@@ -111,3 +111,44 @@ func Test6_3_RemoveSaysWhenSystemdCouldNotReloadItsUnits(t *testing.T) {
 		})
 	}
 }
+
+func Test6_2_ReenrollStopsAtAUnitThatIsStillRunning(t *testing.T) {
+	env, token := installed(t)
+	key := hashFile(t, filepath.Join(env.Layout.IdentityDir, "key.pem"))
+	mem := env.Services.(*MemServices)
+	env.Services = &stuckServices{MemServices: mem, unit: UnitAgent, stopErr: errors.New("TEST ONLY stop refusal"), state: "active"}
+	_, err := Reenroll(context.Background(), env, token)
+	want := "failed: fvpn-agent.service is still active after reenroll asked systemd to stop it; the stop failed: TEST ONLY stop refusal; reenroll stopped there: it did not stop fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not move the identity, so the node keeps its old identity; fvpn-updater.timer, fvpn-updater.service and fvpn-node-netbird-up.service stay stopped until reenroll succeeds or they are started again"
+	if got := refusalText(t, err, ExitFailed); got != want {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+	if hashFile(t, filepath.Join(env.Layout.IdentityDir, "key.pem")) != key {
+		t.Fatal("reenroll moved the identity under a running agent")
+	}
+	if entries, err := os.ReadDir(env.Layout.RetiredDir); err == nil && len(entries) > 0 {
+		t.Fatalf("reenroll made a retired identity folder: %v", entries)
+	}
+	if _, err := os.Stat(token); err != nil {
+		t.Fatal("the token file was not kept")
+	}
+
+	t.Run("the first unit is still running", func(t *testing.T) {
+		env, token := installed(t)
+		mem := env.Services.(*MemServices)
+		env.Services = &stuckServices{MemServices: mem, unit: UnitTimer, state: "deactivating"}
+		_, err := Reenroll(context.Background(), env, token)
+		want := "failed: fvpn-updater.timer is still deactivating after reenroll asked systemd to stop it; reenroll stopped there: it did not stop fvpn-updater.service, fvpn-node-netbird-up.service, fvpn-agent.service, fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not move the identity, so the node keeps its old identity"
+		if got := refusalText(t, err, ExitFailed); got != want {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+	})
+
+	t.Run("a refused stop of a unit that is no longer running goes on", func(t *testing.T) {
+		env, token := installed(t)
+		mem := env.Services.(*MemServices)
+		env.Services = &stuckServices{MemServices: mem, unit: UnitRecover, stopErr: errors.New("TEST ONLY unit not loaded"), state: "inactive"}
+		if _, err := Reenroll(context.Background(), env, token); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

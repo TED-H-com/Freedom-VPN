@@ -77,8 +77,13 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 		}
 	}
 	defer release()
-	for _, unit := range stopOrder {
-		_ = env.services().Stop(ctx, unit)
+	// A unit that is still running after its stop keeps using the identity,
+	// so reenroll stops there before it moves anything.
+	for i, unit := range stopOrder {
+		stopErr := env.services().Stop(ctx, unit)
+		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+			return nil, reenrollStillRunning(unit, state, stopErr, stopOrder[:i], stopOrder[i+1:])
+		}
 	}
 	stamp := env.now().UTC().Format("20060102T150405Z")
 	dest := filepath.Join(l.RetiredDir, stamp)
@@ -179,19 +184,63 @@ func putBack(dest string, moved [][2]string) string {
 	return "the old identity was put back, and " + stopped
 }
 
-// retireRefusal says why the identity could not be moved under dest and
-// puts back what was moved.
-func retireRefusal(dest string, err error, moved [][2]string) error {
-	why := "the move failed"
-	switch {
-	case errors.Is(err, fs.ErrPermission):
-		why = "permission denied"
-	case errors.Is(err, syscall.EXDEV):
-		why = "it is on another file system"
-	case errors.Is(err, syscall.ENOSPC):
-		why = "the disk is full"
+// reenrollStillRunning says which unit did not stop. reenroll stopped
+// before it moved anything, so the node keeps its old identity.
+func reenrollStillRunning(unit, state string, stopErr error, before, after []string) error {
+	why := ""
+	if stopErr != nil {
+		why = "the stop failed: " + unitWords(stopErr) + "; "
 	}
-	return errf(ExitFailed, "failed", "cannot retire the identity into %s: %s; %s", dest, why, putBack(dest, moved))
+	left := "did not move the identity, so the node keeps its old identity"
+	if len(after) > 0 {
+		left = "did not stop " + andList(after) + ", and " + left
+	}
+	stayed := ""
+	if len(before) > 0 {
+		stayed = "; " + andList(before) + " stay stopped until reenroll succeeds or they are started again"
+	}
+	return errf(ExitFailed, "failed", "%s is still %s after reenroll asked systemd to stop it; %sreenroll stopped there: it %s%s", unit, state, why, left, stayed)
+}
+
+// retireRefusal says why the identity could not be moved under dest,
+// naming the file or folder of the step that failed, and puts back what
+// was moved.
+func retireRefusal(dest string, err error, moved [][2]string) error {
+	step := ""
+	var le *os.LinkError
+	var pe *fs.PathError
+	switch {
+	case errors.As(err, &le) && le.Old != "":
+		step = le.Old + " could not be moved there: "
+	case errors.As(err, &pe) && pe.Path != "":
+		switch pe.Op {
+		case "mkdir":
+			step = "the folder " + pe.Path + " could not be created: "
+		case "chmod":
+			step = "the mode of " + pe.Path + " could not be set: "
+		case "open", "readdirent", "readdir":
+			step = "the folder " + pe.Path + " could not be read: "
+		default:
+			step = pe.Path + ": "
+		}
+	}
+	return errf(ExitFailed, "failed", "cannot retire the identity into %s: %s%s; %s", dest, step, moveWords(err), putBack(dest, moved))
+}
+
+// moveWords says in plain words why a file could not be moved or a
+// folder made for it.
+func moveWords(err error) string {
+	switch {
+	case errors.Is(err, syscall.EXDEV):
+		return "it is on another file system"
+	case errors.Is(err, syscall.ENOTEMPTY):
+		return "something else is already at that path"
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EROFS),
+		errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR), errors.Is(err, syscall.EEXIST),
+		errors.Is(err, fs.ErrNotExist):
+		return writeWords(err)
+	}
+	return "the move failed"
 }
 
 func moveTree(src, dst string, moved *[][2]string) error {
