@@ -419,16 +419,17 @@ export interface DnsRuleSetTarget {
 }
 
 export interface DnsPolicyViewModel {
-  rule_set_definition_id: string;
-  rule_set_code: string;
-  rule_set_resource_version: string;
+  // The domain rule set, or null on a fresh install: the first rule the
+  // operator adds creates it.
+  rule_set_definition_id: string | null;
+  rule_set_resource_version: string | null;
   active_revision_id: string | null;
-  active_revision: string;
   // The newest revision when it is not the active one, or null.
   publish_target: DnsRuleSetTarget | null;
   // The newest revision older than the active one, or null.
   rollback_target: DnsRuleSetTarget | null;
-  desired_revision: string;
+  // The number of the rule set's newest revision, or null when it has none.
+  desired_revision: string | null;
   // The rules of the active revision: what the resolvers use now.
   rules: DomainRule[];
   // The rules of the newest revision when it is waiting to be published, or
@@ -436,9 +437,9 @@ export interface DnsPolicyViewModel {
   // all stay in the next revision.
   pending_rules: DomainRule[] | null;
   threat_feeds: DnsThreatFeedViewModel[];
-  // The DNS profile the page's rules target: the profile's own code, or
-  // `standard`, the code the page creates a profile with.
-  profile_code: string;
+  // The DNS profile the page's rules target: the profile's own code, or null
+  // when there is no profile yet, so a new rule applies to every profile.
+  profile_code: string | null;
 }
 
 /**
@@ -479,12 +480,9 @@ export function dnsRuleSetTargets(def: PolicyDefinition): {
 
 export function buildDnsPolicyViewModel(
   policies: PolicyDefinitionListResponse,
-): DnsPolicyViewModel | null {
+): DnsPolicyViewModel {
   const ruleSetDef = policies.items.find((d) => d.type === 'domain_rule_set');
-  if (!ruleSetDef) {
-    return null;
-  }
-  const activeRuleRev = ruleSetDef.active_revision ?? ruleSetDef.latest_revision;
+  const activeRuleRev = ruleSetDef?.active_revision ?? ruleSetDef?.latest_revision;
   const rules: DomainRule[] =
     activeRuleRev && activeRuleRev.type === 'domain_rule_set'
       ? (activeRuleRev.payload as DomainRuleSetPayload).rules
@@ -509,9 +507,10 @@ export function buildDnsPolicyViewModel(
 
   const dnsProfileDef = policies.items.find((d) => d.type === 'dns_profile');
   const dnsProfileRev = dnsProfileDef?.active_revision ?? dnsProfileDef?.latest_revision;
-  const appliedRevStr = activeRuleRev?.revision ?? '1';
-  const { publish, rollback } = dnsRuleSetTargets(ruleSetDef);
-  const pendingRev = ruleSetDef.latest_revision;
+  const { publish, rollback } = ruleSetDef
+    ? dnsRuleSetTargets(ruleSetDef)
+    : { publish: null, rollback: null };
+  const pendingRev = ruleSetDef?.latest_revision;
   const pendingRules: DomainRule[] | null =
     publish && pendingRev && pendingRev.type === 'domain_rule_set'
       ? (pendingRev.payload as DomainRuleSetPayload).rules
@@ -520,17 +519,16 @@ export function buildDnsPolicyViewModel(
   const profileCode =
     dnsProfileRev && dnsProfileRev.type === 'dns_profile'
       ? (dnsProfileRev.payload as DnsProfilePayload).profile_code
-      : 'standard';
+      : null;
 
   return {
-    rule_set_definition_id: ruleSetDef.definition_id,
-    rule_set_code: ruleSetDef.code,
-    rule_set_resource_version: ruleSetDef.resource_version,
-    active_revision_id: ruleSetDef.active_revision_id ?? null,
-    active_revision: appliedRevStr,
+    rule_set_definition_id: ruleSetDef?.definition_id ?? null,
+    rule_set_resource_version: ruleSetDef?.resource_version ?? null,
+    active_revision_id: ruleSetDef?.active_revision_id ?? null,
     publish_target: publish,
     rollback_target: rollback,
-    desired_revision: ruleSetDef.latest_revision?.revision ?? appliedRevStr,
+    desired_revision:
+      ruleSetDef?.latest_revision?.revision ?? activeRuleRev?.revision ?? null,
     rules,
     pending_rules: pendingRules,
     threat_feeds: threatFeeds,
