@@ -1408,7 +1408,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
 
     await expect(
       page.getByTestId(`admin-device-status-${setup.fenced_device_id}`),
-    ).toHaveText('authorized', { timeout: 15_000 });
+    ).toHaveAttribute('data-status', 'authorized', { timeout: 15_000 });
+    await expect(
+      page.getByTestId(`admin-device-status-${setup.fenced_device_id}`),
+    ).toHaveText('已授權');
     await expect(
       page.getByTestId(`admin-device-unconfirmed-badge-${setup.fenced_device_id}`),
     ).toHaveCount(0);
