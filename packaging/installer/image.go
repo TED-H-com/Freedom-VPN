@@ -29,8 +29,14 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	if err := requireSystemd(env); err != nil {
 		return nil, err
 	}
-	for _, unit := range stopOrder {
-		_ = env.services().Stop(ctx, unit)
+	// A unit that is still running after its stop could write a key, state
+	// or NetBird file again after it was deleted, so image-prepare stops
+	// there before it deletes anything.
+	for i, unit := range stopOrder {
+		stopErr := env.services().Stop(ctx, unit)
+		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+			return nil, imageStillRunning(unit, state, stopErr, stopOrder[i+1:])
+		}
 	}
 	// A file that stays behind would be cloned with the disk, so each
 	// deletion that fails stops image-prepare and names the file.
@@ -82,7 +88,9 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 			}
 			continue
 		}
-		_ = env.services().Disable(ctx, unit)
+		if err := disableUnit(ctx, env, unit); err != nil {
+			return nil, imageRefusal("disabling %s failed: %s; a clone of this disk would start %s at its first boot before it enrolls", unit, unitWords(err), unit)
+		}
 	}
 	return &Result{
 		Status:  statusPrepared,

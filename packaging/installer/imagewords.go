@@ -19,6 +19,20 @@ func imageRefusal(format string, args ...any) error {
 	return errf(ExitFailed, "failed", format+"; "+imageNotReady, args...)
 }
 
+// imageStillRunning says which unit did not stop. image-prepare stopped
+// before it deleted anything, so the disk keeps its identity and state.
+func imageStillRunning(unit, state string, stopErr error, after []string) error {
+	why := ""
+	if stopErr != nil {
+		why = "the stop failed: " + unitWords(stopErr) + "; "
+	}
+	left := "did not delete any generated file or empty the machine ID"
+	if len(after) > 0 {
+		left = "did not stop " + andList(after) + ", and " + left
+	}
+	return imageRefusal("%s is still %s after image-prepare asked systemd to stop it; %simage-prepare stopped there: it %s", unit, state, why, left)
+}
+
 // firstBootRefusal names the first-boot step that stopped before
 // enrollment. The token file is still there, so the unit's start condition
 // still holds.

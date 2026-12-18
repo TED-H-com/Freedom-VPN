@@ -37,13 +37,21 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
 			return nil, unitStillRunning(unit, state, stopErr, stopOrder[i+1:], purge)
 		}
-		_ = env.services().Disable(ctx, unit)
 		file := filepath.Join(l.SystemdDir, unit)
+		if err := disableUnit(ctx, env, unit); err != nil {
+			return nil, errf(ExitFailed, "failed", "disabling %s failed: %s; remove kept its unit file %s so a second run can disable it; %s", unit, unitWords(err), file, removeLeft(stopOrder[i+1:], purge))
+		}
 		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, errf(ExitFailed, "failed", "cannot delete the unit file %s: %s; %s", file, removeWords(err), removeLeft(stopOrder[i+1:], purge))
 		}
 	}
-	_ = env.services().DaemonReload(ctx)
+	// The units are stopped and their files deleted, so a reload that fails
+	// leaves only systemd's list of units out of date; remove goes on and
+	// says so.
+	reloaded := ""
+	if err := env.services().DaemonReload(ctx); err != nil {
+		reloaded = "; systemd could not reload its unit list: " + unitWords(err) + "; systemctl may still list the removed units until systemctl daemon-reload succeeds"
+	}
 	if err := removeOwnedNetwork(ctx, env); err != nil {
 		return nil, removeStopped(err, purge)
 	}
@@ -65,7 +73,21 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 		_ = os.RemoveAll(l.VarDir)
 		msg = "purge: removed identity, usage store and update journal"
 	}
-	return &Result{Status: statusRemoved, Message: msg}, nil
+	return &Result{Status: statusRemoved, Message: msg + reloaded}, nil
+}
+
+// disableUnit disables a stopped unit. A unit whose file is already gone,
+// because an earlier run deleted it or the unit was never installed, has
+// nothing left to disable, so its error is not a refusal.
+func disableUnit(ctx context.Context, env *Env, unit string) error {
+	err := env.services().Disable(ctx, unit)
+	if err == nil {
+		return nil
+	}
+	if _, serr := os.Lstat(filepath.Join(env.layout().SystemdDir, unit)); errors.Is(serr, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // unitRunning reports whether systemctl is-active names a state in which
