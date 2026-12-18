@@ -43,7 +43,7 @@ func TestPKG01_CheckSaysWhatEachDriftMeansAndRerunRepairsIt(t *testing.T) {
 	for _, want := range []string{
 		"drifts: mode " + l.StateDir + ", units, unit " + UnitAgent + " failed, ip_forward\n",
 		"  mode " + l.StateDir + ": Directory " + l.StateDir + " has mode 0755; it should be 0700." + rerun + "\n",
-		"  units: The unit files in " + l.SystemdDir + " differ from the ones release " + id + " ships." + rerun + "\n",
+		"  units: The unit files in " + l.SystemdDir + " differ from the ones release " + id + " ships: " + UnitWatchdog + " is missing." + rerun + "\n",
 		"  unit " + UnitAgent + " failed: " + UnitAgent + " is not running (systemd reports failed). `journalctl -u " + UnitAgent + "` says why.\n",
 		"  ip_forward: IPv4 forwarding is off now (" + l.ProcIPForward + " reads 0), so the exit cannot forward member traffic." + rerun + "\n",
 	} {

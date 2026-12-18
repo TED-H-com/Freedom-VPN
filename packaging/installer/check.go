@@ -60,6 +60,9 @@ type CheckReport struct {
 	dirProblems       map[string]string
 	identityProblem   string
 	forwardingProblem string
+	// unitsProblem names the unit files that differ from the release's,
+	// for the units reason.
+	unitsProblem string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -190,6 +193,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 	if has {
 		if !unitsMatch(l, rep.ReleaseID) {
 			rep.Drifts = append(rep.Drifts, "units")
+			rep.unitsProblem = unitsWords(l, rep.ReleaseID)
 		}
 		target, err := filepath.EvalSymlinks(l.CurrentLink)
 		if err != nil || target != l.releaseDir(rep.ReleaseID) {

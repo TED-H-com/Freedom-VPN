@@ -79,6 +79,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 		}
 		return "Directory " + path + " has the wrong mode." + rerun
 	case d == "units":
+		if rep.unitsProblem != "" {
+			return "The unit files in " + l.SystemdDir + " differ from the ones release " + rep.ReleaseID + " ships: " + rep.unitsProblem + "." + rerun
+		}
 		return "The unit files in " + l.SystemdDir + " differ from the ones release " + rep.ReleaseID + " ships." + rerun
 	case d == "current":
 		if rep.currentProblem != "" {
@@ -242,4 +245,50 @@ func forwardingWords(l Layout) string {
 		said = append(said, l.sysctlFile()+" differs from the file install wrote, so IPv4 forwarding may be off after a reboot.")
 	}
 	return strings.Join(said, " ")
+}
+
+// unitsWords names the unit files in the systemd directory that differ from
+// the ones release id ships: missing, changed, or unreadable there, and a
+// release copy check could not read. It is empty when it finds none.
+func unitsWords(l Layout, id string) string {
+	srcDir := l.unitSourceDir(id)
+	if _, err := os.Stat(srcDir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "the release's unit folder " + srcDir + " is missing"
+		}
+		return "the release's unit folder " + srcDir + " could not be checked: " + statWords(err)
+	}
+	var missing, changed, said []string
+	for _, name := range requiredUnits {
+		raw, err := os.ReadFile(filepath.Join(srcDir, name))
+		if err != nil {
+			said = append(said, "the release's copy of "+name+" could not be read: "+fileWords(err))
+			continue
+		}
+		got, err := os.ReadFile(filepath.Join(l.SystemdDir, name))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			missing = append(missing, name)
+		case err != nil:
+			said = append(said, name+" could not be read: "+fileWords(err))
+		case string(got) != rewriteUnit(string(raw), l):
+			changed = append(changed, name)
+		}
+	}
+	var out []string
+	if len(missing) > 0 {
+		out = append(out, andList(missing)+pick(len(missing), " is missing", " are missing"))
+	}
+	if len(changed) > 0 {
+		out = append(out, andList(changed)+pick(len(changed), " was changed", " were changed"))
+	}
+	return strings.Join(append(out, said...), "; ")
+}
+
+// pick returns one when n is 1 and many otherwise.
+func pick(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
