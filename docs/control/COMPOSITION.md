@@ -170,12 +170,23 @@ that passes but can leave the host without verified TLS carries the warning a
 start logs. Control also reads the identity provider's discovery document and
 names an issuer that does not match `oidc_issuer`, an HTTP error, a document
 that is not JSON or a certificate this host does not trust. The worker never
-reaches the identity provider. A file or setting that failed its own check skips
-the connection that needs it. `db.Ping` and `auth.CheckIssuer` make the
+reaches the identity provider. The worker also reads NetBird's group list
+once with the token its member and node jobs call NetBird with, from
+`members_config_file` and `nodes_config_file`, in one line when the two name
+the same server, account and token file; control makes no NetBird call. A
+failure says why in words (a token NetBird refused, a server with no group
+list, no answer, a certificate this host does not trust) and never prints the
+token. The worker's start does not call NetBird, so the count then says that
+it starts and that its NetBird jobs fail until the check passes. A file or
+setting that failed its own check skips the connection that needs it.
+`db.Ping`, `auth.CheckIssuer` and the NetBird client's `CheckAccess` make the
 connections; `TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot`,
 `TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot`,
+`TestAT28_CheckAccessOnlyReadsTheGroupList`,
+`TestAT28_NetBirdCheckReadsTheGroupListAndSaysWhyNot`,
+`TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart`,
 `TestAPI01_ControlCheckConnectionsReachesTheDatabaseAndTheIdentityProvider`,
-`TestAPI01_WorkerCheckConnectionsReachesOnlyTheDatabase`,
+`TestAPI01_WorkerCheckConnectionsReachesTheDatabaseAndNetBird`,
 `TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` and
 `TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging` run them
 against fake servers on loopback ports.

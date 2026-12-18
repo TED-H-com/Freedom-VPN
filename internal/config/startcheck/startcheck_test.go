@@ -43,6 +43,46 @@ func TestAPI01_WritePrintsOneLinePerSettingAndCountsFailures(t *testing.T) {
 	}
 }
 
+// TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart counts a failed check
+// with Later as one the program starts without: the count says the program
+// starts and what does not work, or, beside a check that stops the start,
+// how many stop it. The same Later from two checks is said once; a passing or
+// skipped check with Later changes nothing.
+func TestAPI01_WriteSaysWhetherAFailedCheckStopsTheStart(t *testing.T) {
+	refused := errors.New("TEST ONLY refused")
+	later := func(setting string, err error) Result {
+		r := Run(setting, func() error { return err })
+		r.Later = "TEST ONLY jobs fail"
+		return r
+	}
+	stops := Run("database", func() error { return refused })
+	for _, tc := range []struct {
+		name    string
+		results []Result
+		want    string
+	}{
+		{"only later", []Result{later("A", refused), later("B", nil), {Setting: "C", Skip: "TEST ONLY", Later: "TEST ONLY other"}},
+			"1 of 2 checks failed; fvpn-test starts, but until it passes, TEST ONLY jobs fail.\n"},
+		{"two later", []Result{later("A", refused), later("B", refused)},
+			"2 of 2 checks failed; fvpn-test starts, but until they pass, TEST ONLY jobs fail.\n"},
+		{"one of each", []Result{stops, later("A", refused)},
+			"2 of 2 checks failed; fvpn-test does not start until 1 of them passes, and until the other passes, TEST ONLY jobs fail.\n"},
+		{"two stop, two later", []Result{stops, stops, later("A", refused), later("B", refused)},
+			"4 of 4 checks failed; fvpn-test does not start until 2 of them pass, and until the others pass, TEST ONLY jobs fail.\n"},
+		{"only stopping", []Result{stops, later("A", nil)},
+			"1 of 2 checks failed; fvpn-test does not start until they pass.\n"},
+	} {
+		var out bytes.Buffer
+		failed, err := Write(&out, "fvpn-test", tc.results, "")
+		if err != nil || !strings.HasSuffix(out.String(), "\n"+tc.want) {
+			t.Fatalf("%s: failed = %d, err = %v, output:\n%s\nwant it to end with %q", tc.name, failed, err, out.String(), tc.want)
+		}
+		if strings.Count(out.String(), "TEST ONLY refused") != failed {
+			t.Fatalf("%s: output:\n%s", tc.name, out.String())
+		}
+	}
+}
+
 // TestAPI01_DetailIsOneBoundedLine keeps a loader's reason on its line: line
 // breaks and control characters become one space, and a long reason stops at
 // DetailRunes.

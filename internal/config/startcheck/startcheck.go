@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,12 +20,17 @@ import (
 
 // Result is one check: the setting it covers and, when it failed, why. A
 // non-empty Skip says why the check did not apply. Note is printed after a
-// check that passed but leaves something for the operator to know.
+// check that passed but leaves something for the operator to know. Later is
+// set on a check of a connection the program's start does not make: the
+// program still starts when it fails, and Later says what does not work
+// meanwhile, such as "its jobs that call NetBird fail". A failed check
+// without Later stops the start.
 type Result struct {
 	Setting string
 	Skip    string
 	Err     error
 	Note    string
+	Later   string
 }
 
 // Run runs check for setting. A panic in check is a failure, not a crash, so
@@ -84,11 +90,14 @@ func Detail(err error) string {
 
 // Write prints a heading naming program, one line per result, a count of the
 // failures and notChecked, the line that says what the check does not reach.
-// It returns how many checks failed.
+// The count says whether program starts: a failed check without Later stops
+// it, and each failed check with Later lets it start but says what does not
+// work until that check passes. It returns how many checks failed.
 func Write(w io.Writer, program string, results []Result, notChecked string) (int, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s configuration check\n", program)
-	failed, ran := 0, 0
+	failed, ran, stopping := 0, 0, 0
+	var later []string
 	for _, r := range results {
 		switch {
 		case r.Skip != "":
@@ -96,6 +105,11 @@ func Write(w io.Writer, program string, results []Result, notChecked string) (in
 		case r.Err != nil:
 			failed++
 			ran++
+			if r.Later == "" {
+				stopping++
+			} else if !slices.Contains(later, r.Later) {
+				later = append(later, r.Later)
+			}
 			// A loader's error often names the setting itself; say it once.
 			fmt.Fprintf(&b, "FAIL  %s: %s\n", r.Setting, strings.TrimPrefix(Detail(r.Err), r.Setting+": "))
 		case r.Note != "":
@@ -106,14 +120,28 @@ func Write(w io.Writer, program string, results []Result, notChecked string) (in
 			fmt.Fprintf(&b, "ok    %s\n", r.Setting)
 		}
 	}
-	if failed == 0 {
+	switch {
+	case failed == 0:
 		fmt.Fprintf(&b, "All %d checks passed.\n", ran)
-	} else {
+	case stopping == failed:
 		fmt.Fprintf(&b, "%d of %d checks failed; %s does not start until they pass.\n", failed, ran, program)
+	case stopping == 0:
+		fmt.Fprintf(&b, "%d of %d checks failed; %s starts, but until %s, %s.\n", failed, ran, program, passes(failed, "it passes", "they pass"), strings.Join(later, " and "))
+	default:
+		fmt.Fprintf(&b, "%d of %d checks failed; %s does not start until %s, and until %s, %s.\n", failed, ran, program,
+			passes(stopping, "1 of them passes", fmt.Sprintf("%d of them pass", stopping)), passes(failed-stopping, "the other passes", "the others pass"), strings.Join(later, " and "))
 	}
 	if notChecked != "" {
 		fmt.Fprintf(&b, "%s\n", notChecked)
 	}
 	_, err := io.WriteString(w, b.String())
 	return failed, err
+}
+
+// passes is one when n is 1 and many otherwise.
+func passes(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }

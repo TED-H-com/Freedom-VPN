@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
@@ -17,15 +18,34 @@ const CheckNotReached = "Not checked: the database, NetBird, Stripe and the thre
 
 // CheckConnectionsNotReached says what CheckConnections does not reach
 // either: the worker reaches these only when it runs jobs.
-const CheckConnectionsNotReached = "Not checked: NetBird, Stripe and the threat feeds, which only a real start reaches."
+const CheckConnectionsNotReached = "Not checked: Stripe and the threat feeds, which only a real start reaches."
+
+// NetBirdLater is what does not work while the worker's NetBird check fails:
+// its start does not call NetBird, but its member and node jobs do.
+const NetBirdLater = "its jobs that call NetBird fail, so new devices, access changes and exit publishing wait"
 
 // CheckConnections makes the connection the worker's startup makes before it
 // runs jobs: it connects to the database and closes the connection, reading
-// and writing nothing. A database URL file that fails its own check skips it.
-// The worker never reaches the identity provider. fvpn-worker
-// -check-connections prints the result after CheckConfig's.
-func CheckConnections(ctx context.Context, c config.Config) []startcheck.Result {
-	return []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+// and writing nothing. It also reads NetBird's group list with the NetBird
+// settings of members_config_file and of nodes_config_file, once when both
+// name the same settings, which the worker's member and node jobs call
+// NetBird with; that changes nothing in NetBird either, and a failure there
+// leaves the start to go ahead, so its line says what waits instead. A file
+// or setting that failed its own check skips the connection that needs it.
+// The worker never reaches the identity provider. client reaches NetBird; nil
+// uses the client a start uses. fvpn-worker -check-connections prints the
+// results after CheckConfig's.
+func CheckConnections(ctx context.Context, c config.Config, client *http.Client) []startcheck.Result {
+	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+	members := startcheck.NetBirdFile{Setting: "members_config_file"}
+	if m, e := config.LoadMembersForIssuer(c.MembersConfigFile, c.OIDCIssuer); e == nil {
+		members = startcheck.NetBirdFile{Setting: members.Setting, Loaded: true, URL: m.NetBirdURL, Deployment: m.NetBirdDeployment, TokenFile: m.NetBirdTokenFile}
+	}
+	nodes := startcheck.NetBirdFile{Setting: "nodes_config_file"}
+	if n, e := config.LoadNodes(c.NodesConfigFile); e == nil {
+		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile}
+	}
+	return append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, client, NetBirdLater)...)
 }
 
 // checkVaultTimeout bounds how long a check waits for a signing vault's

@@ -46,7 +46,10 @@ and prints one JSON status line. When a NetBird call fails, `netbird.Words`
 makes its last line say what NetBird answered and which setting to look at,
 then the category and HTTP status in brackets, for example
 `fvpn-netbird-bootstrap: NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)`.
-`fvpn-netbird-inventory` does the same. The `access` step takes each resolver as
+`fvpn-netbird-inventory` does the same, and so does
+`fvpn-worker -check-connections`, which reads the group list once with the
+adapter's `CheckAccess` and changes nothing. The `access` step takes each
+resolver as
 `PEER_ID=OVERLAY_IP` and the ops ports explicitly, and fills the paid groups
 from `KnownPaidGroups`: the `paid:` group bindings this deployment has already
 confirmed by read-back. It refuses to run before the worker has created any
