@@ -113,11 +113,17 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(screen.getByTestId('desired-config-gen')).toHaveTextContent('128');
 
     // 1. Save patch -> shows "已儲存，等待套用"
+    await user.clear(screen.getByTestId('edit-node-notes'));
+    await user.type(screen.getByTestId('edit-node-notes'), 'Rack 3');
     await user.click(screen.getByTestId('save-node-patch-btn'));
     const savedBanner = await screen.findByTestId('saved-pending-apply-banner');
     expect(savedBanner).toHaveTextContent('已儲存，等待套用');
 
     // 2. Simulate concurrent edit 412 conflict -> shows ConflictDialog
+    await waitFor(() =>
+      expect(screen.getByTestId('edit-node-notes')).toHaveValue('Rack 3'),
+    );
+    await user.type(screen.getByTestId('edit-node-notes'), ' and 4');
     await user.click(screen.getByTestId('simulate-conflict-btn'));
     const conflictDialog = await screen.findByTestId('conflict-dialog');
     expect(conflictDialog).toBeInTheDocument();
