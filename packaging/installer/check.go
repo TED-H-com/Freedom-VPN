@@ -240,7 +240,7 @@ func readUpdaterStatus(ctx context.Context, env *Env, seeded bool) (*UpdaterStat
 	if st.CurrentReleaseID != "" {
 		id, err := uuid.Parse(st.CurrentReleaseID)
 		if err != nil || id == uuid.Nil || id.String() != st.CurrentReleaseID {
-			return nil, fmt.Errorf("invalid current release in updater status")
+			return nil, errStatusRelease
 		}
 	}
 	return &st, nil

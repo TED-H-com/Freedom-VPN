@@ -130,10 +130,10 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	cur, has := readInstalled(l)
 	id := verified.Manifest.ReleaseId.String()
 	if has && cur.ReleaseID == id && cur.ManifestSHA256 != verified.SHA {
-		return nil, errf(ExitFailed, "IMMUTABLE", "release %s is already installed with a different manifest", id)
+		return nil, errf(ExitFailed, "IMMUTABLE", "%s", immutableWords(id, cur.ManifestSHA256, verified.SHA))
 	}
 	if has && cur.ReleaseID != id && seqCmp(cur.ReleaseSequence, verified.Manifest.ReleaseSequence.String()) >= 0 {
-		return nil, errf(ExitFailed, "DOWNGRADE", "refusing to replace release %s with %s", cur.ReleaseID, id)
+		return nil, errf(ExitFailed, "DOWNGRADE", "%s", downgradeWords(cur.ReleaseID, cur.ReleaseSequence, id, verified.Manifest.ReleaseSequence.String()))
 	}
 	same := has && cur.ReleaseID == id && cur.ManifestSHA256 == verified.SHA
 	agentMatches := agentConfigMatch(l, req, verified)

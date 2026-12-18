@@ -399,6 +399,8 @@ A refusal is one line on stderr, `<code>: <words>`, and the exit status above. I
 - `--server-ca`, the token file, `--manifest`, `--trust` and `--artifact` refusals give the path, the flag and why: no such file, permission denied, a directory, a symlink, not a regular file, no PEM certificate, or the token file's mode. A token file prepared for first boot is named `(first boot)`. The token is never read into a message.
 - A manifest refusal says whether no key in `--trust` trusts its signer now, its signature does not verify, it is not a signed release manifest, its `release_id` is not a UUID or a component version is not a pin. An archive refusal says whether the manifest lists no Ubuntu 24.04 archive for the host's architecture or the archive's size or SHA-256 differs from the manifest.
 - With no `--token-file` and no terminal, `install` says that `--token-file` is not set and there is no terminal to type the enrollment token into.
+- An `upgrade` refused as `DOWNGRADE` names both releases and their sequences and says whether the new sequence is lower or the same. `IMMUTABLE` names the release and both manifest SHA-256 digests. `installed_state` says which record could not be read or which records disagree (`installed.json`, the `current` link or the update journal) and that nothing was staged. When `fvpn-updater status` fails, the line gives the command to run to see why.
+- An `upgrade` that cannot stage says which directory or file it could not create or write and why, for example a full disk or a read-only file system. One that stages but cannot start the updater says that the release is staged and that `fvpn-updater status` says what the updater did with it.
 
 ## Host-safety checks (§6.3)
 
