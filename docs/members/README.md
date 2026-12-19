@@ -567,6 +567,17 @@ runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.js
   and exits `1`. Every operator command that opens the database, `fvpn-migrate`
   included, says it the same way; `fvpn-control -check-connections` gives the
   same reason for the services.
+- When it cannot use a file it reads before the database, it names the flag or
+  the setting that names the file and says why, for example
+  `cannot open the member configuration file named in members_config_file: there is no file there`
+  or
+  `cannot use the configuration file named by -config: it is not valid JSON (at byte 2)`,
+  and exits `1`. It never prints the file's path or what the file holds.
+  `fvpn-fup-admin`, `fvpn-usage-admin`, `fvpn-billing-inventory`,
+  `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap` and `fvpn-retention-purge`
+  say it the same way. The services keep the short fixed text, such as
+  `members_config_file: cannot open member configuration`, in their logs and in
+  `-check-config`.
 - `-reason` is required, up to 500 characters, but it is not recorded: the
   audit event records only that the account closed, and the request record
   keeps a hash of the reason. Keep the reason in your own ticket.

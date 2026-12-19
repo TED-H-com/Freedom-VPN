@@ -31,17 +31,17 @@ func LoadPolicies(path string) (PoliciesConfig, error) {
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("cannot open policies configuration")}
+		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: fileFailed("cannot open policies configuration", "policies configuration", "policies_config_file", stepOpen, err, nil, 1<<20)}
 	}
 	defer f.Close()
 	d := json.NewDecoder(io.LimitReader(f, 1<<20))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&c); err != nil {
-		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("invalid policies configuration file")}
+		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: fileFailed("invalid policies configuration file", "policies configuration", "policies_config_file", stepDecode, err, f, 1<<20)}
 	}
 	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("trailing policies configuration data")}
+	if err := d.Decode(&extra); err != io.EOF {
+		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: fileFailed("trailing policies configuration data", "policies configuration", "policies_config_file", stepTrailing, err, f, 1<<20)}
 	}
 	if err := c.Validate(); err != nil {
 		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: err}

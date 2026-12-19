@@ -160,7 +160,7 @@ func finish(w io.Writer, err error) int {
 		fmt.Fprintln(w, usage)
 		return 0
 	}
-	fmt.Fprintf(w, "fvpn-billing-inventory: %s\n", billing.Words(err))
+	fmt.Fprintf(w, "fvpn-billing-inventory: %s\n", config.WordsIn(billing.Words(err), err))
 	var u usageError
 	switch {
 	case errors.As(err, &u):
@@ -564,7 +564,7 @@ func openSource(ctx context.Context, configFile string, replay bool) (source, fu
 	if err != nil {
 		return nil, nil, errors.New("cannot build the Stripe client from the members configuration")
 	}
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -157,7 +157,7 @@ func TestCLI_ExitStatus(t *testing.T) {
 		{"help", "usage: fvpn-usage-admin -config FILE", 0},
 		{"-config " + missing, "fvpn-usage-admin: a subcommand is required", 2},
 		{"-config " + missing + " freeze --nope", "fvpn-usage-admin: freeze: flag provided but not defined: -nope\nusage: fvpn-usage-admin", 2},
-		{"-config " + missing + " recovery-status", "fvpn-usage-admin: cannot open configuration\n", 1},
+		{"-config " + missing + " recovery-status", "fvpn-usage-admin: cannot open the configuration file named by -config: there is no file there\n", 1},
 	} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCLI_ExitStatus$")
 		cmd.Env = append(os.Environ(), "FVPN_USAGE_ADMIN_TEST_ARGS="+tc.args)

@@ -68,7 +68,7 @@ func finish(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, usage)
 		return 0
 	}
-	fmt.Fprintf(stderr, "fvpn-netbird-bootstrap: %s\n", netbird.Words(err))
+	fmt.Fprintf(stderr, "fvpn-netbird-bootstrap: %s\n", config.WordsIn(netbird.Words(err), err))
 	var u usageError
 	if errors.As(err, &u) {
 		fmt.Fprintln(stderr, usage)
@@ -234,7 +234,7 @@ func openClient(ctx context.Context, configFile string) (bootstrapper, func(), e
 	if err := token.Problem(); err != nil {
 		return nil, nil, fmt.Errorf("cannot read NetBird token in netbird_token_file: %w", err)
 	}
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {
 		return nil, nil, err
 	}

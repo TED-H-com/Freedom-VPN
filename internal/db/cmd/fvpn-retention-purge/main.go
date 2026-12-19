@@ -121,19 +121,29 @@ func main() {
 	err := run(ctx, os.Args[1:], os.Stdout, time.Now(), openPool)
 	cancel()
 	stop()
-	if err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(os.Stderr, usageText)
-			return
-		}
-		fmt.Fprintf(os.Stderr, "fvpn-retention-purge: %v\n", err)
-		var u usageError
-		if errors.As(err, &u) {
-			fmt.Fprintln(os.Stderr, usageText)
-			os.Exit(2)
-		}
-		os.Exit(1)
+	if code := finish(os.Stderr, err); code != 0 {
+		os.Exit(code)
 	}
+}
+
+// finish prints what stopped the run, with a configuration or secret file it
+// could not use said in words, and returns the exit status: 0 for none or
+// -h, 2 for a usage mistake, 1 otherwise.
+func finish(stderr io.Writer, err error) int {
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stderr, usageText)
+		return 0
+	}
+	fmt.Fprintf(stderr, "fvpn-retention-purge: %s\n", config.Words(err))
+	var u usageError
+	if errors.As(err, &u) {
+		fmt.Fprintln(stderr, usageText)
+		return 2
+	}
+	return 1
 }
 
 // runContext bounds a run by runLimit, the limit its messages name.
@@ -387,7 +397,7 @@ func (p poolPurger) Purge(ctx context.Context, target string, cutoff time.Time, 
 }
 
 func openPool(ctx context.Context, c config.Config) (purger, func(), error) {
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {
 		return nil, nil, err
 	}

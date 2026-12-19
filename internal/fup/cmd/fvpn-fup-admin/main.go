@@ -104,20 +104,29 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, openStore, time.Now)
 	cancel()
+	if code := finish(os.Stderr, err); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// finish prints what stopped the command, with a configuration or secret
+// file it could not use said in words, and returns the exit status: 0 for
+// none or -h, 2 for a usage mistake, 1 otherwise.
+func finish(stderr io.Writer, err error) int {
 	if err == nil {
-		return
+		return 0
 	}
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, usage)
-		return
+		fmt.Fprintln(stderr, usage)
+		return 0
 	}
-	fmt.Fprintf(os.Stderr, "fvpn-fup-admin: %v\n", err)
+	fmt.Fprintf(stderr, "fvpn-fup-admin: %s\n", config.Words(err))
 	var u usageError
 	if errors.As(err, &u) {
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+		fmt.Fprintln(stderr, usage)
+		return 2
 	}
-	os.Exit(1)
+	return 1
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, open opener, clock func() time.Time) error {
@@ -541,7 +550,7 @@ func openStore(ctx context.Context, configFile string) (store, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -49,17 +49,17 @@ func LoadNodes(path string) (Nodes, error) {
 	c := Nodes{InstallerSeconds: 900, PreinstalledSeconds: 604800}
 	f, e := os.Open(path)
 	if e != nil {
-		return c, errors.New("node configuration required")
+		return c, fileFailed("node configuration required", "node configuration", "nodes_config_file", stepOpen, e, nil, 65537)
 	}
 	defer f.Close()
 	d := json.NewDecoder(io.LimitReader(f, 65537))
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil {
-		return c, errors.New("invalid node configuration")
+	if e := d.Decode(&c); e != nil {
+		return c, fileFailed("invalid node configuration", "node configuration", "nodes_config_file", stepDecode, e, f, 65537)
 	}
 	var tail any
-	if d.Decode(&tail) != io.EOF {
-		return c, errors.New("invalid node configuration trailer")
+	if e := d.Decode(&tail); e != io.EOF {
+		return c, fileFailed("invalid node configuration trailer", "node configuration", "nodes_config_file", stepTrailing, e, f, 65537)
 	}
 	return c, c.Validate()
 }

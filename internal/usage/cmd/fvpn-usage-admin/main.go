@@ -116,27 +116,37 @@ func subcommandNames() string {
 func main() {
 	ctx := context.Background()
 	err := runMain(ctx, os.Args[1:], os.Stdout)
+	if code := finish(os.Stderr, err); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// finish prints what stopped the command, with a configuration or secret
+// file it could not use said in words, and returns the exit status: 0 for
+// none or -h, 2 for a usage mistake, 3 for recovery-status not ready or a
+// rebuild still pending, 1 otherwise.
+func finish(stderr io.Writer, err error) int {
 	if err == nil {
-		return
+		return 0
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		// stdout carries only JSON results, as with the other operator
 		// commands' help.
-		fmt.Fprintln(os.Stderr, usageText)
-		return
+		fmt.Fprintln(stderr, usageText)
+		return 0
 	}
-	fmt.Fprintf(os.Stderr, "fvpn-usage-admin: %v\n", err)
+	fmt.Fprintf(stderr, "fvpn-usage-admin: %s\n", config.Words(err))
 	var mistake usageError
 	if errors.As(err, &mistake) {
-		fmt.Fprintln(os.Stderr, usageText)
-		os.Exit(2)
+		fmt.Fprintln(stderr, usageText)
+		return 2
 	}
 	var notReady *notReadyError
 	var pending *rebuildPendingError
 	if errors.As(err, &notReady) || errors.As(err, &pending) {
-		os.Exit(3)
+		return 3
 	}
-	os.Exit(1)
+	return 1
 }
 
 func runMain(ctx context.Context, args []string, stdout io.Writer) error {
@@ -164,10 +174,13 @@ func runMain(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	uCfg, err := config.LoadUsage(usagePath)
 	if err != nil {
+		if *usageConfigFile != "" {
+			return config.NamedBy(err, "-usage-config")
+		}
 		return err
 	}
 
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {
 		return err
 	}
