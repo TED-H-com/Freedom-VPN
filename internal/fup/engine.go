@@ -32,6 +32,10 @@ var (
 	// RevokeOverride run after they commit. The override or its revocation and its
 	// audit event are already recorded; only the member's new evaluation is missing.
 	ErrRecomputeFailed = errors.New("fup: override change recorded, but recomputing the member's fair-use state failed")
+	// ErrNoActiveFairUsePolicy is returned by Compute when no fair_use policy
+	// definition has an active revision, so there are no tiers to place the
+	// member in. Compute has written nothing when it returns it.
+	ErrNoActiveFairUsePolicy = errors.New("fup: no fair_use policy revision is active")
 )
 
 // EnforcedState describes the internal state stored in `fup_member_states.enforced_state`.
@@ -1549,6 +1553,9 @@ func (r *pgMemberPolicyReader) GetMemberFairUsePolicy(ctx context.Context, membe
 		ORDER BY pd.updated_at DESC
 		LIMIT 1
 	`).Scan(&revID, &rawPayload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MemberPolicyContext{}, ErrNoActiveFairUsePolicy
+	}
 	if err != nil {
 		return MemberPolicyContext{}, fmt.Errorf("fup: query active fair_use policy revision: %w", err)
 	}

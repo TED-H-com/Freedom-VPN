@@ -287,16 +287,49 @@ func inForce(ovs []fup.MemberOverride, now time.Time) *fup.MemberOverride {
 	return nil
 }
 
-// recomputeCause is the recompute's own error inside an ErrRecomputeFailed.
+// recomputeCause is the recompute's own error inside an ErrRecomputeFailed,
+// said in words when no fair_use policy revision is active.
 func recomputeCause(err error) error {
 	if w, ok := err.(interface{ Unwrap() []error }); ok {
 		for _, e := range w.Unwrap() {
 			if !errors.Is(e, fup.ErrRecomputeFailed) {
-				return e
+				return policyWords(e)
 			}
 		}
 	}
+	return policyWords(err)
+}
+
+// noPolicy says that no fair_use policy revision is active in place of the
+// engine's own text, and keeps that error in the chain.
+type noPolicy struct{ err error }
+
+func (n noPolicy) Error() string {
+	return "no fair-use policy is active, so there are no tiers to place the member in"
+}
+
+func (n noPolicy) Unwrap() error { return n.err }
+
+// activateFirst is the step recompute waits for while no fair_use policy
+// revision is active.
+const activateFirst = "activate a fair-use policy on the admin portal's Plans & Fair Use page, then "
+
+// policyWords returns err said in words when it is the engine's
+// ErrNoActiveFairUsePolicy, and err as it is otherwise.
+func policyWords(err error) error {
+	if errors.Is(err, fup.ErrNoActiveFairUsePolicy) {
+		return noPolicy{err}
+	}
 	return err
+}
+
+// firstStep is what to do before recompute can apply a change: activate a
+// fair-use policy while none is, nothing otherwise.
+func firstStep(err error) string {
+	if errors.Is(err, fup.ErrNoActiveFairUsePolicy) {
+		return activateFirst
+	}
+	return ""
 }
 
 func parseList(args []string, stdout io.Writer, clock func() time.Time) (func(context.Context, store) error, error) {
@@ -411,7 +444,7 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 		}
 		if err != nil {
 			return fmt.Errorf("override %s is recorded, but recomputing the member's fair-use state failed: %w; "+
-				"run recompute for this member to apply it", ov.ID, recomputeCause(err))
+				"%srun recompute for this member to apply it", ov.ID, recomputeCause(err), firstStep(err))
 		}
 		if eval != nil && eval.Mode != api.FairUsePayloadModeEnforce {
 			fmt.Fprintf(stderr, "fair-use mode is %s: the override is recorded and audited, but nodes do not shape by it until the mode is enforce\n", eval.Mode)
@@ -457,7 +490,7 @@ func parseRevoke(args []string, stdout, stderr io.Writer, clock func() time.Time
 				return werr
 			}
 			return fmt.Errorf("override %s is revoked, but recomputing the member's fair-use state failed: %w; "+
-				"run recompute for this member to apply the revocation", in.OverrideID, recomputeCause(err))
+				"%srun recompute for this member to apply the revocation", in.OverrideID, recomputeCause(err), firstStep(err))
 		}
 		if errors.Is(err, fup.ErrMemberStateNotFound) {
 			return fmt.Errorf("member %s has no unrevoked override %s", in.MemberID, in.OverrideID)
@@ -498,6 +531,9 @@ func parseRecompute(args []string, stdout io.Writer, clock func() time.Time) (fu
 			return err
 		}
 		eval, err := s.Recompute(ctx, memberID, actorID, clock().UTC())
+		if errors.Is(err, fup.ErrNoActiveFairUsePolicy) {
+			return fmt.Errorf("%w; nothing was changed; %srun recompute again", noPolicy{err}, activateFirst)
+		}
 		if err != nil {
 			return db.Advise(err, "the recompute may or may not have finished; running recompute again is safe")
 		}
