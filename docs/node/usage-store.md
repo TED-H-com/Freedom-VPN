@@ -76,7 +76,7 @@ Inside the current ledger epoch the ACK never falls. A lower watermark is accept
 
 `fvpn-agent usage snapshot` prints the ledger without writing it. It is safe while `fvpn-agent run` is serving. It does not take the node update lock (`/var/lib/vpn-node/update.lock`). It opens `state_dir/usage.db` with SQLite `mode=ro` and `query_only`, waits at most one second (`usagestore.SnapshotBusyTimeout`) if the file is busy, and reads the schema version, the cursor, the meter epochs and every unacknowledged payload in one deferred read transaction. It does not create the file, migrate it, checkpoint it, or call the upload or ACK paths.
 
-The ledger stores member and device UUIDs, period ids, decimal byte counters and the canonical event. It does not store tokens, private keys, or raw member browsing data (no DNS names, URLs or packet contents). The command does not print those either, and a failure is one fixed sentence with no stack trace and no file path.
+The ledger stores member and device UUIDs, period ids, decimal byte counters and the canonical event. It does not store tokens, private keys, or raw member browsing data (no DNS names, URLs or packet contents). The command does not print those either. A failure is one line with no stack trace and no SQLite text: it opens with the sentence in the table below, then names the file and says why in plain words, such as `cannot read /var/lib/vpn-node/state/usage.db: it is not a SQLite database. Nothing was changed.`
 
 ```text
 fvpn-agent usage snapshot -config /etc/vpn-node/agent-run.json
@@ -112,11 +112,11 @@ An installer re-run that keeps this file and incarnation should show the same ha
 | Exit | Meaning | Stderr |
 |---|---|---|
 | 0 | Snapshot on stdout | empty |
-| 1 | The snapshot was read but stdout could not be written | `fvpn-agent: usage snapshot failed` |
-| 2 | Bad invocation, or the config file is not usable | `usage: ...` or `fvpn-agent: configuration error` |
-| 3 | The usage database file is not there. Nothing is created | `fvpn-agent: usage store is absent` |
-| 4 | SQLite stayed busy for the whole one-second wait | `fvpn-agent: usage store is locked` |
-| 5 | The file is unreadable, not this schema, or fails the hash check | `fvpn-agent: usage store is corrupt` |
+| 1 | The snapshot was read but stdout could not be written | `fvpn-agent: usage snapshot failed`, then why the write failed |
+| 2 | Bad invocation, or the config file is not usable | `usage: ...` or `fvpn-agent: configuration error`, then the config path and what is wrong with it |
+| 3 | The usage database file is not there. Nothing is created | `fvpn-agent: usage store is absent`, then the path it looked at |
+| 4 | SQLite stayed busy for the whole one-second wait | `fvpn-agent: usage store is locked`, then the path and that a second run may succeed |
+| 5 | The file is unreadable, not this schema, or fails the hash check | `fvpn-agent: usage store is corrupt`, then the path and which check it failed |
 | 64 | `host_reserve_bps` is missing or zero, the same rule as `run` | the configuration sentence used by `run` |
 
 ### Lab contract
