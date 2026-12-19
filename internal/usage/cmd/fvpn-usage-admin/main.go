@@ -122,9 +122,9 @@ func main() {
 }
 
 // finish prints what stopped the command, with a configuration or secret
-// file it could not use said in words, and returns the exit status: 0 for
-// none or -h, 2 for a usage mistake, 3 for recovery-status not ready or a
-// rebuild still pending, 1 otherwise.
+// file it could not use and a database statement that failed said in words,
+// and returns the exit status: 0 for none or -h, 2 for a usage mistake, 3 for
+// recovery-status not ready or a rebuild still pending, 1 otherwise.
 func finish(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
@@ -135,7 +135,7 @@ func finish(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, usageText)
 		return 0
 	}
-	fmt.Fprintf(stderr, "fvpn-usage-admin: %s\n", config.Words(err))
+	fmt.Fprintf(stderr, "fvpn-usage-admin: %s\n", db.StatementWordsIn(config.Words(err), err, "fvpn_recovery"))
 	var mistake usageError
 	if errors.As(err, &mistake) {
 		fmt.Fprintln(stderr, usageText)
@@ -262,16 +262,31 @@ func flagError(sub string, err error) error {
 	return usageError{sub + ": " + err.Error()}
 }
 
+// What each command that changes the ledger says after its connection to the
+// database broke or ran out of time once its change may have been sent: the
+// change may or may not be kept, and how to tell or what is safe to run.
+const (
+	freezeUnsure   = "the freeze may or may not be recorded; running freeze again is safe, because it leaves a frozen ledger frozen"
+	beginUnsure    = "the recovery may or may not have begun, so run recovery-status, which reports the open recovery or says the ledger is not reconciling, before you run begin-recovery again"
+	completeUnsure = "the recovery may or may not be complete, so run recovery-status, which says the ledger is normal once the recovery is complete"
+	holdUnsure     = "the worker hold may or may not be set; running hold-worker again is safe, because it sets the hold or keeps it set"
+	releaseUnsure  = "the worker hold may or may not be cleared; running release-worker again is safe, because it clears the hold or finds it already clear"
+	adjustUnsure   = "the adjustment may or may not be recorded, so run drill-down for the member and month and look for it among the adjustments before you adjust again"
+	rebuildUnsure  = "the rebuild may or may not be queued; running rebuild-projection again is safe, because it returns the rebuild already waiting instead of queuing a second"
+)
+
 func freezeFlags(fs *flag.FlagSet) func() (command, error) {
 	actor := fs.String("actor", "", "actor UUID or identifier")
 	reason := fs.String("reason", "", "non-blank freeze reason")
 	return func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			if err := svc.FreezeIngest(ctx, *actor, *reason); err != nil {
-				return err
+				return db.Advise(err, freezeUnsure)
 			}
 			hold, err := svc.WorkerHold(ctx)
 			if err != nil {
+				// The freeze is recorded, so this read gets no advice that
+				// nothing was changed.
 				return fmt.Errorf("freeze: ledger frozen, but reading the worker hold failed: %w", err)
 			}
 			return writeJSON(stdout, map[string]any{
@@ -316,7 +331,7 @@ func beginRecoveryFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			state, err := svc.BeginRecovery(ctx, req)
 			if err != nil {
-				return err
+				return db.Advise(err, beginUnsure)
 			}
 			return writeJSON(stdout, state)
 		}, nil
@@ -328,7 +343,7 @@ func recoveryStatusFlags(*flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			report, err := svc.RecoveryReadiness(ctx)
 			if err != nil {
-				return err
+				return db.Advise(err, "")
 			}
 			if err := writeJSON(stdout, report); err != nil {
 				return err
@@ -374,7 +389,7 @@ func completeRecoveryFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			report, err := completeRecoveryWaiting(ctx, svc, req, *wait)
 			if err != nil {
-				return err
+				return db.Advise(err, completeUnsure)
 			}
 			return writeJSON(stdout, completeRecoveryOutput{Status: "normal", Actor: *actor, RecoveryCompletion: report})
 		}, nil
@@ -388,13 +403,13 @@ func workerHoldFlags(release bool) func(fs *flag.FlagSet) func() (command, error
 		reason := fs.String("reason", "", "reason; required to hold")
 		return func() (command, error) {
 			return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
-				hold := svc.HoldWorker
+				hold, unsure := svc.HoldWorker, holdUnsure
 				if release {
-					hold = svc.ReleaseWorker
+					hold, unsure = svc.ReleaseWorker, releaseUnsure
 				}
 				state, err := hold(ctx, *actor, *reason)
 				if err != nil {
-					return err
+					return db.Advise(err, unsure)
 				}
 				return writeJSON(stdout, map[string]any{"worker_hold": state})
 			}, nil
@@ -425,7 +440,7 @@ func adjustFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			adj, err := svc.CreateAdjustment(ctx, req)
 			if err != nil {
-				return err
+				return db.Advise(err, adjustUnsure)
 			}
 			return writeJSON(stdout, adj)
 		}, nil
@@ -443,7 +458,7 @@ func drillDownFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			dd, err := svc.GetMemberDrillDown(ctx, memberID, *period)
 			if err != nil {
-				return err
+				return db.Advise(err, "")
 			}
 			return writeJSON(stdout, dd)
 		}, nil
@@ -461,11 +476,12 @@ func rebuildProjectionFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			rb, err := svc.QueueProjectionRebuild(ctx, *actor, *reason)
 			if err != nil {
-				return err
+				return db.Advise(err, rebuildUnsure)
 			}
 			if *wait > 0 {
 				if rb, err = waitProjectionRebuild(ctx, svc, rb, *wait); err != nil {
-					return err
+					return fmt.Errorf("rebuild-projection: projection rebuild %s is queued, but reading its state failed: %w; "+
+						"run projection-rebuild-status --event-id %s to follow it", rb.EventID, err, rb.EventID)
 				}
 			}
 			if err := writeJSON(stdout, rb); err != nil {
@@ -486,7 +502,7 @@ func projectionRebuildStatusFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			rb, err := svc.ProjectionRebuildStatus(ctx, id)
 			if err != nil {
-				return err
+				return db.Advise(err, "")
 			}
 			if err := writeJSON(stdout, rb); err != nil {
 				return err
