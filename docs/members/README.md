@@ -567,6 +567,17 @@ runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.js
   and exits `1`. Every operator command that opens the database, `fvpn-migrate`
   included, says it the same way; `fvpn-control -check-connections` gives the
   same reason for the services.
+- When a statement fails, because the connection was lost, a new connection
+  could not be opened, or the server refused it, it says so in words instead of
+  the driver's text, which can name the database's address, role and database.
+  A refusal keeps the server's message and SQLSTATE and says what it means, for
+  example `the database role lacks that privilege` for `42501`, or
+  `the URL in database_url_file names a server that takes no changes, such as a standby; point it at the primary`
+  for `25006`. Then it says what to do: after a read, or a refusal that changed
+  nothing, `nothing was changed, so the command can be run again`; when the
+  connection was lost during `close`, the account may or may not be closed, and
+  running the same `close` again is safe, because it closes the account or says
+  it was already closed. `fvpn-fup-admin` says it the same way.
 - When it cannot use a file it reads before the database, it names the flag or
   the setting that names the file and says why, for example
   `cannot open the member configuration file named in members_config_file: there is no file there`

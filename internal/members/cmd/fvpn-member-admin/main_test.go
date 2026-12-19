@@ -27,17 +27,28 @@ type fakeStore struct {
 	closeErr      error
 	afterConflict *memberView
 	operation     uuid.UUID
+	// adminsErr, isAdminErr and memberErr are what the reads return in place
+	// of an answer.
+	adminsErr, isAdminErr, memberErr error
 }
 
 func (f *fakeStore) Admins(context.Context) ([]adminIdentity, error) {
+	if f.adminsErr != nil {
+		return nil, f.adminsErr
+	}
 	out := []adminIdentity{}
 	for id := range f.admins {
 		out = append(out, adminIdentity{ID: id, Issuer: "https://idp.example.com", ClientScope: "admin", Subject: "admin-1", CreatedAt: testNow})
 	}
 	return out, nil
 }
-func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) { return f.admins[id], nil }
+func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) {
+	return f.admins[id], f.isAdminErr
+}
 func (f *fakeStore) Member(_ context.Context, id uuid.UUID) (*memberView, error) {
+	if f.memberErr != nil {
+		return nil, f.memberErr
+	}
 	if f.closeIn != nil && f.afterConflict != nil {
 		return f.afterConflict, nil
 	}

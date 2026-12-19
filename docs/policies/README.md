@@ -249,6 +249,7 @@ runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json 
 - When a member has more than one override in force, the newest applies and `list` marks the others `superseded`. `set` says on stderr which override the new one supersedes, and `revoke` says which older override is in force again, if one is.
 - In `shadow` mode `set` says so on stderr: the override is recorded and audited, but nodes do not shape by fair-use state until the mode is `enforce` (§4).
 - The commands refuse an `-actor` that is not an administrator identity, a member that does not exist, and a `revoke` of an override that is already revoked or belongs to another member. Usage errors exit `2`; other failures exit `1`.
+- When a statement fails, because the connection to the database was lost, a new connection could not be opened, or the server refused it, the command says so in words instead of the driver's text, which can name the database's address, role and database. A refusal keeps the server's message and SQLSTATE and says what it means, such as `it waited the session's lock_timeout for a lock that another session holds` for `55P03`. Then it says what to do: after a read, or a refusal that changed nothing, `nothing was changed, so the command can be run again`; when the connection was lost during `set` or `revoke`, the change may or may not be recorded, so run `list` for the member before you try again; when it was lost during `recompute`, running `recompute` again is safe.
 
 ---
 

@@ -136,8 +136,9 @@ func main() {
 }
 
 // finish prints what stopped the command, with a configuration or secret
-// file it could not use said in words, and returns the exit status: 0 for
-// none or -h, 2 for a usage mistake, 1 otherwise.
+// file it could not use and a database statement that failed said in words,
+// and returns the exit status: 0 for none or -h, 2 for a usage mistake, 1
+// otherwise.
 func finish(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
@@ -146,7 +147,7 @@ func finish(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, usage)
 		return 0
 	}
-	fmt.Fprintf(stderr, "fvpn-member-admin: %s\n", config.Words(err))
+	fmt.Fprintf(stderr, "fvpn-member-admin: %s\n", db.StatementWordsIn(config.Words(err), err, "fvpn_control"))
 	var u usageError
 	if errors.As(err, &u) {
 		fmt.Fprintln(stderr, usage)
@@ -232,7 +233,7 @@ func parseAdmins(args []string, stdout io.Writer) (func(context.Context, store) 
 	return func(ctx context.Context, s store) error {
 		admins, err := s.Admins(ctx)
 		if err != nil {
-			return err
+			return db.Advise(err, "")
 		}
 		return writeJSON(stdout, map[string]any{"admins": admins})
 	}, nil
@@ -326,7 +327,7 @@ func parseClose(args []string, stdout, stderr io.Writer) (func(context.Context, 
 			return fmt.Errorf("member %s changed while closing; run show and check the member again", in.Member)
 		}
 		if err != nil {
-			return err
+			return db.Advise(err, "the account may or may not be closed; running the same close again is safe, because it closes the account or says it was already closed")
 		}
 		out := map[string]any{"member_id": in.Member, "status": "closed", "entitlement_revision": res.Revision, "replayed": res.Replayed}
 		if res.OperationID != nil {
@@ -348,7 +349,7 @@ func versionError(member uuid.UUID, want, have decstr.U64) error {
 func requireAdmin(ctx context.Context, s store, id uuid.UUID) error {
 	ok, err := s.IsAdmin(ctx, id)
 	if err != nil {
-		return err
+		return db.Advise(err, "")
 	}
 	if !ok {
 		return fmt.Errorf("actor %s is not an administrator identity; the admins command lists them", id)
@@ -359,7 +360,7 @@ func requireAdmin(ctx context.Context, s store, id uuid.UUID) error {
 func requireMember(ctx context.Context, s store, id uuid.UUID) (*memberView, error) {
 	m, err := s.Member(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, db.Advise(err, "")
 	}
 	if m == nil {
 		return nil, fmt.Errorf("member %s not found", id)

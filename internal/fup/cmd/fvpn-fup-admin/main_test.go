@@ -33,6 +33,9 @@ type fakeStore struct {
 	recomputeIn   []uuid.UUID
 	recomputeErr  error
 	mode          api.FairUsePayloadMode
+	// adminsErr, isAdminErr, memberErr and overridesErr are what the reads
+	// return in place of an answer.
+	adminsErr, isAdminErr, memberErr, overridesErr error
 }
 
 // recomputeFailed is the error the engine returns when the recompute after a
@@ -40,17 +43,25 @@ type fakeStore struct {
 func recomputeFailed(cause error) error { return fmt.Errorf("%w: %w", fup.ErrRecomputeFailed, cause) }
 
 func (f *fakeStore) Admins(context.Context) ([]adminIdentity, error) {
+	if f.adminsErr != nil {
+		return nil, f.adminsErr
+	}
 	out := []adminIdentity{}
 	for id := range f.admins {
 		out = append(out, adminIdentity{ID: id, Issuer: "https://idp.example.com", ClientScope: "admin", Subject: "admin-1", CreatedAt: testNow})
 	}
 	return out, nil
 }
-func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) { return f.admins[id], nil }
+func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) {
+	return f.admins[id], f.isAdminErr
+}
 func (f *fakeStore) MemberExists(_ context.Context, id uuid.UUID) (bool, error) {
-	return f.members[id], nil
+	return f.members[id], f.memberErr
 }
 func (f *fakeStore) Overrides(context.Context, uuid.UUID) ([]fup.MemberOverride, error) {
+	if f.overridesErr != nil {
+		return nil, f.overridesErr
+	}
 	return f.overrides, nil
 }
 func (f *fakeStore) Set(_ context.Context, in fup.SetOverrideInput) (*fup.MemberOverride, *fup.EvaluationResult, error) {

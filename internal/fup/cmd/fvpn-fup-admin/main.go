@@ -110,8 +110,9 @@ func main() {
 }
 
 // finish prints what stopped the command, with a configuration or secret
-// file it could not use said in words, and returns the exit status: 0 for
-// none or -h, 2 for a usage mistake, 1 otherwise.
+// file it could not use and a database statement that failed said in words,
+// and returns the exit status: 0 for none or -h, 2 for a usage mistake, 1
+// otherwise.
 func finish(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
@@ -120,7 +121,7 @@ func finish(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, usage)
 		return 0
 	}
-	fmt.Fprintf(stderr, "fvpn-fup-admin: %s\n", config.Words(err))
+	fmt.Fprintf(stderr, "fvpn-fup-admin: %s\n", db.StatementWordsIn(config.Words(err), err, "fvpn_control"))
 	var u usageError
 	if errors.As(err, &u) {
 		fmt.Fprintln(stderr, usage)
@@ -231,7 +232,7 @@ func parseAdmins(args []string, stdout io.Writer) (func(context.Context, store) 
 	return func(ctx context.Context, s store) error {
 		admins, err := s.Admins(ctx)
 		if err != nil {
-			return err
+			return db.Advise(err, "")
 		}
 		return writeJSON(stdout, map[string]any{"admins": admins})
 	}, nil
@@ -314,7 +315,7 @@ func parseList(args []string, stdout io.Writer, clock func() time.Time) (func(co
 		}
 		ovs, err := s.Overrides(ctx, memberID)
 		if err != nil {
-			return err
+			return db.Advise(err, "")
 		}
 		now := clock().UTC()
 		return writeJSON(stdout, map[string]any{"member_id": memberID, "read_at": now, "overrides": views(ovs, now)})
@@ -387,7 +388,7 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 		}
 		before, err := s.Overrides(ctx, in.MemberID)
 		if err != nil {
-			return err
+			return db.Advise(err, "")
 		}
 		replaced := inForce(before, now)
 		ov, eval, err := s.Set(ctx, in)
@@ -395,7 +396,7 @@ func parseSet(args []string, stdout, stderr io.Writer, clock func() time.Time) (
 			if err == nil {
 				err = errors.New("the fair-use engine returned no override")
 			}
-			return err
+			return db.Advise(err, "the override may or may not be recorded, so run list for the member before you set it again")
 		}
 		out := map[string]any{"override": view(*ov, now)}
 		if eval != nil {
@@ -462,7 +463,7 @@ func parseRevoke(args []string, stdout, stderr io.Writer, clock func() time.Time
 			return fmt.Errorf("member %s has no unrevoked override %s", in.MemberID, in.OverrideID)
 		}
 		if err != nil {
-			return err
+			return db.Advise(err, "the revocation may or may not be recorded, so run list for the member to see whether the override is revoked")
 		}
 		if err := writeJSON(stdout, map[string]any{"override_id": in.OverrideID, "revoked_at": in.Now, "evaluation": eval}); err != nil {
 			return err
@@ -498,7 +499,7 @@ func parseRecompute(args []string, stdout io.Writer, clock func() time.Time) (fu
 		}
 		eval, err := s.Recompute(ctx, memberID, actorID, clock().UTC())
 		if err != nil {
-			return err
+			return db.Advise(err, "the recompute may or may not have finished; running recompute again is safe")
 		}
 		return writeJSON(stdout, map[string]any{"evaluation": eval})
 	}, nil
@@ -507,7 +508,7 @@ func parseRecompute(args []string, stdout io.Writer, clock func() time.Time) (fu
 func requireAdmin(ctx context.Context, s store, id uuid.UUID) error {
 	ok, err := s.IsAdmin(ctx, id)
 	if err != nil {
-		return err
+		return db.Advise(err, "")
 	}
 	if !ok {
 		return fmt.Errorf("actor %s is not an administrator identity; the admins command lists them", id)
@@ -518,7 +519,7 @@ func requireAdmin(ctx context.Context, s store, id uuid.UUID) error {
 func requireMember(ctx context.Context, s store, id uuid.UUID) error {
 	ok, err := s.MemberExists(ctx, id)
 	if err != nil {
-		return err
+		return db.Advise(err, "")
 	}
 	if !ok {
 		return fmt.Errorf("member %s not found", id)
