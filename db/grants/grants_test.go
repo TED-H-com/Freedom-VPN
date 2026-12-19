@@ -1,6 +1,7 @@
 package grants
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -221,4 +222,14 @@ func splitStatements(script string) []string {
 		}
 	}
 	return out
+}
+
+// TestGrants_CommitErrorKeepsTheCause proves a *CommitError says it was the
+// commit and passes its cause on to errors.Is and errors.As.
+func TestGrants_CommitErrorKeepsTheCause(t *testing.T) {
+	cause := errors.New("connection reset")
+	err := error(&CommitError{Err: cause})
+	if err.Error() != "commit: connection reset" || !errors.Is(err, cause) {
+		t.Fatalf("CommitError = %q, Is(cause) = %v", err.Error(), errors.Is(err, cause))
+	}
 }

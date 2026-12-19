@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/db/grants"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
@@ -275,3 +276,99 @@ type unreadableFile struct{}
 func (unreadableFile) Stat() (fs.FileInfo, error) { return nil, fs.ErrInvalid }
 func (unreadableFile) Read([]byte) (int, error)   { return 0, errors.New("read failed") }
 func (unreadableFile) Close() error               { return nil }
+
+// TestMain_GrantsFailureNamesTheRefusalAndWhatToCheck proves a refusal while
+// the runtime grants apply keeps the line the database README quotes, adds
+// what to check for a missing role, table, column or privilege and for the
+// limits, and never prints the server's detail.
+func TestMain_GrantsFailureNamesTheRefusalAndWhatToCheck(t *testing.T) {
+	refused := func(code, message string) error {
+		return &pgconn.PgError{Code: code, Message: message, Detail: "Key (email)=(member@example.com) already exists."}
+	}
+	role := `runtime grants failed (SQLSTATE 42704): role "fvpn_backup" does not exist; nothing was changed`
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{refused("42704", `role "fvpn_backup" does not exist`),
+			role + "; the cluster administrator creates the runtime roles before the grants run, as the deployment runbook's section 3.2 shows"},
+		{&grants.CommitError{Err: refused("42704", `role "fvpn_backup" does not exist`)},
+			role + "; the cluster administrator creates the runtime roles before the grants run, as the deployment runbook's section 3.2 shows"},
+		{refused("42P01", `relation "worker_hold" does not exist`),
+			`runtime grants failed (SQLSTATE 42P01): relation "worker_hold" does not exist; nothing was changed; this release's grant file names a table or column the database lacks; run fvpn-migrate up first`},
+		{refused("42703", `column "return_to" of relation "oidc_login_flows" does not exist`),
+			`runtime grants failed (SQLSTATE 42703): column "return_to" of relation "oidc_login_flows" does not exist; nothing was changed; this release's grant file names a table or column the database lacks; run fvpn-migrate up first`},
+		{refused("42501", "permission denied for table members"),
+			"runtime grants failed (SQLSTATE 42501): permission denied for table members; nothing was changed; the role in FVPN_DATABASE_URL lacks that privilege, and fvpn-migrate runs as the role that owns the schema"},
+		{refused("55P03", "canceling statement due to lock timeout"),
+			"runtime grants failed (SQLSTATE 55P03): canceling statement due to lock timeout; nothing was changed; fvpn-migrate waits a minute for a lock that another session holds"},
+		{refused("22012", "division by zero"),
+			"runtime grants failed (SQLSTATE 22012): division by zero; nothing was changed"},
+	} {
+		got := grantsFailure(context.Background(), tc.err)
+		if got != tc.want {
+			t.Fatalf("grantsFailure = %q\nwant           %q", got, tc.want)
+		}
+		if strings.Contains(got, "example.com") {
+			t.Fatalf("grantsFailure printed the server's detail: %q", got)
+		}
+	}
+}
+
+// TestMain_GrantsFailureSaysWhenTheCommitIsUnknown proves a connection lost
+// before the commit says nothing was changed, and one lost while committing
+// says the grants are all in place or none is and that running again is safe.
+func TestMain_GrantsFailureSaysWhenTheCommitIsUnknown(t *testing.T) {
+	lost := fmt.Errorf("read: %w", io.ErrUnexpectedEOF)
+	if got, want := grantsFailure(context.Background(), lost), "runtime grants failed: the connection to the database was lost before it finished; nothing was changed"; got != want {
+		t.Fatalf("before the commit:\n%q\nwant\n%q", got, want)
+	}
+	want := "runtime grants failed: the connection to the database was lost before it finished; the database did not confirm the commit, so either every grant in the file is in place or none is, and running fvpn-migrate grants again is safe"
+	if got := grantsFailure(context.Background(), &grants.CommitError{Err: lost}); got != want {
+		t.Fatalf("at the commit:\n%q\nwant\n%q", got, want)
+	}
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if got, want := grantsFailure(stopped, context.Canceled), "runtime grants failed: it was interrupted before it finished; nothing was changed"; got != want {
+		t.Fatalf("interrupted:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// TestMain_GrantsBlockedWhilePendingOrAhead proves the runtime grants are
+// refused while any of this release's migrations is pending, naming them, and
+// when the database records a migration newer than this release carries, and
+// run otherwise.
+func TestMain_GrantsBlockedWhilePendingOrAhead(t *testing.T) {
+	for _, s := range []db.MigrationState{state([]int64{1, 2}, nil, 2), state([]int64{1}, nil, 1)} {
+		if got := grantsBlocked(s); got != "" {
+			t.Fatalf("a database migrated to this release is blocked: %q", got)
+		}
+	}
+	tail := ", and its grant file is written for the schema they make; run fvpn-migrate up first; no grant was changed"
+	for _, tc := range []struct {
+		s    db.MigrationState
+		want string
+	}{
+		{state([]int64{1, 2}, []int64{3}, 2), "runtime grants failed: this release's migration 00003 is not applied" + tail},
+		{state([]int64{1}, []int64{2, 3}, 1), "runtime grants failed: this release's migrations 00002 and 00003 are not applied" + tail},
+		{state([]int64{1}, []int64{2, 3, 4}, 1), "runtime grants failed: this release's migrations 00002, 00003 and 00004 are not applied" + tail},
+		{state(nil, []int64{1, 2, 3, 200}, 0), "runtime grants failed: 4 of this release's migrations are not applied, 00001 the oldest and 00200 the newest" + tail},
+		{state([]int64{1, 3}, []int64{2}, 3), "runtime grants failed: this release's migration 00002 is not applied" + tail},
+		{state([]int64{1}, []int64{2}, 9), "runtime grants failed: this release's migration 00002 is not applied" + tail},
+		{state([]int64{1, 2}, nil, 160), "runtime grants failed: the database records migration 00160, newer than this release's newest, 00002; this release's grant file would take the runtime roles' privileges on the tables it does not know, so run fvpn-migrate grants from the release that carries 00160; no grant was changed"},
+	} {
+		if got := grantsBlocked(tc.s); got != tc.want {
+			t.Fatalf("grantsBlocked:\n%q\nwant\n%q", got, tc.want)
+		}
+	}
+}
+
+// TestMain_ReadBackFailureSaysTheGrantsWereApplied proves a read-back that
+// fails says the grants are in place, what it could not read and why.
+func TestMain_ReadBackFailureSaysTheGrantsWereApplied(t *testing.T) {
+	err := &pgconn.PgError{Code: "57014", Message: "canceling statement due to statement timeout"}
+	want := "runtime grant read-back failed: the runtime grants were applied, but fvpn-migrate could not read how many tables fvpn_worker reaches: the database refused it: canceling statement due to statement timeout (SQLSTATE 57014); fvpn-migrate stops a statement that runs longer than 5 minutes"
+	if got := readBackFailure(context.Background(), "how many tables fvpn_worker reaches", err); got != want {
+		t.Fatalf("readBackFailure:\n%q\nwant\n%q", got, want)
+	}
+}

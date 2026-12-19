@@ -57,7 +57,8 @@ func Statements() ([]Statement, error) {
 }
 
 // Apply runs RuntimeSQL in one transaction. The caller must own the schema and the
-// tables (fvpn_migrator) and the roles must exist; any error rolls everything back.
+// tables (fvpn_migrator) and the roles must exist; any error before the commit rolls
+// everything back, and a failed commit is a *CommitError.
 func Apply(ctx context.Context, pool *pgxpool.Pool) error {
 	return ApplySQL(ctx, pool, RuntimeSQL)
 }
@@ -79,7 +80,8 @@ func roleReadsAllData(ctx context.Context, pool *pgxpool.Pool, role string) (boo
 }
 
 // ApplySQL runs a grant script, such as RuntimeSQL with substituted role names, in
-// one transaction.
+// one transaction. An error before the commit leaves nothing applied; a failed
+// commit comes back as a *CommitError.
 func ApplySQL(ctx context.Context, pool *pgxpool.Pool, script string) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -89,5 +91,19 @@ func ApplySQL(ctx context.Context, pool *pgxpool.Pool, script string) error {
 	if _, err = tx.Exec(ctx, script, pgx.QueryExecModeSimpleProtocol); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return &CommitError{Err: err}
+	}
+	return nil
 }
+
+// CommitError is what ApplySQL returns when the database did not confirm the
+// commit. When the server refused the commit, errors.As finds its
+// *pgconn.PgError and nothing was applied. Otherwise, such as when the
+// connection was lost while committing, the script may or may not be in place;
+// it is one transaction, so it is all of it or none.
+type CommitError struct{ Err error }
+
+func (e *CommitError) Error() string { return "commit: " + e.Err.Error() }
+
+func (e *CommitError) Unwrap() error { return e.Err }

@@ -46,9 +46,23 @@ statement to run on standard error, and logical exports as `fvpn_backup` cannot 
 the tables until it is in place. The runtime grants themselves were applied, so the
 command still exits 0; read that line rather than the exit status.
 
-A missing role, or any other error, rolls the whole file back and is printed with
-its SQLSTATE, for example `runtime grants failed (SQLSTATE 42704): role
-"fvpn_backup" does not exist; nothing was changed`. Reapplying the file is safe:
+Before it runs the file, the command reads which migrations the database records.
+While any of this release's migrations is pending, it changes no grant and says to
+run `fvpn-migrate up` first, because the file is written for the schema they make.
+When the database records a migration newer than this release carries, it changes
+no grant either: the file's opening revoke would take the runtime roles'
+privileges on the tables this release does not know, so run `fvpn-migrate grants`
+from the release that carries that migration.
+
+A missing role, or any other refusal from the server, rolls the whole file back and
+is printed with its SQLSTATE and what to check, for example `runtime grants failed
+(SQLSTATE 42704): role "fvpn_backup" does not exist; nothing was changed`, followed
+by a note that the cluster administrator creates the runtime roles first. A lost
+connection or an interruption before the commit also changes nothing. When the
+database does not confirm the commit, the command says that every grant in the
+file is in place or none is. If the grants were applied but the table counts or
+the `pg_read_all_data` line could not be read back, it says which and why, and
+exits 1. Reapplying the file is safe:
 it first revokes every table, sequence and function privilege the roles hold in
 the public schema, so it also removes the staging grants, and then grants the same
 set again. Run it after each migration run, because a new table gets no runtime

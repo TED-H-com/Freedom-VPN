@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/db/grants"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
@@ -41,13 +42,8 @@ func reason(ctx context.Context, err error) string {
 	var server *pgconn.PgError
 	if errors.As(err, &server) {
 		s := fmt.Sprintf("the database refused it: %s (SQLSTATE %s)", server.Message, server.Code)
-		switch server.Code {
-		case "42501": // insufficient_privilege
-			s += "; the role in FVPN_DATABASE_URL lacks that privilege, and fvpn-migrate runs as the role that owns the schema"
-		case "57014": // query_canceled, here by statement_timeout
-			s += fmt.Sprintf("; fvpn-migrate stops a statement that runs longer than %s", words(statementLimit))
-		case "55P03": // lock_not_available, here by lock_timeout
-			s += fmt.Sprintf("; fvpn-migrate waits %s for a lock that another session holds", words(lockLimit))
+		if hint := serverHint(server.Code); hint != "" {
+			s += "; " + hint
 		}
 		return s
 	}
@@ -61,6 +57,95 @@ func reason(ctx context.Context, err error) string {
 		return "the connection to the database was lost before it finished"
 	}
 	return err.Error()
+}
+
+// serverHint says what to check for a SQLSTATE the server sends to any
+// fvpn-migrate command, or is empty.
+func serverHint(code string) string {
+	switch code {
+	case "42501": // insufficient_privilege
+		return "the role in FVPN_DATABASE_URL lacks that privilege, and fvpn-migrate runs as the role that owns the schema"
+	case "57014": // query_canceled, here by statement_timeout
+		return fmt.Sprintf("fvpn-migrate stops a statement that runs longer than %s", words(statementLimit))
+	case "55P03": // lock_not_available, here by lock_timeout
+		return fmt.Sprintf("fvpn-migrate waits %s for a lock that another session holds", words(lockLimit))
+	}
+	return ""
+}
+
+// grantsHint is serverHint for the runtime grant file, which also names a
+// role or a table the database may lack.
+func grantsHint(code string) string {
+	switch code {
+	case "42704": // undefined_object, here a runtime role
+		return "the cluster administrator creates the runtime roles before the grants run, as the deployment runbook's section 3.2 shows"
+	case "42P01", "42703": // undefined_table, undefined_column
+		return "this release's grant file names a table or column the database lacks; run fvpn-migrate up first"
+	}
+	return serverHint(code)
+}
+
+// grantsFailure says why the runtime grant file did not apply. A refusal from
+// the server keeps the line the database README quotes, with its SQLSTATE, then
+// what to check. The file is one transaction, so a failure before the commit
+// changed nothing; when the database did not confirm the commit, the grants are
+// all in place or none is, and the line says so.
+func grantsFailure(ctx context.Context, err error) string {
+	var server *pgconn.PgError
+	if errors.As(err, &server) {
+		s := fmt.Sprintf("runtime grants failed (SQLSTATE %s): %s; nothing was changed", server.Code, server.Message)
+		if hint := grantsHint(server.Code); hint != "" {
+			s += "; " + hint
+		}
+		return s
+	}
+	var commit *grants.CommitError
+	if errors.As(err, &commit) {
+		return "runtime grants failed: " + reason(ctx, err) + "; the database did not confirm the commit, so either every grant in the file is in place or none is, and running fvpn-migrate grants again is safe"
+	}
+	return "runtime grants failed: " + reason(ctx, err) + "; nothing was changed"
+}
+
+// grantsBlocked says why the runtime grant file must not run against what the
+// database records, or is empty. While one of this release's migrations is
+// pending, the file is written for a schema the database does not have yet.
+// When the database records a migration newer than this release carries, the
+// file's opening revoke would take the runtime roles' privileges on the tables
+// this release does not know.
+func grantsBlocked(state db.MigrationState) string {
+	var pending []int64
+	for _, s := range state.Status {
+		if s.State == goose.StatePending {
+			pending = append(pending, s.Source.Version)
+		}
+	}
+	if len(pending) > 0 {
+		return "runtime grants failed: " + pendingWords(pending) + ", and its grant file is written for the schema they make; run fvpn-migrate up first; no grant was changed"
+	}
+	if last := newestEmbedded(state); state.Newest > last {
+		return fmt.Sprintf("runtime grants failed: the database records migration %s, newer than this release's newest, %s; this release's grant file would take the runtime roles' privileges on the tables it does not know, so run fvpn-migrate grants from the release that carries %s; no grant was changed",
+			version(state.Newest), version(last), version(state.Newest))
+	}
+	return ""
+}
+
+// pendingWords says which of this release's migrations are pending, naming
+// them all when there are three or fewer.
+func pendingWords(pending []int64) string {
+	switch {
+	case len(pending) == 1:
+		return "this release's migration " + version(pending[0]) + " is not applied"
+	case len(pending) <= 3:
+		return "this release's migrations " + list(pending) + " are not applied"
+	}
+	return fmt.Sprintf("%d of this release's migrations are not applied, %s the oldest and %s the newest",
+		len(pending), version(pending[0]), version(pending[len(pending)-1]))
+}
+
+// readBackFailure says the runtime grants were applied and what fvpn-migrate
+// could not read back afterwards, and why.
+func readBackFailure(ctx context.Context, what string, err error) string {
+	return "runtime grant read-back failed: the runtime grants were applied, but fvpn-migrate could not read " + what + ": " + reason(ctx, err)
 }
 
 // words writes a whole number of minutes the way the messages read.

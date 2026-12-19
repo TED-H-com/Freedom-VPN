@@ -247,7 +247,7 @@ func TestMain_UpFailureReadsARealPartialError(t *testing.T) {
 
 // TestMain_AMissingPrivilegeNamesTheRole proves a role that may not create
 // in the schema gets the server's words, its SQLSTATE and what to check in
-// FVPN_DATABASE_URL.
+// FVPN_DATABASE_URL, from up, status and grants alike.
 func TestMain_AMissingPrivilegeNamesTheRole(t *testing.T) {
 	pool, dsn := dbtest.NewUnmigratedWithDSN(t)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -298,5 +298,91 @@ func TestMain_AMissingPrivilegeNamesTheRole(t *testing.T) {
 	want = "migration status failed: the database refused it: permission denied for schema public (SQLSTATE 42501); the role in FVPN_DATABASE_URL lacks that privilege, and fvpn-migrate runs as the role that owns the schema\n"
 	if code != 1 || stdout != id || stderr != want {
 		t.Fatalf("status: exit %d, stdout %q\nstderr %q\nwant   %q", code, stdout, stderr, want)
+	}
+	code, stdout, stderr = cli(t, u.String(), "grants")
+	want = "runtime grants failed: could not read which migrations the database records: the database refused it: permission denied for schema public (SQLSTATE 42501); the role in FVPN_DATABASE_URL lacks that privilege, and fvpn-migrate runs as the role that owns the schema; no grant was changed\n"
+	if code != 1 || stdout != id || stderr != want {
+		t.Fatalf("grants: exit %d, stdout %q\nstderr %q\nwant   %q", code, stdout, stderr, want)
+	}
+}
+
+// pendingTail ends the refusal grants prints while migrations are pending.
+const pendingTail = ", and its grant file is written for the schema they make; run fvpn-migrate up first; no grant was changed\n"
+
+// TestMain_GrantsRefusesWhileMigrationsArePending proves grants applies
+// nothing on a database that has not run this release's migrations, whether
+// it has run none or all but the newest, and names them.
+func TestMain_GrantsRefusesWhileMigrationsArePending(t *testing.T) {
+	all := versions(t)
+	t.Run("none applied", func(t *testing.T) {
+		pool, dsn := dbtest.NewUnmigratedWithDSN(t)
+		id := identity(t, pool)
+		code, stdout, stderr := cli(t, dsn, "grants")
+		want := fmt.Sprintf("runtime grants failed: %d of this release's migrations are not applied, %05d the oldest and %05d the newest", len(all), all[0], all[len(all)-1]) + pendingTail
+		if code != 1 || stdout != id || stderr != want {
+			t.Fatalf("grants: exit %d, stdout %q\nstderr %q\nwant   %q", code, stdout, stderr, want)
+		}
+	})
+	t.Run("newest pending", func(t *testing.T) {
+		pool, dsn := migrated(t)
+		id := identity(t, pool)
+		last := all[len(all)-1]
+		if _, err := pool.Exec(t.Context(), `DELETE FROM goose_db_version WHERE version_id = $1`, last); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := cli(t, dsn, "grants")
+		want := fmt.Sprintf("runtime grants failed: this release's migration %05d is not applied", last) + pendingTail
+		if code != 1 || stdout != id || stderr != want {
+			t.Fatalf("grants: exit %d, stdout %q\nstderr %q\nwant   %q", code, stdout, stderr, want)
+		}
+	})
+}
+
+// TestMain_GrantsRefusesADatabaseAheadOfThisRelease proves grants applies
+// nothing on a database that records a migration newer than this release
+// carries, whose tables this release's grant file would leave without their
+// privileges.
+func TestMain_GrantsRefusesADatabaseAheadOfThisRelease(t *testing.T) {
+	pool, dsn := migrated(t)
+	id := identity(t, pool)
+	all := versions(t)
+	last := all[len(all)-1]
+	if _, err := pool.Exec(t.Context(), `INSERT INTO goose_db_version (version_id, is_applied) VALUES ($1, true)`, last+1); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := cli(t, dsn, "grants")
+	want := fmt.Sprintf("runtime grants failed: the database records migration %05d, newer than this release's newest, %05d; this release's grant file would take the runtime roles' privileges on the tables it does not know, so run fvpn-migrate grants from the release that carries %05d; no grant was changed\n", last+1, last, last+1)
+	if code != 1 || stdout != id || stderr != want {
+		t.Fatalf("grants: exit %d, stdout %q\nstderr %q\nwant   %q", code, stdout, stderr, want)
+	}
+}
+
+// TestMain_GrantsNamesAMissingRoleAndChangesNothing proves grants on a
+// migrated database whose cluster lacks the runtime roles prints the line the
+// database README quotes, says who creates the roles, and rolls back the
+// file's first statement, which would take CREATE on the schema from PUBLIC.
+func TestMain_GrantsNamesAMissingRoleAndChangesNothing(t *testing.T) {
+	pool, dsn := migrated(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	var present int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_roles WHERE rolname IN ('fvpn_control', 'fvpn_worker', 'fvpn_recovery', 'fvpn_retention', 'fvpn_backup')`).Scan(&present); err != nil {
+		t.Fatal(err)
+	}
+	if present != 0 {
+		t.Skip("this cluster has runtime roles, so the grants would apply")
+	}
+	if _, err := pool.Exec(ctx, "GRANT CREATE ON SCHEMA public TO PUBLIC"); err != nil {
+		t.Fatal(err)
+	}
+	id := identity(t, pool)
+	code, stdout, stderr := cli(t, dsn, "grants")
+	want := `runtime grants failed (SQLSTATE 42704): role "fvpn_control" does not exist; nothing was changed; the cluster administrator creates the runtime roles before the grants run, as the deployment runbook's section 3.2 shows` + "\n"
+	if code != 1 || stdout != id || stderr != want {
+		t.Fatalf("grants: exit %d, stdout %q\nstderr %q\nwant   %q", code, stdout, stderr, want)
+	}
+	var create bool
+	if err := pool.QueryRow(ctx, `SELECT has_schema_privilege('public', 'public', 'CREATE')`).Scan(&create); err != nil || !create {
+		t.Fatalf("PUBLIC lost CREATE on the schema: %v %v", create, err)
 	}
 }
