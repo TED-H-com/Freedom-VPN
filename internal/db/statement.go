@@ -55,6 +55,17 @@ func Advise(err error, unsure string) error {
 	return err
 }
 
+// Unsure reports whether err carries a database failure after which a change
+// the call made may or may not be kept: the connection broke or the call ran
+// out of time after the statement may have reached the server, or the server
+// ended the session. It is the case Advise gives the caller's own words for,
+// for a command that must say something other than that the command can run
+// again, such as a change it already made elsewhere.
+func Unsure(err error) bool {
+	f, ok := failure(err)
+	return ok && lost(f)
+}
+
 // failure is the error inside err that the database server or the driver
 // made: the first one met walking err's chain from the outside in. Taking the
 // outermost one keeps a connection error, whose text names the address, from

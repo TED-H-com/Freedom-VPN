@@ -222,6 +222,9 @@ func Test17_1_StatementWordsLeaveOtherErrorsAlone(t *testing.T) {
 		if got := Advise(err, unsure); got != err {
 			t.Errorf("Advise(%q) = %q, want the error as it is", err, got)
 		}
+		if Unsure(err) {
+			t.Errorf("Unsure(%q) is true", err)
+		}
 	}
 	if got := StatementWordsIn("kept", nil, "fvpn_control"); got != "kept" {
 		t.Errorf("words for nil = %q", got)
@@ -231,6 +234,9 @@ func Test17_1_StatementWordsLeaveOtherErrorsAlone(t *testing.T) {
 	}
 	if Advise(nil, unsure) != nil {
 		t.Error("Advise(nil) is not nil")
+	}
+	if Unsure(nil) {
+		t.Error("Unsure(nil) is true")
 	}
 }
 
@@ -301,6 +307,9 @@ func Test17_1_AdviseSaysWhatTheOperatorCanDoNext(t *testing.T) {
 		}
 		if !errors.Is(withUnsure, tc.err) || !errors.Is(without, tc.err) {
 			t.Errorf("%s: Advise lost the error it wraps", tc.name)
+		}
+		if Unsure(err) != tc.lost {
+			t.Errorf("%s: Unsure = %v, want %v", tc.name, !tc.lost, tc.lost)
 		}
 	}
 }

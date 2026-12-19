@@ -109,6 +109,24 @@ A withdrawal run uses two database connections: the adapter lock holds one
 while the bindings use the other. It never deletes a peer or a route; deleting
 one stays an operator decision taken in NetBird or through the admin API.
 
+When a database statement fails, the command's last line says why in words in
+place of the driver's text, without the database's address, role or database
+name: for example a lock that another session held past `lock_timeout`, a role
+that lacks the privilege (the command runs as `fvpn_control`), or a server that
+takes no changes. A NetBird call that ran out of the command's time, or was
+stopped, says so and is never taken for a database statement; for a change,
+which also waits on the database for the adapter lock and the bindings, it
+names both. Before the first change the line adds that nothing was changed, so
+the command can be run again. Once a change is made, it says that the changes
+printed above it are done and audited, and to run the command without
+`-withdraw-peer` and `-disable-route` to see where each peer and route now
+stands. A change whose audit write failed is done in NetBird; the line says its
+audit event was not written, or may or may not have been when the connection
+was lost, the server ended the session or the command's time ran out while the
+database answered. A run with the same flags is refused
+whole once any peer it names has left every paid group or any route it names is
+off, so it never repeats a finished change.
+
 ## Identity and persistence boundaries
 
 The caller supplies `MemberDevice` only after verifying a `netbird_user_bindings`

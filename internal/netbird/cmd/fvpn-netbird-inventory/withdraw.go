@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/google/uuid"
@@ -121,7 +122,7 @@ func (w *withdrawal) apply(ctx context.Context, ch changer, rep report, enc *jso
 		}
 		if aerr := w.audit(ctx, ch, actionWithdrawPaidGroups, peerResource(p), err,
 			map[string]any{"paid_groups": p.PaidGroups}, after); aerr != nil {
-			return errors.Join(changeError("withdraw peer "+id, err), fmt.Errorf("write audit event for peer %s: %w", id, aerr))
+			return errors.Join(changeError("withdraw peer "+id, err), auditError("peer "+id, err, aerr))
 		}
 		if err != nil {
 			return changeError("withdraw peer "+id, err)
@@ -141,7 +142,7 @@ func (w *withdrawal) apply(ctx context.Context, ch changer, rep report, enc *jso
 		}
 		if aerr := w.audit(ctx, ch, actionDisableRoute, routeResource(r, rep), err,
 			map[string]any{"enabled": r.Enabled}, after); aerr != nil {
-			return errors.Join(changeError("disable route "+id, err), fmt.Errorf("write audit event for route %s: %w", id, aerr))
+			return errors.Join(changeError("disable route "+id, err), auditError("route "+id, err, aerr))
 		}
 		if err != nil {
 			return changeError("disable route "+id, err)
@@ -175,11 +176,50 @@ func (w *withdrawal) audit(ctx context.Context, ch changer, action string, resou
 }
 
 // changeError wraps a failed change, or returns nil for one that succeeded.
+// afterStop says, once a change has failed or been left without its audit
+// event, what is done, what was not tried and how to see where each peer and
+// route stands. A run again with the same flags is refused whole once any
+// peer it names has left every paid group or any route it names is off, so it
+// never repeats a finished change.
+const afterStop = "changes printed above this line are done and audited, and the changes after this one were not tried; " + seeReport
+
+// changeError says which change failed and what that leaves.
 func changeError(what string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return fmt.Errorf("%s: %w; changes printed above this line are done and audited", what, err)
+	return fmt.Errorf("%s: %w; %s", what, err, afterStop)
+}
+
+// auditFailure is a failed audit write said in words; it wraps the write's
+// own error.
+type auditFailure struct {
+	text string
+	err  error
+}
+
+func (e auditFailure) Error() string { return e.text }
+func (e auditFailure) Unwrap() error { return e.err }
+
+// auditError says that the audit write for the change to what failed, and
+// what that leaves: after a change that was made, that the change is done in
+// NetBird but has no audit event, or may or may not have one when the
+// database connection broke during the write, and what afterStop says; after
+// a change that failed, that the failure's own event is missing. A failed
+// database statement is put in words here (db.StatementWordsIn), so a run that
+// stops on both a failed change and its audit write says both in words.
+func auditError(what string, failed, aerr error) error {
+	written := "was not written"
+	if db.Unsure(aerr) {
+		written = "may or may not have been written"
+	}
+	text := "write audit event for " + what + ": " + db.StatementWordsIn(aerr.Error(), aerr, role)
+	if failed != nil {
+		text += "; the audit event of this failed change " + written
+	} else {
+		text += "; the change is done in NetBird, but its audit event " + written + "; " + afterStop
+	}
+	return auditFailure{text: text, err: aerr}
 }
 
 func errorKind(err error) string {

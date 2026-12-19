@@ -25,6 +25,19 @@
 // line per change, and reads everything again to print the report after the
 // changes. It never deletes a peer or a route and never adds anything. Exit
 // status 3 means at least one peer or route is still marked withdraw.
+//
+// A NetBird call that fails is printed on stderr in plain words
+// (netbird.Words). A database statement that fails is printed in words too
+// (db.StatementWordsIn), never with the database's address, role or database
+// name, and a NetBird call that ran out of the command's time says so and is
+// never taken for a database statement. Each failure says what the operator can
+// do next: before the first change, nothing was changed and the command can
+// simply run again. Once a change has been made, the message says which
+// changes are done and audited, that a change whose audit write failed is
+// done but has no audit event, or may or may not have one, and how to see
+// where each peer and route now stands: a run with the same flags is refused
+// whole once any peer it names has left every paid group or any route it names
+// is off, so it never repeats a finished change.
 package main
 
 import (
@@ -106,6 +119,14 @@ func (e usageError) Error() string { return e.msg }
 
 var errFindings = errors.New("at least one peer or route is marked withdraw")
 
+// role is the database role this command runs as, named when the database
+// refuses a statement for lack of a privilege.
+const role = "fvpn_control"
+
+// seeReport says how to see where each peer and route stands once a run has
+// made a change and then stopped.
+const seeReport = "run the command without -withdraw-peer and -disable-route to see where each peer and route now stands"
+
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	err := run(ctx, os.Args[1:], os.Stdout, openSource)
@@ -115,9 +136,10 @@ func main() {
 	}
 }
 
-// finish prints what stopped the command, with each NetBird failure said in
-// words, and returns the exit status: 0 for none or -h, 2 for a usage
-// mistake, 3 for findings, 1 otherwise.
+// finish prints what stopped the command, with each NetBird failure
+// (netbird.Words) and each failed database statement (db.StatementWordsIn, as
+// fvpn_control) said in words, and returns the exit status: 0 for none or -h,
+// 2 for a usage mistake, 3 for findings, 1 otherwise.
 func finish(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
@@ -126,7 +148,7 @@ func finish(stderr io.Writer, err error) int {
 		fmt.Fprintln(stderr, usage)
 		return 0
 	}
-	fmt.Fprintf(stderr, "fvpn-netbird-inventory: %s\n", config.WordsIn(netbird.Words(err), err))
+	fmt.Fprintf(stderr, "fvpn-netbird-inventory: %s\n", db.StatementWordsIn(config.WordsIn(netbird.Words(err), err), err, role))
 	var u usageError
 	switch {
 	case errors.As(err, &u):
@@ -198,7 +220,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		}
 		admin, err := ch.IsAdmin(ctx, w.actor)
 		if err != nil {
-			return fmt.Errorf("read administrator identity: %w", err)
+			return fmt.Errorf("read administrator identity: %w", db.Advise(err, ""))
 		}
 		if !admin {
 			return fmt.Errorf("actor %s is not an administrator identity; fvpn-fup-admin admins lists them", w.actor)
@@ -206,7 +228,8 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	}
 	rep, err := inventory(ctx, src, point)
 	if err != nil {
-		return err
+		// Nothing was changed yet, so a failed read can simply run again.
+		return db.Advise(err, "")
 	}
 	enc := json.NewEncoder(stdout)
 	if w != nil {
@@ -217,7 +240,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 			return err
 		}
 		if rep, err = inventory(ctx, src, point); err != nil {
-			return fmt.Errorf("after the changes: %w", err)
+			return fmt.Errorf("after the changes: %w; changes printed above this line are done and audited, so %s", err, seeReport)
 		}
 	}
 	for _, p := range rep.Peers {
@@ -464,7 +487,8 @@ type queryer interface {
 }
 
 func (s dbSource) ReadInventory(ctx context.Context) (netbird.Inventory, error) {
-	return s.client.ReadInventory(ctx)
+	inv, err := s.client.ReadInventory(ctx)
+	return inv, outOfTime(err, "NetBird")
 }
 
 func (s dbSource) Records(ctx context.Context) (records, error) {
@@ -480,12 +504,43 @@ func (s dbSource) IsAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
 	return ok, err
 }
 
+// WithdrawPaidGroups and DisableRoute wait on both NetBird and the database:
+// the adapter lock and the bindings live in the database.
 func (s dbSource) WithdrawPaidGroups(ctx context.Context, peer string) ([]string, error) {
-	return s.client.WithdrawPaidGroups(ctx, peer)
+	groups, err := s.client.WithdrawPaidGroups(ctx, peer)
+	return groups, outOfTime(err, "NetBird or the database")
 }
 
 func (s dbSource) DisableRoute(ctx context.Context, route string) (bool, error) {
-	return s.client.DisableRoute(ctx, route)
+	changed, err := s.client.DisableRoute(ctx, route)
+	return changed, outOfTime(err, "NetBird or the database")
+}
+
+// timeError is the command's context ending while a call waited on what, said
+// in words. The NetBird client returns the context's own error as it is, which
+// db.StatementWordsIn would take for a database call that ran out of time, so
+// timeError hides it from that search; errors.Is still finds it.
+type timeError struct {
+	err  error
+	what string
+}
+
+func (e timeError) Error() string {
+	if e.err == context.Canceled {
+		return "the command was stopped before " + e.what + " answered"
+	}
+	return "the command's time ran out before " + e.what + " answered"
+}
+
+func (e timeError) Is(target error) bool { return target == e.err }
+
+// outOfTime returns err, or a timeError when err is the context's own error
+// as it is.
+func outOfTime(err error, what string) error {
+	if err == context.DeadlineExceeded || err == context.Canceled {
+		return timeError{err: err, what: what}
+	}
+	return err
 }
 
 func (s dbSource) Audit(ctx context.Context, e audit.Entry) error {
