@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/billing"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -75,7 +76,7 @@ type priceSummary struct {
 func runPrices(ctx context.Context, src source, now time.Time, stdout io.Writer) error {
 	set, err := src.Plans(ctx)
 	if err != nil {
-		return fmt.Errorf("read plans: %w", err)
+		return fmt.Errorf("read plans: %w", db.Advise(err, ""))
 	}
 	fetched := map[string]billing.ProviderPrice{}
 	missing := map[string]bool{}

@@ -197,6 +197,7 @@ type fakeSource struct {
 	subsErr  error
 	recsErr  error
 	queueErr error
+	failAt   map[string]error // a queue of this subscription or event ID fails with its error
 	queued   *[]string
 	seen     map[string]bool // subscriptions queued before, reported as duplicates
 
@@ -225,6 +226,9 @@ func (f fakeSource) QueueReplay(_ context.Context, id string) (billing.IngestRes
 	if f.queueErr != nil {
 		return billing.IngestResult{}, f.queueErr
 	}
+	if err := f.failAt[id]; err != nil {
+		return billing.IngestResult{}, err
+	}
 	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(id)), Duplicate: f.seen[id]}, nil
 }
 
@@ -246,6 +250,9 @@ func (f fakeSource) QueueEvent(_ context.Context, e billing.ProviderEvent) (bill
 	}
 	if f.queueErr != nil {
 		return billing.IngestResult{}, f.queueErr
+	}
+	if err := f.failAt[e.ID]; err != nil {
+		return billing.IngestResult{}, err
 	}
 	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(e.ID)), Duplicate: f.seen[e.ID]}, nil
 }

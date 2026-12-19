@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/billing"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -73,7 +74,7 @@ func runEvents(ctx context.Context, src source, point, now time.Time, replay boo
 	}
 	recs, err := src.Records(ctx)
 	if err != nil {
-		return fmt.Errorf("read database records: %w", err)
+		return fmt.Errorf("read database records: %w", db.Advise(err, ""))
 	}
 	events, err := src.ListEvents(ctx, from)
 	if err != nil {
@@ -85,7 +86,7 @@ func runEvents(ctx context.Context, src source, point, now time.Time, replay boo
 	}
 	received, err := src.Received(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("read the billing inbox: %w", err)
+		return fmt.Errorf("read the billing inbox: %w", db.Advise(err, ""))
 	}
 	report := classifyEvents(events, recs, received)
 	report.Summary.ObservedAt, report.Summary.RestorePoint, report.Summary.ListedFrom = stamp(now), stamp(point), stamp(from)
@@ -98,7 +99,7 @@ func runEvents(ctx context.Context, src source, point, now time.Time, replay boo
 			}
 			res, err := src.QueueEvent(ctx, r.event)
 			if err != nil {
-				return fmt.Errorf("queue recovery for %s: %w", r.EventID, err)
+				return fmt.Errorf("queue recovery for %s: %w", r.EventID, queueAdvice(err, report.Summary.Queued, recoveryWords))
 			}
 			report.Events[i].Queued, report.Events[i].InboxID, report.Events[i].AlreadyQueued = true, res.ID.String(), res.Duplicate
 			report.Summary.Queued++

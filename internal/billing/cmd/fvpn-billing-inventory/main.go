@@ -51,7 +51,13 @@
 //
 // A Stripe call that fails is printed on stderr in plain words, followed by
 // the HTTP status Stripe answered with or "no answer" (billing.Words), and the
-// command exits 1.
+// command exits 1. A database statement that fails is printed in words too
+// (db.StatementWordsIn), never with the database's address, role or database
+// name, followed by what the operator can do next: after a failed read, or a
+// refusal that changed nothing, the command can simply run again; after a
+// failed -replay queue, which replays or recoveries it had already queued, and
+// that running the same command again is safe, because a replay or recovery
+// already queued is reported as such and never queued twice.
 package main
 
 import (
@@ -149,9 +155,10 @@ func main() {
 	os.Exit(finish(os.Stderr, err))
 }
 
-// finish prints err to w, with a failed Stripe call said in plain words
-// (billing.Words), and returns the exit status: 0 for none or -h, 2 for a
-// usage mistake, 3 for findings and 1 for anything else.
+// finish prints err to w, with a failed Stripe call (billing.Words) and a
+// failed database statement (db.StatementWordsIn, as fvpn_control) said in
+// plain words, and returns the exit status: 0 for none or -h, 2 for a usage
+// mistake, 3 for findings and 1 for anything else.
 func finish(w io.Writer, err error) int {
 	if err == nil {
 		return 0
@@ -160,7 +167,7 @@ func finish(w io.Writer, err error) int {
 		fmt.Fprintln(w, usage)
 		return 0
 	}
-	fmt.Fprintf(w, "fvpn-billing-inventory: %s\n", config.WordsIn(billing.Words(err), err))
+	fmt.Fprintf(w, "fvpn-billing-inventory: %s\n", db.StatementWordsIn(config.WordsIn(billing.Words(err), err), err, "fvpn_control"))
 	var u usageError
 	switch {
 	case errors.As(err, &u):
@@ -229,7 +236,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 	}
 	recs, err := src.Records(ctx)
 	if err != nil {
-		return fmt.Errorf("read database records: %w", err)
+		return fmt.Errorf("read database records: %w", db.Advise(err, ""))
 	}
 	subs, err := src.ListSubscriptions(ctx)
 	if err != nil {
@@ -245,7 +252,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 			}
 			res, err := src.QueueReplay(ctx, r.SubscriptionID)
 			if err != nil {
-				return fmt.Errorf("queue replay for %s: %w", r.SubscriptionID, err)
+				return fmt.Errorf("queue replay for %s: %w", r.SubscriptionID, queueAdvice(err, report.Summary.Queued, replayWords))
 			}
 			report.Subscriptions[i].Queued, report.Subscriptions[i].InboxID, report.Subscriptions[i].AlreadyQueued = true, res.ID.String(), res.Duplicate
 			report.Summary.Queued++
@@ -264,6 +271,36 @@ func run(ctx context.Context, args []string, stdout io.Writer, open opener) erro
 		return errFindings
 	}
 	return nil
+}
+
+// queueWords name what a -replay run queues, for queueAdvice.
+type queueWords struct {
+	one, many string // the thing queued, singular and plural
+	rerun     string // why running the same command again is safe
+}
+
+var (
+	replayWords = queueWords{"replay", "replays",
+		"running the same command again is safe, because it reports a replay that is already queued with already_queued true instead of queuing it again"}
+	recoveryWords = queueWords{"recovery", "recoveries",
+		"running the same command again is safe, because it lists an event whose recovery is already queued with inbox recovered instead of queuing it again"}
+)
+
+// queueAdvice adds to a failed -replay queue's error what the operator can do
+// next. earlier is how many lines the run queued before this one: they stay
+// queued whatever the failure was, so the words say so and never that nothing
+// was changed. With none queued before it, a database failure after which this
+// queue may or may not be kept says so, one that changed nothing says the
+// command can be run again (db.Advise), and any other error is returned as it
+// is.
+func queueAdvice(err error, earlier int, w queueWords) error {
+	switch {
+	case earlier == 1:
+		return fmt.Errorf("%w; the %s before it is queued; %s", err, w.one, w.rerun)
+	case earlier > 1:
+		return fmt.Errorf("%w; the %d %s before it are queued; %s", err, earlier, w.many, w.rerun)
+	}
+	return db.Advise(err, "the "+w.one+" may or may not be queued; "+w.rerun)
 }
 
 type result struct {

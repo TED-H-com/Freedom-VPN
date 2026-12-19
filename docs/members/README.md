@@ -509,6 +509,20 @@ checks `api_key_file` and each `webhook_secret_files` entry as `-check-config`
 does. `TestBILL01_WordsSayWhatStripeAnswered` and
 `TestBILL01_InventorySaysWhyStripeRefused` cover the words.
 
+When a database statement fails, the three checks say why in words too, never
+with the database's address, role or database name: what the database refused
+and what its code means for a command that runs as `fvpn_control`, or that the
+connection was lost or could not be opened. A read that fails, or a refusal
+that changed nothing, ends with
+`nothing was changed, so the command can be run again`. When a `-replay` queue
+fails, the line says how many replays, or event recoveries, the run had already
+queued, or that the one that failed may or may not be queued, and that running
+the same command again is safe, because a replay or recovery already queued is
+reported as such and never queued twice. `fvpn-member-admin` and
+`fvpn-fup-admin` say a failed statement the same way.
+`Test17_1_BillingInventorySaysWhatAReplayRunQueued` and
+`Test17_1_BillingInventoryReplayRunStoppedHalfway` cover the words.
+
 `fvpn-control -check-connections` and `fvpn-worker -check-connections` make a
 lighter check before a restart, without the database: they read each price in
 `price_ids` once with the key in `api_key_file` and say in the same words why
