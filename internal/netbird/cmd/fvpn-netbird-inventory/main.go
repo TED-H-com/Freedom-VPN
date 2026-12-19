@@ -488,7 +488,7 @@ type queryer interface {
 
 func (s dbSource) ReadInventory(ctx context.Context) (netbird.Inventory, error) {
 	inv, err := s.client.ReadInventory(ctx)
-	return inv, outOfTime(err, "NetBird")
+	return inv, netbird.OutOfTime(err, "NetBird")
 }
 
 func (s dbSource) Records(ctx context.Context) (records, error) {
@@ -508,39 +508,12 @@ func (s dbSource) IsAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
 // the adapter lock and the bindings live in the database.
 func (s dbSource) WithdrawPaidGroups(ctx context.Context, peer string) ([]string, error) {
 	groups, err := s.client.WithdrawPaidGroups(ctx, peer)
-	return groups, outOfTime(err, "NetBird or the database")
+	return groups, netbird.OutOfTime(err, "NetBird or the database")
 }
 
 func (s dbSource) DisableRoute(ctx context.Context, route string) (bool, error) {
 	changed, err := s.client.DisableRoute(ctx, route)
-	return changed, outOfTime(err, "NetBird or the database")
-}
-
-// timeError is the command's context ending while a call waited on what, said
-// in words. The NetBird client returns the context's own error as it is, which
-// db.StatementWordsIn would take for a database call that ran out of time, so
-// timeError hides it from that search; errors.Is still finds it.
-type timeError struct {
-	err  error
-	what string
-}
-
-func (e timeError) Error() string {
-	if e.err == context.Canceled {
-		return "the command was stopped before " + e.what + " answered"
-	}
-	return "the command's time ran out before " + e.what + " answered"
-}
-
-func (e timeError) Is(target error) bool { return target == e.err }
-
-// outOfTime returns err, or a timeError when err is the context's own error
-// as it is.
-func outOfTime(err error, what string) error {
-	if err == context.DeadlineExceeded || err == context.Canceled {
-		return timeError{err: err, what: what}
-	}
-	return err
+	return changed, netbird.OutOfTime(err, "NetBird or the database")
 }
 
 func (s dbSource) Audit(ctx context.Context, e audit.Entry) error {

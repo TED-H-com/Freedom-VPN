@@ -56,6 +56,22 @@ confirmed by read-back. It refuses to run before the worker has created any
 paid group, so the DNS rules never start out empty. The walkthrough runs it in
 Steps 12 and 16 (`docs/handover/first-deployment.md`).
 
+When a database statement fails, `fvpn-netbird-bootstrap` says why in words in
+the same way as `fvpn-netbird-inventory` below, without the database's address,
+role or database name; it runs as `fvpn_control`. `remove-default-policy` takes
+the adapter lock before any change, and the lock is its only statement, so a
+lost connection or a lock that another session held past `lock_timeout` adds
+that nothing was changed and the command can be run again. Reading the paid
+groups for `access` changes nothing either. Once `access` is making changes, a
+failed statement adds that any change made before it stays in NetBird and that
+the command makes only the changes still missing, so it can be run again with
+the same arguments. A run whose time ran out, or that was stopped, before
+NetBird or the database answered says so and is never taken for a database
+statement; it adds that the command makes only the changes still missing, so
+it can be run again with the same arguments, and for `access` that any change
+made before it stays in NetBird. Each change looks for its object by its
+stable name before it creates one, so a second run never makes it twice.
+
 After a database restore, `fvpn-netbird-inventory`
 (`internal/netbird/cmd/fvpn-netbird-inventory`) lists every NetBird peer and
 route and says which ones the restored records do not explain. The worker's

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 )
 
 func TestAT28_TokenFileProblemSaysWhyTokenRefusesTheFile(t *testing.T) {
@@ -157,5 +160,45 @@ func TestAT28_WordsSayWhyARealCallFailed(t *testing.T) {
 	_, err = slow.ReadInventory(context.Background())
 	if got := Words(err); !strings.Contains(got, "wait 120 seconds and run the command again (rate_limited, HTTP 429)") {
 		t.Fatalf("a server that asks to slow down = %q", got)
+	}
+}
+
+// Test17_1_OutOfTimeLeavesOtherErrorsAlone checks that only the context's own
+// error is put in words: a driver error that wraps it is the database's, and
+// says so through db.StatementWordsIn, and any other error is returned as it
+// is. The words name what the call waited on and never let the context's
+// error be taken for a database statement.
+func Test17_1_OutOfTimeLeavesOtherErrorsAlone(t *testing.T) {
+	const role = "fvpn_control"
+	wrapped := fmt.Errorf("TEST ONLY driver: %w", context.DeadlineExceeded)
+	nb := &Error{Kind: Unavailable}
+	for _, err := range []error{nil, wrapped, nb, io.ErrUnexpectedEOF} {
+		if got := OutOfTime(err, "NetBird"); got != err {
+			t.Errorf("OutOfTime(%v) = %v, want it as it is", err, got)
+		}
+	}
+	if got := db.StatementWordsIn(wrapped.Error(), wrapped, role); got != "TEST ONLY driver: the command's time ran out before the database answered" {
+		t.Errorf("wrapped deadline said as %q", got)
+	}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{context.DeadlineExceeded, "the command's time ran out before NetBird or the database answered"},
+		{context.Canceled, "the command was stopped before NetBird or the database answered"},
+	} {
+		got := OutOfTime(tc.err, "NetBird or the database")
+		if got.Error() != tc.want {
+			t.Errorf("OutOfTime(%v) = %q, want %q", tc.err, got, tc.want)
+		}
+		if !errors.Is(got, tc.err) {
+			t.Errorf("OutOfTime(%v) lost the context's error", tc.err)
+		}
+		if words := db.StatementWordsIn(got.Error(), got, role); words != got.Error() {
+			t.Errorf("OutOfTime(%v) taken for a database statement: %q", tc.err, words)
+		}
+		if errors.Is(got, context.DeadlineExceeded) == errors.Is(got, context.Canceled) {
+			t.Errorf("OutOfTime(%v) matches both or neither context error", tc.err)
+		}
 	}
 }

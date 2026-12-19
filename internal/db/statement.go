@@ -66,6 +66,15 @@ func Unsure(err error) bool {
 	return ok && lost(f)
 }
 
+// Failed reports whether err carries a failure that the database server or
+// the driver made, such as a refusal, a broken connection or a call that ran
+// out of time. A command that may have made changes elsewhere before such a
+// failure uses it to say what stays changed.
+func Failed(err error) bool {
+	_, ok := failure(err)
+	return ok
+}
+
 // failure is the error inside err that the database server or the driver
 // made: the first one met walking err's chain from the outside in. Taking the
 // outermost one keeps a connection error, whose text names the address, from

@@ -1,6 +1,7 @@
 package netbird
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -133,3 +134,34 @@ func (e *Error) words() string {
 	}
 	return s + " (" + tag + ")"
 }
+
+// OutOfTime returns err, or an error that says in words that the command's
+// time ran out, or that the command was stopped, before what answered, when
+// err is the context's own error as it is. The client returns the command's
+// context error as it is, which an operator command could otherwise take for
+// a database call that ran out of time; errors.Is still finds it. what names
+// everything the call waited on, such as "NetBird or the database" for a
+// change made under the adapter lock.
+func OutOfTime(err error, what string) error {
+	if err == context.DeadlineExceeded || err == context.Canceled {
+		return timeError{err: err, what: what}
+	}
+	return err
+}
+
+// timeError is the context's own error, said in words by OutOfTime. It does
+// not unwrap, so a search for a database failure in the error chain does not
+// find the context's error; Is matches it instead.
+type timeError struct {
+	err  error
+	what string
+}
+
+func (e timeError) Error() string {
+	if e.err == context.Canceled {
+		return "the command was stopped before " + e.what + " answered"
+	}
+	return "the command's time ran out before " + e.what + " answered"
+}
+
+func (e timeError) Is(target error) bool { return target == e.err }

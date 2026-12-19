@@ -225,6 +225,11 @@ func Test17_1_StatementWordsLeaveOtherErrorsAlone(t *testing.T) {
 		if Unsure(err) {
 			t.Errorf("Unsure(%q) is true", err)
 		}
+		// The unique violation is the server's own refusal, kept inside the
+		// error MapError made of it; the others carry no database failure.
+		if Failed(err) != (err == unique) {
+			t.Errorf("Failed(%q) = %v", err, !(err == unique))
+		}
 	}
 	if got := StatementWordsIn("kept", nil, "fvpn_control"); got != "kept" {
 		t.Errorf("words for nil = %q", got)
@@ -237,6 +242,9 @@ func Test17_1_StatementWordsLeaveOtherErrorsAlone(t *testing.T) {
 	}
 	if Unsure(nil) {
 		t.Error("Unsure(nil) is true")
+	}
+	if Failed(nil) {
+		t.Error("Failed(nil) is true")
 	}
 }
 
@@ -310,6 +318,9 @@ func Test17_1_AdviseSaysWhatTheOperatorCanDoNext(t *testing.T) {
 		}
 		if Unsure(err) != tc.lost {
 			t.Errorf("%s: Unsure = %v, want %v", tc.name, !tc.lost, tc.lost)
+		}
+		if !Failed(err) || !Failed(withUnsure) || !Failed(without) {
+			t.Errorf("%s: Failed is false for a failure the database or the driver made", tc.name)
 		}
 	}
 }

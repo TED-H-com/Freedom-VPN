@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -23,7 +22,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
-	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 )
@@ -590,35 +588,6 @@ func Test17_1_NetBirdInventorySaysWhichSideRanOutOfTime(t *testing.T) {
 		}
 		if want := "fvpn-netbird-inventory: " + change.name + ": the command's time ran out before NetBird or the database answered; " + stopped + "\n"; stderr.String() != want {
 			t.Fatalf("stderr\n%q\nwant\n%q", stderr.String(), want)
-		}
-	}
-}
-
-// Test17_1_OutOfTimeLeavesOtherErrorsAlone checks that only the context's own
-// error is put in words: a driver error that wraps it is the database's, and
-// says so through db.StatementWordsIn, and any other error is returned as it
-// is.
-func Test17_1_OutOfTimeLeavesOtherErrorsAlone(t *testing.T) {
-	wrapped := fmt.Errorf("TEST ONLY driver: %w", context.DeadlineExceeded)
-	nb := &netbird.Error{Kind: netbird.Unavailable}
-	for _, err := range []error{nil, wrapped, nb, io.ErrUnexpectedEOF} {
-		if got := outOfTime(err, "NetBird"); got != err {
-			t.Errorf("outOfTime(%v) = %v, want it as it is", err, got)
-		}
-	}
-	if got := db.StatementWordsIn(wrapped.Error(), wrapped, role); got != "TEST ONLY driver: the command's time ran out before the database answered" {
-		t.Errorf("wrapped deadline said as %q", got)
-	}
-	for _, err := range []error{context.DeadlineExceeded, context.Canceled} {
-		got := outOfTime(err, "NetBird")
-		if !errors.Is(got, err) {
-			t.Errorf("outOfTime(%v) lost the context's error", err)
-		}
-		if words := db.StatementWordsIn(got.Error(), got, role); words != got.Error() {
-			t.Errorf("outOfTime(%v) taken for a database statement: %q", err, words)
-		}
-		if errors.Is(got, context.DeadlineExceeded) == errors.Is(got, context.Canceled) {
-			t.Errorf("outOfTime(%v) matches both or neither context error", err)
 		}
 	}
 }
