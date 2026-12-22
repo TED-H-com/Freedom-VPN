@@ -207,7 +207,7 @@ func memberBudgetWorld(t *testing.T, count, deviceCount, size int, tr *budgetTra
 		for j := range deviceCount {
 			peer := fmt.Sprintf("TEST-peer-%d-%d", i, j)
 			ip := fmt.Sprintf("100.64.0.%d", 2+i*deviceCount+j)
-			management.buckets["peers"][peer] = map[string]any{"id": peer, "user_id": user, "ephemeral": false, "ip": ip}
+			management.buckets["peers"][peer] = map[string]any{"id": peer, "user_id": user, "ephemeral": false, "connected": true, "ip": ip}
 			if len(discovery) > 0 && discovery[0] && j == deviceCount-1 {
 				continue
 			}
@@ -294,6 +294,12 @@ func TestAT02_MemberPoolPeaks(t *testing.T) {
 					if size == peak {
 						if err := peakCompleted(receipt, err, ctxErr); err != nil {
 							t.Fatalf("declared peak cannot complete: %v", err)
+						}
+					}
+					if size == peak && kind == "devices.discover" {
+						var observed int
+						if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM device_peer_observations`).Scan(&observed); err != nil || observed == 0 {
+							t.Fatalf("discovery evidence missing under declared pool budget: %d, %v", observed, err)
 						}
 					}
 					if size < peak && err != nil && ctx.Err() == nil {
