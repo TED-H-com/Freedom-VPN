@@ -13,3 +13,7 @@ RELEASE_GO ?= go
 
 release-dryrun:
 	GO=$(RELEASE_GO) bash tests/release/dry-run.sh
+
+.PHONY: release-bundles
+release-bundles:
+	bash packaging/distribution/build.sh
