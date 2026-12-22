@@ -972,7 +972,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     for (const checkName of ['lease', 'qos', 'source_binding'] as const) {
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-warning');
-      expect(statusBadge).toHaveTextContent('waiting');
+      expect(statusBadge).toHaveTextContent('Waiting');
       expect(screen.getByTestId(`node-check-detail-${checkName}`)).toHaveTextContent(
         'Waiting for member grants; the node renews automatically (within 60 s)',
       );
@@ -993,7 +993,8 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     for (const checkName of ['lease', 'qos', 'source_binding'] as const) {
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-danger');
-      expect(statusBadge).toHaveTextContent('failed');
+      expect(statusBadge).toHaveTextContent('Failed');
+      expect(statusBadge).toHaveAttribute('data-status', 'failed');
       expect(screen.getByTestId(`node-check-error-code-${checkName}`)).toHaveTextContent(
         'LEASE_EXPIRED',
       );

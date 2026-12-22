@@ -22,6 +22,8 @@ import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
+import { nodeCheckLabel } from '../../lib/nodeCheckWords';
+import { updateHealthResultLabel } from '../../lib/updateWords';
 import {
   nodeSettingsDraftFrom,
   nodeSettingsPatch,
@@ -1159,8 +1161,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   const isLeaseExpiredCheck = c.error_code === 'LEASE_EXPIRED';
                   return (
                     <tr key={c.name} data-testid={`node-check-row-${c.name}`}>
-                      <td className="mono" style={{ fontWeight: 600 }}>
-                        {c.name}
+                      <td
+                        style={{ fontWeight: 600 }}
+                        data-testid={`node-check-name-${c.name}`}
+                      >
+                        {inWords(nodeCheckLabel(c.name), c.name)}
                       </td>
                       <td>
                         <span
@@ -1174,10 +1179,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
                                   : 'badge-warning'
                           }`}
                           data-testid={`node-check-status-${c.name}`}
+                          data-status={c.status}
                         >
                           {isWaitingGrants
                             ? t('admin.nodeDetail.provisionalLease.waitingStatus')
-                            : c.status}
+                            : inWords(updateHealthResultLabel(c.status), c.status)}
                         </span>
                       </td>
                       <td
@@ -1201,8 +1207,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
                               }`
                             : (c.detail ?? '—')}
                       </td>
-                      <td className="mono" style={{ fontSize: '0.8rem' }}>
-                        {c.observed_at}
+                      <td
+                        style={{ fontSize: '0.8rem' }}
+                        data-testid={`node-check-observed-at-${c.name}`}
+                      >
+                        {formatLocaleWithUtc(c.observed_at, locale)}
                       </td>
                     </tr>
                   );
@@ -1590,28 +1599,28 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     : latestError.message}
               </summary>
               <div
-                className="mono"
                 style={{
                   fontSize: '0.8rem',
                   padding: '0.5rem',
                   background: '#f8fafc',
                   marginTop: '0.35rem',
                 }}
+                data-testid="node-latest-error-checks"
               >
                 {t('admin.nodeDetail.checksLabel')}{' '}
                 {node.checks
-                  .map(
-                    (c) =>
-                      `${c.name}=${
-                        isProvisionalLeaseWaitingCheck(
-                          c,
-                          nodeWithReasons.forwarding_block_reasons,
-                        )
-                          ? 'waiting'
-                          : c.status
-                      }`,
+                  .map((c) =>
+                    t('admin.nodeDetail.checkResult', {
+                      check: inWords(nodeCheckLabel(c.name), c.name),
+                      result: isProvisionalLeaseWaitingCheck(
+                        c,
+                        nodeWithReasons.forwarding_block_reasons,
+                      )
+                        ? t('admin.nodeDetail.provisionalLease.waitingStatus')
+                        : inWords(updateHealthResultLabel(c.status), c.status),
+                    }),
                   )
-                  .join(', ') || t('common.none')}
+                  .join(t('admin.nodeDetail.checkResultSeparator')) || t('common.none')}
               </div>
             </details>
           </div>
