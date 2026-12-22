@@ -434,6 +434,16 @@ func (c *Client) DeletePeer(ctx context.Context, bindingKey string) error {
 	return c.store.Delete(ctx, c.deployment, "peers", bindingKey)
 }
 
+// ListPeers observes the native clients for identity discovery. Authorization
+// and reconciliation still require the complete state and group membership.
+func (c *Client) ListPeers(ctx context.Context) ([]Peer, error) {
+	var peers []Peer
+	if err := c.call(ctx, "GET", endpoint("peers", ""), nil, &peers); err != nil {
+		return nil, err
+	}
+	return peers, nil
+}
+
 func (c *Client) deletePeer(ctx context.Context, peer string) error {
 	routes, e := c.list(ctx, "routes")
 	if e != nil {
@@ -460,11 +470,15 @@ func (c *Client) deletePeer(ctx context.Context, peer string) error {
 	return nil
 }
 func (c *Client) ReadObservedState(ctx context.Context) (ObservedState, error) {
-	s := ObservedState{}
+	peers, err := c.ListPeers(ctx)
+	if err != nil {
+		return ObservedState{}, err
+	}
+	s := ObservedState{Peers: peers}
 	for _, r := range []struct {
 		path string
 		out  any
-	}{{"peers", &s.Peers}, {"groups", &s.Groups}, {"routes", &s.Routes}, {"policies", &s.Policies}, {"dns/nameservers", &s.Nameservers}} {
+	}{{"groups", &s.Groups}, {"routes", &s.Routes}, {"policies", &s.Policies}, {"dns/nameservers", &s.Nameservers}} {
 		if e := c.call(ctx, "GET", endpoint(r.path, ""), nil, r.out); e != nil {
 			return ObservedState{}, e
 		}

@@ -228,11 +228,11 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		eligible[user.ID] = result == identityCreated || result == identityUnchanged || result == identityUpdated
 		a.Identity.record(ctx, result)
 	}
-	state, e := a.Client.ReadObservedState(ctx)
+	peers, e := a.Client.ListPeers(ctx)
 	if e != nil {
 		return e
 	}
-	for _, p := range state.Peers {
+	for _, p := range peers {
 		if p.UserID == "" || p.Ephemeral {
 			continue
 		}
