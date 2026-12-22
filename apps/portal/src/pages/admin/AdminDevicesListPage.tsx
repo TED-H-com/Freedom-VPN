@@ -23,20 +23,6 @@ import {
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
 
-function parseInitialUnconfirmedFilter(raw: string | null): UnconfirmedFilterValue {
-  if (raw === 'true') {
-    return 'true';
-  }
-  if (raw === 'false') {
-    return 'false';
-  }
-  return 'all';
-}
-
-function parseInitialStatusFilter(raw: string | null): 'all' | DeviceStatus {
-  return deviceStatusFilter(raw) ?? 'all';
-}
-
 export function AdminDevicesListPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
@@ -45,10 +31,9 @@ export function AdminDevicesListPage(): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const location = useLocation();
-  const unconfirmedFilter = parseInitialUnconfirmedFilter(
-    searchParams.get('authorization_unconfirmed'),
-  );
-  const statusFilter = parseInitialStatusFilter(searchParams.get('status'));
+  const raw = searchParams.get('authorization_unconfirmed');
+  const unconfirmedFilter = raw === 'true' || raw === 'false' ? raw : 'all';
+  const statusFilter = deviceStatusFilter(searchParams.get('status')) ?? 'all';
   const memberIdFilter = searchParams.get('member_id') ?? '';
   const [memberIdDraft, setMemberIdDraft] = useState(memberIdFilter);
   const [paging, setPaging] = useState<{
@@ -90,31 +75,16 @@ export function AdminDevicesListPage(): React.ReactElement {
     setSearchParams(next, { replace: true });
   };
 
-  const trimmedMemberId = memberIdFilter.trim();
-  const queryAuthorizationUnconfirmed =
-    unconfirmedFilter === 'true'
-      ? true
-      : unconfirmedFilter === 'false'
-        ? false
-        : undefined;
-  const queryStatus = statusFilter !== 'all' ? statusFilter : undefined;
-
+  const query = {
+    authorization_unconfirmed:
+      unconfirmedFilter === 'all' ? undefined : unconfirmedFilter === 'true',
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    member_id: memberIdFilter.trim() || undefined,
+    cursor,
+  };
   const devicesQuery = useQuery({
-    queryKey: [
-      'admin',
-      'devices',
-      unconfirmedFilter,
-      statusFilter,
-      trimmedMemberId,
-      cursor,
-    ],
-    queryFn: () =>
-      apiClient.listAdminDevices({
-        authorization_unconfirmed: queryAuthorizationUnconfirmed,
-        status: queryStatus,
-        member_id: trimmedMemberId.length > 0 ? trimmedMemberId : undefined,
-        cursor,
-      }),
+    queryKey: ['admin', 'devices', query],
+    queryFn: () => apiClient.listAdminDevices(query),
   });
 
   const items = devicesQuery.data?.items ?? [];
