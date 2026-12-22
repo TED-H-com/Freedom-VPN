@@ -2477,6 +2477,16 @@ async function seedDatabase(
          ON CONFLICT (id) DO NOTHING`,
         [pol.revId, pol.defId, pol.type, payloadStr, payloadHash, adminId, pol.reason],
       );
+      if (pol.type === 'threat_feed') {
+        // Keep the first download pending across minute ticks. Schedule it
+        // before activation so a slow browser run cannot fetch the example URL.
+        await pool.query(
+          `INSERT INTO dns_feed_refresh_state(feed_revision_id, next_attempt_at)
+           VALUES ($1, clock_timestamp() + make_interval(secs => $2))
+           ON CONFLICT (feed_revision_id) DO NOTHING`,
+          [pol.revId, pol.payload.update_interval_seconds],
+        );
+      }
       if (pol.type !== 'dns_profile') {
         await pool.query(
           `UPDATE policy_definitions SET active_revision_id = $2, resource_version = resource_version + 1 WHERE id = $1`,
