@@ -1046,16 +1046,26 @@ func TestD096_RealNetBird(t *testing.T) {
 			captureStats.WriteString(scan.Text() + "\n")
 		}
 	}()
-	sender := exec.CommandContext(t.Context(), "ip", "netns", "exec", "fv-member", "python3", "-u", "-c", `import socket,time,sys
+	sender := exec.CommandContext(t.Context(), "ip", "netns", "exec", "fv-member", "python3", "-u", "-c", `import errno,socket,time,sys
 s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
 s.bind(('',40000))
 while True:
- s.sendto(b'TEST ONLY D096', (sys.argv[1],39997));time.sleep(.01)
+ try:
+  s.sendto(b'TEST ONLY D096', (sys.argv[1],39997))
+ except OSError as exc:
+  # A removed peer may temporarily have neither a route nor a WireGuard key.
+  if exc.errno not in (errno.ENETUNREACH,errno.EHOSTUNREACH,errno.ENOKEY,errno.ENETDOWN):
+   raise
+ time.sleep(.01)
 `, peers["fv-node"])
+	sender.Stderr = os.Stderr
 	if err := sender.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = sender.Process.Kill(); _ = sender.Wait() })
+	senderDone := make(chan error, 1)
+	go func() { senderDone <- sender.Wait(); close(senderDone) }()
+	stopSender := sync.OnceFunc(func() { _ = sender.Process.Kill(); <-senderDone })
+	t.Cleanup(stopSender)
 	var latencies []time.Duration
 	for cycle := range 10 {
 		beforePositive := packets.Count()
@@ -1151,8 +1161,10 @@ while True:
 		run("netbird", "--daemon-addr", "unix:///scratch/real-netbird/node.sock", "down")
 		lastDown := time.Now()
 		reconnectStart := lastDown
-		up := exec.CommandContext(t.Context(), "netbird", "--daemon-addr", "unix:///scratch/real-netbird/node.sock", "up")
+		upCtx, stopUp := context.WithTimeout(t.Context(), 15*time.Second)
+		up := exec.CommandContext(upCtx, "netbird", "--daemon-addr", "unix:///scratch/real-netbird/node.sock", "up")
 		if err := up.Start(); err != nil {
+			stopUp()
 			t.Fatal(err)
 		}
 		var firstUp time.Time
@@ -1169,8 +1181,10 @@ while True:
 			lastDown = sampledAt
 			time.Sleep(20 * time.Millisecond)
 		}
-		if err := up.Wait(); err != nil {
-			t.Fatal("NetBird reconnect failed")
+		upErr := up.Wait()
+		stopUp()
+		if upErr != nil {
+			t.Fatalf("NetBird reconnect %d: %v", cycle+1, upErr)
 		}
 		if firstUp.IsZero() {
 			t.Fatal("NetBird did not raise link")
@@ -1180,7 +1194,11 @@ while True:
 		// window; silence during reconnect cannot prove baseline containment.
 		trafficDeadline := time.Now().Add(10 * time.Second)
 		for readInput() <= inputBefore && time.Now().Before(trafficDeadline) {
-			time.Sleep(50 * time.Millisecond)
+			select {
+			case err := <-senderDone:
+				t.Fatalf("traffic generator stopped on reconnect %d: %v", cycle+1, err)
+			case <-time.After(50 * time.Millisecond):
+			}
 		}
 		if readInput() <= inputBefore {
 			t.Fatal("real peer did not reconnect within traffic readiness bound")
@@ -1218,8 +1236,7 @@ while True:
 	}
 	slices.Sort(raceWindows)
 	t.Logf("D096 deliberate_reconnects=10 raise_cycles=10 window_median_us=%d worst_us=%d cadence=1s step_context=canceled foreign_attachment_removed_by_NetBird=true", (raceWindows[4]+raceWindows[5]).Microseconds()/2, raceWindows[9].Microseconds())
-	_ = sender.Process.Kill()
-	_ = sender.Wait()
+	stopSender()
 	if err := capture.Process.Signal(os.Interrupt); err != nil {
 		t.Fatal(err)
 	}
