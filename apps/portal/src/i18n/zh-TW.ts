@@ -931,6 +931,12 @@ export const zhTW = {
   'admin.devices.filter.memberId': '會員 ID',
   'admin.devices.filter.apply': '套用會員篩選',
   'admin.devices.filter.clearFilters': '清除篩選條件',
+  'admin.devices.filter.traffic': '出口流量',
+  'admin.devices.filter.trafficOnly': '只顯示有流量紀錄的裝置',
+  'admin.devices.col.traffic': '最近流量區間結束時間／出口',
+  'admin.devices.noTraffic': '無保留的流量紀錄',
+  'admin.devices.trafficHint':
+    '時間取自保留紀錄中最近一次有上傳或下載的計量區間結束時間。過去有流量不代表裝置目前在線。',
   'admin.devices.col.member': '所屬會員',
   'admin.devices.col.device': '裝置名稱／ID／平台',
   'admin.devices.col.status': '授權狀態',

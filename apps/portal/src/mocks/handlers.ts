@@ -191,6 +191,8 @@ export function setMockDeviceStatesForRevision12(options?: {
   state.adminDevices = [
     {
       ...authorizedDevice,
+      member_display_name: 'TEST member',
+      last_traffic: { node_id: PRIMARY_NODE_ID, interval_end: '2026-10-27T10:15:00Z' },
       member_id: PRIMARY_MEMBER_ID,
       authorization_unconfirmed_since: null,
     },
@@ -1372,6 +1374,9 @@ export const handlers = [
     );
     if (memberId) {
       items = items.filter((d) => d.member_id === memberId);
+    }
+    if (url.searchParams.get('traffic_only') === 'true') {
+      items = items.filter((d) => d.last_traffic);
     }
     if (authUnconfirmedParam === 'true') {
       items = items.filter((d) => d.authorization_unconfirmed === true);

@@ -97,6 +97,37 @@ async function waitForOperationHeadline(
 }
 
 test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT04, AT06, AT23–AT24)', () => {
+  test('TestAT02_AdminFiltersRecordedTrafficAndOpensTheReportingExit', async ({
+    page,
+    request,
+  }) => {
+    const response = await request.get(
+      `${BASE_URL}/api/v1/admin/devices?traffic_only=true`,
+    );
+    expect(response.ok()).toBeTruthy();
+    const { items } = (await response.json()) as {
+      items: {
+        device_id: string;
+        member_id: string;
+        last_traffic: { node_id: string; interval_end: string };
+      }[];
+    };
+    expect(items).toHaveLength(1);
+    const device = items[0]!;
+    await page.goto('/admin/devices');
+    await page.getByTestId('admin-devices-traffic-filter').selectOption('true');
+    await expect(page).toHaveURL(/traffic_only=true/);
+    await expect(page.locator('[data-testid^="admin-device-row-"]')).toHaveCount(1);
+    await page.reload();
+    const row = page.getByTestId(`admin-device-row-${device.device_id}`);
+    await expect(row).toContainText(device.member_id);
+    await expect(row).toContainText(device.last_traffic.interval_end);
+    await row.getByText(device.last_traffic.node_id).click();
+    await expect(page).toHaveURL(
+      new RegExp('/admin/nodes/' + device.last_traffic.node_id + '$'),
+    );
+  });
+
   test('TestAT01_AT03_MemberJourney_SignInPendingPaymentCheckoutReturnAndWebhookActivation', async ({
     page,
     request,

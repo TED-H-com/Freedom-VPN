@@ -1265,6 +1265,38 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     ).toBeInTheDocument();
   });
 
+  it('TestAT02_TrafficFilterShowsTheOwnerAndExitAndClearsWithOtherFilters', async () => {
+    const user = userEvent.setup();
+    setMockDeviceStatesForRevision12();
+    renderAt('/admin/devices?traffic_only=true&member_id=' + PRIMARY_MEMBER_ID);
+    const row = await screen.findByTestId(`admin-device-row-${PRIMARY_DEVICE_ID}`);
+    const filter = screen.getByTestId('admin-devices-traffic-filter');
+    expect(filter).toHaveValue('true');
+    expect(row).toHaveTextContent('TEST member');
+    expect(row).toHaveTextContent('2026-10-27T10:15:00Z');
+    expect(within(row).getByText(PRIMARY_NODE_ID)).toHaveAttribute(
+      'href',
+      `/admin/nodes/${PRIMARY_NODE_ID}`,
+    );
+    expect(
+      screen.queryByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toBeNull();
+    await user.click(screen.getByTestId('admin-devices-clear-filters-btn'));
+    expect(filter).toHaveValue('all');
+    expect(
+      await screen.findByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toHaveTextContent('無保留的流量紀錄');
+    await user.selectOptions(filter, 'true');
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+      ).toBeNull(),
+    );
+    expect(
+      await screen.findByTestId(`admin-device-row-${PRIMARY_DEVICE_ID}`),
+    ).toBeInTheDocument();
+  });
+
   it('TestD077_D081_AdminDevicesList_FiltersReauthorizeAnd409Errors', async () => {
     const user = userEvent.setup();
     setMockDeviceStatesForRevision12({ deviceLimit: 2 });

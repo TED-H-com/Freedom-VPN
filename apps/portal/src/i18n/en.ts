@@ -1012,6 +1012,12 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.filter.memberId': 'Member ID',
   'admin.devices.filter.apply': 'Apply member filter',
   'admin.devices.filter.clearFilters': 'Clear filters',
+  'admin.devices.filter.traffic': 'Exit traffic',
+  'admin.devices.filter.trafficOnly': 'Only devices with recorded traffic',
+  'admin.devices.col.traffic': 'Latest traffic interval end / exit',
+  'admin.devices.noTraffic': 'No retained traffic record',
+  'admin.devices.trafficHint':
+    'The time shown is the end of the latest retained interval with an upload or download. A past transfer does not prove the device is online now.',
   'admin.devices.col.member': 'Member',
   'admin.devices.col.device': 'Device name / ID / platform',
   'admin.devices.col.status': 'Authorization status',

@@ -31,6 +31,7 @@ export function AdminDevicesListPage(): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const location = useLocation();
+  const trafficOnly = searchParams.get('traffic_only') === 'true';
   const raw = searchParams.get('authorization_unconfirmed');
   const unconfirmedFilter = raw === 'true' || raw === 'false' ? raw : 'all';
   const statusFilter = deviceStatusFilter(searchParams.get('status')) ?? 'all';
@@ -61,6 +62,7 @@ export function AdminDevicesListPage(): React.ReactElement {
     nextUnconfirmed: UnconfirmedFilterValue,
     nextStatus: 'all' | DeviceStatus,
     nextMember: string,
+    nextTraffic = trafficOnly,
   ) => {
     const next = new URLSearchParams();
     if (nextUnconfirmed !== 'all') {
@@ -72,6 +74,7 @@ export function AdminDevicesListPage(): React.ReactElement {
     if (nextMember.trim().length > 0) {
       next.set('member_id', nextMember.trim());
     }
+    if (nextTraffic) next.set('traffic_only', 'true');
     setSearchParams(next, { replace: true });
   };
 
@@ -80,6 +83,7 @@ export function AdminDevicesListPage(): React.ReactElement {
       unconfirmedFilter === 'all' ? undefined : unconfirmedFilter === 'true',
     status: statusFilter === 'all' ? undefined : statusFilter,
     member_id: memberIdFilter.trim() || undefined,
+    traffic_only: trafficOnly || undefined,
     cursor,
   };
   const devicesQuery = useQuery({
@@ -260,6 +264,27 @@ export function AdminDevicesListPage(): React.ReactElement {
               }}
             />
           </div>
+          <div className="form-field">
+            <label htmlFor="admin-devices-traffic-filter">
+              {t('admin.devices.filter.traffic')}
+            </label>
+            <select
+              id="admin-devices-traffic-filter"
+              data-testid="admin-devices-traffic-filter"
+              value={trafficOnly ? 'true' : 'all'}
+              onChange={(e) =>
+                syncUrlParams(
+                  unconfirmedFilter,
+                  statusFilter,
+                  memberIdFilter,
+                  e.target.value === 'true',
+                )
+              }
+            >
+              <option value="all">{t('admin.devices.filter.unconfirmedAll')}</option>
+              <option value="true">{t('admin.devices.filter.trafficOnly')}</option>
+            </select>
+          </div>
           <div className="btn-row">
             <button
               className="btn btn-secondary"
@@ -269,7 +294,8 @@ export function AdminDevicesListPage(): React.ReactElement {
               {t('admin.devices.filter.apply')}
             </button>
 
-            {(unconfirmedFilter !== 'all' ||
+            {(trafficOnly ||
+              unconfirmedFilter !== 'all' ||
               statusFilter !== 'all' ||
               memberIdFilter.trim().length > 0) && (
               <button
@@ -278,7 +304,7 @@ export function AdminDevicesListPage(): React.ReactElement {
                 data-testid="admin-devices-clear-filters-btn"
                 onClick={() => {
                   setMemberIdDraft('');
-                  syncUrlParams('all', 'all', '');
+                  syncUrlParams('all', 'all', '', false);
                 }}
               >
                 {t('admin.devices.filter.clearFilters')}
@@ -287,12 +313,14 @@ export function AdminDevicesListPage(): React.ReactElement {
           </div>
         </form>
 
+        <p className="page-subtitle">{t('admin.devices.trafficHint')}</p>
         <div className="table-wrapper">
           <table className="data-table device-table" data-testid="admin-devices-table">
             <thead>
               <tr>
                 <th>{t('admin.devices.col.member')}</th>
                 <th>{t('admin.devices.col.device')}</th>
+                <th>{t('admin.devices.col.traffic')}</th>
                 <th>{t('admin.devices.col.status')}</th>
                 <th>{t('admin.devices.col.unconfirmedSince')}</th>
                 <th>{t('admin.devices.col.actions')}</th>
@@ -302,7 +330,7 @@ export function AdminDevicesListPage(): React.ReactElement {
               {items.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     data-testid="admin-devices-empty-row"
                     style={{
                       textAlign: 'center',
@@ -327,6 +355,11 @@ export function AdminDevicesListPage(): React.ReactElement {
                       data-testid={`admin-device-row-${dev.device_id}`}
                     >
                       <td className="mono" style={{ fontSize: '0.8rem' }}>
+                        {dev.member_display_name && (
+                          <div>
+                            <strong>{dev.member_display_name}</strong>
+                          </div>
+                        )}
                         <Link
                           to={`/admin/members/${dev.member_id}`}
                           data-testid={`admin-device-member-link-${dev.device_id}`}
@@ -345,6 +378,23 @@ export function AdminDevicesListPage(): React.ReactElement {
                         >
                           {dev.device_id} · {dev.platform ?? '-'}
                         </div>
+                      </td>
+                      <td>
+                        {dev.last_traffic ? (
+                          <>
+                            <div>
+                              {formatLocaleWithUtc(dev.last_traffic.interval_end, locale)}
+                            </div>
+                            <Link
+                              className="mono"
+                              to={`/admin/nodes/${dev.last_traffic.node_id}`}
+                            >
+                              {dev.last_traffic.node_id}
+                            </Link>
+                          </>
+                        ) : (
+                          t('admin.devices.noTraffic')
+                        )}
                       </td>
                       <td>
                         <div

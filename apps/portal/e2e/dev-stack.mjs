@@ -2652,6 +2652,22 @@ async function seedDatabase(
     await pollLiveNodeOnline(pool, liveNode, 'seed-node-and-usage-fixtures-tpe01');
     await pollLiveNodeOnline(pool, rollbackNode, 'seed-node-and-usage-fixtures-tpe02');
 
+    // Keep the sample and its receipt in the same transaction for the deferred count check.
+    const sample = await pool.query(
+      `WITH receipt AS (
+        INSERT INTO usage_events(node_id,incarnation_id,event_seq,schema_version,payload_hash,record_count)
+        VALUES($1,$2,1,1,decode(repeat('22',32),'hex'),1) RETURNING id
+      )
+      INSERT INTO usage_samples(event_id,record_index,member_id,device_id,binding_revision,meter_epoch_id,
+        interval_start,interval_end,upload_bytes,download_bytes,metering_version,monotonic_elapsed_ns,clock_quality)
+      SELECT receipt.id,0,b.member_id,b.device_id,b.binding_revision,gen_random_uuid(),
+        b.valid_from,b.valid_from+interval '1 second',42,0,'forward_admission_v1',1000000000,'synced'
+      FROM receipt CROSS JOIN device_bindings b WHERE b.member_id=$3
+      ORDER BY b.device_id,b.binding_revision DESC LIMIT 1`,
+      [liveNode.nodeId, liveNode.incarnationId, defaultMemberId],
+    );
+    if (sample.rowCount !== 1) throw new Error('Missing device activity fixture');
+
     await pool.query(
       `INSERT INTO usage_rollups(id, member_id, period, granularity, projection_generation, metering_version, upload_bytes, download_bytes, last_observed_at, aggregate_as_of, period_start, period_end, estimated, gap, reconciliation_in_progress)
        VALUES ($1, $2, $3, 'month', 1, 'forward_admission_v1', 9007199254740993, 9007199254740995, clock_timestamp(), clock_timestamp(), $4, $5, true, true, false)
