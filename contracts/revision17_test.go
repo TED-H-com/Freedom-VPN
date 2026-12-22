@@ -20,8 +20,8 @@ import (
 // address to a member (§7.3, §9.4).
 func TestMEM01_Revision17MemberConnection(t *testing.T) {
 	doc := loadDoc(t)
-	if doc.Info.Version != "1.13.0" || len(operations(t)) != 50 {
-		t.Fatalf("revision 17 must be API 1.13.0 with 50 operations, got %s and %d", doc.Info.Version, len(operations(t)))
+	if doc.Info.Version != "1.14.0" || len(operations(t)) != 50 {
+		t.Fatalf("revision 18 must be API 1.14.0 with 50 operations, got %s and %d", doc.Info.Version, len(operations(t)))
 	}
 	if !strings.Contains(doc.Info.Description, "Revision 17 (1.13.0)") {
 		t.Fatal("info.description must record revision 17 (1.13.0)")

@@ -256,6 +256,15 @@ does not grant a role. The task's proposed `/api/v1/auth/*` aliases do not exist
 on main; adding them would violate the fixed endpoint count. No aliases are
 introduced by this revision.
 
+## Revision 18
+
+OpenAPI 1.14.0 retains 50 operations. Admins can request
+`GET /api/v1/admin/devices?traffic_only=true` to list devices with retained
+nonzero metered traffic. The optional `last_traffic` object identifies the
+reporting exit (`node_id`) and UTC `interval_end`. No sample means the field
+is absent. The optional `member_display_name` is a label for the current
+owner. Use `member_id` for identity. The member device API stays unchanged.
+
 ## Revision 15
 
 API version **1.11.0**. The endpoint count remains **50**.

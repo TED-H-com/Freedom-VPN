@@ -2594,10 +2594,16 @@ type AdminDevice struct {
 	CreatedAt                     time.Time                    `json:"created_at"`
 	DeviceId                      openapi_types.UUID           `json:"device_id"`
 	LastSeenAt                    nullable.Nullable[time.Time] `json:"last_seen_at"`
-	MemberId                      *openapi_types.UUID          `json:"member_id,omitempty"`
-	Name                          string                       `json:"name"`
-	Platform                      AdminDevicePlatform          `json:"platform"`
-	RevokedAt                     nullable.Nullable[time.Time] `json:"revoked_at"`
+
+	// LastTraffic Latest retained sample with nonzero upload or download. It does not establish current connectivity or a session boundary.
+	LastTraffic *DeviceTraffic `json:"last_traffic,omitempty"`
+
+	// MemberDisplayName Current display name of the device owner. Use member_id for identity.
+	MemberDisplayName *string                      `json:"member_display_name,omitempty"`
+	MemberId          *openapi_types.UUID          `json:"member_id,omitempty"`
+	Name              string                       `json:"name"`
+	Platform          AdminDevicePlatform          `json:"platform"`
+	RevokedAt         nullable.Nullable[time.Time] `json:"revoked_at"`
 
 	// Status Member device authorization state (§9.4). New peers start without exit rights.
 	Status DeviceStatus `json:"status"`
@@ -2838,6 +2844,15 @@ type DeviceBinding struct {
 
 // DeviceStatus Member device authorization state (§9.4). New peers start without exit rights.
 type DeviceStatus string
+
+// DeviceTraffic Latest retained sample with nonzero upload or download. It does not establish current connectivity or a session boundary.
+type DeviceTraffic struct {
+	// IntervalEnd End of the metered interval in UTC.
+	IntervalEnd time.Time `json:"interval_end"`
+
+	// NodeId Exit that recorded the sample.
+	NodeId openapi_types.UUID `json:"node_id"`
+}
 
 // DnsFeedEvidence Applied feed configuration evidence, never query data (§12.3, SEC02). Field names match node/dns.FeedEvidence.
 type DnsFeedEvidence struct {
@@ -6150,6 +6165,9 @@ type ListAdminDevicesParams struct {
 
 	// MemberId Restrict the page to one member.
 	MemberId *openapi_types.UUID `form:"member_id,omitempty" json:"member_id,omitempty"`
+
+	// TrafficOnly Only include devices with retained nonzero metered traffic when true. False and omission return all otherwise matching devices.
+	TrafficOnly *bool `form:"traffic_only,omitempty" json:"traffic_only,omitempty"`
 
 	// AuthorizationUnconfirmed When true, only fenced devices. When false, only devices with no
 	// fence row. Omit to return both.

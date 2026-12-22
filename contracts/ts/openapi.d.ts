@@ -3070,6 +3070,19 @@ export interface components {
             device_limit: number | null;
             authorized_count: number;
         };
+        /** @description Latest retained sample with nonzero upload or download. It does not establish current connectivity or a session boundary. */
+        DeviceTraffic: {
+            /**
+             * Format: uuid
+             * @description Exit that recorded the sample.
+             */
+            node_id: string;
+            /**
+             * Format: date-time
+             * @description End of the metered interval in UTC.
+             */
+            interval_end: string;
+        };
         /**
          * @description One member device on the operator list (D-077). `member_id` is the owner.
          *     `authorization_unconfirmed_since` is the fence row's creation time, null
@@ -3078,6 +3091,9 @@ export interface components {
         AdminDevice: components["schemas"]["MemberDevice"] & {
             /** Format: uuid */
             readonly member_id: string;
+            /** @description Current display name of the device owner. Use member_id for identity. */
+            readonly member_display_name?: string;
+            last_traffic?: components["schemas"]["DeviceTraffic"];
             /**
              * Format: date-time
              * @description Creation time of the `device_authorization_fences` row. Null when the device is not fenced.
@@ -4916,6 +4932,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description Restrict the page to one member. */
                 member_id?: string;
+                /** @description Only include devices with retained nonzero metered traffic when true. False and omission return all otherwise matching devices. */
+                traffic_only?: boolean;
                 /**
                  * @description When true, only fenced devices. When false, only devices with no
                  *     fence row. Omit to return both.
