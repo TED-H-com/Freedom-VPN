@@ -51,3 +51,26 @@ func TestAT02_DevicePageParityAndFilterBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestAT02_AdminDenialKeepsDeviceAttribution(t *testing.T) {
+	s, member, peers := setupDevices(t)
+	ctx := t.Context()
+	if _, err := s.AuthorizeDevice(ctx, deviceCommand("system", member), peers[0]); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	if _, err := s.Pool.Exec(ctx, `INSERT INTO member_devices(id,member_id,deployment_id,peer_id)
+ VALUES($1,$2,'test','pending')`, id, member); err != nil {
+		t.Fatal(err)
+	}
+	cmd := deviceCommand("admin", uuid.New())
+	if _, err := s.AuthorizeMemberDevice(ctx, cmd, member, id); !errors.Is(err, ErrLimit) {
+		t.Fatalf("expected limit denial: %v", err)
+	}
+	var count int
+	err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action='device.authorize'
+ AND request_id=$1 AND result='denied' AND resource=$2`, cmd.Actor.RequestID, "member_device:"+id.String()).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("device denial audit count = %d, error = %v", count, err)
+	}
+}

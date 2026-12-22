@@ -2120,14 +2120,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT deployment_id,peer_id FROM member_devices WHERE id=$1",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT deployment_id,peer_id,status,resource_version::text FROM member_devices WHERE id=$1 AND member_id=$2 FOR UPDATE",
    "roles": [
     "fvpn_control"
@@ -4559,14 +4551,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT status FROM member_devices WHERE id=$1 AND member_id=$2",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT status FROM members WHERE id=$1 FOR UPDATE",
    "roles": [
     "fvpn_control",
@@ -4620,6 +4604,14 @@
    "sql": "SELECT status,count(*),extract(epoch FROM statement_timestamp()-min(updated_at))::float8,extract(epoch FROM max(updated_at))::float8 FROM operations WHERE status IN ('pending','running','failed','partially_succeeded') GROUP BY status",
    "roles": [
     "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT status,deployment_id,peer_id FROM member_devices WHERE id=$1 AND member_id=$2",
+   "roles": [
+    "fvpn_control"
    ],
    "source": "literal",
    "plan": true

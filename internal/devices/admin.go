@@ -149,7 +149,8 @@ func (s *Service) AuthorizeMemberDevice(ctx context.Context, c entitlement.Comma
 		if err != nil {
 			return err
 		}
-		if err = tx.QueryRow(ctx, `SELECT status FROM member_devices WHERE id=$1 AND member_id=$2`, id, member).Scan(&status); err != nil {
+		var target Peer
+		if err = tx.QueryRow(ctx, `SELECT status,deployment_id,peer_id FROM member_devices WHERE id=$1 AND member_id=$2`, id, member).Scan(&status, &target.DeploymentID, &target.ID); err != nil {
 			return db.MapError(err)
 		}
 		if status == "revoked" || status == "closed" {
@@ -175,24 +176,22 @@ func (s *Service) AuthorizeMemberDevice(ctx context.Context, c entitlement.Comma
 			return entitlement.ErrConflict
 		}
 		if !projection.Allows(s.Entitlements.Time()) {
-			return s.denyAdmin(ctx, c, tx, id, member, ErrEntitlement)
+			return s.denyAdmin(ctx, c, target, member, ErrEntitlement)
 		}
 		var count int
 		if err = tx.QueryRow(ctx, `SELECT count(*) FROM member_devices WHERE member_id=$1 AND status='authorized'`, member).Scan(&count); err != nil {
 			return err
 		}
 		if count >= projection.DeviceLimit {
-			return s.denyAdmin(ctx, c, tx, id, member, ErrLimit)
+			return s.denyAdmin(ctx, c, target, member, ErrLimit)
 		}
 		return s.promotePending(ctx, tx, c, record, member, id, projection, &result)
 	})
 	return result, err
 }
 
-func (s *Service) denyAdmin(ctx context.Context, c entitlement.Command, tx pgx.Tx, id, member uuid.UUID, cause error) error {
-	var deployment, peer string
-	_ = tx.QueryRow(ctx, `SELECT deployment_id,peer_id FROM member_devices WHERE id=$1`, id).Scan(&deployment, &peer)
-	if err := s.recordDenial(ctx, c, Peer{DeploymentID: deployment, ID: peer}, member, cause); err != nil {
+func (s *Service) denyAdmin(ctx context.Context, c entitlement.Command, target Peer, member uuid.UUID, cause error) error {
+	if err := s.recordDenial(ctx, c, target, member, cause); err != nil {
 		return err
 	}
 	return cause
