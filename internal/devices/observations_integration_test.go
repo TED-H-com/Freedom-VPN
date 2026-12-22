@@ -1,0 +1,76 @@
+//go:build integration
+
+package devices
+
+import (
+	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"testing"
+	"time"
+)
+
+func TestAT02_DiscoveryRecordsOnlyVerifiedConnectedPeers(t *testing.T) {
+	const issuer = "https://issuer.example.invalid"
+	const subject = "TEST-verified"
+	env := newD052Env(t, issuer, 3)
+	ctx := t.Context()
+	m := env.loginMember(issuer, "portal-v1", subject)
+	env.grantMember(m, env.revision, 2*time.Hour)
+	env.addUpstreamPeer(subject, "active", "100.64.0.45")
+	env.addUpstreamPeer(subject, "idle", "100.64.0.46")
+	env.upstream.peers["active"]["connected"] = true
+	discover := func() {
+		t.Helper()
+		if err := env.adapter.Discover(ctx, env.devices); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() time.Time {
+		t.Helper()
+		var at time.Time
+		var peer string
+		var count int
+		if err := env.pool.QueryRow(ctx, `SELECT peer_id,last_connected_at,count(*) OVER() FROM device_peer_observations JOIN member_devices ON member_devices.id=device_id`).Scan(&peer, &at, &count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 || peer != "active" || at.IsZero() {
+			t.Fatalf("observation %s %d %s", peer, count, at)
+		}
+		return at
+	}
+	discover()
+	initial := read()
+	env.upstream.mu.Lock()
+	env.upstream.peers["active"]["connected"] = false
+	env.upstream.mu.Unlock()
+	discover()
+	if !read().Equal(initial) {
+		t.Fatal("disconnected peer advanced observation")
+	}
+	future := initial.Add(time.Minute)
+	for _, peer := range []netbird.Peer{
+		{ID: "active", UserID: "TEST-other", Connected: true},
+		{ID: "active", UserID: subject, Connected: true, Ephemeral: true},
+	} {
+		if err := env.adapter.recordConnections(ctx, []netbird.Peer{peer}, map[string]bool{peer.UserID: true}, future); err != nil {
+			t.Fatal(err)
+		}
+		if !read().Equal(initial) {
+			t.Fatal("unverified peer advanced timestamp")
+		}
+	}
+	active := netbird.Peer{ID: "active", UserID: subject, Connected: true}
+	if err := env.adapter.recordConnections(ctx, []netbird.Peer{active}, map[string]bool{subject: false}, future); err != nil {
+		t.Fatal(err)
+	}
+	if !read().Equal(initial) {
+		t.Fatal("blocked identity attributed")
+	}
+	for _, when := range []time.Time{future, initial} {
+		if err := env.adapter.recordConnections(ctx, []netbird.Peer{active}, map[string]bool{subject: true}, when); err != nil {
+			t.Fatal(err)
+		}
+		if !read().Equal(future) {
+			t.Fatal("late snapshot moved time backwards")
+		}
+	}
+}

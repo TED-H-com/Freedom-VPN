@@ -21,6 +21,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM fvpn_control, fvpn_worker, fvp
 GRANT USAGE ON SCHEMA public TO fvpn_control, fvpn_worker, fvpn_recovery, fvpn_retention, fvpn_backup;
 
 -- fvpn_control: `fvpn-control`, and `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap`, `fvpn-billing-inventory`, `fvpn-fup-admin` and `fvpn-member-admin`, which read the same control configuration.
+GRANT SELECT ON device_peer_observations TO fvpn_control;
 GRANT SELECT ON
   admin_identities, admin_sessions, audit_events, billing_customers, billing_sessions,
   browser_sessions, desired_state_envelopes, desired_states, device_authorization_fences,
@@ -86,6 +87,9 @@ GRANT UPDATE (updated_at) ON usage_ledger_state TO fvpn_control;
 GRANT UPDATE (revoked_at, revoked_by, revocation_reason) ON fup_member_overrides TO fvpn_control;
 
 -- fvpn_worker: `fvpn-worker`.
+GRANT SELECT ON device_peer_observations TO fvpn_worker;
+GRANT INSERT ON device_peer_observations TO fvpn_worker;
+GRANT UPDATE (last_connected_at) ON device_peer_observations TO fvpn_worker;
 GRANT SELECT ON
   audit_events, billing_customers, billing_records, billing_sessions,
   desired_state_envelopes, desired_states, device_authorization_fences,

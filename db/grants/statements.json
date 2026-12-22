@@ -256,6 +256,14 @@
    "plan": true
   },
   {
+   "sql": "INSERT INTO device_peer_observations(device_id,last_connected_at) SELECT DISTINCT d.id,$6::timestamptz FROM unnest($1::text[],$2::text[]) AS seen(peer_id,user_id) JOIN member_devices d ON d.deployment_id=$3 AND d.peer_id=seen.peer_id JOIN netbird_user_bindings n ON n.member_id=d.member_id AND n.deployment_id=d.deployment_id AND n.external_user_id=seen.user_id JOIN identity_bindings i ON i.id=n.identity_binding_id AND i.member_id=n.member_id WHERE d.status='authorized' AND n.mapping_proof=$4 AND n.revision>0 AND n.verified_at<=clock_timestamp() AND i.issuer=$5 AND i.subject=n.external_user_id AND i.stable_claim_ref='sub' AND i.binding_method='oidc' AND i.verified_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM identity_bindings other WHERE other.issuer=i.issuer AND other.subject=i.subject AND other.id<>i.id) ORDER BY d.id ON CONFLICT (device_id) DO UPDATE SET last_connected_at=EXCLUDED.last_connected_at WHERE device_peer_observations.last_connected_at<EXCLUDED.last_connected_at",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "INSERT INTO dns_compiled_bundles ( profile_revision_id, profile_code, bundle_revision, bundle_sha256, valid_from, valid_until, bundle ) VALUES ($1, $2, $3::numeric, $4, $5, $6, $7::jsonb) ON CONFLICT (profile_revision_id) DO NOTHING",
    "roles": [
     "fvpn_control"
