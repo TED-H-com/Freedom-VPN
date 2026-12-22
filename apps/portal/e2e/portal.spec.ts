@@ -100,6 +100,38 @@ async function waitForOperationHeadline(
 }
 
 test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT04, AT06, AT23–AT24)', () => {
+  test('TestAT02_AdminSeesConnectedDevicesWithoutRequiringExitTraffic', async ({
+    page,
+    request,
+  }) => {
+    const url = `${BASE_URL}/api/v1/admin/devices?connections_only=true`;
+    const response = await request.get(url);
+    expect(response.ok()).toBeTruthy();
+    const { items } = (await response.json()) as {
+      items: {
+        device_id: string;
+        member_id: string;
+        last_peer_connected_at: string;
+        last_traffic?: unknown;
+      }[];
+    };
+    expect(items).toHaveLength(2);
+    const idle = items.find((item) => !item.last_traffic)!;
+    expect(idle.last_peer_connected_at).toMatch(/Z$/);
+    await page.goto('/admin/devices');
+    await page.getByTestId('admin-devices-connections-filter').selectOption('true');
+    await expect(page).toHaveURL(/connections_only=true/);
+    await page.reload();
+    await expect(page.locator('[data-testid^="admin-device-row-"]')).toHaveCount(2);
+    const row = page.getByTestId(`admin-device-row-${idle.device_id}`);
+    await expect(row).toContainText(idle.member_id);
+    await expect(row).toContainText('最近觀測到連線');
+    await expect(row.locator('time')).toHaveAttribute('datetime', /Z$/);
+    await page.getByTestId('locale-switcher').selectOption('en');
+    await expect(row).toContainText('Last observed connected');
+    await expect(row).toContainText('No retained traffic record');
+  });
+
   test('TestAT02_AdminFiltersRecordedTrafficAndOpensTheReportingExit', async ({
     page,
     request,

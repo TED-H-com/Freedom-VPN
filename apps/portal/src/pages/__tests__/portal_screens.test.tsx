@@ -1265,6 +1265,27 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     ).toBeInTheDocument();
   });
 
+  it('TestAT02_ConnectionHistoryIsIndependentOfTrafficAndClearsBothFilters', async () => {
+    const user = userEvent.setup();
+    setMockDeviceStatesForRevision12();
+    renderAt('/admin/devices?connections_only=true');
+    const row = await screen.findByTestId(`admin-device-row-${PRIMARY_DEVICE_ID}`);
+    const connected = screen.getByTestId('admin-devices-connections-filter');
+    expect(connected).toHaveValue('true');
+    expect(row).toHaveTextContent('2026-10-27T10:12:00Z');
+    expect(
+      screen.queryByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toBeNull();
+    await user.selectOptions(screen.getByTestId('admin-devices-traffic-filter'), 'true');
+    expect(connected).toHaveValue('true');
+    await user.click(screen.getByTestId('admin-devices-clear-filters-btn'));
+    expect(connected).toHaveValue('all');
+    expect(screen.getByTestId('admin-devices-traffic-filter')).toHaveValue('all');
+    expect(
+      await screen.findByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toHaveTextContent('尚無連線觀測');
+  });
+
   it('TestAT02_TrafficFilterShowsTheOwnerAndExitAndClearsWithOtherFilters', async () => {
     const user = userEvent.setup();
     setMockDeviceStatesForRevision12();

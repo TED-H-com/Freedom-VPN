@@ -558,6 +558,7 @@ function createFakeNetBirdServer(tlsOptions) {
         {
           id: 'nb-peer-dev-1',
           name: 'Member MacBook Pro',
+          connected: true,
           user_id: 'oidc-sub-member-1',
           ephemeral: false,
           ip: '100.64.0.21',
@@ -568,6 +569,7 @@ function createFakeNetBirdServer(tlsOptions) {
         {
           id: 'nb-peer-dev-2',
           name: 'Member iPhone 16',
+          connected: true,
           user_id: 'oidc-sub-member-1',
           ephemeral: false,
           ip: '100.64.0.22',

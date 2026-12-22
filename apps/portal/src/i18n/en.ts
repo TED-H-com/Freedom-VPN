@@ -1013,6 +1013,12 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.filter.memberId': 'Member ID',
   'admin.devices.filter.apply': 'Apply member filter',
   'admin.devices.filter.clearFilters': 'Clear filters',
+  'admin.devices.filter.connections': 'NetBird connection',
+  'admin.devices.filter.connectionsOnly': 'Only devices observed connected',
+  'admin.devices.lastConnection': 'Last observed connected',
+  'admin.devices.noConnection': 'No connection observed',
+  'admin.devices.connectionHint':
+    'The worker records when it last saw a verified device connected to NetBird. A connection alone does not show that the device used an exit.',
   'admin.devices.filter.traffic': 'Exit traffic',
   'admin.devices.filter.trafficOnly': 'Only devices with recorded traffic',
   'admin.devices.col.traffic': 'Latest traffic interval end / exit',

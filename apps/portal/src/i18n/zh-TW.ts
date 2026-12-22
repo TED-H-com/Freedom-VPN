@@ -932,6 +932,12 @@ export const zhTW = {
   'admin.devices.filter.memberId': '會員 ID',
   'admin.devices.filter.apply': '套用會員篩選',
   'admin.devices.filter.clearFilters': '清除篩選條件',
+  'admin.devices.filter.connections': 'NetBird 連線',
+  'admin.devices.filter.connectionsOnly': '只顯示觀測到連線的裝置',
+  'admin.devices.lastConnection': '最近觀測到連線',
+  'admin.devices.noConnection': '尚無連線觀測',
+  'admin.devices.connectionHint':
+    '背景服務定期記下已核對會員身分的裝置最近一次連上 NetBird 的觀測時間。裝置連線後，仍需選取出口才會經過該節點。',
   'admin.devices.filter.traffic': '出口流量',
   'admin.devices.filter.trafficOnly': '只顯示有流量紀錄的裝置',
   'admin.devices.col.traffic': '最近流量區間結束時間／出口',
