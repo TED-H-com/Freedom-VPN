@@ -2960,27 +2960,37 @@ async function main() {
   });
 
   try {
-    const distDir = path.join(PORTAL_DIR, 'dist');
-    if (!fs.existsSync(path.join(distDir, 'index.html'))) {
-      console.log('[portal-dev-stack] Building portal static bundle...');
-      execFileSync('npm', ['run', 'build'], { cwd: PORTAL_DIR, stdio: 'inherit' });
+    const bundles = process.env.FVPN_TEST_BUNDLES;
+    const serverRoot = bundles ? path.join(bundles, 'amd64/server') : undefined;
+    const distDir = serverRoot
+      ? path.join(serverRoot, 'portal')
+      : path.join(PORTAL_DIR, 'dist');
+    const binDir = serverRoot ? path.join(serverRoot, 'bin') : tmpDir;
+    const controlBin = path.join(binDir, 'fvpn-control');
+    const workerBin = path.join(binDir, 'fvpn-worker');
+    if (serverRoot) {
+      console.log('[portal-dev-stack] Testing extracted Linux server and portal');
+      if (!fs.existsSync(path.join(distDir, 'index.html')))
+        throw new Error('Missing packaged portal');
+    } else {
+      if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+        console.log('[portal-dev-stack] Building portal static bundle...');
+        execFileSync('npm', ['run', 'build'], { cwd: PORTAL_DIR, stdio: 'inherit' });
+      }
+
+      console.log('[portal-dev-stack] Building fvpn-control and fvpn-worker...');
+      const goEnv = { ...process.env, CGO_ENABLED: '0', GOTOOLCHAIN: 'local' };
+      execFileSync('go', ['build', '-o', controlBin, './apps/control/cmd/fvpn-control'], {
+        cwd: REPO_ROOT,
+        env: goEnv,
+        stdio: 'inherit',
+      });
+      execFileSync('go', ['build', '-o', workerBin, './apps/worker/cmd/fvpn-worker'], {
+        cwd: REPO_ROOT,
+        env: goEnv,
+        stdio: 'inherit',
+      });
     }
-
-    console.log('[portal-dev-stack] Building fvpn-control and fvpn-worker...');
-    const controlBin = path.join(tmpDir, 'fvpn-control');
-    const workerBin = path.join(tmpDir, 'fvpn-worker');
-    const goEnv = { ...process.env, CGO_ENABLED: '0', GOTOOLCHAIN: 'local' };
-    execFileSync('go', ['build', '-o', controlBin, './apps/control/cmd/fvpn-control'], {
-      cwd: REPO_ROOT,
-      env: goEnv,
-      stdio: 'inherit',
-    });
-    execFileSync('go', ['build', '-o', workerBin, './apps/worker/cmd/fvpn-worker'], {
-      cwd: REPO_ROOT,
-      env: goEnv,
-      stdio: 'inherit',
-    });
-
     const certs = generateCertsAndVault(tmpDir);
     const caPem = fs.readFileSync(certs.caCertPath);
     const tlsOptions = {
@@ -3211,17 +3221,28 @@ async function main() {
         [controlBin, centralConfigPath],
         [workerBin, workerCentralConfigPath],
       ]) {
-        const check = execFileSync(program, ['-config', file, '-check-config'], {
-          encoding: 'utf8',
-          timeout: 10000,
-        });
-        const report = JSON.parse(check);
-        if (
-          report.msg !== 'local configuration checks passed' ||
-          report.billing_live !== false ||
-          check.includes(tmpDir)
-        ) {
-          throw new Error('Unexpected local configuration report');
+        const checkArgs = ['-config', file, '-check-config'];
+        const commands = [[program, ...checkArgs]];
+        if (bundles) {
+          commands.push([
+            process.env.QEMU_AARCH64 || 'qemu-aarch64',
+            path.join(bundles, 'arm64/server/bin', path.basename(program)),
+            ...checkArgs,
+          ]);
+        }
+        for (const [command, ...args] of commands) {
+          const check = execFileSync(command, args, {
+            encoding: 'utf8',
+            timeout: 10000,
+          });
+          const report = JSON.parse(check);
+          if (
+            report.msg !== 'local configuration checks passed' ||
+            report.billing_live !== false ||
+            check.includes(tmpDir)
+          ) {
+            throw new Error('Unexpected local configuration report');
+          }
         }
       }
     });

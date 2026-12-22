@@ -37,3 +37,7 @@ release-sign-test: release-bundles
 release-checks:
 	python3 -B -m unittest discover -s tests/release -p 'test_*.py'
 	bash tests/release/units.sh
+
+.PHONY: release-e2e
+release-e2e: release-bundles
+	bash tests/release/live.sh
