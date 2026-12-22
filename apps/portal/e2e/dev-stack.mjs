@@ -32,7 +32,7 @@ import {
   MEMBER_SCREEN_GRANT_WINDOW_MS,
   MEMBER_SCREEN_BUDGET,
 } from './member-screen-budget.mjs';
-import { createServingLeaseSession } from './serving-lease.mjs';
+import { createServingLeaseSession, observationDue } from './serving-lease.mjs';
 import { createAppliedStateFixture } from './applied-state.mjs';
 import { publicationGateDiagnostics as pendingPublicationGates } from './publication-diagnostics.mjs';
 
@@ -1969,12 +1969,13 @@ async function pollLiveNodeOnline(pool, liveNode, label = 'liveNodeOnline') {
       return lastRow;
     }
     const targetGen = lastRow?.target_gen ?? null;
-    const now = Date.now();
     if (
-      !lastRow?.gen_caught_up ||
-      lastSubmittedGen !== targetGen ||
-      liveNode.leaseRenewalDue() ||
-      (!lastRow?.has_pending_observe && now - lastSubmittedAt >= 1000)
+      observationDue(
+        lastRow,
+        lastSubmittedGen,
+        Date.now() - lastSubmittedAt,
+        liveNode.leaseRenewalDue(),
+      )
     ) {
       await liveNode.submitObservation();
       lastSubmittedGen = targetGen;
@@ -2034,14 +2035,15 @@ async function pollLiveNodeReady(
       return lastRow;
     }
     const targetGen = lastRow?.target_gen ?? null;
-    const now = Date.now();
     if (
-      !lastRow?.gen_caught_up ||
-      lastRow?.current_release_id !== expectedReleaseId ||
-      lastRow?.last_good_release_id !== expectedReleaseId ||
-      lastSubmittedGen !== targetGen ||
-      liveNode.leaseRenewalDue() ||
-      (!lastRow?.has_pending_observe && now - lastSubmittedAt >= 1000)
+      observationDue(
+        lastRow,
+        lastSubmittedGen,
+        Date.now() - lastSubmittedAt,
+        liveNode.leaseRenewalDue(),
+        lastRow?.current_release_id !== expectedReleaseId ||
+          lastRow?.last_good_release_id !== expectedReleaseId,
+      )
     ) {
       await liveNode.submitObservation();
       lastSubmittedGen = targetGen;
@@ -2156,12 +2158,13 @@ async function publishLiveNodeExitViaApi(
       return lastRow;
     }
     const targetGen = lastRow?.target_gen ?? null;
-    const now = Date.now();
     if (
-      !lastRow?.gen_caught_up ||
-      lastSubmittedGen !== targetGen ||
-      liveNode.leaseRenewalDue() ||
-      (!lastRow?.has_pending_observe && now - lastSubmittedAt >= 1000)
+      observationDue(
+        lastRow,
+        lastSubmittedGen,
+        Date.now() - lastSubmittedAt,
+        liveNode.leaseRenewalDue(),
+      )
     ) {
       await liveNode.submitObservation();
       lastSubmittedGen = targetGen;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { createServingLeaseSession } from './serving-lease.mjs';
+import { createServingLeaseSession, observationDue } from './serving-lease.mjs';
 
 // TEST ONLY: unit-level central response double, never sent to the live stack.
 function fixture() {
@@ -178,4 +178,17 @@ test('§16.3: latency and failed renewal never extend the original deadline', as
   assert.deepEqual(expired.lease, original);
   assert.deepEqual(expired.forwarding_block_reasons, ['lease_expired']);
   assert.equal(expired.errors[0].code, 'LEASE_EXPIRED');
+});
+
+test('D-101: pending peer work drains before seed polls submit another report', () => {
+  const row = { gen_caught_up: false, target_gen: '25', has_pending_observe: true };
+  assert.equal(observationDue(row, '24', 2000, true, true), false);
+  row.has_pending_observe = false;
+  assert.equal(observationDue(row, '25', 0, false), true);
+  row.gen_caught_up = true;
+  assert.equal(observationDue(row, '24', 0, false), true);
+  assert.equal(observationDue(row, '25', 999, false), false);
+  assert.equal(observationDue(row, '25', 1000, false), true);
+  assert.equal(observationDue(row, '25', 0, true), true);
+  assert.equal(observationDue(row, '25', 0, false, true), true);
 });
