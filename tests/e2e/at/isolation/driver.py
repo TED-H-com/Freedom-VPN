@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix="isolation-driver.", dir=root / ".agent/
     overlay = Path(temporary) / "overlay.json"
     overlay.write_text(json.dumps({"Replace": {str(root / "tests/e2e" / target): str(root / "tests/e2e/at/isolation" / source) for target, source in sources.items()}}))
     env = dict(os.environ, TMPDIR=temporary, GOTMPDIR=temporary, GOTOOLCHAIN="local", CGO_ENABLED="0")
-    env["GOFLAGS"] = "-overlay=" + str(overlay)
+    env["GOFLAGS"] = "-overlay=" + str(overlay.relative_to(root))
     if mode == "lint":
         subprocess.run(["go", "vet", "-tags", "e2e", "./tests/e2e"], env=env, check=True)
         # Staticcheck's parser does not honor GOFLAGS overlays for virtual
