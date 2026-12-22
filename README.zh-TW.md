@@ -59,7 +59,7 @@ App 版本列於[版本表](docs/netbird/VERSIONS.md)（英文）。
 
 ```mermaid
 flowchart LR
-    Portal[管理員與會員入口網站] --> Central[Freedom VPN API 與 Worker]
+    Portal[管理員與會員入口網站] --> Central[fvpn-control + fvpn-worker]
     Central --> DB[(PostgreSQL)]
     Central -. API 同步 .-> NetBird[自架 NetBird]
     NetBird -. 連線協調 .-> App[NetBird 官方 App]
@@ -73,6 +73,36 @@ flowchart LR
 控制平台管理身分、設定與帳務；一般會員流量經由選定的出口轉送。每個出口執行
 Node Agent 與 Updater，並透過 nftables 和流量控制執行政策。
 [產品規格](docs/spec/PROJECT_SPEC.zh-TW.md) 說明完整架構。
+
+會員與管理員的裝置清單共用分頁邏輯。後台以同一組篩選條件送出 API 請求並建立快取鍵。
+若會員資格或裝置額度不符，拒絕授權的稽核紀錄會沿用第一次查到的裝置識別資料，
+每次拒絕可省下一次資料庫查詢。
+
+入口網站依語系重用日期格式化工具。處理 100 筆時間戳記的中位數從 **2.43 毫秒**
+降至 **0.089 毫秒**。這是本機 Node.js 24.23.0 交替使用繁中與英文的 21 輪測量結果，
+只計算格式化時間，未計入畫面繪製與網路延遲。
+
+## 建置中央服務與桌面端候選版
+
+在乾淨的 Linux 工作目錄執行以下指令。建置需要 Go 1.27.3、Node.js 24、npm、
+Python 3、Git、Make、GNU tar、coreutils、gzip、zip 和 curl。建置程式會下載官方
+安裝檔，並比對預先記錄的 SHA-256。
+
+```sh
+make release-bundles
+cd "dist/distribution/$(git rev-parse HEAD)"
+sha256sum --check SHA256SUMS
+```
+
+- **中央服務** — 解開 Linux `amd64` 或 `arm64` 封存檔。閱讀 `server/START.txt`，
+  按[首次部署指南](docs/handover/first-deployment.md)設定 API、Worker 與入口網站。
+  出口節點另走[簽章發行流程](docs/updates/release-process.md)。
+- **桌面端** — 選擇符合 CPU（`amd64` 或 `arm64`）的 Windows 或 macOS（`darwin`）
+  ZIP，依 `START.txt` 安裝內附的 NetBird 0.82.0 官方 App。從會員入口的「開始使用」
+  複製管理伺服器網址，填入 Management URL，登入後手動選擇獲授權的出口。
+
+在 `main` 手動執行 **Release dry run** 工作流程，會將六個候選包與校驗檔存入
+GitHub Actions 產物。公開發行與實機驗收仍須另外進行。
 
 ## 從哪裡開始
 

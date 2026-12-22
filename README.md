@@ -67,7 +67,7 @@ and DNS settings, and the [version matrix](docs/netbird/VERSIONS.md) for app ver
 
 ```mermaid
 flowchart LR
-    Portal[Admin and member portal] --> Central[Freedom VPN API and worker]
+    Portal[Admin and member portal] --> Central[fvpn-control + fvpn-worker]
     Central --> DB[(PostgreSQL)]
     Central -. API synchronization .-> NetBird[Self-hosted NetBird]
     NetBird -. Connection coordination .-> App[Official NetBird app]
@@ -83,6 +83,41 @@ traffic travels through the selected exit. Each exit runs the node agent and
 updater, with nftables and traffic control for enforcement. The
 [product specification](docs/spec/PROJECT_SPEC.zh-TW.md) (Traditional Chinese)
 describes the full architecture.
+
+The member and admin device lists share pagination logic. Admin filters feed
+both the API request and its cache key. If authorization fails because of
+membership or device limits, the audit uses the peer from the original device
+lookup, saving one database query per denial.
+
+The portal reuses a date formatter for each language. Formatting 100 timestamps
+took **0.089 ms**, down from **2.43 ms** (median of 21 local runs alternating
+English and Traditional Chinese on Node.js 24.23.0). This measures formatting
+alone and excludes page rendering and network time.
+
+## Build server and desktop release candidates
+
+Start in a clean Linux checkout with Go 1.27.3, Node.js 24, npm, Python 3,
+Git, Make, GNU tar and coreutils, gzip, zip and curl. The build downloads the
+official installers and checks them against pinned SHA-256 digests.
+
+```sh
+make release-bundles
+cd "dist/distribution/$(git rev-parse HEAD)"
+sha256sum --check SHA256SUMS
+```
+
+- **Central server** — Extract the Linux `amd64` or `arm64` tarball. Read
+  `server/START.txt` and follow the [first deployment guide](docs/handover/first-deployment.md)
+  to configure the API, worker and portal. Exit nodes have a separate
+  [signed release process](docs/updates/release-process.md).
+- **Desktop** — Open the Windows or macOS (`darwin`) ZIP for your CPU
+  (`amd64` or `arm64`). Follow `START.txt` to install the bundled official
+  NetBird 0.82.0 app. Copy the Management URL from **Getting Started** in
+  the portal, sign in and select an authorized exit.
+
+On `main`, running the **Release dry run** workflow manually saves the six
+candidates and checksums as an Actions artifact. Public release and testing
+on real devices remain separate steps.
 
 ## Start here
 

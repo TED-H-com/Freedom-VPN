@@ -84,9 +84,9 @@
             Your nodes.<br /><span>Your VPN service.</span>
           </h1>
           <p class="hero-intro">
-            Run a membership-based VPN on your own infrastructure. Freedom VPN
-            brings subscriptions, devices, usage and exit nodes into one place,
-            with self-hosted NetBird and its official apps.
+            Manage subscriptions, devices, usage and exits on your own
+            infrastructure. Build the Linux server and bundle official
+            NetBird apps for members on Windows and macOS.
           </p>
           <div class="actions">
             <a
@@ -144,8 +144,8 @@
             <small>WireGuard tunnel; self-hosted Relay when needed</small>
           </div>
           <figcaption>
-            Central services manage members and configuration. Member Internet
-            traffic travels through the selected exit node.
+            The portal calls fvpn-control. The API and fvpn-worker share
+            PostgreSQL. Member traffic goes through the selected exit.
           </figcaption>
         </figure>
       </section>
@@ -190,9 +190,9 @@
             </h2>
           </div>
           <p>
-            Membership, subscriptions, devices and exits work together. Freedom
-            VPN brings their workflows into one platform, giving your team a
-            place to manage the service and maintain its nodes.
+            The portal reuses date formatters across rows. Formatting 100
+            timestamps took 0.089 ms, down from 2.43 ms in a local benchmark
+            (median of 21 runs in English and Traditional Chinese on Node.js 24).
           </p>
         </div>
         <div class="feature-grid">
@@ -201,9 +201,9 @@
             <div>
               <h3>Membership, subscriptions & devices</h3>
               <p>
-                Connect subscriptions to service entitlement and let members
-                manage their devices. Administrators can adjust access, suspend
-                members and revoke devices.
+                Members manage their own devices. Administrators filter
+                devices by member ID, status or unconfirmed authorization
+                and can review each device before granting access.
               </p>
               <a
                 class="text-link"
@@ -321,9 +321,9 @@
               <li>
                 <h3>Set up the official app</h3>
                 <p>
-                  Follow the member guide to install the official NetBird app,
-                  set your service’s management URL and sign in with the same
-                  identity.
+                  Install NetBird from the desktop ZIP. Copy the Management
+                  URL from Getting Started in the portal and sign in with
+                  the same identity.
                 </p>
               </li>
               <li>
@@ -353,22 +353,26 @@
               <tbody>
                 <tr>
                   <th scope="row">Member portal</th>
-                  <td>Browser: subscriptions, devices & usage</td>
+                  <td>Browser access to subscriptions, devices and usage</td>
                 </tr>
                 <tr>
-                  <th scope="row">Member connection</th>
-                  <td>Official NetBird app: VPN connection & exit selection</td>
+                  <th scope="row">Server candidate</th>
+                  <td>Linux amd64 / arm64 · API, worker and portal</td>
+                </tr>
+                <tr>
+                  <th scope="row">Desktop candidates</th>
+                  <td>NetBird 0.82.0 for Windows and macOS, amd64 / arm64</td>
                 </tr>
                 <tr>
                   <th scope="row">Exit node</th>
-                  <td>Ubuntu 24.04 LTS; amd64 / arm64</td>
+                  <td>Ubuntu 24.04 LTS, amd64 / arm64</td>
                 </tr>
               </tbody>
             </table>
             <p>
-              The member guide covers app setup and connection steps. The
-              version matrix records component versions, platform details and
-              node environments.
+              Run <code>make release-bundles</code> in a clean Linux checkout.
+              Verify the six archives against <code>SHA256SUMS</code> before
+              testing. Exit nodes use a separate signed release.
             </p>
             <a
               class="text-link"

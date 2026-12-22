@@ -76,9 +76,8 @@
             以自己的節點，<br /><span>管理會員 VPN。</span>
           </h1>
           <p class="hero-intro">
-            Freedom VPN 為自行架設 VPN
-            服務的團隊，集中管理會員訂閱、裝置、用量與不同地點的出口節點。採用自架
-            NetBird，會員透過官方 App 連線。
+            在自有主機上管理訂閱、裝置、用量與各地出口。維運者可建置 Linux
+            中央服務，為使用 Windows 和 macOS 的會員打包 NetBird 官方 App。
           </p>
           <div class="actions">
             <a
@@ -130,8 +129,8 @@
             <small>WireGuard 隧道；必要時經自架 Relay</small>
           </div>
           <figcaption>
-            中央服務管理會員與設定；會員的上網流量，經由選擇的出口節點送往
-            Internet。
+            入口網站呼叫 fvpn-control，與背景服務 fvpn-worker 共用
+            PostgreSQL。會員的上網流量經選定的出口轉送。
           </figcaption>
         </figure>
       </section>
@@ -170,8 +169,9 @@
             <h2 id="cap-title">從加入會員，<br />到維護每一個出口。</h2>
           </div>
           <p>
-            會員、訂閱、裝置與出口的狀態彼此相連。Freedom VPN
-            將這些流程放進同一個管理平台，讓團隊從提供服務到維護節點，都有明確的操作入口。
+            入口網站重用日期格式化工具。處理 100 筆時間戳記的中位數從 2.43
+            降至 0.089 毫秒。數據來自本機 Node.js 24 的 21 輪繁中與英文測試，
+            只計算格式化時間。
           </p>
         </div>
         <div class="feature-grid">
@@ -180,7 +180,8 @@
             <div>
               <h3>會員、訂閱與裝置</h3>
               <p>
-                串接訂閱與會員資格，讓會員管理自己的裝置。管理員可調整授權、停權與撤銷裝置，掌握誰能使用服務。
+                會員可管理自己的裝置。管理員能依會員 ID、裝置狀態或授權是否待確認篩選清單，
+                逐台檢視裝置再決定是否授權。
               </p>
               <a
                 class="text-link"
@@ -287,8 +288,8 @@
               <li>
                 <h3>設定官方 App</h3>
                 <p>
-                  依會員指南安裝 NetBird 官方
-                  App，設定服務的管理位址，使用同一個登入身分連線。
+                  解開桌面端 ZIP，安裝 NetBird。從會員入口的「開始使用」複製管理伺服器網址，
+                  填入 Management URL，再以相同身分登入。
                 </p>
               </li>
               <li>
@@ -317,21 +318,26 @@
               <tbody>
                 <tr>
                   <th scope="row">會員入口</th>
-                  <td>瀏覽器：訂閱、裝置與用量管理</td>
+                  <td>透過瀏覽器管理訂閱、裝置與用量</td>
                 </tr>
                 <tr>
-                  <th scope="row">會員連線</th>
-                  <td>NetBird 官方 App：VPN 連線與出口選擇</td>
+                  <th scope="row">中央服務候選版</th>
+                  <td>Linux amd64 / arm64，含 API、Worker 與入口網站</td>
+                </tr>
+                <tr>
+                  <th scope="row">桌面候選版</th>
+                  <td>Windows 與 macOS 的 NetBird 0.82.0，amd64 / arm64</td>
                 </tr>
                 <tr>
                   <th scope="row">出口節點</th>
-                  <td>Ubuntu 24.04 LTS；amd64 / arm64</td>
+                  <td>Ubuntu 24.04 LTS，amd64 / arm64</td>
                 </tr>
               </tbody>
             </table>
             <p>
-              App
-              安裝與連線步驟見會員指南；版本選擇、平台資訊與節點環境集中記錄於版本表。
+              在乾淨的 Linux 工作目錄執行 <code>make release-bundles</code>，
+              依 <code>SHA256SUMS</code> 核對六個候選包後再測試。
+              出口節點另走簽章發行流程。
             </p>
             <a
               class="text-link"

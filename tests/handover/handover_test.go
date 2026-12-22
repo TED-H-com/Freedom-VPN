@@ -37708,6 +37708,17 @@ func restoreFollowup110Inputs(source string) string {
 	return source[:start] + body + source[end:]
 }
 
+// Follow-up 110 checks the exact edits to the guides as they stood before
+// distribution instructions were added. Current headings and links stay live.
+func distributionPriorPath(path string) string {
+	switch path {
+	case "README.md", "README.zh-TW.md":
+		return "tests/handover/testdata/history/distribution/prior-" + path + ".txt"
+	default:
+		return path
+	}
+}
+
 func TestHandover_Followup110Claims(t *testing.T) {
 	root := repoRoot(t)
 	const fixture = "tests/handover/testdata/"
@@ -37818,7 +37829,7 @@ func TestHandover_Followup110Claims(t *testing.T) {
 		used := 0
 		for _, path := range changed {
 			before := readOwnedDoc(t, root, followup110PriorPath(path))
-			live := readOwnedDoc(t, root, path)
+			live := readOwnedDoc(t, root, distributionPriorPath(path))
 			var revised strings.Builder
 			pos, delta := 0, 0
 			for _, e := range edits {
