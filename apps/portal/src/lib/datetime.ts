@@ -3,6 +3,8 @@
  * locale (`zh-TW` or `en`) alongside the canonical UTC RFC 3339 ledger timestamp (§14.1, §18.4).
  */
 
+const formatters: Partial<Record<'zh-TW' | 'en', Intl.DateTimeFormat>> = {};
+
 export function formatLocaleWithUtc(
   isoString: string | null | undefined,
   locale: 'zh-TW' | 'en' = 'zh-TW',
@@ -15,7 +17,7 @@ export function formatLocaleWithUtc(
     return isoString;
   }
   try {
-    const formatted = new Intl.DateTimeFormat(locale, {
+    const formatter = (formatters[locale] ??= new Intl.DateTimeFormat(locale, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -23,8 +25,8 @@ export function formatLocaleWithUtc(
       minute: '2-digit',
       second: '2-digit',
       hour12: false,
-    }).format(date);
-    return `${formatted} (${isoString})`;
+    }));
+    return `${formatter.format(date)} (${isoString})`;
   } catch {
     return isoString;
   }
