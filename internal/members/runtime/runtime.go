@@ -83,12 +83,22 @@ func Connection(c config.Members) *api.MemberConnection {
 // service from a validated members configuration, as control and the worker
 // use them. fvpn-billing-inventory uses it to queue replays.
 func NewBilling(pool *pgxpool.Pool, c config.Members, engine *entitlement.Store) (*billing.Service, error) {
+	provider, vault, err := LoadBillingCredentials(c)
+	if err != nil {
+		return nil, err
+	}
+	return billing.NewService(pool, provider, vault, engine, billing.Config{FullRefundPolicy: c.FullRefundPolicy, ReturnURLs: c.ReturnURLs, LeaseDuration: time.Duration(c.BillingLeaseSeconds) * time.Second, MaxWebhookBytes: c.MaxWebhookBytes, AllowedPriceIDs: c.PriceIDs})
+}
+
+// LoadBillingCredentials reads local Stripe and vault files without opening a
+// database connection or sending a request to the payment provider.
+func LoadBillingCredentials(c config.Members) (*billing.Stripe, *billing.Vault, error) {
 	if c.LiveMode == nil {
-		return nil, errors.New("live_mode required")
+		return nil, nil, errors.New("live_mode required")
 	}
 	provider, e := billing.NewStripe(billing.StripeConfig{APIKeyFile: c.APIKeyFile, WebhookSecretFiles: c.WebhookSecretFiles, LiveMode: *c.LiveMode, PortalSessionTTL: time.Duration(c.PortalTTLSeconds) * time.Second})
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	keys := map[string][]byte{}
 	defer func() {
@@ -99,15 +109,15 @@ func NewBilling(pool *pgxpool.Pool, c config.Members, engine *entitlement.Store)
 	for id, path := range c.VaultKeyFiles {
 		key, e := os.ReadFile(path)
 		if e != nil {
-			return nil, errors.New("cannot read billing vault key")
+			return nil, nil, errors.New("cannot read billing vault key")
 		}
 		keys[id] = key
 	}
 	vault, e := billing.NewVault(c.VaultActiveKey, keys)
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
-	return billing.NewService(pool, provider, vault, engine, billing.Config{FullRefundPolicy: c.FullRefundPolicy, ReturnURLs: c.ReturnURLs, LeaseDuration: time.Duration(c.BillingLeaseSeconds) * time.Second, MaxWebhookBytes: c.MaxWebhookBytes, AllowedPriceIDs: c.PriceIDs})
+	return provider, vault, nil
 }
 
 // WithCompiler lets the policy/node domain supply its configured production
