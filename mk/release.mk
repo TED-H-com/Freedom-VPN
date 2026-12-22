@@ -30,4 +30,5 @@ release-sign:
 release-verify:
 	bash packaging/distribution/sign.sh verify
 release-sign-test: release-bundles
+	bash tests/release/check-archives.sh
 	bash tests/release/distribution-sign.sh
