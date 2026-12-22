@@ -21,6 +21,7 @@ on:
       - internal/auth/**
       - internal/billing/**
       - internal/config/**
+      - internal/secretfile/**
       - internal/db/*
       - internal/dnspolicy/*
       - internal/dnspublish/*
@@ -70,6 +71,7 @@ on:
       - internal/auth/**
       - internal/billing/**
       - internal/config/**
+      - internal/secretfile/**
       - internal/db/*
       - internal/dnspolicy/*
       - internal/dnspublish/*

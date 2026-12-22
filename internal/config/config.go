@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 )
 
 // MinRatePerSecond and MaxRatePerSecond bound bucket refill rates. At the
@@ -248,10 +250,11 @@ func (c Config) ValidateControl() error {
 	return nil
 }
 func ReadSecret(path string) (string, error) {
-	b, e := os.ReadFile(path)
+	b, e := secretfile.Read(path, 1<<20, 0)
 	if e != nil {
 		return "", errors.New("cannot read secret file")
 	}
+	defer clear(b)
 	s := strings.TrimSpace(string(b))
 	if s == "" {
 		return "", errors.New("empty secret file")

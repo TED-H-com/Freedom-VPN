@@ -4,7 +4,6 @@ package runtime
 import (
 	"context"
 	"errors"
-	"os"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/billing"
@@ -16,6 +15,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/members"
 	"github.com/TED-H-com/Freedom-VPN/internal/members/httpadapter"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api/presence"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -107,7 +107,7 @@ func LoadBillingCredentials(c config.Members) (*billing.Stripe, *billing.Vault, 
 		}
 	}()
 	for id, path := range c.VaultKeyFiles {
-		key, e := os.ReadFile(path)
+		key, e := secretfile.Read(path, 32, 0)
 		if e != nil {
 			return nil, nil, errors.New("cannot read billing vault key")
 		}
