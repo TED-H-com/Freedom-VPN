@@ -20,12 +20,13 @@ import (
 // AdminQuery is the operator device page. Nil filters are omitted. Status is
 // the public DeviceStatus, not the stored member_devices.status.
 type AdminQuery struct {
-	Member      *uuid.UUID
-	Unconfirmed *bool
-	TrafficOnly bool
-	Status      string
-	Cursor      string
-	Limit       int
+	Member          *uuid.UUID
+	Unconfirmed     *bool
+	TrafficOnly     bool
+	ConnectionsOnly bool
+	Status          string
+	Cursor          string
+	Limit           int
 }
 
 // ListAdmin pages every member device in ascending (member_id, device_id) order.
@@ -57,8 +58,9 @@ func (s *Service) ListAdmin(ctx context.Context, actor entitlement.Actor, q Admi
 		unconfirmed = *q.Unconfirmed
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT `+deviceColumns+`, (SELECT m.display_name FROM members m WHERE m.id=member_devices.member_id),
- activity.interval_end, activity.node_id
+ activity.interval_end, activity.node_id, peer.last_connected_at
 FROM member_devices
+LEFT JOIN device_peer_observations peer ON peer.device_id=member_devices.id
 LEFT JOIN LATERAL (
  SELECT latest.interval_end, event.node_id
  FROM (
@@ -74,8 +76,9 @@ WHERE ($1::uuid IS NULL OR member_id=$1)
    OR ($3='pending' AND (status='pending' OR (status='authorized' AND NOT `+observedAuthorizedSQL+`)))
    OR ($3='revoked' AND status IN ('revoked','closed'))))
  AND (NOT $7::boolean OR activity.interval_end IS NOT NULL)
+ AND (NOT $8::boolean OR peer.last_connected_at IS NOT NULL)
  AND (member_id,id)>($4,$5)
-ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, afterDevice, q.Limit+1, q.TrafficOnly)
+ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, afterDevice, q.Limit+1, q.TrafficOnly, q.ConnectionsOnly)
 	if err != nil {
 		return out, err
 	}
@@ -100,6 +103,9 @@ func adminFilterKey(q AdminQuery) string {
 	key := member.String() + "|" + flag + "|" + q.Status
 	if q.TrafficOnly {
 		key += "|traffic"
+	}
+	if q.ConnectionsOnly {
+		key += "|connections"
 	}
 	return key
 }

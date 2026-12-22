@@ -66,8 +66,9 @@ type Device struct {
 	// FencedAt is that row's fenced_at, nil when the device is not fenced.
 	FencedAt *time.Time
 	// Only populated by ListAdmin. Member projections must never include these fields.
-	MemberDisplayName string   `json:"-"`
-	LastTraffic       *Traffic `json:"-"`
+	MemberDisplayName   string     `json:"-"`
+	LastPeerConnectedAt *time.Time `json:"-"`
+	LastTraffic         *Traffic   `json:"-"`
 }
 
 // Traffic identifies the latest retained interval with nonzero metered bytes.
@@ -298,7 +299,7 @@ func scan(row pgx.Row, admin bool) (Device, error) {
 	var end *time.Time
 	var node *uuid.UUID
 	if admin {
-		dest = append(dest, &d.MemberDisplayName, &end, &node)
+		dest = append(dest, &d.MemberDisplayName, &end, &node, &d.LastPeerConnectedAt)
 	}
 	err := row.Scan(dest...)
 	if end != nil && node != nil {

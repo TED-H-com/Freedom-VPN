@@ -137,3 +137,39 @@ func TestAT02_AdminActivityRequiresTrafficAndBindsCursor(t *testing.T) {
 		}
 	}
 }
+
+func TestAT02_ConnectionAndTrafficFiltersAreIndependent(t *testing.T) {
+	s, member, _ := setupDevices(t)
+	ctx := t.Context()
+	admin := deviceCommand("admin", uuid.New()).Actor
+	at := time.Now().UTC().Truncate(time.Second)
+	if _, err := s.Pool.Exec(ctx, `WITH devices AS (
+ INSERT INTO member_devices(member_id,deployment_id,peer_id)
+ SELECT $1,'test',n::text FROM generate_series(1,3) n RETURNING id,peer_id)
+ INSERT INTO device_peer_observations(device_id,last_connected_at)
+ SELECT id,$2 FROM devices WHERE peer_id<>'1'`, member, at); err != nil {
+		t.Fatal(err)
+	}
+	q := AdminQuery{ConnectionsOnly: true, Limit: 1}
+	page, err := s.ListAdmin(ctx, admin, q)
+	if err != nil || len(page.Items) != 1 || page.NextCursor == "" {
+		t.Fatalf("first page %+v: %v", page, err)
+	}
+	first := page.Items[0]
+	if first.LastPeerConnectedAt == nil || !first.LastPeerConnectedAt.Equal(at) || first.LastTraffic != nil {
+		t.Fatalf("wrong connection evidence: %+v", first)
+	}
+	q.Cursor = page.NextCursor
+	page, err = s.ListAdmin(ctx, admin, q)
+	if err != nil || len(page.Items) != 1 || page.NextCursor != "" || page.Items[0].ID == first.ID {
+		t.Fatalf("second page %+v: %v", page, err)
+	}
+	q.ConnectionsOnly = false
+	if _, err := s.ListAdmin(ctx, admin, q); !errors.Is(err, entitlement.ErrInvalid) {
+		t.Fatalf("cross-filter cursor accepted: %v", err)
+	}
+	page, err = s.ListAdmin(ctx, admin, AdminQuery{ConnectionsOnly: true, TrafficOnly: true})
+	if err != nil || len(page.Items) != 0 {
+		t.Fatal("connection implied traffic", err)
+	}
+}
