@@ -1,4 +1,7 @@
-import { MEMBER_SCREEN_BUDGET as budget } from './member-screen-budget.mjs';
+import {
+  MEMBER_SCREEN_BUDGET as budget,
+  readMemberSnapshot,
+} from './member-screen-budget.mjs';
 import { memberScreenEvidenceDirectory } from './member-screen-evidence.mjs';
 import { publicationGateDiagnostics } from './publication-diagnostics.mjs';
 import fs from 'node:fs/promises';
@@ -1574,11 +1577,13 @@ async function waitForMemberState(
     await expect
       .poll(
         async () => {
-          const response = await request.get(`${BASE_URL}/api/v1/member/me`, {
-            timeout: Math.max(1, Math.min(2000, deadline - Date.now())),
-          });
-          expect(response.ok()).toBeTruthy();
-          me = (await response.json()) as MemberSelf;
+          const snapshot = await readMemberSnapshot(
+            request,
+            `${BASE_URL}/api/v1/member/me`,
+            deadline,
+          );
+          if (snapshot === null) return null;
+          me = snapshot as MemberSelf;
           return me.entitlement.state;
         },
         {
