@@ -32,3 +32,8 @@ release-verify:
 release-sign-test: release-bundles
 	bash tests/release/check-archives.sh
 	bash tests/release/distribution-sign.sh
+
+.PHONY: release-checks
+release-checks:
+	python3 -B -m unittest discover -s tests/release -p 'test_*.py'
+	bash tests/release/units.sh

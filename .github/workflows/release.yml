@@ -17,6 +17,7 @@ jobs:
         with:
           go-version: "1.27.3"
           cache: true
+      - run: make release-checks
       - run: make release-dryrun
   distribution:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -30,7 +31,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: make release-bundles
+      - run: make release-sign-test
       - uses: actions/upload-artifact@v4
         with:
           name: freedom-vpn-candidates-${{ github.sha }}
