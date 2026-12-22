@@ -17,6 +17,7 @@ BINARIES = {"server/bin/fvpn-" + tool for tool in TOOLS}
 DIRECTORIES = {"server", "server/bin", "server/portal", "server/portal/assets", "server/systemd"}
 REQUIRED = BINARIES | {"server/LICENSE", "server/NOTICES.txt", "server/REVISION",
                        "server/START.txt", "server/portal/index.html",
+                       "server/systemd/fvpn-control.service", "server/systemd/fvpn-worker.service",
                        "server/systemd/fvpn-retention-purge.service",
                        "server/systemd/fvpn-retention-purge.timer"}
 ASSETS = Path("packaging/distribution")

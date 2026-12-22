@@ -37,6 +37,13 @@ cat >"$server/START.txt" <<EOF
 Freedom VPN central server candidate for Linux / 中央服務候選版本
 Read the deployment steps before starting the services / 啟動前請先閱讀部署步驟
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/handover/first-deployment.md
+The staging units use separate database roles. Place the shared configuration in
+/etc/fvpn/control.json and use separate database-control.url and database-worker.url
+under /etc/fvpn/secrets/. Run each service's -check-config as its runtime account.
+Both units run the check before serving or processing jobs. It opens no connections.
+Use fvpn-migrate separately. Stage the vault and certificates before enabling either unit.
+伺服器範例使用不同的資料庫角色，請先備妥金鑰、憑證及設定並獨立完成資料庫遷移。
+啟動服務前會執行 -check-config。這項離線檢查不會測試外部服務或資料庫連線。
 Serve portal/ at the origin root. Proxy /api/ and /auth/ to fvpn-control.
 Publish exit nodes separately with the signed node release process.
 EOF
