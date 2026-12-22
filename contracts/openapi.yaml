@@ -39,7 +39,8 @@ info:
     address (§7.3, §9.4).
     Revision 18 (1.14.0) adds optional member names and the latest retained
     traffic interval to the admin device list. The traffic_only filter uses
-    the same evidence (§9.4, §15.4).
+    the same evidence (§9.4, §15.4). Optional last_peer_connected_at and
+    connections_only use positive NetBird observations independently.
     The changelog is `docs/contracts/README.md`.
     This document is the single source of truth: Go types (`pkg/api`) and
     TypeScript types (`contracts/ts/openapi.d.ts`) are generated from it, and the
@@ -656,6 +657,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: connections_only
+          in: query
+          required: false
+          description: Require a positive NetBird peer observation when true. If traffic_only is also true, both conditions must hold.
+          schema:
+            type: boolean
         - name: traffic_only
           in: query
           required: false
@@ -6838,6 +6845,12 @@ components:
             type: string
             readOnly: true
             description: Current display name of the device owner. Use member_id for identity.
+          last_peer_connected_at:
+            type: string
+            format: date-time
+            readOnly: true
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$'
+            description: Last UTC time the worker observed this verified member peer connected. No live state or exit traffic is inferred.
           last_traffic:
             $ref: '#/components/schemas/DeviceTraffic'
           authorization_unconfirmed_since:

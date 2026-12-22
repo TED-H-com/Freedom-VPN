@@ -3093,6 +3093,11 @@ export interface components {
             readonly member_id: string;
             /** @description Current display name of the device owner. Use member_id for identity. */
             readonly member_display_name?: string;
+            /**
+             * Format: date-time
+             * @description Last UTC time the worker observed this verified member peer connected. No live state or exit traffic is inferred.
+             */
+            readonly last_peer_connected_at?: string;
             last_traffic?: components["schemas"]["DeviceTraffic"];
             /**
              * Format: date-time
@@ -4932,6 +4937,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description Restrict the page to one member. */
                 member_id?: string;
+                /** @description Require a positive NetBird peer observation when true. If traffic_only is also true, both conditions must hold. */
+                connections_only?: boolean;
                 /** @description Only include devices with retained nonzero metered traffic when true. False and omission return all otherwise matching devices. */
                 traffic_only?: boolean;
                 /**

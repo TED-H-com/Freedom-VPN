@@ -2593,7 +2593,10 @@ type AdminDevice struct {
 	AuthorizedAt                  nullable.Nullable[time.Time] `json:"authorized_at"`
 	CreatedAt                     time.Time                    `json:"created_at"`
 	DeviceId                      openapi_types.UUID           `json:"device_id"`
-	LastSeenAt                    nullable.Nullable[time.Time] `json:"last_seen_at"`
+
+	// LastPeerConnectedAt Last UTC time the worker observed this verified member peer connected. No live state or exit traffic is inferred.
+	LastPeerConnectedAt *time.Time                   `json:"last_peer_connected_at,omitempty"`
+	LastSeenAt          nullable.Nullable[time.Time] `json:"last_seen_at"`
 
 	// LastTraffic Latest retained sample with nonzero upload or download. It does not establish current connectivity or a session boundary.
 	LastTraffic *DeviceTraffic `json:"last_traffic,omitempty"`
@@ -6165,6 +6168,9 @@ type ListAdminDevicesParams struct {
 
 	// MemberId Restrict the page to one member.
 	MemberId *openapi_types.UUID `form:"member_id,omitempty" json:"member_id,omitempty"`
+
+	// ConnectionsOnly Require a positive NetBird peer observation when true. If traffic_only is also true, both conditions must hold.
+	ConnectionsOnly *bool `form:"connections_only,omitempty" json:"connections_only,omitempty"`
 
 	// TrafficOnly Only include devices with retained nonzero metered traffic when true. False and omission return all otherwise matching devices.
 	TrafficOnly *bool `form:"traffic_only,omitempty" json:"traffic_only,omitempty"`

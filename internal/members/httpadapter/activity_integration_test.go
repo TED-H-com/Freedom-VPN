@@ -37,13 +37,15 @@ func TestAT02_DeviceTrafficIsMeteredAndAdminOnly(t *testing.T) {
  interval_start,interval_end,upload_bytes,download_bytes,metering_version,monotonic_elapsed_ns,clock_quality)
  SELECT id,0,$5,$6,1,$7,$8::timestamptz-interval '10 seconds',$8,$9,$10,'test',10000000000,'synced' FROM receipt`, event, node, inc, i+1, member.id, row.device, uuid.New(), end.Add(time.Duration(row.offset)*time.Second), row.up, row.down)
 	}
+	f.exec(`INSERT INTO device_peer_observations(device_id,last_connected_at) VALUES ($1,$2)`, idle, end)
 	const path = "/api/v1/admin/devices"
 	requireStatus(t, f.call(member, "GET", path+"?traffic_only=true", "", nil), 401)
 	type page struct {
 		Items []struct {
-			ID      uuid.UUID `json:"device_id"`
-			Display string    `json:"member_display_name"`
-			Last    *struct {
+			ID        uuid.UUID  `json:"device_id"`
+			Connected *time.Time `json:"last_peer_connected_at"`
+			Display   string     `json:"member_display_name"`
+			Last      *struct {
 				Node uuid.UUID `json:"node_id"`
 				End  time.Time `json:"interval_end"`
 			} `json:"last_traffic"`
@@ -55,6 +57,14 @@ func TestAT02_DeviceTrafficIsMeteredAndAdminOnly(t *testing.T) {
 		requireStatus(t, w, 200)
 		return decode[page](t, w)
 	}
+	connected := read("?connections_only=true")
+	if len(connected.Items) != 1 || connected.Items[0].ID != idle || connected.Items[0].Connected == nil || !connected.Items[0].Connected.Equal(end) || connected.Items[0].Last != nil {
+		t.Fatalf("wrong connected set %+v", connected)
+	}
+	if len(read("?connections_only=true&traffic_only=true").Items) != 0 {
+		t.Fatal("unexpected intersection")
+	}
+	requireStatus(t, f.call(member, "GET", path+"?connections_only=true", "", nil), 401)
 	all := read("")
 	if len(read("?traffic_only=false").Items) != 2 {
 		t.Fatal("explicit false filtered idle devices")
@@ -80,9 +90,10 @@ func TestAT02_DeviceTrafficIsMeteredAndAdminOnly(t *testing.T) {
 		t.Fatal("missing cursor")
 	}
 	requireStatus(t, f.call(admin, "GET", path+"?traffic_only=true&cursor="+cursor, "", nil), 400)
+	requireStatus(t, f.call(admin, "GET", path+"?connections_only=true&cursor="+cursor, "", nil), 400)
 	w := f.call(member, "GET", "/api/v1/member/devices", "", nil)
 	requireStatus(t, w, 200)
-	if bytes.Contains(w.Body.Bytes(), []byte("last_traffic")) || bytes.Contains(w.Body.Bytes(), []byte("member_display_name")) {
+	if bytes.Contains(w.Body.Bytes(), []byte("last_peer_connected_at")) || bytes.Contains(w.Body.Bytes(), []byte("last_traffic")) || bytes.Contains(w.Body.Bytes(), []byte("member_display_name")) {
 		t.Fatal("admin evidence leaked")
 	}
 }

@@ -264,7 +264,7 @@ func (h Handlers) ListAdminDevices(ctx context.Context, r gen.ListAdminDevicesRe
 	}
 	page, err := s.Devices.ListAdmin(ctx, actor(ctx), devices.AdminQuery{
 		Member: r.Params.MemberId, Unconfirmed: r.Params.AuthorizationUnconfirmed,
-		TrafficOnly: value(r.Params.TrafficOnly), Status: string(value(r.Params.Status)),
+		TrafficOnly: value(r.Params.TrafficOnly), ConnectionsOnly: value(r.Params.ConnectionsOnly), Status: string(value(r.Params.Status)),
 		Cursor: value(r.Params.Cursor), Limit: value(r.Params.Limit),
 	})
 	if err != nil {
@@ -282,6 +282,7 @@ func (h Handlers) ListAdminDevices(ctx context.Context, r gen.ListAdminDevicesRe
 		}
 		body.Items = append(body.Items, api.AdminDevice{
 			MemberDisplayName:             pointer(d.MemberDisplayName),
+			LastPeerConnectedAt:           d.LastPeerConnectedAt,
 			LastTraffic:                   traffic,
 			AuthorizationUnconfirmed:      item.AuthorizationUnconfirmed,
 			AuthorizationUnconfirmedSince: nullableTime(d.FencedAt),

@@ -302,6 +302,10 @@ func scan(row pgx.Row, admin bool) (Device, error) {
 		dest = append(dest, &d.MemberDisplayName, &end, &node, &d.LastPeerConnectedAt)
 	}
 	err := row.Scan(dest...)
+	if d.LastPeerConnectedAt != nil {
+		utc := d.LastPeerConnectedAt.UTC()
+		d.LastPeerConnectedAt = &utc
+	}
 	if end != nil && node != nil {
 		d.LastTraffic = &Traffic{NodeID: *node, IntervalEnd: end.UTC()}
 	}
