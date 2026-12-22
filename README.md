@@ -13,8 +13,8 @@ official apps for VPN connections.
 
 - **Members** review subscriptions, manage devices and track usage in the portal,
   then connect through the official NetBird app.
-- **Administrators** manage membership and decide which exits are available to
-  each member group.
+- **Administrators** choose exits for each group and see which members connected,
+  which devices transferred data and which exit reported the latest transfer.
 - **Operators** enroll and maintain nodes through shared deployment, update and
   recovery workflows.
 
@@ -69,7 +69,8 @@ and DNS settings, and the [version matrix](docs/netbird/VERSIONS.md) for app ver
 flowchart LR
     Portal[Admin and member portal] --> Central[fvpn-control + fvpn-worker]
     Central --> DB[(PostgreSQL)]
-    Central -. API synchronization .-> NetBird[Self-hosted NetBird]
+    Central -. Policy and access .-> NetBird[Self-hosted NetBird]
+    NetBird -. Verified peer observations .-> Central
     NetBird -. Connection coordination .-> App[Official NetBird app]
     NetBird -. Connection coordination .-> Exit[Ubuntu exit node]
     Central -. Signed policy and leases .-> Exit
@@ -84,6 +85,35 @@ updater, with nftables and traffic control for enforcement. The
 [product specification](docs/spec/PROJECT_SPEC.zh-TW.md) (Traditional Chinese)
 describes the full architecture.
 
+### Check who connected
+
+Sign in as an administrator and open **Devices**. Each row identifies the member
+and device. Two filters answer different questions.
+
+| Filter | Evidence shown |
+|---|---|
+| Only devices observed connected | The worker last saw the authorized device connected to NetBird after verifying its owner. |
+| Only devices with recorded traffic | The end of the latest retained interval with nonzero upload or download. Select the reporting exit to open its node page. |
+
+Bookmark `/admin/devices?connections_only=true` or `/admin/devices?traffic_only=true`.
+Selecting both requires both signals. A device can connect without using an
+exit. A short connection between polls can go unseen. These times describe
+past observations and cannot establish current presence.
+
+With an administrator session, the equivalent [API](contracts/openapi.yaml) request is
+
+```http
+GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
+```
+
+The response can include `member_display_name`, `last_peer_connected_at` and
+`last_traffic` with `interval_end` and `node_id`. Times use UTC. Keep the
+same filters when following a cursor. Member responses remain unchanged.
+The worker retains one latest positive timestamp per device. It records no
+browsing destinations.
+
+### Local measurements
+
 The member and admin device lists share pagination logic. Admin filters feed
 both the API request and its cache key. If authorization fails because of
 membership or device limits, the audit uses the peer from the original device
@@ -94,9 +124,16 @@ took **0.089 ms**, down from **2.43 ms** (median of 21 local runs alternating
 English and Traditional Chinese on Node.js 24.23.0). This measures formatting
 alone and excludes page rendering and network time.
 
+The member entry script went from 645,503 to **452,323 bytes**. The browser
+loads 195,361 bytes of admin code separately when needed. Discovering peers
+took one NetBird inventory request instead of five in the local fixture.
+With 32 known peers for one member, a PostgreSQL 17 trace counted **12 pgx
+calls**, down from 136. One peer still took 12. Authorization continues to
+read back group membership.
+
 ## Build server and desktop release candidates
 
-Start in a clean Linux checkout with Go 1.27.3, Node.js 24, npm, Python 3,
+Start in a clean Linux checkout with Go 1.27.3, Node.js 24, npm, Python 3.11+,
 Git, Make, GNU tar and coreutils, gzip, zip and curl. The build downloads the
 official installers and checks them against pinned SHA-256 digests.
 
@@ -115,9 +152,39 @@ sha256sum --check SHA256SUMS
   NetBird 0.82.0 app. Copy the Management URL from **Getting Started** in
   the portal, sign in and select an authorized exit.
 
-On `main`, running the **Release dry run** workflow manually saves the six
-candidates and checksums as an Actions artifact. Public release and testing
-on real devices remain separate steps.
+### Upgrade and verify
+
+Back up the database and follow the [deployment guide](docs/handover/deploy.md).
+Use the migrator account to run `fvpn-migrate up` and then `fvpn-migrate grants`.
+Migrations `00200` and `00201` add the traffic index and latest peer observation.
+The packaged systemd units check configuration before startup. With the local
+credentials and certificates staged, run each command as its service account.
+
+```sh
+fvpn-control -config /etc/fvpn/control.json -check-config
+fvpn-worker -config /etc/fvpn/control.json -check-config
+```
+
+These checks do not open service connections or apply migrations. On a Linux
+amd64 test host, install the [release test tools](packaging/distribution/VERIFY.md),
+Chromium for Playwright and portal dependencies. Set `FVPN_TEST_DATABASE_URL`
+to a disposable PostgreSQL 17 admin DSN. From the repository root run
+
+```sh
+make release-checks release-platforms release-sign-test release-e2e
+```
+
+The browser suite runs against the extracted Linux amd64 services and portal.
+QEMU checks the arm64 configuration commands. Local archive verification for
+the same 325 MiB set fell from 2.58 to 1.44 seconds and peak memory from
+46,840 to 20,364 KiB (medians of three paired runs).
+
+The manual **Release dry run** on `main` stages six candidates and schedules
+native smoke checks. The test signatures are disposable. Follow the
+[offline signing and verification guide](packaging/distribution/VERIFY.md)
+before distribution. It also shows how to check the installed NetBird CLI,
+daemon and management connection after desktop sign-in. Test exit traffic
+separately with an authorized account.
 
 ## Start here
 

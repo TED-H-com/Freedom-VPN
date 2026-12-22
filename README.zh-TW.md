@@ -10,7 +10,7 @@ Freedom VPN 是供團隊在自有基礎設施上建立會員制 VPN 的開源平
 裝置、用量與不同地點的 Ubuntu 出口節點，採用自架 NetBird 與官方 App 提供 VPN 連線。
 
 - **會員**在入口網站查看訂閱、管理裝置與掌握用量，再透過 NetBird 官方 App 連線。
-- **管理員**管理會員資格，決定各會員群組可使用哪些出口。
+- **管理員**設定各群組可用的出口，查詢哪些會員連過線、哪些裝置有流量，以及最近由哪個出口回報。
 - **維運者**依同一套部署、更新與復原流程，註冊及維護節點。
 
 NetBird 提供覆疊網路與連線協調；Freedom VPN 在此基礎上加入會員、帳務、政策
@@ -61,7 +61,8 @@ App 版本列於[版本表](docs/netbird/VERSIONS.md)（英文）。
 flowchart LR
     Portal[管理員與會員入口網站] --> Central[fvpn-control + fvpn-worker]
     Central --> DB[(PostgreSQL)]
-    Central -. API 同步 .-> NetBird[自架 NetBird]
+    Central -. 政策與授權 .-> NetBird[自架 NetBird]
+    NetBird -. 已核對身分的裝置連線觀測 .-> Central
     NetBird -. 連線協調 .-> App[NetBird 官方 App]
     NetBird -. 連線協調 .-> Exit[Ubuntu 出口節點]
     Central -. 簽章政策與租約 .-> Exit
@@ -74,6 +75,31 @@ flowchart LR
 Node Agent 與 Updater，並透過 nftables 和流量控制執行政策。
 [產品規格](docs/spec/PROJECT_SPEC.zh-TW.md) 說明完整架構。
 
+### 查詢誰連過線
+
+以管理員身分進入「裝置」，每列可核對會員與裝置。兩項篩選各自回答不同問題。
+
+| 篩選 | 顯示的證據 |
+|---|---|
+| 只顯示觀測到連線的裝置 | Worker 核對會員身分後，最近一次觀測到已授權裝置連上 NetBird 的時間。 |
+| 只顯示有流量紀錄的裝置 | 保留紀錄中最近一次有上傳或下載的計量區間結束時間。點選回報的出口可開啟節點頁。 |
+
+可收藏 `/admin/devices?connections_only=true` 或 `/admin/devices?traffic_only=true`。
+同時選取時，裝置必須符合兩項條件。裝置連上 NetBird 後可能還沒使用出口，
+兩次輪詢之間的短連線也可能未被觀測到。這些時間無法證明裝置目前在線。
+
+持有管理員工作階段時，可透過 [API](contracts/openapi.yaml) 查詢同時符合兩項條件的裝置。
+
+```http
+GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
+```
+
+回應可包含 `member_display_name`、`last_peer_connected_at` 與 `last_traffic`，
+後者含 `interval_end` 和 `node_id`。時間採 UTC。沿用游標時請維持相同篩選條件。
+會員端回應維持原樣。Worker 每台裝置只保留最近一次連線觀測時間，沒有新增瀏覽目的地紀錄。
+
+### 本機量測
+
 會員與管理員的裝置清單共用分頁邏輯。後台以同一組篩選條件送出 API 請求並建立快取鍵。
 若會員資格或裝置額度不符，拒絕授權的稽核紀錄會沿用第一次查到的裝置識別資料，
 每次拒絕可省下一次資料庫查詢。
@@ -82,10 +108,15 @@ Node Agent 與 Updater，並透過 nftables 和流量控制執行政策。
 降至 **0.089 毫秒**。這是本機 Node.js 24.23.0 交替使用繁中與英文的 21 輪測量結果，
 只計算格式化時間，未計入畫面繪製與網路延遲。
 
+會員入口初始 JavaScript 從 645,503 降至 **452,323 位元組**，另有 195,361 位元組的
+管理介面程式碼按需載入。在本機測試中，取得 NetBird 裝置清單的請求從 5 次降至 1 次。
+同一會員有 32 台已知裝置時，PostgreSQL 17 實測的 pgx 呼叫從 136 次降至 **12 次**，
+只有 1 台時維持 12 次。授權流程仍會重新核對群組。
+
 ## 建置中央服務與桌面端候選版
 
 在乾淨的 Linux 工作目錄執行以下指令。建置需要 Go 1.27.3、Node.js 24、npm、
-Python 3、Git、Make、GNU tar、coreutils、gzip、zip 和 curl。建置程式會下載官方
+Python 3.11 以上、Git、Make、GNU tar、coreutils、gzip、zip 和 curl。建置程式會下載官方
 安裝檔，並比對預先記錄的 SHA-256。
 
 ```sh
@@ -101,8 +132,33 @@ sha256sum --check SHA256SUMS
   ZIP，依 `START.txt` 安裝內附的 NetBird 0.82.0 官方 App。從會員入口的「開始使用」
   複製管理伺服器網址，填入 Management URL，登入後手動選擇獲授權的出口。
 
-在 `main` 手動執行 **Release dry run** 工作流程，會將六個候選包與校驗檔存入
-GitHub Actions 產物。公開發行與實機驗收仍須另外進行。
+### 升級與驗證
+
+先備份資料庫，依[部署指南](docs/handover/deploy.md)以遷移帳號依序執行
+`fvpn-migrate up` 與 `fvpn-migrate grants`。`00200` 和 `00201` 分別新增流量索引與裝置連線觀測表。
+套件附的 systemd 服務會在啟動前檢查設定。備妥本機金鑰與憑證後，也可用各自的服務帳號執行下列指令。
+
+```sh
+fvpn-control -config /etc/fvpn/control.json -check-config
+fvpn-worker -config /etc/fvpn/control.json -check-config
+```
+
+上述指令不會連線到外部服務或套用資料庫遷移。在 Linux amd64 測試機安裝
+[發行驗證工具](packaging/distribution/VERIFY.md)、入口網站相依套件與 Playwright Chromium，
+將 `FVPN_TEST_DATABASE_URL` 指向可拋棄的 PostgreSQL 17 測試庫管理連線，回到專案根目錄執行
+
+```sh
+make release-checks release-platforms release-sign-test release-e2e
+```
+
+瀏覽器測試直接使用解包後的 Linux amd64 服務與入口網站，QEMU 另測 arm64 設定檢查。
+以同一批 325 MiB 候選包在本機進行三組配對測試，驗證耗時中位數從 2.58 降至 1.44 秒，
+記憶體峰值中位數從 46,840 降至 20,364 KiB。
+
+在 `main` 手動執行 **Release dry run** 會備妥六個候選包，並排程各平台的原生執行檢查。
+演練使用一次性金鑰。公開發行前請依[離線簽章與驗證指南](packaging/distribution/VERIFY.md)
+簽署與驗證。指南也說明如何在桌面端登入後檢查 NetBird CLI、背景服務版本與管理連線。
+請另以獲授權的帳號選取出口並實測流量。
 
 ## 從哪裡開始
 

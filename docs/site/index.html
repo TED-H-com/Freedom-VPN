@@ -76,8 +76,8 @@
             以自己的節點，<br /><span>管理會員 VPN。</span>
           </h1>
           <p class="hero-intro">
-            在自有主機上管理訂閱、裝置、用量與各地出口。維運者可建置 Linux
-            中央服務，為使用 Windows 和 macOS 的會員打包 NetBird 官方 App。
+            查詢哪些會員連過 VPN、流量由哪個出口回報。在自架的 Linux
+            主機管理訂閱，為 Windows 與 macOS 會員提供 NetBird 官方 App。
           </p>
           <div class="actions">
             <a
@@ -129,8 +129,8 @@
             <small>WireGuard 隧道；必要時經自架 Relay</small>
           </div>
           <figcaption>
-            入口網站呼叫 fvpn-control，與背景服務 fvpn-worker 共用
-            PostgreSQL。會員的上網流量經選定的出口轉送。
+            Worker 從 NetBird 核對裝置連線，出口節點回報用量。
+            後台透過 Control API 顯示兩種紀錄。會員流量經選定的出口轉送。
           </figcaption>
         </figure>
       </section>
@@ -169,9 +169,8 @@
             <h2 id="cap-title">從加入會員，<br />到維護每一個出口。</h2>
           </div>
           <p>
-            入口網站重用日期格式化工具。處理 100 筆時間戳記的中位數從 2.43
-            降至 0.089 毫秒。數據來自本機 Node.js 24 的 21 輪繁中與英文測試，
-            只計算格式化時間。
+            同一會員有 32 台已知裝置時，本機 PostgreSQL 17 實測每輪呼叫從 136 次降至
+            12 次。取得 NetBird 裝置清單的請求也從 5 次降至 1 次。
           </p>
         </div>
         <div class="feature-grid">
@@ -180,8 +179,8 @@
             <div>
               <h3>會員、訂閱與裝置</h3>
               <p>
-                會員可管理自己的裝置。管理員能依會員 ID、裝置狀態或授權是否待確認篩選清單，
-                逐台檢視裝置再決定是否授權。
+                進入後台「裝置」，依連線觀測或流量紀錄篩選。兩項都選，可核對會員、
+                裝置及回報流量的出口。歷史紀錄無法證明裝置目前在線。
               </p>
               <a
                 class="text-link"
@@ -335,9 +334,9 @@
               </tbody>
             </table>
             <p>
-              在乾淨的 Linux 工作目錄執行 <code>make release-bundles</code>，
-              依 <code>SHA256SUMS</code> 核對六個候選包後再測試。
-              出口節點另走簽章發行流程。
+              執行 <code>make release-bundles</code> 建置六個候選包。
+              在 Linux amd64 測試機執行 <code>make release-e2e</code>
+              可直接驗證解包後的入口網站與服務。出口節點另走簽章發行流程。
             </p>
             <a
               class="text-link"
@@ -436,7 +435,9 @@
               <h2 id="start-title">把節點連起來，<br />把服務管起來。</h2>
             </div>
             <p>
-              從部署指南開始，將中央服務、出口節點與官方 App 串成一套會員服務。
+              桌面端登入後，以管理員身分開啟
+              <code>/admin/<wbr />devices?<wbr />connections_only=true</code>。
+              在桌面端選取出口並產生測試流量，再用後台的流量篩選查看最近的計量區間與回報節點。
             </p>
           </div>
           <div class="actions">
@@ -451,7 +452,12 @@
             >
           </div>
           <p class="development-note">
-            專案持續開發中，部署方式與目前支援範圍請參閱文件。
+            本機量測中，會員入口初始程式從 645,503 降至 452,323 位元組。處理 100 筆時間戳記
+            從 2.43 降至 0.089 毫秒（Node.js 24，21 輪中位數）。同一批 325 MiB
+            候選包的驗證時間從 2.58 降至 1.44 秒（三組配對測試中位數）。
+            <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
+              >檢查簽章與已安裝的桌面端</a
+            >
           </p>
         </div>
       </section>
