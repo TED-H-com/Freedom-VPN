@@ -1,0 +1,18 @@
+Freedom VPN • NetBird 0.82.0
+
+候選版。此套件含官方 NetBird 安裝程式，尚未通過實機驗收。
+
+1. 登入會員入口，確認服務有效並有可用的裝置名額。
+2. 在「開始使用」複製管理伺服器網址。
+3. 安裝套件中的 NetBird，在 Management URL 貼上該網址，再登入並連線。
+4. 在 NetBird 的 Exit Node 或 Networks 選單手動選取獲授權的出口節點。
+   連上 NetBird 後仍須選取出口，網路流量才會經過該節點。
+
+Release candidate with the official NetBird installer. Device testing is pending.
+
+1. Sign in to the member portal. Check that your service is active and a device slot is available.
+2. Open Getting Started and copy the management server URL.
+3. Install the included NetBird app. Paste the address into Management URL, sign in and connect.
+4. Select an authorized exit in the Exit Node or Networks menu. Internet traffic uses that exit only after you select it.
+
+https://github.com/netbirdio/netbird/releases/tag/v0.82.0

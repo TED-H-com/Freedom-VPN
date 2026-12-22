@@ -1,4 +1,7 @@
-import { MEMBER_SCREEN_BUDGET as budget } from './member-screen-budget.mjs';
+import {
+  MEMBER_SCREEN_BUDGET as budget,
+  readMemberSnapshot,
+} from './member-screen-budget.mjs';
 import { memberScreenEvidenceDirectory } from './member-screen-evidence.mjs';
 import { publicationGateDiagnostics } from './publication-diagnostics.mjs';
 import fs from 'node:fs/promises';
@@ -97,6 +100,69 @@ async function waitForOperationHeadline(
 }
 
 test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT04, AT06, AT23–AT24)', () => {
+  test('TestAT02_AdminSeesConnectedDevicesWithoutRequiringExitTraffic', async ({
+    page,
+    request,
+  }) => {
+    const url = `${BASE_URL}/api/v1/admin/devices?connections_only=true`;
+    const response = await request.get(url);
+    expect(response.ok()).toBeTruthy();
+    const { items } = (await response.json()) as {
+      items: {
+        device_id: string;
+        member_id: string;
+        last_peer_connected_at: string;
+        last_traffic?: unknown;
+      }[];
+    };
+    expect(items).toHaveLength(2);
+    const idle = items.find((item) => !item.last_traffic)!;
+    expect(idle.last_peer_connected_at).toMatch(/Z$/);
+    await page.goto('/admin/devices');
+    await page.getByTestId('admin-devices-connections-filter').selectOption('true');
+    await expect(page).toHaveURL(/connections_only=true/);
+    await page.reload();
+    await expect(page.locator('[data-testid^="admin-device-row-"]')).toHaveCount(2);
+    const row = page.getByTestId(`admin-device-row-${idle.device_id}`);
+    await expect(row).toContainText(idle.member_id);
+    await expect(row).toContainText('最近觀測到連線');
+    await expect(row.locator('time')).toHaveAttribute('datetime', /Z$/);
+    await page.getByTestId('locale-switcher').selectOption('en');
+    await expect(row).toContainText('Last observed connected');
+    await expect(row).toContainText('No retained traffic record');
+  });
+
+  test('TestAT02_AdminFiltersRecordedTrafficAndOpensTheReportingExit', async ({
+    page,
+    request,
+  }) => {
+    const response = await request.get(
+      `${BASE_URL}/api/v1/admin/devices?traffic_only=true`,
+    );
+    expect(response.ok()).toBeTruthy();
+    const { items } = (await response.json()) as {
+      items: {
+        device_id: string;
+        member_id: string;
+        last_traffic: { node_id: string; interval_end: string };
+      }[];
+    };
+    expect(items).toHaveLength(1);
+    const device = items[0]!;
+    await page.goto('/admin/devices');
+    await page.getByTestId('admin-devices-traffic-filter').selectOption('true');
+    await expect(page).toHaveURL(/traffic_only=true/);
+    await expect(page.locator('[data-testid^="admin-device-row-"]')).toHaveCount(1);
+    await page.reload();
+    const row = page.getByTestId(`admin-device-row-${device.device_id}`);
+    await expect(row).toContainText(device.member_id);
+    await expect(row).toContainText(device.last_traffic.interval_end);
+    await row.getByText(device.last_traffic.node_id).click();
+    await expect(page).toHaveURL(
+      new RegExp('/admin/nodes/' + device.last_traffic.node_id + '$'),
+    );
+  });
+
   test('TestAT01_AT03_MemberJourney_SignInPendingPaymentCheckoutReturnAndWebhookActivation', async ({
     page,
     request,
@@ -723,6 +789,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       );
     } else {
       await expect(page.getByTestId('node-check-status-internet_only')).toHaveText(
+        '通過',
+      );
+      await expect(page.getByTestId('node-check-status-internet_only')).toHaveAttribute(
+        'data-status',
         'passed',
       );
     }
@@ -842,7 +912,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       );
     } else {
       await expect(page.getByTestId('node-check-status-internet_only')).toHaveText(
-        'passed',
+        'Passed',
       );
     }
     await expect(page.getByTestId('node-lease-expired-failure-banner')).toHaveCount(0);
@@ -1539,11 +1609,13 @@ async function waitForMemberState(
     await expect
       .poll(
         async () => {
-          const response = await request.get(`${BASE_URL}/api/v1/member/me`, {
-            timeout: Math.max(1, Math.min(2000, deadline - Date.now())),
-          });
-          expect(response.ok()).toBeTruthy();
-          me = (await response.json()) as MemberSelf;
+          const snapshot = await readMemberSnapshot(
+            request,
+            `${BASE_URL}/api/v1/member/me`,
+            deadline,
+          );
+          if (snapshot === null) return null;
+          me = snapshot as MemberSelf;
           return me.entitlement.state;
         },
         {

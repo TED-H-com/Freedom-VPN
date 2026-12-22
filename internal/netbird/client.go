@@ -12,10 +12,11 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 )
 
 type ErrorKind string
@@ -52,19 +53,11 @@ func (p TokenFile) Token(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	f, err := os.Open(string(p))
+	b, err := secretfile.Read(string(p), 8192, 0077)
 	if err != nil {
 		return "", failure(Unauthorized)
 	}
-	defer f.Close()
-	s, err := f.Stat()
-	if err != nil || !s.Mode().IsRegular() || s.Mode().Perm()&0077 != 0 {
-		return "", failure(Unauthorized)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, 8193))
-	if err != nil || len(b) > 8192 {
-		return "", failure(Unauthorized)
-	}
+	defer clear(b)
 	token := strings.TrimSpace(string(b))
 	if token == "" || strings.ContainsAny(token, "\r\n") {
 		return "", failure(Unauthorized)

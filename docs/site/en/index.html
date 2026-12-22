@@ -84,9 +84,9 @@
             Your nodes.<br /><span>Your VPN service.</span>
           </h1>
           <p class="hero-intro">
-            Run a membership-based VPN on your own infrastructure. Freedom VPN
-            brings subscriptions, devices, usage and exit nodes into one place,
-            with self-hosted NetBird and its official apps.
+            See who connected to your VPN and which exit reported traffic.
+            Manage subscriptions on Linux and give members the official
+            NetBird app for Windows or macOS.
           </p>
           <div class="actions">
             <a
@@ -144,8 +144,9 @@
             <small>WireGuard tunnel; self-hosted Relay when needed</small>
           </div>
           <figcaption>
-            Central services manage members and configuration. Member Internet
-            traffic travels through the selected exit node.
+            The worker checks NetBird connections. Exits report metered
+            usage. The admin portal reads both through the control API.
+            Member traffic goes through the selected exit.
           </figcaption>
         </figure>
       </section>
@@ -190,9 +191,9 @@
             </h2>
           </div>
           <p>
-            Membership, subscriptions, devices and exits work together. Freedom
-            VPN brings their workflows into one platform, giving your team a
-            place to manage the service and maintain its nodes.
+            For 32 known devices belonging to one member, a local PostgreSQL 17
+            trace counted 12 calls per poll, down from 136. Fetching the peer
+            inventory now takes one NetBird request instead of five.
           </p>
         </div>
         <div class="feature-grid">
@@ -201,9 +202,9 @@
             <div>
               <h3>Membership, subscriptions & devices</h3>
               <p>
-                Connect subscriptions to service entitlement and let members
-                manage their devices. Administrators can adjust access, suspend
-                members and revoke devices.
+                In Admin → Devices, filter by observed connections or recorded
+                traffic. Select both to see the member and reporting exit.
+                A past observation cannot confirm a device is online now.
               </p>
               <a
                 class="text-link"
@@ -321,9 +322,9 @@
               <li>
                 <h3>Set up the official app</h3>
                 <p>
-                  Follow the member guide to install the official NetBird app,
-                  set your service’s management URL and sign in with the same
-                  identity.
+                  Install NetBird from the desktop ZIP. Copy the Management
+                  URL from Getting Started in the portal and sign in with
+                  the same identity.
                 </p>
               </li>
               <li>
@@ -353,22 +354,27 @@
               <tbody>
                 <tr>
                   <th scope="row">Member portal</th>
-                  <td>Browser: subscriptions, devices & usage</td>
+                  <td>Browser access to subscriptions, devices and usage</td>
                 </tr>
                 <tr>
-                  <th scope="row">Member connection</th>
-                  <td>Official NetBird app: VPN connection & exit selection</td>
+                  <th scope="row">Server candidate</th>
+                  <td>Linux amd64 / arm64 · API, worker and portal</td>
+                </tr>
+                <tr>
+                  <th scope="row">Desktop candidates</th>
+                  <td>NetBird 0.82.0 for Windows and macOS, amd64 / arm64</td>
                 </tr>
                 <tr>
                   <th scope="row">Exit node</th>
-                  <td>Ubuntu 24.04 LTS; amd64 / arm64</td>
+                  <td>Ubuntu 24.04 LTS, amd64 / arm64</td>
                 </tr>
               </tbody>
             </table>
             <p>
-              The member guide covers app setup and connection steps. The
-              version matrix records component versions, platform details and
-              node environments.
+              Build all six candidates with <code>make release-bundles</code>.
+              Run <code>make release-e2e</code> on a Linux amd64 test host to
+              check the extracted portal and services. Exit nodes have a
+              separate signed release.
             </p>
             <a
               class="text-link"
@@ -485,8 +491,10 @@
               </h2>
             </div>
             <p>
-              Follow the deployment guide to bring central services, exit nodes
-              and official apps together as one member VPN service.
+              After signing in with the desktop app, open
+              <code>/admin/<wbr />devices?<wbr />connections_only=true</code> as an
+              administrator. Select an exit and send test traffic. Use the
+              traffic filter to find the latest interval and reporting node.
             </p>
           </div>
           <div class="actions">
@@ -501,8 +509,13 @@
             >
           </div>
           <p class="development-note">
-            The project is under active development. See the documentation for
-            deployment guidance and current support.
+            In local tests the member entry script dropped from 645,503 to
+            452,323 bytes. Formatting 100 timestamps fell from 2.43 to
+            0.089 ms (21-run median, Node.js 24). Checking the same 325 MiB of
+            archives took 1.44 seconds, down from 2.58 (three paired runs).
+            <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
+              >Check signatures and installed desktop clients</a
+            >
           </p>
         </div>
       </section>

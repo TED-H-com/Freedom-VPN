@@ -32,7 +32,7 @@ import {
   MEMBER_SCREEN_GRANT_WINDOW_MS,
   MEMBER_SCREEN_BUDGET,
 } from './member-screen-budget.mjs';
-import { createServingLeaseSession } from './serving-lease.mjs';
+import { createServingLeaseSession, observationDue } from './serving-lease.mjs';
 import { createAppliedStateFixture } from './applied-state.mjs';
 import { publicationGateDiagnostics as pendingPublicationGates } from './publication-diagnostics.mjs';
 
@@ -558,6 +558,7 @@ function createFakeNetBirdServer(tlsOptions) {
         {
           id: 'nb-peer-dev-1',
           name: 'Member MacBook Pro',
+          connected: true,
           user_id: 'oidc-sub-member-1',
           ephemeral: false,
           ip: '100.64.0.21',
@@ -568,6 +569,7 @@ function createFakeNetBirdServer(tlsOptions) {
         {
           id: 'nb-peer-dev-2',
           name: 'Member iPhone 16',
+          connected: true,
           user_id: 'oidc-sub-member-1',
           ephemeral: false,
           ip: '100.64.0.22',
@@ -1967,12 +1969,13 @@ async function pollLiveNodeOnline(pool, liveNode, label = 'liveNodeOnline') {
       return lastRow;
     }
     const targetGen = lastRow?.target_gen ?? null;
-    const now = Date.now();
     if (
-      !lastRow?.gen_caught_up ||
-      lastSubmittedGen !== targetGen ||
-      liveNode.leaseRenewalDue() ||
-      (!lastRow?.has_pending_observe && now - lastSubmittedAt >= 1000)
+      observationDue(
+        lastRow,
+        lastSubmittedGen,
+        Date.now() - lastSubmittedAt,
+        liveNode.leaseRenewalDue(),
+      )
     ) {
       await liveNode.submitObservation();
       lastSubmittedGen = targetGen;
@@ -2032,14 +2035,15 @@ async function pollLiveNodeReady(
       return lastRow;
     }
     const targetGen = lastRow?.target_gen ?? null;
-    const now = Date.now();
     if (
-      !lastRow?.gen_caught_up ||
-      lastRow?.current_release_id !== expectedReleaseId ||
-      lastRow?.last_good_release_id !== expectedReleaseId ||
-      lastSubmittedGen !== targetGen ||
-      liveNode.leaseRenewalDue() ||
-      (!lastRow?.has_pending_observe && now - lastSubmittedAt >= 1000)
+      observationDue(
+        lastRow,
+        lastSubmittedGen,
+        Date.now() - lastSubmittedAt,
+        liveNode.leaseRenewalDue(),
+        lastRow?.current_release_id !== expectedReleaseId ||
+          lastRow?.last_good_release_id !== expectedReleaseId,
+      )
     ) {
       await liveNode.submitObservation();
       lastSubmittedGen = targetGen;
@@ -2154,12 +2158,13 @@ async function publishLiveNodeExitViaApi(
       return lastRow;
     }
     const targetGen = lastRow?.target_gen ?? null;
-    const now = Date.now();
     if (
-      !lastRow?.gen_caught_up ||
-      lastSubmittedGen !== targetGen ||
-      liveNode.leaseRenewalDue() ||
-      (!lastRow?.has_pending_observe && now - lastSubmittedAt >= 1000)
+      observationDue(
+        lastRow,
+        lastSubmittedGen,
+        Date.now() - lastSubmittedAt,
+        liveNode.leaseRenewalDue(),
+      )
     ) {
       await liveNode.submitObservation();
       lastSubmittedGen = targetGen;
@@ -2475,6 +2480,16 @@ async function seedDatabase(
          ON CONFLICT (id) DO NOTHING`,
         [pol.revId, pol.defId, pol.type, payloadStr, payloadHash, adminId, pol.reason],
       );
+      if (pol.type === 'threat_feed') {
+        // Keep the first download pending across minute ticks. Schedule it
+        // before activation so a slow browser run cannot fetch the example URL.
+        await pool.query(
+          `INSERT INTO dns_feed_refresh_state(feed_revision_id, next_attempt_at)
+           VALUES ($1, clock_timestamp() + make_interval(secs => $2))
+           ON CONFLICT (feed_revision_id) DO NOTHING`,
+          [pol.revId, pol.payload.update_interval_seconds],
+        );
+      }
       if (pol.type !== 'dns_profile') {
         await pool.query(
           `UPDATE policy_definitions SET active_revision_id = $2, resource_version = resource_version + 1 WHERE id = $1`,
@@ -2651,6 +2666,22 @@ async function seedDatabase(
   await runSeedStep('seed-node-and-usage-fixtures', async () => {
     await pollLiveNodeOnline(pool, liveNode, 'seed-node-and-usage-fixtures-tpe01');
     await pollLiveNodeOnline(pool, rollbackNode, 'seed-node-and-usage-fixtures-tpe02');
+
+    // Keep the sample and its receipt in the same transaction for the deferred count check.
+    const sample = await pool.query(
+      `WITH receipt AS (
+        INSERT INTO usage_events(node_id,incarnation_id,event_seq,schema_version,payload_hash,record_count)
+        VALUES($1,$2,1,1,decode(repeat('22',32),'hex'),1) RETURNING id
+      )
+      INSERT INTO usage_samples(event_id,record_index,member_id,device_id,binding_revision,meter_epoch_id,
+        interval_start,interval_end,upload_bytes,download_bytes,metering_version,monotonic_elapsed_ns,clock_quality)
+      SELECT receipt.id,0,b.member_id,b.device_id,b.binding_revision,gen_random_uuid(),
+        b.valid_from,b.valid_from+interval '1 second',42,0,'forward_admission_v1',1000000000,'synced'
+      FROM receipt CROSS JOIN device_bindings b WHERE b.member_id=$3
+      ORDER BY b.device_id,b.binding_revision DESC LIMIT 1`,
+      [liveNode.nodeId, liveNode.incarnationId, defaultMemberId],
+    );
+    if (sample.rowCount !== 1) throw new Error('Missing device activity fixture');
 
     await pool.query(
       `INSERT INTO usage_rollups(id, member_id, period, granularity, projection_generation, metering_version, upload_bytes, download_bytes, last_observed_at, aggregate_as_of, period_start, period_end, estimated, gap, reconciliation_in_progress)
@@ -2929,27 +2960,37 @@ async function main() {
   });
 
   try {
-    const distDir = path.join(PORTAL_DIR, 'dist');
-    if (!fs.existsSync(path.join(distDir, 'index.html'))) {
-      console.log('[portal-dev-stack] Building portal static bundle...');
-      execFileSync('npm', ['run', 'build'], { cwd: PORTAL_DIR, stdio: 'inherit' });
+    const bundles = process.env.FVPN_TEST_BUNDLES;
+    const serverRoot = bundles ? path.join(bundles, 'amd64/server') : undefined;
+    const distDir = serverRoot
+      ? path.join(serverRoot, 'portal')
+      : path.join(PORTAL_DIR, 'dist');
+    const binDir = serverRoot ? path.join(serverRoot, 'bin') : tmpDir;
+    const controlBin = path.join(binDir, 'fvpn-control');
+    const workerBin = path.join(binDir, 'fvpn-worker');
+    if (serverRoot) {
+      console.log('[portal-dev-stack] Testing extracted Linux server and portal');
+      if (!fs.existsSync(path.join(distDir, 'index.html')))
+        throw new Error('Missing packaged portal');
+    } else {
+      if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+        console.log('[portal-dev-stack] Building portal static bundle...');
+        execFileSync('npm', ['run', 'build'], { cwd: PORTAL_DIR, stdio: 'inherit' });
+      }
+
+      console.log('[portal-dev-stack] Building fvpn-control and fvpn-worker...');
+      const goEnv = { ...process.env, CGO_ENABLED: '0', GOTOOLCHAIN: 'local' };
+      execFileSync('go', ['build', '-o', controlBin, './apps/control/cmd/fvpn-control'], {
+        cwd: REPO_ROOT,
+        env: goEnv,
+        stdio: 'inherit',
+      });
+      execFileSync('go', ['build', '-o', workerBin, './apps/worker/cmd/fvpn-worker'], {
+        cwd: REPO_ROOT,
+        env: goEnv,
+        stdio: 'inherit',
+      });
     }
-
-    console.log('[portal-dev-stack] Building fvpn-control and fvpn-worker...');
-    const controlBin = path.join(tmpDir, 'fvpn-control');
-    const workerBin = path.join(tmpDir, 'fvpn-worker');
-    const goEnv = { ...process.env, CGO_ENABLED: '0', GOTOOLCHAIN: 'local' };
-    execFileSync('go', ['build', '-o', controlBin, './apps/control/cmd/fvpn-control'], {
-      cwd: REPO_ROOT,
-      env: goEnv,
-      stdio: 'inherit',
-    });
-    execFileSync('go', ['build', '-o', workerBin, './apps/worker/cmd/fvpn-worker'], {
-      cwd: REPO_ROOT,
-      env: goEnv,
-      stdio: 'inherit',
-    });
-
     const certs = generateCertsAndVault(tmpDir);
     const caPem = fs.readFileSync(certs.caCertPath);
     const tlsOptions = {
@@ -3174,6 +3215,37 @@ async function main() {
         2,
       ),
     );
+
+    await runSeedStep('check-local-deployment-settings', async () => {
+      for (const [program, file] of [
+        [controlBin, centralConfigPath],
+        [workerBin, workerCentralConfigPath],
+      ]) {
+        const checkArgs = ['-config', file, '-check-config'];
+        const commands = [[program, ...checkArgs]];
+        if (bundles) {
+          commands.push([
+            process.env.QEMU_AARCH64 || 'qemu-aarch64',
+            path.join(bundles, 'arm64/server/bin', path.basename(program)),
+            ...checkArgs,
+          ]);
+        }
+        for (const [command, ...args] of commands) {
+          const check = execFileSync(command, args, {
+            encoding: 'utf8',
+            timeout: 10000,
+          });
+          const report = JSON.parse(check);
+          if (
+            report.msg !== 'local configuration checks passed' ||
+            report.billing_live !== false ||
+            check.includes(tmpDir)
+          ) {
+            throw new Error('Unexpected local configuration report');
+          }
+        }
+      }
+    });
 
     const childEnv = {
       ...process.env,

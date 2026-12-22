@@ -3,8 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 export GOMAXPROCS=4 GOFLAGS=-p=4 CGO_ENABLED=0 GOTOOLCHAIN=local
-prefix=${FVPN_LAB_PREFIX:-fvpn-w1-netlab-real}
-case "$prefix" in fvpn-w1-netlab-*) ;; *) echo 'requires fvpn-w1-netlab-* prefix' >&2; exit 1;; esac
+task=${FVPN_TASK_ID:-w1-netlab}
+prefix=${FVPN_LAB_PREFIX:-fvpn-$task-real}
+if [[ ! $task =~ ^[a-z0-9][a-z0-9-]*$ || ! $prefix =~ ^fvpn-$task-[a-z0-9][a-z0-9-]*$ ]]; then
+    echo 'requires an isolated fvpn-<task-id>-<lab> prefix' >&2
+    exit 1
+fi
 # Stay visible as gates.sh while waiting/running. Count other foreground
 # launchers directly: a command substitution would briefly duplicate this
 # shell's argv and could falsely count a third campaign.

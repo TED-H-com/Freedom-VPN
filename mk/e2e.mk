@@ -30,19 +30,19 @@ LINT_TARGETS += e2e-lint
 
 e2e-lint:
 	@test -z "$$(gofmt -l $$(git ls-files --cached --others --exclude-standard 'tests/e2e/**/*.go'))" || { echo 'gofmt required'; exit 1; }
-	cd $(E2E_ROOT) && go vet ./tests/e2e/...
-	cd $(E2E_ROOT) && go vet -tags e2e ./tests/e2e/...
-	cd $(E2E_ROOT) && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./tests/e2e/...
-	cd $(E2E_ROOT) && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags e2e ./tests/e2e/...
+	cd "$(E2E_ROOT)" && go vet ./tests/e2e/...
+	cd "$(E2E_ROOT)" && go vet -tags e2e ./tests/e2e/...
+	cd "$(E2E_ROOT)" && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./tests/e2e/...
+	cd "$(E2E_ROOT)" && go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags e2e ./tests/e2e/...
 
 e2e-config:
-	FVPN_E2E_STATE=$(E2E_ROOT)/.agent/e2e-config-placeholder docker compose -p fvpn-e2e -f $(E2E_ROOT)/deploy/devstack/compose.yaml config -q
+	FVPN_E2E_STATE="$(E2E_ROOT)/.agent/e2e-config-placeholder" docker compose -p fvpn-e2e -f "$(E2E_ROOT)/deploy/devstack/compose.yaml" config -q
 
 e2e-up:
-	FVPN_E2E_PREFIX=$(FVPN_E2E_PREFIX) FVPN_E2E_PORT_BASE=$(FVPN_E2E_PORT_BASE) FVPN_E2E_STATE=$(FVPN_E2E_STATE) E2E_RESET=$(E2E_RESET) $(E2E_ROOT)/deploy/devstack/up.sh
+	FVPN_E2E_PREFIX=$(FVPN_E2E_PREFIX) FVPN_E2E_PORT_BASE=$(FVPN_E2E_PORT_BASE) FVPN_E2E_STATE="$(FVPN_E2E_STATE)" E2E_RESET=$(E2E_RESET) "$(E2E_ROOT)/deploy/devstack/up.sh"
 
 e2e-down:
-	FVPN_E2E_PREFIX=$(FVPN_E2E_PREFIX) FVPN_E2E_PORT_BASE=$(FVPN_E2E_PORT_BASE) FVPN_E2E_STATE=$(FVPN_E2E_STATE) $(E2E_ROOT)/deploy/devstack/down.sh
+	FVPN_E2E_PREFIX=$(FVPN_E2E_PREFIX) FVPN_E2E_PORT_BASE=$(FVPN_E2E_PORT_BASE) FVPN_E2E_STATE="$(FVPN_E2E_STATE)" "$(E2E_ROOT)/deploy/devstack/down.sh"
 
 # The portal-billing-return probe (deploy/devstack/probe-portal.mjs) launches
 # Playwright's headless Chromium. Install the revision that the Portal
@@ -52,16 +52,16 @@ e2e-down:
 # libraries are the caller's job (the nightly workflow adds --with-deps).
 # Needs apps/portal/node_modules, which e2e-up installs.
 e2e-browser:
-	cd $(E2E_ROOT)/apps/portal && ./node_modules/.bin/playwright install --only-shell --no-remove --no-progress chromium
+	cd "$(E2E_ROOT)/apps/portal" && ./node_modules/.bin/playwright install --only-shell --no-remove --no-progress chromium
 
 # Fresh secrets, the probe browser, then the acceptance run. The stack stays up
 # for inspection. FVPN_E2E_RUN_LABEL selects docs/e2e/runs/<date>/<label>.
 e2e-test:
-	python3 -B $(E2E_ROOT)/deploy/devstack/admission.py run $(MAKE) -f $(E2E_MK) e2e-acceptance
+	python3 -B "$(E2E_ROOT)/deploy/devstack/admission.py" run $(MAKE) -f $(E2E_MK) e2e-acceptance
 
 # Internal body: keep one wrapper tree across setup and scenario execution.
 e2e-acceptance:
 	$(MAKE) -f $(E2E_MK) e2e-down
 	$(MAKE) -f $(E2E_MK) e2e-up E2E_RESET=1
 	$(MAKE) -f $(E2E_MK) e2e-browser
-	cd $(E2E_ROOT) && FVPN_E2E=1 FVPN_E2E_PREFIX=$(FVPN_E2E_PREFIX) FVPN_E2E_PORT_BASE=$(FVPN_E2E_PORT_BASE) FVPN_E2E_STATE=$(FVPN_E2E_STATE) go test -v -tags e2e -count=1 -timeout 65m ./tests/e2e
+	cd "$(E2E_ROOT)" && FVPN_E2E=1 FVPN_E2E_PREFIX=$(FVPN_E2E_PREFIX) FVPN_E2E_PORT_BASE=$(FVPN_E2E_PORT_BASE) FVPN_E2E_STATE="$(FVPN_E2E_STATE)" go test -v -tags e2e -count=1 -timeout 65m ./tests/e2e

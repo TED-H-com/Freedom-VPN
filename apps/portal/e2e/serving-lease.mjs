@@ -119,3 +119,22 @@ export function createServingLeaseSession({
 
   return { ensure, evidence, renewalDue };
 }
+
+// Seed polls run faster than the worker. Adding a report while the preceding
+// one is still projecting can keep the readiness queue nonempty indefinitely.
+export function observationDue(
+  row,
+  lastGen,
+  elapsedMs,
+  renewalDue,
+  releaseBehind = false,
+) {
+  if (row?.has_pending_observe) return false;
+  return (
+    !row?.gen_caught_up ||
+    lastGen !== row.target_gen ||
+    releaseBehind ||
+    renewalDue ||
+    elapsedMs >= 1000
+  );
+}

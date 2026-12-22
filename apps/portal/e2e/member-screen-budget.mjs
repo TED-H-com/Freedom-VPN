@@ -1,3 +1,5 @@
+import { errors } from '@playwright/test';
+
 // TEST ONLY: slow runners need margin to observe active; not a product minimum.
 export const MEMBER_SCREEN_GRANT_WINDOW_MS = 5000;
 export const MEMBER_SCREEN_BUDGET = {
@@ -18,3 +20,23 @@ export const MEMBER_SCREEN_BUDGET = {
 // + 2 optional captures * 5 = 70s. Teardown has a separate 15s fixture slot:
 // conservative total 85s < 90s for this test alone (suite default stays 45s).
 // Active/expiry windows overlap, so this deliberately overcounts elapsed time.
+
+// A timeout on one GET is inconclusive. The enclosing poll owns the deadline.
+export async function readMemberSnapshot(request, url, deadline) {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error('Member state deadline reached');
+  let response;
+  try {
+    response = await request.get(url, { timeout: Math.min(2000, remaining) });
+  } catch (error) {
+    if (error instanceof errors.TimeoutError && Date.now() < deadline) return null;
+    throw error;
+  }
+  try {
+    if (!response.ok())
+      throw new Error(`Member read failed with HTTP ${response.status()}`);
+    return await response.json();
+  } finally {
+    await response.dispose();
+  }
+}

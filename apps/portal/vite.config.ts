@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
@@ -57,6 +58,7 @@ export default defineConfig(({ mode }) => {
           },
     },
     test: {
+      maxWorkers: Math.min(6, availableParallelism()),
       globals: true,
       environment: 'jsdom',
       include: ['src/**/*.{test,spec}.{ts,tsx}'],

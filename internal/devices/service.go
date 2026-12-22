@@ -65,6 +65,16 @@ type Device struct {
 	AuthorizationUnconfirmed bool
 	// FencedAt is that row's fenced_at, nil when the device is not fenced.
 	FencedAt *time.Time
+	// Only populated by ListAdmin. Member projections must never include these fields.
+	MemberDisplayName   string     `json:"-"`
+	LastPeerConnectedAt *time.Time `json:"-"`
+	LastTraffic         *Traffic   `json:"-"`
+}
+
+// Traffic identifies the latest retained interval with nonzero metered bytes.
+type Traffic struct {
+	NodeID      uuid.UUID
+	IntervalEnd time.Time
 }
 
 // PublicStatus is the contract DeviceStatus. An authorized device whose
@@ -283,9 +293,22 @@ const observedAuthorizedSQL = `coalesce((SELECT o.observed_authorized AND o.obse
 
 const deviceColumns = `id,member_id,name,platform,status,authorized_at,coalesce(revoked_at,closed_at),last_seen_at,created_at,resource_version::text,` + observedAuthorizedSQL + `,EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id),(SELECT f.fenced_at FROM device_authorization_fences f WHERE f.device_id=member_devices.id)`
 
-func scan(row pgx.Row) (Device, error) {
+func scan(row pgx.Row, admin bool) (Device, error) {
 	var d Device
-	err := row.Scan(&d.ID, &d.MemberID, &d.Name, &d.Platform, &d.Status, &d.AuthorizedAt, &d.RevokedAt, &d.LastSeenAt, &d.CreatedAt, &d.Version, &d.ObservedAuthorized, &d.AuthorizationUnconfirmed, &d.FencedAt)
+	dest := []any{&d.ID, &d.MemberID, &d.Name, &d.Platform, &d.Status, &d.AuthorizedAt, &d.RevokedAt, &d.LastSeenAt, &d.CreatedAt, &d.Version, &d.ObservedAuthorized, &d.AuthorizationUnconfirmed, &d.FencedAt}
+	var end *time.Time
+	var node *uuid.UUID
+	if admin {
+		dest = append(dest, &d.MemberDisplayName, &end, &node, &d.LastPeerConnectedAt)
+	}
+	err := row.Scan(dest...)
+	if d.LastPeerConnectedAt != nil {
+		utc := d.LastPeerConnectedAt.UTC()
+		d.LastPeerConnectedAt = &utc
+	}
+	if end != nil && node != nil {
+		d.LastTraffic = &Traffic{NodeID: *node, IntervalEnd: end.UTC()}
+	}
 	if d.Status == "closed" {
 		d.Status = "revoked"
 	}
@@ -295,13 +318,32 @@ func (s *Service) Get(ctx context.Context, actor entitlement.Actor, id uuid.UUID
 	if actor.ID == uuid.Nil || actor.Role != "member" && actor.Role != "admin" {
 		return Device{}, db.ErrNotFound
 	}
-	return scan(s.Pool.QueryRow(ctx, `SELECT `+deviceColumns+` FROM member_devices WHERE id=$1 AND ($2='admin' OR member_id=$3)`, id, actor.Role, actor.ID))
+	return scan(s.Pool.QueryRow(ctx, `SELECT `+deviceColumns+` FROM member_devices WHERE id=$1 AND ($2='admin' OR member_id=$3)`, id, actor.Role, actor.ID), false)
 }
 
 type Page struct {
 	Items                        []Device
 	NextCursor                   string
 	AuthorizedCount, DeviceLimit int
+}
+
+// Both queries fetch one extra row. Close the result before the member
+// count query can ask the pool for a connection.
+func collectPage(rows pgx.Rows, limit int, admin bool, cursor func(Device) string) (Page, error) {
+	defer rows.Close()
+	page := Page{Items: []Device{}}
+	for rows.Next() {
+		d, err := scan(rows, admin)
+		if err != nil {
+			return page, err
+		}
+		if len(page.Items) == limit {
+			page.NextCursor = cursor(page.Items[limit-1])
+			continue
+		}
+		page.Items = append(page.Items, d)
+	}
+	return page, rows.Err()
 }
 
 func (s *Service) List(ctx context.Context, actor entitlement.Actor, member uuid.UUID, cursor string, limit int) (Page, error) {
@@ -327,23 +369,11 @@ func (s *Service) List(ctx context.Context, actor entitlement.Actor, member uuid
 	if err != nil {
 		return out, err
 	}
-	for rows.Next() {
-		d, e := scan(rows)
-		if e != nil {
-			rows.Close()
-			return out, e
-		}
-		out.Items = append(out.Items, d)
-	}
-	err = rows.Err()
-	rows.Close()
+	out, err = collectPage(rows, limit, false, func(last Device) string {
+		return base64.RawURLEncoding.EncodeToString(last.ID[:])
+	})
 	if err != nil {
 		return out, err
-	}
-	if len(out.Items) > limit {
-		out.Items = out.Items[:limit]
-		id := out.Items[limit-1].ID
-		out.NextCursor = base64.RawURLEncoding.EncodeToString(id[:])
 	}
 	err = s.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM member_devices WHERE member_id=$1 AND status='authorized'),coalesce((SELECT device_limit FROM entitlements WHERE member_id=$1),0)`, member).Scan(&out.AuthorizedCount, &out.DeviceLimit)
 	return out, err

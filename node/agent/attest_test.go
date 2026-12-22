@@ -373,6 +373,10 @@ func TestHealthAttest_RestartAnswersStoredDesired(t *testing.T) {
 
 func TestHealthAttest_LoadedDocumentPastExpiryAnswersFailed(t *testing.T) {
 	r := newRig(t)
+	// Freeze the signed time at setup. Only the node should advance past
+	// expiry, even if enrollment takes longer than MaxClockSkew.
+	signedAt := r.clock.Wall()
+	r.srv.SetClock(func() time.Time { return signedAt })
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	r.srv.SetPublication(api.PublicationIntentUnpublished)
 	if err := r.eng.Enroll(context.Background(), "token-test-only"); err != nil {

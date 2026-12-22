@@ -200,15 +200,7 @@ func (t *agentTrust) reload() (bool, error) {
 	// A bundle with no CA valid now would refuse every node, so it is not
 	// taken in place of one that may still work. A bundle that keeps one
 	// valid CA beside an expired or future one is taken, as a rotation needs.
-	now := t.now()
-	valid := false
-	for _, certificate := range certificates {
-		if !now.Before(certificate.NotBefore) && !now.After(certificate.NotAfter) {
-			valid = true
-			break
-		}
-	}
-	if !valid {
+	if !hasCurrentAgentCA(certificates, t.now()) {
 		return false, errAgentCANoneValid
 	}
 	t.current.Store(t.bundle(certificates))
@@ -264,4 +256,13 @@ func (t *agentTrust) log(ctx context.Context, changed bool, err error) {
 	if t.logger != nil {
 		t.logger.WarnContext(ctx, "control agent CA reload failed", "reason", err.Error())
 	}
+}
+
+func hasCurrentAgentCA(certificates []*x509.Certificate, now time.Time) bool {
+	for _, cert := range certificates {
+		if !now.Before(cert.NotBefore) && !now.After(cert.NotAfter) {
+			return true
+		}
+	}
+	return false
 }

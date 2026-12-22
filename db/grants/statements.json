@@ -256,6 +256,14 @@
    "plan": true
   },
   {
+   "sql": "INSERT INTO device_peer_observations(device_id,last_connected_at) SELECT DISTINCT d.id,$6::timestamptz FROM unnest($1::text[],$2::text[]) AS seen(peer_id,user_id) JOIN member_devices d ON d.deployment_id=$3 AND d.peer_id=seen.peer_id JOIN netbird_user_bindings n ON n.member_id=d.member_id AND n.deployment_id=d.deployment_id AND n.external_user_id=seen.user_id JOIN identity_bindings i ON i.id=n.identity_binding_id AND i.member_id=n.member_id WHERE d.status='authorized' AND n.mapping_proof=$4 AND n.revision>0 AND n.verified_at<=clock_timestamp() AND i.issuer=$5 AND i.subject=n.external_user_id AND i.stable_claim_ref='sub' AND i.binding_method='oidc' AND i.verified_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM identity_bindings other WHERE other.issuer=i.issuer AND other.subject=i.subject AND other.id<>i.id) ORDER BY d.id ON CONFLICT (device_id) DO UPDATE SET last_connected_at=EXCLUDED.last_connected_at WHERE device_peer_observations.last_connected_at<EXCLUDED.last_connected_at",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "INSERT INTO dns_compiled_bundles ( profile_revision_id, profile_code, bundle_revision, bundle_sha256, valid_from, valid_until, bundle ) VALUES ($1, $2, $3::numeric, $4, $5, $6, $7::jsonb) ON CONFLICT (profile_revision_id) DO NOTHING",
    "roles": [
     "fvpn_control"
@@ -2120,14 +2128,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT deployment_id,peer_id FROM member_devices WHERE id=$1",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT deployment_id,peer_id,status,resource_version::text FROM member_devices WHERE id=$1 AND member_id=$2 FOR UPDATE",
    "roles": [
     "fvpn_control"
@@ -3063,14 +3063,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT id,member_id,name,platform,status,authorized_at,coalesce(revoked_at,closed_at),last_seen_at,created_at,resource_version::text,coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false),EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id),(SELECT f.fenced_at FROM device_authorization_fences f WHERE f.device_id=member_devices.id) FROM member_devices WHERE ($1::uuid IS NULL OR member_id=$1) AND ($2::boolean IS NULL OR (EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id))=$2) AND ($3='' OR ( ($3='authorized' AND status='authorized' AND coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false)) OR ($3='pending' AND (status='pending' OR (status='authorized' AND NOT coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false)))) OR ($3='revoked' AND status IN ('revoked','closed')))) AND (member_id,id)>($4,$5) ORDER BY member_id,id LIMIT $6",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "observed",
-   "plan": true
-  },
-  {
    "sql": "SELECT id,member_id,name,platform,status,authorized_at,coalesce(revoked_at,closed_at),last_seen_at,created_at,resource_version::text,coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false),EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id),(SELECT f.fenced_at FROM device_authorization_fences f WHERE f.device_id=member_devices.id) FROM member_devices WHERE id=$1 AND ($2='admin' OR member_id=$3)",
    "roles": [
     "fvpn_control"
@@ -3080,6 +3072,14 @@
   },
   {
    "sql": "SELECT id,member_id,name,platform,status,authorized_at,coalesce(revoked_at,closed_at),last_seen_at,created_at,resource_version::text,coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false),EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id),(SELECT f.fenced_at FROM device_authorization_fences f WHERE f.device_id=member_devices.id) FROM member_devices WHERE member_id=$1 AND id>$2 ORDER BY id LIMIT $3",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "observed",
+   "plan": true
+  },
+  {
+   "sql": "SELECT id,member_id,name,platform,status,authorized_at,coalesce(revoked_at,closed_at),last_seen_at,created_at,resource_version::text,coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false),EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id),(SELECT f.fenced_at FROM device_authorization_fences f WHERE f.device_id=member_devices.id), (SELECT m.display_name FROM members m WHERE m.id=member_devices.member_id), activity.interval_end, activity.node_id, peer.last_connected_at FROM member_devices LEFT JOIN device_peer_observations peer ON peer.device_id=member_devices.id LEFT JOIN LATERAL ( SELECT latest.interval_end, event.node_id FROM ( SELECT interval_end,event_id FROM usage_samples WHERE device_id=member_devices.id AND (upload_bytes > 0 OR download_bytes > 0) ORDER BY interval_end DESC,id DESC LIMIT 1 ) latest JOIN usage_events event ON event.id=latest.event_id ) activity ON true WHERE ($1::uuid IS NULL OR member_id=$1) AND ($2::boolean IS NULL OR (EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id))=$2) AND ($3='' OR ( ($3='authorized' AND status='authorized' AND coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false)) OR ($3='pending' AND (status='pending' OR (status='authorized' AND NOT coalesce((SELECT o.observed_authorized AND o.observed_version=member_devices.resource_version AND o.observed_entitlement_revision=e.revision AND e.valid_from<=clock_timestamp() AND e.effective_service_end>clock_timestamp() AND NOT e.admin_suspended FROM device_authorization_observations o JOIN entitlements e ON e.member_id=member_devices.member_id WHERE o.device_id=member_devices.id),false)))) OR ($3='revoked' AND status IN ('revoked','closed')))) AND (NOT $7::boolean OR activity.interval_end IS NOT NULL) AND (NOT $8::boolean OR peer.last_connected_at IS NOT NULL) AND (member_id,id)>($4,$5) ORDER BY member_id,id LIMIT $6",
    "roles": [
     "fvpn_control"
    ],
@@ -3942,6 +3942,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT period_start, upload_bytes::text, download_bytes::text, total_bytes::text, estimated, gap, reconciliation_in_progress FROM usage_rollups WHERE projection_generation = $1::numeric AND member_id = $2 AND granularity = 'day' AND period_start >= $3 AND period_end <= $4 ORDER BY period_start ASC",
    "roles": [
     "fvpn_control"
@@ -4559,14 +4567,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT status FROM member_devices WHERE id=$1 AND member_id=$2",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT status FROM members WHERE id=$1 FOR UPDATE",
    "roles": [
     "fvpn_control",
@@ -4620,6 +4620,14 @@
    "sql": "SELECT status,count(*),extract(epoch FROM statement_timestamp()-min(updated_at))::float8,extract(epoch FROM max(updated_at))::float8 FROM operations WHERE status IN ('pending','running','failed','partially_succeeded') GROUP BY status",
    "roles": [
     "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT status,deployment_id,peer_id FROM member_devices WHERE id=$1 AND member_id=$2",
+   "roles": [
+    "fvpn_control"
    ],
    "source": "literal",
    "plan": true
@@ -5184,14 +5192,6 @@
    "plan": true
   },
   {
-   "sql": "UPDATE external_bindings SET desired_hash=$5,last_observed_at=clock_timestamp() WHERE provider='netbird' AND deployment_id=$1 AND resource_type=$2 AND resource_id=$3 AND external_id=$4 AND desired_hash IS DISTINCT FROM $5",
-   "roles": [
-    "fvpn_worker"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "UPDATE external_bindings SET last_observed_at=clock_timestamp() WHERE provider='netbird' AND deployment_id=$1 AND resource_type=$2 AND resource_id=$3 AND external_id=$4",
    "roles": [
     "fvpn_control",
@@ -5210,6 +5210,14 @@
   },
   {
    "sql": "UPDATE external_bindings SET sync_state = 'error', last_error = $4 WHERE resource_type = 'exit' AND resource_id = $1 AND provider = $2 AND deployment_id = $3 AND external_id = $5 AND desired_hash IS NOT DISTINCT FROM $6 AND observed_hash IS NOT DISTINCT FROM $7 AND sync_state IS NOT DISTINCT FROM $8 AND last_error IS NOT DISTINCT FROM $9 AND last_observed_at IS NOT DISTINCT FROM $10 AND last_verified_at IS NOT DISTINCT FROM $11",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "UPDATE external_bindings b SET desired_hash=$5,last_observed_at=clock_timestamp() FROM unnest($2::text[],$3::uuid[],$4::text[]) AS keys(kind,id,external) WHERE b.provider='netbird' AND b.deployment_id=$1 AND b.resource_type=keys.kind AND b.resource_id=keys.id AND b.external_id=keys.external AND b.desired_hash IS DISTINCT FROM $5",
    "roles": [
     "fvpn_worker"
    ],

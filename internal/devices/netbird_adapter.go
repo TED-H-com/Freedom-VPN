@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/entitlement"
@@ -228,11 +229,13 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		eligible[user.ID] = result == identityCreated || result == identityUnchanged || result == identityUpdated
 		a.Identity.record(ctx, result)
 	}
-	state, e := a.Client.ReadObservedState(ctx)
+	peers, e := a.Client.ListPeers(ctx)
+	observed := time.Now().UTC()
 	if e != nil {
 		return e
 	}
-	for _, p := range state.Peers {
+	var candidates, keys []string
+	for _, p := range peers {
 		if p.UserID == "" || p.Ephemeral {
 			continue
 		}
@@ -247,21 +250,43 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			}
 			continue
 		}
-		// Drop a stored denial so the same reason audits again if it returns.
-		if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
-			return relaxDiscoveryDecision(ctx, tx, a.DeploymentID, "peer:"+p.ID)
-		}); e != nil {
-			return e
+		candidates = append(candidates, p.ID)
+		keys = append(keys, "peer:"+p.ID)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	// A known device, including a revoked tombstone, must never be re-admitted
+	// by discovery. Keep the read and denial reset in one retryable transaction.
+	var known map[string]bool
+	if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+		if err := relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...); err != nil {
+			return err
 		}
-		// Existing devices reconcile separately; revoked tombstones never rejoin.
-		var exists bool
-		if e = a.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM member_devices WHERE deployment_id=$1 AND peer_id=$2)`, a.DeploymentID, p.ID).Scan(&exists); e != nil {
-			return e
+		rows, err := tx.Query(ctx, `SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])`, a.DeploymentID, candidates)
+		if err != nil {
+			return err
 		}
-		if exists {
+		defer rows.Close()
+		known = make(map[string]bool, len(candidates))
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			known[id] = true
+		}
+		return rows.Err()
+	}); e != nil {
+		return e
+	}
+	for _, peerID := range candidates {
+		if known[peerID] {
 			continue
 		}
-		key, e := bindingID(a.DeploymentID, p.ID)
+		known[peerID] = true
+		key, e := bindingID(a.DeploymentID, peerID)
 		if e != nil {
 			return e
 		}
@@ -269,7 +294,7 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		if e != nil {
 			return e
 		}
-		_, e = s.ObserveAndAuthorize(ctx, entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system", RequestID: request}, Key: key}, a.DeploymentID, p.ID)
+		_, e = s.ObserveAndAuthorize(ctx, entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system", RequestID: request}, Key: key}, a.DeploymentID, peerID)
 		if errors.Is(e, ErrUnmapped) {
 			a.Identity.record(ctx, identityUnmapped)
 		}
@@ -280,7 +305,37 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			return e
 		}
 	}
-	return nil
+	return a.recordConnections(ctx, peers, eligible, observed)
+}
+
+// Discovery may overlap a later worker poll. A negative or late result never
+// erases the last positive observation, and no grant or resource version changes.
+func (a *NetBirdAdapter) recordConnections(ctx context.Context, peers []netbird.Peer, eligible map[string]bool, observed time.Time) error {
+	var ids, users []string
+	for _, peer := range peers {
+		if peer.Connected && !peer.Ephemeral && peer.ID != "" && peer.UserID != "" && eligible[peer.UserID] {
+			ids = append(ids, peer.ID)
+			users = append(users, peer.UserID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := a.Pool.Exec(ctx, `INSERT INTO device_peer_observations(device_id,last_connected_at)
+ SELECT DISTINCT d.id,$6::timestamptz
+ FROM unnest($1::text[],$2::text[]) AS seen(peer_id,user_id)
+ JOIN member_devices d ON d.deployment_id=$3 AND d.peer_id=seen.peer_id
+ JOIN netbird_user_bindings n ON n.member_id=d.member_id AND n.deployment_id=d.deployment_id AND n.external_user_id=seen.user_id
+ JOIN identity_bindings i ON i.id=n.identity_binding_id AND i.member_id=n.member_id
+ WHERE d.status='authorized' AND n.mapping_proof=$4 AND n.revision>0
+ AND n.verified_at<=clock_timestamp() AND i.issuer=$5 AND i.subject=n.external_user_id
+ AND i.stable_claim_ref='sub' AND i.binding_method='oidc' AND i.verified_at<=clock_timestamp()
+ AND NOT EXISTS(SELECT 1 FROM identity_bindings other WHERE other.issuer=i.issuer AND other.subject=i.subject AND other.id<>i.id)
+ ORDER BY d.id
+ ON CONFLICT (device_id) DO UPDATE SET last_connected_at=EXCLUDED.last_connected_at
+ WHERE device_peer_observations.last_connected_at<EXCLUDED.last_connected_at`,
+		ids, users, a.DeploymentID, a.Identity.proof(), a.Identity.issuer, observed)
+	return err
 }
 
 var _ Adapter = (*NetBirdAdapter)(nil)

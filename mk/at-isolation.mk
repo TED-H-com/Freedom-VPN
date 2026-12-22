@@ -56,3 +56,14 @@ at-isolation-build:
 
 at-isolation:
 	@$(at-isolation-disk) python3 tests/e2e/at/isolation/run.py assembled
+
+# Both reviewers write derived records. Work on disposable copies so running
+# the offline checks can never replace archived evidence in the checkout.
+.PHONY: at-isolation-replay
+at-isolation-replay:
+	@$(at-isolation-disk) sh -ec '\
+		history=docs/e2e/at/isolation/history; \
+		cp -R "$$history/follow-up-2-live" "$$TMPDIR/expiry"; \
+		cp -R "$$history/follow-up-6" "$$TMPDIR/recovery"; \
+		FVPN_AT_REVIEW_DIR="$$TMPDIR/expiry" FVPN_AT_REVIEW_RECOVERY_DIR="$$TMPDIR/recovery" \
+			go test -count=1 -v -run "^TestAT(10_ReviewRecoveryWindow|13_ReviewCapturedExpiry)$$" ./tests/e2e/at/isolation'

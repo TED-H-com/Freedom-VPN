@@ -29,6 +29,7 @@ type DesiredStateSchemaVersion = api.DesiredStateSchemaVersion
 type DesiredStateEnvelope = api.DesiredStateEnvelope
 type DeviceBinding = api.DeviceBinding
 type DeviceStatus = api.DeviceStatus
+type DeviceTraffic = api.DeviceTraffic
 type DnsFeedEvidence = api.DnsFeedEvidence
 type DnsPolicyEvidence = api.DnsPolicyEvidence
 type DnsPolicyEvidenceOutcome = api.DnsPolicyEvidenceOutcome

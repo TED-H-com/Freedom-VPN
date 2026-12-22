@@ -972,7 +972,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     for (const checkName of ['lease', 'qos', 'source_binding'] as const) {
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-warning');
-      expect(statusBadge).toHaveTextContent('waiting');
+      expect(statusBadge).toHaveTextContent('Waiting');
       expect(screen.getByTestId(`node-check-detail-${checkName}`)).toHaveTextContent(
         'Waiting for member grants; the node renews automatically (within 60 s)',
       );
@@ -993,7 +993,8 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     for (const checkName of ['lease', 'qos', 'source_binding'] as const) {
       const statusBadge = screen.getByTestId(`node-check-status-${checkName}`);
       expect(statusBadge).toHaveClass('badge-danger');
-      expect(statusBadge).toHaveTextContent('failed');
+      expect(statusBadge).toHaveTextContent('Failed');
+      expect(statusBadge).toHaveAttribute('data-status', 'failed');
       expect(screen.getByTestId(`node-check-error-code-${checkName}`)).toHaveTextContent(
         'LEASE_EXPIRED',
       );
@@ -1261,6 +1262,59 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     ).toBeNull();
     expect(
       screen.getByTestId(`device-pending-waiting-${FRESH_PENDING_DEVICE_ID}`),
+    ).toBeInTheDocument();
+  });
+
+  it('TestAT02_ConnectionHistoryIsIndependentOfTrafficAndClearsBothFilters', async () => {
+    const user = userEvent.setup();
+    setMockDeviceStatesForRevision12();
+    renderAt('/admin/devices?connections_only=true');
+    const row = await screen.findByTestId(`admin-device-row-${PRIMARY_DEVICE_ID}`);
+    const connected = screen.getByTestId('admin-devices-connections-filter');
+    expect(connected).toHaveValue('true');
+    expect(row).toHaveTextContent('2026-10-27T10:12:00Z');
+    expect(
+      screen.queryByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toBeNull();
+    await user.selectOptions(screen.getByTestId('admin-devices-traffic-filter'), 'true');
+    expect(connected).toHaveValue('true');
+    await user.click(screen.getByTestId('admin-devices-clear-filters-btn'));
+    expect(connected).toHaveValue('all');
+    expect(screen.getByTestId('admin-devices-traffic-filter')).toHaveValue('all');
+    expect(
+      await screen.findByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toHaveTextContent('尚無連線觀測');
+  });
+
+  it('TestAT02_TrafficFilterShowsTheOwnerAndExitAndClearsWithOtherFilters', async () => {
+    const user = userEvent.setup();
+    setMockDeviceStatesForRevision12();
+    renderAt('/admin/devices?traffic_only=true&member_id=' + PRIMARY_MEMBER_ID);
+    const row = await screen.findByTestId(`admin-device-row-${PRIMARY_DEVICE_ID}`);
+    const filter = screen.getByTestId('admin-devices-traffic-filter');
+    expect(filter).toHaveValue('true');
+    expect(row).toHaveTextContent('TEST member');
+    expect(row).toHaveTextContent('2026-10-27T10:15:00Z');
+    expect(within(row).getByText(PRIMARY_NODE_ID)).toHaveAttribute(
+      'href',
+      `/admin/nodes/${PRIMARY_NODE_ID}`,
+    );
+    expect(
+      screen.queryByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toBeNull();
+    await user.click(screen.getByTestId('admin-devices-clear-filters-btn'));
+    expect(filter).toHaveValue('all');
+    expect(
+      await screen.findByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+    ).toHaveTextContent('無保留的流量紀錄');
+    await user.selectOptions(filter, 'true');
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
+      ).toBeNull(),
+    );
+    expect(
+      await screen.findByTestId(`admin-device-row-${PRIMARY_DEVICE_ID}`),
     ).toBeInTheDocument();
   });
 

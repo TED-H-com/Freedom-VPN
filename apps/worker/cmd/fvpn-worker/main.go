@@ -13,6 +13,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/db/poolmetrics"
+	"github.com/TED-H-com/Freedom-VPN/internal/preflight"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -33,18 +34,30 @@ func main() {
 }
 func run(log *slog.Logger) error {
 	file := flag.String("config", "", "optional JSON configuration")
+	check := flag.Bool("check-config", false, "validate local configuration and credentials without connecting or starting jobs")
 	flag.Parse()
 	c, e := config.Load(*file)
 	if e != nil {
 		return e
 	}
-	log.Info("effective configuration", "config", c.Effective())
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	maxConns, e := worker.PoolSize(c.WorkerConcurrency)
 	if e != nil {
 		return e
 	}
+	if *check {
+		if err := preflight.Database(c); err != nil {
+			return err
+		}
+		live, err := preflight.Domains(c)
+		if err != nil {
+			return err
+		}
+		log.Info("local configuration checks passed", "billing_live", live)
+		return nil
+	}
+	log.Info("effective configuration", "config", c.Effective())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	dsn, e := config.ReadSecret(c.DatabaseURLFile)
 	if e != nil {
 		return e

@@ -68,6 +68,7 @@ export const en: Record<TranslationKey, string> = {
   'auth.forbidden.description':
     'This page is for administrators. Your account is a member account, so it cannot open it.',
   'auth.forbidden.backToMember': 'Return to Member Area',
+  'admin.loading': 'Loading administration…',
   'auth.loadingSession': 'Checking your sign-in…',
   'common.retry': 'Retry',
   'errorBoundary.title': 'Something went wrong on this screen',
@@ -815,7 +816,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.checks.col.name': 'Check',
   'admin.nodeDetail.checks.col.status': 'Status',
   'admin.nodeDetail.checks.col.errorCode': 'Error Code',
-  'admin.nodeDetail.checks.col.detail': 'Diagnostic Detail (up to 500 characters)',
+  'admin.nodeDetail.checks.col.detail': 'Details',
   'admin.nodeDetail.checks.col.observedAt': 'Observed At',
   'admin.nodeDetail.checks.empty': 'No node checks reported yet',
   'admin.nodeDetail.servingRead.title': 'Retained verification result',
@@ -984,7 +985,7 @@ export const en: Record<TranslationKey, string> = {
   // Follow-up 14: Provisional Lease Waiting Copy (D-067, D-071) & Identity Conflict (D-072)
   'admin.nodeDetail.provisionalLease.waitingCopy':
     'Waiting for member grants; the node renews automatically (within 60 s)',
-  'admin.nodeDetail.provisionalLease.waitingStatus': 'waiting',
+  'admin.nodeDetail.provisionalLease.waitingStatus': 'Waiting',
   'admin.nodeDetail.leaseExpired.failureCopy':
     'Node serving lease has expired; member forwarding has stopped.',
   'admin.nodeDetail.identityConflict.none': 'No identity conflict',
@@ -1012,6 +1013,18 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.filter.memberId': 'Member ID',
   'admin.devices.filter.apply': 'Apply member filter',
   'admin.devices.filter.clearFilters': 'Clear filters',
+  'admin.devices.filter.connections': 'NetBird connection',
+  'admin.devices.filter.connectionsOnly': 'Only devices observed connected',
+  'admin.devices.lastConnection': 'Last observed connected',
+  'admin.devices.noConnection': 'No connection observed',
+  'admin.devices.connectionHint':
+    'The worker records when it last saw a verified device connected to NetBird. A connection alone does not show that the device used an exit.',
+  'admin.devices.filter.traffic': 'Exit traffic',
+  'admin.devices.filter.trafficOnly': 'Only devices with recorded traffic',
+  'admin.devices.col.traffic': 'Latest traffic interval end / exit',
+  'admin.devices.noTraffic': 'No retained traffic record',
+  'admin.devices.trafficHint':
+    'The time shown is the end of the latest retained interval with an upload or download. A past transfer does not prove the device is online now.',
   'admin.devices.col.member': 'Member',
   'admin.devices.col.device': 'Device name / ID / platform',
   'admin.devices.col.status': 'Authorization status',
@@ -1230,6 +1243,15 @@ export const en: Record<TranslationKey, string> = {
     'Batch {batch} · generation {generation} · state {state}',
   'admin.nodeDetail.feedEvidence': '{feed} ({rules} rules, sha256 {sha}…)',
   'admin.nodeDetail.checksLabel': 'Checks:',
+  'admin.nodeDetail.checkResult': '{check}: {result}',
+  'admin.nodeDetail.checkResultSeparator': ', ',
+  'admin.nodeDetail.checkName.sourceBinding': 'Member address binding',
+  'admin.nodeDetail.checkName.meterPath': 'Usage metering',
+  'admin.nodeDetail.checkName.qos': 'Speed limits',
+  'admin.nodeDetail.checkName.lease': 'Serving lease',
+  'admin.nodeDetail.checkName.policySignature': 'Signed policy',
+  'admin.nodeDetail.checkName.releaseSupported': 'Supported release',
+  'admin.nodeDetail.checkName.storage': 'Storage',
   'admin.nodes.publicationDesired': 'Desired:',
   'admin.nodes.publicationObserved': 'Observed:',
   'admin.policies.confirmSummary':

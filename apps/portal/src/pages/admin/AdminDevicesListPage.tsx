@@ -23,20 +23,6 @@ import {
 
 type UnconfirmedFilterValue = 'all' | 'true' | 'false';
 
-function parseInitialUnconfirmedFilter(raw: string | null): UnconfirmedFilterValue {
-  if (raw === 'true') {
-    return 'true';
-  }
-  if (raw === 'false') {
-    return 'false';
-  }
-  return 'all';
-}
-
-function parseInitialStatusFilter(raw: string | null): 'all' | DeviceStatus {
-  return deviceStatusFilter(raw) ?? 'all';
-}
-
 export function AdminDevicesListPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
@@ -45,10 +31,11 @@ export function AdminDevicesListPage(): React.ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const location = useLocation();
-  const unconfirmedFilter = parseInitialUnconfirmedFilter(
-    searchParams.get('authorization_unconfirmed'),
-  );
-  const statusFilter = parseInitialStatusFilter(searchParams.get('status'));
+  const connectionsOnly = searchParams.get('connections_only') === 'true';
+  const trafficOnly = searchParams.get('traffic_only') === 'true';
+  const raw = searchParams.get('authorization_unconfirmed');
+  const unconfirmedFilter = raw === 'true' || raw === 'false' ? raw : 'all';
+  const statusFilter = deviceStatusFilter(searchParams.get('status')) ?? 'all';
   const memberIdFilter = searchParams.get('member_id') ?? '';
   const [memberIdDraft, setMemberIdDraft] = useState(memberIdFilter);
   const [paging, setPaging] = useState<{
@@ -76,6 +63,8 @@ export function AdminDevicesListPage(): React.ReactElement {
     nextUnconfirmed: UnconfirmedFilterValue,
     nextStatus: 'all' | DeviceStatus,
     nextMember: string,
+    nextTraffic = trafficOnly,
+    nextConnections = connectionsOnly,
   ) => {
     const next = new URLSearchParams();
     if (nextUnconfirmed !== 'all') {
@@ -87,34 +76,23 @@ export function AdminDevicesListPage(): React.ReactElement {
     if (nextMember.trim().length > 0) {
       next.set('member_id', nextMember.trim());
     }
+    if (nextConnections) next.set('connections_only', 'true');
+    if (nextTraffic) next.set('traffic_only', 'true');
     setSearchParams(next, { replace: true });
   };
 
-  const trimmedMemberId = memberIdFilter.trim();
-  const queryAuthorizationUnconfirmed =
-    unconfirmedFilter === 'true'
-      ? true
-      : unconfirmedFilter === 'false'
-        ? false
-        : undefined;
-  const queryStatus = statusFilter !== 'all' ? statusFilter : undefined;
-
+  const query = {
+    authorization_unconfirmed:
+      unconfirmedFilter === 'all' ? undefined : unconfirmedFilter === 'true',
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    member_id: memberIdFilter.trim() || undefined,
+    connections_only: connectionsOnly || undefined,
+    traffic_only: trafficOnly || undefined,
+    cursor,
+  };
   const devicesQuery = useQuery({
-    queryKey: [
-      'admin',
-      'devices',
-      unconfirmedFilter,
-      statusFilter,
-      trimmedMemberId,
-      cursor,
-    ],
-    queryFn: () =>
-      apiClient.listAdminDevices({
-        authorization_unconfirmed: queryAuthorizationUnconfirmed,
-        status: queryStatus,
-        member_id: trimmedMemberId.length > 0 ? trimmedMemberId : undefined,
-        cursor,
-      }),
+    queryKey: ['admin', 'devices', query],
+    queryFn: () => apiClient.listAdminDevices(query),
   });
 
   const items = devicesQuery.data?.items ?? [];
@@ -290,6 +268,49 @@ export function AdminDevicesListPage(): React.ReactElement {
               }}
             />
           </div>
+          <div className="form-field">
+            <label htmlFor="admin-devices-connections-filter">
+              {t('admin.devices.filter.connections')}
+            </label>
+            <select
+              id="admin-devices-connections-filter"
+              data-testid="admin-devices-connections-filter"
+              value={connectionsOnly ? 'true' : 'all'}
+              onChange={(e) =>
+                syncUrlParams(
+                  unconfirmedFilter,
+                  statusFilter,
+                  memberIdFilter,
+                  trafficOnly,
+                  e.target.value === 'true',
+                )
+              }
+            >
+              <option value="all">{t('admin.devices.filter.unconfirmedAll')}</option>
+              <option value="true">{t('admin.devices.filter.connectionsOnly')}</option>
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="admin-devices-traffic-filter">
+              {t('admin.devices.filter.traffic')}
+            </label>
+            <select
+              id="admin-devices-traffic-filter"
+              data-testid="admin-devices-traffic-filter"
+              value={trafficOnly ? 'true' : 'all'}
+              onChange={(e) =>
+                syncUrlParams(
+                  unconfirmedFilter,
+                  statusFilter,
+                  memberIdFilter,
+                  e.target.value === 'true',
+                )
+              }
+            >
+              <option value="all">{t('admin.devices.filter.unconfirmedAll')}</option>
+              <option value="true">{t('admin.devices.filter.trafficOnly')}</option>
+            </select>
+          </div>
           <div className="btn-row">
             <button
               className="btn btn-secondary"
@@ -299,7 +320,9 @@ export function AdminDevicesListPage(): React.ReactElement {
               {t('admin.devices.filter.apply')}
             </button>
 
-            {(unconfirmedFilter !== 'all' ||
+            {(connectionsOnly ||
+              trafficOnly ||
+              unconfirmedFilter !== 'all' ||
               statusFilter !== 'all' ||
               memberIdFilter.trim().length > 0) && (
               <button
@@ -308,7 +331,7 @@ export function AdminDevicesListPage(): React.ReactElement {
                 data-testid="admin-devices-clear-filters-btn"
                 onClick={() => {
                   setMemberIdDraft('');
-                  syncUrlParams('all', 'all', '');
+                  syncUrlParams('all', 'all', '', false, false);
                 }}
               >
                 {t('admin.devices.filter.clearFilters')}
@@ -317,12 +340,16 @@ export function AdminDevicesListPage(): React.ReactElement {
           </div>
         </form>
 
+        <p className="page-subtitle">
+          {t('admin.devices.connectionHint')} {t('admin.devices.trafficHint')}
+        </p>
         <div className="table-wrapper">
           <table className="data-table device-table" data-testid="admin-devices-table">
             <thead>
               <tr>
                 <th>{t('admin.devices.col.member')}</th>
                 <th>{t('admin.devices.col.device')}</th>
+                <th>{t('admin.devices.col.traffic')}</th>
                 <th>{t('admin.devices.col.status')}</th>
                 <th>{t('admin.devices.col.unconfirmedSince')}</th>
                 <th>{t('admin.devices.col.actions')}</th>
@@ -332,7 +359,7 @@ export function AdminDevicesListPage(): React.ReactElement {
               {items.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     data-testid="admin-devices-empty-row"
                     style={{
                       textAlign: 'center',
@@ -357,6 +384,11 @@ export function AdminDevicesListPage(): React.ReactElement {
                       data-testid={`admin-device-row-${dev.device_id}`}
                     >
                       <td className="mono" style={{ fontSize: '0.8rem' }}>
+                        {dev.member_display_name && (
+                          <div>
+                            <strong>{dev.member_display_name}</strong>
+                          </div>
+                        )}
                         <Link
                           to={`/admin/members/${dev.member_id}`}
                           data-testid={`admin-device-member-link-${dev.device_id}`}
@@ -375,6 +407,35 @@ export function AdminDevicesListPage(): React.ReactElement {
                         >
                           {dev.device_id} · {dev.platform ?? '-'}
                         </div>
+                        <div data-testid={`admin-peer-observation-${dev.device_id}`}>
+                          {dev.last_peer_connected_at ? (
+                            <>
+                              {t('admin.devices.lastConnection')}{' '}
+                              <time dateTime={dev.last_peer_connected_at}>
+                                {formatLocaleWithUtc(dev.last_peer_connected_at, locale)}
+                              </time>
+                            </>
+                          ) : (
+                            t('admin.devices.noConnection')
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        {dev.last_traffic ? (
+                          <>
+                            <div>
+                              {formatLocaleWithUtc(dev.last_traffic.interval_end, locale)}
+                            </div>
+                            <Link
+                              className="mono"
+                              to={`/admin/nodes/${dev.last_traffic.node_id}`}
+                            >
+                              {dev.last_traffic.node_id}
+                            </Link>
+                          </>
+                        ) : (
+                          t('admin.devices.noTraffic')
+                        )}
                       </td>
                       <td>
                         <div

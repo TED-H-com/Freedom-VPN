@@ -16,9 +16,9 @@ import (
 
 func TestAPI01_Revision15ServingReadEvidenceAndCorrections(t *testing.T) {
 	doc := loadDoc(t)
-	// Revision 17 advances info.version to 1.13.0 with the operation count at 50. This test still pins revision 15's decisions.
-	if doc.Info.Version != "1.13.0" || len(operations(t)) != 50 {
-		t.Fatalf("revision 17 must be API 1.13.0 with 50 operations, got %s and %d", doc.Info.Version, len(operations(t)))
+	// Revision 18 advances info.version to 1.14.0 with the operation count at 50. This test still pins revision 15's decisions.
+	if doc.Info.Version != "1.14.0" || len(operations(t)) != 50 {
+		t.Fatalf("revision 18 must be API 1.14.0 with 50 operations, got %s and %d", doc.Info.Version, len(operations(t)))
 	}
 	if !strings.Contains(doc.Info.Description, "revision 15 (2026-11-05)") {
 		t.Fatal("info.description must record revision 15 (2026-11-05)")

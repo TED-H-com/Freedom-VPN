@@ -15,7 +15,12 @@ HTMLDialogElement.prototype.close = function () {
   this.removeAttribute('open');
 };
 
-beforeAll(() => {
+beforeAll(async () => {
+  // Compile the lazy route tree before screen assertions start their DOM timers.
+  // Playwright still requests the production chunk on first authorized navigation.
+  if (expect.getState().testPath?.replaceAll('\\', '/').includes('/pages/__tests__/')) {
+    await import('../AdminRoutes');
+  }
   server.listen({ onUnhandledRequest: 'error' });
 });
 

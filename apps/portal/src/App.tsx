@@ -1,23 +1,10 @@
 import React from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AppLayout } from './components/layout/AppLayout';
 import { RoleGuard } from './components/layout/RoleGuard';
+import { useI18n } from './i18n';
 import { useSession } from './context/SessionContext';
-import { AdminAddNodePage } from './pages/admin/AdminAddNodePage';
-import { AdminAuditPage } from './pages/admin/AdminAuditPage';
-import { AdminDevicesListPage } from './pages/admin/AdminDevicesListPage';
-import { AdminDnsPolicyPage } from './pages/admin/AdminDnsPolicyPage';
-import { AdminEnrollmentDetailPage } from './pages/admin/AdminEnrollmentDetailPage';
-import { AdminFleetUpdatesPage } from './pages/admin/AdminFleetUpdatesPage';
-import { AdminFupPolicyPage } from './pages/admin/AdminFupPolicyPage';
-import { AdminGroupsPage } from './pages/admin/AdminGroupsPage';
-import { AdminMemberDetailPage } from './pages/admin/AdminMemberDetailPage';
-import { AdminMembersListPage } from './pages/admin/AdminMembersListPage';
-import { AdminNodeDetailPage } from './pages/admin/AdminNodeDetailPage';
-import { AdminNodesListPage } from './pages/admin/AdminNodesListPage';
-import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
-import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { MemberBillingPage } from './pages/member/MemberBillingPage';
 import { MemberDevicesPage } from './pages/member/MemberDevicesPage';
 import { MemberDnsProtectionPage } from './pages/member/MemberDnsProtectionPage';
@@ -25,6 +12,8 @@ import { MemberExitsPage } from './pages/member/MemberExitsPage';
 import { MemberGettingStartedPage } from './pages/member/MemberGettingStartedPage';
 import { MemberServicePage } from './pages/member/MemberServicePage';
 import { MemberUsagePage } from './pages/member/MemberUsagePage';
+
+const AdminRoutes = React.lazy(() => import('./AdminRoutes'));
 
 function RootRedirect(): React.ReactElement {
   const { session } = useSession();
@@ -35,199 +24,40 @@ function RootRedirect(): React.ReactElement {
 }
 
 export function AppRoutes(): React.ReactElement {
+  const { t } = useI18n();
   return (
     <ErrorBoundary>
       <Routes>
         <Route element={<AppLayout />}>
           <Route index element={<RootRedirect />} />
 
-          {/* Admin routes guarded by RoleGuard */}
           <Route
-            path="admin"
+            path="admin/*"
             element={
               <RoleGuard requiredRole="admin">
-                <AdminOverviewPage />
+                <React.Suspense fallback={<p role="status">{t('admin.loading')}</p>}>
+                  <AdminRoutes />
+                </React.Suspense>
               </RoleGuard>
             }
           />
-          <Route
-            path="admin/overview"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminOverviewPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/nodes"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminNodesListPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/groups"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminGroupsPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/nodes/new"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminAddNodePage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/nodes/:nodeId"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminNodeDetailPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/enrollments/:enrollmentId"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminEnrollmentDetailPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/updates"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminFleetUpdatesPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/members"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminMembersListPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/members/:memberId"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminMemberDetailPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/devices"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminDevicesListPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/policies/fup"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminFupPolicyPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/policies/dns"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminDnsPolicyPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/audit"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminAuditPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="admin/settings"
-            element={
-              <RoleGuard requiredRole="admin">
-                <AdminSettingsPage />
-              </RoleGuard>
-            }
-          />
-
-          {/* Member routes */}
           <Route
             path="member"
             element={
               <RoleGuard requiredRole="member">
-                <MemberServicePage />
+                <Outlet />
               </RoleGuard>
             }
-          />
-          <Route
-            path="member/service"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberServicePage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="member/getting-started"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberGettingStartedPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="member/exits"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberExitsPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="member/devices"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberDevicesPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="member/usage"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberUsagePage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="member/billing"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberBillingPage />
-              </RoleGuard>
-            }
-          />
-          <Route
-            path="member/dns-protection"
-            element={
-              <RoleGuard requiredRole="member">
-                <MemberDnsProtectionPage />
-              </RoleGuard>
-            }
-          />
+          >
+            <Route index element={<MemberServicePage />} />
+            <Route path="service" element={<MemberServicePage />} />
+            <Route path="getting-started" element={<MemberGettingStartedPage />} />
+            <Route path="exits" element={<MemberExitsPage />} />
+            <Route path="devices" element={<MemberDevicesPage />} />
+            <Route path="usage" element={<MemberUsagePage />} />
+            <Route path="billing" element={<MemberBillingPage />} />
+            <Route path="dns-protection" element={<MemberDnsProtectionPage />} />
+          </Route>
         </Route>
       </Routes>
     </ErrorBoundary>

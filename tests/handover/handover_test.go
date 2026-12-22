@@ -20728,6 +20728,8 @@ func followup55PriorPath(path string) string {
 // Redirect documents this cut changes, and the unchanged dated sources it freezes.
 func followup55InputPath(path string) string {
 	switch path {
+	case "docs/contracts/README.md":
+		return "tests/handover/testdata/history/activity/docs/contracts/README.md.txt"
 	case "README.md", "README.zh-TW.md", "docs/DELIVERY.md", "docs/DELIVERY.en.md", "docs/handover/00-index.md", "docs/handover/11-database-and-retention.md", "docs/handover/README.md", "docs/handover/deploy.md", "docs/handover/member-guide.md", "docs/handover/operator-guide.md", "docs/handover/restore-drill.md", "docs/node/README.md", "docs/nodes/README.md", "docs/nodes/WIRING.md", "docs/ops/README.md", "docs/reviews/README.md", "docs/updates/release-process.md", "docs/ROADMAP.md", "docs/e2e/at/updates/history/follow-up-9/follow-up-4.md", "docs/handover/follow-up-52.md", "docs/handover/follow-up-54.md", "docs/reviews/r32-dedup-records-review.md":
 		return followup55PriorPath(path)
 	default:
@@ -37708,6 +37710,28 @@ func restoreFollowup110Inputs(source string) string {
 	return source[:start] + body + source[end:]
 }
 
+// Follow-up 110 checks the exact edits to the guides as they stood before
+// distribution instructions were added. Current headings and links stay live.
+func distributionPriorPath(path string) string {
+	switch path {
+	case "README.md", "README.zh-TW.md":
+		return "tests/handover/testdata/history/distribution/prior-" + path + ".txt"
+	case "docs/DELIVERY.md":
+		return "tests/handover/testdata/history/activity/docs/DELIVERY.md.txt"
+	default:
+		return path
+	}
+}
+
+// The first digest covers the published follow-up 110 text reconstructed
+// from its immutable edits. The second covers the revision 18 guide.
+var activityGuideHashes = map[string][2]string{
+	"docs/handover/README.md":         {"22a20b2475ef5b612906e73077f1139189a06a8b7d81329d37002ae993f91039", "f73eee384634609dd0cc8945ca51e4ae97319433e65714c0fa9ee319c26ed53e"},
+	"docs/handover/member-guide.md":   {"ad998583e1727633b68b5947c52fa18ab42be1aed42de8dd0129f4cd65df32a5", "37c505a20ee3076b2951daa81d5f386655ef67c4f4e80c93555573e7272b16a1"},
+	"docs/handover/operator-guide.md": {"a00e40deb6ebc806766ed12681ad4954f81bdb0d17f8febcd6e411f79be433ec", "bb8d290c905701d02a155237e1dcecef623a061f320f3f781a5d9e2fc6c9238f"},
+	"docs/ops/README.md":              {"f1d78e1f058681c7c2a30af1436f255719d3e5a542c2377632406e0c8e4eb9f1", "46610c8e0ec27cdb1bf5d9d55f6277ee5dd2cc4b2ab0bf89f1d028ab0a6f57b8"},
+}
+
 func TestHandover_Followup110Claims(t *testing.T) {
 	root := repoRoot(t)
 	const fixture = "tests/handover/testdata/"
@@ -37818,7 +37842,7 @@ func TestHandover_Followup110Claims(t *testing.T) {
 		used := 0
 		for _, path := range changed {
 			before := readOwnedDoc(t, root, followup110PriorPath(path))
-			live := readOwnedDoc(t, root, path)
+			live := readOwnedDoc(t, root, distributionPriorPath(path))
 			var revised strings.Builder
 			pos, delta := 0, 0
 			for _, e := range edits {
@@ -37842,6 +37866,14 @@ func TestHandover_Followup110Claims(t *testing.T) {
 				delta += len(e.After) - len(e.Before)
 			}
 			revised.WriteString(before[pos:])
+			// Keep the exact text of both revisions pinned without copying the
+			// complete guides into the fixture tree.
+			if versions, ok := activityGuideHashes[path]; ok {
+				if hash(revised.String()) != versions[0] || hash(live) != versions[1] {
+					t.Errorf("%s: follow-up 110 or revision 18 guide has changed", path)
+				}
+				continue
+			}
 			if live != revised.String() {
 				t.Errorf("%s: current form or unrelated bytes changed outside the permitted edits", path)
 			}

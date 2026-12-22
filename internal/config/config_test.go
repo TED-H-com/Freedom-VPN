@@ -311,3 +311,16 @@ func TestControlDBMaxConnectionsSetting(t *testing.T) {
 		t.Fatal("a pool of 5 was accepted from the environment")
 	}
 }
+
+func TestAT28_SecretFileBounds(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "secret")
+	for _, tc := range []struct{ data, want string }{{"  test\n", "test"}, {"\n", ""}, {strings.Repeat("x", 1<<20+1), ""}} {
+		if err := os.WriteFile(p, []byte(tc.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadSecret(p)
+		if got != tc.want || (err == nil) != (tc.want != "") || err != nil && strings.Contains(err.Error(), p) {
+			t.Fatalf("unexpected secret result: %d bytes, %v", len(got), err)
+		}
+	}
+}

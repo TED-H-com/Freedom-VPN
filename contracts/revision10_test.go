@@ -7,9 +7,9 @@ import (
 
 func TestAPI01_Revision10EnrollmentDigestIncarnationsAndBlockReason(t *testing.T) {
 	doc := loadDoc(t)
-	// Revision 17 advances info.version to 1.13.0 with the operation count at 50. This test still pins revision 10's decisions.
-	if doc.Info.Version != "1.13.0" {
-		t.Fatal("API version must be 1.13.0")
+	// Revision 18 advances info.version to 1.14.0 with the operation count at 50. This test still pins revision 10's decisions.
+	if doc.Info.Version != "1.14.0" {
+		t.Fatal("API version must be 1.14.0")
 	}
 	if n := len(operations(t)); n != 50 {
 		t.Fatalf("got %d operations, want 50", n)

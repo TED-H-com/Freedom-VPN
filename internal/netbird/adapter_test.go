@@ -567,3 +567,27 @@ func TestMEM03_BlockedUserCanStillBeRevoked(t *testing.T) {
 	delete(f.objects["users"], "TEST-user")
 	require(t, c.ApplyDeviceAuthorization(ctx, testDevice(), nil))
 }
+
+func TestAT02_PeerDiscoveryRequestBudget(t *testing.T) {
+	f, c := newFake(t)
+	var calls []string
+	f.beforeGet = func(kind, id string, w http.ResponseWriter) bool { calls = append(calls, kind); return false }
+	observed, err := c.ReadObservedState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	before := len(calls)
+	calls = nil
+	f.mu.Unlock()
+	peers, err := c.ListPeers(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t.Logf("same peer inventory, full state=%d GETs peer discovery=%d", before, len(calls))
+	if len(peers) != len(observed.Peers) || len(peers) != 3 || len(calls) != 1 || calls[0] != "peers" {
+		t.Fatalf("unexpected peer snapshot %d/%d: %v", len(peers), len(observed.Peers), calls)
+	}
+}

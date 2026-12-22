@@ -76,9 +76,8 @@
             以自己的節點，<br /><span>管理會員 VPN。</span>
           </h1>
           <p class="hero-intro">
-            Freedom VPN 為自行架設 VPN
-            服務的團隊，集中管理會員訂閱、裝置、用量與不同地點的出口節點。採用自架
-            NetBird，會員透過官方 App 連線。
+            查詢哪些會員連過 VPN、流量由哪個出口回報。在自架的 Linux
+            主機管理訂閱，為 Windows 與 macOS 會員提供 NetBird 官方 App。
           </p>
           <div class="actions">
             <a
@@ -130,8 +129,8 @@
             <small>WireGuard 隧道；必要時經自架 Relay</small>
           </div>
           <figcaption>
-            中央服務管理會員與設定；會員的上網流量，經由選擇的出口節點送往
-            Internet。
+            Worker 從 NetBird 核對裝置連線，出口節點回報用量。
+            後台透過 Control API 顯示兩種紀錄。會員流量經選定的出口轉送。
           </figcaption>
         </figure>
       </section>
@@ -170,8 +169,8 @@
             <h2 id="cap-title">從加入會員，<br />到維護每一個出口。</h2>
           </div>
           <p>
-            會員、訂閱、裝置與出口的狀態彼此相連。Freedom VPN
-            將這些流程放進同一個管理平台，讓團隊從提供服務到維護節點，都有明確的操作入口。
+            同一會員有 32 台已知裝置時，本機 PostgreSQL 17 實測每輪呼叫從 136 次降至
+            12 次。取得 NetBird 裝置清單的請求也從 5 次降至 1 次。
           </p>
         </div>
         <div class="feature-grid">
@@ -180,7 +179,8 @@
             <div>
               <h3>會員、訂閱與裝置</h3>
               <p>
-                串接訂閱與會員資格，讓會員管理自己的裝置。管理員可調整授權、停權與撤銷裝置，掌握誰能使用服務。
+                進入後台「裝置」，依連線觀測或流量紀錄篩選。兩項都選，可核對會員、
+                裝置及回報流量的出口。歷史紀錄無法證明裝置目前在線。
               </p>
               <a
                 class="text-link"
@@ -287,8 +287,8 @@
               <li>
                 <h3>設定官方 App</h3>
                 <p>
-                  依會員指南安裝 NetBird 官方
-                  App，設定服務的管理位址，使用同一個登入身分連線。
+                  解開桌面端 ZIP，安裝 NetBird。從會員入口的「開始使用」複製管理伺服器網址，
+                  填入 Management URL，再以相同身分登入。
                 </p>
               </li>
               <li>
@@ -317,21 +317,26 @@
               <tbody>
                 <tr>
                   <th scope="row">會員入口</th>
-                  <td>瀏覽器：訂閱、裝置與用量管理</td>
+                  <td>透過瀏覽器管理訂閱、裝置與用量</td>
                 </tr>
                 <tr>
-                  <th scope="row">會員連線</th>
-                  <td>NetBird 官方 App：VPN 連線與出口選擇</td>
+                  <th scope="row">中央服務候選版</th>
+                  <td>Linux amd64 / arm64，含 API、Worker 與入口網站</td>
+                </tr>
+                <tr>
+                  <th scope="row">桌面候選版</th>
+                  <td>Windows 與 macOS 的 NetBird 0.82.0，amd64 / arm64</td>
                 </tr>
                 <tr>
                   <th scope="row">出口節點</th>
-                  <td>Ubuntu 24.04 LTS；amd64 / arm64</td>
+                  <td>Ubuntu 24.04 LTS，amd64 / arm64</td>
                 </tr>
               </tbody>
             </table>
             <p>
-              App
-              安裝與連線步驟見會員指南；版本選擇、平台資訊與節點環境集中記錄於版本表。
+              執行 <code>make release-bundles</code> 建置六個候選包。
+              在 Linux amd64 測試機執行 <code>make release-e2e</code>
+              可直接驗證解包後的入口網站與服務。出口節點另走簽章發行流程。
             </p>
             <a
               class="text-link"
@@ -430,7 +435,9 @@
               <h2 id="start-title">把節點連起來，<br />把服務管起來。</h2>
             </div>
             <p>
-              從部署指南開始，將中央服務、出口節點與官方 App 串成一套會員服務。
+              桌面端登入後，以管理員身分開啟
+              <code>/admin/<wbr />devices?<wbr />connections_only=true</code>。
+              在桌面端選取出口並產生測試流量，再用後台的流量篩選查看最近的計量區間與回報節點。
             </p>
           </div>
           <div class="actions">
@@ -445,7 +452,12 @@
             >
           </div>
           <p class="development-note">
-            專案持續開發中，部署方式與目前支援範圍請參閱文件。
+            本機量測中，會員入口初始程式從 645,503 降至 452,323 位元組。處理 100 筆時間戳記
+            從 2.43 降至 0.089 毫秒（Node.js 24，21 輪中位數）。同一批 325 MiB
+            候選包的驗證時間從 2.58 降至 1.44 秒（三組配對測試中位數）。
+            <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
+              >檢查簽章與已安裝的桌面端</a
+            >
           </p>
         </div>
       </section>

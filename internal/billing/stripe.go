@@ -9,12 +9,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/entitlement"
+	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 	"github.com/google/uuid"
 )
 
@@ -41,16 +41,16 @@ type Stripe struct {
 
 func NewStripe(c StripeConfig) (*Stripe, error) {
 	read := func(path string) ([]byte, error) {
-		f, err := os.Open(path)
+		b, err := secretfile.Read(path, 4096, 0)
 		if err != nil {
 			return nil, ErrProvider
 		}
-		defer f.Close()
-		b, err := io.ReadAll(io.LimitReader(f, 4097))
-		if err != nil || len(b) > 4096 || len(strings.TrimSpace(string(b))) == 0 {
+		defer clear(b)
+		token := strings.TrimSpace(string(b))
+		if token == "" {
 			return nil, ErrProvider
 		}
-		return []byte(strings.TrimSpace(string(b))), nil
+		return []byte(token), nil
 	}
 	key, err := read(c.APIKeyFile)
 	if err != nil {

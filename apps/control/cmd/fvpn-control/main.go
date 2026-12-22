@@ -32,10 +32,19 @@ func main() {
 func run(log *slog.Logger) error {
 	file := flag.String("config", "", "optional JSON configuration")
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
+	check := flag.Bool("check-config", false, "validate local configuration and credentials without connecting or migrating")
 	flag.Parse()
 	c, e := config.Load(*file)
 	if e != nil {
 		return e
+	}
+	if *check {
+		live, err := control.CheckConfig(c)
+		if err != nil {
+			return err
+		}
+		log.Info("local configuration checks passed", "billing_live", live)
+		return nil
 	}
 	if *migrate {
 		c.MigrateOnStart = true

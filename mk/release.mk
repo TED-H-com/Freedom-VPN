@@ -13,3 +13,31 @@ RELEASE_GO ?= go
 
 release-dryrun:
 	GO=$(RELEASE_GO) bash tests/release/dry-run.sh
+
+.PHONY: release-bundles
+release-bundles:
+	bash packaging/distribution/build.sh
+
+# Run only on locally built candidates on Linux amd64. Needs 7z and qemu-aarch64.
+.PHONY: release-platforms
+release-platforms: release-bundles
+	python3 -B -m unittest discover -s tests/release -p test_platforms.py
+	python3 -IB tests/release/platforms.py "dist/distribution/$$(git rev-parse HEAD)"
+
+.PHONY: release-sign release-verify release-sign-test
+release-sign:
+	bash packaging/distribution/sign.sh sign
+release-verify:
+	bash packaging/distribution/sign.sh verify
+release-sign-test: release-bundles
+	bash tests/release/check-archives.sh
+	bash tests/release/distribution-sign.sh
+
+.PHONY: release-checks
+release-checks:
+	python3 -B -m unittest discover -s tests/release -p 'test_*.py'
+	bash tests/release/units.sh
+
+.PHONY: release-e2e
+release-e2e: release-bundles
+	bash tests/release/live.sh

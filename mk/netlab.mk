@@ -22,7 +22,7 @@ netlab-disk-env = python3 tests/netlab/scripts/disktmp.py
 # gofmt, vet, and staticcheck for the enforce library and the netlab harness.
 # The privileged suite is not part of this target.
 netlab-lint:
-	@cd $(ROOT) && $(netlab-disk-env) sh -ec '\
+	@cd "$(ROOT)" && $(netlab-disk-env) sh -ec '\
 	files=$$(git ls-files --cached --others --exclude-standard "node/enforce/*.go" "tests/netlab/*.go" "tests/netlab/cmd/fvpn-netlab/*.go" "tests/netlab/at/*.go" "tests/netlab/agent/*.go"); \
 	test -z "$$(gofmt -l $$files)" || { echo "gofmt required"; gofmt -l $$files; exit 1; }; \
 	go vet ./node/enforce/...; \
@@ -31,31 +31,31 @@ netlab-lint:
 	go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags netlab ./tests/netlab ./tests/netlab/at ./tests/netlab/agent ./tests/netlab/cmd/fvpn-netlab'
 
 netlab-unit:
-	@cd $(ROOT) && $(netlab-disk-env) go test ./node/enforce/... ./tests/netlab
-	@cd $(ROOT) && $(netlab-disk-env) python3 -B -m unittest discover -s tests/netlab/scripts -p "*_test.py"
+	@cd "$(ROOT)" && $(netlab-disk-env) go test ./node/enforce/... ./tests/netlab
+	@cd "$(ROOT)" && $(netlab-disk-env) python3 -B -m unittest discover -s tests/netlab/scripts -p "*_test.py"
 
 # Tagged harness compilation and unprivileged prerequisite/driver checks.
 # Live mechanisms remain in netlab-test and netlab-real-netbird.
 netlab-integration:
-	@cd $(ROOT) && $(netlab-disk-env) go test -tags netlab ./tests/netlab ./tests/netlab/at ./tests/netlab/agent
+	@cd "$(ROOT)" && $(netlab-disk-env) go test -tags netlab ./tests/netlab ./tests/netlab/at ./tests/netlab/agent
 
 netlab-real-netbird:
-	cd $(ROOT) && FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' bash tests/netlab/scripts/gates.sh real-netbird
+	cd "$(ROOT)" && FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' bash tests/netlab/scripts/gates.sh real-netbird
 
 netlab-build:
-	@cd $(ROOT) && $(netlab-disk-env) sh -ec 'go build -o $(NETLAB_BIN) ./tests/netlab/cmd/fvpn-netlab; \
+	@cd "$(ROOT)" && $(netlab-disk-env) sh -ec 'go build -o "$(NETLAB_BIN)" ./tests/netlab/cmd/fvpn-netlab; \
 	GOOS=linux GOARCH=arm64 go build -o "$$GOTMPDIR/fvpn-netlab-arm64" ./tests/netlab/cmd/fvpn-netlab'
 
 netlab-image:
-	docker build -t $(NETLAB_IMAGE) $(ROOT)/tests/netlab
+	docker build -t $(NETLAB_IMAGE) "$(ROOT)/tests/netlab"
 
 # Keys under the scratch mount are created as root inside the container.
 # The host user cannot unlink them. Wipe through a root container.
 netlab-wipe-scratch:
-	mkdir -p $(NETLAB_SCRATCH)
+	mkdir -p "$(NETLAB_SCRATCH)"
 	docker rm -f $(FVPN_LAB_PREFIX)-wipe >/dev/null 2>&1 || true
 	docker run --rm --name $(FVPN_LAB_PREFIX)-wipe --network none \
-		-v $(NETLAB_SCRATCH):/scratch $(NETLAB_IMAGE) \
+		-v "$(NETLAB_SCRATCH):/scratch" $(NETLAB_IMAGE) \
 		find /scratch -mindepth 1 -delete
 
 netlab-up: netlab-build netlab-image
@@ -64,24 +64,24 @@ netlab-up: netlab-build netlab-image
 	docker network inspect $(NETLAB_DNS_NET) >/dev/null 2>&1 || docker network create $(NETLAB_DNS_NET)
 	docker run -d --name $(FVPN_LAB_PREFIX) --privileged --network $(NETLAB_DNS_NET) \
 		--cap-add NET_ADMIN --cap-add SYS_TIME \
-		-v $(ROOT):/work:ro \
-		-v $(NETLAB_SCRATCH):/scratch \
+		-v "$(ROOT):/work:ro" \
+		-v "$(NETLAB_SCRATCH):/scratch" \
 		$(NETLAB_IMAGE)
-	docker cp $(NETLAB_BIN) $(FVPN_LAB_PREFIX):/usr/local/bin/fvpn-netlab
+	docker cp "$(NETLAB_BIN)" $(FVPN_LAB_PREFIX):/usr/local/bin/fvpn-netlab
 	docker exec $(FVPN_LAB_PREFIX) bash /work/tests/netlab/scripts/topology.sh
 
 netlab-down:
 	docker rm -f $(FVPN_LAB_PREFIX) >/dev/null 2>&1 || true
 	docker network rm $(NETLAB_DNS_NET) >/dev/null 2>&1 || true
 	$(MAKE) -f $(NETLAB_MK) netlab-wipe-scratch FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)'
-	rmdir $(NETLAB_SCRATCH) 2>/dev/null || true
+	rmdir "$(NETLAB_SCRATCH)" 2>/dev/null || true
 
 netlab-test:
 	@set -eu; \
 	status=0; \
 	$(MAKE) -f $(NETLAB_MK) netlab-up FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || status=$$?; \
 	if [ $$status -eq 0 ]; then \
-		cd $(ROOT) && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
+		cd "$(ROOT)" && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
 			go test -tags netlab -count=1 -timeout 40m -p 1 -parallel 1 -v ./tests/netlab || status=$$?; \
 	fi; \
 	$(MAKE) -f $(NETLAB_MK) netlab-down FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || true; \
@@ -94,7 +94,7 @@ netlab-evidence:
 	status=0; \
 	$(MAKE) -f $(NETLAB_MK) netlab-up FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || status=$$?; \
 	if [ $$status -eq 0 ]; then \
-		cd $(ROOT) && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
+		cd "$(ROOT)" && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
 			FVPN_NETLAB_EVIDENCE_DIR='docs/poc/G2-evidence' \
 			go test -tags netlab -count=1 -timeout 40m -p 1 -parallel 1 -v ./tests/netlab || status=$$?; \
 	fi; \
@@ -106,7 +106,7 @@ netlab-test-full:
 	status=0; \
 	$(MAKE) -f $(NETLAB_MK) netlab-up FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || status=$$?; \
 	if [ $$status -eq 0 ]; then \
-		cd $(ROOT) && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_NETLAB_FULL=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
+		cd "$(ROOT)" && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_NETLAB_FULL=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
 			go test -tags netlab -count=1 -timeout 100m -p 1 -parallel 1 -v ./tests/netlab || status=$$?; \
 	fi; \
 	$(MAKE) -f $(NETLAB_MK) netlab-down FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || true; \
@@ -118,4 +118,4 @@ TEST_TARGETS += netlab-unit
 # limit before invoking. Uses the lab-only timing SystemPlane decorator.
 .PHONY: netlab-agent-measure
 netlab-agent-measure:
-	@cd $(ROOT) && FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' $(netlab-disk-env) python3 tests/netlab/scripts/agent_measure.py
+	@cd "$(ROOT)" && FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' $(netlab-disk-env) python3 tests/netlab/scripts/agent_measure.py

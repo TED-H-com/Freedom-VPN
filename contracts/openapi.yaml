@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Freedom VPN Control API
-  version: 1.13.0
+  version: 1.14.0
   description: |
     Contract for the Freedom VPN central control API (Project Spec v1.0, §14).
     There are 50 endpoints, including D-015 bootstrap and D-056/D-057 delivery/groups.
@@ -37,6 +37,10 @@ info:
     (`MemberConnection`): the self-hosted NetBird management URL that a member
     enters in the official NetBird app, and the operator's member contact
     address (§7.3, §9.4).
+    Revision 18 (1.14.0) adds optional member names and the latest retained
+    traffic interval to the admin device list. The traffic_only filter uses
+    the same evidence (§9.4, §15.4). Optional last_peer_connected_at and
+    connections_only use positive NetBird observations independently.
     The changelog is `docs/contracts/README.md`.
     This document is the single source of truth: Go types (`pkg/api`) and
     TypeScript types (`contracts/ts/openapi.d.ts`) are generated from it, and the
@@ -653,6 +657,18 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: connections_only
+          in: query
+          required: false
+          description: Require a positive NetBird peer observation when true. If traffic_only is also true, both conditions must hold.
+          schema:
+            type: boolean
+        - name: traffic_only
+          in: query
+          required: false
+          description: Only include devices with retained nonzero metered traffic when true. False and omission return all otherwise matching devices.
+          schema:
+            type: boolean
         - name: authorization_unconfirmed
           in: query
           required: false
@@ -6796,6 +6812,21 @@ components:
           type: integer
           minimum: 0
           maximum: 1000
+    DeviceTraffic:
+      type: object
+      additionalProperties: false
+      description: Latest retained sample with nonzero upload or download. It does not establish current connectivity or a session boundary.
+      required: [node_id, interval_end]
+      properties:
+        node_id:
+          type: string
+          format: uuid
+          description: Exit that recorded the sample.
+        interval_end:
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$'
+          description: End of the metered interval in UTC.
     AdminDevice:
       description: |
         One member device on the operator list (D-077). `member_id` is the owner.
@@ -6810,6 +6841,18 @@ components:
             type: string
             format: uuid
             readOnly: true
+          member_display_name:
+            type: string
+            readOnly: true
+            description: Current display name of the device owner. Use member_id for identity.
+          last_peer_connected_at:
+            type: string
+            format: date-time
+            readOnly: true
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$'
+            description: Last UTC time the worker observed this verified member peer connected. No live state or exit traffic is inferred.
+          last_traffic:
+            $ref: '#/components/schemas/DeviceTraffic'
           authorization_unconfirmed_since:
             type: string
             format: date-time

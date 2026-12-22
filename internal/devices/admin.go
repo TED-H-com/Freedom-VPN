@@ -20,11 +20,13 @@ import (
 // AdminQuery is the operator device page. Nil filters are omitted. Status is
 // the public DeviceStatus, not the stored member_devices.status.
 type AdminQuery struct {
-	Member      *uuid.UUID
-	Unconfirmed *bool
-	Status      string
-	Cursor      string
-	Limit       int
+	Member          *uuid.UUID
+	Unconfirmed     *bool
+	TrafficOnly     bool
+	ConnectionsOnly bool
+	Status          string
+	Cursor          string
+	Limit           int
 }
 
 // ListAdmin pages every member device in ascending (member_id, device_id) order.
@@ -55,35 +57,34 @@ func (s *Service) ListAdmin(ctx context.Context, actor entitlement.Actor, q Admi
 	if q.Unconfirmed != nil {
 		unconfirmed = *q.Unconfirmed
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT `+deviceColumns+` FROM member_devices
+	rows, err := s.Pool.Query(ctx, `SELECT `+deviceColumns+`, (SELECT m.display_name FROM members m WHERE m.id=member_devices.member_id),
+ activity.interval_end, activity.node_id, peer.last_connected_at
+FROM member_devices
+LEFT JOIN device_peer_observations peer ON peer.device_id=member_devices.id
+LEFT JOIN LATERAL (
+ SELECT latest.interval_end, event.node_id
+ FROM (
+  SELECT interval_end,event_id FROM usage_samples
+  WHERE device_id=member_devices.id AND (upload_bytes > 0 OR download_bytes > 0)
+  ORDER BY interval_end DESC,id DESC LIMIT 1
+ ) latest JOIN usage_events event ON event.id=latest.event_id
+) activity ON true
 WHERE ($1::uuid IS NULL OR member_id=$1)
  AND ($2::boolean IS NULL OR (EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id))=$2)
  AND ($3='' OR (
       ($3='authorized' AND status='authorized' AND `+observedAuthorizedSQL+`)
    OR ($3='pending' AND (status='pending' OR (status='authorized' AND NOT `+observedAuthorizedSQL+`)))
    OR ($3='revoked' AND status IN ('revoked','closed'))))
+ AND (NOT $7::boolean OR activity.interval_end IS NOT NULL)
+ AND (NOT $8::boolean OR peer.last_connected_at IS NOT NULL)
  AND (member_id,id)>($4,$5)
-ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, afterDevice, q.Limit+1)
+ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, afterDevice, q.Limit+1, q.TrafficOnly, q.ConnectionsOnly)
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		d, e := scan(rows)
-		if e != nil {
-			return out, e
-		}
-		out.Items = append(out.Items, d)
-	}
-	if err = rows.Err(); err != nil {
-		return out, err
-	}
-	if len(out.Items) > q.Limit {
-		out.Items = out.Items[:q.Limit]
-		last := out.Items[q.Limit-1]
-		out.NextCursor = encodeAdminCursor(last.MemberID, last.ID, q)
-	}
-	return out, nil
+	return collectPage(rows, q.Limit, true, func(last Device) string {
+		return encodeAdminCursor(last.MemberID, last.ID, q)
+	})
 }
 
 func adminFilterKey(q AdminQuery) string {
@@ -99,7 +100,14 @@ func adminFilterKey(q AdminQuery) string {
 			flag = "false"
 		}
 	}
-	return member.String() + "|" + flag + "|" + q.Status
+	key := member.String() + "|" + flag + "|" + q.Status
+	if q.TrafficOnly {
+		key += "|traffic"
+	}
+	if q.ConnectionsOnly {
+		key += "|connections"
+	}
+	return key
 }
 
 func encodeAdminCursor(member, device uuid.UUID, q AdminQuery) string {
@@ -163,7 +171,8 @@ func (s *Service) AuthorizeMemberDevice(ctx context.Context, c entitlement.Comma
 		if err != nil {
 			return err
 		}
-		if err = tx.QueryRow(ctx, `SELECT status FROM member_devices WHERE id=$1 AND member_id=$2`, id, member).Scan(&status); err != nil {
+		var target Peer
+		if err = tx.QueryRow(ctx, `SELECT status,deployment_id,peer_id FROM member_devices WHERE id=$1 AND member_id=$2`, id, member).Scan(&status, &target.DeploymentID, &target.ID); err != nil {
 			return db.MapError(err)
 		}
 		if status == "revoked" || status == "closed" {
@@ -189,24 +198,22 @@ func (s *Service) AuthorizeMemberDevice(ctx context.Context, c entitlement.Comma
 			return entitlement.ErrConflict
 		}
 		if !projection.Allows(s.Entitlements.Time()) {
-			return s.denyAdmin(ctx, c, tx, id, member, ErrEntitlement)
+			return s.denyAdmin(ctx, c, target, member, ErrEntitlement)
 		}
 		var count int
 		if err = tx.QueryRow(ctx, `SELECT count(*) FROM member_devices WHERE member_id=$1 AND status='authorized'`, member).Scan(&count); err != nil {
 			return err
 		}
 		if count >= projection.DeviceLimit {
-			return s.denyAdmin(ctx, c, tx, id, member, ErrLimit)
+			return s.denyAdmin(ctx, c, target, member, ErrLimit)
 		}
 		return s.promotePending(ctx, tx, c, record, member, id, projection, &result)
 	})
 	return result, err
 }
 
-func (s *Service) denyAdmin(ctx context.Context, c entitlement.Command, tx pgx.Tx, id, member uuid.UUID, cause error) error {
-	var deployment, peer string
-	_ = tx.QueryRow(ctx, `SELECT deployment_id,peer_id FROM member_devices WHERE id=$1`, id).Scan(&deployment, &peer)
-	if err := s.recordDenial(ctx, c, Peer{DeploymentID: deployment, ID: peer}, member, cause); err != nil {
+func (s *Service) denyAdmin(ctx context.Context, c entitlement.Command, target Peer, member uuid.UUID, cause error) error {
+	if err := s.recordDenial(ctx, c, target, member, cause); err != nil {
 		return err
 	}
 	return cause
