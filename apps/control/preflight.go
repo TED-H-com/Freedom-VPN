@@ -1,7 +1,6 @@
 package control
 
 import (
-	"context"
 	"crypto/x509"
 	"errors"
 	"os"
@@ -9,9 +8,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
-	"github.com/TED-H-com/Freedom-VPN/internal/db"
-	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
-	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"github.com/TED-H-com/Freedom-VPN/internal/preflight"
 )
 
 // CheckConfig performs local deployment checks, without dialing a provider,
@@ -35,12 +32,11 @@ func CheckConfig(c config.Config) (bool, error) {
 			return bad("oidc_secret_file")
 		}
 	}
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
-	if err != nil {
-		return bad("database_url_file")
+	if _, err := PoolOptions(c); err != nil {
+		return false, err
 	}
-	if unsafe, err := db.UnverifiedNetworkTransport(dsn); err != nil || unsafe {
-		return bad("database_url_file")
+	if err := preflight.Database(c); err != nil {
+		return false, err
 	}
 	identity, err := loadServerIdentity(c.TLSCertificateFile, c.TLSKeyFile)
 	if err != nil {
@@ -64,33 +60,5 @@ func CheckConfig(c config.Config) (bool, error) {
 	if !hasCurrentAgentCA(roots, now) {
 		return bad("agent_ca_file")
 	}
-	members, err := config.LoadMembersForIssuer(c.MembersConfigFile, c.OIDCIssuer)
-	if err != nil {
-		return false, err
-	}
-	if _, _, err := membersruntime.LoadBillingCredentials(members); err != nil {
-		return bad("members_config_file")
-	}
-	if _, err := netbird.TokenFile(members.NetBirdTokenFile).Token(context.Background()); err != nil {
-		return bad("members_config_file")
-	}
-	if _, err := config.LoadNodes(c.NodesConfigFile); err != nil {
-		return bad("nodes_config_file")
-	}
-	if _, err := config.LoadDNS(c.DNSConfigFile); err != nil {
-		return bad("dns_config_file")
-	}
-	if _, err := config.LoadUsage(c.UsageConfigFile); err != nil {
-		return bad("usage_config_file")
-	}
-	if err := config.ValidateUsageCentralBounds(c); err != nil {
-		return false, err
-	}
-	if _, err := config.LoadPolicies(c.PoliciesConfigFile); err != nil {
-		return bad("policies_config_file")
-	}
-	if err := config.ValidatePoliciesCentralBounds(c); err != nil {
-		return false, err
-	}
-	return *members.LiveMode, nil
+	return preflight.Domains(c)
 }

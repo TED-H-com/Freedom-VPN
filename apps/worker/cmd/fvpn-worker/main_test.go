@@ -95,3 +95,19 @@ func TestMain_WorkerServesItsPoolMetrics(t *testing.T) {
 		t.Fatalf("run must call poolmetrics.Register(registry, %q, pool) and then pass that registry and pool to %s", "fvpn_worker", "worker.Open")
 	}
 }
+
+func TestAT28_WorkerCheckConfigReturnsSettingWithoutStartup(t *testing.T) {
+	saved, args := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = saved; os.Args = args })
+	flag.CommandLine = flag.NewFlagSet("TEST ONLY worker", flag.ContinueOnError)
+	flag.CommandLine.SetOutput(io.Discard)
+	os.Args = []string{"fvpn-worker", "-check-config"}
+	d := t.TempDir()
+	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(d, "missing"))
+	var output strings.Builder
+	err := run(slog.New(slog.NewJSONHandler(&output, nil)))
+	var setting interface{ Setting() string }
+	if !errors.As(err, &setting) || setting.Setting() != "database_url_file" || strings.Contains(err.Error(), d) || output.Len() != 0 {
+		t.Fatalf("unexpected preflight error or startup logging: %v", err)
+	}
+}

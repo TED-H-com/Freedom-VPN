@@ -3177,25 +3177,6 @@ async function main() {
     const centralConfigPath = path.join(tmpDir, 'central.json');
     fs.writeFileSync(centralConfigPath, JSON.stringify(centralConfig, null, 2));
 
-    await runSeedStep('check-local-deployment-settings', async () => {
-      const check = execFileSync(
-        controlBin,
-        ['-config', centralConfigPath, '-check-config'],
-        {
-          encoding: 'utf8',
-          timeout: 10000,
-        },
-      );
-      const report = JSON.parse(check);
-      if (
-        report.msg !== 'local configuration checks passed' ||
-        report.billing_live !== false ||
-        check.includes(tmpDir)
-      ) {
-        throw new Error('Unexpected local configuration report');
-      }
-    });
-
     const workerCentralConfigPath = path.join(tmpDir, 'worker-central.json');
     fs.writeFileSync(
       workerCentralConfigPath,
@@ -3209,6 +3190,26 @@ async function main() {
         2,
       ),
     );
+
+    await runSeedStep('check-local-deployment-settings', async () => {
+      for (const [program, file] of [
+        [controlBin, centralConfigPath],
+        [workerBin, workerCentralConfigPath],
+      ]) {
+        const check = execFileSync(program, ['-config', file, '-check-config'], {
+          encoding: 'utf8',
+          timeout: 10000,
+        });
+        const report = JSON.parse(check);
+        if (
+          report.msg !== 'local configuration checks passed' ||
+          report.billing_live !== false ||
+          check.includes(tmpDir)
+        ) {
+          throw new Error('Unexpected local configuration report');
+        }
+      }
+    });
 
     const childEnv = {
       ...process.env,

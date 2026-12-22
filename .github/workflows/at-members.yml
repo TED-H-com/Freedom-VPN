@@ -23,6 +23,7 @@ on:
       - internal/auth/**
       - internal/billing/**
       - internal/config/**
+      - internal/preflight/**
       - internal/secretfile/**
       - internal/db/*
       - internal/db/poolmetrics/**
