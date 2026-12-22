@@ -23,3 +23,11 @@ release-bundles:
 release-platforms: release-bundles
 	python3 -B -m unittest discover -s tests/release -p test_platforms.py
 	python3 -IB tests/release/platforms.py "dist/distribution/$$(git rev-parse HEAD)"
+
+.PHONY: release-sign release-verify release-sign-test
+release-sign:
+	bash packaging/distribution/sign.sh sign
+release-verify:
+	bash packaging/distribution/sign.sh verify
+release-sign-test: release-bundles
+	bash tests/release/distribution-sign.sh
