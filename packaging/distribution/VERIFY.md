@@ -62,3 +62,22 @@ outside all release directories.
 的原始碼目錄設定 `FVPN_DISTRIBUTION_SIGNERS` 並執行 `make release-verify`。
 驗證失敗請停止安裝。驗證成功後依壓縮檔的 `START.txt` 操作。桌面端還需
 用授權帳號實際登入、選取出口並確認流量。
+
+## Installed desktop check
+
+After installing the official client and signing in, run the following from
+the reviewed checkout with Python 3.11 or later. Replace the CLI path and
+the HTTPS origin with the values for your installation.
+
+```sh
+python -B tests/release/installed.py --cli /path/to/netbird --management https://netbird.example.com
+```
+
+The check reads the local CLI and daemon versions and compares the connected
+management service with the portal address. It prints only platform, architecture
+and version on success. To verify the data path, select an authorized exit,
+generate test traffic and check the device and reporting exit in the admin portal.
+
+在安裝官方客戶端並登入後，於專案目錄執行上方指令。請使用實際安裝的 CLI
+路徑與會員入口提供的管理網址。檢查通過表示管理連線成立。另請選取出口並
+產生測試流量，在後台確認對應的裝置與出口。
