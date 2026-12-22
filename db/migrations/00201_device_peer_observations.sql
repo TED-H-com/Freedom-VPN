@@ -5,5 +5,7 @@ CREATE TABLE device_peer_observations (
  last_connected_at timestamptz NOT NULL
 );
 
+COMMENT ON TABLE device_peer_observations IS 'Project Spec §15.2. Last verified positive NetBird management observation per member device, independent of authorization and metering.';
+
 -- +goose Down
 DROP TABLE device_peer_observations;
