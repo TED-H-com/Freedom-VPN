@@ -67,23 +67,9 @@ ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, aft
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		d, e := scan(rows)
-		if e != nil {
-			return out, e
-		}
-		out.Items = append(out.Items, d)
-	}
-	if err = rows.Err(); err != nil {
-		return out, err
-	}
-	if len(out.Items) > q.Limit {
-		out.Items = out.Items[:q.Limit]
-		last := out.Items[q.Limit-1]
-		out.NextCursor = encodeAdminCursor(last.MemberID, last.ID, q)
-	}
-	return out, nil
+	return collectPage(rows, q.Limit, func(last Device) string {
+		return encodeAdminCursor(last.MemberID, last.ID, q)
+	})
 }
 
 func adminFilterKey(q AdminQuery) string {

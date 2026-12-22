@@ -304,6 +304,25 @@ type Page struct {
 	AuthorizedCount, DeviceLimit int
 }
 
+// Both queries fetch one extra row. Close the result before the member
+// count query can ask the pool for a connection.
+func collectPage(rows pgx.Rows, limit int, cursor func(Device) string) (Page, error) {
+	defer rows.Close()
+	page := Page{Items: []Device{}}
+	for rows.Next() {
+		d, err := scan(rows)
+		if err != nil {
+			return page, err
+		}
+		if len(page.Items) == limit {
+			page.NextCursor = cursor(page.Items[limit-1])
+			continue
+		}
+		page.Items = append(page.Items, d)
+	}
+	return page, rows.Err()
+}
+
 func (s *Service) List(ctx context.Context, actor entitlement.Actor, member uuid.UUID, cursor string, limit int) (Page, error) {
 	out := Page{Items: []Device{}}
 	if err := actor.Own(member); err != nil {
@@ -327,23 +346,11 @@ func (s *Service) List(ctx context.Context, actor entitlement.Actor, member uuid
 	if err != nil {
 		return out, err
 	}
-	for rows.Next() {
-		d, e := scan(rows)
-		if e != nil {
-			rows.Close()
-			return out, e
-		}
-		out.Items = append(out.Items, d)
-	}
-	err = rows.Err()
-	rows.Close()
+	out, err = collectPage(rows, limit, func(last Device) string {
+		return base64.RawURLEncoding.EncodeToString(last.ID[:])
+	})
 	if err != nil {
 		return out, err
-	}
-	if len(out.Items) > limit {
-		out.Items = out.Items[:limit]
-		id := out.Items[limit-1].ID
-		out.NextCursor = base64.RawURLEncoding.EncodeToString(id[:])
 	}
 	err = s.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM member_devices WHERE member_id=$1 AND status='authorized'),coalesce((SELECT device_limit FROM entitlements WHERE member_id=$1),0)`, member).Scan(&out.AuthorizedCount, &out.DeviceLimit)
 	return out, err
