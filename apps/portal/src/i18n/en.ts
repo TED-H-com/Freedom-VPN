@@ -68,6 +68,7 @@ export const en: Record<TranslationKey, string> = {
   'auth.forbidden.description':
     'This page is for administrators. Your account is a member account, so it cannot open it.',
   'auth.forbidden.backToMember': 'Return to Member Area',
+  'admin.loading': 'Loading administration…',
   'auth.loadingSession': 'Checking your sign-in…',
   'common.retry': 'Retry',
   'errorBoundary.title': 'Something went wrong on this screen',

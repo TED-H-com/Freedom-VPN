@@ -62,6 +62,7 @@ export const zhTW = {
   'auth.forbidden.description':
     '此頁面僅供管理員使用。您的帳號是會員帳號，因此無法開啟。',
   'auth.forbidden.backToMember': '返回會員中心',
+  'admin.loading': '正在載入管理後台…',
   'auth.loadingSession': '正在確認登入狀態…',
   'common.retry': '重試',
   'errorBoundary.title': '這個畫面出了問題',
