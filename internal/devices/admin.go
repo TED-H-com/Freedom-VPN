@@ -22,6 +22,7 @@ import (
 type AdminQuery struct {
 	Member      *uuid.UUID
 	Unconfirmed *bool
+	TrafficOnly bool
 	Status      string
 	Cursor      string
 	Limit       int
@@ -55,19 +56,30 @@ func (s *Service) ListAdmin(ctx context.Context, actor entitlement.Actor, q Admi
 	if q.Unconfirmed != nil {
 		unconfirmed = *q.Unconfirmed
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT `+deviceColumns+` FROM member_devices
+	rows, err := s.Pool.Query(ctx, `SELECT `+deviceColumns+`, (SELECT m.display_name FROM members m WHERE m.id=member_devices.member_id),
+ activity.interval_end, activity.node_id
+FROM member_devices
+LEFT JOIN LATERAL (
+ SELECT latest.interval_end, event.node_id
+ FROM (
+  SELECT interval_end,event_id FROM usage_samples
+  WHERE device_id=member_devices.id AND (upload_bytes > 0 OR download_bytes > 0)
+  ORDER BY interval_end DESC,id DESC LIMIT 1
+ ) latest JOIN usage_events event ON event.id=latest.event_id
+) activity ON true
 WHERE ($1::uuid IS NULL OR member_id=$1)
  AND ($2::boolean IS NULL OR (EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id))=$2)
  AND ($3='' OR (
       ($3='authorized' AND status='authorized' AND `+observedAuthorizedSQL+`)
    OR ($3='pending' AND (status='pending' OR (status='authorized' AND NOT `+observedAuthorizedSQL+`)))
    OR ($3='revoked' AND status IN ('revoked','closed'))))
+ AND (NOT $7::boolean OR activity.interval_end IS NOT NULL)
  AND (member_id,id)>($4,$5)
-ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, afterDevice, q.Limit+1)
+ORDER BY member_id,id LIMIT $6`, member, unconfirmed, q.Status, afterMember, afterDevice, q.Limit+1, q.TrafficOnly)
 	if err != nil {
 		return out, err
 	}
-	return collectPage(rows, q.Limit, func(last Device) string {
+	return collectPage(rows, q.Limit, true, func(last Device) string {
 		return encodeAdminCursor(last.MemberID, last.ID, q)
 	})
 }
@@ -85,7 +97,11 @@ func adminFilterKey(q AdminQuery) string {
 			flag = "false"
 		}
 	}
-	return member.String() + "|" + flag + "|" + q.Status
+	key := member.String() + "|" + flag + "|" + q.Status
+	if q.TrafficOnly {
+		key += "|traffic"
+	}
+	return key
 }
 
 func encodeAdminCursor(member, device uuid.UUID, q AdminQuery) string {

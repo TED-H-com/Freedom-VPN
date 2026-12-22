@@ -65,6 +65,15 @@ type Device struct {
 	AuthorizationUnconfirmed bool
 	// FencedAt is that row's fenced_at, nil when the device is not fenced.
 	FencedAt *time.Time
+	// Only populated by ListAdmin. Member projections must never include these fields.
+	MemberDisplayName string   `json:"-"`
+	LastTraffic       *Traffic `json:"-"`
+}
+
+// Traffic identifies the latest retained interval with nonzero metered bytes.
+type Traffic struct {
+	NodeID      uuid.UUID
+	IntervalEnd time.Time
 }
 
 // PublicStatus is the contract DeviceStatus. An authorized device whose
@@ -283,9 +292,18 @@ const observedAuthorizedSQL = `coalesce((SELECT o.observed_authorized AND o.obse
 
 const deviceColumns = `id,member_id,name,platform,status,authorized_at,coalesce(revoked_at,closed_at),last_seen_at,created_at,resource_version::text,` + observedAuthorizedSQL + `,EXISTS(SELECT 1 FROM device_authorization_fences f WHERE f.device_id=member_devices.id),(SELECT f.fenced_at FROM device_authorization_fences f WHERE f.device_id=member_devices.id)`
 
-func scan(row pgx.Row) (Device, error) {
+func scan(row pgx.Row, admin bool) (Device, error) {
 	var d Device
-	err := row.Scan(&d.ID, &d.MemberID, &d.Name, &d.Platform, &d.Status, &d.AuthorizedAt, &d.RevokedAt, &d.LastSeenAt, &d.CreatedAt, &d.Version, &d.ObservedAuthorized, &d.AuthorizationUnconfirmed, &d.FencedAt)
+	dest := []any{&d.ID, &d.MemberID, &d.Name, &d.Platform, &d.Status, &d.AuthorizedAt, &d.RevokedAt, &d.LastSeenAt, &d.CreatedAt, &d.Version, &d.ObservedAuthorized, &d.AuthorizationUnconfirmed, &d.FencedAt}
+	var end *time.Time
+	var node *uuid.UUID
+	if admin {
+		dest = append(dest, &d.MemberDisplayName, &end, &node)
+	}
+	err := row.Scan(dest...)
+	if end != nil && node != nil {
+		d.LastTraffic = &Traffic{NodeID: *node, IntervalEnd: end.UTC()}
+	}
 	if d.Status == "closed" {
 		d.Status = "revoked"
 	}
@@ -295,7 +313,7 @@ func (s *Service) Get(ctx context.Context, actor entitlement.Actor, id uuid.UUID
 	if actor.ID == uuid.Nil || actor.Role != "member" && actor.Role != "admin" {
 		return Device{}, db.ErrNotFound
 	}
-	return scan(s.Pool.QueryRow(ctx, `SELECT `+deviceColumns+` FROM member_devices WHERE id=$1 AND ($2='admin' OR member_id=$3)`, id, actor.Role, actor.ID))
+	return scan(s.Pool.QueryRow(ctx, `SELECT `+deviceColumns+` FROM member_devices WHERE id=$1 AND ($2='admin' OR member_id=$3)`, id, actor.Role, actor.ID), false)
 }
 
 type Page struct {
@@ -306,11 +324,11 @@ type Page struct {
 
 // Both queries fetch one extra row. Close the result before the member
 // count query can ask the pool for a connection.
-func collectPage(rows pgx.Rows, limit int, cursor func(Device) string) (Page, error) {
+func collectPage(rows pgx.Rows, limit int, admin bool, cursor func(Device) string) (Page, error) {
 	defer rows.Close()
 	page := Page{Items: []Device{}}
 	for rows.Next() {
-		d, err := scan(rows)
+		d, err := scan(rows, admin)
 		if err != nil {
 			return page, err
 		}
@@ -346,7 +364,7 @@ func (s *Service) List(ctx context.Context, actor entitlement.Actor, member uuid
 	if err != nil {
 		return out, err
 	}
-	out, err = collectPage(rows, limit, func(last Device) string {
+	out, err = collectPage(rows, limit, false, func(last Device) string {
 		return base64.RawURLEncoding.EncodeToString(last.ID[:])
 	})
 	if err != nil {
