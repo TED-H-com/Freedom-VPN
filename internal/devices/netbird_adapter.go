@@ -234,6 +234,7 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 	if e != nil {
 		return e
 	}
+	var candidates, keys []string
 	for _, p := range peers {
 		if p.UserID == "" || p.Ephemeral {
 			continue
@@ -249,21 +250,43 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			}
 			continue
 		}
-		// Drop a stored denial so the same reason audits again if it returns.
-		if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
-			return relaxDiscoveryDecision(ctx, tx, a.DeploymentID, "peer:"+p.ID)
-		}); e != nil {
-			return e
+		candidates = append(candidates, p.ID)
+		keys = append(keys, "peer:"+p.ID)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+
+	// A known device, including a revoked tombstone, must never be re-admitted
+	// by discovery. Keep the read and denial reset in one retryable transaction.
+	var known map[string]bool
+	if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+		if err := relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...); err != nil {
+			return err
 		}
-		// Existing devices reconcile separately; revoked tombstones never rejoin.
-		var exists bool
-		if e = a.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM member_devices WHERE deployment_id=$1 AND peer_id=$2)`, a.DeploymentID, p.ID).Scan(&exists); e != nil {
-			return e
+		rows, err := tx.Query(ctx, `SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])`, a.DeploymentID, candidates)
+		if err != nil {
+			return err
 		}
-		if exists {
+		defer rows.Close()
+		known = make(map[string]bool, len(candidates))
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			known[id] = true
+		}
+		return rows.Err()
+	}); e != nil {
+		return e
+	}
+	for _, peerID := range candidates {
+		if known[peerID] {
 			continue
 		}
-		key, e := bindingID(a.DeploymentID, p.ID)
+		known[peerID] = true
+		key, e := bindingID(a.DeploymentID, peerID)
 		if e != nil {
 			return e
 		}
@@ -271,7 +294,7 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		if e != nil {
 			return e
 		}
-		_, e = s.ObserveAndAuthorize(ctx, entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system", RequestID: request}, Key: key}, a.DeploymentID, p.ID)
+		_, e = s.ObserveAndAuthorize(ctx, entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system", RequestID: request}, Key: key}, a.DeploymentID, peerID)
 		if errors.Is(e, ErrUnmapped) {
 			a.Identity.record(ctx, identityUnmapped)
 		}

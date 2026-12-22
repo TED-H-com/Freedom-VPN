@@ -3942,6 +3942,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT period_start, upload_bytes::text, download_bytes::text, total_bytes::text, estimated, gap, reconciliation_in_progress FROM usage_rollups WHERE projection_generation = $1::numeric AND member_id = $2 AND granularity = 'day' AND period_start >= $3 AND period_end <= $4 ORDER BY period_start ASC",
    "roles": [
     "fvpn_control"
@@ -5184,14 +5192,6 @@
    "plan": true
   },
   {
-   "sql": "UPDATE external_bindings SET desired_hash=$5,last_observed_at=clock_timestamp() WHERE provider='netbird' AND deployment_id=$1 AND resource_type=$2 AND resource_id=$3 AND external_id=$4 AND desired_hash IS DISTINCT FROM $5",
-   "roles": [
-    "fvpn_worker"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "UPDATE external_bindings SET last_observed_at=clock_timestamp() WHERE provider='netbird' AND deployment_id=$1 AND resource_type=$2 AND resource_id=$3 AND external_id=$4",
    "roles": [
     "fvpn_control",
@@ -5210,6 +5210,14 @@
   },
   {
    "sql": "UPDATE external_bindings SET sync_state = 'error', last_error = $4 WHERE resource_type = 'exit' AND resource_id = $1 AND provider = $2 AND deployment_id = $3 AND external_id = $5 AND desired_hash IS NOT DISTINCT FROM $6 AND observed_hash IS NOT DISTINCT FROM $7 AND sync_state IS NOT DISTINCT FROM $8 AND last_error IS NOT DISTINCT FROM $9 AND last_observed_at IS NOT DISTINCT FROM $10 AND last_verified_at IS NOT DISTINCT FROM $11",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "UPDATE external_bindings b SET desired_hash=$5,last_observed_at=clock_timestamp() FROM unnest($2::text[],$3::uuid[],$4::text[]) AS keys(kind,id,external) WHERE b.provider='netbird' AND b.deployment_id=$1 AND b.resource_type=keys.kind AND b.resource_id=keys.id AND b.external_id=keys.external AND b.desired_hash IS DISTINCT FROM $5",
    "roles": [
     "fvpn_worker"
    ],

@@ -103,15 +103,24 @@ func noteDiscoveryDecision(ctx context.Context, tx pgx.Tx, deployment, key, reas
 
 // relaxDiscoveryDecision records that a key is no longer denied. It does not
 // insert a row for a key that was never denied, and it does not write an audit.
-func relaxDiscoveryDecision(ctx context.Context, tx pgx.Tx, deployment, key string) error {
-	sum := sha256.Sum256([]byte(discoveryAdmitted))
-	id, err := bindingID("discovery_decision", key)
-	if err != nil {
-		return err
+func relaxDiscoveryDecision(ctx context.Context, tx pgx.Tx, deployment string, keys ...string) error {
+	types := make([]string, len(keys))
+	ids := make([]uuid.UUID, len(keys))
+	external := make([]string, len(keys))
+	for i, key := range keys {
+		id, err := bindingID("discovery_decision", key)
+		if err != nil {
+			return err
+		}
+		types[i] = bindingType("discovery_decision", key)
+		ids[i] = id
+		external[i] = "discovery_decision:" + key
 	}
-	resourceType := bindingType("discovery_decision", key)
-	externalID := "discovery_decision:" + key
-	_, err = tx.Exec(ctx, `UPDATE external_bindings SET desired_hash=$5,last_observed_at=clock_timestamp() WHERE provider='netbird' AND deployment_id=$1 AND resource_type=$2 AND resource_id=$3 AND external_id=$4 AND desired_hash IS DISTINCT FROM $5`, deployment, resourceType, id, externalID, sum[:])
+	sum := sha256.Sum256([]byte(discoveryAdmitted))
+	_, err := tx.Exec(ctx, `UPDATE external_bindings b SET desired_hash=$5,last_observed_at=clock_timestamp()
+ FROM unnest($2::text[],$3::uuid[],$4::text[]) AS keys(kind,id,external)
+ WHERE b.provider='netbird' AND b.deployment_id=$1 AND b.resource_type=keys.kind
+ AND b.resource_id=keys.id AND b.external_id=keys.external AND b.desired_hash IS DISTINCT FROM $5`, deployment, types, ids, external, sum[:])
 	return err
 }
 
