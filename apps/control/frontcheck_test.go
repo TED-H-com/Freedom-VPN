@@ -494,3 +494,22 @@ func TestSEC02_TLSMetricAndLogHostsRejectMalformedAuthority(t *testing.T) {
 		}
 	}
 }
+
+func TestSEC02_FrontCheckHTTPSPorts(t *testing.T) {
+	for _, tc := range []struct{ authority, host, address string }{
+		{"vpn.example.com:", "vpn.example.com", "vpn.example.com:443"},
+		{"[2001:db8::1]:", "2001:db8::1", "[2001:db8::1]:443"},
+		{"vpn.example.com:1", "vpn.example.com", "vpn.example.com:1"},
+		{"vpn.example.com:65535", "vpn.example.com", "vpn.example.com:65535"},
+	} {
+		host, addr, err := checkAddress("https://" + tc.authority)
+		if err != nil || host != tc.host || addr != tc.address {
+			t.Errorf("%s: got %q, %q, %v", tc.authority, host, addr, err)
+		}
+	}
+	for _, port := range []string{"0", "-1", "65536", "https"} {
+		if _, _, err := checkAddress("https://vpn.example.com:" + port); err == nil {
+			t.Errorf("accepted invalid port %q", port)
+		}
+	}
+}

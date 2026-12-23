@@ -365,3 +365,44 @@ func TestSEC02_StorageHostAndPortAreValidatedBeforeDisplay(t *testing.T) {
 		t.Error("malformed storage host was displayed or contacted")
 	}
 }
+
+func TestAPI01_StorageEmptyPortUsesHTTPSDefault(t *testing.T) {
+	storage, requests := storageFake(t, false)
+	n := config.Nodes{FetchSeconds: 5, ReleaseOrigins: []string{"https://storage.example.invalid:", "https://storage.example.invalid"}}
+	results := checkStorage(t.Context(), &n, storage)
+	if len(results) != 1 || results[0].Err != nil || results[0].Setting != "release storage storage.example.invalid" || len(requests()) != 1 {
+		t.Fatalf("expected one check with the port omitted, got %+v", results)
+	}
+}
+
+type storageRecorder struct{ hosts []string }
+
+func (r *storageRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.hosts = append(r.hosts, req.URL.Host)
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+}
+
+func TestAPI01_StorageInternationalHost(t *testing.T) {
+	for _, port := range []string{"", ":8443"} {
+		raw := "bücher.example.com" + port
+		ascii := "xn--bcher-kva.example.com" + port
+		n := config.Nodes{FetchSeconds: 5, ReleaseOrigins: []string{"https://" + raw, "https://" + ascii}}
+		recorder := &storageRecorder{}
+		results := checkStorage(t.Context(), &n, &http.Client{Transport: recorder})
+		if len(results) != 1 || results[0].Err != nil || results[0].Setting != "release storage "+ascii {
+			t.Errorf("expected one ASCII label, got %+v", results)
+		}
+		if len(recorder.hosts) != 1 || recorder.hosts[0] != raw {
+			t.Errorf("configured host changed before transport: %v", recorder.hosts)
+		}
+	}
+	n := config.Nodes{FetchSeconds: 5, ReleaseOrigins: []string{
+		"https://bücher.example.com&signature=MARK-secret", "https://bücher.example.com:65536", "https://[bücher.example.com]",
+	}}
+	recorder := &storageRecorder{}
+	var out bytes.Buffer
+	failed, err := startcheck.Write(&out, "fvpn-worker", checkStorage(t.Context(), &n, &http.Client{Transport: recorder}), "")
+	if err != nil || failed != len(n.ReleaseOrigins) || len(recorder.hosts) != 0 || strings.Contains(out.String(), "MARK-") {
+		t.Error("malformed international storage origin was displayed or contacted")
+	}
+}

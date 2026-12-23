@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -174,6 +175,7 @@ func checkPostgresFiles(dsn string) error {
 	}
 	opts := map[string]string{}
 	if home, err := os.UserHomeDir(); err == nil {
+		opts["passfile"] = filepath.Join(home, ".pgpass")
 		opts["servicefile"] = filepath.Join(home, ".pg_service.conf")
 		dir := filepath.Join(home, ".postgresql")
 		for k, name := range map[string]string{"sslcert": "postgresql.crt", "sslkey": "postgresql.key", "sslrootcert": "root.crt"} {
@@ -188,7 +190,7 @@ func checkPostgresFiles(dsn string) error {
 			delete(opts, "sslkey")
 		}
 	}
-	for _, k := range []string{"service", "servicefile", "host", "sslmode", "sslcert", "sslkey", "sslrootcert"} {
+	for _, k := range []string{"service", "servicefile", "host", "password", "passfile", "sslmode", "sslcert", "sslkey", "sslrootcert"} {
 		if v := os.Getenv("PG" + strings.ToUpper(k)); v != "" {
 			opts[k] = v
 		}
@@ -209,12 +211,38 @@ func checkPostgresFiles(dsn string) error {
 		maps.Copy(opts, section)
 		maps.Copy(opts, explicit)
 	}
+	var defaultHost string
 	for host := range strings.SplitSeq(opts["host"], ",") {
+		if host == "" {
+			if defaultHost == "" {
+				defaultHost = postgresDefaultHost()
+			}
+			host = defaultHost
+		}
 		if network, _ := pgconn.NetworkAddress(host, 5432); network != "unix" {
-			return checkPostgresTLSFiles(opts)
+			if err := checkPostgresTLSFiles(opts); err != nil {
+				return err
+			}
+			break
 		}
 	}
+	// pgx consults the password file even for a Unix socket.
+	if opts["password"] == "" {
+		return checkPostgresPasswordFile(opts["passfile"])
+	}
 	return nil
+}
+
+// pgx v5.11 resolves each empty host with pgconn.defaultHost, even in a list.
+func postgresDefaultHost() string {
+	if runtime.GOOS != "windows" {
+		for _, path := range []string{"/var/run/postgresql", "/private/tmp", "/tmp"} {
+			if _, err := os.Stat(path); err == nil {
+				return path
+			}
+		}
+	}
+	return "localhost"
 }
 
 func checkPostgresTLSFiles(opts map[string]string) error {
@@ -237,12 +265,35 @@ func checkPostgresTLSFiles(opts map[string]string) error {
 	return nil
 }
 
+const postgresFileLimit = 1 << 20
+
+// pgx ignores password file errors. Inspect the opened descriptor without
+// reading credentials or probing devices. Leave other file types to pgx.
+func checkPostgresPasswordFile(path string) error {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	if info.Mode()&os.ModeNamedPipe != 0 {
+		return errors.New("passfile must not be a named pipe")
+	}
+	if info.Mode().IsRegular() && info.Size() > postgresFileLimit {
+		return errors.New("passfile exceeds 1 MiB")
+	}
+	return nil
+}
+
 // Leave missing files and other read errors to pgx's usual redacted error.
 func checkPostgresFile(setting, path string) ([]byte, error) {
 	if path == "" {
 		return nil, nil
 	}
-	b, err := secretfile.Read(path, 1<<20, 0)
+	b, err := secretfile.Read(path, postgresFileLimit, 0)
 	if errors.Is(err, secretfile.ErrTooLarge) || errors.Is(err, secretfile.ErrNotRegular) || errors.Is(err, syscall.EISDIR) {
 		return nil, fmt.Errorf("%s must be a regular file of at most 1 MiB", setting)
 	}
@@ -267,7 +318,7 @@ func serviceFileOptions(data []byte, service string) map[string]string {
 			}
 			key = strings.TrimSpace(key)
 			switch key {
-			case "host", "sslmode", "sslrootcert", "sslcert", "sslkey":
+			case "host", "password", "passfile", "sslmode", "sslrootcert", "sslcert", "sslkey":
 				section[key] = strings.TrimSpace(v)
 			}
 		}
@@ -283,12 +334,33 @@ func fileOptions(dsn string) map[string]string {
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		_, rest, _ := strings.Cut(dsn, "://")
 		if i := strings.IndexAny(rest, "@/"); i >= 0 && rest[i] == '@' {
+			// Empty userinfo passwords leave lower-priority settings in
+			// effect. A later password query parameter can clear them.
+			if _, password, _ := strings.Cut(rest[:i], ":"); password != "" {
+				options["password"] = strings.Trim(password, " ")
+			}
 			rest = rest[i+1:]
 		}
 		base, query, _ := strings.Cut(rest, "?")
 		authority, _, _ := strings.Cut(base, "/")
-		if authority != "" {
-			host, err := url.PathUnescape(authority)
+		// pgx strips ports before decoding the joined host list. A lone
+		// :port leaves the service or environment host in effect.
+		hosts := strings.Split(authority, ",")
+		for i, entry := range hosts {
+			if bracketed, ok := strings.CutPrefix(entry, "["); ok {
+				host, _, closed := strings.Cut(bracketed, "]")
+				if !closed {
+					// A delimiter inside brackets can change where pgx
+					// finds the query. Leave the whole URI to the driver.
+					return nil
+				}
+				hosts[i] = host
+			} else {
+				hosts[i], _, _ = strings.Cut(entry, ":")
+			}
+		}
+		if list := strings.Join(hosts, ","); list != "" {
+			host, err := url.PathUnescape(strings.Trim(list, " "))
 			if err != nil {
 				return nil
 			}

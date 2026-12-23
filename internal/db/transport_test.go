@@ -2,6 +2,7 @@ package db
 
 import (
 	"encoding/pem"
+	"net"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestSEC02_UnverifiedNetworkTransportNeedsVerifyFullOffHost(t *testing.T) {
@@ -202,6 +205,9 @@ func postgresFileSource(t *testing.T, setting, source string) (string, string) {
 		t.Setenv("PGSERVICEFILE", svc)
 		dsn += " service=test"
 	case "home":
+		if setting == "passfile" {
+			return dsn, filepath.Join(dir, ".pgpass")
+		}
 		if setting == "servicefile" {
 			return dsn, filepath.Join(dir, ".pg_service.conf")
 		}
@@ -296,5 +302,145 @@ func TestSEC02_SocketOnlySkipsPostgresTLSFiles(t *testing.T) {
 	dsn, path := postgresFileSource(t, "sslrootcert", "keyword")
 	if err := prepareWithFIFO(t, dsn+" host=/var/run/postgresql", path); err != nil {
 		t.Error("refused unused TLS files for a socket-only connection")
+	}
+}
+
+func TestSEC02_PostgresTLSPrecheckMatchesDriverHosts(t *testing.T) {
+	clearPGEnv(t)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("PGSSLCERT", "")
+	t.Setenv("PGSSLKEY", "")
+	t.Setenv("PGSSLMODE", "verify-full")
+	t.Setenv("PGSERVICEFILE", filepath.Join(dir, "service.conf"))
+	if err := os.WriteFile(os.Getenv("PGSERVICEFILE"), []byte("[local]\nhost=/socket,\n[remote]\nhost=example.invalid\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, dsn, pgHost string }{
+		{"omitted", "dbname=fvpn", ""},
+		{"empty keyword", "host=''", "example.invalid"},
+		{"empty list entries", "host=,/socket,", ""},
+		{"mixed", "host=/socket,,example.invalid", ""},
+		{"environment sockets", "dbname=fvpn", "/socket,"},
+		{"environment mixed", "dbname=fvpn", ",example.invalid"},
+		{"service sockets", "service=local", "example.invalid"},
+		{"service TCP", "service=remote", "/socket"},
+		{"URI omitted", "postgres:///fvpn", ""},
+		{"port only", "postgresql://:5432/fvpn", ""},
+		{"port inherits socket", "postgres://:5432/fvpn", "/socket"},
+		{"port inherits TCP", "postgres://:5432/fvpn", "example.invalid"},
+		{"port list", "postgres://:5432,:5433/fvpn", "example.invalid"},
+		{"URI sockets", "postgres://%2Fsocket:5432,:5433/fvpn", ""},
+		{"URI mixed", "postgres://%2Fsocket:5432,[::1]:5433/fvpn", ""},
+		{"encoded comma", "postgres://%2Fsocket%2Cexample.invalid/fvpn", ""},
+		{"URI query empty", "postgres://example.invalid/fvpn?host=", "example.invalid"},
+		{"URI query sockets", "postgres://[::1]:5432/fvpn?host=%2Fsocket,", ""},
+		{"bracketed delimiter", "postgres://[x?y]/fvpn?host=%2Fsocket", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PGHOST", tc.pgHost)
+			// With verify-full, pgx builds a TLS config for every TCP target.
+			cfg, err := pgxpool.ParseConfig(tc.dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			usesTLS := cfg.ConnConfig.TLSConfig != nil
+			for _, fallback := range cfg.ConnConfig.Fallbacks {
+				usesTLS = usesTLS || fallback.TLSConfig != nil
+			}
+			t.Setenv("PGSSLROOTCERT", dir)
+			err = checkPostgresFiles(tc.dsn)
+			if (err != nil) != usesTLS || (err != nil && !strings.Contains(err.Error(), "sslrootcert")) {
+				t.Errorf("driver uses TLS = %t, file check returned %v", usesTLS, err)
+			}
+		})
+	}
+}
+
+func TestSEC02_PostgresOptionalPasswordFile(t *testing.T) {
+	clearPGEnv(t)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Chdir(dir) // Keep the Unix socket path short on every build host.
+	socket, err := net.Listen("unix", "pass.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
+	if err := os.WriteFile("unreadable", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []struct{ name, path string }{
+		{"null", os.DevNull}, {"directory", dir}, {"socket", "pass.sock"},
+		{"missing", "missing"}, {"unreadable", "unreadable"},
+	} {
+		t.Run(file.name, func(t *testing.T) {
+			t.Setenv("PGPASSFILE", file.path)
+			for _, dsn := range []string{
+				"host=localhost", "postgres://localhost/fvpn",
+				"host=/socket", "postgres:///fvpn?host=%2Fsocket",
+			} {
+				if _, err := pgxpool.ParseConfig(dsn); err != nil {
+					t.Fatalf("pgx rejected fixture %q: %v", dsn, err)
+				}
+				if _, err := Prepare(dsn, OpenOptions{}); err != nil {
+					t.Errorf("pre-check rejected optional passfile for %q: %v", dsn, err)
+				}
+			}
+		})
+	}
+}
+
+func TestSEC02_PostgresPasswordFileBounds(t *testing.T) {
+	for _, source := range []string{"keyword", "URI", "environment", "service", "home"} {
+		t.Run(source, func(t *testing.T) {
+			dsn, path := postgresFileSource(t, "passfile", source)
+			if err := os.WriteFile(path, make([]byte, 1<<20+1), 0600); err != nil {
+				t.Fatal(err)
+			}
+			requireRefusal := func(err error) {
+				t.Helper()
+				if err == nil || !strings.Contains(err.Error(), "passfile") || strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "MARK-") {
+					t.Error("expected a path-free refusal naming passfile")
+				}
+			}
+			_, err := Prepare(dsn, OpenOptions{})
+			requireRefusal(err)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			requireRefusal(prepareWithFIFO(t, dsn, path))
+		})
+	}
+
+	clearPGEnv(t)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	// A supplied password bypasses the size check. Clearing it restores it.
+	path := filepath.Join(dir, "MARK-large")
+	if err := os.WriteFile(path, make([]byte, 1<<20+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PGPASSFILE", path)
+	t.Setenv("PGSERVICEFILE", filepath.Join(dir, "service.conf"))
+	if err := os.WriteFile(os.Getenv("PGSERVICEFILE"), []byte("[test]\npassword=TEST-ONLY\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, dsn := range []string{
+		"host=/socket password=TEST-ONLY", "service=test", "postgres://test:TEST-ONLY@localhost/fvpn",
+		"postgres:///fvpn?password=TEST-ONLY", "host=/socket passfile=''",
+	} {
+		if _, err := Prepare(dsn, OpenOptions{}); err != nil {
+			t.Errorf("refused an unused password file: %v", err)
+		}
+	}
+	t.Setenv("PGPASSWORD", "TEST-ONLY")
+	if _, err := Prepare("host=/socket", OpenOptions{}); err != nil {
+		t.Errorf("refused an unused password file with PGPASSWORD: %v", err)
+	}
+	for _, dsn := range []string{"host=/socket password=''", "service=test password=''", "postgres://test:TEST-ONLY@localhost/fvpn?password="} {
+		if _, err := Prepare(dsn, OpenOptions{}); err == nil || !strings.Contains(err.Error(), "passfile") {
+			t.Error("an explicitly cleared password must re-enable the file check")
+		}
 	}
 }

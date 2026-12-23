@@ -13,8 +13,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
+	"golang.org/x/net/idna"
 )
 
 // MinRatePerSecond and MaxRatePerSecond bound bucket refill rates. At the
@@ -294,7 +296,7 @@ var dnsLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$
 // SafeHTTPSHost checks the authority before it becomes a log or metric label.
 // url.Parse alone accepts punctuation such as "&signature=" in a host.
 func SafeHTTPSHost(u *url.URL) bool {
-	if u.Scheme != "https" || u.User != nil || len(u.Host) > 260 || strings.HasSuffix(u.Host, ":") {
+	if u.Scheme != "https" || u.User != nil || len(u.Host) > 260 {
 		return false
 	}
 	if port := u.Port(); port != "" {
@@ -320,13 +322,28 @@ func SafeHTTPSHost(u *url.URL) bool {
 	return true
 }
 
-// DisplayOrigin returns just the safe authority of an HTTPS origin.
+// DisplayOrigin returns the ASCII authority for a storage diagnostic.
+// The request still uses the original origin.
 func DisplayOrigin(raw string) string {
+	return displayOrigin(raw, true)
+}
+
+func displayOrigin(raw string, allowIDNA bool) string {
 	u, err := url.Parse(raw)
-	if err != nil || !SafeHTTPSHost(u) || strings.ContainsAny(raw, "?#") || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
+	if err != nil || strings.ContainsAny(raw, "?#") || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
 		return ""
 	}
-	return u.Host
+	if allowIDNA && strings.ContainsFunc(u.Host, func(r rune) bool { return r > unicode.MaxASCII }) {
+		host, err := idna.Lookup.ToASCII(u.Hostname())
+		if err != nil || strings.HasPrefix(u.Host, "[") {
+			return ""
+		}
+		u.Host = host + strings.TrimPrefix(u.Host, u.Hostname())
+	}
+	if !SafeHTTPSHost(u) {
+		return ""
+	}
+	return strings.TrimSuffix(u.Host, ":")
 }
 
 // Effective never includes secret contents, file locations, issuer or client IDs.
@@ -338,7 +355,7 @@ func (c Config) Effective() map[string]any {
 		address, _ := value.(string)
 		switch {
 		case strings.Contains(k, "file"), strings.HasPrefix(k, "oidc_"),
-			k == "public_origin" && (DisplayOrigin(address) == "" || strings.HasSuffix(address, "/")),
+			k == "public_origin" && (displayOrigin(address, false) == "" || strings.HasSuffix(address, "/")),
 			k == "trusted_proxies" && c.validateTrustedProxies() != nil,
 			strings.HasSuffix(k, "_address") && DisplayAddress(address) == "":
 			m[k] = "[REDACTED]"
