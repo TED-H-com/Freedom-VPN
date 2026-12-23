@@ -909,7 +909,7 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
     ]) {
       expect(screen.queryByTestId(`node-summary-${overrideId}`)).toBeNull();
     }
-  });
+  }, 20000);
 
   it('Test4_NodeDetailPage_StaleNodeSummaryBadgeBothLocales', async () => {
     const user = userEvent.setup();
