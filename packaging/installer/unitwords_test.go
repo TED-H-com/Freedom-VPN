@@ -32,9 +32,15 @@ func useSystemd(t *testing.T, env *Env, f unitFake) {
 		switch {
 		case line == f.fail:
 			return nil, f.err
+		case strings.HasPrefix(line, "systemctl is-active "):
+			// The stop succeeded. A blank response cannot confirm that.
+			return []byte("inactive\n"), nil
 		case strings.HasPrefix(line, "systemctl show ") || strings.HasPrefix(line, "journalctl "):
 			if f.noRead {
 				return nil, exitStatus(t, 1)
+			}
+			if strings.HasPrefix(line, "systemctl show --property=LoadState ") {
+				return []byte("not-found\n"), nil
 			}
 			if strings.HasPrefix(line, "journalctl ") {
 				return []byte(f.log), nil

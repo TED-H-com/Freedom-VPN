@@ -84,8 +84,11 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	// A unit that is still running after its stop keeps using the identity,
 	// so reenroll stops there before it moves anything.
 	for i, unit := range stopOrder {
-		stopErr := env.services().Stop(ctx, unit)
-		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
+		if queryErr != nil {
+			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped: %s; reenroll kept the old identity and the token file", unit, unitWords(queryErr))
+		}
+		if unitRunning(state) {
 			return nil, reenrollStillRunning(unit, state, stopErr, stopOrder[:i], stopOrder[i+1:])
 		}
 	}

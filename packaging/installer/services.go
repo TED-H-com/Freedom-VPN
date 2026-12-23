@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -126,13 +127,40 @@ func stopForBinaryReplace(ctx context.Context, services ServiceManager, unit str
 func (s systemdManager) Active(ctx context.Context, unit string) (string, error) {
 	out, err := s.env.output(ctx, "systemctl", "is-active", unit)
 	state := strings.TrimSpace(string(out))
-	if state == "" {
-		if err != nil {
-			return "unknown", nil
+	// is-active uses LSB exit status 3 for a non-active unit and 4 for
+	// a missing one. Neither status alone is evidence of inactivity.
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			switch exit.ExitCode() {
+			case 3:
+				switch state {
+				case "inactive", "failed", "activating", "deactivating", "maintenance":
+					return state, nil
+				}
+			case 4:
+				if state == "inactive" {
+					return state, nil
+				}
+			}
 		}
-		return "unknown", nil
+		return "unknown", &unitError{Command: "systemctl is-active " + unit, Unit: unit, Err: err}
+	}
+	if state == "" || state == "unknown" {
+		return "unknown", errors.New("systemctl did not report a service state")
 	}
 	return state, nil
+}
+
+// stopAndCheck always asks for the resulting state, even if stop failed.
+// A query error must never turn into permission to clean up.
+func stopAndCheck(ctx context.Context, services ServiceManager, unit string) (state string, stopErr, queryErr error) {
+	stopErr = services.Stop(ctx, unit)
+	state, queryErr = services.Active(ctx, unit)
+	if queryErr == nil && (state == "" || state == "unknown") {
+		queryErr = errors.New("the service manager did not report a service state")
+	}
+	return state, stopErr, queryErr
 }
 
 // MemServices is an in-memory service manager for tests.
@@ -208,16 +236,19 @@ type fileState struct {
 	Enabled map[string]bool   `json:"enabled"`
 }
 
-func (f *fileServices) load() fileState {
+func (f *fileServices) load() (fileState, error) {
 	var st fileState
 	raw, err := os.ReadFile(f.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return fileState{Active: map[string]string{}, Enabled: map[string]bool{}}, nil
+	}
 	if err != nil {
-		return fileState{Active: map[string]string{}, Enabled: map[string]bool{}}
+		return st, readRefusal(err, "cannot read the service state %s", f.path)
 	}
 	if json.Unmarshal(raw, &st) != nil || st.Active == nil || st.Enabled == nil {
-		return fileState{Active: map[string]string{}, Enabled: map[string]bool{}}
+		return st, errf(ExitFailed, "failed", "the service state %s is damaged", f.path)
 	}
-	return st
+	return st, nil
 }
 
 func (f *fileServices) store(st fileState) error {
@@ -236,7 +267,10 @@ func (f *fileServices) DaemonReload(context.Context) error { return nil }
 func (f *fileServices) Enable(_ context.Context, unit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	st := f.load()
+	st, err := f.load()
+	if err != nil {
+		return err
+	}
 	st.Enabled[unit] = true
 	return f.store(st)
 }
@@ -244,7 +278,10 @@ func (f *fileServices) Enable(_ context.Context, unit string) error {
 func (f *fileServices) Disable(_ context.Context, unit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	st := f.load()
+	st, err := f.load()
+	if err != nil {
+		return err
+	}
 	st.Enabled[unit] = false
 	return f.store(st)
 }
@@ -252,7 +289,10 @@ func (f *fileServices) Disable(_ context.Context, unit string) error {
 func (f *fileServices) Start(_ context.Context, unit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	st := f.load()
+	st, err := f.load()
+	if err != nil {
+		return err
+	}
 	st.Active[unit] = "active"
 	return f.store(st)
 }
@@ -260,7 +300,10 @@ func (f *fileServices) Start(_ context.Context, unit string) error {
 func (f *fileServices) Stop(_ context.Context, unit string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	st := f.load()
+	st, err := f.load()
+	if err != nil {
+		return err
+	}
 	st.Active[unit] = "inactive"
 	return f.store(st)
 }
@@ -268,7 +311,10 @@ func (f *fileServices) Stop(_ context.Context, unit string) error {
 func (f *fileServices) Active(_ context.Context, unit string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	st := f.load()
+	st, err := f.load()
+	if err != nil {
+		return "unknown", err
+	}
 	if s, ok := st.Active[unit]; ok {
 		return s, nil
 	}

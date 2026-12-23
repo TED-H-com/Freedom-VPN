@@ -21,20 +21,32 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 		env = &Env{}
 	}
 	l := env.layout()
-	if identityPresent(l) || fileExists(filepath.Join(l.IdentityDir, "key.pem")) {
-		if !force {
-			return nil, errf(ExitFailed, "identity_present", "refusing to strip an enrolled identity without --i-am-building-an-image")
-		}
+	if _, err := imagePreflight(l, force); err != nil {
+		return nil, err
 	}
 	if err := requireSystemd(env); err != nil {
+		return nil, err
+	}
+	// Check before writing even the lock metadata, then check again under
+	// the shared lock so reenroll cannot retire another key during cleanup.
+	lk, err := tryLock(ctx, l)
+	if err != nil {
+		return nil, lockRefusal(l, err)
+	}
+	defer lk.Release()
+	recorded, err := imagePreflight(l, force)
+	if err != nil {
 		return nil, err
 	}
 	// A unit that is still running after its stop could write a key, state
 	// or NetBird file again after it was deleted, so image-prepare stops
 	// there before it deletes anything.
 	for i, unit := range stopOrder {
-		stopErr := env.services().Stop(ctx, unit)
-		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
+		if queryErr != nil {
+			return nil, imageRefusal("cannot confirm that %s stopped: %s; image-prepare did not delete any generated file or empty the machine ID", unit, unitWords(queryErr))
+		}
+		if unitRunning(state) {
 			return nil, imageStillRunning(unit, state, stopErr, stopOrder[i+1:])
 		}
 	}
@@ -62,10 +74,6 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 		return nil, err
 	}
 	if err := resetMachineIDIfRegular(l.DBusMachineID); err != nil {
-		return nil, err
-	}
-	recorded, err := readFirstboot(l)
-	if err != nil {
 		return nil, err
 	}
 	raw, err := marshalIndent(firstbootConfig{TokenFile: l.firstbootToken(), EnrollURL: recorded.EnrollURL})
@@ -96,6 +104,33 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 		Status:  statusPrepared,
 		Message: "image prepared; place a 0600 token at the first-boot path before the first boot",
 	}, nil
+}
+
+// The image flag permits stripping the current identity only. Retired
+// credentials and per-device tokens must be handled separately (§6.3–6.4).
+func imagePreflight(l Layout, force bool) (firstbootConfig, error) {
+	cfg, err := readFirstboot(l)
+	if err != nil {
+		return cfg, err
+	}
+	for _, path := range []string{l.firstbootToken(), cfg.TokenFile} {
+		if _, err := os.Lstat(path); err == nil {
+			return cfg, imageRefusal("remove the first-boot token %s or move it outside the image first", path)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return cfg, imageRefusal("cannot check the first-boot token %s: %s", path, fileWords(err))
+		}
+	}
+	entries, err := os.ReadDir(l.RetiredDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return cfg, imageRefusal("cannot check the retired identities in %s: %s", l.RetiredDir, fileWords(err))
+	}
+	if len(entries) != 0 {
+		return cfg, imageRefusal("remove the retired identities in %s or move them outside the image first", l.RetiredDir)
+	}
+	if !force && (identityPresent(l) || fileExists(filepath.Join(l.IdentityDir, "key.pem"))) {
+		return cfg, errf(ExitFailed, "identity_present", "refusing to strip an enrolled identity without --i-am-building-an-image")
+	}
+	return cfg, nil
 }
 
 // FirstBoot enrolls a prepared image when the token file is present.

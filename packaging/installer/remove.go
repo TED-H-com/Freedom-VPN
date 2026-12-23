@@ -33,12 +33,18 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	// A unit that is still running after its stop keeps using the network
 	// objects, identity and state that come after it, so remove stops there.
 	for i, unit := range stopOrder {
-		stopErr := env.services().Stop(ctx, unit)
-		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
+		if queryErr != nil {
+			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped: %s; %s", unit, unitWords(queryErr), removeLeft(stopOrder[i+1:], purge))
+		}
+		if unitRunning(state) {
 			return nil, unitStillRunning(unit, state, stopErr, stopOrder[i+1:], purge)
 		}
 		file := filepath.Join(l.SystemdDir, unit)
 		if err := disableUnit(ctx, env, unit); err != nil {
+			if _, statErr := os.Lstat(file); errors.Is(statErr, os.ErrNotExist) {
+				return nil, errf(ExitFailed, "failed", "disabling %s failed: %s; %s", unit, unitWords(err), removeLeft(stopOrder[i+1:], purge))
+			}
 			return nil, errf(ExitFailed, "failed", "disabling %s failed: %s; remove kept its unit file %s so a second run can disable it; %s", unit, unitWords(err), file, removeLeft(stopOrder[i+1:], purge))
 		}
 		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -57,7 +63,6 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	}
 	msg := "removed: units and owned network objects; identity, usage store and update journal kept"
 	if purge {
-		// Read owned before the install directory goes away.
 		if lk != nil {
 			_ = lk.Release()
 			lk = nil
@@ -76,28 +81,29 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	return &Result{Status: statusRemoved, Message: msg + reloaded}, nil
 }
 
-// disableUnit disables a stopped unit. A unit whose file is already gone,
-// because an earlier run deleted it or the unit was never installed, has
-// nothing left to disable, so its error is not a refusal.
+// A deleted unit file alone says nothing about a unit still loaded by
+// systemd. Ignore a failed disable only if systemd confirms absence too.
 func disableUnit(ctx context.Context, env *Env, unit string) error {
-	err := env.services().Disable(ctx, unit)
+	services := env.services()
+	err := services.Disable(ctx, unit)
 	if err == nil {
 		return nil
 	}
 	if _, serr := os.Lstat(filepath.Join(env.layout().SystemdDir, unit)); errors.Is(serr, os.ErrNotExist) {
-		return nil
+		if _, ok := services.(systemdManager); ok {
+			out, queryErr := env.output(ctx, "systemctl", "show", "--property=LoadState", "--value", unit)
+			if queryErr == nil && strings.TrimSpace(string(out)) == "not-found" {
+				return nil
+			}
+		}
+		return errf(ExitFailed, "failed", "%s; the unit file is missing but its absence from systemd could not be confirmed", unitWords(err))
 	}
 	return err
 }
 
-// unitRunning reports whether systemctl is-active names a state in which
-// the unit's program may still be running.
+// unitRunning treats anything short of confirmed inactivity as unsafe.
 func unitRunning(state string) bool {
-	switch state {
-	case "active", "activating", "deactivating", "reloading", "refreshing":
-		return true
-	}
-	return false
+	return state != "inactive"
 }
 
 // unitStillRunning says which unit did not stop and what remove left.
@@ -134,5 +140,15 @@ func removeLeft(after []string, purge bool) string {
 // status stay.
 func removeStopped(err error, purge bool) error {
 	e := AsError(err)
-	return errf(e.Exit, e.Code, "%s; %s", e.Msg, removeLeft(nil, purge))
+	if e.Code == "NFT_MARKER" {
+		return errf(e.Exit, e.Code, "%s; %s", e.Msg, removeLeft(nil, purge))
+	}
+	// Earlier steps may already have retired some of the claims.
+	command := "fvpn-node-install remove"
+	left := "remove stopped before it finished undoing the network changes"
+	if purge {
+		command += " --purge"
+		left += " and did not purge identity, the usage store or the update journal"
+	}
+	return errf(e.Exit, e.Code, "%s; %s; run %s again once that is fixed", e.Msg, left, command)
 }

@@ -86,7 +86,7 @@ func Test6_3_RemoveStopsAtAUnitThatIsStillRunning(t *testing.T) {
 	t.Run("running states", func(t *testing.T) {
 		for state, want := range map[string]bool{
 			"active": true, "activating": true, "deactivating": true, "reloading": true, "refreshing": true,
-			"inactive": false, "failed": false, "unknown": false, "": false,
+			"inactive": false, "failed": true, "unknown": true, "": true, "unrecognized": true,
 		} {
 			if got := unitRunning(state); got != want {
 				t.Errorf("unitRunning(%q) = %t, want %t", state, got, want)
