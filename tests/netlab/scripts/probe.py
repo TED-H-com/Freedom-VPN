@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Connectivity probes for the lab. Prints one JSON document."""
 
+import ipaddress
 import json
 import os
 import socket
@@ -23,14 +24,24 @@ def classify(exc: BaseException) -> str:
     return "error: " + str(exc).split("\n", 1)[0][:160]
 
 
+def bind_source(sock: socket.socket, source: str) -> None:
+    # An omitted source leaves routing to the kernel. A wildcard would
+    # invalidate a probe that is supposed to exercise a particular peer.
+    if not source:
+        return
+    address = ipaddress.ip_address(source)
+    if address.is_unspecified:
+        raise ValueError("probe source must be a specific address")
+    sock.bind((str(address), 0))
+
+
 def tcp_connect(dst: str, port: int, timeout: float, bind: str, family: int) -> str:
     sock = socket.socket(family, socket.SOCK_STREAM)
     try:
         sock.settimeout(timeout)
         if family == socket.AF_INET6:
             sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        if bind:
-            sock.bind((bind, 0))
+        bind_source(sock, bind)
         sock.connect((dst, port))
         return "connected"
     except OSError as exc:
@@ -43,8 +54,7 @@ def udp_exchange(dst: str, port: int, timeout: float, bind: str, payload: bytes,
     sock = socket.socket(family, socket.SOCK_DGRAM)
     try:
         sock.settimeout(timeout)
-        if bind:
-            sock.bind((bind, 0))
+        bind_source(sock, bind)
         sock.sendto(payload, (dst, port))
         data, _addr = sock.recvfrom(4096)
         if data:

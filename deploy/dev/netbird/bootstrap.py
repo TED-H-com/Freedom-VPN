@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -14,11 +15,15 @@ API = f"http://127.0.0.1:{int(os.environ.get('FVPN_NB_API_PORT', '18080'))}/api"
 
 
 def save(name, value):
-    os.umask(0o077)
-    temporary = STATE / (name + '.tmp')
-    temporary.write_text(value)
-    temporary.chmod(0o600)
-    temporary.replace(STATE / name)
+    # The disposable lab needs the original values for login and recovery.
+    # Create a fresh 0600 file in the private state directory before writing.
+    fd, temporary = tempfile.mkstemp(dir=STATE)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as output:
+            output.write(value)
+        os.replace(temporary, STATE / name)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def call(method, path, data=None, token=None):

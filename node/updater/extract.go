@@ -71,16 +71,21 @@ func ExtractArchive(r io.Reader, dest string, opt ExtractOptions) error {
 		}
 		return err
 	}
-	root, err := os.Lstat(dest)
+	info, err := os.Lstat(dest)
 	if err != nil {
 		return err
 	}
-	if !root.IsDir() || root.Mode()&os.ModeSymlink != 0 {
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return permanent(apierr.ValidationFailed, "extract destination is linked or not a directory")
 	}
 	if err := os.Chmod(dest, 0o755); err != nil {
 		return err
 	}
+	root, err := os.OpenRoot(dest)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	dec, err := zstd.NewReader(r)
 	if err != nil {
 		return permanent(apierr.HashMismatch, "artifact is not zstd")
@@ -112,20 +117,31 @@ func ExtractArchive(r io.Reader, dest string, opt ExtractOptions) error {
 		if count > maxEntries {
 			return permanent(apierr.ValidationFailed, "archive entry cap")
 		}
-		if err := extractOne(tr, dest, hdr, opt.Deny, capBytes, &written); err != nil {
+		if err := extractOne(tr, root, hdr, opt.Deny, capBytes, &written); err != nil {
 			return err
 		}
 	}
 }
 
-func extractOne(tr *tar.Reader, dest string, hdr *tar.Header, deny []string, capBytes int64, written *int64) error {
+func extractOne(tr *tar.Reader, root *os.Root, hdr *tar.Header, deny []string, capBytes int64, written *int64) error {
 	name := hdr.Name
-	if strings.Contains(name, "\x00") || strings.Contains(name, "\\") {
+	if !filepath.IsLocal(name) || strings.ContainsAny(name, "\x00\\") {
 		return permanent(apierr.ValidationFailed, "archive path")
 	}
-	full, err := safeJoin(dest, name)
+	// D-047 forbids even local links. Never resolve a target or accept a
+	// link name smuggled in a regular file or directory header.
+	if hdr.Linkname != "" {
+		return permanent(apierr.ValidationFailed, "archive link target")
+	}
+	full, err := safeJoin(root.Name(), name)
 	if err != nil {
 		return err
+	}
+	// Only the deny list needs the full path. All member operations, including
+	// cleanup, stay relative to the open directory even if a parent changes.
+	rel, err := filepath.Rel(root.Name(), full)
+	if err != nil || !filepath.IsLocal(rel) {
+		return permanent(apierr.ValidationFailed, "archive path escapes")
 	}
 	for _, d := range deny {
 		if pathsOverlap(full, d) {
@@ -137,9 +153,9 @@ func extractOne(tr *tar.Reader, dest string, hdr *tar.Header, deny []string, cap
 	}
 	switch hdr.Typeflag {
 	case tar.TypeDir:
-		return mkdirSafe(dest, full, 0o755)
+		return mkdirSafe(root, rel, 0o755)
 	case tar.TypeReg:
-		if full == dest {
+		if rel == "." {
 			return permanent(apierr.ValidationFailed, "archive path")
 		}
 		if hdr.Size < 0 {
@@ -149,7 +165,7 @@ func extractOne(tr *tar.Reader, dest string, hdr *tar.Header, deny []string, cap
 			return permanent(apierr.SizeMismatch, "archive expands past the manifest")
 		}
 		*written += hdr.Size
-		return writeReg(tr, dest, full, hdr)
+		return writeReg(tr, root, rel, hdr)
 	default:
 		// Symlinks, hard links, devices, fifos and sockets are rejected.
 		// Release archives contain regular files and directories only (D-034a).
@@ -157,18 +173,15 @@ func extractOne(tr *tar.Reader, dest string, hdr *tar.Header, deny []string, cap
 	}
 }
 
-func writeReg(tr *tar.Reader, dest, full string, hdr *tar.Header) error {
-	if err := mkdirSafe(dest, filepath.Dir(full), 0o755); err != nil {
-		return err
-	}
-	if err := parentsReal(dest, full); err != nil {
+func writeReg(tr *tar.Reader, root *os.Root, rel string, hdr *tar.Header) error {
+	if err := mkdirSafe(root, filepath.Dir(rel), 0o755); err != nil {
 		return err
 	}
 	mode := os.FileMode(hdr.Mode) & 0o777
 	if mode == 0 {
 		mode = 0o644
 	}
-	f, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		if fsutil.IsNoSpace(err) {
 			return transient(apierr.DiskSpaceLow, "extract")
@@ -179,7 +192,7 @@ func writeReg(tr *tar.Reader, dest, full string, hdr *tar.Header) error {
 	defer func() {
 		if !ok {
 			_ = f.Close()
-			_ = os.Remove(full)
+			_ = root.Remove(rel)
 		}
 	}()
 	if _, err := io.Copy(f, io.LimitReader(tr, hdr.Size)); err != nil {
@@ -240,38 +253,33 @@ func safeJoin(dest, name string) (string, error) {
 	if clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", permanent(apierr.ValidationFailed, "archive path escapes")
 	}
-	full := filepath.Join(dest, filepath.FromSlash(clean))
-	rel, err := filepath.Rel(dest, full)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", permanent(apierr.ValidationFailed, "archive path escapes")
-	}
-	return full, nil
+	return filepath.Join(dest, filepath.FromSlash(clean)), nil
 }
 
-func mkdirSafe(dest, dir string, mode os.FileMode) error {
-	dir = filepath.Clean(dir)
-	if dir == dest {
+// Root prevents escapes, but release trees must also reject links that
+// resolve inside the tree. Inspect each parent without following it.
+func mkdirSafe(root *os.Root, dir string, mode os.FileMode) error {
+	if dir == "." {
 		return nil
 	}
-	rel, err := filepath.Rel(dest, dir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if !filepath.IsLocal(dir) {
 		return permanent(apierr.ValidationFailed, "archive directory escapes")
 	}
-	cur := dest
-	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+	cur := ""
+	for _, part := range strings.Split(dir, string(filepath.Separator)) {
 		if part == "" || part == "." || part == ".." {
 			return permanent(apierr.ValidationFailed, "archive directory")
 		}
 		cur = filepath.Join(cur, part)
-		fi, err := os.Lstat(cur)
+		fi, err := root.Lstat(cur)
 		if errors.Is(err, os.ErrNotExist) {
-			if err := os.Mkdir(cur, mode); err != nil {
+			if err := root.Mkdir(cur, mode); err != nil {
 				if fsutil.IsNoSpace(err) {
 					return transient(apierr.DiskSpaceLow, "extract")
 				}
 				return err
 			}
-			if err := os.Chmod(cur, mode); err != nil {
+			if err := root.Chmod(cur, mode); err != nil {
 				return err
 			}
 			continue
@@ -284,28 +292,6 @@ func mkdirSafe(dest, dir string, mode os.FileMode) error {
 		}
 	}
 	return nil
-}
-
-// parentsReal rejects a member whose parent is a symlink, so a tar cannot
-// redirect a later file through a link it just wrote.
-func parentsReal(dest, full string) error {
-	dir := filepath.Dir(full)
-	for {
-		if dir == dest || len(dir) < len(dest) {
-			return nil
-		}
-		fi, err := os.Lstat(dir)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return permanent(apierr.ValidationFailed, "archive path follows a link")
-		}
-		dir = filepath.Dir(dir)
-	}
 }
 
 // decompressedStreamCap is MaxBytes plus per-member header overhead plus the

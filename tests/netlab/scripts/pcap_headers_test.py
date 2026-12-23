@@ -1,3 +1,4 @@
+import hashlib
 import socket
 import struct
 import tempfile
@@ -20,8 +21,10 @@ class CaptureTests(unittest.TestCase):
             ip=struct.pack('!IHBB',6<<28,len(body),proto,64)+socket.inet_pton(socket.AF_INET6,'2001:db8::1')+socket.inet_pton(socket.AF_INET6,'2001:db8::2')
             sll=struct.pack('!HHIHBB8s',0x86dd,0,7,1,4,6,b'\0'*8)
             return sll+ip+body
-        secret=b'packet-content-must-not-be-exported'
-        packets=[ipv6(17,struct.pack('!HHHH',51820,40000,len(secret)+8,0)+secret),ipv6(58,struct.pack('!BBHI',2,0,0,1280)+b'\0'*48)]
+        # TEST ONLY synthetic payload. Only its datagram digest may be exported.
+        payload_marker = b'packet-content-must-not-be-exported'
+        udp = struct.pack('!HHHH', 51820, 40000, len(payload_marker)+8, 0) + payload_marker
+        packets=[ipv6(17,udp),ipv6(58,struct.pack('!BBHI',2,0,0,1280)+b'\0'*48)]
         raw=struct.pack('<IHHIIII',0xa1b2c3d4,2,4,0,0,65535,276)
         for i,p in enumerate(packets):
             raw+=struct.pack('<IIII',10,i,len(p),len(p))+p
@@ -29,10 +32,11 @@ class CaptureTests(unittest.TestCase):
             path=Path(tmp)/'test.pcap'
             path.write_bytes(raw)
             rows=decode(path)
-            self.assertEqual(rows[0]['ip_length'],40+8+len(secret))
+            self.assertEqual(rows[0]['ip_length'],40+len(udp))
+            self.assertEqual(rows[0]['udp_sha256'], hashlib.sha256(udp).hexdigest())
             self.assertEqual(rows[0]['ifindex'],7)
             self.assertEqual(rows[1]['ptb_mtu'],1280)
-            self.assertNotIn(secret.decode(),str(rows))
+            self.assertNotIn(payload_marker.decode(), str(rows))
             path.write_bytes(raw[:-1])
             with self.assertRaises(ValueError):
                 decode(path)
