@@ -52,7 +52,6 @@ import {
   nodeSettingsPatch,
   type NodeSettingsDraft,
 } from '../../lib/nodeSettings';
-import { groupName } from '../../lib/policyWords';
 import { NodeInstallsSection } from './NodeInstallsSection';
 import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
@@ -87,6 +86,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
   // A name, region or notes change is stored at once and gives the node
   // nothing to apply; a group or capacity change is followed in the progress
   // panel until the node confirms it.
+  const [savingSettings, setSavingSettings] = useState(false);
   const [savedDataOnly, setSavedDataOnly] = useState(false);
 
   const [settings, setSettings] = useState<NodeSettingsDraft>({
@@ -139,20 +139,15 @@ export function AdminNodeDetailPage(): React.ReactElement {
     nodeUpdateTarget?.state ?? node?.update?.state ?? null;
 
   const [syncedNodeKey, setSyncedNodeKey] = useState<string>('');
-  const groupsKey = availableGroups.map((g) => g.group_id).join(',');
   const currentNodeKey = node
-    ? `${node.node_id}:${node.resource_version}:${(node.group_ids ?? node.member_group_ids).join(',')}:${groupsKey}`
+    ? `${node.node_id}:${node.resource_version}:${(node.group_ids ?? node.member_group_ids).join(',')}`
     : '';
   if (node && syncedNodeKey !== currentNodeKey) {
     setSyncedNodeKey(currentNodeKey);
     setSettings(nodeSettingsDraftFrom(node));
     setSettingsProblems([]);
-    const rawAttached = node.group_ids ?? node.member_group_ids ?? [];
-    const normalizedIds = rawAttached.map((idOrCode) => {
-      const byCode = availableGroups.find((g) => g.code === idOrCode);
-      return byCode ? byCode.group_id : idOrCode;
-    });
-    setSelectedGroupIds(normalizedIds);
+    // Both fields contain UUIDs. A different group may use that UUID as its code.
+    setSelectedGroupIds(node.group_ids ?? node.member_group_ids);
   }
 
   if (nodeQuery.error) {
@@ -176,8 +171,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
     );
   }
 
-  const resolveGroupLabel = (idOrCode: string): string =>
-    groupName(idOrCode, availableGroups);
+  const resolveGroupLabel = (id: string): string => {
+    const group = availableGroups.find((g) => g.group_id === id);
+    return group ? `${group.code} (${group.name})` : id;
+  };
 
   const attachedGroupIds = node.group_ids ?? node.member_group_ids ?? [];
 
@@ -392,6 +389,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
   // policy whenever the groups or the capacity are sent, so a new name or
   // note alone must not send them.
   const handleSavePatch = async (overrideEtag?: string) => {
+    if (savingSettings) return;
     setActionError(null);
     setSavedDataOnly(false);
     const { patch, problems } = nodeSettingsPatch(settings, node);
@@ -401,6 +399,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
     if (problems.length > 0 || unchanged) {
       return;
     }
+    setSavingSettings(true);
     try {
       const updated = await apiClient.updateNode(
         node.node_id,
@@ -415,13 +414,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
           data: updated.data,
           etag: updated.etag,
         });
-      } else if (updated.etag) {
-        queryClient.setQueryData(
-          ['admin', 'node', nodeId],
-          (prev: { data: typeof node; etag: string | null } | undefined) =>
-            prev ? { ...prev, etag: updated.etag } : prev,
-        );
       }
+      // A 202 carries an operation version. Wait for the refreshed node
+      // and its own ETag before allowing another publication change.
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       if ('config_generation' in updated.data) {
         setSavedDataOnly(true);
@@ -436,6 +431,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
       } else {
         setActionError(err);
       }
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -1236,7 +1233,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     data-testid={`pub-group-checkbox-${g.code}`}
                     checked={selectedGroupIds.includes(g.group_id)}
                     onChange={() => toggleGroupSelection(g.group_id)}
-                    disabled={isRevokedOrRetired}
+                    disabled={isRevokedOrRetired || savingSettings}
                   />
                   <span className="mono" style={{ fontWeight: 600 }}>
                     {g.code}
@@ -1270,7 +1267,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             maxLength={500}
             aria-required="true"
             aria-invalid={publicationReasonMissing}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
             onChange={(e) => setPublicationReason(e.target.value)}
           />
           <ReasonRequired
@@ -1293,7 +1290,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             className="btn btn-primary"
             data-testid="publish-node-btn"
             onClick={() => void handlePublish()}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
           >
             {t('admin.nodeDetail.pubActions.publishBtn')}
           </button>
@@ -1302,7 +1299,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             className="btn btn-secondary"
             data-testid="unpublish-node-btn"
             onClick={() => void handleUnpublish()}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
           >
             {t('admin.nodeDetail.pubActions.unpublishBtn')}
           </button>
@@ -1311,7 +1308,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             className="btn btn-secondary"
             data-testid="disable-node-btn"
             onClick={() => void handleDisable()}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
           >
             {t('admin.nodeDetail.pubActions.disableBtn')}
           </button>
@@ -1321,7 +1318,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               className="btn btn-secondary"
               data-testid="simulate-pub-conflict-btn"
               onClick={() => void handlePublish('"0"')}
-              disabled={isRevokedOrRetired}
+              disabled={isRevokedOrRetired || savingSettings}
             >
               {t('admin.nodeDetail.attachedGroups.simulateConflictBtn')}
             </button>
@@ -1662,6 +1659,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               type="submit"
               className="btn btn-primary"
               data-testid="save-node-patch-btn"
+              disabled={savingSettings}
             >
               {t('admin.nodeDetail.editForm.saveBtn')}
             </button>

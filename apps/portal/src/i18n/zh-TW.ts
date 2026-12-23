@@ -467,6 +467,8 @@ export const zhTW = {
   'admin.enrollment.form.groups': '這個節點服務的群組（可選）',
   'admin.enrollment.form.groupsHint': '可以先不選，之後再到節點頁面把它加入群組。',
   'admin.enrollment.form.groupsLoading': '正在載入群組…',
+  'admin.enrollment.form.groupsIncomplete': '目前只顯示部分群組。',
+  'admin.enrollment.form.moreGroups': '載入更多群組',
   'admin.enrollment.form.noGroups': '目前還沒有群組。之後可以再把這個節點加入群組：',
   'admin.enrollment.form.expiresHours': '啟用碼有效時數（小時）',
   'admin.enrollment.form.expiresHint':
@@ -489,6 +491,10 @@ export const zhTW = {
   'admin.enrollment.form.notes': '備註（可選，只供您自己參考）',
   'admin.enrollment.form.submitBtn': '產生單次節點啟用碼',
   'admin.enrollment.oneTime.bannerTitle': '啟用碼已建立，只會顯示這一次。',
+  'admin.enrollment.oneTime.replayTitle': '這筆啟用資料已建立。',
+  'admin.enrollment.oneTime.replayHelp':
+    '啟用碼無法再次顯示。如果您遺失了啟用碼，請先查看啟用狀態，撤銷尚未使用的啟用碼，再回到此頁建立新碼。',
+  'admin.enrollment.oneTime.replayStatus': '查看啟用狀態',
   'admin.enrollment.oneTime.securityNote':
     '控制台只保存啟用碼的雜湊值，此畫面也不會被快取。啟用碼不會寫入瀏覽器儲存空間、網址或日誌。請立即複製，因為它不會再次顯示；也不要把它放在命令列中，以免留在命令列歷史。',
   'admin.enrollment.oneTime.useTitle': '如何使用啟用碼',
@@ -524,12 +530,17 @@ export const zhTW = {
   'admin.updates.reachCount': '這次更新目前會涵蓋的節點：{count}',
   'admin.updates.reachCounting': '正在計算這次更新會涵蓋的節點…',
   'admin.updates.reachUnknown': '無法讀取節點清單，所以無法計算這次更新會涵蓋多少節點。',
+  'admin.updates.reachIncomplete':
+    '節點清單尚未載入完畢。請載入其餘節點，才能確認更新涵蓋的節點總數與目前的更新批次。',
+  'admin.updates.moreNodes': '載入更多節點',
   'admin.updates.reachScope':
     '離線、未上架或仍在註冊中的節點也包含在內；離線節點會在下次連線時更新，仍在註冊中的節點會在完成註冊後更新。更新開始後才加入的節點，會在第一次同步時取得這個版本，但不計入這次更新。',
   'admin.updates.keeps':
     '更新只會變更節點的軟體，會保留每個節點的身分與上架設定，也不會重設會員用量。',
   'admin.updates.runReasonLabel': '這次更新的原因',
   'admin.updates.retryReasonLabel': '重試的原因',
+  'admin.updates.releasesIncomplete': '目前只顯示部分版本，可能還有其他已核准的版本。',
+  'admin.updates.moreReleases': '載入更多版本',
   'admin.updates.noApprovedRelease': '還沒有已核准的版本，所以沒有可以更新節點的版本。',
   'admin.updates.acceptedBanner':
     '已受理：已建立更新批次，正在追蹤各節點進度，尚未完成。',

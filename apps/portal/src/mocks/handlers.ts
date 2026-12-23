@@ -892,6 +892,7 @@ export const handlers = [
     if (body.region !== undefined) node.region = body.region;
     if (body.member_group_ids !== undefined) {
       node.member_group_ids = body.member_group_ids;
+      node.group_ids = [...body.member_group_ids];
     }
     if (body.clear_capacity) {
       node.capacity = null;
@@ -1390,6 +1391,24 @@ export const handlers = [
     if (guard) return guard;
 
     const body = (await request.json()) as UpdateBatchCreateRequest;
+    // Control checks for a replay before testing the current generation (§14.5).
+    const recordKey = `update-batch:${request.headers.get('Idempotency-Key')}`;
+    const payload = JSON.stringify([
+      body.release_id,
+      body.scope,
+      body.expected_generation,
+      body.set_fleet_default,
+      body.reason,
+    ]);
+    const previous = state.idempotencyRecords[recordKey]?.body as
+      | { payload: string; accepted: UpdateBatchAccepted }
+      | undefined;
+    if (previous) {
+      if (previous.payload !== payload) {
+        return makeErrorResponse(409, 'IDEMPOTENCY_CONFLICT', 'Request payload changed.');
+      }
+      return HttpResponse.json(previous.accepted, { status: 202 });
+    }
     const createReason = typeof body.reason === 'string' ? body.reason.trim() : '';
     if (createReason.length < 1 || createReason.length > 500) {
       return makeErrorResponse(
@@ -1440,7 +1459,9 @@ export const handlers = [
       release_id: rel.release_id,
       target_count: state.updateBatch.target_count,
       fleet_default_release_id: rel.release_id,
+      fleet_generation: state.releaseList.fleet.generation,
     };
+    state.idempotencyRecords[recordKey] = { status: 202, body: { payload, accepted } };
 
     return HttpResponse.json(accepted, { status: 202 });
   }),

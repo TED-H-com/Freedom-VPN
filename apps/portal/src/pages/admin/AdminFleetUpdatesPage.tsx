@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  answerEndsAction,
   apiClient,
+  ApiError,
+  createUuidV4,
   extractTargetRollbackHealth,
   type OperationResource,
   type ReleaseRegisterRequest,
+  type UpdateBatchCreateRequest,
   type UpdateHealth,
   type UpdateTargetWithResult,
 } from '../../api';
@@ -16,7 +20,12 @@ import { PageNumber } from '../../components/common/PageNumber';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
-import { pageQuery, readAllPages } from '../../lib/allPages';
+import {
+  type CursorPage,
+  listCutShort,
+  pageQuery,
+  readAllPages,
+} from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
 import { findRetryableFailure } from '../../lib/batchTarget';
 import { useCurrentBatchId } from '../../lib/currentBatch';
@@ -49,6 +58,75 @@ const UPDATE_HEALTH_CHECK_KEYS: ReadonlyArray<keyof UpdateHealth> = [
   'dns_policy',
   'tunnel_probe',
 ];
+
+// Shared with enrollment in the lazy admin routes. Remember the cursors
+// consumed by the bounded read so even a loop across its boundary can be
+// retried from the start without appending duplicate rows.
+export function useContinuableList<R extends CursorPage>(
+  key: readonly string[],
+  fetchPage: (cursor: string | undefined) => Promise<R>,
+) {
+  const client = useQueryClient();
+  const queryKey = [...key, 'continuation'];
+  const query = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const cursors: string[] = [];
+      const page = await readAllPages((cursor) => {
+        if (cursor) cursors.push(cursor);
+        return fetchPage(cursor);
+      });
+      return { ...page, cursors };
+    },
+  });
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<{ source: R; error: unknown } | null>(null);
+  const { data } = query;
+  const next = data?.next_cursor;
+  const restart = Boolean(next && data?.cursors.includes(next));
+  const loadMore = async () => {
+    if (!next || !data || loading || query.isFetching) return;
+    setFailure(null);
+    if (restart) {
+      await query.refetch();
+      return;
+    }
+    setLoading(true);
+    try {
+      const page = await fetchPage(next);
+      // A refresh while this page was in flight supersedes its cursor.
+      client.setQueryData(queryKey, (current: typeof data | undefined) =>
+        current === data
+          ? {
+              ...data,
+              items: [...data.items, ...page.items],
+              next_cursor: page.next_cursor,
+              cursors: [...data.cursors, next],
+            }
+          : current,
+      );
+    } catch (error) {
+      setFailure({ source: data, error });
+    } finally {
+      setLoading(false);
+    }
+  };
+  const moreError = failure?.source === data ? failure?.error : null;
+  return {
+    data,
+    incomplete: listCutShort(data),
+    restart,
+    loadMore,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching || loading,
+    error: query.error ?? moreError,
+    refetch: moreError ? loadMore : query.refetch,
+  };
+}
+
+function verificationPending(operation: OperationResource | null): boolean {
+  return operation?.status === 'pending' || operation?.status === 'running';
+}
 
 export function AdminFleetUpdatesPage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -92,11 +170,15 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const targetsCursorHistory = onThesePages ? targetsPaging.history : [];
   const firstTargetsPage = (): void => setTargetsPaging({ key: '', history: [] });
 
-  const [selectedReleaseId, setSelectedReleaseId] = useState(MOCK_FALLBACK_RELEASE_ID);
+  const [selectedReleaseId, setSelectedReleaseId] = useState('');
   const [acceptedNotice, setAcceptedNotice] = useState(false);
   // Starting and retrying an update are audited with the operator's own reason.
   const [runReason, setRunReason] = useState('');
   const [runReasonMissing, setRunReasonMissing] = useState(false);
+  const [submittingBatch, setSubmittingBatch] = useState(false);
+  const pendingBatches = useRef(
+    new Map<string, { body: UpdateBatchCreateRequest; actionId: string }>(),
+  );
   const [retryReason, setRetryReason] = useState('');
   const [retryReasonMissing, setRetryReasonMissing] = useState(false);
   const [retryOperation, setRetryOperation] = useState<OperationResource | null>(null);
@@ -107,31 +189,25 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const [manifestEnvelopeJson, setManifestEnvelopeJson] = useState('');
   const [manifestJsonInvalid, setManifestJsonInvalid] = useState(false);
   const [registerSuccess, setRegisterSuccess] = useState<string | null>(null);
+  const [registerOperation, setRegisterOperation] = useState<OperationResource | null>(
+    null,
+  );
+  const [registering, setRegistering] = useState(false);
+  const verifying = verificationPending(registerOperation);
 
-  const releasesQuery = useQuery({
-    queryKey: ['admin', 'releases'],
-    queryFn: () => readAllPages((cursor) => apiClient.listReleases(pageQuery(cursor))),
-  });
-
-  const nodesForBatchDiscoveryQuery = useQuery({
-    queryKey: ['admin', 'nodes', 'all', 'all'],
-    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
-    enabled: !activeBatchId,
-  });
-  // With no batch named, the page opens the current update: the batch the
-  // nodes an update reaches name, never an older one a revoked or retired node
-  // still names.
-  const currentBatch = useCurrentBatchId(
-    nodesForBatchDiscoveryQuery.data?.items,
-    !activeBatchId,
+  const releasesQuery = useContinuableList(['admin', 'releases'], (cursor) =>
+    apiClient.listReleases(pageQuery(cursor)),
   );
 
-  // Every node, to count the nodes an update reaches: all that are not revoked
-  // or retired (§13.1).
-  const updateReachQuery = useQuery({
-    queryKey: ['admin', 'nodes', 'all', 'update-reach'],
-    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
-  });
+  // One list serves both the count and discovery. A missing page can
+  // contain a live node or a newer batch than all the ones read so far.
+  const nodesQuery = useContinuableList(
+    ['admin', 'nodes', 'all', 'update-reach'],
+    (cursor) => apiClient.listNodes(pageQuery(cursor)),
+  );
+  const allNodes =
+    nodesQuery.incomplete || nodesQuery.error ? undefined : nodesQuery.data?.items;
+  const currentBatch = useCurrentBatchId(allNodes, !activeBatchId);
 
   const batchQuery = useQuery({
     queryKey: [
@@ -182,7 +258,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     const items = releasesQuery.data?.items ?? [];
     if (!selectedReleaseId) {
       // Only an approved release can be rolled out.
-      const approved = items.find((r) => r.support_state === 'approved');
+      const approved =
+        items.find(
+          (r) =>
+            r.release_id === MOCK_FALLBACK_RELEASE_ID && r.support_state === 'approved',
+        ) ?? items.find((r) => r.support_state === 'approved');
       if (approved) {
         setSelectedReleaseId(approved.release_id);
       }
@@ -207,7 +287,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     !releasesQuery.data ||
     // A batch just found among the nodes opens on the next render.
     (!activeBatchId &&
-      (nodesForBatchDiscoveryQuery.isLoading ||
+      (nodesQuery.isLoading ||
         currentBatch.isLoading ||
         Boolean(currentBatch.batchId))) ||
     (Boolean(activeBatchId) && batchQuery.isLoading)
@@ -231,10 +311,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     null;
 
   const approvedReleases = releases.filter((r) => r.support_state === 'approved');
-  const selectedRelease =
-    approvedReleases.find((r) => r.release_id === selectedReleaseId) ??
-    approvedReleases[0] ??
-    null;
+  // A refresh starts at the first page. Never silently retarget a retry
+  // when the operator's release is on a later page or lost approval.
+  const selectedRelease = selectedReleaseId
+    ? approvedReleases.find((r) => r.release_id === selectedReleaseId)
+    : approvedReleases[0];
   // What control reports for the fleet, named by version where the release
   // list has the release.
   const fleetDefaultName =
@@ -247,23 +328,18 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       : t('common.none');
   // The nodes an update reaches now: every node that is not revoked or retired,
   // whatever its connection or publication (§13.1).
-  const reachedNodeCount = updateReachQuery.data?.items.filter(
+  const reachedNodeCount = allNodes?.filter(
     (n) => n.lifecycle_state !== 'revoked' && n.lifecycle_state !== 'retired',
   ).length;
 
   // With no batch named, a failed node read means the page cannot tell whether
   // an update is already running, and so does a failed read of the batches the
   // nodes name when they name several.
-  const nodeReadFailed =
-    Boolean(nodesForBatchDiscoveryQuery.error) && !nodesForBatchDiscoveryQuery.data;
+  const nodeReadFailed = Boolean(nodesQuery.error);
   const discoveryUnreadable =
     !activeBatchId && (nodeReadFailed || Boolean(currentBatch.error));
-  const discoveryError = nodeReadFailed
-    ? nodesForBatchDiscoveryQuery.error
-    : currentBatch.error;
-  const discoveryRefetch = nodeReadFailed
-    ? nodesForBatchDiscoveryQuery.refetch
-    : currentBatch.refetch;
+  const discoveryError = nodeReadFailed ? nodesQuery.error : currentBatch.error;
+  const discoveryRefetch = nodeReadFailed ? nodesQuery.refetch : currentBatch.refetch;
   // With no batch named and no node an update reaches naming one, no update is
   // running: the page says so rather than leaving the space under the lookup
   // empty.
@@ -291,34 +367,48 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     setError(null);
     const runReasonText = runReason.trim();
     setRunReasonMissing(runReasonText === '');
-    if (!selectedRelease || runReasonText === '') {
+    if (submittingBatch || !selectedRelease || runReasonText === '') {
       return;
     }
-    try {
-      // The update starts from the fleet generation the page read. When another
-      // update started since, control refuses this one and the page reads the
-      // fleet again.
-      const created = await apiClient.createUpdateBatch({
+    // A refresh can already reflect a batch whose answer was lost. Replay
+    // the original generation until control answers this command (§14.5).
+    const command = JSON.stringify([selectedRelease.release_id, runReasonText]);
+    const { body, actionId } = pendingBatches.current.get(command) ?? {
+      actionId: `update-batch:${createUuidV4()}`,
+      body: {
         release_id: selectedRelease.release_id,
-        scope: 'all_nodes',
+        scope: 'all_nodes' as const,
         expected_generation: fleet.generation,
-        set_fleet_default: true,
+        set_fleet_default: true as const,
         reason: runReasonText,
-      });
+      },
+    };
+    pendingBatches.current.set(command, { body, actionId });
+    const finishCommand = () => {
+      pendingBatches.current.delete(command);
+      apiClient.idempotencyStore.clear(actionId);
+    };
+    setSubmittingBatch(true);
+    setAcceptedNotice(false);
+    try {
+      const created = await apiClient.createUpdateBatch(body, actionId);
+      if (!created?.batch_id) throw new Error('Missing batch receipt');
+      finishCommand();
       setAcceptedNotice(true);
       setRunReason('');
-      if (created?.batch_id) {
-        setActiveBatchId(created.batch_id);
-        setBatchLookupInput(created.batch_id);
-        firstTargetsPage();
-      }
+      setActiveBatchId(created.batch_id);
+      setBatchLookupInput(created.batch_id);
+      firstTargetsPage();
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
       await queryClient.invalidateQueries({
         queryKey: ['admin', 'update-batch'],
       });
     } catch (err) {
+      if (err instanceof ApiError && answerEndsAction(err.status)) finishCommand();
       setError(err);
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
+    } finally {
+      setSubmittingBatch(false);
     }
   };
 
@@ -346,8 +436,10 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   const handleRegisterRelease = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (registering || verifying) return;
     setError(null);
     setRegisterSuccess(null);
+    setRegisterOperation(null);
     setManifestJsonInvalid(false);
     let parsedManifest: ReleaseRegisterRequest['manifest'];
     try {
@@ -359,20 +451,25 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       setManifestJsonInvalid(true);
       return;
     }
+    setRegistering(true);
     try {
       const registered = await apiClient.registerRelease({
         manifest_url: manifestUrl.trim(),
         manifest: parsedManifest,
       });
-      setRegisterSuccess(
-        'release_id' in registered
-          ? registered.product_version || registered.release_id
-          : registered.operation_id,
-      );
       setManifestEnvelopeJson('');
+      if ('release_id' in registered) {
+        setRegisterSuccess(registered.product_version || registered.release_id);
+      } else {
+        setRegisterOperation(registered);
+        // Polling refreshes the list on completion. A replay can already be terminal.
+        if (verificationPending(registered)) return;
+      }
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
     } catch (err) {
       setError(err);
+    } finally {
+      setRegistering(false);
     }
   };
 
@@ -438,10 +535,27 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           <p data-testid="update-reach-count">
             {reachedNodeCount !== undefined
               ? t('admin.updates.reachCount', { count: reachedNodeCount })
-              : updateReachQuery.error
-                ? t('admin.updates.reachUnknown')
-                : t('admin.updates.reachCounting')}
+              : nodesQuery.incomplete
+                ? t('admin.updates.reachIncomplete')
+                : nodesQuery.error
+                  ? t('admin.updates.reachUnknown')
+                  : t('admin.updates.reachCounting')}
           </p>
+          {nodesQuery.incomplete && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="update-nodes-more"
+              disabled={nodesQuery.isFetching}
+              onClick={() => void nodesQuery.loadMore()}
+            >
+              {t(
+                nodesQuery.restart || nodesQuery.error
+                  ? 'common.retry'
+                  : 'admin.updates.moreNodes',
+              )}
+            </button>
+          )}
           <p>{t('admin.updates.reachScope')}</p>
           <p data-testid="update-keeps">{t('admin.updates.keeps')}</p>
         </div>
@@ -454,9 +568,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               id="target-release-select"
               data-testid="target-release-select"
               value={selectedRelease?.release_id ?? ''}
-              disabled={!selectedRelease}
+              disabled={approvedReleases.length === 0}
               onChange={(e) => setSelectedReleaseId(e.target.value)}
             >
+              {!selectedRelease && approvedReleases.length > 0 && (
+                <option value="" disabled>
+                  {t('admin.updates.selectReleaseLabel')}
+                </option>
+              )}
               {approvedReleases.map((rel) => (
                 <option key={rel.release_id} value={rel.release_id}>
                   {t('admin.updates.releaseOption', {
@@ -467,7 +586,23 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 </option>
               ))}
             </select>
-            {!selectedRelease && (
+            {releasesQuery.incomplete && (
+              <div>
+                <p>{t('admin.updates.releasesIncomplete')}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="update-releases-more"
+                  disabled={releasesQuery.isFetching}
+                  onClick={() => void releasesQuery.loadMore()}
+                >
+                  {t(
+                    releasesQuery.restart ? 'common.retry' : 'admin.updates.moreReleases',
+                  )}
+                </button>
+              </div>
+            )}
+            {approvedReleases.length === 0 && !releasesQuery.incomplete && (
               <p
                 data-testid="no-approved-release-note"
                 style={{ color: 'var(--text-muted)' }}
@@ -509,7 +644,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               type="button"
               className="btn btn-primary"
               data-testid="run-all-nodes-update-btn"
-              disabled={!selectedRelease}
+              disabled={submittingBatch || !selectedRelease}
               onClick={() => void handleRunAllUpdate()}
             >
               {t('admin.updates.runAllBtn')}
@@ -1388,7 +1523,8 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           approval, serving and compatibility (§18.1, UPD02). */}
       <section className="card" data-testid="registered-releases-card">
         <h2>{t('admin.updates.releases.title')}</h2>
-        {releases.length === 0 ? (
+        {releasesQuery.incomplete && <p>{t('admin.updates.releasesIncomplete')}</p>}
+        {releases.length === 0 && !releasesQuery.incomplete ? (
           <p className="text-muted" data-testid="registered-releases-none">
             {t('admin.updates.releases.none')}
           </p>
@@ -1509,6 +1645,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       {/* Register Signed Release Manifest (§13.2, §13.3) */}
       <section className="card" data-testid="register-release-card">
         <h2>{t('admin.updates.registerReleaseTitle')}</h2>
+        <OperationBanner
+          operation={registerOperation}
+          onDismiss={verifying ? undefined : () => setRegisterOperation(null)}
+          onTerminal={(operation) => {
+            setRegisterOperation(operation);
+            void queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
+          }}
+        />
         {registerSuccess && (
           <div className="alert alert-success" data-testid="register-release-success">
             {t('admin.updates.registeredRelease')}{' '}
@@ -1567,7 +1711,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             type="submit"
             className="btn btn-secondary"
             data-testid="register-release-submit-btn"
-            disabled={!manifestUrl.trim() || !manifestEnvelopeJson.trim()}
+            disabled={
+              registering ||
+              verifying ||
+              !manifestUrl.trim() ||
+              !manifestEnvelopeJson.trim()
+            }
           >
             {t('admin.updates.registerReleaseBtn')}
           </button>

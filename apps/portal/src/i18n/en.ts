@@ -492,6 +492,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.groupsHint':
     'You can leave these empty and add the node to groups later on its page.',
   'admin.enrollment.form.groupsLoading': 'Loading groups…',
+  'admin.enrollment.form.groupsIncomplete': 'Only part of the group list is shown.',
+  'admin.enrollment.form.moreGroups': 'Load more groups',
   'admin.enrollment.form.noGroups':
     'There are no groups yet. You can add this node to one later:',
   'admin.enrollment.form.expiresHours': 'Code valid for (hours)',
@@ -516,6 +518,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.enrollment.form.submitBtn': 'Create one-time enrollment token',
   'admin.enrollment.oneTime.bannerTitle':
     'Your enrollment code is ready. It is shown only this once.',
+  'admin.enrollment.oneTime.replayTitle': 'This enrollment already exists.',
+  'admin.enrollment.oneTime.replayHelp':
+    'The code cannot be shown again. If you lost it, open the enrollment status, revoke the unused code, then return here to create a new one.',
+  'admin.enrollment.oneTime.replayStatus': 'View enrollment status',
   'admin.enrollment.oneTime.securityNote':
     'Only a hash of the enrollment code is stored, and this page is never cached. The code is not written to browser storage, the address bar or logs. Copy it now, because it is not shown again, and never put it on a command line, where it would stay in your shell history.',
   'admin.enrollment.oneTime.useTitle': 'How to use the code',
@@ -555,12 +561,18 @@ export const en: Record<TranslationKey, string> = {
   'admin.updates.reachCounting': 'Counting the nodes this update reaches…',
   'admin.updates.reachUnknown':
     'The node list could not be read, so the nodes this update reaches cannot be counted.',
+  'admin.updates.reachIncomplete':
+    'The node list is incomplete. Load the remaining nodes to check the total and find the current batch.',
+  'admin.updates.moreNodes': 'Load more nodes',
   'admin.updates.reachScope':
     'Nodes that are offline, not published or still enrolling are included; an offline node updates when it next connects, and a node still enrolling updates once it has enrolled. A node added after the update starts gets this release on its first sync but is not counted in this update.',
   'admin.updates.keeps':
     "An update changes only the node's software: it keeps each node's identity and publication setting, and it does not reset members' usage.",
   'admin.updates.runReasonLabel': 'Reason for this update',
   'admin.updates.retryReasonLabel': 'Reason for retrying',
+  'admin.updates.releasesIncomplete':
+    'Only part of the release list is shown. Other approved releases may be available.',
+  'admin.updates.moreReleases': 'Load more releases',
   'admin.updates.noApprovedRelease':
     'No release is approved yet, so there is nothing to update the nodes to.',
   'admin.updates.acceptedBanner':

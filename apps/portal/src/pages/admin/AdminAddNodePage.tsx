@@ -4,10 +4,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient, type EnrollmentCreateResponse, type NodeSummary } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n } from '../../i18n';
-import { pageQuery, readAllPages } from '../../lib/allPages';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { useCopyText } from '../../lib/copyText';
 import { formatLocaleWithUtc } from '../../lib/datetime';
 import { loadRetry } from '../../lib/loadRetry';
+import { useContinuableList } from './AdminFleetUpdatesPage';
 
 // The contract's limits on expires_in_seconds: one minute to 30 days.
 const MIN_EXPIRY_SECONDS = 60;
@@ -47,10 +48,9 @@ export function AdminAddNodePage(): React.ReactElement {
   const [expiresHours, setExpiresHours] = useState(defaultExpiryHours('preinstalled'));
   const [notes, setNotes] = useState('');
 
-  const groupsQuery = useQuery({
-    queryKey: ['admin', 'groups'],
-    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
-  });
+  const groupsQuery = useContinuableList(['admin', 'groups'], (cursor) =>
+    apiClient.listAdminGroups(pageQuery(cursor)),
+  );
   const groups = groupsQuery.data?.items ?? [];
 
   // Control accepts a reinstall only for a node whose installs are all
@@ -62,18 +62,33 @@ export function AdminAddNodePage(): React.ReactElement {
         apiClient.listNodes({ lifecycle_state: 'revoked', ...pageQuery(cursor) }),
       ),
   });
-  const revokedNodes = revokedQuery.data?.items ?? [];
+  const listedNodes = revokedQuery.data?.items ?? [];
+  const listedTarget = listedNodes.find((node) => node.node_id === target);
+  // The linked node can be older than the bounded list of revoked nodes.
+  // Keep the link selected on a failed lookup until the operator chooses otherwise.
+  const lookupTarget = target !== '' && !listedTarget && listCutShort(revokedQuery.data);
+  const linkedQuery = useQuery({
+    queryKey: ['admin', 'node', target],
+    queryFn: () => apiClient.getNode(target),
+    enabled: lookupTarget,
+  });
+  const linked =
+    lookupTarget && linkedQuery.isSuccess && !linkedQuery.isFetching
+      ? linkedQuery.data.data
+      : undefined;
+  const linkedTarget = linked?.node_id === target ? linked : undefined;
   const reinstallNode =
-    target === '' ? undefined : revokedNodes.find((n) => n.node_id === target);
+    listedTarget ??
+    (linkedTarget?.lifecycle_state === 'revoked' ? linkedTarget : undefined);
+  const revokedNodes =
+    reinstallNode && !listedTarget ? [...listedNodes, reinstallNode] : listedNodes;
+  const targetUnread =
+    target !== '' && (!revokedQuery.data || (lookupTarget && !linkedTarget));
   const requestedUnavailable =
     requestedNodeId !== '' &&
     target === requestedNodeId &&
-    revokedQuery.data !== undefined &&
-    reinstallNode === undefined;
-  // Until the list is read, a node chosen by a link stays chosen and the form
-  // cannot be sent, so the code is never made for a new node by mistake.
-  const targetUnread =
-    target !== '' && reinstallNode === undefined && revokedQuery.data === undefined;
+    !targetUnread &&
+    !reinstallNode;
   const reinstalling = reinstallNode !== undefined || targetUnread;
   const nodeLabel = (node: NodeSummary): string => {
     const name = node.name ?? t('admin.nodes.noName');
@@ -95,7 +110,11 @@ export function AdminAddNodePage(): React.ReactElement {
   // Whether that code reinstalls an existing node, which may still hold its
   // earlier installation and then uses the installer's reenroll command.
   const [createdForReinstall, setCreatedForReinstall] = useState(false);
-  const tokenCopy = useCopyText();
+  const token =
+    createdEnrollment?.secret_available && createdEnrollment.token?.trim()
+      ? createdEnrollment.token
+      : null;
+  const [issuing, setIssuing] = useState(false);
   const bannerHeadingRef = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -109,11 +128,12 @@ export function AdminAddNodePage(): React.ReactElement {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (expiry === 'invalid' || targetUnread) {
+    if (issuing || expiry === 'invalid' || targetUnread) {
       return;
     }
     setError(null);
-    tokenCopy.reset();
+    setIssuing(true);
+    setCreatedEnrollment(null);
     try {
       // A reinstall keeps the node's own name, region and groups; control
       // changes none of them, so the form sends only the node.
@@ -138,12 +158,9 @@ export function AdminAddNodePage(): React.ReactElement {
       setCreatedForReinstall(reinstallNode !== undefined);
     } catch (err) {
       setError(err);
+    } finally {
+      setIssuing(false);
     }
-  };
-
-  const handleCopy = async () => {
-    if (!createdEnrollment?.token) return;
-    await tokenCopy.copy(createdEnrollment.token);
   };
 
   return (
@@ -157,7 +174,24 @@ export function AdminAddNodePage(): React.ReactElement {
 
       <ApiErrorAlert error={error} testId="create-enrollment-error" />
 
-      {createdEnrollment && (
+      {createdEnrollment && !token && (
+        <section className="card" data-testid="enrollment-replay">
+          <h2 tabIndex={-1} ref={bannerHeadingRef}>
+            {t('admin.enrollment.oneTime.replayTitle')}
+          </h2>
+          <p>{t('admin.enrollment.oneTime.replayHelp')}</p>
+          <Link
+            to={`/admin/enrollments/${createdEnrollment.enrollment.enrollment_id}`}
+            data-testid="navigate-enrollment-status-link"
+            onClick={() => setCreatedEnrollment(null)}
+          >
+            {t('admin.enrollment.oneTime.replayStatus')}{' '}
+            {createdEnrollment.enrollment.enrollment_id}
+          </Link>
+        </section>
+      )}
+
+      {createdEnrollment && token && (
         <section
           className="card"
           style={{ borderColor: 'var(--color-warning)', borderWidth: '2px' }}
@@ -184,40 +218,15 @@ export function AdminAddNodePage(): React.ReactElement {
             }}
             data-testid="one-time-token-value"
           >
-            {createdEnrollment.token}
+            {token}
           </div>
 
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              data-testid="copy-enrollment-token-btn"
-              onClick={() => void handleCopy()}
-            >
-              {tokenCopy.state === 'copied'
-                ? t('common.copied')
-                : t('admin.enrollment.oneTime.copyBtn')}
-            </button>
-
-            <Link
-              to={`/admin/enrollments/${createdEnrollment.enrollment.enrollment_id}`}
-              className="btn btn-secondary"
-              data-testid="navigate-enrollment-status-link"
-              onClick={() => setCreatedEnrollment(null)}
-            >
-              {t('admin.enrollment.oneTime.viewStatusBtn')}
-            </Link>
-          </div>
-          {tokenCopy.state === 'failed' && (
-            <div
-              className="alert alert-warning"
-              role="alert"
-              style={{ marginTop: '0.75rem' }}
-              data-testid="copy-enrollment-token-failed"
-            >
-              {t('admin.enrollment.oneTime.copyFailed')}
-            </div>
-          )}
+          <EnrollmentCodeActions
+            key={createdEnrollment.enrollment.enrollment_id}
+            enrollmentId={createdEnrollment.enrollment.enrollment_id}
+            token={token}
+            onHide={() => setCreatedEnrollment(null)}
+          />
 
           {/* How the code reaches the node: never on a command line (§18.2). */}
           <div style={{ marginTop: '1rem' }} data-testid="one-time-enrollment-use">
@@ -283,13 +292,17 @@ export function AdminAddNodePage(): React.ReactElement {
             >
               {t('admin.enrollment.form.targetHint')}
             </div>
-            {revokedQuery.isLoading && (
+            {(revokedQuery.isLoading || (lookupTarget && linkedQuery.isFetching)) && (
               <div role="status">{t('admin.enrollment.form.targetLoading')}</div>
             )}
             <ApiErrorAlert
-              error={revokedQuery.error}
+              error={lookupTarget ? linkedQuery.error : revokedQuery.error}
               testId="enr-target-error"
-              onRetry={loadRetry(revokedQuery.error, revokedQuery.refetch)}
+              onRetry={
+                lookupTarget
+                  ? loadRetry(linkedQuery.error, linkedQuery.refetch)
+                  : loadRetry(revokedQuery.error, revokedQuery.refetch)
+              }
             />
             {requestedUnavailable && (
               <div
@@ -413,7 +426,25 @@ export function AdminAddNodePage(): React.ReactElement {
               {groupsQuery.isLoading && (
                 <div role="status">{t('admin.enrollment.form.groupsLoading')}</div>
               )}
-              {groupsQuery.data && groups.length === 0 && (
+              {groupsQuery.incomplete && (
+                <div>
+                  <p>{t('admin.enrollment.form.groupsIncomplete')}</p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    data-testid="enr-groups-more"
+                    disabled={groupsQuery.isFetching}
+                    onClick={() => void groupsQuery.loadMore()}
+                  >
+                    {t(
+                      groupsQuery.restart
+                        ? 'common.retry'
+                        : 'admin.enrollment.form.moreGroups',
+                    )}
+                  </button>
+                </div>
+              )}
+              {groupsQuery.data && !groupsQuery.incomplete && groups.length === 0 && (
                 <div data-testid="enr-no-groups">
                   {t('admin.enrollment.form.noGroups')}{' '}
                   <Link to="/admin/groups">{t('nav.admin.groups')}</Link>
@@ -455,12 +486,62 @@ export function AdminAddNodePage(): React.ReactElement {
             type="submit"
             className="btn btn-primary"
             data-testid="create-enrollment-submit-btn"
-            disabled={targetUnread}
+            disabled={issuing || targetUnread}
           >
             {t('admin.enrollment.form.submitBtn')}
           </button>
         </form>
       </section>
     </div>
+  );
+}
+
+// The copy result belongs to this enrollment. Unmounting it also detaches
+// any clipboard write still waiting for the browser.
+function EnrollmentCodeActions({
+  token,
+  enrollmentId,
+  onHide,
+}: {
+  token: string;
+  enrollmentId: string;
+  onHide: () => void;
+}) {
+  const { t } = useI18n();
+  const tokenCopy = useCopyText();
+  return (
+    <>
+      <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          data-testid="copy-enrollment-token-btn"
+          onClick={() => void tokenCopy.copy(token)}
+        >
+          {tokenCopy.state === 'copied'
+            ? t('common.copied')
+            : t('admin.enrollment.oneTime.copyBtn')}
+        </button>
+
+        <Link
+          to={`/admin/enrollments/${enrollmentId}`}
+          className="btn btn-secondary"
+          data-testid="navigate-enrollment-status-link"
+          onClick={onHide}
+        >
+          {t('admin.enrollment.oneTime.viewStatusBtn')}
+        </Link>
+      </div>
+      {tokenCopy.state === 'failed' && (
+        <div
+          className="alert alert-warning"
+          role="alert"
+          style={{ marginTop: '0.75rem' }}
+          data-testid="copy-enrollment-token-failed"
+        >
+          {t('admin.enrollment.oneTime.copyFailed')}
+        </div>
+      )}
+    </>
   );
 }
