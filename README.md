@@ -4,22 +4,95 @@
 
 [Project website](https://ted-h-com.github.io/Freedom-VPN/en/) · [專案網站](https://ted-h-com.github.io/Freedom-VPN/) · [Delivery guide](docs/DELIVERY.en.md)
 
-**Your nodes. Your VPN service.**
+**[Download v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)** · [Latest release](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [Verify a download](packaging/distribution/VERIFY.md) · [Changelog](CHANGELOG.md)
 
-Freedom VPN is an open-source platform for teams building a membership-based VPN
-on their own infrastructure. It brings subscriptions, devices, usage and Ubuntu
-exit nodes across locations into one place, using self-hosted NetBird and its
-official apps for VPN connections.
+Freedom VPN is an open-source platform for running a membership-based VPN on
+your own hosts. Self-hosted NetBird coordinates connections. Freedom VPN manages
+subscriptions, devices, usage and Ubuntu exit nodes.
 
-- **Members** review subscriptions, manage devices and track usage in the portal,
-  then connect through the official NetBird app.
-- **Administrators** choose exits for each group and see which members connected,
-  which devices transferred data and which exit reported the latest transfer.
-- **Operators** enroll and maintain nodes through shared deployment, update and
-  recovery workflows.
+## Release status
 
-NetBird provides the overlay network and connection coordination. Freedom VPN adds
-the membership, accounting, policy and node management around it.
+**v1.0.0 is the first formal release**, marked Latest on GitHub. The project
+published the software and the project site without deploying a production service,
+registering a domain or opening provider accounts. **There is no hosted
+Freedom VPN service.** Supply your own hosts, domain, identity provider and
+payment account. The six archives have no operator signature.
+The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
+remains downloadable.
+
+- **Members** can follow setup steps for their system, copy the exit name shown
+  in NetBird, and check daily usage and renewal status.
+- **Administrators** can distinguish a connection from recorded traffic, search
+  audit history by request ID and retry an individual node's failed update.
+- **Operators** get central systemd units, checks before startup and messages
+  that name the step that failed during node installation or recovery.
+
+### What the repository checks
+
+The [device activity integration test](internal/members/httpadapter/activity_integration_test.go)
+checks admin-only traffic and connection filters. The [D164 Linux isolation lab](docs/e2e/at/isolation/d164-acceptance.md)
+recorded 27 passes and 2 blocked cases. [Portal CI](.github/workflows/portal.yml)
+exercises the browser against test services. [Release dry run](.github/workflows/release.yml)
+runs `make release-checks` and a node release rehearsal. A manual run on `main`
+also schedules native checks of command help, CLI versions and UI files.
+Check the run for the exact commit to see which jobs passed.
+
+### What operators still need to measure
+
+- **Not yet measured on real devices** — Windows, macOS, iOS and Android sign-in,
+  exit selection, traffic, network changes and DNS failover (AT01, AT09, AT21).
+  Member IPv6 (AT11) and the full set of crash, reboot, NetBird and updater
+  transitions (AT13) still need testing.
+- **Hardware and networks** — Test Ubuntu 24.04 LTS on physical amd64 and arm64
+  hosts, including double NAT, direct and relay paths, MTU and capacity under
+  load (AT05, AT09, AT23). Cross-compilation and emulation cannot establish
+  throughput. Clock rollback (AT29) needs a guest with an independent clock.
+- **Deployment** — Validate your IdP and MFA, domains and TLS, payment sandbox
+  (AT03, AT04), commercially licensed DNS threat feed (AT22), DNS lists and operating
+  parameters. A production deployment with your providers is not yet measured.
+
+Exit isolation applies to forwarded traffic. It provides no device kill switch
+or control over local Wi-Fi or LAN traffic. If the VPN route drops, the device
+may use its ordinary connection. Private DNS or DNS over HTTPS can bypass
+resolver policy. Freedom VPN does no TLS interception. See the
+[delivery guide](docs/DELIVERY.en.md#verification-scope-and-known-limits)
+and [member guide](docs/handover/member-guide.md) for limits and test steps.
+
+## Download and verify
+
+Choose an archive and `SHA256SUMS` from [v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0).
+Linux includes the API, worker, tools, units and portal. Each desktop ZIP
+contains the official NetBird 0.82.0 installer and `START.txt`.
+
+| System | amd64 | arm64 |
+|---|---|---|
+| Linux | `freedom-vpn-server-linux-amd64.tar.gz` | `freedom-vpn-server-linux-arm64.tar.gz` |
+| Windows | `freedom-vpn-client-windows-amd64.zip` | `freedom-vpn-client-windows-arm64.zip` |
+| macOS | `freedom-vpn-client-darwin-amd64.zip` | `freedom-vpn-client-darwin-arm64.zip` |
+
+**There is no operator signing key for this release.**
+Check the GitHub Actions build record against the release commit. In the
+download directory, run the first command with GNU coreutils. Require `OK`
+beside your exact filename. If the workflow provides a build provenance
+attestation, run the second command with `<file>` replaced by that filename.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify <file> --repo TED-H-com/Freedom-VPN
+```
+
+Stop on a mismatch. A checksum alone cannot identify the publisher.
+For your own distribution, follow the [verification guide](packaging/distribution/VERIFY.md)
+to stage all six files and the list at the matching revision. Sign the list
+offline with your own key, substituting your paths.
+
+```sh
+FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers FVPN_DISTRIBUTION_SIGNING_KEY=/etc/fvpn/offline/distribution make release-sign
+```
+
+Give recipients your OpenSSH allowed-signers file with the public key out of band.
+They can then run `make release-verify`. Exit nodes have a
+[separate signed update process](docs/updates/release-process.md).
 
 ## What it does
 
@@ -41,24 +114,24 @@ the membership, accounting, policy and node management around it.
 | ![Node list with control link, datapath, policy, isolation and update state for each exit](apps/portal/docs/screenshots/admin-nodes.png) | ![Member usage page with recorded usage and a fair-use speed adjustment in effect](apps/portal/docs/screenshots/member-usage-throttled.png) |
 
 The portal ships in English and Traditional Chinese. These captures show the Traditional Chinese interface in the
-portal's mock mode with test data; the identity switcher in the header exists only in that mode. More are in
+portal's mock mode with test data. The identity switcher in the header exists only in that mode. More are in
 [`apps/portal/docs/screenshots`](apps/portal/docs/screenshots).
 
 ## Connect with the official app
 
 For a configured service, your operator supplies the member portal and NetBird
-management URLs. The portal manages your account; the app handles the VPN connection.
+management URLs. The portal manages your account. The app handles the VPN connection.
 
 1. **Sign in to the member portal.** Confirm active service access, your device
    allowance and the exits available to you.
 2. **Set up NetBird.** Install the official app version listed in the
    [member guide](docs/handover/member-guide.md), set its **Management URL** to your
-   operator's address, and sign in with the same identity used in the portal.
+   operator's address from **Getting Started**, and sign in with the same identity used in the portal.
 3. **Check device authorization.** Return to the portal's device list and wait for
    the device to show **authorized**. Authorization is automatic when identity,
-   membership and device allowance checks pass; contact the operator if it stays pending.
+   membership and device allowance checks pass. Contact the operator if it stays pending.
 4. **Choose an exit.** Manually select an available exit in NetBird to send traffic
-   through it. Use the portal to review usage and fair-use status.
+   through it. **Available Exits** lists the name to look for in the app.
 
 See the [member guide](docs/handover/member-guide.md) for platform-specific setup
 and DNS settings, and the [version matrix](docs/netbird/VERSIONS.md) for app versions.
@@ -79,7 +152,7 @@ flowchart LR
     Exit == Member traffic ==> Internet[Internet]
 ```
 
-The control plane manages identity, configuration and accounting; ordinary member
+The control plane manages identity, configuration and accounting. Ordinary member
 traffic travels through the selected exit. Each exit runs the node agent and
 updater, with nftables and traffic control for enforcement. The
 [product specification](docs/spec/PROJECT_SPEC.zh-TW.md) (Traditional Chinese)
@@ -108,9 +181,9 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 
 The response can include `member_display_name`, `last_peer_connected_at` and
 `last_traffic` with `interval_end` and `node_id`. Times use UTC. Keep the
-same filters when following a cursor. Member responses remain unchanged.
-The worker retains one latest positive timestamp per device. It records no
-browsing destinations.
+same filters when following a cursor. These fields are for administrators only.
+The worker retains the latest positive observation time per device. It records
+no browsing destinations.
 
 ### Local measurements
 
@@ -119,72 +192,118 @@ both the API request and its cache key. If authorization fails because of
 membership or device limits, the audit uses the peer from the original device
 lookup, saving one database query per denial.
 
-The portal reuses a date formatter for each language. Formatting 100 timestamps
+Both builds used the same Vite production settings. The browser loads only
+the member entry script at first. It loads `AdminRoutes` after administrator
+authorization. The larger admin
+file includes the expanded screens and both language dictionaries.
+
+| JavaScript | #725 bytes | v1.0.0 bytes | #725 gzip bytes | v1.0.0 gzip bytes |
+|---|---:|---:|---:|---:|
+| Initial member script | 452,323 | 430,562 | 139,664 | 133,212 |
+| AdminRoutes | 195,361 | 453,091 | 40,562 | 107,582 |
+
+The portal reuses a date formatter for each language. In the
+[#725 benchmark](https://github.com/TED-H-com/Freedom-VPN/pull/725), formatting 100 timestamps
 took **0.089 ms**, down from **2.43 ms** (median of 21 local runs alternating
 English and Traditional Chinese on Node.js 24.23.0). This measures formatting
 alone and excludes page rendering and network time.
 
-The member entry script went from 645,503 to **452,323 bytes**. The browser
-loads 195,361 bytes of admin code separately when needed. Discovering peers
-took one NetBird inventory request instead of five in the local fixture.
-With 32 known peers for one member, a PostgreSQL 17 trace counted **12 pgx
-calls**, down from 136. One peer still took 12. Authorization continues to
+In the [local fixture](internal/netbird/adapter_test.go), peer discovery took
+one NetBird inventory request instead of five.
+With 32 known peers for one member, a
+[PostgreSQL 17 trace](internal/devices/discovery_budget_integration_test.go)
+counted **12 pgx calls**, down from 136. One peer still took 12. Authorization continues to
 read back group membership.
 
-## Build server and desktop release candidates
+## Build from source
 
-Start in a clean Linux checkout with Go 1.27.3, Node.js 24, npm, Python 3.11+,
-Git, Make, GNU tar and coreutils, gzip, zip and curl. The build downloads the
-official installers and checks them against pinned SHA-256 digests.
+For the **six downloadable archives**, start in a clean Linux checkout with
+Go 1.27.3, Node.js 24, npm, Python 3.11+, Git, Make, GNU tar and coreutils,
+gzip, zip and curl. Run from the repository root.
 
 ```sh
 make release-bundles
-cd "dist/distribution/$(git rev-parse HEAD)"
-sha256sum --check SHA256SUMS
 ```
 
-- **Central server** — Extract the Linux `amd64` or `arm64` tarball. Read
-  `server/START.txt` and follow the [first deployment guide](docs/handover/first-deployment.md)
-  to configure the API, worker and portal. Exit nodes have a separate
-  [signed release process](docs/updates/release-process.md).
-- **Desktop** — Open the Windows or macOS (`darwin`) ZIP for your CPU
-  (`amd64` or `arm64`). Follow `START.txt` to install the bundled official
-  NetBird 0.82.0 app. Copy the Management URL from **Getting Started** in
-  the portal, sign in and select an authorized exit.
+This runs [packaging/distribution/build.sh](packaging/distribution/build.sh).
+It builds the portal, stages the server twice with `-server`, downloads the
+official desktop installers and checks their pinned hashes. Find the archives
+and `SHA256SUMS` under `dist/distribution/<revision>/`, where `<revision>` is the
+full Git commit. Check all six there with `sha256sum --check SHA256SUMS`.
 
-### Upgrade and verify
-
-Back up the database and follow the [deployment guide](docs/handover/deploy.md).
-Use the migrator account to run `fvpn-migrate up` and then `fvpn-migrate grants`.
-Migrations `00200` and `00201` add the traffic index and latest peer observation.
-The packaged systemd units check configuration before startup. With the local
-credentials and certificates staged, run each command as its service account.
+For **one central host**, build just the Linux binaries and systemd units.
+Use `-arch arm64` for an arm64 host. The [central build script](deploy/central/build-dist.sh)
+writes a flat directory for Step 2 of the walkthrough. In this mode build
+the portal, PKI and backup tools separately.
 
 ```sh
-fvpn-control -config /etc/fvpn/control.json -check-config
-fvpn-worker -config /etc/fvpn/control.json -check-config
+bash deploy/central/build-dist.sh -arch amd64 -out dist
+(cd dist && sha256sum -c central.sha256)
 ```
 
-These checks do not open service connections or apply migrations. On a Linux
-amd64 test host, install the [release test tools](packaging/distribution/VERIFY.md),
-Chromium for Playwright and portal dependencies. Set `FVPN_TEST_DATABASE_URL`
-to a disposable PostgreSQL 17 admin DSN. From the repository root run
+## First start and upgrades
+
+1. Follow the [first deployment walkthrough](docs/handover/first-deployment.md)
+   for a central host and one exit. From an archive, read `server/START.txt` and
+   run `sha256sum -c central.sha256` inside `server/`. Use `bin/` and `systemd/`
+   for the programs and units. Serve `portal/` at the HTTPS origin root.
+2. Prepare the `fvpn` account, PostgreSQL 17, backups, vault, certificates,
+   NetBird, identity and payment settings. The bundled units use a [staging vault](docs/handover/first-deployment.md#what-this-walkthrough-does-not-cover)
+   with no protection against rollback of the whole vault.
+   Before an upgrade, back up the database. As the migrator, run `fvpn-migrate up`
+   then `fvpn-migrate grants`. Migrations `00200` and `00201` cover device activity.
+   `00202` stores the portal return path for sign-in.
+3. Adapt the [control](docs/control/config.example.json), [member](docs/members/config.example.json),
+   [DNS](docs/dns/config.example.json) and [usage](docs/usage/usage-config.example.json)
+   examples. Use [deployment §6](docs/handover/deploy.md#6-central-configuration-files-d-026-d-045)
+   for all six files under `/etc/fvpn/`, including `nodes.json` and `policies.json`.
+   Replace test settings and follow Step 10 for file ownership and permissions.
+
+Before starting either service, run these checks as `fvpn` from `/etc/fvpn/`.
+Use the environment from each [shipped unit](deploy/central/systemd).
+
+```sh
+fvpn-control -version
+fvpn-worker -version
+FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url \
+  fvpn-control -config /etc/fvpn/control.json -check-config
+FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 \
+  fvpn-worker -config /etc/fvpn/control.json -check-config
+```
+
+`-version` prints the build and commit. `-check-config` checks settings and local
+files offline. Both units repeat it before startup. Repeat the last two commands
+with `-check-connections` in place of `-check-config` to check the database, plan
+prices and listening addresses. Control also checks identity discovery. The
+worker checks NetBird groups, active threat feeds and release origins.
+Neither mode applies migrations. Stop on any error.
+
+After checks pass, follow [Step 12](docs/handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
+to remove NetBird's default policy, run `systemctl daemon-reload`, start control
+and check its `/readyz` response. With control running, enable both units and
+start the worker on the central host.
+
+```sh
+systemctl enable --now fvpn-control.service fvpn-worker.service
+```
+
+Check worker readiness and both services' fair-use mode as in Step 12 before
+publishing an exit.
+
+### Test a local build
+
+On Linux amd64 install the [release test tools](packaging/distribution/VERIFY.md),
+Playwright Chromium and portal dependencies. Set `FVPN_TEST_DATABASE_URL` to a
+test-only PostgreSQL 17 admin DSN. From the repository root run
 
 ```sh
 make release-checks release-platforms release-sign-test release-e2e
 ```
 
-The browser suite runs against the extracted Linux amd64 services and portal.
-QEMU checks the arm64 configuration commands. Local archive verification for
-the same 325 MiB set fell from 2.58 to 1.44 seconds and peak memory from
-46,840 to 20,364 KiB (medians of three paired runs).
-
-The manual **Release dry run** on `main` stages six candidates and schedules
-native smoke checks. The test signatures are disposable. Follow the
-[offline signing and verification guide](packaging/distribution/VERIFY.md)
-before distribution. It also shows how to check the installed NetBird CLI,
-daemon and management connection after desktop sign-in. Test exit traffic
-separately with an authorized account.
+The tests inspect desktop executables, exercise arm64 commands under QEMU and
+run browser tests against the extracted Linux amd64 services and portal.
+Signing tests use disposable keys. Check the installed NetBird client and
+exit traffic separately as described in the [verification guide](packaging/distribution/VERIFY.md).
 
 ## Start here
 
@@ -200,26 +319,11 @@ separately with an authorized account.
 | Back up and recover | [Restore drill](docs/handover/restore-drill.md) |
 | Develop against the API | [API contracts](docs/contracts/README.md) |
 
-## Project status and support
-
-Freedom VPN is under development and validation; it is **not a production-ready
-release**. Windows, macOS, Android and iOS apps still need real-device validation.
-Linux lab results and arm64 cross-compilation do not establish platform or hardware
-support. Production identity/MFA, payment, domains/TLS, DNS lists and operating
-parameters also need configuration and verification. The
-[delivery guide](docs/DELIVERY.en.md) records the remaining work.
-
-Server-side isolation covers traffic passing through an exit; it does not provide
-an OS kill switch or control a member device's local Wi-Fi/LAN. If the VPN route is
-lost, the device may use its ordinary Internet connection. DNS protection applies
-domain policies without TLS interception. See the
-[member guide](docs/handover/member-guide.md) for connection and DNS limitations.
-
 ## Development lab
 
 Review the [lab setup](docs/e2e/README.md) and [runtime prerequisites and assigned
 port slots](docs/e2e/RUN.md) before starting. From the repository root, the documented
-bring-up, acceptance and cleanup sequence is:
+bring-up, acceptance and cleanup sequence is shown below.
 
 ```sh
 make -f mk/e2e.mk e2e-up
@@ -232,8 +336,8 @@ includes privileged node containers. Run teardown even when validation fails.
 
 ## Repository map
 
-The central API, worker and node services use Go; the portal uses TypeScript,
-React and Vite. Central state is in PostgreSQL; nodes keep durable local state
+The central API, worker and node services use Go. The portal uses TypeScript,
+React and Vite. Central state is in PostgreSQL. Nodes keep durable local state
 in SQLite. The node target is Ubuntu 24.04 LTS on amd64 and arm64.
 
 | Location | Responsibility |
@@ -248,6 +352,7 @@ in SQLite. The node target is Ubuntu 24.04 LTS on amd64 and arm64.
 
 ## Contributing
 
+See [how to contribute](CONTRIBUTING.md) and [how to report vulnerabilities privately](SECURITY.md).
 Read the [product specification](docs/spec/PROJECT_SPEC.zh-TW.md),
 [engineering contract](AGENTS.md) and [API documentation](docs/contracts/README.md)
 before changing behavior. Keep code, contracts and documentation aligned, run the
@@ -262,14 +367,14 @@ and [acceptance records](docs/e2e/README.md) retain the engineering history.
 <details>
 <summary>Recorded engineering checkpoints</summary>
 
-**Latest archived checkpoint:** [follow-up 110](docs/handover/follow-up-110.md), #700 through #713 at 52b95b21.
-**Previous archived checkpoint:** [follow-up 109](docs/handover/follow-up-109.md), #699 at 7f656dad.
+**Latest archived checkpoint** · [follow-up 110](docs/handover/follow-up-110.md), #700 through #713 at 52b95b21.
+**Previous archived checkpoint** · [follow-up 109](docs/handover/follow-up-109.md), #699 at 7f656dad.
 
 </details>
 
 ## License
 
-Apache License 2.0; see [LICENSE](LICENSE). Third-party components, including
+Apache License 2.0. See [LICENSE](LICENSE). Third-party components, including
 NetBird, retain their own licenses, recorded in the [version matrix](docs/netbird/VERSIONS.md).
 Each node release manifest points to an SPDX SBOM, the license notices of every Go module
 the node binaries compile and the matching source archive, written by `fvpn-release evidence`

@@ -4,17 +4,72 @@
 
 [專案網站](https://ted-h-com.github.io/Freedom-VPN/) · [Project website](https://ted-h-com.github.io/Freedom-VPN/en/) · [交付導覽](docs/DELIVERY.md)
 
-**以自己的節點，管理會員 VPN。**
+**[下載 v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)** · [最新版本](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [驗證下載檔](packaging/distribution/VERIFY.md) · [版本紀錄](CHANGELOG.md)
 
-Freedom VPN 是供團隊在自有基礎設施上建立會員制 VPN 的開源平台，集中管理訂閱、
-裝置、用量與不同地點的 Ubuntu 出口節點，採用自架 NetBird 與官方 App 提供 VPN 連線。
+Freedom VPN 是自架會員制 VPN 的開源平台。您可以在自己的主機上管理訂閱、
+裝置、用量與各地的 Ubuntu 出口節點，透過自架的 NetBird 協調連線。
 
-- **會員**在入口網站查看訂閱、管理裝置與掌握用量，再透過 NetBird 官方 App 連線。
-- **管理員**設定各群組可用的出口，查詢哪些會員連過線、哪些裝置有流量，以及最近由哪個出口回報。
-- **維運者**依同一套部署、更新與復原流程，註冊及維護節點。
+## 發行狀態
 
-NetBird 提供覆疊網路與連線協調；Freedom VPN 在此基礎上加入會員、帳務、政策
-與節點管理。
+**v1.0.0 是首個正式版**，GitHub 標示為 Latest。本次上線範圍為 GitHub Release
+及專案網站。**專案沒有提供代管 VPN 服務**，也沒有部署正式環境、申請帳號或註冊網域。
+請自備主機、網域、身分驗證服務與金流帳號。
+六個壓縮檔均未經營運者簽署。已由正式版取代的
+[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。
+
+- **會員**可依自己的作業系統查看設定步驟、複製 NetBird 顯示的出口名稱，並查詢每日用量與續訂狀態。
+- **管理員**可分開查詢連線與流量紀錄、依請求 ID 搜尋稽核紀錄，並針對更新失敗的單一節點重試。
+- **維運者**可直接使用隨附的中央服務 systemd 單元，啟動前先檢查設定與連線。節點安裝或回復失敗時，訊息會指出出錯的步驟。
+
+### 專案已檢查的範圍
+
+[裝置活動整合測試](internal/members/httpadapter/activity_integration_test.go)檢查後台專用的流量與連線篩選。
+[D164 Linux 隔離實驗](docs/e2e/at/isolation/d164-acceptance.md)記錄 27 項通過、2 項待驗。
+[Portal CI](.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
+[Release dry run](.github/workflows/release.yml)執行 `make release-checks` 及節點發行演練。
+在 `main` 手動執行時，還會排程在各平台檢查指令說明、CLI 版本與介面程式檔。
+各項結果以該次提交的工作流程紀錄為準。
+
+### 營運者仍須實測的項目
+
+- **會員裝置** — Windows、macOS、iOS 與 Android 的登入、選擇出口、流量轉送、切換網路與 DNS 備援仍待真機實測（AT01、AT09、AT21）。會員端 IPv6 處理（AT11），以及當機、重新開機、NetBird 異常與更新期間的完整故障切換情境（AT13）也尚未驗完。
+- **硬體與網路** — 請在 amd64 與 arm64 實體主機上以 Ubuntu 24.04 LTS 測試雙重 NAT、直連、中繼、MTU 與負載下的容量（AT05、AT09、AT23）。交叉編譯與模擬執行無法證明實際吞吐量。時鐘回撥測試（AT29）需要時鐘獨立的虛擬機。
+- **部署環境** — 請驗證自己的身分提供者與多因素驗證、網域與 TLS、金流沙盒（AT03、AT04）、取得授權的 DNS 威脅情資（AT22）、DNS 清單與營運參數。使用自選供應商的正式環境仍待實測。
+
+出口隔離僅處理經節點轉送的流量，不提供裝置端的斷線保護（kill switch），也不控制本機 Wi-Fi 或區域網路。
+VPN 路由中斷時，裝置可能改走原有的網際網路連線。私人 DNS 或 DNS over HTTPS 可能繞過網域政策。
+Freedom VPN 不攔截解密 TLS 流量。限制與驗證步驟詳見[交付導覽](docs/DELIVERY.md#驗證範圍與已知限制)及[會員指南](docs/handover/member-guide.md)。
+
+## 下載與驗證
+
+請至 [v1.0.0 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)下載對應的壓縮檔與
+`SHA256SUMS`。Linux 套件包含 API、Worker、維運工具、服務單元與入口網站。
+桌面端 ZIP 內附 NetBird 0.82.0 官方安裝程式及 `START.txt`。
+
+| 系統 | amd64 | arm64 |
+|---|---|---|
+| Linux | `freedom-vpn-server-linux-amd64.tar.gz` | `freedom-vpn-server-linux-arm64.tar.gz` |
+| Windows | `freedom-vpn-client-windows-amd64.zip` | `freedom-vpn-client-windows-arm64.zip` |
+| macOS | `freedom-vpn-client-darwin-amd64.zip` | `freedom-vpn-client-darwin-arm64.zip` |
+
+**本次發行沒有營運者簽章金鑰。** 請先核對 GitHub Actions 建置紀錄
+與發行標籤對應的提交版本。在下載目錄用 GNU coreutils 執行第一行，確認下載的檔名旁顯示 `OK`。
+工作流程若提供建置來源證明，請將 `<file>` 換成下載的檔名後執行第二行。
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify <file> --repo TED-H-com/Freedom-VPN
+```
+
+核對失敗請停止安裝。單靠雜湊值無法確認發布者身分。若要自行分發，請依[驗證指南](packaging/distribution/VERIFY.md)
+在同一版本的專案目錄備妥六個壓縮檔與清單。將下列路徑換成自己的檔案位置，在離線環境用專用私鑰簽署清單。
+
+```sh
+FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers FVPN_DISTRIBUTION_SIGNING_KEY=/etc/fvpn/offline/distribution make release-sign
+```
+
+請另透過可信管道交付含有營運者公鑰的 OpenSSH allowed-signers 檔，讓接收者執行
+`make release-verify`。出口節點另走[簽章更新流程](docs/updates/release-process.md)。
 
 ## 提供哪些功能
 
@@ -35,7 +90,7 @@ NetBird 提供覆疊網路與連線協調；Freedom VPN 在此基礎上加入會
 | 節點列表 | 用量與公平使用 |
 | ![節點列表：各出口的控制連線、資料路徑、政策隔離與更新狀態](apps/portal/docs/screenshots/admin-nodes.png) | ![會員用量頁：已記錄的用量與生效中的公平使用調速](apps/portal/docs/screenshots/member-usage-throttled.png) |
 
-入口網站提供繁體中文與英文介面。以上畫面取自入口網站的模擬模式與測試資料；頁首的身分切換只存在於該模式。
+入口網站提供繁體中文與英文介面。以上畫面取自入口網站的模擬模式與測試資料。頁首的身分切換只存在於該模式。
 更多畫面見 [`apps/portal/docs/screenshots`](apps/portal/docs/screenshots)。
 
 ## 使用官方 App 連線
@@ -45,14 +100,14 @@ NetBird 提供覆疊網路與連線協調；Freedom VPN 在此基礎上加入會
 
 1. **登入會員入口。** 確認有效的服務資格、裝置額度與可使用的出口。
 2. **設定 NetBird。** 依[會員指南](docs/handover/member-guide.md)安裝指定版本的官方
-   App，將 **Management URL（管理伺服器網址）** 設為營運人員提供的位址，並使用
+   App，將 **Management URL（管理伺服器網址）** 設為「開始使用」頁面提供的位址，並使用
    與會員入口相同的身分登入。
 3. **確認裝置授權。** 回到入口網站的裝置清單，等待狀態顯示為 **authorized（已授權）**。
-   身分、會員資格與裝置額度檢查通過後，系統會自動授權；若持續待處理，請聯絡營運人員。
+   身分、會員資格與裝置額度檢查通過後，系統會自動授權。若持續待處理，請聯絡營運人員。
 4. **選擇出口。** 在 NetBird 手動選擇可使用的出口，讓流量經由該節點轉送。
-   回到會員入口即可查看用量與公平使用狀態。
+   「可用出口」頁面列出每個出口在 App 內的名稱。
 
-各平台安裝及 DNS 設定詳見[會員指南](docs/handover/member-guide.md)；
+各平台安裝及 DNS 設定詳見[會員指南](docs/handover/member-guide.md)。
 App 版本列於[版本表](docs/netbird/VERSIONS.md)（英文）。
 
 ## 架構如何運作
@@ -71,7 +126,7 @@ flowchart LR
     Exit == 會員流量 ==> Internet[網際網路]
 ```
 
-控制平台管理身分、設定與帳務；一般會員流量經由選定的出口轉送。每個出口執行
+控制平台管理身分、設定與帳務。一般會員流量經由選定的出口轉送。每個出口執行
 Node Agent 與 Updater，並透過 nftables 和流量控制執行政策。
 [產品規格](docs/spec/PROJECT_SPEC.zh-TW.md) 說明完整架構。
 
@@ -96,7 +151,7 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 
 回應可包含 `member_display_name`、`last_peer_connected_at` 與 `last_traffic`，
 後者含 `interval_end` 和 `node_id`。時間採 UTC。沿用游標時請維持相同篩選條件。
-會員端回應維持原樣。Worker 每台裝置只保留最近一次連線觀測時間，沒有新增瀏覽目的地紀錄。
+這些欄位僅供管理員查閱。Worker 每台裝置只保留最近一次連線觀測時間，沒有新增瀏覽目的地紀錄。
 
 ### 本機量測
 
@@ -104,61 +159,97 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 若會員資格或裝置額度不符，拒絕授權的稽核紀錄會沿用第一次查到的裝置識別資料，
 每次拒絕可省下一次資料庫查詢。
 
-入口網站依語系重用日期格式化工具。處理 100 筆時間戳記的中位數從 **2.43 毫秒**
+兩次建置採用相同的 Vite 正式環境設定。網頁一開始只載入會員入口程式。管理員通過授權後才會載入 `AdminRoutes`。
+後台程式包含擴充的管理畫面與中英文兩套介面文字，因此檔案變大。
+
+| JavaScript | #725 位元組 | v1.0.0 位元組 | #725 gzip 位元組 | v1.0.0 gzip 位元組 |
+|---|---:|---:|---:|---:|
+| 會員入口初始程式 | 452,323 | 430,562 | 139,664 | 133,212 |
+| AdminRoutes | 195,361 | 453,091 | 40,562 | 107,582 |
+
+入口網站依語系重用日期格式化工具。在 [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725) 的本機測試中，處理 100 筆時間戳記的中位數從 **2.43 毫秒**
 降至 **0.089 毫秒**。這是本機 Node.js 24.23.0 交替使用繁中與英文的 21 輪測量結果，
 只計算格式化時間，未計入畫面繪製與網路延遲。
 
-會員入口初始 JavaScript 從 645,503 降至 **452,323 位元組**，另有 195,361 位元組的
-管理介面程式碼按需載入。在本機測試中，取得 NetBird 裝置清單的請求從 5 次降至 1 次。
-同一會員有 32 台已知裝置時，PostgreSQL 17 實測的 pgx 呼叫從 136 次降至 **12 次**，
+在[本機測試](internal/netbird/adapter_test.go)中，取得 NetBird 裝置清單的請求從 5 次降至 1 次。
+同一會員有 32 台已知裝置時，[PostgreSQL 17 實測](internal/devices/discovery_budget_integration_test.go)的 pgx 呼叫從 136 次降至 **12 次**，
 只有 1 台時維持 12 次。授權流程仍會重新核對群組。
 
-## 建置中央服務與桌面端候選版
+## 從原始碼建置
 
-在乾淨的 Linux 工作目錄執行以下指令。建置需要 Go 1.27.3、Node.js 24、npm、
-Python 3.11 以上、Git、Make、GNU tar、coreutils、gzip、zip 和 curl。建置程式會下載官方
-安裝檔，並比對預先記錄的 SHA-256。
+若要**建置全部六個發行檔**，請在乾淨的 Linux 工作目錄準備 Go 1.27.3、Node.js 24、
+npm、Python 3.11 以上、Git、Make、GNU tar、coreutils、gzip、zip 和 curl，並在專案根目錄執行下列指令。
 
 ```sh
 make release-bundles
-cd "dist/distribution/$(git rev-parse HEAD)"
-sha256sum --check SHA256SUMS
 ```
 
-- **中央服務** — 解開 Linux `amd64` 或 `arm64` 封存檔。閱讀 `server/START.txt`，
-  按[首次部署指南](docs/handover/first-deployment.md)設定 API、Worker 與入口網站。
-  出口節點另走[簽章發行流程](docs/updates/release-process.md)。
-- **桌面端** — 選擇符合 CPU（`amd64` 或 `arm64`）的 Windows 或 macOS（`darwin`）
-  ZIP，依 `START.txt` 安裝內附的 NetBird 0.82.0 官方 App。從會員入口的「開始使用」
-  複製管理伺服器網址，填入 Management URL，登入後手動選擇獲授權的出口。
+這會執行 [packaging/distribution/build.sh](packaging/distribution/build.sh)，建置入口網站、
+以 `-server` 分別準備兩種架構的伺服器套件，並下載官方桌面端安裝程式、比對預先記錄的雜湊值。
+六個壓縮檔及 `SHA256SUMS` 會放在 `dist/distribution/<revision>/`，其中 `<revision>` 是完整的 Git 提交雜湊值。
+在該目錄執行 `sha256sum --check SHA256SUMS` 即可核對全部檔案。
 
-### 升級與驗證
-
-先備份資料庫，依[部署指南](docs/handover/deploy.md)以遷移帳號依序執行
-`fvpn-migrate up` 與 `fvpn-migrate grants`。`00200` 和 `00201` 分別新增流量索引與裝置連線觀測表。
-套件附的 systemd 服務會在啟動前檢查設定。備妥本機金鑰與憑證後，也可用各自的服務帳號執行下列指令。
+若只要**準備一台中央主機**，可單獨建置 Linux 執行檔與 systemd 單元。arm64 主機請改用 `-arch arm64`。
+[中央服務建置指令碼](deploy/central/build-dist.sh)會將檔案放在同一層目錄，供首次部署指南步驟 2 使用。
+此模式需另行建置入口網站、PKI 與備份工具。
 
 ```sh
-fvpn-control -config /etc/fvpn/control.json -check-config
-fvpn-worker -config /etc/fvpn/control.json -check-config
+bash deploy/central/build-dist.sh -arch amd64 -out dist
+(cd dist && sha256sum -c central.sha256)
 ```
 
-上述指令不會連線到外部服務或套用資料庫遷移。在 Linux amd64 測試機安裝
-[發行驗證工具](packaging/distribution/VERIFY.md)、入口網站相依套件與 Playwright Chromium，
-將 `FVPN_TEST_DATABASE_URL` 指向可拋棄的 PostgreSQL 17 測試庫管理連線，回到專案根目錄執行
+## 首次啟動與升級
+
+1. 依[首次部署指南](docs/handover/first-deployment.md)準備一台中央主機及一個出口。若使用發行檔，
+   請先閱讀 `server/START.txt`，在 `server/` 執行 `sha256sum -c central.sha256`。
+   從 `bin/` 和 `systemd/` 安裝程式與服務單元，將 `portal/` 部署至 HTTPS 網站根目錄。
+2. 備妥 `fvpn` 帳號、PostgreSQL 17、備份、金鑰庫、憑證、NetBird、身分驗證與金流設定。
+   隨附的服務單元採用[測試環境的金鑰庫配置](docs/handover/first-deployment.md#what-this-walkthrough-does-not-cover)，無法防止整個金鑰庫回復至舊版。升級前請先備份資料庫。
+   使用遷移帳號依序執行 `fvpn-migrate up` 與 `fvpn-migrate grants`。
+   `00200` 與 `00201` 涵蓋裝置活動紀錄，`00202` 保存登入後要返回的入口網站路徑。
+3. 參考[中央服務](docs/control/config.example.json)、[會員](docs/members/config.example.json)、
+   [DNS](docs/dns/config.example.json) 與[用量](docs/usage/usage-config.example.json)設定範例，
+   依[部署指南 §6](docs/handover/deploy.md#6-central-configuration-files-d-026-d-045)備齊
+   `/etc/fvpn/` 下的六個檔案，包含 `nodes.json` 和 `policies.json`。請換掉測試值，並依步驟 10 設定檔案擁有者與權限。
+
+兩個服務都尚未啟動時，請以 `fvpn` 身分在 `/etc/fvpn/` 執行下列檢查。
+環境變數須與各自的[服務單元](deploy/central/systemd)一致。
+
+```sh
+fvpn-control -version
+fvpn-worker -version
+FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url \
+  fvpn-control -config /etc/fvpn/control.json -check-config
+FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 \
+  fvpn-worker -config /etc/fvpn/control.json -check-config
+```
+
+`-version` 顯示建置資訊與提交版本。`-check-config` 離線核對設定與本機檔案，兩個服務啟動前都會重做這項檢查。
+將最後兩道指令中的 `-check-config` 換成 `-check-connections` 再執行一次，檢查資料庫、方案價格及監聽位址。
+Control 另查身分提供者的探索文件，Worker 另查 NetBird 群組、啟用中的威脅情資與發行檔來源。
+兩種檢查都不會執行資料庫遷移。任一項失敗請先停止。
+
+檢查通過後，依[步驟 12](docs/handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
+移除 NetBird 預設政策、執行 `systemctl daemon-reload`，先啟動 Control 並確認 `/readyz` 回應正常。
+保持 Control 運作，在中央主機執行下列指令啟用兩個服務並啟動 Worker。
+
+```sh
+systemctl enable --now fvpn-control.service fvpn-worker.service
+```
+
+開放出口前，請依步驟 12 確認 Worker 已就緒，並核對兩個服務實際採用的公平使用模式。
+
+### 測試本機建置結果
+
+在 Linux amd64 安裝[發行驗證工具](packaging/distribution/VERIFY.md)、Playwright Chromium
+及入口網站相依套件。將 `FVPN_TEST_DATABASE_URL` 設為測試專用 PostgreSQL 17 管理連線字串，在專案根目錄執行下列指令。
 
 ```sh
 make release-checks release-platforms release-sign-test release-e2e
 ```
 
-瀏覽器測試直接使用解包後的 Linux amd64 服務與入口網站，QEMU 另測 arm64 設定檢查。
-以同一批 325 MiB 候選包在本機進行三組配對測試，驗證耗時中位數從 2.58 降至 1.44 秒，
-記憶體峰值中位數從 46,840 降至 20,364 KiB。
-
-在 `main` 手動執行 **Release dry run** 會備妥六個候選包，並排程各平台的原生執行檢查。
-演練使用一次性金鑰。公開發行前請依[離線簽章與驗證指南](packaging/distribution/VERIFY.md)
-簽署與驗證。指南也說明如何在桌面端登入後檢查 NetBird CLI、背景服務版本與管理連線。
-請另以獲授權的帳號選取出口並實測流量。
+測試會檢查桌面端執行檔、透過 QEMU 執行 arm64 指令，並以瀏覽器測試解壓縮後的 Linux amd64 服務與入口網站。
+簽章演練使用一次性金鑰。請另依[驗證指南](packaging/distribution/VERIFY.md)檢查已安裝的 NetBird 與出口流量。
 
 ## 從哪裡開始
 
@@ -174,22 +265,10 @@ make release-checks release-platforms release-sign-test release-e2e
 | 備份與故障復原 | [還原演練](docs/handover/restore-drill.md)（英文） |
 | 串接或開發 API | [API 契約](docs/contracts/README.md)（英文） |
 
-## 專案狀態與支援範圍
-
-Freedom VPN 仍在開發與驗證中，**尚未達到正式營運條件**。
-Windows、macOS、Android 與 iOS App 仍待真機驗收；Linux 實驗結果與 arm64
-交叉編譯不能代表平台或硬體支援已驗證。正式身分服務／MFA、付款、網域／TLS、
-DNS 清單與營運參數也需設定及驗證。待完成項目詳見[交付導覽](docs/DELIVERY.md)。
-
-伺服器端隔離管理經出口轉送的流量，不提供會員裝置的 OS kill switch，也不控制
-裝置本身的 Wi-Fi／LAN；VPN 路由中斷時，裝置可能改走原有的網際網路連線。
-DNS 防護採用網域政策，不進行 TLS 中間人解密。連線與 DNS 限制詳見
-[會員指南](docs/handover/member-guide.md)。
-
 ## 開發實驗環境
 
 執行前先閱讀[實驗環境說明](docs/e2e/README.md)及[執行條件與連接埠分配](docs/e2e/RUN.md)
-（英文）。在儲存庫根目錄，依文件執行啟動、驗收與清理：
+（英文）。在儲存庫根目錄，依序啟動、驗收與清理。
 
 ```sh
 make -f mk/e2e.mk e2e-up
@@ -202,7 +281,7 @@ Docker 實驗環境使用測試身分、付款替身與政策設定，並包含�
 
 ## 儲存庫導覽
 
-中央 API、Worker 與節點服務使用 Go；入口網站使用 TypeScript、React 和 Vite。
+中央 API、Worker 與節點服務使用 Go。入口網站使用 TypeScript、React 和 Vite。
 中央狀態存於 PostgreSQL，節點以 SQLite 保存本機持久狀態。節點目標環境為
 Ubuntu 24.04 LTS 的 amd64 與 arm64。
 
@@ -218,6 +297,7 @@ Ubuntu 24.04 LTS 的 amd64 與 arm64。
 
 ## 參與開發
 
+請參閱[參與開發指南](CONTRIBUTING.md)與[私密通報資安漏洞的方式](SECURITY.md)。
 變更行為前，請先閱讀[產品規格](docs/spec/PROJECT_SPEC.zh-TW.md)、
 [工程規範](AGENTS.md)與 [API 文件](docs/contracts/README.md)（後兩者為英文）。
 程式、契約與文件應同步更新，執行與變更相關的檢查，並說明結果如何驗證。
@@ -231,8 +311,8 @@ Ubuntu 24.04 LTS 的 amd64 與 arm64。
 <details>
 <summary>工程交付紀錄</summary>
 
-**最近封存的交付切點：**[follow-up 110](docs/handover/follow-up-110.md)，#700 至 #713，版本 52b95b21。
-**前次封存的交付切點：**[follow-up 109](docs/handover/follow-up-109.md)，#699，版本 7f656dad。
+**最近封存的交付切點** · [follow-up 110](docs/handover/follow-up-110.md)，#700 至 #713，版本 52b95b21。
+**前次封存的交付切點** · [follow-up 109](docs/handover/follow-up-109.md)，#699，版本 7f656dad。
 
 </details>
 

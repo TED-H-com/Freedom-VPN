@@ -2,11 +2,13 @@
 
 [English](DELIVERY.en.md) · **繁體中文** · [專案簡介](../README.zh-TW.md)
 
-Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節點與日常維運管理。
-這次收尾保留已建立的會員、計量、限速與更新功能，集中完成整合、必要修正和文件整理。
+[v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)
+是首個正式版，GitHub 標示為 Latest。本次發布軟體與專案網站，未提供代管 VPN 服務，
+也沒有部署正式主機、註冊網域或申請帳號。營運者須自備主機及各項服務帳號，自行部署 Freedom VPN 與 NetBird。
 
-**目前仍是開發與驗證版本，尚未達到正式營運條件。** 已有實作、已取得的驗證與待完成的
-實機／部署條件分列如下；功能存在不代表所有平台及故障場景均已驗收。
+本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。請依[驗證指南](../packaging/distribution/VERIFY.md)
+核對 `SHA256SUMS` 與 GitHub Actions 建置紀錄。若工作流程提供建置來源證明，請一併驗證。
+出口節點另走簽章更新流程。開放會員使用前請先查看[驗證範圍與已知限制](#驗證範圍與已知限制)。
 
 ## 現有功能與操作入口
 
@@ -28,6 +30,17 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 3. **日常操作：**管理員看 [營運指南](handover/operator-guide.md)，會員看
    [會員指南](handover/member-guide.md)；備份與故障回復依 [還原演練](handover/restore-drill.md)。
 4. **維護程式：**先讀 [工程規範](../AGENTS.md)、[API 契約](contracts/README.md) 與相關元件文件。
+
+## 發行紀錄
+
+**2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
+新增後台裝置活動篩選，減少讀取 NetBird 裝置清單與查詢資料庫的次數，並提供 Linux 伺服器套件與 NetBird 桌面端官方安裝程式。
+[#726](https://github.com/TED-H-com/Freedom-VPN/pull/726) 合併 Sprint 88 至 269。
+管理員可搜尋稽核紀錄、重試單一節點的更新。會員能複製 NetBird 顯示的出口名稱、查看每日用量與續訂狀態。
+節點與安裝程式會指出失敗的步驟。[中央服務建置指令碼](../deploy/central/build-dist.sh)
+會一併產生執行檔、systemd 單元與 `central.sha256`。Control 與 Worker 可用 `-version`
+顯示建置資訊、`-check-config` 檢查本機檔案、`-check-connections` 測試相依服務。
+已由正式版取代的[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。
 
 ## 交接指南修訂
 
@@ -160,8 +173,11 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 [合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 110](handover/follow-up-110.md)
 保存 `52b95b21` 的 #700 至 #713 交付切點；較早的
 [follow-up 109](handover/follow-up-109.md) 保留 `7f656dad` 的 #699。後續成果以各項驗收紀錄為準。
-單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
-本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
+[裝置活動整合測試](../internal/members/httpadapter/activity_integration_test.go)檢查查閱權限與篩選結果。
+[Portal CI](../.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
+[Release dry run](../.github/workflows/release.yml)檢查封裝與 systemd 單元。
+在 `main` 手動執行時，還會排程[原生平台測試](../tests/release/native_smoke.py)，
+檢查 Linux 指令說明、桌面端 CLI 版本及介面程式檔是否存在。請查閱發行版本的工作流程紀錄確認通過的項目。
 
 節點保留的驗證結果 `serving_read` 已完成節點回報、中央儲存與投影、管理介面顯示及
 診斷匯出（[#492](https://github.com/TED-H-com/Freedom-VPN/pull/492)、
@@ -171,11 +187,11 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 | 事項 | 目前界線與驗收入口 |
 |---|---|
-| 官方 App | [NetBird 版本表](netbird/VERSIONS.md) 列出固定元件及候選 App；Windows、macOS、iOS、Android 的真機驗收仍待執行。 |
-| 出口與會員隔離 | [D164 驗收](e2e/at/isolation/d164-acceptance.md) 記錄 2026-11-06 的完整實驗環境與組合驗證：27 項通過、2 項待驗，並關閉 F17-01 缺口。IPv6 平台與完整故障轉換矩陣仍待驗；[歷史隔離紀錄](e2e/at/isolation/summary.md) 保留原有失敗判定。 |
-| 會員連線 | [會員驗收](e2e/at/members/README.md) 記錄上游連線與網路條件限制；伺服器端隔離不提供會員裝置的 OS kill switch。 |
-| 更新與硬體 | [更新驗收](e2e/at/updates/summary.md) 和 [安全維運驗收](e2e/at/secops/summary.md) 記錄實體 arm64、候選硬體容量與獨立時鐘 guest 等實測缺口；交叉編譯不能替代硬體實測。 |
-| 正式營運 | 正式 IdP／MFA、付款供應商、網域／TLS、DNS 清單與營運參數仍需設定及驗證；測試預設不代表正式政策。 |
+| 官方 App | [NetBird 版本表](netbird/VERSIONS.md) 列出固定元件及候選 App。Windows、macOS、iOS、Android 的登入、選擇出口、流量轉送、睡眠喚醒、切換網路及 DNS 備援仍待真機實測（AT01、AT09、AT21）。 |
+| 出口與會員隔離 | [D164 驗收](e2e/at/isolation/d164-acceptance.md) 記錄 2026-11-06 的完整實驗環境與組合驗證：27 項通過、2 項待驗，並關閉 F17-01 缺口。各平台會員端 IPv6 處理（AT11），以及當機、NetBird 異常、重新開機與更新期間的連續故障切換（AT13）仍待驗。[歷史隔離紀錄](e2e/at/isolation/summary.md) 保留原有失敗判定。 |
+| 會員連線 | [會員驗收](e2e/at/members/README.md) 記錄上游連線與網路條件限制。請實測雙重 NAT、直連、中繼、MTU 及私人 DNS 或 DoH 繞過政策的情境。伺服器端隔離不提供裝置端斷線保護（kill switch），也不控制本機區域網路。路由中斷時流量可能改走原有連線。 |
+| 更新與硬體 | [更新驗收](e2e/at/updates/summary.md) 和 [安全維運驗收](e2e/at/secops/summary.md) 記錄實體 arm64、候選硬體容量與獨立時鐘 guest 等實測缺口。請以 Ubuntu 24.04 LTS 在 amd64 和 arm64 實體主機上測試（AT05、AT09、AT23）。資料面容量須依 CPU、核心、路徑、上下行及連線數實測，交叉編譯無法替代。 |
+| 正式營運 | 請先驗證金流沙盒（AT03、AT04）及取得商用授權的 DNS 威脅情資（AT22）。搭配自選身分提供者與 MFA、金流、網域與 TLS、威脅情資、DNS 清單及營運參數的正式環境仍待實測。[首次部署指南](handover/first-deployment.md#what-this-walkthrough-does-not-cover)採測試環境的金鑰保管方式，無法防止整個金鑰庫被回復至舊版。測試預設不代表正式政策。 |
 
 較早的收尾紀錄中，[隔離驗收修正](e2e/at/isolation/followup27-2026-11-05.md)
 保留失敗結果與證據；[網路實驗環境修正](poc/G2-followup37-2026-11-05.md)

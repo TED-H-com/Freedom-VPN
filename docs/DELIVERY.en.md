@@ -2,15 +2,18 @@
 
 **English** · [繁體中文](DELIVERY.md) · [Project overview](../README.md)
 
-Freedom VPN builds on self-hosted NetBird and its official apps to manage members,
-exit nodes and day-to-day operations. This consolidation preserves the existing
-membership, metering, shaping and update features while focusing on integration,
-necessary corrections and documentation.
+[v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0) is the
+first formal release, marked Latest on GitHub. The project published the
+software and the project site. It operates no hosted VPN and provisioned no
+production hosts, domains or accounts. Operators deploy Freedom VPN and
+NetBird on their own infrastructure with their own providers.
 
-**This remains a development and validation version, not a production-ready
-release.** Existing implementation, recorded verification and outstanding device
-or deployment prerequisites are separated below. A feature's presence does not
-mean every platform and failure scenario has passed acceptance.
+The archives have no operator signature. No operator signing key exists for
+this release. [Verify the download](../packaging/distribution/VERIFY.md) with
+`SHA256SUMS`, the GitHub Actions run and a build provenance attestation if the
+workflow supplies one. Exit nodes use a separate signed update process.
+Review the [verification limits](#verification-scope-and-known-limits) before
+offering access to members.
 
 ## Existing features and operating guides
 
@@ -39,6 +42,21 @@ mean every platform and failure scenario has passed acceptance.
    [restore drill](handover/restore-drill.md) for backups and failure recovery.
 4. **Maintain the code:** read the [engineering contract](../AGENTS.md),
    [API contracts](contracts/README.md) and relevant component documentation first.
+
+## Release history
+
+**2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
+added the administrator's device activity filters, reduced NetBird inventory
+requests and database calls, and packaged Linux servers and the official NetBird
+desktop installers. [#726](https://github.com/TED-H-com/Freedom-VPN/pull/726)
+merged Sprints 88 to 269. Administrators can search the audit log and retry
+an update for one node. Members can copy NetBird exit names and see daily
+usage and renewal status. Node and installer messages identify failed steps.
+The [central builder](../deploy/central/build-dist.sh) packages binaries,
+systemd units and `central.sha256`. Control and worker report their build with
+`-version`, check local files with `-check-config` and test dependencies with
+`-check-connections`. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
+remains available.
 
 ## Handover guide revisions
 
@@ -172,10 +190,13 @@ The [merge record](ROADMAP.md) tracks current implementation;
 [follow-up 110](handover/follow-up-110.md) preserves #700 through #713
 at `52b95b21`. The earlier [follow-up 109](handover/follow-up-109.md)
 retains #699 at `7f656dad`. Later results have their own acceptance records.
-Unit and integration tests, Linux lab
-tests, actual app devices and production deployments each establish different
-evidence. This guide does not announce a production release or replace unfinished
-acceptance with documentation.
+The [device activity integration test](../internal/members/httpadapter/activity_integration_test.go)
+covers visibility and filtering. [Portal CI](../.github/workflows/portal.yml)
+runs browser tests with test services. [Release dry run](../.github/workflows/release.yml)
+checks packaging and systemd units. Its manual run on `main` schedules
+[native smoke tests](../tests/release/native_smoke.py) for Linux help output,
+the desktop CLI version and the presence of the UI. Check the workflow run
+for the release commit to see which jobs passed.
 
 Retained node verification results (`serving_read`) now flow from node reports
 through Central storage and projection to the admin interface and diagnostic
@@ -187,11 +208,11 @@ the existing safety checks and lease decisions still apply.
 
 | Area | Current boundary and acceptance reference |
 |---|---|
-| Official apps | The [NetBird version matrix](netbird/VERSIONS.md) lists pinned components and candidate apps. Windows, macOS, iOS and Android still need real-device acceptance. |
-| Exit and member isolation | [D164 acceptance](e2e/at/isolation/d164-acceptance.md) records the complete lab and assembled verification on 2026-11-06: 27 rows passed, 2 remain blocked, and F17-01 is closed. The IPv6 platform and full fault-transition matrices remain unverified; [historical isolation records](e2e/at/isolation/summary.md) retain earlier failure verdicts. |
-| Member connectivity | [Member acceptance](e2e/at/members/README.md) records upstream connection and network limitations. Server-side isolation does not provide an OS kill switch on member devices. |
-| Updates and hardware | [Update acceptance](e2e/at/updates/summary.md) and [security operations acceptance](e2e/at/secops/summary.md) record gaps including physical arm64, candidate-hardware capacity and a guest with an independent clock. Cross-compilation cannot replace hardware measurements. |
-| Production operations | Production IdP/MFA, payment provider, domains/TLS, DNS lists and operating parameters still need configuration and verification. Test defaults do not define production policy. |
+| Official apps | The [NetBird version matrix](netbird/VERSIONS.md) lists pinned components and candidate apps. Real-device sign-in, exit selection, traffic, sleep, network changes and DNS failover on Windows, macOS, iOS and Android are **not yet measured** (AT01, AT09, AT21). |
+| Exit and member isolation | [D164 acceptance](e2e/at/isolation/d164-acceptance.md) records the complete lab and assembled verification on 2026-11-06: 27 rows passed, 2 remain blocked, and F17-01 is closed. Member IPv6 handling on each platform (AT11) and continuous crash, NetBird, reboot and updater transitions (AT13) are still open. The [historical isolation records](e2e/at/isolation/summary.md) retain earlier failure verdicts. |
+| Member connectivity | [Member acceptance](e2e/at/members/README.md) records upstream connection and network limitations. Test real networks including double NAT, direct and relay paths, MTU and Private DNS or DoH bypass. Server-side isolation provides no OS kill switch or local LAN control. Loss of the route can return traffic to the ordinary connection. |
+| Updates and hardware | [Update acceptance](e2e/at/updates/summary.md) and [security operations acceptance](e2e/at/secops/summary.md) record gaps including physical arm64, candidate-hardware capacity and a guest with an independent clock. Test Ubuntu 24.04 LTS on physical amd64 and arm64 hosts (AT05, AT09, AT23). Data-plane capacity is not yet measured for your CPU, kernel, path, upload, download and connection count. Cross-compilation cannot replace hardware measurements. |
+| Production operations | Test the payment sandbox (AT03, AT04) and a commercially licensed DNS threat feed (AT22). Deployment with your production IdP/MFA, payment provider, domains/TLS, feed, DNS lists and operating parameters is not yet measured. The [walkthrough](handover/first-deployment.md#what-this-walkthrough-does-not-cover) uses staging key custody and lacks whole-vault rollback protection. Test defaults do not define production policy. |
 
 Earlier consolidation records remain available:
 [isolation acceptance corrections](e2e/at/isolation/followup27-2026-11-05.md)

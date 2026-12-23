@@ -1,18 +1,38 @@
-Freedom VPN • NetBird 0.82.0
+Freedom VPN v1.0.0 • NetBird 0.82.0 • Windows / macOS
+https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0
+https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/packaging/distribution/VERIFY.md
 
-候選版。此套件含官方 NetBird 安裝程式，尚未通過實機驗收。
+本套件內含 NetBird 官方安裝程式。專案未提供代管 VPN 服務，真機登入及流量轉送仍待實測。
+本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。安裝前請核對發行頁上的 GitHub Actions
+建置紀錄，並比對 ZIP 的 SHA-256 與 SHA256SUMS 中的同名項目。若有建置來源證明，請依上方指南驗證。
+驗證失敗請停止安裝。
 
-1. 登入會員入口，確認服務有效並有可用的裝置名額。
-2. 在「開始使用」複製管理伺服器網址。
-3. 安裝套件中的 NetBird，在 Management URL 貼上該網址，再登入並連線。
-4. 在 NetBird 的 Exit Node 或 Networks 選單手動選取獲授權的出口節點。
-   連上 NetBird 後仍須選取出口，網路流量才會經過該節點。
+1. 登入營運者提供的會員入口，確認服務有效且還有裝置名額。
+2. 在「開始使用」複製管理伺服器網址，依您的系統查看設定步驟。
+3. 安裝 NetBird，選擇「Self-hosted」並輸入管理伺服器網址（Management URL）。按「Connect」，以會員入口的帳號登入。
+4. 確認裝置已獲授權，在「可用出口」查到 App 內的名稱，再從「Exit Nodes」手動選取。
+   選單名稱可能依版本而異（Exit Node 或 Networks）。選定出口後，網路流量才會經過該節點。
 
-Release candidate with the official NetBird installer. Device testing is pending.
+This ZIP contains the official NetBird installer. The project hosts no VPN service.
+Real-device sign-in and traffic are not yet measured. There is no operator signing key
+or operator signature. Before installing, check the GitHub Actions run for the release
+and compare the ZIP's SHA-256 with its line in SHA256SUMS. If the build provides a
+provenance attestation, check it using the guide above. Stop on a failed check.
 
-1. Sign in to the member portal. Check that your service is active and a device slot is available.
-2. Open Getting Started and copy the management server URL.
-3. Install the included NetBird app. Paste the address into Management URL, sign in and connect.
-4. Select an authorized exit in the Exit Node or Networks menu. Internet traffic uses that exit only after you select it.
+1. Sign in to your operator's member portal. Check for active service and a free device slot.
+2. Copy the management URL from Getting Started and follow the steps for your system.
+3. Install NetBird. Choose Self-hosted and enter the Management URL. Select Connect and sign in with your portal account.
+4. After authorization, find the app name under Available Exits and select it under Exit Nodes.
+   Menu labels may vary (Exit Node or Networks). Traffic uses that exit only after you select it.
 
+NetBird
 https://github.com/netbirdio/netbird/releases/tag/v0.82.0
+
+中央主機部署指南（僅供營運者） / Central host deployment (operators only)
+https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/docs/handover/first-deployment.md
+中央主機通過 -check-config 與 -check-connections 後，依步驟 12 先確認 Control 的 /readyz。
+再啟用兩個服務並啟動 Worker。請勿在會員裝置執行。
+On the central host only, run -check-config and -check-connections for both services.
+After they pass, follow Step 12 through control's /readyz check, then enable both units and start the worker.
+
+systemctl enable --now fvpn-control.service fvpn-worker.service

@@ -566,6 +566,9 @@ Milestones, gates and work packages come from the Project Plan v1.0. Durations a
 | w85-device-grant-words | Device statuses and access grant sources in words. | done (#722) |
 | w86-enrollment-words | Node enrollment page names state, expiry and secret in words. | done (#723) |
 | w87-node-check-words | Node page names its checks, their results and times in words. | done (#724) |
+| Device activity and distribution | Admin device filters distinguish observed NetBird connections from metered traffic and identify the reporting exit. Local measurements cover peer discovery and database calls. The distribution build packages Linux servers and official Windows and macOS installers. | done (#725) |
+| Sprints 88 to 269 | Admin audit search and individual node retries, member setup by platform, exit names and daily usage, and clearer agent and installer failures. Control and worker add `-version`, `-check-config` and `-check-connections`. [One script](../deploy/central/build-dist.sh) builds the central binaries, systemd units and checksum list. | done (#726) |
+| [v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0) · 2026-12-23 | First formal release (Latest) and project site for self-hosting. No hosted VPN or production deployment. The six archives have `SHA256SUMS` and a GitHub Actions build record, with no operator signature. [Verification](../packaging/distribution/VERIFY.md) covers provenance when provided. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6) stays downloadable. | done (#726) |
 | w4-at-members: acceptance tests for members, devices, entitlements and billing against the lab | WP10 | harness merged (#64): 75 live subchecks pass; AT01–AT22 blocked on member admission (setup-key peer has no NetBird user), the serving node and operator runs |
 | w4-at-members follow-up 1 | Members harness re-run on main: native admission through the shared issuer (D-052), last-slot race, device isolation, usage receipts, billing permutations, D-054 feed readback; ten full ATs stay blocked on serving, forwarding and resolver-document delivery | done (#89) |
 | w4-at-members follow-up 2 | product-API inputs + shared serving baseline, real payment truth, D-056/D-061 typed delivery evidence; 202 subchecks pass, 10 ATs blocked on F2-01 lease renewal (agent f9) and F2-05 node restart token wait (devstack) | done (#133) |
@@ -778,10 +781,13 @@ Later waves cover the control API, enrollment and PKI, node agent, usage ledger,
 
 ## Needs real-world resources
 
-These items cannot be proven in CI and need real resources:
+The [delivery guide](DELIVERY.en.md#verification-scope-and-known-limits) separates
+the Linux lab and CI evidence from the following work. The v1.0.0 release does
+not close the outstanding acceptance cases.
 
-- Official NetBird apps on Windows, macOS, iOS and Android (G1; AT01, AT09, AT21).
-- Ubuntu 24.04 nodes on amd64 and arm64 on real networks, including double NAT (AT05, AT09, AT23).
+- Real-device sign-in, exit selection, traffic and DNS failover in the official NetBird apps on Windows, macOS, iOS and Android are not yet measured (G1, AT01, AT09, AT21).
+- Member IPv6 on each platform and continuous fault transitions remain open (AT11, AT13) in the [D164 isolation lab](e2e/at/isolation/d164-acceptance.md). Clock rollback needs a guest with an independent clock (AT29).
+- Ubuntu 24.04 LTS nodes on physical amd64 and arm64 hosts need real networks, including double NAT (AT05, AT09, AT23). Data-plane capacity by CPU, kernel, direct or relay path, direction and connection count is not yet measured for the deployment.
 - A payment provider sandbox account (AT03, AT04).
 - A commercially licensed DNS threat feed (AT22).
-- A production domain, TLS certificates and identity provider clients.
+- A production domain, TLS certificates and identity provider clients with MFA. Test the deployment with the operator’s payment provider, threat feed, DNS lists and calibrated operating parameters.

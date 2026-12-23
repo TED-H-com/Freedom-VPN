@@ -33,23 +33,52 @@ cp LICENSE "$server/"
 cp -R apps/portal/dist/{index.html,assets} "$server/portal/"
 echo "$revision" >"$server/REVISION"
 cat >"$server/START.txt" <<EOF
-Freedom VPN central server for Linux / Linux 中央服務
-These archives are unsigned until you sign them with your own distribution key.
-請您使用自己的發行金鑰簽署這批套件。建置流程不會自動簽署。
-Test on your own hardware before deployment. Arm64 hardware testing is pending.
-部署前請您先在自己的主機上測試。Arm64 硬體仍待實機測試。
-Read the deployment steps before starting the services / 啟動前請先閱讀部署步驟
+Freedom VPN v1.0.0 • Linux central server / Linux 中央服務
+https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0
+https://github.com/TED-H-com/Freedom-VPN/blob/$revision/packaging/distribution/VERIFY.md
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/handover/first-deployment.md
-The staging units use separate database roles. Place the shared configuration in
-/etc/fvpn/control.json and use separate database-control.url and database-worker.url
-under /etc/fvpn/secrets/. Run each service's -check-config as its runtime account.
-Both units run the check before serving or processing jobs. It opens no connections.
-Verify the binaries and units with sha256sum -c central.sha256 from server/.
-Use fvpn-migrate separately. Stage the vault and certificates before enabling either unit.
-伺服器範例使用不同的資料庫角色，請先備妥金鑰、憑證及設定並獨立完成資料庫遷移。
-啟動服務前會執行 -check-config。這項離線檢查不會測試外部服務或資料庫連線。
+
+Deploy on your own hosts and accounts. There is no hosted Freedom VPN service.
+There is no operator signing key or operator signature for the archives.
+Check the GitHub Actions run and compare the archive with SHA256SUMS before use.
+Follow VERIFY.md for build provenance if the workflow provides an attestation.
+Stop on any failed check. From server/ check the binaries and units again.
+If you pass the archives on, sign them with your own distribution key (VERIFY.md).
+Test on your own hardware before deployment. Arm64 hardware testing is pending.
+
+請自備主機與帳號。專案未提供代管 VPN 服務。本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。
+使用前請核對 GitHub Actions 建置紀錄與 SHA256SUMS。若有建置來源證明，請依 VERIFY.md 驗證。
+任一檢查失敗即停止。解壓縮後請在 server/ 再核對執行檔及服務單元。
+若要轉發這批壓縮檔，請用您自己的發行金鑰簽署（見 VERIFY.md）。
+部署前請您先在自己的主機上測試。Arm64 硬體仍待實機測試。
+
+sha256sum -c central.sha256
+
+Follow the first deployment guide above. Install binaries from bin/ and units
+from systemd/. Prepare the staging vault, credentials and TLS certificates.
+Run fvpn-migrate up and fvpn-migrate grants separately as the migrator.
 Serve portal/ at the origin root. Proxy /api/ and /auth/ to fvpn-control.
-Publish exit nodes separately with the signed node release process.
+Use /etc/fvpn/control.json and the unit settings, including the separate
+database-control.url and database-worker.url files under /etc/fvpn/secrets/.
+As fvpn, check fvpn-control and fvpn-worker with -version. Before starting,
+use -config /etc/fvpn/control.json with -check-config for offline checks,
+then with -check-connections to test dependencies and listening addresses.
+Both units repeat only the offline check. Exit nodes use separate signed updates.
+
+依上方首次部署指南安裝 bin/ 的程式與 systemd/ 的單元，備妥測試環境金鑰庫、驗證資料及 TLS 憑證。
+以遷移帳號另行執行 fvpn-migrate up 和 fvpn-migrate grants。入口網站 portal/ 放在網站根目錄，
+將 /api/ 與 /auth/ 轉送給 fvpn-control。兩個服務共用 /etc/fvpn/control.json，依各自的單元設定，
+分別讀取 /etc/fvpn/secrets/ 下的 database-control.url 和 database-worker.url。
+以 fvpn 身分用 -version 核對 fvpn-control 與 fvpn-worker。啟動前帶入 -config /etc/fvpn/control.json，先用 -check-config
+離線檢查，再用 -check-connections 測試相依服務與監聽位址。兩個單元啟動前只會重做離線檢查。
+出口節點另走簽章更新流程。
+
+After checks pass, follow Step 12 through systemctl daemon-reload and the control
+/readyz check. With control running, enable both units and start the worker.
+檢查通過後，依步驟 12 執行 systemctl daemon-reload，先啟動 control 並確認 /readyz 通過。
+再用下列指令啟用兩個服務並啟動 worker。
+
+systemctl enable --now fvpn-control.service fvpn-worker.service
 EOF
 for arch in amd64 arm64; do
   # The archived sources stay under the clean checkout, so Go stamps the
