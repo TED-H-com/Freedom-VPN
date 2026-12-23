@@ -692,8 +692,8 @@ func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID, p api
 	if limit < 1 || limit > MaxPageLimit {
 		return api.MemberExitList{}, apierr.New(apierr.MalformedRequest, "Invalid page limit.")
 	}
-	// Store the member and exit UUIDs. Full UTF-8 region and display names
-	// can exceed the cursor bound, so recover the sort key from visible exits.
+	// The member-scoped cursor carries the immutable sort key. The preceding
+	// exit can change names or become ineligible between requests.
 	var after *uuid.UUID
 	if p.Cursor != nil {
 		raw, err := base64.RawURLEncoding.Strict().DecodeString(*p.Cursor)
@@ -716,17 +716,13 @@ func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID, p api
 	}
 
 	const q = `
-		WITH visible AS NOT MATERIALIZED (
-			SELECT e.id, e.display_name, e.region, e.publication_observed,
-			       n.control_status, n.data_health, n.safety_status
-			FROM exits e JOIN nodes n ON n.id=e.node_id
-			WHERE e.publication_intent='published' AND n.lifecycle_state='registered'
-			  AND EXISTS (SELECT FROM exit_groups eg WHERE eg.exit_id=e.id AND eg.group_id=ANY($1))
-		)
-		SELECT id, display_name, region, publication_observed, control_status, data_health, safety_status
-		FROM visible
-		WHERE $2::uuid IS NULL OR (region,display_name,id) > (SELECT region,display_name,id FROM visible WHERE id=$2)
-		ORDER BY region,display_name,id LIMIT $3`
+		SELECT e.id, e.display_name, e.region, e.publication_observed,
+		       n.control_status, n.data_health, n.safety_status
+		FROM exits e JOIN nodes n ON n.id=e.node_id
+		WHERE e.publication_intent='published' AND n.lifecycle_state='registered'
+		  AND EXISTS (SELECT FROM exit_groups eg WHERE eg.exit_id=e.id AND eg.group_id=ANY($1))
+		  AND ($2::uuid IS NULL OR e.id>$2)
+		ORDER BY e.id LIMIT $3`
 
 	rows, err := s.pool.Query(ctx, q, groupIDs, after, limit+1)
 	if err != nil {

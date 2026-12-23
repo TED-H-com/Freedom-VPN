@@ -86,15 +86,17 @@ const (
 // StoredStep represents the JSONB structure persisted in operations.steps[name],
 // compatible with the database trigger guard_operation() (§15.4).
 type StoredStep struct {
-	Order        int        `json:"order"`
-	Required     bool       `json:"required"`
-	Status       string     `json:"status"`
-	ObservedRef  string     `json:"observed_ref,omitempty"`
-	ObservedAt   *time.Time `json:"observed_at,omitempty"`
-	Reason       string     `json:"reason,omitempty"`
-	ErrorCode    *string    `json:"error_code,omitempty"`
-	ErrorMessage *string    `json:"error_message,omitempty"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	// The policy and dependent evidence belong to one installation (§5.2).
+	IncarnationID *uuid.UUID `json:"incarnation_id,omitempty"`
+	Order         int        `json:"order"`
+	Required      bool       `json:"required"`
+	Status        string     `json:"status"`
+	ObservedRef   string     `json:"observed_ref,omitempty"`
+	ObservedAt    *time.Time `json:"observed_at,omitempty"`
+	Reason        string     `json:"reason,omitempty"`
+	ErrorCode     *string    `json:"error_code,omitempty"`
+	ErrorMessage  *string    `json:"error_message,omitempty"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // NewNodeOperationSteps constructs the initial step map for a node/exit operation.
@@ -224,8 +226,27 @@ func CreateOperation(ctx context.Context, tx pgx.Tx, p CreateOperationParams) (a
 	); err != nil {
 		return api.Operation{}, err
 	}
+	if p.ResourceType == "node" {
+		if err := BindOperationIncarnationTx(ctx, tx, p.ID); err != nil {
+			return api.Operation{}, err
+		}
+	}
 	return GetOperationTx(ctx, tx, p.ID)
 }
+
+// BindOperationIncarnationTx captures the installation while the creator
+// holds the node lock. A missing installation cannot supply an acknowledgement.
+func BindOperationIncarnationTx(ctx context.Context, tx pgx.Tx, opID uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE operations o SET steps=jsonb_set(o.steps,'{agent_policy,incarnation_id}',to_jsonb(n.current_incarnation_id))
+ FROM nodes n WHERE o.id=$1 AND o.resource_type='node' AND o.resource_id=n.id
+ AND n.current_incarnation_id IS NOT NULL AND o.status='pending'
+ AND o.steps ? 'agent_policy' AND NOT (o.steps->'agent_policy' ? 'incarnation_id')`, opID)
+	return err
+}
+
+// PublicationLockKey serializes the installation switch with external route
+// work. The worker holds the session lock across management I/O.
+func PublicationLockKey(nodeID uuid.UUID) string { return "fvpn:publication:" + nodeID.String() }
 
 // GetOperation reads an operation by ID through the Service pool.
 func (s *Service) GetOperation(ctx context.Context, opID uuid.UUID) (api.Operation, error) {

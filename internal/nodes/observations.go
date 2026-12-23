@@ -676,6 +676,12 @@ func advanceNodeOperationsOnObservation(
 		if err := json.Unmarshal(op.stepsBytes, &steps); err != nil || len(steps) == 0 {
 			continue
 		}
+		// A report cannot complete another installation's withdrawal or
+		// combine its probe with the previous peer's route read-back.
+		policy, ok := steps[StepAgentPolicy]
+		if !ok || policy.IncarnationID == nil || *policy.IncarnationID != report.NodeIncarnationId {
+			continue
+		}
 		var refs map[string]string
 		if len(op.refsBytes) > 0 {
 			_ = json.Unmarshal(op.refsBytes, &refs)

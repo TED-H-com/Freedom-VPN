@@ -422,6 +422,15 @@ func workerHoldFlags(release bool) func(fs *flag.FlagSet) func() (command, error
 				}
 				state, err := hold(ctx, *actor, *reason)
 				if err != nil {
+					// A concurrent operator can replace the hold even when
+					// our own transaction certainly rolled back.
+					var refusal *pgconn.PgError
+					if errors.As(err, &refusal) {
+						switch refusal.Code {
+						case "55P03", "57014", "40001", "40P01":
+							return fmt.Errorf("%w; %s", err, holdReadBack)
+						}
+					}
 					return adviseChange(err, unsure)
 				}
 				return writeJSON(stdout, map[string]any{"worker_hold": state})
@@ -617,16 +626,21 @@ func waitProjectionRebuild(ctx context.Context, svc *usage.Service, rb usage.Pro
 
 // rebuildWaitingFor says why a pending rebuild has not run.
 func rebuildWaitingFor(rb usage.ProjectionRebuild) string {
-	switch {
-	case rb.WorkerHeld:
-		return "the worker hold is set; release-worker lets the worker claim it"
-	case rb.LedgerMode != string(usage.LedgerModeNormal):
-		return "the ledger is " + rb.LedgerMode + "; the worker runs the rebuild after complete-recovery"
-	case rb.Attempt > 0:
-		return fmt.Sprintf("the worker has claimed it %d time(s)", rb.Attempt)
-	default:
-		return "no worker has claimed it yet"
+	const held = "the worker hold is set. Before any release, verify changed_by and updated_at in worker_hold with the hold owner"
+	if rb.LedgerMode != string(usage.LedgerModeNormal) {
+		msg := "the ledger is " + rb.LedgerMode + ". Rebuilds require normal ledger mode"
+		if rb.WorkerHeld {
+			msg += ". " + held
+		}
+		return msg
 	}
+	if rb.WorkerHeld {
+		return held
+	}
+	if rb.Attempt > 0 {
+		return fmt.Sprintf("the worker has claimed it %d time(s)", rb.Attempt)
+	}
+	return "no worker has claimed it yet"
 }
 
 // projectionRebuildOutcome turns the rebuild's state into the exit status: a

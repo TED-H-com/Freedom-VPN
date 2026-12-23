@@ -22,6 +22,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
 	"github.com/TED-H-com/Freedom-VPN/internal/auth"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/commandtx"
 	"github.com/TED-H-com/Freedom-VPN/internal/operations"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki"
@@ -502,6 +503,13 @@ func (s *Service) Enroll(ctx context.Context, token string, r api.EnrollRequest)
 	}
 	err = commandtx.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
 		out = EnrollResult{}
+		// Serialize first consumption with in-flight route work before
+		// taking row locks. A replay never changes the installation.
+		if initialState == "pending" {
+			if _, e := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, nodes.PublicationLockKey(nodeID)); e != nil {
+				return e
+			}
+		}
 		// All identity mutations lock node first, then enrollment/certificate.
 		var lifecycle string
 		var previous *uuid.UUID
@@ -593,6 +601,19 @@ func (s *Service) Enroll(ctx context.Context, token string, r api.EnrollRequest)
 				return e
 			}
 			if previous != nil {
+				// An old route read-back is never a basis for the replacement.
+				// Keep partial withdrawals and identity cleanup for their own
+				// installation. Failed jobs must pass through running (§15.4).
+				if _, e = tx.Exec(ctx, `UPDATE operations SET status='running',resource_version=coalesce(resource_version,0)+1
+					WHERE resource_type='node' AND resource_id=$1 AND status='failed' AND steps ? 'agent_policy'
+					AND kind IN ('node.publish','node.disable','node.unpublish','node.update')`, nodeID); e != nil {
+					return e
+				}
+				if _, e = tx.Exec(ctx, `UPDATE operations SET status='superseded',completed_at=greatest(created_at,clock_timestamp()),resource_version=coalesce(resource_version,0)+1
+					WHERE resource_type='node' AND resource_id=$1 AND status IN ('pending','running') AND steps ? 'agent_policy'
+					AND kind IN ('node.publish','node.disable','node.unpublish','node.update')`, nodeID); e != nil {
+					return e
+				}
 				// Leave sealed jobs and receipts intact. A first enrollment may
 				// have an unbound target waiting for its first incarnation.
 				if _, e = tx.Exec(ctx, `UPDATE fleet_node_state SET current_target_id=NULL,current_job_id=NULL,

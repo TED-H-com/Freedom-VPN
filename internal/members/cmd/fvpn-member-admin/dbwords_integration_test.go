@@ -58,10 +58,8 @@ func Test17_1_MemberAdminStatementWordsAgainstPostgres(t *testing.T) {
 		open := func(context.Context, string) (store, func(), error) { return s, func() {}, nil }
 		var stdout, stderr, out bytes.Buffer
 		finish(&out, run(ctx, append([]string{"-config", "control.json"}, args...), &stdout, &stderr, open))
-		for _, leak := range leaks {
-			if leak != "" && strings.Contains(out.String(), leak) {
-				t.Fatalf("stderr %q names %q", out.String(), leak)
-			}
+		if leaksConnection(out.String(), leaks) {
+			t.Fatal("stderr contains database connection details")
 		}
 		return stdout.String(), out.String()
 	}
@@ -133,4 +131,28 @@ func Test17_1_MemberAdminStatementWordsAgainstPostgres(t *testing.T) {
 			t.Fatalf("status after a close that could not connect = %s", s)
 		}
 	})
+}
+
+func leaksConnection(text string, leaks []string) bool {
+	// Only the leading command name is public. Check the entire diagnostic.
+	text = strings.TrimPrefix(text, "fvpn-member-admin: ")
+	for _, leak := range leaks {
+		if leak != "" && strings.Contains(text, leak) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSEC02_MemberAdminConnectionNameOverlapsCommand(t *testing.T) {
+	const prefix = "fvpn-member-admin: "
+	leaks := []string{strings.Split(prefix, "-")[0]}
+	if leaksConnection(prefix+"connection failed", leaks) {
+		t.Error("public command was mistaken for connection data")
+	}
+	for _, diagnostic := range []string{"connection failed for " + leaks[0], prefix} {
+		if !leaksConnection(prefix+diagnostic, leaks) {
+			t.Error("additional connection data went undetected")
+		}
+	}
 }

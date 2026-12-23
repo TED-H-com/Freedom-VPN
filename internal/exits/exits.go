@@ -766,7 +766,7 @@ func (s *Service) ExecuteOperation(ctx context.Context, opID uuid.UUID) (api.Ope
 	if err != nil {
 		return api.Operation{}, err
 	}
-	if op.Status == api.OperationStatusSucceeded || op.Status == api.OperationStatusSuperseded {
+	if op.Status == api.OperationStatusSucceeded || op.Status == api.OperationStatusSuperseded || op.Status == api.OperationStatusPartiallySucceeded {
 		return op, nil
 	}
 
@@ -779,7 +779,7 @@ func (s *Service) ExecuteOperation(ctx context.Context, opID uuid.UUID) (api.Ope
 	if err != nil {
 		return api.Operation{}, err
 	}
-	if op.Status == api.OperationStatusSucceeded || op.Status == api.OperationStatusSuperseded {
+	if op.Status == api.OperationStatusSucceeded || op.Status == api.OperationStatusSuperseded || op.Status == api.OperationStatusPartiallySucceeded {
 		return op, nil
 	}
 
@@ -815,8 +815,9 @@ func (s *Service) ExecuteOperation(ctx context.Context, opID uuid.UUID) (api.Ope
 // schema lets failed change only to running, so superseding it takes two statements.
 func (s *Service) supersedeContradictoryPublication(ctx context.Context, opID, nodeID uuid.UUID) (bool, error) {
 	const contradiction = `EXISTS (
- SELECT 1 FROM exits WHERE node_id=$2 AND
- ((operations.kind='node.publish' AND publication_intent<>'published') OR
+ SELECT 1 FROM exits e JOIN nodes n ON n.id=e.node_id WHERE e.node_id=$2 AND
+ ((operations.steps->'agent_policy'->>'incarnation_id') IS DISTINCT FROM n.current_incarnation_id::text OR
+  (operations.kind='node.publish' AND publication_intent<>'published') OR
   (operations.kind IN ('node.unpublish','node.disable') AND publication_intent='published')))`
 	var superseded bool
 	err := commandtx.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
@@ -824,7 +825,7 @@ func (s *Service) supersedeContradictoryPublication(ctx context.Context, opID, n
  WHERE id=$1 AND status='failed' AND `+contradiction, opID, nodeID); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE operations SET status='superseded',completed_at=$3,resource_version=coalesce(resource_version,0)+1
+		tag, err := tx.Exec(ctx, `UPDATE operations SET status='superseded',completed_at=greatest(created_at,$3),resource_version=coalesce(resource_version,0)+1
  WHERE id=$1 AND status IN ('pending','running') AND `+contradiction, opID, nodeID, s.now().UTC())
 		if err == nil {
 			superseded = tag.RowsAffected() == 1
@@ -1055,6 +1056,13 @@ func (s *Service) executePublish(ctx context.Context, opID uuid.UUID, nodeID uui
 	return nodes.GetOperation(ctx, s.pool, opID)
 }
 
+// Identity revocation can outlive an installation. Its adapter verifies
+// ownership and cleans up only the targeted peer and setup key.
+type revocationAdapter interface {
+	RevokedIncarnation() uuid.UUID
+	WithdrawRevokedExit(context.Context, uuid.UUID, string) (string, error)
+}
+
 // executeWithdraw executes the §5.2 step 4 unpublish/disable/revoke/retire workflow:
 // 1. Withdraws member forwarding on the node first by compiling a new desired-state generation.
 // 2. Checks if the node has acknowledged forwarding withdrawal (applied_config_generation >= desired_generation and member_forwarding_observed == false).
@@ -1076,8 +1084,27 @@ func (s *Service) executeWithdraw(ctx context.Context, opID uuid.UUID, nodeID uu
 		desiredGen = uint64(gen)
 	}
 
+	revoker, revoking := s.netbird.(revocationAdapter)
+	current, _ := nodeDetail.CurrentIncarnationId.Get()
+	var bound *uuid.UUID
+	if err = s.pool.QueryRow(ctx, `SELECT (steps->'agent_policy'->>'incarnation_id')::uuid FROM operations WHERE id=$1`, opID).Scan(&bound); err != nil {
+		return api.Operation{}, err
+	}
+	if revoking {
+		// Older revoke events carry the target even when no step binding
+		// was recorded. Reject conflicting identities before touching NetBird.
+		target := revoker.RevokedIncarnation()
+		if bound != nil && *bound != target {
+			return api.Operation{}, apierr.New(apierr.StateConflict, "Revocation identity mismatch.")
+		}
+		bound = &target
+	}
+	historical := bound != nil && *bound != current
+	if historical && !revoking {
+		return api.Operation{}, apierr.New(apierr.StateConflict, "Withdrawal identity mismatch.")
+	}
 	// Step 1: Compile new desired-state generation withdrawing member forwarding if node has an incarnation.
-	if s.compiler != nil && (nodeDetail.CurrentIncarnationId.IsSpecified() && !nodeDetail.CurrentIncarnationId.IsNull()) && uint64(nodeDetail.ConfigGeneration.Desired) < desiredGen {
+	if !historical && s.compiler != nil && (nodeDetail.CurrentIncarnationId.IsSpecified() && !nodeDetail.CurrentIncarnationId.IsNull()) && uint64(nodeDetail.ConfigGeneration.Desired) < desiredGen {
 		if compiled, cErr := s.compiler.Compile(ctx, nodeID); cErr == nil {
 			desiredGen = compiled.Generation
 			nodeDetail, _, _ = s.NodeService().GetNode(ctx, nodeID)
@@ -1092,7 +1119,7 @@ func (s *Service) executeWithdraw(ctx context.Context, opID uuid.UUID, nodeID uu
 	}
 
 	forwarding, forwardingErr := nodeDetail.MemberForwardingObserved.Get()
-	nodeConfirmed := nodeDetail.ControlStatus == api.ControlStatusOnline &&
+	nodeConfirmed := bound != nil && *bound != uuid.Nil && !historical && nodeDetail.ControlStatus == api.ControlStatusOnline &&
 		appliedGen >= desiredGen &&
 		forwardingErr == nil && !forwarding
 
@@ -1118,31 +1145,39 @@ func (s *Service) executeWithdraw(ctx context.Context, opID uuid.UUID, nodeID uu
 		return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), "netbird adapter not configured")
 	}
 
-	withdrawRef, err := s.netbird.WithdrawExit(ctx, deploymentID, exitID, existingExtID)
-	if err != nil {
-		return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), fmt.Sprintf("netbird withdraw failed: %v", err))
+	var withdrawRef string
+	if revoking {
+		withdrawRef, err = revoker.WithdrawRevokedExit(ctx, exitID, existingExtID)
+		if err != nil {
+			return s.failPublishStepOutcome(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), fmt.Sprintf("netbird withdraw failed: %v", err), historical)
+		}
+	} else {
+		withdrawRef, err = s.netbird.WithdrawExit(ctx, deploymentID, exitID, existingExtID)
+		if err != nil {
+			return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), fmt.Sprintf("netbird withdraw failed: %v", err))
+		}
+		readback, err := s.netbird.ReadExitState(ctx, deploymentID, exitID, existingExtID)
+		if err != nil {
+			return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), fmt.Sprintf("netbird withdraw read-back failed: %v", err))
+		}
+		if readback.Exists && readback.Enabled {
+			return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), "netbird read-back showed route still enabled after withdrawal")
+		}
 	}
-	readback, err := s.netbird.ReadExitState(ctx, deploymentID, exitID, existingExtID)
-	if err != nil {
-		return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), fmt.Sprintf("netbird withdraw read-back failed: %v", err))
-	}
-	if readback.Exists && readback.Enabled {
-		return s.failPublishStep(ctx, opID, nodeID, nodes.StepNetBirdRouteReadback, string(apierr.DependencyUnavailable), "netbird read-back showed route still enabled after withdrawal")
-	}
-
-	peerID := ""
-	if value, err := nodeDetail.NetbirdPeerId.Get(); err == nil {
-		peerID = value
-	}
-	desiredHash, _ := computeExitDesiredHash(exitID, peerID, false, nil)
 	extIDToStore := existingExtID
 	if extIDToStore == "" {
 		extIDToStore = "nb-route-" + exitID.String()
 	}
-	if err := s.upsertExternalBinding(ctx, exitID, deploymentID, extIDToStore, desiredHash, desiredHash, "synced", now); err != nil {
-		return api.Operation{}, err
+	if !historical {
+		peerID := ""
+		if value, err := nodeDetail.NetbirdPeerId.Get(); err == nil {
+			peerID = value
+		}
+		desiredHash, _ := computeExitDesiredHash(exitID, peerID, false, nil)
+		if err := s.upsertExternalBinding(ctx, exitID, deploymentID, extIDToStore, desiredHash, desiredHash, "synced", now); err != nil {
+			return api.Operation{}, err
+		}
 	}
-
 	if withdrawRef == "" {
 		withdrawRef = fmt.Sprintf("netbird:route:%s:withdrawn", extIDToStore)
 	}
@@ -1152,14 +1187,15 @@ func (s *Service) executeWithdraw(ctx context.Context, opID uuid.UUID, nodeID uu
 
 	// Step 3: Finalize operation status.
 	err = db.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `
+		if !historical {
+			if _, err := tx.Exec(ctx, `
 			UPDATE exits
 			SET publication_observed = 'withdrawn',
 			    resource_version = resource_version + 1
 			WHERE id = $1`, exitID); err != nil {
-			return err
+				return err
+			}
 		}
-
 		if nodeConfirmed {
 			if _, err := tx.Exec(ctx, `
 				UPDATE operations
@@ -1288,7 +1324,7 @@ func (s *Service) failPublishStep(
 	return s.failPublishStepOutcome(ctx, opID, nodeID, stepName, errCode, errMsg, false, gateReason...)
 }
 
-func (s *Service) failPublishStepOutcome(ctx context.Context, opID, nodeID uuid.UUID, stepName, errCode, errMsg string, confirmedWithdrawn bool, gateReason ...string) (api.Operation, error) {
+func (s *Service) failPublishStepOutcome(ctx context.Context, opID, nodeID uuid.UUID, stepName, errCode, errMsg string, preserveExit bool, gateReason ...string) (api.Operation, error) {
 	now := s.now().UTC()
 	err := commandtx.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
 		var (
@@ -1338,11 +1374,14 @@ func (s *Service) failPublishStepOutcome(ctx context.Context, opID, nodeID uuid.
 			WHERE id = $1`, opID, stepsJSON, errCode, errMsg); err != nil {
 			return err
 		}
+		if preserveExit {
+			return nil
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE exits
-			SET publication_observed = CASE WHEN $2::boolean THEN publication_observed ELSE 'error' END,
+			SET publication_observed = 'error',
 			    resource_version = resource_version + 1
-			WHERE node_id = $1`, nodeID, confirmedWithdrawn); err != nil {
+			WHERE node_id = $1`, nodeID); err != nil {
 			return err
 		}
 		return nil

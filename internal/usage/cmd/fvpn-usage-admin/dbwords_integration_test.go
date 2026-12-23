@@ -326,3 +326,27 @@ func Test17_1_UsageAdminRebuildQueuedBeforeItsReadFails(t *testing.T) {
 		t.Fatalf("stderr\n%q\nwant\n%q", got, want)
 	}
 }
+
+func Test17_4_HoldLockRefusalRequiresReadBack(t *testing.T) {
+	ctx := t.Context()
+	base, pool := newCLIService(t)
+	if _, err := base.HoldWorker(ctx, uuid.NewString(), "TEST ONLY"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SELECT held FROM worker_hold FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	svc, _ := usageStore(t, pool, func(c *pgxpool.Config) { c.ConnConfig.RuntimeParams["lock_timeout"] = "200ms" })
+	for _, cmd := range []string{"hold-worker", "release-worker"} {
+		got := usageCLI(t, svc, connLeaks(pool), cmd, "--actor", uuid.NewString(), "--reason", "TEST ONLY")
+		if !strings.Contains(got, lockWords) || strings.Contains(got, runAgain) ||
+			!strings.Contains(got, "do not retry") || !strings.Contains(got, "changed_by") || !strings.Contains(got, "updated_at") {
+			t.Errorf("%s did not require verifying the latest hold: %q", cmd, got)
+		}
+	}
+}

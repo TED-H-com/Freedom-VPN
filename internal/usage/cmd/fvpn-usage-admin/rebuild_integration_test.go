@@ -145,3 +145,54 @@ func TestCLI_RebuildProjection(t *testing.T) {
 		t.Fatalf("audit rows = %d, %v", audits, err)
 	}
 }
+
+func Test17_4_RebuildChecksLedgerAndHoldOwner(t *testing.T) {
+	ctx := t.Context()
+	svc, _ := newCLIService(t)
+	actor, owner := uuid.NewString(), uuid.NewString()
+	event, err := svc.QueueProjectionRebuild(ctx, actor, "TEST ONLY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.HoldWorker(ctx, owner, "TEST ONLY"); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"normal", "frozen"} {
+		t.Run(mode, func(t *testing.T) {
+			if mode == "frozen" {
+				if err := svc.FreezeIngest(ctx, owner, "TEST ONLY"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(msg string) {
+				t.Helper()
+				if strings.Contains(msg, "release-worker") || !strings.Contains(msg, "changed_by") || !strings.Contains(msg, "updated_at") {
+					t.Errorf("missing ownership check before release: %q", msg)
+				}
+				if mode == "frozen" {
+					ledger := strings.Index(msg, "ledger is frozen")
+					if ledger < 0 || ledger > strings.Index(msg, "worker hold") {
+						t.Errorf("ledger restriction must come first: %q", msg)
+					}
+				}
+			}
+			progress := &lockedBuffer{}
+			setProjectionRebuildWait(t, time.Millisecond, progress)
+			for _, args := range [][]string{
+				{"projection-rebuild-status", "--event-id", event.EventID.String()},
+				{"rebuild-projection", "--actor", actor, "--reason", "TEST ONLY", "--wait", "5ms"},
+			} {
+				var out, stderr bytes.Buffer
+				if code := finish(&stderr, Run(ctx, svc, args, &out)); code != 3 {
+					t.Fatalf("%s exit %d: %s", args[0], code, stderr.String())
+				}
+				rb := decodeRebuild(t, &out)
+				if rb.EventID != event.EventID || !rb.WorkerHeld || rb.LedgerMode != mode {
+					t.Fatalf("unexpected rebuild: %+v", rb)
+				}
+				check(stderr.String())
+			}
+			check(progress.String())
+		})
+	}
+}

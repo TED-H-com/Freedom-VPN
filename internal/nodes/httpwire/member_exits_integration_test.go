@@ -15,17 +15,9 @@ import (
 
 func TestEXIT02_MemberExitPages(t *testing.T) {
 	f, enrolled, _, member, _ := servingFixture(t)
-	f.sql(`WITH added AS (
-		INSERT INTO nodes(lifecycle_state) SELECT 'registered' FROM generate_series(1,100) RETURNING id
-	), published AS (
-		INSERT INTO exits(node_id,display_name,region,publication_intent)
-		SELECT id,'Shared','North','published' FROM added RETURNING id
-	)
-	INSERT INTO exit_groups(exit_id,group_id)
-	SELECT p.id,g.group_id FROM published p CROSS JOIN exits e JOIN exit_groups g ON g.exit_id=e.id
-	WHERE e.node_id=$1`, enrolled.NodeId)
+	addMemberExits(f, enrolled.NodeId, 100)
 	var want []uuid.UUID
-	if err := f.r.Pool.QueryRow(t.Context(), `SELECT array_agg(id ORDER BY region,display_name,id) FROM exits WHERE publication_intent='published'`).Scan(&want); err != nil || len(want) != 101 {
+	if err := f.r.Pool.QueryRow(t.Context(), `SELECT array_agg(id ORDER BY id) FROM exits WHERE publication_intent='published'`).Scan(&want); err != nil || len(want) != 101 {
 		t.Fatal("seed exits", err)
 	}
 	f.p.Role, f.p.ID = auth.Member, member
@@ -65,4 +57,57 @@ func TestEXIT02_MemberExitPages(t *testing.T) {
 			t.Errorf("%s returned %d", query, w.Code)
 		}
 	}
+}
+
+func TestEXIT02_ExitCursorSurvivesChanges(t *testing.T) {
+	for _, tc := range []struct{ name, change string }{
+		{"unpublish", `UPDATE exits SET publication_intent='unpublished',resource_version=resource_version+1 WHERE id=$1`},
+		{"revoke", `UPDATE nodes SET lifecycle_state='revoked',resource_version=resource_version+1 WHERE id=(SELECT node_id FROM exits WHERE id=$1)`},
+		{"lose group", `DELETE FROM exit_groups WHERE exit_id=$1`},
+		{"rename earlier", `UPDATE exits SET display_name='AAA',region='AAA',resource_version=resource_version+1 WHERE id=$1`},
+		{"rename later", `UPDATE exits SET display_name='ZZZ',region='ZZZ',resource_version=resource_version+1 WHERE id=$1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, enrolled, _, member, _ := servingFixture(t)
+			addMemberExits(f, enrolled.NodeId, 4)
+			f.p.Role, f.p.ID = auth.Member, member
+			const path = "/api/v1/member/exits?limit=2"
+			read := func(url string) api.MemberExitList {
+				return decode[api.MemberExitList](t, f.call("GET", url, nil, nil, nil), http.StatusOK)
+			}
+			before := read("/api/v1/member/exits?limit=100")
+			page := read(path)
+			if len(before.Items) != 5 || len(page.Items) != 2 {
+				t.Fatal("unexpected initial page")
+			}
+			f.sql(tc.change, page.Items[1].ExitId)
+			got := page.Items
+			for !page.NextCursor.IsNull() {
+				cursor, err := page.NextCursor.Get()
+				if err != nil || len(got) >= len(before.Items) {
+					t.Fatal("invalid continuation")
+				}
+				page = read(path + "&cursor=" + cursor)
+				if len(page.Items) == 0 {
+					t.Fatal("cursor change ended pagination early")
+				}
+				got = append(got, page.Items...)
+			}
+			if !slices.EqualFunc(got, before.Items, func(a, b api.MemberExit) bool { return a.ExitId == b.ExitId }) {
+				t.Error("cursor change skipped or repeated exits")
+			}
+		})
+	}
+}
+
+func addMemberExits(f *fixture, nodeID uuid.UUID, count int) {
+	f.sql(`WITH added AS (
+		INSERT INTO nodes(lifecycle_state) SELECT 'registered' FROM generate_series(1,$2::integer) RETURNING id
+	), published AS (
+		INSERT INTO exits(node_id,display_name,region,publication_intent)
+		SELECT id,'Shared','North','published' FROM added RETURNING id
+	)
+	INSERT INTO exit_groups(exit_id,group_id)
+	SELECT p.id,g.group_id FROM published p CROSS JOIN exits e JOIN exit_groups g ON g.exit_id=e.id
+	WHERE e.node_id=$1`, nodeID, count)
 }

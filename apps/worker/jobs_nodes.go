@@ -86,7 +86,8 @@ func nodeJobs(r *httpwire.Runtime, nb *netbird.Client, fetch releases.Fetcher, a
 	})
 	jobs.Register(desiredstate.EventNodePublicationChanged, 3, func(ctx context.Context, event db.ClaimedEvent) (string, error) {
 		var payload struct {
-			OperationID uuid.UUID `json:"operation_id"`
+			IncarnationID uuid.UUID `json:"incarnation_id"`
+			OperationID   uuid.UUID `json:"operation_id"`
 		}
 		if err := json.Unmarshal(event.Payload, &payload); err != nil {
 			return "", err
@@ -114,7 +115,7 @@ func nodeJobs(r *httpwire.Runtime, nb *netbird.Client, fetch releases.Fetcher, a
 		if revoking {
 			// Cleanup runs inside the withdrawal adapter before the executor can
 			// finalize this operation, retaining the same claim and retry budget.
-			executor = exits.NewService(r.Pool, compiler, httpwire.NewRevocationAdapter(r, nb, publication, op))
+			executor = exits.NewService(r.Pool, compiler, httpwire.NewRevocationAdapter(r, nb, publication, op, payload.IncarnationID))
 		}
 		op, err = executor.ExecuteOperation(ctx, payload.OperationID)
 		if err != nil {
