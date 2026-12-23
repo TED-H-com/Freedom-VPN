@@ -370,6 +370,9 @@ func TestNetbirdAptPin(t *testing.T) {
 	if _, err := Install(context.Background(), env, mustReq(t, dir, fx)); err != nil {
 		t.Fatal(err)
 	}
+	if got := readTrim(t, env.Layout.Keyring); got != "TEST ONLY dearmored key" {
+		t.Fatalf("installed keyring %q", got)
+	}
 	calls := joinedCalls(env)
 	if !strings.Contains(calls, "apt-get install -y --no-install-recommends netbird="+NetBirdPin) {
 		t.Fatalf("apt pin missing: %s", calls)
@@ -489,6 +492,13 @@ func baseEnv(t *testing.T, root string) *Env {
 		}
 		base := filepath.Base(name)
 		switch base {
+		case "curl":
+			return nil, os.WriteFile(args[2], []byte("TEST ONLY download"), 0o600)
+		case "gpg":
+			if _, err := os.Stat(args[5]); err != nil {
+				return nil, err
+			}
+			return nil, os.WriteFile(args[4], []byte("TEST ONLY dearmored key"), 0o600)
 		case "fvpn-updater":
 			if len(args) > 0 && args[0] == "seed" {
 				return []byte("fvpn-updater: unknown command \"seed\"\n"), exec.Command("sh", "-c", "exit 64").Run()

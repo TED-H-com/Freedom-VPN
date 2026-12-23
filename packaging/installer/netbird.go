@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
 
 // netbirdKeyURL and the apt line are the official repository published by
@@ -47,21 +50,35 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 	if err := j.MkdirAll(filepathDir(l.AptList), 0o755); err != nil {
 		return false, err
 	}
-	// Record the keyring path before curl writes it. Rollback removes it
-	// when it was absent. The bytes are a public repository key.
-	if err := j.record(Record{Action: "write", Path: l.Keyring, Prev: "absent", Mode: "0644"}); err != nil {
-		return false, err
+	// Neither command writes a public path. Keep the temporary files
+	// private and on the keyring filesystem for atomic publication.
+	dir, err := os.MkdirTemp(filepath.Dir(l.Keyring), ".fvpn-key-*")
+	if err != nil {
+		return false, stepRefusal(err, "cannot create a private directory for the NetBird repository key")
 	}
-	asc := l.Keyring + ".asc"
+	defer os.RemoveAll(dir)
+	key := filepath.Join(dir, "repository.gpg")
+	asc := key + ".asc"
 	if err := env.run(ctx, "curl", "-fsSL", "-o", asc, netbirdKeyURL); err != nil {
-		_ = os.Remove(asc)
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot fetch the NetBird repository key %s: %s; check that this host can reach pkgs.netbird.io over HTTPS", netbirdKeyURL, childWords("curl", "curl", err))
 	}
-	if err := env.run(ctx, "gpg", "--batch", "--yes", "--dearmor", "-o", l.Keyring, asc); err != nil {
-		_ = os.Remove(asc)
+	if err := env.run(ctx, "gpg", "--batch", "--yes", "--dearmor", "-o", key, asc); err != nil {
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot write the NetBird repository key to %s: %s", l.Keyring, childWords("gpg --dearmor", "gpg", err))
 	}
-	_ = os.Remove(asc)
+	if st, err := os.Lstat(key); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "gpg produced no usable NetBird repository key")
+	}
+	if err := j.replaceFile(l.Keyring, 0o644, func() error {
+		if err := fsutil.SyncFile(key); err != nil {
+			return err
+		}
+		if err := os.Rename(key, l.Keyring); err != nil {
+			return err
+		}
+		return fsutil.SyncDir(filepath.Dir(l.Keyring))
+	}); err != nil {
+		return false, err
+	}
 	line := []byte(netbirdListLine(l.Keyring))
 	if err := j.WriteFile(l.AptList, line, 0o644); err != nil {
 		return false, err

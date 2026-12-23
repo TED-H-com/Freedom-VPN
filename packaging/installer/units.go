@@ -1,13 +1,19 @@
 package installer
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
+	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 	"github.com/TED-H-com/Freedom-VPN/packaging/release"
+	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 )
 
 // rewriteUnit replaces production prefixes so a relocated test layout can
@@ -104,43 +110,73 @@ func modesMatch(l Layout) bool {
 	return true
 }
 
-func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
-	if _, err := os.Stat(filepath.Join(dest, "fvpn-agent")); err == nil {
-		return nil
+func releaseArtifact(v Verified, arch string) api.ManifestArtifact {
+	for _, a := range v.Manifest.Artifacts {
+		if string(a.Architecture) == arch && string(a.OsId) == release.BaselineOSID && slices.Contains(a.OsVersions, release.BaselineOSVersion) {
+			return a
+		}
 	}
+	return api.ManifestArtifact{}
+}
+
+// Build the reference tree privately, on the same filesystem as the
+// immutable release. Only publish a new tree or reuse an exact match.
+func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 	f, err := os.Open(artifact)
 	if err != nil {
 		return errf(ExitFailed, "failed", "cannot read the release archive %s: %s", artifact, fileWords(err))
 	}
 	defer f.Close()
-	var max int64
-	for _, a := range v.Manifest.Artifacts {
-		if string(a.Architecture) == arch && string(a.OsId) == release.BaselineOSID {
-			max = int64(a.InstalledSizeBytes.Uint64())
-		}
-	}
+	a := releaseArtifact(v, arch)
+	max := int64(a.InstalledSizeBytes.Uint64())
 	if max <= 0 {
 		return errf(ExitFailed, "failed", "the release manifest gives no installed size for the %s archive, and install unpacks a release only up to that size", arch)
 	}
-	err = updater.ExtractArchive(f, dest, updater.ExtractOptions{
+	scratch, err := os.MkdirTemp(filepath.Dir(dest), ".extract-*")
+	if err != nil {
+		return stepRefusal(err, "cannot create a temporary directory to unpack %s", artifact)
+	}
+	defer os.RemoveAll(scratch)
+	tree := filepath.Join(scratch, "tree")
+	// Verify the actual stream, including bytes beyond the tar end marker.
+	// Upgrade can supply a mutable input, and a cached file can be replaced.
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() || uint64(info.Size()) != a.SizeBytes.Uint64() {
+		return errf(ExitFailed, "failed", "the release archive %s changed after verification", artifact)
+	}
+	h := sha256.New()
+	stream := io.TeeReader(io.LimitReader(f, int64(a.SizeBytes)), h)
+	err = updater.ExtractArchive(stream, tree, updater.ExtractOptions{
 		MaxBytes: max,
 		Deny:     []string{l.IdentityDir, l.StateDir, l.UpdateJournal},
 	})
 	if err != nil {
-		_ = os.RemoveAll(dest)
 		return errf(ExitFailed, "failed", "cannot unpack the release archive %s into %s: %s", artifact, dest, unpackWords(err))
 	}
+	if _, err := io.Copy(io.Discard, stream); err != nil || hex.EncodeToString(h.Sum(nil)) != a.Sha256 {
+		return errf(ExitFailed, "failed", "the release archive %s changed after verification", artifact)
+	}
 	for _, name := range []string{"fvpn-agent", "fvpn-updater", "fvpn-watchdog", "fvpn-node-install"} {
-		if _, err := os.Stat(filepath.Join(dest, name)); err != nil {
-			_ = os.RemoveAll(dest)
+		if st, err := os.Stat(filepath.Join(tree, name)); err != nil || !st.Mode().IsRegular() {
 			return errf(ExitFailed, "failed", "the release archive has no %s program, so it is not a complete node release", name)
 		}
 	}
 	for _, name := range requiredUnits {
-		if _, err := os.Stat(filepath.Join(dest, "lib", "systemd", name)); err != nil {
-			_ = os.RemoveAll(dest)
+		if st, err := os.Stat(filepath.Join(tree, "lib", "systemd", name)); err != nil || !st.Mode().IsRegular() {
 			return errf(ExitFailed, "failed", "the release archive has no systemd unit %s, so it is not a complete node release", name)
 		}
+	}
+	if st, err := os.Lstat(dest); err == nil {
+		want, refErr := fsutil.TreeHash(tree)
+		got, existingErr := fsutil.TreeHash(dest)
+		if !st.IsDir() || refErr != nil || existingErr != nil || got != want {
+			return errf(ExitFailed, "failed", "the existing release directory %s does not match the verified archive", dest)
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return readRefusal(err, "cannot inspect the release directory %s", dest)
+	}
+	if err := os.Rename(tree, dest); err != nil {
+		return stepRefusal(err, "cannot install the release directory %s", dest)
 	}
 	return nil
 }

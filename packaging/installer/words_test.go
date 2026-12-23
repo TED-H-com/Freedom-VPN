@@ -512,7 +512,14 @@ func Test6_2_EnrollWordsNameTheCause(t *testing.T) {
 func commandFails(env *Env, line string, err error) {
 	next := env.Command
 	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if filepath.Base(name)+" "+strings.Join(args, " ") == line {
+		want := line
+		if name == "curl" && len(args) == 4 {
+			want = strings.ReplaceAll(line, "TEMP_KEY", strings.TrimSuffix(args[2], ".asc"))
+		}
+		if name == "gpg" && len(args) == 6 {
+			want = strings.ReplaceAll(line, "TEMP_KEY", args[4])
+		}
+		if filepath.Base(name)+" "+strings.Join(args, " ") == want {
 			return nil, err
 		}
 		return next(ctx, name, args...)
@@ -568,12 +575,24 @@ func Test6_3_InstallNamesWhatTheHostIsMissing(t *testing.T) {
 			t.Fatalf("got  %s\nwant %s", got, want)
 		}
 	})
+	failProbe := func(env *Env, action string, failure error) *string {
+		var probe string
+		next := env.Command
+		env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "ip" && len(args) >= 3 && args[0] == "link" && args[1] == action {
+				probe = args[2]
+				return nil, failure
+			}
+			return next(ctx, name, args...)
+		}
+		return &probe
+	}
 	t.Run("no WireGuard", func(t *testing.T) {
 		dir := t.TempDir()
 		env := baseEnv(t, dir)
-		commandFails(env, "ip link add fvwprobe type wireguard", exitStatus(t, 2))
+		probe := failProbe(env, "add", exitStatus(t, 2))
 		got := refusalText(t, install(t, env, dir), ExitDependency)
-		want := "DEPENDENCY_UNAVAILABLE: cannot create a WireGuard interface: ip link add fvwprobe type wireguard stopped with exit status 2; the line above from ip says why; this needs WireGuard in the kernel and permission to add network interfaces, as root on the host and not in an unprivileged container"
+		want := "DEPENDENCY_UNAVAILABLE: cannot create a WireGuard interface: ip link add " + *probe + " type wireguard stopped with exit status 2; the line above from ip says why; this needs WireGuard in the kernel and permission to add network interfaces, as root on the host and not in an unprivileged container"
 		if got != want {
 			t.Fatalf("got  %s\nwant %s", got, want)
 		}
@@ -581,9 +600,9 @@ func Test6_3_InstallNamesWhatTheHostIsMissing(t *testing.T) {
 	t.Run("probe interface left", func(t *testing.T) {
 		dir := t.TempDir()
 		env := baseEnv(t, dir)
-		commandFails(env, "ip link delete fvwprobe", exitStatus(t, 1))
+		probe := failProbe(env, "delete", exitStatus(t, 1))
 		got := refusalText(t, install(t, env, dir), ExitDependency)
-		want := "DEPENDENCY_UNAVAILABLE: cannot remove the WireGuard probe interface fvwprobe: ip link delete fvwprobe stopped with exit status 1; the line above from ip says why; remove it with ip link delete fvwprobe and run this again"
+		want := "DEPENDENCY_UNAVAILABLE: cannot remove the WireGuard probe interface " + *probe + ": ip link delete " + *probe + " stopped with exit status 1; the line above from ip says why; remove it with ip link delete " + *probe + " and run this again"
 		if got != want {
 			t.Fatalf("got  %s\nwant %s", got, want)
 		}
@@ -658,9 +677,9 @@ func Test6_3_NetbirdInstallSaysWhyItStopped(t *testing.T) {
 			want: "DEPENDENCY_UNAVAILABLE: the host programs curl and gpg are not installed; on Ubuntu 24.04 install them with apt-get install curl gpg; the installer uses them to install netbird 0.82.0 from pkgs.netbird.io"},
 		{name: "gpg", missing: []string{"gpg"},
 			want: "DEPENDENCY_UNAVAILABLE: the host program gpg is not installed; on Ubuntu 24.04 install it with apt-get install gpg; the installer uses it to install netbird 0.82.0 from pkgs.netbird.io"},
-		{name: "key fetch", line: "curl -fsSL -o KEYRING.asc https://pkgs.netbird.io/debian/public.key", err: func(t *testing.T) error { return exitStatus(t, 6) },
+		{name: "key fetch", line: "curl -fsSL -o TEMP_KEY.asc https://pkgs.netbird.io/debian/public.key", err: func(t *testing.T) error { return exitStatus(t, 6) },
 			want: "DEPENDENCY_UNAVAILABLE: cannot fetch the NetBird repository key https://pkgs.netbird.io/debian/public.key: curl stopped with exit status 6; the line above from curl says why; check that this host can reach pkgs.netbird.io over HTTPS"},
-		{name: "key convert", line: "gpg --batch --yes --dearmor -o KEYRING KEYRING.asc", err: func(t *testing.T) error { return exitStatus(t, 2) },
+		{name: "key convert", line: "gpg --batch --yes --dearmor -o TEMP_KEY TEMP_KEY.asc", err: func(t *testing.T) error { return exitStatus(t, 2) },
 			want: "DEPENDENCY_UNAVAILABLE: cannot write the NetBird repository key to KEYRING: gpg --dearmor stopped with exit status 2; the line above from gpg says why"},
 		{name: "package lists", line: "apt-get update", err: func(t *testing.T) error { return exitStatus(t, 100) },
 			want: "DEPENDENCY_UNAVAILABLE: cannot read the package lists after adding the NetBird repository in APTLIST: apt-get update stopped with exit status 100; the line above from apt-get says why"},

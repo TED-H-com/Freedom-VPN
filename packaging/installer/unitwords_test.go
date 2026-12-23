@@ -173,7 +173,10 @@ func Test6_3_InstallSaysWhatSystemdDidWithTheUnits(t *testing.T) {
 		got := refusalText(t, err, ExitFailed)
 		want := "failed: starting " + UnitAgent + " failed: systemctl start " + UnitAgent + " stopped with exit status 1; systemd says the unit's program exited with an error" +
 			`; the last line ` + UnitAgent + ` logged was "fvpn-agent: cannot read /etc/vpn-node/agent.json: TEST ONLY reason"` +
-			"; journalctl -u " + UnitAgent + " says why; the release stays installed, and install stopped the services this run had started"
+			// The command stand-in gives no is-active result. The watchdog
+			// must stay up until rollback can confirm the agent stopped.
+			"; journalctl -u " + UnitAgent + " says why; the release stays installed, but stopping the services this run had started also failed: kept " +
+			UnitWatchdog + " running because " + UnitAgent + " could not be confirmed stopped; run install again to retry the unfinished rollback"
 		if got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}

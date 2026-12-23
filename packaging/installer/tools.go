@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"strings"
+
+	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
 
 // requiredTools are the host programs §6.3 and the agent executor need.
@@ -34,9 +36,8 @@ func missingTools(env *Env, names []string) []string {
 // module has to already be available; the minimum kernel version is 待實測
 // and this check does not invent one.
 func probeWireGuard(ctx context.Context, env *Env) error {
-	const name = "fvwprobe"
+	name := "fvw" + fsutil.RandHex(6) // 15 bytes, the Linux interface name limit.
 	if err := env.run(ctx, "ip", "link", "add", name, "type", "wireguard"); err != nil {
-		_ = env.run(ctx, "ip", "link", "delete", name)
 		return errf(ExitDependency, "DEPENDENCY_UNAVAILABLE",
 			"cannot create a WireGuard interface: %s; this needs WireGuard in the kernel and permission to add network interfaces, as root on the host and not in an unprivileged container",
 			childWords("ip link add "+name+" type wireguard", "ip", err))

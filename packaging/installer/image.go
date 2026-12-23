@@ -133,37 +133,51 @@ func imagePreflight(l Layout, force bool) (firstbootConfig, error) {
 	return cfg, nil
 }
 
-// FirstBoot enrolls a prepared image when the token file is present.
-// An image that already has identity exits 0 without minting another key.
+// FirstBoot enrolls a prepared image once. An enrolled image with a
+// pending marker resumes configuration and activation without a token.
 func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	if env == nil {
 		env = &Env{}
 	}
 	l := env.layout()
-	if identityPresent(l) {
-		node, _ := readNode(l)
-		return &Result{Status: statusAlreadyEnrolled, IncarnationID: node.NodeIncarnationID}, nil
-	}
-	if err := ensureMachineID(l); err != nil {
-		return nil, err
-	}
-	cfg, err := readFirstboot(l)
-	if err != nil {
-		return nil, err
-	}
-	token := cfg.TokenFile
-	if err := checkTokenFile(token, "first boot"); err != nil {
-		return nil, err
-	}
 	lk, err := tryLock(ctx, l)
 	if err != nil {
 		return nil, lockRefusal(l, err)
 	}
 	defer lk.Release()
-	if err := enrollAgent(ctx, env, l, token, cfg.EnrollURL); err != nil {
-		return nil, errf(ExitFailed, "failed", "enrollment failed: %s; the token file %s was kept, so first boot tries again at the next boot or when %s is started again", enrollWords(err), token, UnitFirstboot)
+	activation := filepath.Join(l.VarDir, "firstboot.pending")
+	pending, err := activationPending(activation)
+	if err != nil {
+		return nil, err
 	}
-	_ = shredFile(token)
+	if identityPresent(l) {
+		if !pending {
+			node, err := readNode(l)
+			if err != nil {
+				return nil, err
+			}
+			return &Result{Status: statusAlreadyEnrolled, IncarnationID: node.NodeIncarnationID}, nil
+		}
+	} else {
+		if err := ensureMachineID(l); err != nil {
+			return nil, err
+		}
+		cfg, err := readFirstboot(l)
+		if err != nil {
+			return nil, err
+		}
+		token := cfg.TokenFile
+		if err := checkTokenFile(token, "first boot"); err != nil {
+			return nil, err
+		}
+		if err := markFirstBootPending(activation); err != nil {
+			return nil, err
+		}
+		if err := enrollAgent(ctx, env, l, token, cfg.EnrollURL); err != nil {
+			return nil, errf(ExitFailed, "failed", "enrollment failed: %s; the token file %s was kept, so first boot tries again at the next boot or when %s is started again", enrollWords(err), token, UnitFirstboot)
+		}
+		_ = shredFile(token)
+	}
 	if err := refreshUpdaterIdentity(l); err != nil {
 		return nil, err
 	}
@@ -183,6 +197,12 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	}
 	node, err := readNode(l)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkActivation(ctx, env.services()); err != nil {
+		return nil, err
+	}
+	if err := clearActivation(activation); err != nil {
 		return nil, err
 	}
 	return &Result{Status: statusEnrolled, IncarnationID: node.NodeIncarnationID}, nil

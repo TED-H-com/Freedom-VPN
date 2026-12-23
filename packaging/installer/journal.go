@@ -42,6 +42,7 @@ type Record struct {
 	Backup   string `json:"backup,omitempty"`
 	Data     string `json:"data,omitempty"`
 	Sticky   bool   `json:"sticky,omitempty"`
+	Undone   bool   `json:"undone,omitempty"`
 	Note     string `json:"note,omitempty"`
 }
 
@@ -125,6 +126,22 @@ func (j *Journal) record(rec Record) error {
 	return nil
 }
 
+// The agent persists its key and CSR in identity and the pending request
+// in state before contacting control. Even an error can mean control has
+// committed (§6.2). Persist just these exceptions before invoking the agent.
+func (j *Journal) protectEnrollment(l Layout) error {
+	for i := range j.file.Records {
+		r := &j.file.Records[i]
+		if (r.Action == "mkdir" || r.Action == "chmod") && (r.Path == l.IdentityDir || r.Path == l.StateDir) {
+			r.Sticky = true
+		}
+	}
+	if err := j.flush(); err != nil {
+		return stepRefusal(err, "cannot preserve enrollment state in the install journal %s", j.path)
+	}
+	return nil
+}
+
 // Seal keeps every record so far across a later rollback (§6.2).
 func (j *Journal) Seal() error {
 	j.file.Commit = len(j.file.Records)
@@ -159,18 +176,25 @@ func (j *Journal) Rollback(ctx context.Context) error {
 	if j.file.Undone {
 		return nil
 	}
-	var first error
 	for i := len(j.file.Records) - 1; i >= j.file.Commit; i-- {
-		if err := j.undo(ctx, j.file.Records[i]); err != nil && first == nil {
-			first = err
+		r := &j.file.Records[i]
+		if r.Undone {
+			continue
 		}
+		if err := j.undo(ctx, *r); err != nil {
+			// Reverse order matters: do not stop the watchdog after a
+			// failed agent stop, or restore services before their files.
+			j.file.Phase = "open"
+			if saveErr := j.flush(); saveErr != nil {
+				return errf(ExitFailed, "failed", "%s; cannot save rollback progress in %s: %s", undoCause(err), j.path, writeWords(saveErr))
+			}
+			return err
+		}
+		r.Undone = true
 	}
 	j.file.Undone = true
 	j.file.Phase = "rolled_back"
-	if err := j.flush(); err != nil && first == nil {
-		first = err
-	}
-	return first
+	return j.flush()
 }
 
 func (j *Journal) undo(ctx context.Context, rec Record) error {
@@ -187,6 +211,9 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		}
 		return nil
 	case "chmod":
+		if rec.Sticky {
+			return nil
+		}
 		mode, err := parseMode(rec.PrevMode)
 		if err != nil {
 			return errf(ExitFailed, "failed", "cannot put back the mode of %s: the install journal records no earlier mode it can read", rec.Path)
@@ -248,10 +275,23 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		_ = j.env.run(ctx, "ip", "link", "delete", rec.Data)
 		return nil
 	case "start":
-		_ = j.env.services().Stop(ctx, rec.Data)
+		services := j.env.services()
+		if rec.Data == UnitWatchdog {
+			if err := confirmAgentStopped(ctx, services); err != nil {
+				return err
+			}
+		}
+		if err := services.Stop(ctx, rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot stop %s: %s", rec.Data, unitWords(err))
+		}
+		if rec.Data == UnitAgent {
+			return confirmAgentStopped(ctx, services)
+		}
 		return nil
 	case "stop":
-		_ = j.env.services().Start(ctx, rec.Data)
+		if err := j.env.services().Start(ctx, rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, unitWords(err))
+		}
 		return nil
 	case "package":
 		if rec.Data == "" {
@@ -264,6 +304,14 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 	default:
 		return nil
 	}
+}
+
+func confirmAgentStopped(ctx context.Context, services ServiceManager) error {
+	state, err := services.Active(ctx, UnitAgent)
+	if err != nil || (state != "inactive" && state != "failed") {
+		return errf(ExitFailed, "failed", "kept %s running because %s could not be confirmed stopped", UnitWatchdog, UnitAgent)
+	}
+	return nil
 }
 
 // Chmod records the previous mode and sets mode. A matching mode is a no-op,

@@ -169,12 +169,19 @@ func readRefusal(err error, format string, args ...any) error {
 
 // installFailure keeps the code and exit status of the step that stopped an
 // install run, says why in one line and says what the rollback did.
-func installFailure(err, undo error, l Layout) error {
+func installFailure(err, undo error, l Layout, enrollmentStarted bool) error {
 	var e *Error
 	if !errors.As(err, &e) {
 		e = errf(ExitFailed, "failed", "%s", oneLine(err.Error()))
 	}
-	return &Error{Exit: e.Exit, Code: e.Code, Msg: e.Msg + "; " + undoWords(undo, l)}
+	result := undoWords(undo, l)
+	if enrollmentStarted {
+		if undo == nil {
+			result = "install undid the other host changes"
+		}
+		result = "install kept the enrollment identity and state for retry; " + result
+	}
+	return &Error{Exit: e.Exit, Code: e.Code, Msg: e.Msg + "; " + result}
 }
 
 // unitStopRefusal says that stopping unit failed and records that in the
@@ -197,7 +204,7 @@ func startFailure(err, undo error) error {
 	}
 	kept := "the release stays installed, and install stopped the services this run had started"
 	if undo != nil {
-		kept = "the release stays installed, but stopping the services this run had started also failed: " + undoCause(undo)
+		kept = "the release stays installed, but stopping the services this run had started also failed: " + undoCause(undo) + "; run install again to retry the unfinished rollback"
 	}
 	return &Error{Exit: e.Exit, Code: e.Code, Msg: e.Msg + "; " + kept}
 }
