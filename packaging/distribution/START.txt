@@ -2,10 +2,10 @@ Freedom VPN v1.0.0 • NetBird 0.82.0 • Windows / macOS
 https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0
 https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/packaging/distribution/VERIFY.md
 
-本套件內含 NetBird 官方安裝程式。專案未提供代管 VPN 服務，真機登入及流量轉送仍待實測。
+本套件隨 Freedom VPN v1.0.0 提供，內含官方 NetBird 安裝程式，尚待實機測試。專案未提供代管 VPN 服務。
 本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。安裝前請核對發行頁上的 GitHub Actions
-建置紀錄，並比對 ZIP 的 SHA-256 與 SHA256SUMS 中的同名項目。若有建置來源證明，請依上方指南驗證。
-驗證失敗請停止安裝。
+建置紀錄，並比對 ZIP 的 SHA-256 與 SHA256SUMS 中的同名項目。工作流程會為清單中每個壓縮檔
+記錄 GitHub 建置來源證明。請依上方指南核對工作流程與提交版本。驗證失敗請停止安裝。
 
 1. 登入營運者提供的會員入口，確認服務有效且還有裝置名額。
 2. 在「開始使用」複製管理伺服器網址，依您的系統查看設定步驟。
@@ -13,11 +13,12 @@ https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/packaging/distribution/VERI
 4. 確認裝置已獲授權，在「可用出口」查到 App 內的名稱，再從「Exit Nodes」手動選取。
    選單名稱可能依版本而異（Exit Node 或 Networks）。選定出口後，網路流量才會經過該節點。
 
-This ZIP contains the official NetBird installer. The project hosts no VPN service.
-Real-device sign-in and traffic are not yet measured. There is no operator signing key
+This Freedom VPN v1.0.0 package includes the official NetBird installer. Device testing is pending.
+The project hosts no VPN service. There is no operator signing key
 or operator signature. Before installing, check the GitHub Actions run for the release
-and compare the ZIP's SHA-256 with its line in SHA256SUMS. If the build provides a
-provenance attestation, check it using the guide above. Stop on a failed check.
+and compare the ZIP's SHA-256 with its line in SHA256SUMS. GitHub records build
+provenance for every listed archive. Use the guide above to verify the workflow
+and commit in this build record. Stop on a failed check.
 
 1. Sign in to your operator's member portal. Check for active service and a free device slot.
 2. Copy the management URL from Getting Started and follow the steps for your system.

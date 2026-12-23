@@ -6,8 +6,8 @@
 # central.sha256 over all of them. Copy the folder to the central host over an
 # authenticated channel and check it there with `sha256sum -c central.sha256`.
 #
-# The PKI tools (make -f mk/pki.mk pki-build), the backup tools under
-# deploy/backup and the portal assets are built and copied separately.
+# The flat build leaves PKI tools to make -f mk/pki.mk pki-build. Both modes
+# leave the backup tools and portal build to separate steps.
 set -euo pipefail
 
 usage() {
@@ -20,7 +20,7 @@ units and a central.sha256 checksum list.
 Options:
   -arch amd64|arm64  central host architecture (default: amd64)
   -out DIR           folder to write, created if missing (default: dist)
-  -server            stage bin/, systemd/, vault tools and Go notices for the server archive
+  -server            stage bin/, systemd/, examples/, vault tools and Go notices for the server archive
   -h, -help          show this help and exit
 EOF
 }
@@ -121,6 +121,23 @@ for unit in deploy/central/systemd/*.service deploy/central/systemd/*.timer; do
 	cp "$unit" "$out/$units"
 	names+=("$units${unit##*/}")
 done
+
+if "$server"; then
+	mkdir -p "$out/examples"
+	stage_example() {
+		cp "$1" "$out/examples/$2"
+		names+=("examples/$2")
+	}
+	stage_example docs/control/config.example.json control.json
+	stage_example docs/members/config.example.json members.json
+	stage_example deploy/central/examples/nodes.json nodes.json
+	stage_example docs/dns/config.example.json dns.json
+	stage_example deploy/central/examples/policies.json policies.json
+	stage_example docs/usage/usage-config.example.json usage.json
+	for file in apps/portal/nginx/portal-{site,headers}.conf deploy/backup/pgbackrest.conf.example; do
+		stage_example "$file" "${file##*/}"
+	done
+fi
 
 (cd "$out" && checksum "${names[@]}" >central.sha256)
 echo "wrote $out/central.sha256 for ${#names[@]} files"

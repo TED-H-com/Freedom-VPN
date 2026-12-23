@@ -15,6 +15,15 @@ reject 0000000000000000000000000000000000000000 'wrong revision'
 head -1 "$src/SHA256SUMS" >>"$temp/SHA256SUMS"
 reject "$revision" 'duplicate manifest entry'
 cp "$src/SHA256SUMS" "$temp/SHA256SUMS"
+# Even with a fresh outer digest, a server missing deployment settings or
+# a home-screen icon must be refused. Exercise the real tar under python -O.
+server=freedom-vpn-server-linux-amd64.tar.gz
+for member in server/examples/control.json server/portal/icon-maskable-512.png; do
+  gzip -dc "$src/$server" | tar --delete -f - "$member" | gzip -1n >"$temp/$server"
+  (cd "$temp" && sha256sum -- *.tar.gz *.zip >SHA256SUMS)
+  reject "$revision" "missing $member"
+done
+cp --reflink=auto "$src/$server" "$temp/$server"
 cp "$src/freedom-vpn-client-darwin-arm64.zip" "$temp/freedom-vpn-client-darwin-amd64.zip"
 (cd "$temp" && sha256sum -- *.tar.gz *.zip >SHA256SUMS)
 reject "$revision" 'rehashed but swapped installer'

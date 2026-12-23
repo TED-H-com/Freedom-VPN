@@ -319,11 +319,11 @@
                   <td>透過瀏覽器管理訂閱、裝置與用量</td>
                 </tr>
                 <tr>
-                  <th scope="row">中央服務套件</th>
+                  <th scope="row">中央服務發行套件</th>
                   <td>Linux amd64 / arm64，含 API、Worker 與入口網站</td>
                 </tr>
                 <tr>
-                  <th scope="row">桌面端 ZIP</th>
+                  <th scope="row">桌面端發行套件</th>
                   <td>Windows 與 macOS 的 NetBird 0.82.0，amd64 / arm64</td>
                 </tr>
                 <tr>
@@ -333,7 +333,7 @@
               </tbody>
             </table>
             <p>
-              執行 <code>make release-bundles</code> 建置六個壓縮檔。
+              請您執行 <code>make release-bundles</code> 建置六個發行套件。
               在 Linux amd64 測試機執行 <code>make release-e2e</code>
               可直接驗證解包後的入口網站與服務。出口節點另走簽章發行流程。
             </p>
@@ -370,7 +370,7 @@
           <p>
             本次發行沒有營運者簽章金鑰，壓縮檔未經營運者簽署。
             請核對 GitHub Actions 建置紀錄與提交版本，並比對檔案的 SHA-256 與清單。
-            若工作流程提供建置來源證明，請用 GitHub CLI 驗證。
+            請用 GitHub CLI 驗證工作流程為 <code>SHA256SUMS</code> 中每個壓縮檔記錄的建置來源證明。
           </p>
           <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
             >驗證下載檔與自行離線簽署<span aria-hidden="true"> ↗</span></a

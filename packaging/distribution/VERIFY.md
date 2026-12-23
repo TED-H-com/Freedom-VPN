@@ -19,16 +19,17 @@ A checksum detects a difference from the list. It cannot identify the publisher.
    `OK` **for each file you chose**. With all six archives, omit `--ignore-missing`.
    On other systems, compare your SHA-256 tool's full digest to the line for
    the exact filename.
-3. If the workflow provides a build provenance attestation, replace `<file>`
-   with the archive name and run the second command. Check the reported
-   workflow and revision. An absent attestation leaves provenance unverified.
+3. Replace `<file>` with each downloaded archive name and run the second command.
+   The workflow records a GitHub build provenance attestation for every archive
+   in `SHA256SUMS`. Match the workflow and revision in this build record to
+   the release. It carries no operator signature.
    Stop on a failed check. Read `server/START.txt` or `START.txt` after verification.
 
 從發行頁開啟 GitHub Actions 建置紀錄，核對儲存庫、標籤對應的提交版本及實際執行結果。
 在下載目錄執行第一行，逐一確認下載的檔名旁出現 `OK`。六個檔案都下載時可移除
 `--ignore-missing`。沒有 GNU 工具時，請逐字比對完整的 SHA-256 值與清單中同名檔案的紀錄。
-工作流程若提供建置來源證明，將 `<file>` 換成檔名後執行第二行，核對工作流程與提交版本。
-沒有證明時，建置來源仍未經此項驗證。任一檢查失敗就停止安裝。通過後再讀取
+工作流程會為 `SHA256SUMS` 中的每個壓縮檔記錄 GitHub 建置來源證明。將 `<file>` 換成檔名後執行第二行，
+核對這份建置紀錄的工作流程與提交版本。紀錄未經營運者簽署。任一檢查失敗就停止安裝。通過後再讀取
 `server/START.txt` 或 `START.txt`。
 
 ```sh
@@ -37,11 +38,11 @@ gh attestation verify <file> --repo TED-H-com/Freedom-VPN
 ```
 
 For the server, also run `sha256sum -c central.sha256` inside `server/`
-to check binaries and systemd units. Exit nodes use their own
+to check binaries, systemd units, examples and portal files. Exit nodes use their own
 [signed update process](../../docs/updates/release-process.md).
 
 解開伺服器套件後，請在 `server/` 執行 `sha256sum -c central.sha256`，另行核對執行檔與
-systemd 單元。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。
+systemd 單元、範例與入口網站檔案。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。
 
 ## Optional offline signing by an operator / 營運者自行離線簽署
 
@@ -79,14 +80,17 @@ Use a clean Linux checkout with the [build tools](../../README.md#build-from-sou
 OpenSSH and systemd tools. The first line runs unit checks, builds six archives,
 tests rejection of modified archives and removes disposable test signatures.
 The second needs 7z and qemu-aarch64 on Linux amd64. The manual
-[Release dry run](../../.github/workflows/release.yml) on `main` schedules
-native checks of Linux command help and desktop CLI versions and UI files.
+[Release dry run](../../.github/workflows/release.yml) accepts `main`, a
+`release/*` branch or a version tag. It stages the six unsigned release archives
+and checks native binaries on matching runners, including offline Linux
+configuration checks, desktop CLI versions and UI files. If you redistribute
+the archives, sign the checksum list with your own distribution key.
 
 請在乾淨的 Linux 工作目錄準備[建置工具](../../README.zh-TW.md#從原始碼建置)、OpenSSH
 及 systemd 工具。第一行執行單元檢查、建置六個檔案、測試能否拒絕遭修改的檔案，
 並移除一次性測試簽章。第二行需在 Linux amd64 安裝 7z 與 qemu-aarch64。
-在 `main` 手動執行 Release dry run 會排程原生平台檢查，範圍為 Linux 指令說明、
-桌面端 CLI 版本及介面程式檔。
+從 `main`、`release/*` 分支或版本標籤手動執行 Release dry run，會備妥六個未經營運者簽署的發行套件，
+並在對應平台執行原生程式，檢查 Linux 離線設定、桌面端 CLI 版本及介面程式檔。自行發行時，請用自己的發行金鑰簽署。
 
 ```sh
 make release-checks release-sign-test

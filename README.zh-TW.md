@@ -27,7 +27,8 @@ Freedom VPN 是自架會員制 VPN 的開源平台。您可以在自己的主機
 [D164 Linux 隔離實驗](docs/e2e/at/isolation/d164-acceptance.md)記錄 27 項通過、2 項待驗。
 [Portal CI](.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
 [Release dry run](.github/workflows/release.yml)執行 `make release-checks` 及節點發行演練。
-在 `main` 手動執行時，還會排程在各平台檢查指令說明、CLI 版本與介面程式檔。
+從 `main`、`release/*` 分支或版本標籤手動執行時，會備妥六個未經營運者簽署的發行套件，
+為 `SHA256SUMS` 中的每個壓縮檔記錄 GitHub 建置來源證明，並排程各平台的原生執行檢查。
 各項結果以該次提交的工作流程紀錄為準。
 
 ### 營運者仍須實測的項目
@@ -46,6 +47,9 @@ Freedom VPN 不攔截解密 TLS 流量。限制與驗證步驟詳見[交付導�
 `SHA256SUMS`。Linux 套件包含 API、Worker、維運工具、服務單元與入口網站。
 桌面端 ZIP 內附 NetBird 0.82.0 官方安裝程式及 `START.txt`。
 
+中央服務套件的 `examples/` 收錄六份中央設定範例、nginx 網站與標頭設定，以及 pgBackRest 範例。
+請依 `server/START.txt` 完成檢查，再用其中的一行指令啟用兩個服務。
+
 | 系統 | amd64 | arm64 |
 |---|---|---|
 | Linux | `freedom-vpn-server-linux-amd64.tar.gz` | `freedom-vpn-server-linux-arm64.tar.gz` |
@@ -54,7 +58,7 @@ Freedom VPN 不攔截解密 TLS 流量。限制與驗證步驟詳見[交付導�
 
 **本次發行沒有營運者簽章金鑰。** 請先核對 GitHub Actions 建置紀錄
 與發行標籤對應的提交版本。在下載目錄用 GNU coreutils 執行第一行，確認下載的檔名旁顯示 `OK`。
-工作流程若提供建置來源證明，請將 `<file>` 換成下載的檔名後執行第二行。
+請將 `<file>` 換成下載的檔名後執行第二行，驗證建置來源證明。這份建置紀錄列出工作流程與提交版本，未經營運者簽署。
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -177,7 +181,9 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 
 ## 從原始碼建置
 
-若要**建置全部六個發行檔**，請在乾淨的 Linux 工作目錄準備 Go 1.27.3、Node.js 24、
+### 建置中央服務與桌面端發行套件
+
+請在乾淨的 Linux 工作目錄準備 Go 1.27.3、Node.js 24、
 npm、Python 3.11 以上、Git、Make、GNU tar、coreutils、gzip、zip 和 curl，並在專案根目錄執行下列指令。
 
 ```sh
@@ -212,16 +218,15 @@ bash deploy/central/build-dist.sh -arch amd64 -out dist
    依[部署指南 §6](docs/handover/deploy.md#6-central-configuration-files-d-026-d-045)備齊
    `/etc/fvpn/` 下的六個檔案，包含 `nodes.json` 和 `policies.json`。請換掉測試值，並依步驟 10 設定檔案擁有者與權限。
 
-兩個服務都尚未啟動時，請以 `fvpn` 身分在 `/etc/fvpn/` 執行下列檢查。
-環境變數須與各自的[服務單元](deploy/central/systemd)一致。
+兩個服務都尚未啟動時，請以 root 身分執行下列指令。設定檢查以 `fvpn` 身分執行，
+環境變數與各自的[服務單元](deploy/central/systemd)一致。
 
 ```sh
-fvpn-control -version
-fvpn-worker -version
-FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url \
-  fvpn-control -config /etc/fvpn/control.json -check-config
-FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 \
-  fvpn-worker -config /etc/fvpn/control.json -check-config
+cd /etc/fvpn
+/usr/local/bin/fvpn-control -version
+/usr/local/bin/fvpn-worker -version
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-config
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
 ```
 
 `-version` 顯示建置資訊與提交版本。`-check-config` 離線核對設定與本機檔案，兩個服務啟動前都會重做這項檢查。

@@ -19,8 +19,10 @@ export TMPDIR="$work/tmp" GOTMPDIR="$work/tmp"
 out="$work/bundles"
 mkdir -p "$TMPDIR" "$out" "$work/src"
 
-# Exclude local .env files, stale binaries and Vite public assets from the release.
-git archive "$revision" go.mod go.sum LICENSE apps internal pkg db contracts packaging deploy/central tests/release | tar -x -C "$work/src"
+# Only tracked sources and the specific deployment examples enter the build.
+git archive "$revision" go.mod go.sum LICENSE apps internal pkg db contracts packaging deploy/central tests/release \
+  docs/{control,members,dns}/config.example.json docs/usage/usage-config.example.json \
+  deploy/backup/pgbackrest.conf.example | tar -x -C "$work/src"
 cd "$work/src"
 (
   cd apps/portal
@@ -30,7 +32,7 @@ cd "$work/src"
 server="$work/server"
 mkdir -p "$server/bin" "$server/portal"
 cp LICENSE "$server/"
-cp -R apps/portal/dist/{index.html,assets} "$server/portal/"
+cp -R apps/portal/dist/{index.html,assets,favicon.svg,apple-touch-icon.png,manifest.webmanifest,icon-192.png,icon-512.png,icon-maskable-512.png} "$server/portal/"
 echo "$revision" >"$server/REVISION"
 cat >"$server/START.txt" <<EOF
 Freedom VPN v1.0.0 • Linux central server / Linux 中央服務
@@ -38,52 +40,124 @@ https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/packaging/distribution/VERIFY.md
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/handover/first-deployment.md
 
-Deploy on your own hosts and accounts. There is no hosted Freedom VPN service.
-There is no operator signing key or operator signature for the archives.
-Check the GitHub Actions run and compare the archive with SHA256SUMS before use.
-Follow VERIFY.md for build provenance if the workflow provides an attestation.
-Stop on any failed check. From server/ check the binaries and units again.
-If you pass the archives on, sign them with your own distribution key (VERIFY.md).
-Test on your own hardware before deployment. Arm64 hardware testing is pending.
+1. Verify the download / 驗證下載檔
 
-請自備主機與帳號。專案未提供代管 VPN 服務。本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。
-使用前請核對 GitHub Actions 建置紀錄與 SHA256SUMS。若有建置來源證明，請依 VERIFY.md 驗證。
-任一檢查失敗即停止。解壓縮後請在 server/ 再核對執行檔及服務單元。
-若要轉發這批壓縮檔，請用您自己的發行金鑰簽署（見 VERIFY.md）。
-部署前請您先在自己的主機上測試。Arm64 硬體仍待實機測試。
+Use your own hosts and accounts. The project hosts no VPN service.
+When started manually from main, a release/* branch or a version tag, Release dry run
+records GitHub build provenance for every archive in SHA256SUMS. This build record
+identifies the workflow and commit. Nothing here is signed with an operator key.
+For redistribution, sign the list with your own distribution key (VERIFY.md).
+Check the run against the release tag. In the download directory replace <file>
+with the archive name and require OK for that file. Stop on any failure.
+Arm64 hardware testing is pending.
+
+請自備主機與帳號，專案未提供代管 VPN 服務。從 main、release/* 分支或版本標籤手動執行
+Release dry run 時，GitHub 會為 SHA256SUMS 中每個壓縮檔記錄建置來源，供核對工作流程與提交版本。
+本套件及內容均未經營運者簽署。若要轉發，請用自己的發行金鑰簽署清單（見 VERIFY.md）。
+請先比對建置紀錄與發行標籤，在下載目錄將 <file> 換成檔名，確認該檔案顯示 OK。
+任一檢查失敗即停止。Arm64 硬體仍待實機測試。
+
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify <file> --repo TED-H-com/Freedom-VPN
+
+2. First install only / 僅供首次安裝
+
+From the extracted server/ directory, check the contents. On a fresh host
+with systemd, nginx and PostgreSQL 17, run the installation commands as root.
+Examples contain no working credentials. Never overwrite an existing setup.
+在解開的 server/ 目錄核對內容。請在已安裝 systemd、nginx 與 PostgreSQL 17 的新主機上
+以 root 執行安裝指令。範例不含可用的憑證或密鑰，請勿覆寫現有設定。
 
 sha256sum -c central.sha256
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin fvpn
+install -d -o root -g fvpn -m 0750 /etc/fvpn /etc/fvpn/secrets /etc/fvpn/certs
+install -d -o fvpn -g fvpn -m 0700 /var/lib/fvpn
+install -d -o root -g root -m 0755 /srv/fvpn-portal /etc/nginx/snippets /etc/pgbackrest
+install -o root -g root -m 0755 bin/fvpn-* /usr/local/bin/
+install -o root -g root -m 0644 systemd/fvpn-control.service systemd/fvpn-worker.service /etc/systemd/system/
+install -o root -g fvpn -m 0640 examples/*.json /etc/fvpn/
+install -o root -g postgres -m 0640 examples/pgbackrest.conf.example /etc/pgbackrest/pgbackrest.conf
+cp -R portal/. /srv/fvpn-portal/
+install -m 0644 examples/portal-headers.conf /etc/nginx/snippets/fvpn-portal-headers.conf
+install -m 0644 examples/portal-site.conf /etc/nginx/conf.d/portal-site.conf
 
-Follow the first deployment guide above. Install binaries from bin/ and units
-from systemd/. Prepare the staging vault, credentials and TLS certificates.
-Run fvpn-migrate up and fvpn-migrate grants separately as the migrator.
-Serve portal/ at the origin root. Proxy /api/ and /auth/ to fvpn-control.
-Use /etc/fvpn/control.json and the unit settings, including the separate
-database-control.url and database-worker.url files under /etc/fvpn/secrets/.
-As fvpn, check fvpn-control and fvpn-worker with -version. Before starting,
-use -config /etc/fvpn/control.json with -check-config for offline checks,
-then with -check-connections to test dependencies and listening addresses.
-Both units repeat only the offline check. Exit nodes use separate signed updates.
+3. Prepare your settings / 填入自己的設定
 
-依上方首次部署指南安裝 bin/ 的程式與 systemd/ 的單元，備妥測試環境金鑰庫、驗證資料及 TLS 憑證。
-以遷移帳號另行執行 fvpn-migrate up 和 fvpn-migrate grants。入口網站 portal/ 放在網站根目錄，
-將 /api/ 與 /auth/ 轉送給 fvpn-control。兩個服務共用 /etc/fvpn/control.json，依各自的單元設定，
-分別讀取 /etc/fvpn/secrets/ 下的 database-control.url 和 database-worker.url。
-以 fvpn 身分用 -version 核對 fvpn-control 與 fvpn-worker。啟動前帶入 -config /etc/fvpn/control.json，先用 -check-config
-離線檢查，再用 -check-connections 測試相依服務與監聽位址。兩個單元啟動前只會重做離線檢查。
-出口節點另走簽章更新流程。
+Use live_mode=false only in a separate test deployment. Prepare service secrets
+as fvpn:fvpn 0600 (Step 3). After creating the fvpn database, roles and peer maps
+(Step 4), write the runtime connection files and migrate over the local socket.
+live_mode=false 僅限獨立測試環境。依步驟 3 備妥服務密鑰，設為 fvpn:fvpn 0600。
+依步驟 4 建立 fvpn 資料庫、角色及 peer 對應後，寫入服務連線檔並透過本機通訊端執行遷移。
 
-After checks pass, follow Step 12 through systemctl daemon-reload and the control
-/readyz check. With control running, enable both units and start the worker.
-檢查通過後，依步驟 12 執行 systemctl daemon-reload，先啟動 control 並確認 /readyz 通過。
-再用下列指令啟用兩個服務並啟動 worker。
+umask 077
+printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_control' > /etc/fvpn/secrets/database-control.url
+printf '%s\n' 'postgres:///fvpn?host=/var/run/postgresql&user=fvpn_worker'  > /etc/fvpn/secrets/database-worker.url
+chown fvpn:fvpn /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+chmod 0600 /etc/fvpn/secrets/database-control.url /etc/fvpn/secrets/database-worker.url
+runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate up
+runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate grants
+
+Configure pgBackRest Profile A and verify a backup (Step 5). Initialize the staging
+vault as fvpn with fvpn-vault-init and your public release trust file (Step 6).
+Prepare TLS, OIDC, NetBird and Stripe (Steps 7–9). Edit the installed copies.
+依步驟 5 設定 pgBackRest 的 A 方案並驗證備份。依步驟 6 以 fvpn 身分用 fvpn-vault-init
+及發行公鑰信任檔初始化測試環境金鑰庫。備妥 TLS、OIDC、NetBird 和 Stripe 後修改已安裝的檔案。
+
+control.json — public_origin, trusted_proxies (127.0.0.1/32 for this front),
+  tls_certificate_file, tls_key_file, oidc_issuer, oidc_client_id, oidc_secret_file,
+  database_url_file (/etc/fvpn/secrets/database-control.url).
+  Set all five *_config_file paths under /etc/fvpn/. Keep migrate_on_start false.
+  填入網站來源、信任的代理、TLS、OIDC 與資料庫設定，五個子設定檔都用 /etc/fvpn/ 下的絕對路徑。
+nodes.json + usage.json — provider_directory = signing_config_file =
+  /var/lib/fvpn/staging-authority/vault. Set ca_key_id from receipt.json.
+  Use the vault ceremony's agent-ca.pem for ca_certificate_file and control.json's
+  agent_ca_file. Set release_origins and your dns_resolver_ipv4 / dns_resolver_ipv6.
+  兩者指向同一金鑰庫，從收據填入 CA 金鑰 ID，兩處使用同一份 CA 憑證。設定發行來源及解析器位址。
+members.json — api_key_file, webhook_secret_files, vault_active_key, vault_key_files
+  (32 raw bytes per key), price_ids, return_urls (/member/billing on your origin),
+  overlay_scope, support_email and approved business settings. Match netbird_url
+  (ending in /api), netbird_deployment and netbird_token_file in both members.json
+  and nodes.json. Replace every TEST ONLY value with your own test settings.
+  填入付款與 webhook 密鑰檔、金鑰 ID 與檔案（每把 32 位元組）、價格、返回網址、網路範圍、
+  客服信箱及核准的營運參數。兩檔的 NetBird 網址、部署名稱與權杖檔須一致。換掉所有測試值。
+dns.json + policies.json — set upstreams, bootstrap_dns and dns_upstream_profile.
+  Keep fup_mode shadow. Set the nginx hosts and TLS paths and load the site.
+  指定上游、啟動解析器及上游設定檔，保留 shadow 模式。換掉 nginx 主機名稱與 TLS 路徑並載入網站。
+
+4. Check and start / 檢查與啟動
+
+With both units stopped, check the build and local files, then test connections.
+兩個服務都尚未啟動時，先核對版本及本機檔案，再確認連線。
+
+cd /etc/fvpn
+/usr/local/bin/fvpn-control -version
+/usr/local/bin/fvpn-worker -version
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-config
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-connections
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-connections
+
+On your dedicated NetBird deployment, remove the permissive Default policy.
+Start control first. Replace control.example.com and require /readyz to pass.
+在專用 NetBird 部署移除允許所有連線的 Default 政策。先啟動 Control，換成自己的主機名稱並確認 /readyz 通過。
+
+runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy
+systemctl daemon-reload
+systemctl enable --now fvpn-control.service
+curl -fsS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:8443/readyz
+
+Only then enable both services and start the worker. Check its readiness.
+通過後才啟用兩個服務並啟動 Worker，確認 Worker 已就緒。出口節點另走簽章更新流程。
+Exit nodes use separate signed updates.
 
 systemctl enable --now fvpn-control.service fvpn-worker.service
+curl -fsS http://127.0.0.1:9092/readyz
 EOF
 for arch in amd64 arm64; do
   # The archived sources stay under the clean checkout, so Go stamps the
   # same version as a standalone central build. Reject missing or stale VCS data.
   bash deploy/central/build-dist.sh -server -arch "$arch" -out "$server"
+  (cd "$server" && sha256sum portal/*.* portal/assets/* >>central.sha256)
   for binary in "$server"/bin/*; do
     go version -m "$binary" | awk -v revision="$revision" '
       $1 == "build" && $2 == "vcs.revision=" revision { found = 1 }

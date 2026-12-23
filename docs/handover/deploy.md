@@ -16,8 +16,12 @@ server trust, and `mtls_cert` / `mtls_key` use the enrolled node identity.
 `allowed_artifact_origins` contains exactly the control origin. Invalid inputs
 fail before host changes; a same-release rerun repairs reporting fields and
 server CA by rendering the generated configuration again. Durable state is preserved, but manual agent settings such as `dns` are removed; repeat the post-install configuration and read-back in §9.1.
-`install --allow-loopback` is **TEST ONLY**, for an isolated HTTPS lab; leave it
-disabled in production. Updates 11 (#346) closes the distinct artifact-origin
+**TEST ONLY.** The disposable installer image sets `container=docker` and
+`FVPN_INSTALL_LAB=1` for `install --allow-loopback`, `--fault-after` and
+`FVPN_INSTALL_SERVICE_MANAGER=file`. Use these only in an isolated HTTPS lab.
+Never mount production state or keys.
+
+Updates 11 (#346) closes the distinct artifact-origin
 question by measurement: the list grants private / CGNAT exceptions only;
 the measured non-private origin needs none, and no rejection occurred.
 

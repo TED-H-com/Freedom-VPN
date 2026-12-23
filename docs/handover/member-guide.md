@@ -56,7 +56,7 @@ This document provides the complete Member Guide in Traditional Chinese (`zh-TW`
 
 Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會員入口網站（Member Portal）**（`https://vpn.example.com/member`）。
 
-> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下表所列之四大原生平台版本目前均為 **候選版本（Candidate Versions — 待實測 / Needs Operator Run）**。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。
+> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下列候選版本指尚待實機驗證的 NetBird 客戶端。Freedom VPN v1.0.0 已正式發行。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。
 
 | 平台 | 候選客戶端版本 (`docs/netbird/VERSIONS.md`) | 目標作業系統基準 | 實機驗收狀態 (`AT01`, `AT09`, `AT21`) |
 |---|---|---|---|

@@ -214,6 +214,8 @@ This run exercised the service-level `AuthorizeDevice` against the live database
 
 Execute every step in order during a real disaster recovery event or scheduled quarterly restore drill.
 
+For a drill, run these steps only on an isolated copy with separate credentials, storage and service endpoints. Do not stop, freeze or reconcile production services or data.
+
 ### Phase 1: Isolate Central Services and Preserve Out-of-Band State
 
 - [ ] **1.1 Stop `fvpn-control` and `fvpn-worker`** so no new mutations, outbox jobs, or usage ACKs occur against the damaged database `[production only]`:

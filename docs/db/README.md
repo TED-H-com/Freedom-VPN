@@ -19,6 +19,14 @@ migration/development database; `FVPN_TEST_DATABASE_URL` is an admin connection
 used only to create isolated `fvpn_t<unix-seconds hex>_<random>` databases.
 Neither tool prints a DSN.
 
+**Before running `fvpn-migrate up`**, check whether an unpublished development
+snapshot used version `00200` for the OIDC `return_to` column. Recreate any
+such development database, since no published version used that numbering.
+
+On a populated database, writes to `usage_samples` wait while migration
+`00200` builds the device traffic index and can time out. Schedule the upgrade
+when nodes can retry unacknowledged usage uploads.
+
 ```sh
 make go-verify
 make db-test

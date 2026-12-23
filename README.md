@@ -33,8 +33,10 @@ The [device activity integration test](internal/members/httpadapter/activity_int
 checks admin-only traffic and connection filters. The [D164 Linux isolation lab](docs/e2e/at/isolation/d164-acceptance.md)
 recorded 27 passes and 2 blocked cases. [Portal CI](.github/workflows/portal.yml)
 exercises the browser against test services. [Release dry run](.github/workflows/release.yml)
-runs `make release-checks` and a node release rehearsal. A manual run on `main`
-also schedules native checks of command help, CLI versions and UI files.
+runs `make release-checks` and a node release rehearsal. Started manually from
+`main`, a `release/*` branch or a version tag, it stages six unsigned release
+archives, records GitHub build provenance for each archive in `SHA256SUMS`
+and schedules native checks of the server binaries and desktop clients.
 Check the run for the exact commit to see which jobs passed.
 
 ### What operators still need to measure
@@ -64,6 +66,10 @@ Choose an archive and `SHA256SUMS` from [v1.0.0](https://github.com/TED-H-com/Fr
 Linux includes the API, worker, tools, units and portal. Each desktop ZIP
 contains the official NetBird 0.82.0 installer and `START.txt`.
 
+The server archive includes all six central settings files, the nginx site
+and headers, and a pgBackRest example in `examples/`. Follow `server/START.txt`
+through the checks and the one command that enables both services.
+
 | System | amd64 | arm64 |
 |---|---|---|
 | Linux | `freedom-vpn-server-linux-amd64.tar.gz` | `freedom-vpn-server-linux-arm64.tar.gz` |
@@ -73,8 +79,9 @@ contains the official NetBird 0.82.0 installer and `START.txt`.
 **There is no operator signing key for this release.**
 Check the GitHub Actions build record against the release commit. In the
 download directory, run the first command with GNU coreutils. Require `OK`
-beside your exact filename. If the workflow provides a build provenance
-attestation, run the second command with `<file>` replaced by that filename.
+beside your exact filename. Replace `<file>` with that name and run the second
+command to verify the attestation. It records which workflow and commit
+built the archive. It carries no operator signature.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -217,7 +224,9 @@ read back group membership.
 
 ## Build from source
 
-For the **six downloadable archives**, start in a clean Linux checkout with
+### Build the server and desktop release archives
+
+Start in a clean Linux checkout with
 Go 1.27.3, Node.js 24, npm, Python 3.11+, Git, Make, GNU tar and coreutils,
 gzip, zip and curl. Run from the repository root.
 
@@ -259,16 +268,15 @@ bash deploy/central/build-dist.sh -arch amd64 -out dist
    for all six files under `/etc/fvpn/`, including `nodes.json` and `policies.json`.
    Replace test settings and follow Step 10 for file ownership and permissions.
 
-Before starting either service, run these checks as `fvpn` from `/etc/fvpn/`.
-Use the environment from each [shipped unit](deploy/central/systemd).
+With both services stopped, run these commands as root. Each settings check
+runs as `fvpn` with the environment from its [shipped unit](deploy/central/systemd).
 
 ```sh
-fvpn-control -version
-fvpn-worker -version
-FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url \
-  fvpn-control -config /etc/fvpn/control.json -check-config
-FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 \
-  fvpn-worker -config /etc/fvpn/control.json -check-config
+cd /etc/fvpn
+/usr/local/bin/fvpn-control -version
+/usr/local/bin/fvpn-worker -version
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-config
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
 ```
 
 `-version` prints the build and commit. `-check-config` checks settings and local

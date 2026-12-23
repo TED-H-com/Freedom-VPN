@@ -361,7 +361,7 @@
                   <td>Linux amd64 / arm64 · API, worker and portal</td>
                 </tr>
                 <tr>
-                  <th scope="row">Desktop ZIPs</th>
+                  <th scope="row">Desktop archives</th>
                   <td>NetBird 0.82.0 for Windows and macOS, amd64 / arm64</td>
                 </tr>
                 <tr>
@@ -371,7 +371,7 @@
               </tbody>
             </table>
             <p>
-              Build all six archives with <code>make release-bundles</code>.
+              Build all six release archives with <code>make release-bundles</code>.
               Run <code>make release-e2e</code> on a Linux amd64 test host to
               check the extracted portal and services. Exit nodes have a
               separate signed release.
@@ -410,8 +410,8 @@
           <p>
             This release has no operator signing key or operator signature.
             Check the GitHub Actions run against the release commit and match
-            your file’s SHA-256 to the list. If the workflow provides a build
-            provenance attestation, verify it with the GitHub CLI.
+            your file’s SHA-256 to the list. Use the GitHub CLI to verify the
+            build provenance attestation recorded for each archive in <code>SHA256SUMS</code>.
           </p>
           <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
             >Verification and optional offline signing<span aria-hidden="true"> ↗</span></a

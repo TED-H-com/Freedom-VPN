@@ -24,7 +24,7 @@ The operator decides everything below that spends money, creates provider accoun
 - **Payment provider.** A Stripe account with test mode available. Live mode is a later, separate decision (Step 9).
 - **Release signing key.** Generate the key with `fvpn-release keygen` on the offline workstation, as in [the key ceremony](deploy.md#52-offline-release-signing-key-ceremony-fvpn-release-keygen). Only the public trust file leaves that workstation.
 - **Server CA for control.** An operator-held CA that issues the certificate control serves on both listeners (Step 7). Nodes pin this CA.
-- **A checkout of this repository** at the release commit, on the build workstation. Commands below run from the repository root unless they say otherwise.
+- **A checkout of this repository** at the release commit for source builds, backup automation and exit node packaging. Commands below run from the repository root unless they say otherwise. For the central services alone, follow `server/START.txt` in the verified Linux archive. It includes the binaries, vault tools, units, portal and configuration examples used below.
 
 ## Step 1. Create the service account and directories
 
@@ -480,7 +480,9 @@ NetBird starts with a built-in `Default` policy that lets every peer reach every
 
 ## Step 9. Set up the payment provider in test mode
 
-This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:65`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:197`). Start with `live_mode: false`.
+Use `live_mode: false` only in an isolated test deployment with its own database, provider accounts, vault, state and keys. Live Stripe payments and real provider sign-in with MFA still need field testing.
+
+The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:65`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:197`).
 
 1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`, and the plan you activate in Step 13 names it as `provider_price_ref` with the same amount, currency and interval.
 2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:251`, `:297`, `:322`, `:416`, `:439`, `:473`). `fvpn-billing-inventory` uses the same key and also reads Events and Prices (`internal/billing/events.go:62`, `internal/billing/prices.go:58`). Give a restricted key exactly those permissions; Events and Prices need read access only.
@@ -495,7 +497,7 @@ This step connects billing to Stripe in **test mode**. The runtime accepts only 
 
 In Step 10 both services read each `price_ids` entry with the key in `api_key_file`. Check for a refused or wrong-mode key, an unreachable provider, a missing or archived price, or a one-time or metered price. The checks identify affected plans without printing the key. `fvpn-billing-inventory` checks the key and webhook secret files first and describes failed Stripe requests with their HTTP status when available.
 
-Moving to live mode is the operator's decision, made after the test-mode read-back passes. It uses a live key, a live webhook endpoint with its own secret, live price ids and `live_mode: true`, followed by a restart of both services. For later key and secret rotation, see [rotating webhook secrets and vault keys](operator-guide.md#83-rotating-stripe-webhook-secrets-and-billing-vault-keys-membersjson).
+After testing the complete payment flow in isolation, the operator can provision a separate live deployment with fresh production storage and credentials. Start it with `live_mode: true`, its own price IDs and a live webhook endpoint with its own signing secret. For later key and secret rotation, see [rotating webhook secrets and vault keys](operator-guide.md#83-rotating-stripe-webhook-secrets-and-billing-vault-keys-membersjson).
 
 Read-back, after Step 12:
 
@@ -503,6 +505,8 @@ Read-back, after Step 12:
 - A member checkout with a Stripe test card returns to `/member/billing`.
 
 ## Step 10. Write the central configuration files
+
+From a verified Linux server archive, install the six JSON files in `server/examples/` under `/etc/fvpn/`. The [control](../control/config.example.json), [member](../members/config.example.json), [DNS](../dns/config.example.json) and [usage](../usage/usage-config.example.json) examples need your own paths and values. The other two files reproduce deployment §§6.3 and 6.5. Use absolute paths inside the JSON so the operator tools also work outside the units’ working directory.
 
 Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`, `/etc/fvpn/dns.json`, the policies file and `/etc/fvpn/usage.json` from [central configuration](deploy.md#6-central-configuration-files-d-026-d-045). Own them `root:fvpn` with mode `0640`. For this topology:
 
@@ -515,7 +519,7 @@ Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`
   - `public_origin_tls_check_seconds` is `3600`, so control checks the certificates of the front, the NetBird management host and the identity provider every hour (Step 7). It accepts 300 to 86400; leaving it out turns the check off (`internal/config/config.go:209`).
   - Leave `migrate_on_start` false.
 - **The policies file.** Launch with `"fup_mode": "shadow"`, so fair use is measured but no fair-use cap reaches members until the thresholds are calibrated ([calibration](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04)).
-- **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key. Set `support_email` to the address members write to for help; the member web protection page names it, and the member Getting Started page shows the scheme and host of `netbird_url`, including the port if set, as the server address members enter in the NetBird app (`internal/config/members.go:101`).
+- **`members.json`.** Keep `live_mode: false` and all test credentials in the separate test deployment from Step 9. Use the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key. Set `support_email` to the address members write to for help; the member web protection page names it, and the member Getting Started page shows the scheme and host of `netbird_url`, including the port if set, as the server address members enter in the NetBird app (`internal/config/members.go:101`).
 - **`nodes.json`.**
   - `release_origins` is `["https://releases.example.com"]`.
   - `dns_resolver_ipv4` is `["<central-overlay-ip>"]`, the central host's NetBird address from Step 16. At least one resolver address is required (`internal/config/nodes.go:74`). If it is not known yet, finish Step 16's NetBird peer part first.
@@ -529,6 +533,69 @@ Each service then opens its listening addresses together and closes them. A fail
 Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:177`, `internal/httpapi/middleware.go:184`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:70`). So one HTTPS front must serve both the static files and the API on the same origin.
 
 **Operator procedure: front and SPA fallback.** Build the portal on the build workstation as in [building portal assets](deploy.md#71-building-central-binaries-and-portal-assets). `apps/portal/vite.config.ts` sets no output directory, so Vite writes to its default, `apps/portal/dist`. Copy that directory's contents to `/srv/fvpn-portal`. Include the manifest, favicon and generated home-screen icons. Copy [portal-headers.conf](../../apps/portal/nginx/portal-headers.conf) to `/etc/nginx/snippets/fvpn-portal-headers.conf` and [portal-site.conf](../../apps/portal/nginx/portal-site.conf) to `/etc/nginx/conf.d/portal-site.conf`. Replace the example hosts and certificate paths and load the site on the HTTPS front.
+
+For the release archive, copy the contents of `server/portal/` and use both nginx files in `server/examples/` at the same paths. The site file is reproduced here for comparison.
+
+```nginx
+# The HTTPS front for the portal and control's public routes, for
+# /etc/nginx/conf.d/. Replace vpn.example.com, control.example.com and the
+# certificate paths with the deployment's own, copy the built portal (the
+# contents of apps/portal/dist) to /srv/fvpn-portal, and copy
+# portal-headers.conf to /etc/nginx/snippets/fvpn-portal-headers.conf.
+#
+# Control does not serve portal files and sends its own headers on its routes,
+# so only the locations that serve portal files include the portal headers.
+# Logs carry no addresses and no query strings.
+log_format fvpn_safe '$server_name $request_method $status';
+server {
+    listen 443 ssl;
+    server_name vpn.example.com;
+    ssl_certificate     /etc/fvpn/front/vpn.example.com.fullchain.pem;
+    ssl_certificate_key /etc/fvpn/front/vpn.example.com.key.pem;
+    access_log /var/log/nginx/fvpn-portal.log fvpn_safe;
+    root /srv/fvpn-portal;
+    index index.html;
+    # At or above max_webhook_bytes in members.json: Stripe webhooks arrive here.
+    client_max_body_size 4m;
+
+    location ~ ^/(api/|auth/|readyz$|healthz$) {
+        proxy_pass https://127.0.0.1:8443;
+        proxy_ssl_trusted_certificate /etc/fvpn/certs/server-ca.pem;
+        proxy_ssl_verify on;
+        proxy_ssl_name control.example.com;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # Each release names its built files anew, so a browser asks for the page
+    # again every time and gets the current release's file names.
+    location = /index.html {
+        include /etc/nginx/snippets/fvpn-portal-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /index.html =404;
+    }
+
+    # A named built file never changes, so a browser may keep it. A file that
+    # is not there is an error, never the page: an open page from an older
+    # release then fails plainly instead of running HTML as a script. The
+    # keep line has no `always`, so nginx adds it only to a file it served
+    # and never to that error.
+    location /assets/ {
+        include /etc/nginx/snippets/fvpn-portal-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # Every other path is a portal page; the router in index.html draws it.
+    location / {
+        include /etc/nginx/snippets/fvpn-portal-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}
+```
 
 Keep `include /etc/nginx/snippets/fvpn-portal-headers.conf;` inside each of `location = /index.html`, `location /assets/` and `location /`. The page and fallback use `no-cache`. Built assets that exist get `public, max-age=31536000, immutable`. Each location sets its own cache headers, so moving the include to server level loses the browser protections. Control sends its own headers on proxied routes. The front logs no query strings. The lab front in `deploy/devstack/nginx.conf` does not supply these portal headers.
 
@@ -570,7 +637,7 @@ systemctl enable --now fvpn-control.service
 systemctl is-active fvpn-control.service
 journalctl -u fvpn-control.service -n 50 --no-pager
 curl -fsS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:8443/readyz
-systemctl enable --now fvpn-worker.service
+systemctl enable --now fvpn-control.service fvpn-worker.service
 systemctl is-active fvpn-worker.service
 curl -fsS http://127.0.0.1:9092/readyz
 curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override.* 1$'
@@ -587,7 +654,7 @@ curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443
 
 Expect a TLS handshake failure and a non-zero exit. Both units show `active`, and readiness through the front works as in Step 11.
 
-**Worker hold.** To keep the worker from processing queued work while you check the system, hold it before `systemctl enable --now fvpn-worker.service` above. The hold lives in the database, so a worker that starts or restarts while it is set claims nothing until you release it ([worker hold](../usage/WIRING.md#worker-hold)). Set it first:
+**Worker hold.** To keep the worker from processing queued work while you check the system, hold it before the combined enable command above. The hold lives in the database, so a worker that starts or restarts while it is set claims nothing until you release it ([worker hold](../usage/WIRING.md#worker-hold)). Set it first:
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason "first start, checking read-backs"
@@ -705,7 +772,7 @@ The first alert clears a day after the last such change; the operator guide's da
 curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_(dns_profiles|threat_feed_valid_until_seconds)[{]'
 ```
 
-It prints `fvpn_worker_dns_profiles` for `served` and `unserved`, both `0` until a DNS profile is activated, and one `fvpn_worker_threat_feed_valid_until_seconds` line for each threat feed code with an active revision, none before the first. A profile is unserved while the document lookup refuses its resolver document: from its activation until the worker publishes it, after its head is withdrawn, and once a threat feed approval it pins ends or is replaced. Every feed approval has a `valid_until`, the time in that line; from then the worker does not fetch the feed and the profiles that pin it are unserved. The values are the same on every worker. Alert when a profile stays unserved, when a feed approval ends within two weeks, and when no worker exports the gauges, which also happens while the read fails:
+It prints `fvpn_worker_dns_profiles` for `served` and `unserved`, both `0` until a DNS profile is activated, and one `fvpn_worker_threat_feed_valid_until_seconds` line for each threat feed code with an active revision, none before the first. A profile is unserved while the document lookup refuses its resolver document: from its activation until the worker publishes it, after its head is withdrawn, and once a threat feed approval it pins ends or is replaced. Test your own feed before approval. Release tests used sample lists. Every feed approval has a `valid_until`, the time in that line; from then the worker does not fetch the feed and the profiles that pin it are unserved. The values are the same on every worker. Alert when a profile stays unserved, when a feed approval ends within two weeks, and when no worker exports the gauges, which also happens while the read fails:
 
 ```text
 max(fvpn_worker_dns_profiles{state="unserved"}) > 0
@@ -1075,7 +1142,7 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 
 - **Real-device acceptance.** This walkthrough does not certify member devices or the acceptance runs. The read-backs above show that each component started. They are not acceptance evidence.
 - **Production key custody and anti-rollback.** The vault in Step 6 is staging FileProvider custody. The product cannot detect a rollback of the whole directory, and it has no production custody ([key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook), and the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps)).
-- **Live payments and real users.** Switching to `live_mode: true`, publishing real DNS records and opening the service to members are operator decisions. This walkthrough does not make them.
+- **Live payments and real users.** Provisioning a separate deployment with `live_mode: true`, publishing real DNS records and opening the service to members are operator decisions. This walkthrough does not make them.
 - **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172). After a restore, and before the worker starts, `fvpn-netbird-inventory` lists the NetBird peers and routes that the restored records do not explain, such as a device enrolled after the restore point. It changes nothing; exit status 3 means at least one line says `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)):
 
   ```sh
