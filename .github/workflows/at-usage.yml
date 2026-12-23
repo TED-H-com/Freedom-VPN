@@ -106,8 +106,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
       - run: make -f mk/at-usage.mk at-usage-lint at-usage-test at-usage-build
@@ -117,8 +117,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
       - name: Start assigned w4-usage stack
@@ -131,7 +131,7 @@ jobs:
       - name: Tear down assigned w4-usage stack
         if: always() && steps.up.outcome != 'skipped'
         run: bash tests/e2e/at/usage/stack.sh down
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: at-usage-evidence
