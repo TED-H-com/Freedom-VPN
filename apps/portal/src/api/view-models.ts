@@ -31,7 +31,6 @@ import type {
   PolicyMode,
   PolicyRevisionCreate,
   SubscriptionSummary,
-  ThreatFeedPayload,
   UpdateBatchDetail,
   UpdateHealth,
   UpdateResult,
@@ -423,15 +422,6 @@ export function buildFairUseRevisionCreate(
   };
 }
 
-export interface DnsThreatFeedViewModel {
-  feed_id: string;
-  name: string;
-  category: string;
-  license_summary: string;
-  enabled: boolean;
-  last_updated_at: string;
-}
-
 /** One revision of the rule set that the page can make active. */
 export interface DnsRuleSetTarget {
   revision_id: string;
@@ -450,13 +440,13 @@ export interface DnsPolicyViewModel {
   rollback_target: DnsRuleSetTarget | null;
   // The number of the rule set's newest revision, or null when it has none.
   desired_revision: string | null;
-  // The rules of the active revision: what the resolvers use now.
+  // Editable rule set's active revision. The profile may pin another revision.
   rules: DomainRule[];
   // The rules of the newest revision when it is waiting to be published, or
   // null. A new rule goes on top of these, so rules added one after another
   // all stay in the next revision.
   pending_rules: DomainRule[] | null;
-  threat_feeds: DnsThreatFeedViewModel[];
+  threat_feeds: PolicyDefinition[];
   // The DNS profile the page's rules target: the profile's own code, or null
   // when there is no profile yet, so a new rule applies to every profile.
   profile_code: string | null;
@@ -502,29 +492,13 @@ export function buildDnsPolicyViewModel(
   policies: PolicyDefinitionListResponse,
 ): DnsPolicyViewModel {
   const ruleSetDef = policies.items.find((d) => d.type === 'domain_rule_set');
-  const activeRuleRev = ruleSetDef?.active_revision ?? ruleSetDef?.latest_revision;
+  const activeRuleRev = ruleSetDef?.active_revision;
   const rules: DomainRule[] =
     activeRuleRev && activeRuleRev.type === 'domain_rule_set'
       ? (activeRuleRev.payload as DomainRuleSetPayload).rules
       : [];
 
   const feedDefs = policies.items.filter((d) => d.type === 'threat_feed');
-  const threatFeeds: DnsThreatFeedViewModel[] = feedDefs.flatMap((fd) => {
-    const rev = fd.active_revision ?? fd.latest_revision;
-    if (!rev || rev.type !== 'threat_feed') return [];
-    const payload = rev.payload as ThreatFeedPayload;
-    return [
-      {
-        feed_id: fd.definition_id,
-        name: `${payload.provider} (${payload.feed_code})`,
-        category: payload.categories.join(', '),
-        license_summary: `${payload.license_name} — ${payload.commercial_use_basis}`,
-        enabled: Boolean(fd.active_revision_id),
-        last_updated_at: fd.updated_at,
-      },
-    ];
-  });
-
   const dnsProfileDef = policies.items.find((d) => d.type === 'dns_profile');
   const dnsProfileRev = dnsProfileDef?.active_revision ?? dnsProfileDef?.latest_revision;
   const { publish, rollback } = ruleSetDef
@@ -551,7 +525,7 @@ export function buildDnsPolicyViewModel(
       ruleSetDef?.latest_revision?.revision ?? activeRuleRev?.revision ?? null,
     rules,
     pending_rules: pendingRules,
-    threat_feeds: threatFeeds,
+    threat_feeds: feedDefs,
     profile_code: profileCode,
   };
 }

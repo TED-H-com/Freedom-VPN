@@ -10,7 +10,7 @@ import { OperationBanner } from '../../components/common/OperationBanner';
 import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
-import { pageQuery, readAllPages } from '../../lib/allPages';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import {
   memberSettingsDraftFrom,
@@ -38,6 +38,7 @@ import { PageLoadFailed } from '../../components/common/PageLoadFailed';
 import { loadRetry } from '../../lib/loadRetry';
 import { auditHistoryPath } from '../../lib/auditWords';
 import { TableRegion } from '../../components/common/TableRegion';
+import { useGrantPlan } from './AdminMembersListPage';
 import { useSession } from '../../context/SessionContext';
 
 export function AdminMemberDetailPage(): React.ReactElement {
@@ -83,6 +84,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
   });
 
   const m = memberQuery.data?.data;
+  const plan = useGrantPlan(m);
   const etag = memberQuery.data?.etag ?? undefined;
 
   // The group choices come from the operator's own group list.
@@ -90,6 +92,23 @@ export function AdminMemberDetailPage(): React.ReactElement {
     queryKey: ['admin', 'groups'],
     queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
+
+  // An exact code lookup is independent of the list's cursor, including
+  // when control has repeated a cursor and continuing would loop.
+  const incomplete = listCutShort(groupsQuery.data);
+  const [groupCode, setGroupCode] = useState('');
+  const [lookupCode, setLookupCode] = useState('');
+  const lookup = useQuery({
+    queryKey: ['admin', 'groups', 'code', lookupCode],
+    queryFn: () => apiClient.listAdminGroups({ code: lookupCode }),
+    enabled: incomplete && !!lookupCode,
+  });
+  const findGroup = () => {
+    const code = groupCode.trim();
+    if (!code || lookup.isFetching) return;
+    if (code === lookupCode) void lookup.refetch();
+    else setLookupCode(code);
+  };
 
   useEffect(() => {
     if (m) {
@@ -159,7 +178,11 @@ export function AdminMemberDetailPage(): React.ReactElement {
     }
   };
 
-  const groups = groupsQuery.data?.items ?? [];
+  const groups = [...(groupsQuery.data?.items ?? [])];
+  const found = lookup.data?.items.find((g) => g.code === lookupCode);
+  if (incomplete && found && !groups.some((g) => g.group_id === found.group_id)) {
+    groups.push(found);
+  }
   const listedGroupIds = new Set(groups.map((g) => g.group_id));
   // A saved or chosen group missing from the list still shows, so unticking
   // it can be undone. Until the list arrives, every group would look unlisted.
@@ -213,12 +236,13 @@ export function AdminMemberDetailPage(): React.ReactElement {
     e.preventDefault();
     setError(null);
     setGrantReasonMissing(grantReason.trim() === '');
-    if (grantReason.trim() === '') {
+    if (grantReason.trim() === '' || plan.missing) {
       return;
     }
     try {
       const op = await apiClient.createMemberGrant(m.member_id, {
         source: 'admin_grant',
+        ...plan.body,
         valid_until: grantValidUntil.trim(),
         reason: grantReason.trim(),
       });
@@ -627,7 +651,50 @@ export function AdminMemberDetailPage(): React.ReactElement {
                 {groupsQuery.isLoading && (
                   <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
                 )}
-                {!groupsQuery.isLoading &&
+                {incomplete && (
+                  <>
+                    <p>{t('admin.memberDetail.groupsIncomplete')}</p>
+                    <label htmlFor="member-group-code">
+                      {t('admin.memberDetail.groupCode')}
+                    </label>
+                    <input
+                      id="member-group-code"
+                      data-testid="member-group-code"
+                      value={groupCode}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter' || event.nativeEvent.isComposing)
+                          return;
+                        event.preventDefault();
+                        findGroup();
+                      }}
+                      onChange={(e) => {
+                        setGroupCode(e.target.value);
+                        setLookupCode('');
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      data-testid="member-group-lookup"
+                      disabled={!groupCode.trim() || lookup.isFetching}
+                      onClick={findGroup}
+                    >
+                      {t('admin.memberDetail.findGroup')}
+                    </button>
+                    <ApiErrorAlert
+                      error={lookup.error}
+                      onRetry={loadRetry(lookup.error, lookup.refetch)}
+                    />
+                    {lookup.isSuccess &&
+                      !lookup.isFetching &&
+                      !found &&
+                      !listCutShort(lookup.data) && (
+                        <p role="status">{t('admin.memberDetail.groupNotFound')}</p>
+                      )}
+                  </>
+                )}
+                {!incomplete &&
+                  !groupsQuery.isLoading &&
                   !groupsQuery.error &&
                   groups.length === 0 &&
                   unlistedGroupIds.length === 0 && (
@@ -717,6 +784,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
             style={{ marginTop: '0.75rem' }}
           >
             <div className="form-grid">
+              {plan.field}
               <div className="form-group">
                 <label htmlFor="grant-valid-until">
                   {t('admin.memberDetail.grantValidUntil')}
@@ -752,6 +820,7 @@ export function AdminMemberDetailPage(): React.ReactElement {
               type="submit"
               className="btn btn-primary"
               data-testid="create-grant-btn"
+              disabled={plan.missing}
             >
               {t('admin.memberDetail.grantSubmitBtn')}
             </button>

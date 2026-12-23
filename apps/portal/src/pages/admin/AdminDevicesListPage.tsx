@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -44,9 +44,8 @@ interface MemberSearch {
   cutShort: boolean;
 }
 
-// Use the owner returned with the device. If the list lacks a name, look
-// up the member. The ID still opens the member while that read is pending
-// or if it fails.
+// An explicit empty name is a cleared owner. Only older responses that
+// omit the field need a member read.
 function DeviceOwner({
   memberId,
   deviceId,
@@ -58,16 +57,17 @@ function DeviceOwner({
 }): React.ReactElement {
   const { t } = useI18n();
   const memberQuery = useQuery({
-    enabled: !displayName,
+    enabled: displayName === undefined,
     queryKey: ['admin', 'member', memberId],
     queryFn: () => apiClient.getMember(memberId),
   });
   const member = memberQuery.data?.data;
   const name =
-    displayName ||
-    (member === undefined
-      ? null
-      : (member.display_name ?? member.email ?? t('admin.members.noName')));
+    displayName !== undefined
+      ? displayName || t('admin.members.noName')
+      : member === undefined
+        ? null
+        : (member.display_name ?? member.email ?? t('admin.members.noName'));
   return (
     <>
       <Link
@@ -224,8 +224,19 @@ export function AdminDevicesListPage(): React.ReactElement {
 
   useEffect(() => {
     setMemberIdDraft(memberIdFilter);
-    setMemberSearch(null);
   }, [memberIdFilter]);
+
+  // The member query is shared with the member list. Discard just this
+  // search's continuation when its draft or route (including filters) changes.
+  const activeSearch = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    setMemberSearch(null);
+    setFindError(null);
+    setFindingMember(false);
+    return () => {
+      activeSearch.current = null;
+    };
+  }, [memberIdDraft, location.key]);
 
   const syncUrlParams = (
     nextUnconfirmed: UnconfirmedFilterValue,
@@ -255,6 +266,8 @@ export function AdminDevicesListPage(): React.ReactElement {
   // One match filters the list to that member; several offer a choice; none
   // says so. Nothing is sent for text that names no member.
   const applyMemberFilter = async () => {
+    const search = Symbol();
+    activeSearch.current = search;
     const text = memberIdDraft.trim();
     setMemberSearch(null);
     setFindError(null);
@@ -269,6 +282,7 @@ export function AdminDevicesListPage(): React.ReactElement {
         queryFn: () =>
           readAllPages((next) => apiClient.listMembers({ ...pageQuery(next) })),
       });
+      if (search !== activeSearch.current) return;
       const needle = text.toLowerCase();
       const matches = every.items.filter(
         (m) =>
@@ -285,9 +299,9 @@ export function AdminDevicesListPage(): React.ReactElement {
         setMemberSearch({ matches, read: every.items.length, cutShort });
       }
     } catch (err) {
-      setFindError(err);
+      if (search === activeSearch.current) setFindError(err);
     } finally {
-      setFindingMember(false);
+      if (search === activeSearch.current) setFindingMember(false);
     }
   };
 

@@ -738,6 +738,12 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.grantSection': 'Give access for a limited time',
   'admin.memberDetail.grantExplain':
     'A grant gives the member exit access until its end time, even without a payment. It does not lift a suspension, and a paid period that runs longer still counts.',
+  'admin.memberDetail.grantPlan': 'Plan revision for this grant',
+  'admin.memberDetail.chooseGrantPlan': 'Choose a plan revision',
+  'admin.memberDetail.grantPlanActive': '{code} · revision {revision} (active)',
+  'admin.memberDetail.grantPlanInactive': '{code} · revision {revision} (inactive)',
+  'admin.memberDetail.morePlans': 'Load more plans',
+  'admin.memberDetail.noGrantPlans': 'Create a plan revision before granting access.',
   'admin.memberDetail.grantValidUntil': 'Access ends at (UTC; every grant has an end)',
   'admin.memberDetail.grantReason':
     'Reason for the grant (for example, an overlap while the member moves over, or a credit)',
@@ -810,10 +816,18 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.noRuleSetNote':
     'There is no domain rule set yet. The first rule you add creates it under the code you choose.',
   'admin.dns.ruleSetCodeLabel': 'Rule set code (lowercase letters, digits, - and _)',
-  'admin.dns.previewTitle': 'Check a domain against the rules in use',
+  'admin.dns.previewTitle': 'Check a domain against the active DNS profile',
+  'admin.dns.previewScope':
+    'This previews the profile settings. Publishing a rule set alone leaves the profile unchanged. Activate a profile revision that uses the new rules and check whether each node applied it.',
+  'admin.dns.previewUnknown':
+    'Unknown result. The active profile or a revision it references is unavailable.',
+  'admin.dns.previewMissingFeed':
+    'No rule in use matches and no threat feed is enabled in the returned list. A feed referenced by the profile is missing.',
+  'admin.dns.previewUnavailable':
+    'Resolver result unknown. A feed lacks current approval or a usable copy. The configured rules are shown below.',
   'admin.dns.previewInput': 'Domain to check',
   'admin.dns.previewOutcome.blocked_admin':
-    'Blocked by a rule in use: the lookup answers that the domain does not exist.',
+    'Blocked by a rule in use by the active DNS profile.',
   'admin.dns.previewOutcome.allowed_admin':
     'Allowed by a rule in use, even if an enabled threat feed lists the domain.',
   'admin.dns.previewOutcome.feeds_on_resolver':
@@ -1232,6 +1246,11 @@ export const en: Record<TranslationKey, string> = {
   'admin.memberDetail.displayNameLabel': 'Display name',
   'admin.memberDetail.groupsLabel': 'Member groups',
   'admin.memberDetail.groupsLoading': 'Loading member groups…',
+  'admin.memberDetail.groupsIncomplete':
+    'Only part of the group list loaded. Find another group by its exact code.',
+  'admin.memberDetail.groupCode': 'Group code',
+  'admin.memberDetail.findGroup': 'Find group',
+  'admin.memberDetail.groupNotFound': 'No group matches this code.',
   'admin.memberDetail.noGroups': 'There are no member groups yet. Create one first:',
   'admin.memberDetail.notesHint': 'Leave empty to clear the notes.',
   'admin.memberDetail.settingsUnchanged': 'Nothing changed, so nothing was saved.',
@@ -1894,7 +1913,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.previewDetail': 'Checked as {query}, matched by the rule for {source}',
   'admin.dns.previewQueryOnly': 'Checked as {query}',
   'admin.dns.previewFixFalseBlock':
-    'If an enabled threat feed blocks this domain by mistake, add an allow rule for it. The rule takes effect once you publish the rule set.',
+    'If an enabled threat feed blocks this domain by mistake, add an allow rule for it. Activate a profile revision that references the updated rule set, then check that the nodes applied it.',
   'admin.dns.previewAllowBtn': 'Allow this domain',
   'admin.dns.previewBlockWins':
     'An allow rule cannot override a block rule. To let this domain through, the block rule for {source} has to come out of the rule set.',
@@ -1910,15 +1929,15 @@ export const en: Record<TranslationKey, string> = {
   'admin.dns.removeRuleFor': 'Remove the rule for {domain}',
   'admin.dns.removeRuleTitle': 'Remove the rule for {domain}?',
   'admin.dns.removeRuleExplain':
-    'The rule comes out of the next revision of the rule set. The resolvers keep using it until you publish that revision.',
+    'If the profile uses this rule, publish the rule set and a profile revision that references it. The resolvers keep using it until you publish that revision. Check whether each node applied it.',
   'admin.dns.removeRuleReason': 'Reason for removing the rule',
   'admin.dns.removeRuleKeep': 'Keep the rule',
   'admin.dns.removeRuleConfirm': 'Remove rule',
-  'admin.dns.rulesTitle': 'Rules in use ({count})',
+  'admin.dns.rulesTitle': 'Active rule set ({count})',
   'admin.dns.pendingRulesTitle':
     'Revision {revision} is waiting to be published ({count} rules)',
   'admin.dns.pendingRulesNote':
-    'Rules you add or remove change this revision. Resolvers keep using the rules below until you publish it.',
+    'Rules you add or remove change this revision. The active DNS profile keeps its own revision references.',
   'admin.updates.releaseOption': '{version} (sequence {sequence} · {arch})',
   'admin.updates.releases.title': 'Registered releases',
   'admin.updates.releases.none': 'No release is registered yet.',

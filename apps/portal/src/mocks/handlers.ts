@@ -198,6 +198,38 @@ export function setMockNodeIncarnations(nodeId: string, items: NodeIncarnation[]
   state.nodeIncarnations[nodeId] = structuredClone(items);
 }
 
+// A new registration has no entitlement plan. Keep the former plan available
+// to the administrator as an explicit grant choice.
+export function setMockMemberPendingPayment(): string {
+  const plan = state.memberDetail.entitlement.plan;
+  const definition = state.policyDefinitions.items[0];
+  if (!plan || !definition) throw new Error('Missing member plan fixture');
+  const revision = {
+    ...CONTRACT_EXAMPLES_USED_BY_MOCKS.PolicyRevision,
+    ...CONTRACT_EXAMPLES_USED_BY_MOCKS.PolicyRevisionCreatePlan,
+    type: 'plan',
+    definition_id: plan.plan_id,
+    revision_id: plan.plan_revision_id,
+  } as PolicyRevision;
+  state.policyDefinitions.items.push({
+    ...definition,
+    type: 'plan',
+    definition_id: plan.plan_id,
+    code: plan.code,
+    active_revision_id: revision.revision_id,
+    active_revision: revision,
+    latest_revision: revision,
+    revisions: [revision],
+  });
+  const pending = buildMemberSelfForPersona('member_pending_payment');
+  state.memberDetail.entitlement = pending.entitlement;
+  state.memberDetail.subscription = null;
+  state.memberDetail.grants = [];
+  const summary = primaryMemberSummary();
+  if (summary) summary.entitlement = structuredClone(pending.entitlement);
+  return plan.plan_revision_id;
+}
+
 export function setMockMemberGrants(grants: EntitlementGrant[]): void {
   state.memberDetail.grants = structuredClone(grants);
 }
@@ -1756,6 +1788,17 @@ export const handlers = [
 
     const memberId = String(params.memberId);
     const body = (await request.json()) as GrantCreateRequest;
+    const recordKey = `grant:${memberId}:${request.headers.get('Idempotency-Key')}`;
+    const saved = state.idempotencyRecords[recordKey]?.body as
+      | { request: string; operation: OperationResource }
+      | undefined;
+    const payload = JSON.stringify(body, Object.keys(body).sort());
+    if (saved) {
+      if (saved.request !== payload) {
+        return makeErrorResponse(409, 'IDEMPOTENCY_CONFLICT', 'Grant request changed.');
+      }
+      return HttpResponse.json(saved.operation, { status: 202 });
+    }
     if (
       !body.valid_until ||
       !body.valid_until.endsWith('Z') ||
@@ -1777,6 +1820,31 @@ export const handlers = [
       );
     }
 
+    const entitlement = state.memberDetail.entitlement;
+    const planId = body.plan_revision_id ?? entitlement.plan?.plan_revision_id;
+    if (!planId) {
+      return makeErrorResponse(422, 'VALIDATION_FAILED', 'A plan revision is required.');
+    }
+    if (planId !== entitlement.plan?.plan_revision_id) {
+      const def = state.policyDefinitions.items.find(
+        (d) => d.type === 'plan' && d.revisions.some((r) => r.revision_id === planId),
+      );
+      const revision = [def?.active_revision, def?.latest_revision].find(
+        (r) => r?.revision_id === planId,
+      );
+      if (!def || revision?.type !== 'plan') {
+        return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', 'Unknown plan revision.');
+      }
+      entitlement.plan = {
+        plan_id: def.definition_id,
+        plan_revision_id: planId,
+        code: def.code,
+        display_name: revision.payload.display_name,
+      };
+      entitlement.device_limit = revision.payload.device_limit;
+      if (entitlement.state === 'pending_payment') entitlement.state = 'active';
+    }
+
     const grantId = `3bc6d106-3081-443d-b9f4-${String(state.memberDetail.grants.length + 10).padStart(12, '0')}`;
     state.memberDetail.grants.push({
       grant_id: grantId,
@@ -1785,21 +1853,20 @@ export const handlers = [
       valid_from: body.valid_from ?? '2026-10-28T15:05:00Z',
       valid_until: body.valid_until,
       reason: body.reason,
-      plan_revision_id: body.plan_revision_id ?? null,
+      plan_revision_id: planId,
       created_by: '6a7d5389-5347-41a4-9cd7-768e07072254',
       created_at: '2026-10-28T15:05:00Z',
       revoked_at: null,
     });
     if (
-      state.memberDetail.entitlement.effective_service_end &&
+      !state.memberDetail.entitlement.effective_service_end ||
       body.valid_until > state.memberDetail.entitlement.effective_service_end
     ) {
       state.memberDetail.entitlement.effective_service_end = body.valid_until;
     }
     const summary = primaryMemberSummary();
     if (summary && summary.member_id === memberId) {
-      summary.entitlement.effective_service_end =
-        state.memberDetail.entitlement.effective_service_end;
+      summary.entitlement = structuredClone(entitlement);
     }
 
     // Like control, the operation and the audit record belong to the new
@@ -1814,6 +1881,10 @@ export const handlers = [
         message: null,
       },
     ]);
+    state.idempotencyRecords[recordKey] = {
+      status: 202,
+      body: { request: payload, operation: op },
+    };
     recordMockAudit({
       action: 'member.grant',
       resource: { type: 'entitlement_grant', id: grantId },

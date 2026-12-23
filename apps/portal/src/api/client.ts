@@ -262,6 +262,28 @@ export function answerEndsAction(status: number): boolean {
   return status !== 408 && status !== 429 && status < 500;
 }
 
+function validCommandResult(status: number, body: unknown): boolean {
+  if (status === 204) return true;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  if (status !== 202) return true;
+
+  // A 202 must identify an operation the caller can follow. Batch creation
+  // returns a batch receipt in place of the usual operation and its steps.
+  const isId = (id: unknown) =>
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  const result = body as OperationResource | UpdateBatchAccepted;
+  if (!isId(result.operation_id)) return false;
+  if ('batch_id' in result) return isId(result.batch_id) && result.state === 'accepted';
+  return (
+    typeof result.status === 'string' &&
+    !!result.status &&
+    typeof result.kind === 'string' &&
+    isId(result.resource?.id) &&
+    Array.isArray(result.steps)
+  );
+}
+
 /**
  * A request the caller cancelled rethrows as is; any other failure to get an
  * answer becomes a NetworkError the screens can name in the chosen language.
@@ -320,12 +342,8 @@ export class FreedomVpnApiClient {
     const isMutating = UNSAFE_HTTP_METHODS.has(upperMethod);
 
     // Without an explicit action id the key belongs to this request only.
-    const implicitActionKey =
-      isMutating && options.actionId === undefined
-        ? `${upperMethod}:${options.path}`
-        : null;
+    const actionKey = options.actionId ?? `${upperMethod}:${options.path}`;
     if (isMutating) {
-      const actionKey = options.actionId ?? `${upperMethod}:${options.path}`;
       const idempotencyKey = this.idempotencyStore.getOrCreate(actionKey);
       headers.set('Idempotency-Key', idempotencyKey);
 
@@ -349,6 +367,7 @@ export class FreedomVpnApiClient {
     }
 
     const url = `${this.baseUrl}${options.path}`;
+    let parsedBody: unknown;
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
@@ -358,30 +377,27 @@ export class FreedomVpnApiClient {
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: options.signal,
       });
-    } catch (cause) {
-      // No answer: the key stays so a retry replays this request.
-      throw noAnswerError(cause, options.signal);
-    }
-
-    if (implicitActionKey !== null && answerEndsAction(response.status)) {
-      this.idempotencyStore.clear(implicitActionKey);
-    }
-
-    const rawHeaderEtag = response.headers.get('ETag') ?? response.headers.get('etag');
-
-    let parsedBody: unknown = null;
-    let text: string;
-    try {
-      text = await response.text();
-    } catch (cause) {
-      throw noAnswerError(cause, options.signal);
-    }
-    if (text.trim().length > 0) {
+      // Even a 202 can lose its body after control commits the command.
+      // Keep the key until the browser can actually follow the operation.
+      const text = await response.text();
       try {
         parsedBody = JSON.parse(text);
       } catch {
         parsedBody = null;
       }
+      if (response.ok && isMutating && !validCommandResult(response.status, parsedBody)) {
+        throw new Error('Invalid command response');
+      }
+    } catch (cause) {
+      throw noAnswerError(cause, options.signal);
+    }
+
+    if (
+      isMutating &&
+      options.actionId === undefined &&
+      answerEndsAction(response.status)
+    ) {
+      this.idempotencyStore.clear(actionKey);
     }
 
     if (!response.ok) {
@@ -396,7 +412,7 @@ export class FreedomVpnApiClient {
       throw apiErr;
     }
 
-    const etag = deriveEtagFromData(parsedBody, rawHeaderEtag);
+    const etag = deriveEtagFromData(parsedBody, response.headers.get('ETag'));
     if (etag) {
       this.etagStore.set(etagLookupKey, etag);
     }

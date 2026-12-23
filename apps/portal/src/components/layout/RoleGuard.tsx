@@ -62,7 +62,10 @@ export function RoleGuard({
     );
   }
 
-  if (!session || !session.authenticated) {
+  if (
+    !session?.authenticated ||
+    (requiredRole === 'member' && session.role !== 'member')
+  ) {
     const loginHref = loginUrlForPath(currentRelativePath);
     return (
       <section
@@ -108,6 +111,7 @@ export function RoleGuard({
             {t('auth.forbidden.signInAsAdmin')}
           </a>
           <Link
+            reloadDocument
             to="/member"
             className="btn btn-secondary"
             data-testid="role-guard-member-pages"

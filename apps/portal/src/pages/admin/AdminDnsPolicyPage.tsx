@@ -195,6 +195,72 @@ function pinActiveRevisions(
   return [...new Set(ids)];
 }
 
+// Control compiles the profile's exact pins. Older revisions may have only a
+// summary in the list, in which case substituting a newer payload is unsafe.
+function profileCheck(
+  defs: PolicyDefinition[],
+  profile: DnsProfilePayload | undefined,
+  editedId: string | null,
+  draft: DomainRule[] | null,
+  now: number,
+) {
+  if (!profile) return null;
+  const rules: DomainRule[] = [];
+  const next: DomainRule[] = [];
+  const applies = (rule: DomainRule) =>
+    !rule.profile_id || rule.profile_id === profile.profile_code;
+  let editable = false;
+  for (const id of profile.domain_rule_set_revision_ids) {
+    const def = defs.find(
+      (d) =>
+        d.type === 'domain_rule_set' &&
+        (d.active_revision?.revision_id === id || d.latest_revision?.revision_id === id),
+    );
+    const rev =
+      def?.active_revision?.revision_id === id
+        ? def.active_revision
+        : def?.latest_revision;
+    if (rev?.type !== 'domain_rule_set' || !rev.payload?.rules) return null;
+    const pinned = rev.payload.rules.filter(applies);
+    rules.push(...pinned);
+    if (def?.definition_id === editedId && def.active_revision_id === id) {
+      editable = true;
+      next.push(...(draft ?? pinned).filter(applies));
+    } else {
+      next.push(...pinned);
+    }
+  }
+  let available = true;
+  for (const id of profile.threat_feed_revision_ids) {
+    const def = defs.find((d) => d.type === 'threat_feed' && d.active_revision_id === id);
+    const rev = def?.active_revision;
+    if (rev?.type !== 'threat_feed' || rev.revision_id !== id || !rev.payload) {
+      return {
+        rules,
+        missingFeed: true,
+        editable: false,
+        next,
+        available: false,
+        feeds: false,
+      };
+    }
+    if (
+      feedApproval(rev.payload, now) !== 'approved' ||
+      !def?.threat_feed_status?.last_good_content_sha256
+    ) {
+      available = false;
+    }
+  }
+  return {
+    rules,
+    next,
+    editable,
+    missingFeed: false,
+    available,
+    feeds: profile.threat_feed_revision_ids.length > 0,
+  };
+}
+
 const RULE_SET_CODE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 // A reason code the portal knows is shown in words; any other is shown as
@@ -654,27 +720,38 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     }
   };
 
-  const feedsEnabled = dns.threat_feeds.some((f) => f.enabled);
-  const previewResult = previewDnsDomainMatch(previewQuery, dns.rules, feedsEnabled);
-  // The revision waiting to be published holds the rules in use plus the ones
-  // added since. When its answer for the domain differs, the check says what
-  // changes once it is published and offers no second rule.
+  const check = profileCheck(
+    dnsQuery.data.items,
+    profileRev?.revision_id === profileDef?.active_revision_id
+      ? profileCurrent
+      : undefined,
+    ruleSetDefinitionId,
+    dns.pending_rules,
+    nowMs,
+  );
+  const previewResult = previewDnsDomainMatch(
+    previewQuery,
+    check?.rules ?? [],
+    check?.feeds,
+  );
+  const unknown = !check || check.missingFeed;
   const waitingResult =
-    dns.publish_target && dns.pending_rules && previewResult.validQuery
-      ? previewDnsDomainMatch(previewQuery, dns.pending_rules, feedsEnabled)
+    check?.editable && dns.pending_rules && previewResult.validQuery
+      ? previewDnsDomainMatch(previewQuery, check.next, check.feeds)
       : null;
   const waitingAnswer =
     waitingResult !== null && waitingResult.outcome !== previewResult.outcome
       ? waitingResult
       : null;
-  // The block rule the next revision would keep, which the check offers to
-  // remove: an allow rule cannot override it.
+  // A match in another pinned set must never remove a rule from this one.
   const nextResult = waitingResult ?? previewResult;
   const blockToRemove =
-    nextResult.outcome === 'blocked_admin' ? nextResult.matchedRule : undefined;
+    check?.editable && nextResult.outcome === 'blocked_admin'
+      ? (dns.pending_rules ?? dns.rules).find(
+          (rule) => rule.rule_id === nextResult.matchedRule?.rule_id,
+        )
+      : undefined;
 
-  // The rules the next revision builds on: the waiting revision's, or the
-  // rules in use when nothing waits.
   const nextRevisionRules = dns.pending_rules ?? dns.rules;
 
   const openRemoveRule = (rule: DomainRule) => {
@@ -1230,7 +1307,11 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
       {/* Match Preview Tool (§12.4) */}
       <section className="card" data-testid="dns-preview-section">
-        <h2>{t('admin.dns.previewTitle')}</h2>
+        <h2>
+          {t('admin.dns.previewTitle')}
+          {check && <span className="mono"> · {profileCurrent?.profile_code}</span>}
+        </h2>
+        <p>{t('admin.dns.previewScope')}</p>
         <div className="form-group" style={{ marginTop: '0.75rem' }}>
           <label htmlFor="dns-preview-input">{t('admin.dns.previewInput')}</label>
           <input
@@ -1253,17 +1334,30 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             )}
           </div>
         )}
-        {previewResult.validQuery && (
+        {previewResult.validQuery && unknown && (
+          <div className="alert alert-warning" data-testid="dns-preview-result">
+            {t('admin.dns.previewUnknown')}
+            {check?.missingFeed &&
+              !previewResult.matchedRule &&
+              !dns.threat_feeds.some((f) => f.active_revision_id) && (
+                <p>{t('admin.dns.previewMissingFeed')}</p>
+              )}
+          </div>
+        )}
+        {previewResult.validQuery && !unknown && (
           <div
             className={`alert ${
-              previewResult.outcome === 'blocked_admin'
-                ? 'alert-danger'
-                : previewResult.outcome === 'feeds_on_resolver'
-                  ? 'alert-info'
-                  : 'alert-success'
+              !check.available
+                ? 'alert-warning'
+                : previewResult.outcome === 'blocked_admin'
+                  ? 'alert-danger'
+                  : previewResult.outcome === 'feeds_on_resolver'
+                    ? 'alert-info'
+                    : 'alert-success'
             }`}
             data-testid="dns-preview-result"
           >
+            {!check.available && <p>{t('admin.dns.previewUnavailable')}</p>}
             <div style={{ fontWeight: 700 }}>
               {t(`admin.dns.previewOutcome.${previewResult.outcome}` as TranslationKey)}
             </div>
@@ -1316,20 +1410,22 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                     })}
               </p>
             )}
-            {previewResult.outcome === 'feeds_on_resolver' && waitingAnswer === null && (
-              <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-fix">
-                <p style={{ margin: 0 }}>{t('admin.dns.previewFixFalseBlock')}</p>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ marginTop: '0.5rem' }}
-                  data-testid="dns-preview-allow-btn"
-                  onClick={() => startAllowRule(previewResult.canonicalQuery)}
-                >
-                  {t('admin.dns.previewAllowBtn')}
-                </button>
-              </div>
-            )}
+            {check.editable &&
+              previewResult.outcome === 'feeds_on_resolver' &&
+              waitingAnswer === null && (
+                <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-fix">
+                  <p style={{ margin: 0 }}>{t('admin.dns.previewFixFalseBlock')}</p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ marginTop: '0.5rem' }}
+                    data-testid="dns-preview-allow-btn"
+                    onClick={() => startAllowRule(previewResult.canonicalQuery)}
+                  >
+                    {t('admin.dns.previewAllowBtn')}
+                  </button>
+                </div>
+              )}
           </div>
         )}
 

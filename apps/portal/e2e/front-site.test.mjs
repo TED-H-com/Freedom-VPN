@@ -205,7 +205,29 @@ test('TestSEC02_FrontLogsNoAddressesPathsOrQueries', () => {
   const [name, ...parts] = formats[0].args;
   assert.equal(name, 'fvpn_safe');
   const format = parts.join(' ');
-  assert.equal(format, '$server_name $request_method $status');
+  assert.deepEqual(directiveArgs(site.server, 'error_log'), ['/dev/null']);
+  for (const { directives } of site.locations) {
+    for (const name of ['error_log', 'access_log']) {
+      assert.equal(directiveArgs(directives, name), undefined);
+    }
+  }
+  assert.equal(format, '$server_name $request_method $status $upstream_status');
+  // Model a failed callback using only the variables allowed in this format.
+  const callback = '/auth/callback?code=example&state=example';
+  assert.equal(serve(callback).proxied, true);
+  const variables = {
+    server_name: 'vpn.example.com',
+    request_method: 'GET',
+    status: '502',
+    upstream_status: '502',
+    request: `GET ${callback} HTTP/1.1`,
+    request_uri: callback,
+    remote_addr: '192.0.2.1',
+  };
+  assert.equal(
+    format.replace(/\$(\w+)/g, (_, key) => variables[key]),
+    'vpn.example.com GET 502 502',
+  );
   assert.deepEqual(directiveArgs(site.server, 'access_log'), [
     '/var/log/nginx/fvpn-portal.log',
     'fvpn_safe',

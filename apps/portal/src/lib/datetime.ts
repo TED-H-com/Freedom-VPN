@@ -13,14 +13,47 @@ const DATE_TIME_PARTS: Intl.DateTimeFormatOptions = {
   hour12: false,
 };
 
-type FormatterCache = Partial<Record<'zh-TW' | 'en', Intl.DateTimeFormat>>;
-const formatters: FormatterCache = {};
-const zoneFormatters: FormatterCache = {};
+type Locale = 'zh-TW' | 'en';
+type FormatterCache = Partial<Record<Locale, Intl.DateTimeFormat>>;
 const monthFormatters: FormatterCache = {};
+
+// Intl captures the zone, but Date rechecks it. Fixed probes keep the mark
+// stable across rows on opposite sides of a daylight-saving change.
+const january = new Date('2026-01-15T12:00:00Z');
+const july = new Date('2026-07-15T12:00:00Z');
+
+type LocalFormatter = {
+  januaryOffset: number;
+  julyOffset: number;
+  formatter: Intl.DateTimeFormat;
+};
+
+function createLocalFormatterCache(options: Intl.DateTimeFormatOptions) {
+  const cache: Partial<Record<Locale, LocalFormatter>> = {};
+  return (locale: Locale) => {
+    // Zones with matching offsets are indistinguishable here. Recent local
+    // times can read the same while only the short zone name differs.
+    const januaryOffset = january.getTimezoneOffset();
+    const julyOffset = july.getTimezoneOffset();
+    const cached = cache[locale];
+    if (cached?.januaryOffset === januaryOffset && cached.julyOffset === julyOffset) {
+      return cached.formatter;
+    }
+    const formatter = new Intl.DateTimeFormat(locale, options);
+    cache[locale] = { januaryOffset, julyOffset, formatter };
+    return formatter;
+  };
+}
+
+const getLocalFormatter = createLocalFormatterCache(DATE_TIME_PARTS);
+const getNamedZoneFormatter = createLocalFormatterCache({
+  ...DATE_TIME_PARTS,
+  timeZoneName: 'short',
+});
 
 export function formatLocaleWithUtc(
   isoString: string | null | undefined,
-  locale: 'zh-TW' | 'en' = 'zh-TW',
+  locale: Locale = 'zh-TW',
 ): string {
   if (!isoString) {
     return '—';
@@ -30,10 +63,7 @@ export function formatLocaleWithUtc(
     return isoString;
   }
   try {
-    const formatter = (formatters[locale] ??= new Intl.DateTimeFormat(
-      locale,
-      DATE_TIME_PARTS,
-    ));
+    const formatter = getLocalFormatter(locale);
     return `${formatter.format(date)} (${isoString})`;
   } catch {
     return isoString;
@@ -48,10 +78,7 @@ const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})
  * What a typed RFC 3339 time is on the operator's own clock, with the time
  * zone named, or null while the text is not yet a complete RFC 3339 time.
  */
-export function formatTypedTimeInLocalZone(
-  typed: string,
-  locale: 'zh-TW' | 'en',
-): string | null {
+export function formatTypedTimeInLocalZone(typed: string, locale: Locale): string | null {
   const text = typed.trim();
   if (!RFC3339.test(text)) {
     return null;
@@ -61,11 +88,7 @@ export function formatTypedTimeInLocalZone(
     return null;
   }
   try {
-    const formatter = (zoneFormatters[locale] ??= new Intl.DateTimeFormat(locale, {
-      ...DATE_TIME_PARTS,
-      timeZoneName: 'short',
-    }));
-    return formatter.format(date);
+    return getNamedZoneFormatter(locale).format(date);
   } catch {
     return null;
   }

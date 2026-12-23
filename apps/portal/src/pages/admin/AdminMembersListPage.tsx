@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
+  createUuidV4,
   ApiError,
   type MemberSummary,
   type OperationResource,
@@ -90,6 +91,96 @@ function isGrantEnd(value: string): boolean {
   return GRANT_END.test(value) && !Number.isNaN(Date.parse(value));
 }
 
+// Control can infer a plan only from an existing entitlement. A first grant
+// must name an immutable plan revision, even when only one is available.
+export function useGrantPlan(member?: MemberSummary) {
+  const { t } = useI18n();
+  const required =
+    !!member && member.account_status !== 'closed' && !member.entitlement.plan;
+  const [choice, setChoice] = useState<{ memberId: string; revision: string }>();
+  const plans = useInfiniteQuery({
+    queryKey: ['admin', 'policies', 'grant-plans'],
+    enabled: required,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      readAllPages((cursor) =>
+        apiClient.listPolicies({ ...pageQuery(cursor ?? pageParam), type: 'plan' }),
+      ),
+    getNextPageParam: (page) => page.next_cursor,
+  });
+  const options = plans.data?.pages.flatMap((page) =>
+    page.items
+      .filter((d) => d.type === 'plan')
+      .flatMap((d) =>
+        d.revisions.map(
+          (r) =>
+            [
+              r.revision_id,
+              t(
+                d.active_revision_id === r.revision_id
+                  ? 'admin.memberDetail.grantPlanActive'
+                  : 'admin.memberDetail.grantPlanInactive',
+                { code: d.code, revision: r.revision },
+              ),
+            ] as const,
+        ),
+      ),
+  );
+  const choices = new Map(options);
+  const selected =
+    required && choice?.memberId === member.member_id && choices.has(choice.revision)
+      ? choice.revision
+      : '';
+  return {
+    reset: () => setChoice(undefined),
+    missing: required && !selected,
+    body: selected ? { plan_revision_id: selected } : {},
+    field: required && (
+      <div className="form-group">
+        <label htmlFor="grant-plan">{t('admin.memberDetail.grantPlan')}</label>
+        <select
+          id="grant-plan"
+          data-testid="grant-plan"
+          required
+          disabled={!choices.size}
+          value={selected}
+          onChange={(event) =>
+            setChoice({ memberId: member.member_id, revision: event.target.value })
+          }
+        >
+          <option value="">{t('admin.memberDetail.chooseGrantPlan')}</option>
+          {Array.from(choices, ([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <ApiErrorAlert
+          error={plans.error}
+          onRetry={loadRetry(
+            plans.error,
+            plans.isFetchNextPageError ? plans.fetchNextPage : plans.refetch,
+          )}
+        />
+        {plans.isLoading && <p role="status">{t('admin.memberDetail.loading')}</p>}
+        {plans.hasNextPage && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={plans.isFetching}
+            onClick={() => void plans.fetchNextPage()}
+          >
+            {t('admin.memberDetail.morePlans')}
+          </button>
+        )}
+        {plans.isSuccess && !plans.hasNextPage && !choices.size && (
+          <p role="status">{t('admin.memberDetail.noGrantPlans')}</p>
+        )}
+      </div>
+    ),
+  };
+}
+
 export function AdminMembersListPage(): React.ReactElement {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
@@ -100,6 +191,7 @@ export function AdminMembersListPage(): React.ReactElement {
   const [pending, setPending] = useState<{
     member: MemberSummary;
     action: RowAction;
+    dialogId?: string;
   } | null>(null);
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
@@ -114,8 +206,16 @@ export function AdminMembersListPage(): React.ReactElement {
     operation: OperationResource | null;
   } | null>(null);
 
+  const plan = useGrantPlan(
+    pending?.action.kind === 'grant' ? pending.member : undefined,
+  );
   const openRowAction = (member: MemberSummary, action: RowAction) => {
-    setPending({ member, action });
+    plan.reset();
+    setPending({
+      member,
+      action,
+      dialogId: action.kind === 'grant' ? createUuidV4() : undefined,
+    });
     setReason('');
     setReasonMissing(false);
     setUntil(action.kind === 'grant' ? defaultGrantEnd() : '');
@@ -135,18 +235,25 @@ export function AdminMembersListPage(): React.ReactElement {
     const endBad = action.kind === 'grant' && !isGrantEnd(end);
     setReasonMissing(typed === '');
     setUntilInvalid(endBad);
-    if (typed === '' || endBad) return;
+    if (typed === '' || endBad || plan.missing) return;
     if (action.kind === 'grant') {
       setSending(true);
       setSendError(null);
       try {
-        // Retrying the same end and reason replays the request; a new end
-        // or reason is a new grant.
+        // Only an unchanged submission in this dialog is a retry.
+        const body = {
+          source: 'admin_grant' as const,
+          valid_until: end,
+          reason: typed,
+          ...plan.body,
+        };
+        const actionId = `row-grant:${pending.dialogId}:${JSON.stringify(body)}`;
         const operation = await apiClient.createMemberGrant(
           member.member_id,
-          { source: 'admin_grant', valid_until: end, reason: typed },
-          `row-grant:${member.member_id}:${end}:${typed}`,
+          body,
+          actionId,
         );
+        apiClient.idempotencyStore.clear(actionId);
         setPending(null);
         setReason('');
         setStarted({ member, operation });
@@ -343,6 +450,7 @@ export function AdminMembersListPage(): React.ReactElement {
                   {t('admin.members.rowAction.grantWhileSuspended')}
                 </p>
               )}
+            {plan.field}
             {pending.action.kind === 'grant' && (
               <div className="form-group">
                 <label htmlFor="member-row-grant-until">
@@ -420,7 +528,7 @@ export function AdminMembersListPage(): React.ReactElement {
                   pending.action.kind === 'suspend' ? 'btn-danger' : 'btn-primary'
                 }`}
                 data-testid="member-row-action-confirm"
-                disabled={sending}
+                disabled={sending || plan.missing}
               >
                 {t(pending.action.confirm)}
               </button>

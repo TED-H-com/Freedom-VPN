@@ -696,6 +696,12 @@ export const zhTW = {
   'admin.memberDetail.grantSection': '給予有期限的使用權',
   'admin.memberDetail.grantExplain':
     '授權會讓會員在結束時間前使用出口，即使沒有付款。授權不會解除停權；若已付費期間更長，仍以已付費期間為準。',
+  'admin.memberDetail.grantPlan': '本次授權的方案版本',
+  'admin.memberDetail.chooseGrantPlan': '請選擇方案版本',
+  'admin.memberDetail.grantPlanActive': '{code} · 第 {revision} 版（啟用中）',
+  'admin.memberDetail.grantPlanInactive': '{code} · 第 {revision} 版（未啟用）',
+  'admin.memberDetail.morePlans': '載入更多方案',
+  'admin.memberDetail.noGrantPlans': '請先建立方案版本，再授予使用權。',
   'admin.memberDetail.grantValidUntil': '使用權結束時間（UTC；每項授權都有結束時間）',
   'admin.memberDetail.grantReason': '授權原因（例如：會員轉移期間的重疊時間，或補償）',
   'admin.memberDetail.grantSubmitBtn': '給予使用權至該時間',
@@ -755,9 +761,16 @@ export const zhTW = {
   'admin.dns.noRuleSetNote':
     '目前還沒有網域規則集。新增第一條規則時，會以您選擇的代碼建立規則集。',
   'admin.dns.ruleSetCodeLabel': '規則集代碼（小寫英文字母、數字、- 與 _）',
-  'admin.dns.previewTitle': '用使用中的規則檢查網域',
+  'admin.dns.previewTitle': '依啟用中的 DNS 設定檔檢查網域',
+  'admin.dns.previewScope':
+    '此處預覽設定檔的規則。只發布規則集不會變更設定檔。請啟用引用新規則的設定檔版本，並到各節點確認套用結果。',
+  'admin.dns.previewUnknown': '結果不明。無法取得啟用中的設定檔或其引用的版本。',
+  'admin.dns.previewMissingFeed':
+    '沒有使用中的規則符合，也沒有啟用威脅名單的紀錄。回傳的清單缺少設定檔引用的名單。',
+  'admin.dns.previewUnavailable':
+    '解析結果不明。部分名單不在核准期間內或沒有可用的副本。下方顯示設定檔的規則。',
   'admin.dns.previewInput': '要檢查的網域',
-  'admin.dns.previewOutcome.blocked_admin': '使用中的規則會阻擋：查詢會回報網域不存在。',
+  'admin.dns.previewOutcome.blocked_admin': '此設定檔使用中的規則會阻擋這個網域。',
   'admin.dns.previewOutcome.allowed_admin':
     '使用中的規則會放行，即使已啟用的威脅名單列出這個網域。',
   'admin.dns.previewOutcome.feeds_on_resolver':
@@ -1148,6 +1161,11 @@ export const zhTW = {
   'admin.memberDetail.displayNameLabel': '顯示名稱',
   'admin.memberDetail.groupsLabel': '會員群組',
   'admin.memberDetail.groupsLoading': '正在載入會員群組…',
+  'admin.memberDetail.groupsIncomplete':
+    '只載入部分群組。您可以輸入完整的群組代碼，查找其他群組。',
+  'admin.memberDetail.groupCode': '群組代碼',
+  'admin.memberDetail.findGroup': '查找群組',
+  'admin.memberDetail.groupNotFound': '查無符合此代碼的群組。',
   'admin.memberDetail.noGroups': '目前還沒有會員群組。請先建立：',
   'admin.memberDetail.notesHint': '留空會清除備註。',
   'admin.memberDetail.settingsUnchanged': '沒有變更，所以沒有儲存。',
@@ -1764,7 +1782,7 @@ export const zhTW = {
   'admin.dns.previewDetail': '以 {query} 檢查，符合 {source} 的規則',
   'admin.dns.previewQueryOnly': '以 {query} 檢查',
   'admin.dns.previewFixFalseBlock':
-    '如果已啟用的威脅名單誤擋這個網域，請為它新增允許規則。發布規則集後，規則才會生效。',
+    '如果已啟用的威脅名單誤擋這個網域，請為它新增允許規則。請啟用引用新版規則集的設定檔版本，再確認各節點已套用。',
   'admin.dns.previewAllowBtn': '允許這個網域',
   'admin.dns.previewBlockWins':
     '允許規則無法覆蓋封鎖規則。若要放行這個網域，必須從規則集移除 {source} 的封鎖規則。',
@@ -1779,14 +1797,14 @@ export const zhTW = {
   'admin.dns.removeRuleFor': '移除 {domain} 的規則',
   'admin.dns.removeRuleTitle': '要移除 {domain} 的規則嗎？',
   'admin.dns.removeRuleExplain':
-    '這條規則會從規則集的下一個版本移除。在您發布該版本前，解析器仍會繼續使用它。',
+    '若設定檔使用這條規則，請發布新版規則集及引用它的設定檔版本。在您發布該版本前，解析器仍會繼續使用它。請確認各節點已套用。',
   'admin.dns.removeRuleReason': '移除規則的原因',
   'admin.dns.removeRuleKeep': '保留規則',
   'admin.dns.removeRuleConfirm': '移除規則',
-  'admin.dns.rulesTitle': '使用中的規則（{count}）',
+  'admin.dns.rulesTitle': '已啟用的規則集（{count}）',
   'admin.dns.pendingRulesTitle': '第 {revision} 版等待發布（{count} 條規則）',
   'admin.dns.pendingRulesNote':
-    '您新增或移除的規則會改變這個版本。發布之前，解析器仍使用下方的規則。',
+    '您新增或移除的規則會改變這個版本。啟用中的 DNS 設定檔仍引用原本的版本。',
   'admin.updates.releaseOption': '{version}（序號 {sequence} · {arch}）',
   'admin.updates.releases.title': '已登錄的版本',
   'admin.updates.releases.none': '還沒有登錄任何版本。',
