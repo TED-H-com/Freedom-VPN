@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"syscall"
@@ -31,11 +32,12 @@ func EnrollFailure(err error) string {
 	if errors.As(err, &se) {
 		return refusalReason(se)
 	}
-	if errors.Is(err, controlclient.ErrInvalidEnrollResponse) {
-		return "control returned an invalid enrollment response"
-	}
 	if reason, ok := reachReason(err); ok {
 		return reason
+	}
+	var transport *controlclient.EnrollTransportError
+	if errors.Is(err, controlclient.ErrInvalidEnrollResponse) || errors.As(err, &transport) {
+		return "control returned an invalid enrollment response"
 	}
 	return strings.TrimPrefix(err.Error(), "agent: ")
 }
@@ -110,7 +112,7 @@ func reachReason(err error) (string, bool) {
 	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
 		return "control_url's address cannot be reached from this machine", true
 	}
-	if strings.Contains(err.Error(), "server gave HTTP response to HTTPS client") {
+	if errors.Is(err, http.ErrSchemeMismatch) {
 		return "control_url's address answers without TLS; control_url must be control's HTTPS address", true
 	}
 	return "", false

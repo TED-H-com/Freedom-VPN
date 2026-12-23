@@ -31,6 +31,13 @@ const (
 // ErrInvalidEnrollResponse omits decoder errors, which can quote response values.
 var ErrInvalidEnrollResponse = errors.New("controlclient: invalid enrollment response")
 
+// EnrollTransportError keeps DNS, TLS, timeout and cancellation errors available
+// to errors.As and errors.Is. HTTP errors may quote redirects or wire data.
+type EnrollTransportError struct{ cause error }
+
+func (*EnrollTransportError) Error() string   { return "controlclient: enrollment exchange failed" }
+func (e *EnrollTransportError) Unwrap() error { return e.cause }
+
 // Enroll posts the enrollment request. token is the enrollment secret and is
 // sent only in the Authorization header. status is 201 on first success and
 // 200 on a same-key retry.
@@ -45,12 +52,18 @@ func (c *Client) Enroll(ctx context.Context, token string, idem uuid.UUID, req a
 	}
 	httpReq, err := c.jsonReq(ctx, http.MethodPost, pathEnroll, body, idem)
 	if err != nil {
-		return out, 0, err
+		return out, 0, &EnrollTransportError{err}
 	}
+	// Do not pool a pre-enrollment connection. net/http logs unsolicited
+	// bytes received on idle connections directly to the process logger.
+	httpReq.Close = true
 	httpReq.Header.Set("Authorization", "Enrollment "+token)
 	resp, err := c.Do(ctx, ClassOther, httpReq)
 	if err != nil {
-		return out, 0, err
+		if _, ok := err.(*StatusError); ok {
+			return out, 0, err
+		}
+		return out, 0, &EnrollTransportError{err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
@@ -58,7 +71,7 @@ func (c *Client) Enroll(ctx context.Context, token string, idem uuid.UUID, req a
 	}
 	raw, err := readLimited(resp.Body)
 	if err != nil {
-		return out, resp.StatusCode, err
+		return out, resp.StatusCode, &EnrollTransportError{err}
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return api.EnrollResponse{}, resp.StatusCode, ErrInvalidEnrollResponse
@@ -245,15 +258,19 @@ func (c *Client) jsonReq(ctx context.Context, method, path string, body []byte, 
 	return req, nil
 }
 
-func errorCode(body []byte) string {
+func errorCode(body []byte) (code string, unknown bool) {
 	var env struct {
 		Error struct {
-			Code api.ErrorCode `json:"code"`
+			Code json.RawMessage `json:"code"`
 		} `json:"error"`
 	}
 	// StatusError is printable. Never retain arbitrary response text as a code.
-	if err := json.Unmarshal(body, &env); err != nil || !env.Error.Code.Valid() {
-		return ""
+	if err := json.Unmarshal(body, &env); err != nil || env.Error.Code == nil {
+		return "", false
 	}
-	return string(env.Error.Code)
+	var value api.ErrorCode
+	if err := json.Unmarshal(env.Error.Code, &value); err != nil || !value.Valid() {
+		return "", true
+	}
+	return string(value), false
 }

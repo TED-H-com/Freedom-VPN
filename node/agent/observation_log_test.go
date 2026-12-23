@@ -3,8 +3,11 @@ package agent
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
@@ -232,5 +235,47 @@ func TestF52_ObservationRecordsDoNotExposeErrorText(t *testing.T) {
 	rows := f52Records(t, buf, observationSubmission)
 	if len(rows) != 2 || rows[0]["error_code"] != "unknown" || rows[1]["outcome"] != "timeout" || strings.Contains(buf.String(), marker) || strings.Contains(buf.String(), "example.invalid") {
 		t.Fatalf("untrusted metadata escaped finite fields: %v", rows)
+	}
+}
+
+func TestF52_ObservationRejectionCodesOverHTTP(t *testing.T) {
+	r := newRig(t)
+	const marker = "TEST_REJECTION_MARKER"
+	for _, tc := range []struct{ name, body, want string }{
+		{"absent", `{"error":{}}`, ""},
+		{"recognized", `{"error":{"code":"RATE_LIMITED"}}`, "RATE_LIMITED"},
+		{"unfamiliar", `{"error":{"code":"TEST_REJECTION_MARKER"}}`, "unknown"},
+		{"non-string", `{"error":{"code":["TEST_REJECTION_MARKER"]}}`, "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			client, err := controlclient.New(controlclient.Config{BaseURL: srv.URL, RootCAs: x509.NewCertPool()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			buf := f52LogCapture(r)
+			report, err := r.eng.report(t.Context(), r.clock.Wall())
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := report.ReportId
+			accepted, err := client.Observe(t.Context(), id, report)
+			if err == nil || strings.Contains(err.Error(), marker) {
+				t.Fatal("expected a safely printable rejection")
+			}
+			r.eng.logObservationSubmission(id, 1, r.clock.Wall(), 0, accepted, err, time.Time{})
+			rows := f52Records(t, buf, observationSubmission)
+			if len(rows) != 1 || rows[0]["outcome"] != "rejected" || strings.Contains(buf.String(), marker) {
+				t.Fatal("expected one rejection without the response marker")
+			}
+			if got := rows[0]["error_code"]; got != tc.want {
+				t.Fatalf("error_code=%q, want %q", got, tc.want)
+			}
+		})
 	}
 }

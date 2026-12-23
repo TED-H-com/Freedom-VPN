@@ -235,7 +235,7 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		return e
 	}
 	candidates := peers[:0]
-	var ids []string
+	var ids, unmapped []string
 	for _, p := range peers {
 		if p.UserID == "" || p.Ephemeral {
 			continue
@@ -245,49 +245,54 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			a.Identity.record(ctx, identityUnmapped)
 		}
 		if !verified {
-			c := entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system"}}
-			if e = s.recordDiscoveryDenial(ctx, c, Peer{DeploymentID: a.DeploymentID, ID: p.ID}, uuid.Nil, ErrUnmapped); e != nil {
-				return e
-			}
+			unmapped = append(unmapped, p.ID)
 			continue
 		}
 		candidates = append(candidates, p)
 		ids = append(ids, p.ID)
 	}
-	if len(candidates) == 0 {
-		return nil
-	}
 
 	// A known device, including a revoked tombstone, must never be re-admitted
 	// by discovery. Keep the read and denial reset in one retryable transaction.
 	var known map[string]bool
-	if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])`, a.DeploymentID, ids)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		known = make(map[string]bool, len(candidates))
-		var keys []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
+	if len(candidates) > 0 {
+		if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])`, a.DeploymentID, ids)
+			if err != nil {
 				return err
 			}
-			known[id] = true
-			keys = append(keys, "peer:"+id)
+			defer rows.Close()
+			known = make(map[string]bool, len(candidates))
+			var keys []string
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					return err
+				}
+				known[id] = true
+				keys = append(keys, "peer:"+id)
+			}
+			if err := rows.Err(); err != nil || len(keys) == 0 {
+				return err
+			}
+			if err := lockDiscoveryDecisions(ctx, tx, a.DeploymentID, keys...); err != nil {
+				return err
+			}
+			return relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...)
+		}); e != nil {
+			return e
 		}
-		if err := rows.Err(); err != nil || len(keys) == 0 {
-			return err
-		}
-		return relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...)
-	}); e != nil {
-		return e
 	}
-	// The join only records authorized devices. Save those observations before
-	// a new peer's second inventory read can fail and abort the poll.
+	// Save verified positives before an unrelated audit or admission can fail.
 	if len(known) > 0 {
 		if e = a.recordConnections(ctx, candidates, eligible, observed); e != nil {
+			return e
+		}
+	}
+	system := uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	for _, id := range unmapped {
+		cmd := entitlement.Command{Actor: entitlement.Actor{ID: system, Role: "system"}}
+		if e = s.recordDiscoveryDenial(ctx, cmd, Peer{DeploymentID: a.DeploymentID, ID: id}, uuid.Nil, ErrUnmapped); e != nil {
 			return e
 		}
 	}
@@ -305,7 +310,7 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		if e != nil {
 			return e
 		}
-		cmd := entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system", RequestID: request}, Key: key}
+		cmd := entitlement.Command{Actor: entitlement.Actor{ID: system, Role: "system", RequestID: request}, Key: key}
 		_, e = s.observeAndAuthorize(ctx, cmd, a.DeploymentID, peerID, true)
 		if errors.Is(e, ErrUnmapped) {
 			a.Identity.record(ctx, identityUnmapped)

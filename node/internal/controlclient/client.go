@@ -36,12 +36,13 @@ type Class string
 // lease extension (§14.7).
 var ErrNotModified = errors.New("controlclient: not modified")
 
-// StatusError is an HTTP failure. Code is the API error code when the body
-// was an error envelope. The body is not retained.
+// StatusError retains only recognized API codes. UnknownCode distinguishes
+// an unfamiliar value from an absent field without retaining response text.
 type StatusError struct {
-	Status     int
-	Code       string
-	RetryAfter time.Duration
+	Status      int
+	Code        string
+	UnknownCode bool
+	RetryAfter  time.Duration
 	// RetryAt includes a monotonic clock reading. Callers retain the deadline
 	// when their context interrupts the Retry-After wait.
 	RetryAt time.Time
@@ -357,7 +358,7 @@ func statusFrom(resp *http.Response) *StatusError {
 	if err != nil {
 		return se
 	}
-	se.Code = errorCode(body)
+	se.Code, se.UnknownCode = errorCode(body)
 	return se
 }
 

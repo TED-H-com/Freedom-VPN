@@ -78,13 +78,18 @@ netlab-down:
 	$(MAKE) -f $(NETLAB_MK) netlab-wipe-scratch FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)'
 	rmdir "$(NETLAB_SCRATCH)" 2>/dev/null || true
 
+.PHONY: netlab-run
+# Run against a container already acquired by the caller.
+netlab-run:
+	@cd "$(ROOT)" && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
+		go test -tags netlab -count=1 -timeout 40m -p 1 -parallel 1 -v ./tests/netlab
+
 netlab-test:
 	@set -eu; \
 	status=0; \
 	$(MAKE) -f $(NETLAB_MK) netlab-up FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || status=$$?; \
 	if [ $$status -eq 0 ]; then \
-		cd "$(ROOT)" && $(netlab-disk-env) env FVPN_NETLAB=1 FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' \
-			go test -tags netlab -count=1 -timeout 40m -p 1 -parallel 1 -v ./tests/netlab || status=$$?; \
+		$(MAKE) -f $(NETLAB_MK) netlab-run FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || status=$$?; \
 	fi; \
 	$(MAKE) -f $(NETLAB_MK) netlab-down FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' || true; \
 	exit $$status

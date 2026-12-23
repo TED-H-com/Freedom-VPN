@@ -149,8 +149,8 @@ func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p 
 		if errors.As(retErr, &pgerr) && pgerr.Code == "23P01" {
 			retErr = entitlement.ErrConflict
 		}
-		if retErr != nil {
-			if auditErr := s.writeDenial(ctx, c, p, result.MemberID, retErr, discovery); auditErr != nil {
+		if retErr != nil && !discovery {
+			if auditErr := s.recordDenial(ctx, c, p, result.MemberID, retErr); auditErr != nil {
 				// Audit failure must remain retryable, not get swallowed as an expected denial.
 				retErr = auditErr
 			}
@@ -160,6 +160,11 @@ func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p 
 		return result, entitlement.ErrForbidden
 	}
 	if p.ExternalUserID == "" || p.IdentityUnmapped {
+		if discovery {
+			if err := s.recordDiscoveryDenial(ctx, c, p, uuid.Nil, ErrUnmapped); err != nil {
+				return result, err
+			}
+		}
 		return result, ErrUnmapped
 	}
 	if !entitlement.Reason(p.DeploymentID, 1000) || !entitlement.Reason(p.ID, 1000) || !entitlement.Reason(p.ExternalUserID, 1000) || !entitlement.Reason(p.OverlayScope, 1000) || !netip.MustParsePrefix("100.64.0.0/10").Contains(p.OverlayIP) || len([]rune(p.Name)) > 100 {
@@ -294,14 +299,36 @@ func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p 
 		result = Change{DeviceID: device, MemberID: member, OperationID: &op, Revision: projection.Revision}
 		return entitlement.Complete(ctx, tx, record, api.ResourceTypeMemberDevice, device, &op, 202)
 	}
+	if !discovery {
+		err := c.InTx(ctx, s.Pool, authorize)
+		return result, err
+	}
+
+	// Keep the decision lock through rollback of the authorization savepoint.
+	// A later poll must not admit the peer before this denial is durable.
+	var decisionErr error
 	err := c.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		// Clear the previous denial in the same transaction as admission.
-		if err := authorize(tx); err != nil || !discovery {
+		result = Change{}
+		key := "peer:" + p.ID
+		if err := lockDiscoveryDecisions(ctx, tx, p.DeploymentID, key); err != nil {
 			return err
 		}
-		return relaxDiscoveryDecision(ctx, tx, p.DeploymentID, "peer:"+p.ID)
+		decisionErr = pgx.BeginFunc(ctx, tx, authorize)
+		if decisionErr == nil {
+			return relaxDiscoveryDecision(ctx, tx, p.DeploymentID, key)
+		}
+		reason := denialReason(decisionErr)
+		if reason == "" {
+			return decisionErr
+		}
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return recordDenialTx(auditCtx, tx, c, p, result.MemberID, reason, true)
 	})
-	return result, err
+	if err != nil {
+		return result, err
+	}
+	return result, decisionErr
 }
 
 // observedAuthorizedSQL is the read-back used for DeviceStatus. It is not the fence.

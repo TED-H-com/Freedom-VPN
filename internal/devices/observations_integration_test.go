@@ -10,7 +10,40 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestAT02_DiscoveryKeepsKnownConnectionOnUnmappedAuditFailure(t *testing.T) {
+	const issuer = "https://issuer.example.invalid"
+	const subject = "TEST-connected"
+	env := newD052Env(t, issuer, 2)
+	ctx := t.Context()
+	member := env.loginMember(issuer, "portal", subject)
+	env.grantMember(member, env.revision, time.Hour)
+	env.addUpstreamPeer(subject, "known", "100.64.0.49")
+	if err := env.adapter.Discover(ctx, env.devices); err != nil {
+		t.Fatal(err)
+	}
+	env.addUpstreamPeer("TEST-unmapped", "unmapped", "100.64.0.50")
+	env.upstream.mu.Lock()
+	env.upstream.peers["known"]["connected"] = true
+	delete(env.upstream.users, "TEST-unmapped")
+	env.upstream.mu.Unlock()
+	// Reject only the peer decision, independently of identity audit writes.
+	if _, err := env.pool.Exec(ctx, `ALTER TABLE external_bindings ADD CONSTRAINT test_peer_failure
+ CHECK (external_id <> 'discovery_decision:peer:unmapped')`); err != nil {
+		t.Fatal(err)
+	}
+	var pgErr *pgconn.PgError
+	if err := env.adapter.Discover(ctx, env.devices); !errors.As(err, &pgErr) || pgErr.ConstraintName != "test_peer_failure" {
+		t.Fatalf("expected peer audit failure for retry, got %v", err)
+	}
+	var seen bool
+	if err := env.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM device_peer_observations o
+ JOIN member_devices d ON d.id=o.device_id WHERE d.peer_id='known' AND o.last_connected_at IS NOT NULL)`).Scan(&seen); err != nil || !seen {
+		t.Fatalf("lost the known peer's connection on audit failure: seen=%v err=%v", seen, err)
+	}
+}
 
 type disappearingPeerAdapter struct {
 	*NetBirdAdapter
