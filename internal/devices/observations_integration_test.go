@@ -3,10 +3,58 @@
 package devices
 
 import (
-	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
+	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
 )
+
+type disappearingPeerAdapter struct {
+	*NetBirdAdapter
+	upstream *d052UpstreamFake
+}
+
+func (a disappearingPeerAdapter) ObservePeer(ctx context.Context, deployment, id string) (Peer, error) {
+	// Remove the new peer between the poll and the admission inventory read.
+	a.upstream.mu.Lock()
+	delete(a.upstream.peers, "vanished")
+	a.upstream.mu.Unlock()
+	return a.NetBirdAdapter.ObservePeer(ctx, deployment, id)
+}
+
+func TestAT02_DiscoveryKeepsKnownConnectionOnAdmissionFailure(t *testing.T) {
+	const issuer = "https://issuer.example.invalid"
+	const subject = "TEST-connected"
+	env := newD052Env(t, issuer, 2)
+	ctx := t.Context()
+	member := env.loginMember(issuer, "portal", subject)
+	env.grantMember(member, env.revision, time.Hour)
+	env.addUpstreamPeer(subject, "known", "100.64.0.47")
+	if err := env.adapter.Discover(ctx, env.devices); err != nil {
+		t.Fatal(err)
+	}
+
+	env.addUpstreamPeer(subject, "vanished", "100.64.0.48")
+	env.upstream.mu.Lock()
+	env.upstream.peers["known"]["connected"] = true
+	env.upstream.peers["vanished"]["connected"] = true
+	env.upstream.mu.Unlock()
+	env.devices.Adapter = disappearingPeerAdapter{env.adapter, env.upstream}
+	if err := env.adapter.Discover(ctx, env.devices); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("admission error = %v, want db.ErrNotFound for retry", err)
+	}
+	var count int
+	if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM device_peer_observations o
+ JOIN member_devices d ON d.id=o.device_id WHERE d.peer_id='known' AND o.last_connected_at IS NOT NULL`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatal("lost the known peer's connection when the new peer disappeared")
+	}
+}
 
 func TestAT02_DiscoveryRecordsOnlyVerifiedConnectedPeers(t *testing.T) {
 	const issuer = "https://issuer.example.invalid"

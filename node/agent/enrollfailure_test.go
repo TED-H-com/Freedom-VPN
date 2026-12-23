@@ -61,6 +61,7 @@ func TestENR02_EnrollFailureNamesControlsRefusal(t *testing.T) {
 		{404, string(apierr.NotFound), "control_url does not lead to control's enrollment route (HTTP 404 NOT_FOUND); enroll at control's public address"},
 		{502, "", "control could not finish the enrollment (HTTP 502); its log for this time says why"},
 		{422, string(apierr.ValidationFailed), "control refused the enrollment (HTTP 422 VALIDATION_FAILED)"},
+		{403, "UNKNOWN_TEST_CODE", "control refused the enrollment (HTTP 403)"},
 	} {
 		got := EnrollFailure(&controlclient.StatusError{Status: c.status, Code: c.code})
 		if !strings.Contains(got, c.want) {

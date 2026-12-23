@@ -3,6 +3,8 @@
 package devices
 
 import (
+	"crypto/sha256"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +12,79 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/google/uuid"
 )
+
+func TestAT02_DiscoveryAuditsAdmissionDenialsOnTransition(t *testing.T) {
+	const issuer = "https://issuer.example.invalid"
+	const subject = "TEST-admission"
+	env := newD052Env(t, issuer, 1)
+	ctx := t.Context()
+	member := env.loginMember(issuer, "portal", subject)
+	env.addUpstreamPeer(subject, "candidate", "100.64.0.63")
+	poll := func() {
+		t.Helper()
+		if err := env.adapter.Discover(ctx, env.devices); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(reason string, want int) {
+		t.Helper()
+		var got int
+		if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action='device.authorize'
+ AND result=$1 AND after_diff->>'reason'=$2`, api.AuditEventResultDenied, reason).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s audits = %d, want %d", reason, got, want)
+		}
+	}
+	poll()
+	poll()
+	check("entitlement_inactive", 1)
+
+	// Give the sole slot to another peer before discovery tries again.
+	env.grantMember(member, env.revision, time.Hour)
+	env.addUpstreamPeer(subject, "holder", "100.64.0.64")
+	holder, err := env.devices.ObserveAndAuthorize(ctx, deviceCommand("system", member), env.adapter.DeploymentID, "holder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll()
+	poll()
+	check("device_limit_reached", 1)
+	admin := uuid.New()
+	for range 2 {
+		if _, err := env.devices.ObserveAndAuthorize(ctx, deviceCommand("admin", admin), env.adapter.DeploymentID, "candidate"); !errors.Is(err, ErrLimit) {
+			t.Fatalf("explicit authorization = %v, want ErrLimit", err)
+		}
+	}
+	poll()
+	check("device_limit_reached", 3)
+
+	if _, err := env.devices.RevokeDevice(ctx, deviceCommand("member", member), holder.DeviceID); err != nil {
+		t.Fatal(err)
+	}
+	env.upstream.mu.Lock()
+	delete(env.upstream.peers, "holder")
+	env.upstream.mu.Unlock()
+	poll()
+	var admitted bool
+	sum := sha256.Sum256([]byte(discoveryAdmitted))
+	if err := env.pool.QueryRow(ctx, `SELECT b.desired_hash=$1 FROM external_bindings b
+ JOIN member_devices d ON d.deployment_id=b.deployment_id AND b.external_id='discovery_decision:peer:' || d.peer_id
+ WHERE d.peer_id='candidate' AND d.status='authorized'`, sum[:]).Scan(&admitted); err != nil || !admitted {
+		t.Fatalf("admission did not clear quota denial: admitted=%t, err=%v", admitted, err)
+	}
+
+	// A new denial after admission, then recovery through the known-device path.
+	for _, blocked := range []bool{true, false, true} {
+		env.upstream.mu.Lock()
+		env.upstream.users[subject]["is_blocked"] = blocked
+		env.upstream.mu.Unlock()
+		poll()
+		poll()
+	}
+	check("identity_unmapped", 2)
+}
 
 func TestDiscoveryDenialAuditsOncePerDecision(t *testing.T) {
 	const issuer = "https://issuer.example.invalid"

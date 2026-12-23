@@ -28,6 +28,9 @@ const (
 	pathResolver = "/api/v1/agent/resolver-documents/"
 )
 
+// ErrInvalidEnrollResponse omits decoder errors, which can quote response values.
+var ErrInvalidEnrollResponse = errors.New("controlclient: invalid enrollment response")
+
 // Enroll posts the enrollment request. token is the enrollment secret and is
 // sent only in the Authorization header. status is 201 on first success and
 // 200 on a same-key retry.
@@ -58,7 +61,7 @@ func (c *Client) Enroll(ctx context.Context, token string, idem uuid.UUID, req a
 		return out, resp.StatusCode, err
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return out, resp.StatusCode, fmt.Errorf("controlclient: enroll response: %w", err)
+		return api.EnrollResponse{}, resp.StatusCode, ErrInvalidEnrollResponse
 	}
 	return out, resp.StatusCode, nil
 }
@@ -245,11 +248,12 @@ func (c *Client) jsonReq(ctx context.Context, method, path string, body []byte, 
 func errorCode(body []byte) string {
 	var env struct {
 		Error struct {
-			Code string `json:"code"`
+			Code api.ErrorCode `json:"code"`
 		} `json:"error"`
 	}
-	if err := json.Unmarshal(body, &env); err != nil {
+	// StatusError is printable. Never retain arbitrary response text as a code.
+	if err := json.Unmarshal(body, &env); err != nil || !env.Error.Code.Valid() {
 		return ""
 	}
-	return env.Error.Code
+	return string(env.Error.Code)
 }

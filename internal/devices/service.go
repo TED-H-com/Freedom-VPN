@@ -119,6 +119,10 @@ func enqueue(ctx context.Context, tx pgx.Tx, typ string, event Event) error {
 // ObserveAndAuthorize always re-observes by external ID, then verifies the
 // explicit cross-client identity binding. Email is never read (§2, §15.2).
 func (s *Service) ObserveAndAuthorize(ctx context.Context, c entitlement.Command, deployment, peerID string) (Change, error) {
+	return s.observeAndAuthorize(ctx, c, deployment, peerID, false)
+}
+
+func (s *Service) observeAndAuthorize(ctx context.Context, c entitlement.Command, deployment, peerID string, discovery bool) (Change, error) {
 	if s.Adapter == nil {
 		return Change{}, entitlement.ErrInvalid
 	}
@@ -127,21 +131,26 @@ func (s *Service) ObserveAndAuthorize(ctx context.Context, c entitlement.Command
 		err = ErrUnmapped
 	}
 	if err != nil {
-		if auditErr := s.recordDenial(ctx, c, p, uuid.Nil, err); auditErr != nil {
+		if auditErr := s.writeDenial(ctx, c, p, uuid.Nil, err, discovery); auditErr != nil {
 			return Change{}, auditErr
 		}
 		return Change{}, err
 	}
-	return s.AuthorizeDevice(ctx, c, p)
+	return s.authorizeDevice(ctx, c, p, discovery)
 }
-func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p Peer) (result Change, retErr error) {
+
+func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p Peer) (Change, error) {
+	return s.authorizeDevice(ctx, c, p, false)
+}
+
+func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p Peer, discovery bool) (result Change, retErr error) {
 	defer func() {
 		var pgerr *pgconn.PgError
 		if errors.As(retErr, &pgerr) && pgerr.Code == "23P01" {
 			retErr = entitlement.ErrConflict
 		}
 		if retErr != nil {
-			if auditErr := s.recordDenial(ctx, c, p, result.MemberID, retErr); auditErr != nil {
+			if auditErr := s.writeDenial(ctx, c, p, result.MemberID, retErr, discovery); auditErr != nil {
 				// Audit failure must remain retryable, not get swallowed as an expected denial.
 				retErr = auditErr
 			}
@@ -161,7 +170,7 @@ func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p 
 	default:
 		p.Platform = "unknown"
 	}
-	err := c.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	authorize := func(tx pgx.Tx) error {
 		record, err := c.Begin(ctx, tx, "POST", "device.authorize", map[string]any{"deployment_id": p.DeploymentID, "peer_id": p.ID, "external_user_id": p.ExternalUserID, "overlay_scope": p.OverlayScope, "overlay_ip": p.OverlayIP.String()})
 		if err != nil {
 			return err
@@ -284,6 +293,13 @@ func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p 
 		}
 		result = Change{DeviceID: device, MemberID: member, OperationID: &op, Revision: projection.Revision}
 		return entitlement.Complete(ctx, tx, record, api.ResourceTypeMemberDevice, device, &op, 202)
+	}
+	err := c.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		// Clear the previous denial in the same transaction as admission.
+		if err := authorize(tx); err != nil || !discovery {
+			return err
+		}
+		return relaxDiscoveryDecision(ctx, tx, p.DeploymentID, "peer:"+p.ID)
 	})
 	return result, err
 }

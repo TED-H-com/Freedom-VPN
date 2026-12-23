@@ -39,8 +39,10 @@ netlab-unit:
 netlab-integration:
 	@cd "$(ROOT)" && $(netlab-disk-env) go test -tags netlab ./tests/netlab ./tests/netlab/at ./tests/netlab/agent
 
+# Make exports explicit environment and command-line overrides. Leave the
+# task-specific default and ownership check to gates.sh.
 netlab-real-netbird:
-	cd "$(ROOT)" && FVPN_LAB_PREFIX='$(FVPN_LAB_PREFIX)' bash tests/netlab/scripts/gates.sh real-netbird
+	cd "$(ROOT)" && bash tests/netlab/scripts/gates.sh real-netbird
 
 netlab-build:
 	@cd "$(ROOT)" && $(netlab-disk-env) sh -ec 'go build -o "$(NETLAB_BIN)" ./tests/netlab/cmd/fvpn-netlab; \

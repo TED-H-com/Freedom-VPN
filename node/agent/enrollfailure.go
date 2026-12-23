@@ -31,6 +31,9 @@ func EnrollFailure(err error) string {
 	if errors.As(err, &se) {
 		return refusalReason(se)
 	}
+	if errors.Is(err, controlclient.ErrInvalidEnrollResponse) {
+		return "control returned an invalid enrollment response"
+	}
 	if reason, ok := reachReason(err); ok {
 		return reason
 	}
@@ -57,7 +60,7 @@ func refusalReason(se *controlclient.StatusError) string {
 		return "control cannot reach its database or another service it needs (HTTP 503 DEPENDENCY_UNAVAILABLE); run enroll again once control is healthy"
 	}
 	status := fmt.Sprintf("HTTP %d", se.Status)
-	if se.Code != "" {
+	if apierr.Code(se.Code).Valid() {
 		status += " " + se.Code
 	}
 	switch {
