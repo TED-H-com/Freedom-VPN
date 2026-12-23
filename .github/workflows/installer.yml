@@ -1,6 +1,7 @@
-# Privileged systemd container tests (make -f mk/installer.mk installer-test)
-# need a host that can run systemd as PID 1. GitHub-hosted runners do not.
-# This workflow runs lint, the library tests, and both architecture builds.
+# Every change runs lint, the library tests and both architecture builds.
+# The privileged systemd container tests (make -f mk/installer.mk
+# installer-test) start systemd as PID 1 in privileged containers, so they
+# run only when this workflow is started by hand.
 name: Installer
 on:
   push:
@@ -105,6 +106,7 @@ on:
       - node/watchdog/*
       - packaging/release/*
       - pkg/**
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -122,3 +124,17 @@ jobs:
       - run: make -f mk/installer.mk installer-lint
       - run: make -f mk/installer.mk installer-unit
       - run: make -f mk/installer.mk installer-build
+  lab:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.3"
+          cache: true
+      - run: make -f mk/installer.mk installer-test

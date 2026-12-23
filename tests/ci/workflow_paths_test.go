@@ -77,6 +77,8 @@ func together(lists ...[]string) []string {
 	return out
 }
 
+var installerInputs = indirect{files: []string{"tests/installer/**", "deploy/node/**"}, sources: []string{"tests/installer/control-build.py"}, fixture: "tests/installer/cmd/fvpn-w5-control", pins: map[string]string{"tests/installer/control-build.py": "2e53816a71000b9ea41e0e02aca1e80bf634d4eec49c8da8a85f3cb484cf4933"}}
+
 var indirectInputs = map[string]map[string]indirect{
 	"at-members": {
 		"verify":         {packages: []string{"./tests/e2e/at/members/cmd/probe"}, files: []string{"tests/e2e/at/members/**", "docs/e2e/at/members/**", "deploy/devstack/probe-portal.mjs", "docs/dns/BACKEND.md", "docs/poc/G2-f802-mtu1280-2026-10-31.md", "contracts/examples/valid/ObservationReport.json", "contracts/examples/policies/fair-use.json"}, sources: []string{"tests/e2e/at/members"}},
@@ -103,9 +105,9 @@ var indirectInputs = map[string]map[string]indirect{
 		"lab":         {packages: []string{"./internal/dnspolicy/cmd/bootstrap", "./tests/netlab/dns/cmd/cache-authority"}, files: []string{"deploy/dev/adguard/**", "tests/netlab/dns/**", "docs/dns/BACKEND.md"}, sources: []string{"tests/netlab/dns"}},
 	},
 	"fleetupdate": {"verify": {files: []string{"Makefile", "mk/**", "contracts/examples/valid/ObservationReport.json", "contracts/examples/valid/UpdateResult.installer.json", "contracts/vectors/release-manifest-signing.json"}}},
-	"installer": {
-		"verify": {files: []string{"tests/installer/**", "deploy/node/**"}, sources: []string{"tests/installer/control-build.py"}, fixture: "tests/installer/cmd/fvpn-w5-control", pins: map[string]string{"tests/installer/control-build.py": "2e53816a71000b9ea41e0e02aca1e80bf634d4eec49c8da8a85f3cb484cf4933"}},
-	},
+	// The lab job runs only when the workflow is started by hand. It reads
+	// the same inputs as verify.
+	"installer": {"verify": installerInputs, "lab": installerInputs},
 	"portal": {
 		"portal": {packages: []string{"./apps/control/cmd/fvpn-control", "./apps/worker/cmd/fvpn-worker"}, files: []string{"apps/portal/**", "contracts/vectors/release-manifest-signing.json", "deploy/devstack/portal-notice.html", "internal/fleetupdate/testdata/at26-direct-rollback.json", "internal/netbird/testdata/**"}, sources: []string{"apps/portal/e2e/dev-stack.mjs", "apps/portal/playwright.config.ts", "apps/portal/e2e/readme-screenshots.config.ts", "apps/portal/package.json"}, pins: map[string]string{"apps/portal/playwright.config.ts": "7e3fe2a53ad5e58ce94c4ca112c8fd8ba29151b542adca7afda8ee429ee8a383", "apps/portal/e2e/readme-screenshots.config.ts": "9f1e25dff91664c117c31b3effa6b12061f57c9a376924f1d3c798b089c874d0"}, npm: portalScripts},
 	},
