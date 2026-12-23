@@ -61,7 +61,7 @@ func TestPKG01_InstallRollbackProtectsWatchdog(t *testing.T) {
 }
 
 func TestPKG01_InstallRollbackRetriesRestart(t *testing.T) {
-	env := baseEnv(t, t.TempDir())
+	env, _ := alreadyInstalled(t)
 	s := &failingServices{MemServices: NewMemServices(), start: UnitAgent}
 	env.Services = s
 	j, err := openJournal(env)

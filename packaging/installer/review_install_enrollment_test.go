@@ -103,7 +103,7 @@ func TestAT07_InstallPreservesEnrollmentOnRollback(t *testing.T) {
 				}
 				incarnation = readInc(t, l)
 				mustWrite(t, request, `{"enrollment_request_id":"`+uuid.NewString()+`","node_incarnation_id":"`+incarnation+`"}`)
-				mustWrite(t, store, readTrim(t, request))
+
 				keyHash, requestHash, storeHash = hashFile(t, key), hashFile(t, request), hashFile(t, store)
 				if failure == "response lost" {
 					node = []byte(readTrim(t, l.nodeFile()))

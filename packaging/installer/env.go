@@ -79,7 +79,7 @@ func hostCommandContext(ctx context.Context, name string, args []string) (contex
 			switch args[0] {
 			case "stop", "disable", "enable", "daemon-reload":
 				return context.WithTimeout(ctx, replaceStopTimeout)
-			case "is-active", "show":
+			case "is-active", "is-enabled", "show":
 				return context.WithTimeout(ctx, queryTimeout)
 			}
 		}

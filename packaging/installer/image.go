@@ -117,6 +117,9 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 // The image flag permits stripping the current identity only. Retired
 // credentials and per-device tokens must be handled separately (§6.3–6.4).
 func imagePreflight(l Layout, force bool) (firstbootConfig, error) {
+	if err := requireNoReenrollment(l); err != nil {
+		return firstbootConfig{}, err
+	}
 	cfg, err := readFirstboot(l)
 	if err != nil {
 		return cfg, err
@@ -165,12 +168,22 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	}
 	defer operation.Release()
 	defer lk.Release()
+	if err := verifyCurrentTree(ctx, l); err != nil {
+		return nil, errf(ExitFailed, "failed", "%s", err)
+	}
 	activation := filepath.Join(l.VarDir, "firstboot.pending")
 	pending, err := activationPending(activation)
 	if err != nil {
 		return nil, err
 	}
-	if identityPresent(l) {
+	if err := requireNoReenrollment(l); err != nil {
+		return nil, err
+	}
+	enrolled, err := enrollmentCommitted(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+	if enrolled {
 		if !pending {
 			node, err := readNode(l)
 			if err != nil {

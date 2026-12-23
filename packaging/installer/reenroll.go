@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
+	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 	"github.com/google/uuid"
 )
 
@@ -43,15 +44,34 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if env == nil {
 		env = &Env{}
 	}
-	if err := checkTokenFile(tokenFile, "--token-file"); err != nil {
+	l := env.layout()
+	operation, lk, err := lockInstaller(ctx, l)
+	if err != nil {
 		return nil, err
+	}
+	defer operation.Release()
+	defer lk.Release()
+	prior, resume, err := readReenrollment(l)
+	if err != nil {
+		return nil, err
+	}
+	committed, err := enrollmentCommitted(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+	if !resume || !committed {
+		if err := checkTokenFile(tokenFile, "--token-file"); err != nil {
+			return nil, err
+		}
 	}
 	if err := requireSystemd(env); err != nil {
 		return nil, err
 	}
-	l := env.layout()
-	if !identityPresent(l) {
+	if !resume && !identityPresent(l) {
 		return nil, errf(ExitFailed, "failed", "there is no enrolled identity to retire: %s does not exist; install enrolls a node that has none", l.nodeFile())
+	}
+	if !resume && !committed {
+		return nil, errf(ExitFailed, "failed", "the current enrollment is incomplete. Finish install or first boot before reenrolling")
 	}
 	recorded, err := readFirstboot(l)
 	if err != nil {
@@ -66,26 +86,24 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 		}
 		from = "--enroll-url"
 	}
-	if err := reenrollReach(ctx, env, l, target, from); err != nil {
-		return nil, err
-	}
-	operation, lk, err := lockInstaller(ctx, l)
-	if err != nil {
-		return nil, err
-	}
-	defer operation.Release()
-	released := false
-	release := func() {
-		if !released && lk != nil {
-			_ = lk.Release()
-			released = true
+	if resume {
+		if enrollURL != "" && target != prior.Origin {
+			return nil, errf(ExitFailed, "failed", "a pending reenrollment uses a different origin. Retry reenroll with the original enrollment address")
 		}
+		target = prior.Origin
+	} else if err := reenrollReach(ctx, env, l, target, from); err != nil {
+		return nil, err
 	}
-	defer release()
+	if err := verifyCurrentTree(ctx, l); err != nil {
+		return nil, errf(ExitFailed, "failed", "%s", err)
+	}
 	// A unit that is still running after its stop keeps using the identity,
 	// so reenroll stops there before it moves anything.
 	for i, unit := range stopOrder {
 		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
+		if resume && (queryErr != nil || unitRunning(state)) {
+			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped. Stop the service and retry reenroll to resume the pending identity", unit)
+		}
 		if queryErr != nil {
 			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped: %s; reenroll kept the old identity and the token file", unit, unitWords(queryErr))
 		}
@@ -96,52 +114,77 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if err := requireUnitFiles(l); err != nil {
 		return nil, err
 	}
-	stamp := env.now().UTC().Format("20060102T150405Z")
-	dest := filepath.Join(l.RetiredDir, stamp)
-	if err := os.MkdirAll(dest, 0o700); err != nil {
-		return nil, retireRefusal(dest, err, nil)
-	}
-	if err := os.Chmod(dest, 0o700); err != nil {
-		return nil, retireRefusal(dest, err, nil)
-	}
-	if err := os.Chmod(l.RetiredDir, 0o700); err != nil && !os.IsNotExist(err) {
-		return nil, retireRefusal(dest, err, nil)
-	}
-	moved := [][2]string{}
-	move := func(src, dst string) error {
-		if _, err := os.Lstat(src); err != nil {
+	var dest string
+	var moved [][2]string
+	if !resume {
+		stamp := env.now().UTC().Format("20060102T150405Z")
+		dest = filepath.Join(l.RetiredDir, stamp)
+		if err := os.MkdirAll(l.RetiredDir, 0o700); err != nil {
+			return nil, retireRefusal(dest, err, nil)
+		}
+		// Never merge two retired identities when the clock repeats a second.
+		if err := os.Mkdir(dest, 0700); errors.Is(err, os.ErrExist) {
+			unique, err := os.MkdirTemp(l.RetiredDir, stamp+"-*")
+			if err != nil {
+				return nil, retireRefusal(dest, err, nil)
+			}
+			dest = unique
+		} else if err != nil {
+			return nil, retireRefusal(dest, err, nil)
+		}
+		if err := os.Chmod(l.RetiredDir, 0o700); err != nil && !os.IsNotExist(err) {
+			return nil, retireRefusal(dest, err, nil)
+		}
+
+		move := func(src, dst string) error {
+			if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+				return err
+			}
+			if err := os.Rename(src, dst); err != nil {
+				return err
+			}
+			moved = append(moved, [2]string{src, dst})
 			return nil
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			return err
+		for _, name := range identityNames {
+			if err := move(filepath.Join(l.IdentityDir, name), filepath.Join(dest, name)); err != nil {
+				return nil, retireRefusal(dest, err, moved)
+			}
 		}
-		if err := os.Rename(src, dst); err != nil {
-			return err
+		for _, name := range stateNamesBound {
+			if err := move(filepath.Join(l.StateDir, name), filepath.Join(dest, "state-"+name)); err != nil {
+				return nil, retireRefusal(dest, err, moved)
+			}
 		}
-		moved = append(moved, [2]string{src, dst})
-		return nil
-	}
-	for _, name := range identityNames {
-		if err := move(filepath.Join(l.IdentityDir, name), filepath.Join(dest, name)); err != nil {
+		if err := moveTree(l.NetbirdLib, filepath.Join(dest, "netbird-lib"), &moved); err != nil {
+			return nil, retireRefusal(dest, err, moved)
+		}
+		if err := moveTree(l.NetbirdEtc, filepath.Join(dest, "netbird-etc"), &moved); err != nil {
+			return nil, retireRefusal(dest, err, moved)
+		}
+
+		if err := markReenrollment(l, target); err != nil {
+			if _, statErr := os.Lstat(reenrollmentPath(l)); !os.IsNotExist(statErr) {
+				return nil, errf(ExitFailed, "failed", "cannot confirm the pending reenrollment record. Restore disk access and retry reenroll with the same token file")
+			}
 			return nil, retireRefusal(dest, err, moved)
 		}
 	}
-	for _, name := range stateNamesBound {
-		if err := move(filepath.Join(l.StateDir, name), filepath.Join(dest, "state-"+name)); err != nil {
-			return nil, retireRefusal(dest, err, moved)
+	if !resume || !committed {
+		if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
+			if !resume && !enrollmentStarted(l) && clearActivation(reenrollmentPath(l)) == nil {
+				return nil, errf(ExitFailed, "failed", "enrollment failed: %s; %s; the token file %s was kept", enrollWords(err), putBack(dest, moved), tokenFile)
+			}
+			return nil, errf(ExitFailed, "failed", "enrollment failed: %s. Services remain stopped. Keep the pending identity and database together and retry reenroll with the same token file", enrollWords(err))
 		}
+		_ = shredFile(tokenFile)
 	}
-	if err := moveTree(l.NetbirdLib, filepath.Join(dest, "netbird-lib"), &moved); err != nil {
-		return nil, retireRefusal(dest, err, moved)
-	}
-	if err := moveTree(l.NetbirdEtc, filepath.Join(dest, "netbird-etc"), &moved); err != nil {
-		return nil, retireRefusal(dest, err, moved)
-	}
-	if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
-		return nil, errf(ExitFailed, "failed", "enrollment failed: %s; %s; the token file %s was kept", enrollWords(err), putBack(dest, moved), tokenFile)
-	}
-	_ = shredFile(tokenFile)
-	if enrollURL != "" {
+	if recorded.EnrollURL != target {
 		if err := recordEnrollURL(l, target); err != nil {
 			return nil, identityRefusal("%s", AsError(err).Msg)
 		}
@@ -149,7 +192,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if err := refreshUpdaterIdentity(l); err != nil {
 		return nil, err
 	}
-	release()
+	_ = lk.Release()
 	for _, unit := range startOrder {
 		if err := env.services().Start(ctx, unit); err != nil {
 			return nil, startRefusal(unit, "the node enrolled with its new identity", err)
@@ -161,6 +204,9 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	}
 	node, err := readNode(l)
 	if err != nil {
+		return nil, err
+	}
+	if err := clearActivation(reenrollmentPath(l)); err != nil {
 		return nil, err
 	}
 	return &Result{
@@ -313,7 +359,7 @@ func refreshUpdaterIdentity(l Layout) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(l.updaterConfig(), raw, 0o644); err != nil {
+	if err := fsutil.WriteFileAtomic(l.updaterConfig(), raw, 0o644); err != nil {
 		return identityRefusal("cannot write the updater configuration %s: %s", l.updaterConfig(), writeWords(err))
 	}
 	return nil

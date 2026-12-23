@@ -73,7 +73,7 @@ func Test6_3_RollbackNamesTheChangeItCouldNotUndo(t *testing.T) {
 				}
 				return command(ctx, name, args...)
 			}
-			return Record{Action: "package", Data: "netbird"}
+			return Record{Action: "package", Data: "netbird", Confirmed: true}
 		}, func(Layout) string {
 			return "cannot remove the package netbird that this run installed: apt-get remove netbird stopped with exit status 100; the line above from apt-get says why"
 		}},

@@ -36,7 +36,9 @@ func TestPKG01_InstallRestoresNetbirdKeyring(t *testing.T) {
 				if name == "curl" {
 					scratch = filepath.Dir(args[2])
 					if st, err := os.Stat(scratch); err != nil || st.Mode().Perm() != 0o700 {
-						t.Fatal("repository key download is not private")
+						// Privacy and rollback are independent. Always let the
+						// injected command failure reach the restoration checks.
+						t.Cleanup(func() { t.Error("repository key download is not private") })
 					}
 				}
 				if name == failure {

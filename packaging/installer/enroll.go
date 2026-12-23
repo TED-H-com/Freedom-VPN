@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
@@ -56,7 +57,25 @@ func enrollAgent(ctx context.Context, env *Env, l Layout, tokenFile, enrollURL s
 			config = copyPath
 		}
 	}
-	return env.run(ctx, l.agentBin(), "enroll", "-config", config, "-token-file", tokenFile)
+	if err := env.run(ctx, l.agentBin(), "enroll", "-config", config, "-token-file", tokenFile); err != nil {
+		// The agent emits its own redacted diagnostics. Never echo arbitrary
+		// command output or a response body through the installer refusal.
+		var exit *exec.ExitError
+		var start *os.PathError
+		var missing *exec.Error
+		if !errors.As(err, &exit) && !errors.As(err, &start) && !errors.As(err, &missing) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			return errf(ExitFailed, "failed", "the agent could not complete enrollment. Check its diagnostics and retry with the same request")
+		}
+		return err
+	}
+	committed, err := enrollmentCommitted(ctx, l)
+	if err != nil {
+		return err
+	}
+	if !committed {
+		return errf(ExitFailed, "failed", "the agent did not commit enrollment. Keep the identity and database together and retry with the same enrollment request")
+	}
+	return nil
 }
 
 // readFirstboot returns the recorded first-boot settings. A missing file

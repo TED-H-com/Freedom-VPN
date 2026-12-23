@@ -281,6 +281,9 @@ func readUpdaterStatus(ctx context.Context, env *Env, seeded bool) (*UpdaterStat
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if err := verifyCurrentTree(ctx, env.layout()); err != nil {
+		return nil, err
+	}
 	raw, err := env.output(ctx, env.layout().updaterBin(), "status", "--journal", path)
 	if err != nil {
 		return nil, err

@@ -57,12 +57,21 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return nil, err
 	}
 	l := env.layout()
+	if err := requireNoReenrollment(l); err != nil {
+		return nil, err
+	}
+	enrolled, err := enrollmentCommitted(ctx, l)
+	if err != nil {
+		return nil, err
+	}
 	tempToken := ""
-	if !identityPresent(l) {
+	if !enrolled {
 		// Enrollment needs control, so check that its address answers
 		// before asking for a code or changing anything on the host.
-		if err := installReach(ctx, env, req); err != nil {
-			return nil, err
+		if !identityPresent(l) {
+			if err := installReach(ctx, env, req); err != nil {
+				return nil, err
+			}
 		}
 		if req.TokenFile == "" {
 			line, err := promptToken()
@@ -133,8 +142,26 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	defer release()
 
-	if err := prepareJournal(env); err != nil {
+	if pending, err := activationPending(filepath.Join(l.VarDir, "firstboot.pending")); err != nil {
 		return nil, err
+	} else if pending {
+		return nil, errf(ExitFailed, "failed", "first boot is unfinished. Run fvpn-node-install firstboot to complete enrollment and activation before retrying install")
+	}
+	if !trustedParents(l) {
+		return nil, errf(ExitFailed, "failed", "%s", errUnverifiedTree)
+	}
+	if err := recoverJournal(ctx, env, &lk); err != nil {
+		return nil, err
+	}
+	if err := requireNoReenrollment(l); err != nil {
+		return nil, err
+	}
+	enrolled, err = enrollmentCommitted(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+	if !enrolled && req.TokenFile == "" {
+		return nil, errf(ExitFailed, "failed", "enrollment state changed. Retry install with the original token file")
 	}
 	ownership, err := readOwnership(l, true)
 	if err != nil {
@@ -167,13 +194,16 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err != nil {
 		return nil, err
 	}
-	if same && !pending && identityPresent(l) && current == dest && unitsMatch(l, id) && modesMatch(l) && agentMatches && forwardingOn(l) {
+	ready := same && !pending && enrolled && current == dest && modesMatch(l) && agentMatches && forwardingOn(l)
+	if ready {
 		if err := retainArchive(l, nil, req.ArtifactPath, p.Arch, verified); err != nil {
 			return nil, err
 		}
 		if err := extractRelease(archive, dest, p.Arch, verified, l); err != nil {
 			return nil, err
 		}
+	}
+	if ready && unitsMatch(l, id) {
 		if err := repairUpdaterReporting(ctx, env, req); err != nil {
 			return nil, err
 		}
@@ -208,8 +238,8 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	fail := func(e error) (*Result, error) {
 		return nil, installFailure(e, j.Rollback(ctx), l, enrollmentStarted)
 	}
-	// Rollback cannot restore prior unit enablement. Refuse an existing
-	// conflict before touching services, then recheck at the actual write.
+	j.beforeRestart = lk.Release
+	// Refuse a conflict before touching services and recheck at the write.
 	if _, err := needForwardingWrite(l); err != nil {
 		return fail(err)
 	}
@@ -246,7 +276,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	// file is written, so the start below loads it and a rollback restores
 	// the old file before starting the agent again.
 	if same && !agentMatches {
-		if err := j.Note("stop", UnitAgent, UnitAgent, "stop requested for a changed agent.json"); err != nil {
+		if err := j.recordStop(ctx, UnitAgent, "stop requested for a changed agent.json"); err != nil {
 			return fail(err)
 		}
 		if err := stopForBinaryReplace(ctx, env.services(), UnitAgent); err != nil {
@@ -255,7 +285,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	if has && !same {
 		for _, unit := range stopOrder {
-			if err := j.Note("stop", unit, unit, "stop requested for binary replace"); err != nil {
+			if err := j.recordStop(ctx, unit, "stop requested for binary replace"); err != nil {
 				return fail(err)
 			}
 			if err := stopForBinaryReplace(ctx, env.services(), unit); err != nil {
@@ -269,6 +299,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return fail(err)
 		}
 	}
+	// In reverse order, disable new links while their unit files still
+	// exist, restore the files, reload systemd, and only then restart.
+	if err := j.Note("reload", "", "", "restore systemd units"); err != nil {
+		return fail(err)
+	}
 	if err := installUnits(j, l, id); err != nil {
 		return fail(err)
 	}
@@ -276,8 +311,21 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err)))
 	}
 	for _, unit := range requiredUnits {
+		enabled, err := env.services().Enabled(ctx, unit)
+		if err != nil {
+			return fail(err)
+		}
+		if enabled {
+			continue
+		}
+		if err := j.Note("enable", unit, unit, "previously disabled"); err != nil {
+			return fail(err)
+		}
 		if err := env.services().Enable(ctx, unit); err != nil {
 			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, unitWords(err)))
+		}
+		if enabled, err := env.services().Enabled(ctx, unit); err != nil || !enabled {
+			return fail(errf(ExitFailed, "failed", "cannot confirm that %s is enabled. Check systemd and retry install", unit))
 		}
 	}
 	if err := writePublic(j, l, req); err != nil {
@@ -312,7 +360,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := j.WriteFile(activation, nil, 0o600); err != nil {
 		return fail(err)
 	}
-	if !identityPresent(l) {
+	if !enrolled {
 		if err := checkEnrollmentPrerequisites(l); err != nil {
 			return fail(err)
 		}
@@ -364,14 +412,14 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			continue
 		}
 		if err := j.Note("start", unit, unit, "started"); err != nil {
-			return nil, startFailure(err, j.Rollback(ctx))
+			return nil, j.startFailure(ctx, err)
 		}
 		if err := env.services().Start(ctx, unit); err != nil {
-			return nil, startFailure(errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, unitWords(err), unit), j.Rollback(ctx))
+			return nil, j.startFailure(ctx, errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, unitWords(err), unit))
 		}
 	}
 	if err := checkActivation(ctx, env.services()); err != nil {
-		return nil, startFailure(err, j.Rollback(ctx))
+		return nil, j.startFailure(ctx, err)
 	}
 	if err := j.Finish(); err != nil {
 		return nil, errf(ExitFailed, "failed", "cannot record the finished install in the install journal %s: %s; the release is installed and its services were started", l.journalFile(), writeWords(err))

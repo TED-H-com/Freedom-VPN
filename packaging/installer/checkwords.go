@@ -262,12 +262,12 @@ func unitsWords(l Layout, id string) string {
 	}
 	var missing, changed, said []string
 	for _, name := range requiredUnits {
-		raw, err := os.ReadFile(filepath.Join(srcDir, name))
+		raw, err := readUnit(filepath.Join(srcDir, name))
 		if err != nil {
 			said = append(said, "the release's copy of "+name+" could not be read: "+fileWords(err))
 			continue
 		}
-		got, err := os.ReadFile(filepath.Join(l.SystemdDir, name))
+		got, err := readUnit(filepath.Join(l.SystemdDir, name))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			missing = append(missing, name)

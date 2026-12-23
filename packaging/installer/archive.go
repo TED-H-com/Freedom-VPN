@@ -12,17 +12,12 @@ import (
 // a private file and recheck before publishing; never read a whole archive
 // into memory or replace a source file while it is being read.
 func retainArchive(l Layout, j *Journal, src, arch string, v Verified) error {
-	var sum string
-	for _, a := range v.Manifest.Artifacts {
-		if string(a.Architecture) == arch {
-			sum = a.Sha256
-		}
-	}
+	sum := releaseArtifact(v, arch).Sha256
 	if sum == "" {
 		return errf(ExitFailed, "failed", "the release manifest lists no archive for the %s architecture", arch)
 	}
 	dst := filepath.Join(l.StagingDir, sum+".tar.zst")
-	if st, err := os.Lstat(dst); err == nil && st.Mode().IsRegular() && release.CheckArtifact(v.Manifest, arch, dst) == nil {
+	if st, err := os.Lstat(dst); err == nil && st.Mode().IsRegular() && st.Mode().Perm() == 0600 && trustedReleaseEntry(st) && release.CheckArtifact(v.Manifest, arch, dst) == nil {
 		return nil
 	}
 	write := func() error {

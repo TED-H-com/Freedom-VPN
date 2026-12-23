@@ -127,8 +127,8 @@ func TestD089_CheckAfterJournaledSwitch(t *testing.T) {
 	if err == nil || !strings.Contains(strings.Join(r.Drifts, ","), "updater_journal") {
 		t.Fatalf("journal drift hidden: %+v", r)
 	}
-	unreadable := "fvpn-updater status stopped with exit status "
-	if _, err := Upgrade(ctx, env, next.Manifest, next.Artifact, next.Trust); err == nil || AsError(err).Code != "installed_state" || !strings.Contains(err.Error(), unreadable) || !strings.Contains(err.Error(), " status --journal ") || upgradeTrees(t, env.Layout) != before {
+	unreadable := "cannot reconcile the current release with the update journal "
+	if _, err := Upgrade(ctx, env, next.Manifest, next.Artifact, next.Trust); err == nil || AsError(err).Code != "installed_state" || !strings.Contains(err.Error(), unreadable) || !strings.Contains(err.Error(), "Restore the matching journal") || upgradeTrees(t, env.Layout) != before {
 		t.Fatalf("upgrade ignored unreadable journal: %v", err)
 	}
 	t.Log("real offline seed and journaled switch; current reconciled with unchanged install record; stale pointer and unreadable journal refused")

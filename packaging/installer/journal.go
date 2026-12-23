@@ -9,6 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
@@ -20,9 +23,11 @@ import (
 // before the first record, because the record has to land somewhere, and
 // rollback never removes it.
 type Journal struct {
-	env  *Env
-	path string
-	file journalFile
+	env           *Env
+	path          string
+	file          journalFile
+	beforeRestart func() error
+	keptWatchdog  bool
 }
 
 type journalFile struct {
@@ -94,14 +99,18 @@ func (f journalFile) validPhase() bool {
 // next attempt starts clean. A committed or already-rolled-back file is
 // rotated and left as evidence.
 func prepareJournal(env *Env) error {
+	return prepareJournalForRestart(context.Background(), env, nil)
+}
+
+func prepareJournalForRestart(ctx context.Context, env *Env, before func() error) error {
 	l := env.layout()
 	path := l.journalFile()
 	f, err := readInstallJournal(l)
 	if err != nil || f.Phase != "open" {
 		return err
 	}
-	j := &Journal{env: env, path: path, file: f}
-	if err := j.Rollback(context.Background()); err != nil {
+	j := &Journal{env: env, path: path, file: f, beforeRestart: before}
+	if err := j.Rollback(ctx); err != nil {
 		return errf(ExitFailed, "failed", "an earlier run stopped part way, and undoing its changes failed: %s; the install journal %s lists each change", undoCause(err), path)
 	}
 	if err := rotateJournal(env, path); err != nil {
@@ -204,21 +213,75 @@ func (j *Journal) Rollback(ctx context.Context) error {
 	if j.file.Undone {
 		return nil
 	}
+	// Keep dependencies in reverse order, but a failed operation must not
+	// strand unrelated host changes (e.g. the repository key or sysctl file).
+	var first error
+	var restart []*Record
+	var blocked []string
+	var servicesBlocked, networkBlocked, reloadBlocked bool
 	for i := len(j.file.Records) - 1; i >= j.file.Commit; i-- {
 		r := &j.file.Records[i]
 		if r.Undone {
 			continue
 		}
-		if err := j.rollbackRecord(ctx, r); err != nil {
-			// Reverse order matters: do not stop the watchdog after a
-			// failed agent stop, or restore services before their files.
-			j.file.Phase = "open"
-			if saveErr := j.flush(); saveErr != nil {
-				return errf(ExitFailed, "failed", "%s; cannot save rollback progress in %s: %s", undoCause(err), j.path, writeWords(saveErr))
+		if r.Action == "stop" {
+			if r.Prev == "inactive" || r.Prev == "failed" {
+				r.Undone = true
+			} else {
+				restart = append(restart, r)
 			}
-			return err
+			continue
+		}
+		if r.Action == "start" && servicesBlocked || (r.Action == "netns" || r.Action == "link") && networkBlocked || r.Action == "reload" && reloadBlocked {
+			continue
+		}
+		if r.Path != "" && slices.ContainsFunc(blocked, func(path string) bool {
+			return path == r.Path || strings.HasPrefix(path, r.Path+string(os.PathSeparator))
+		}) {
+			continue
+		}
+		if err := j.rollbackRecord(ctx, r); err != nil {
+			if first == nil {
+				first = err
+			}
+			switch r.Action {
+			case "start":
+				servicesBlocked = true
+			case "link", "netns":
+				networkBlocked = true
+			case "enable":
+				blocked = append(blocked, filepath.Join(j.env.layout().SystemdDir, r.Data))
+				reloadBlocked = true
+			case "write", "mkdir", "chmod", "symlink":
+				blocked = append(blocked, r.Path)
+				if filepath.Dir(r.Path) == j.env.layout().SystemdDir {
+					reloadBlocked = true
+				}
+			}
+			continue
 		}
 		r.Undone = true
+	}
+	// Restart only when the prior tree, settings and unit state are intact.
+	// Persist progress before releasing the shared lock for the first start.
+	if first == nil && len(restart) > 0 {
+		first = j.flush()
+		for _, r := range restart {
+			if first != nil {
+				break
+			}
+			first = j.rollbackRecord(ctx, r)
+			if first == nil {
+				r.Undone = true
+			}
+		}
+	}
+	if first != nil {
+		j.file.Phase = "open"
+		if saveErr := j.flush(); saveErr != nil {
+			return errf(ExitFailed, "failed", "%s; cannot save rollback progress in %s: %s. Restore write access and retry install", undoCause(first), j.path, writeWords(saveErr))
+		}
+		return first
 	}
 	j.file.Undone = true
 	j.file.Phase = "rolled_back"
@@ -324,9 +387,35 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			return errf(ExitFailed, "failed", "creation of %s %s was not confirmed. Check its owner and move it aside before retrying install", rec.Action, rec.Data)
 		}
 		return removeIPObject(ctx, j.env, rec.Action, rec.Data)
+	case "enable":
+		if !slices.Contains(requiredUnits, rec.Data) {
+			return errf(ExitFailed, "failed", "unknown enabled unit. Restore the install journal before retrying")
+		}
+		services := j.env.services()
+		if err := services.Disable(ctx, rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot disable %s: %s. Restore systemd access and retry install", rec.Data, unitWords(err))
+		}
+		if enabled, err := services.Enabled(ctx, rec.Data); err != nil || enabled {
+			return errf(ExitFailed, "failed", "cannot confirm that %s is disabled. Check systemd and retry install", rec.Data)
+		}
+		return nil
+	case "reload":
+		if err := j.env.services().DaemonReload(ctx); err != nil {
+			return errf(ExitFailed, "failed", "cannot reload the restored units: %s. Restore systemd access and retry install", unitWords(err))
+		}
+		return nil
 	case "start":
 		services := j.env.services()
 		if rec.Data == UnitWatchdog {
+			// A repair can add protection to an already running agent. There
+			// is no agent start to undo in that case, even on a crash retry.
+			startedAgent := slices.ContainsFunc(j.file.Records[j.file.Commit:], func(r Record) bool { return r.Action == "start" && r.Data == UnitAgent })
+			if !startedAgent {
+				if state, err := services.Active(ctx, UnitAgent); err == nil && state == "active" {
+					j.keptWatchdog = true
+					return nil
+				}
+			}
 			if err := confirmAgentStopped(ctx, services); err != nil {
 				return err
 			}
@@ -339,13 +428,25 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		}
 		return nil
 	case "stop":
+		if !slices.Contains(requiredUnits, rec.Data) {
+			return errf(ExitFailed, "failed", "unknown stopped unit. Restore the install journal before retrying")
+		}
+		if err := verifyCurrentTree(ctx, j.env.layout()); err != nil {
+			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, err)
+		}
+		if j.beforeRestart != nil {
+			if err := j.beforeRestart(); err != nil {
+				return errf(ExitFailed, "failed", "cannot release the update lock before restarting %s. Check the lock and retry install", rec.Data)
+			}
+			j.beforeRestart = nil
+		}
 		if err := j.env.services().Start(ctx, rec.Data); err != nil {
 			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, unitWords(err))
 		}
 		return nil
 	case "package":
-		if rec.Data == "" {
-			return nil
+		if rec.Data != "netbird" || !rec.Confirmed {
+			return errf(ExitFailed, "failed", "cannot confirm package ownership. Check package history and reconcile the install journal before retrying")
 		}
 		if err := j.env.run(ctx, "apt-get", "remove", "-y", rec.Data); err != nil {
 			return errf(ExitFailed, "failed", "cannot remove the package %s that this run installed: %s", plainValue(rec.Data), childWords("apt-get remove "+rec.Data, "apt-get", err))
@@ -445,6 +546,9 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		if st.Mode()&os.ModeSymlink != 0 {
 			return errf(ExitFailed, "failed", "%s is a symbolic link, and the installer replaces only regular files", path)
 		}
+		if !st.Mode().IsRegular() {
+			return errf(ExitFailed, "failed", "%s is not a regular file. Move it aside before retrying install", path)
+		}
 		prev = "present"
 		prevMode = fmt.Sprintf("%04o", st.Mode().Perm())
 		backup = filepath.Join(j.env.layout().blobDir(), fmt.Sprintf("%d-%s", len(j.file.Records), filepath.Base(path)))
@@ -495,7 +599,7 @@ func (j *Journal) Note(action, path, data, note string) error {
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {
-	in, err := os.Open(src)
+	in, err := openRegular(src)
 	if err != nil {
 		return err
 	}
@@ -503,7 +607,10 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	if st, err := os.Lstat(dst); err == nil && !st.Mode().IsRegular() {
+		return os.ErrInvalid
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, mode)
 	if err != nil {
 		return err
 	}
@@ -545,7 +652,8 @@ func outsideRefusal(what, path string) error {
 // not be written.
 func restoreRefusal(err error, path, backup string) error {
 	var pe *fs.PathError
-	if errors.As(err, &pe) && pe.Path == backup && pe.Op == "open" {
+	// The regular-file check can fail before the backup is opened.
+	if errors.As(err, &pe) && pe.Path == backup {
 		return errf(ExitFailed, "failed", "cannot put back the earlier %s: its copy %s could not be read: %s", path, backup, fileWords(err))
 	}
 	return stepRefusal(err, "cannot put back the earlier %s from its copy %s", path, backup)

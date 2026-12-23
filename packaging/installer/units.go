@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
@@ -46,10 +47,43 @@ func rewriteUnit(content string, l Layout) string {
 	return content
 }
 
+// Check before opening and again on the descriptor. A concurrent change
+// to a FIFO or symlink must not block a reader holding the node lock.
+func openRegular(path string) (*os.File, error) {
+	st, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if st.IsDir() {
+		return nil, syscall.EISDIR
+	}
+	if !st.Mode().IsRegular() {
+		return nil, os.ErrInvalid
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := f.Stat(); err != nil || !os.SameFile(st, info) {
+		_ = f.Close()
+		return nil, os.ErrInvalid
+	}
+	return f, nil
+}
+
+func readUnit(path string) ([]byte, error) {
+	f, err := openRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
 func installUnits(j *Journal, l Layout, releaseID string) error {
 	srcDir := l.unitSourceDir(releaseID)
 	for _, name := range requiredUnits {
-		raw, err := os.ReadFile(filepath.Join(srcDir, name))
+		raw, err := readUnit(filepath.Join(srcDir, name))
 		if err != nil {
 			return errf(ExitFailed, "failed", "cannot read the systemd unit %s from the release in %s: %s", name, srcDir, fileWords(err))
 		}
@@ -64,11 +98,11 @@ func installUnits(j *Journal, l Layout, releaseID string) error {
 func unitsMatch(l Layout, releaseID string) bool {
 	srcDir := l.unitSourceDir(releaseID)
 	for _, name := range requiredUnits {
-		raw, err := os.ReadFile(filepath.Join(srcDir, name))
+		raw, err := readUnit(filepath.Join(srcDir, name))
 		if err != nil {
 			return false
 		}
-		got, err := os.ReadFile(filepath.Join(l.SystemdDir, name))
+		got, err := readUnit(filepath.Join(l.SystemdDir, name))
 		if err != nil {
 			return false
 		}
@@ -122,7 +156,40 @@ func releaseArtifact(v Verified, arch string) api.ManifestArtifact {
 // Build the reference tree privately, on the same filesystem as the
 // immutable release. Only publish a new tree or reuse an exact match.
 func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
-	f, err := os.Open(artifact)
+	return verifyRelease(artifact, dest, arch, v, l, true)
+}
+
+// TreeHash covers contents and child modes but excludes owners and the root.
+// Check each directory before descending through it or opening its children.
+func trustedParents(l Layout) bool {
+	for _, dir := range []string{l.OptDir, l.ReleasesDir} {
+		info, err := os.Lstat(dir)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.IsDir() || !trustedReleaseEntry(info) {
+			return false
+		}
+	}
+	return true
+}
+
+func trustedRelease(l Layout, dest string) bool {
+	return trustedParents(l) && filepath.Walk(dest, func(path string, info os.FileInfo, err error) error {
+		if err != nil || !trustedReleaseEntry(info) || (path == dest && !info.IsDir()) {
+			return errUnverifiedTree
+		}
+		return nil
+	}) == nil
+}
+
+func trustedReleaseEntry(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == uint32(os.Geteuid()) && info.Mode().Perm()&0022 == 0 && (info.IsDir() || info.Mode().IsRegular())
+}
+
+func verifyRelease(artifact, dest, arch string, v Verified, l Layout, publish bool) error {
+	f, err := openRegular(artifact)
 	if err != nil {
 		return errf(ExitFailed, "failed", "cannot read the release archive %s: %s", artifact, fileWords(err))
 	}
@@ -132,7 +199,11 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 	if max <= 0 {
 		return errf(ExitFailed, "failed", "the release manifest gives no installed size for the %s archive, and install unpacks a release only up to that size", arch)
 	}
-	scratch, err := os.MkdirTemp(filepath.Dir(dest), ".extract-*")
+	parent := ""
+	if publish {
+		parent = filepath.Dir(dest)
+	}
+	scratch, err := os.MkdirTemp(parent, ".extract-*")
 	if err != nil {
 		return stepRefusal(err, "cannot create a temporary directory to unpack %s", artifact)
 	}
@@ -165,7 +236,13 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 			return errf(ExitFailed, "failed", "the release archive has no systemd unit %s, so it is not a complete node release", name)
 		}
 	}
+	if !trustedRelease(l, tree) {
+		return errUnverifiedTree
+	}
 	if st, err := os.Lstat(dest); err == nil {
+		if !trustedRelease(l, dest) {
+			return errUnverifiedTree
+		}
 		want, refErr := fsutil.TreeHash(tree)
 		got, existingErr := fsutil.TreeHash(dest)
 		if !st.IsDir() || refErr != nil || existingErr != nil || got != want {
@@ -174,6 +251,9 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 		return nil
 	} else if !os.IsNotExist(err) {
 		return readRefusal(err, "cannot inspect the release directory %s", dest)
+	}
+	if !publish {
+		return errUnverifiedTree
 	}
 	if err := os.Rename(tree, dest); err != nil {
 		return stepRefusal(err, "cannot install the release directory %s", dest)

@@ -486,6 +486,7 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 			}
 		},
 	}
+	enabled := map[string]bool{}
 	env.Command = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		line := filepath.Base(name) + " " + strings.Join(args, " ")
 		*calls = append(*calls, line)
@@ -497,6 +498,20 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 		}
 		base := filepath.Base(name)
 		switch base {
+		case "systemctl":
+			if len(args) > 1 {
+				switch args[0] {
+				case "is-active":
+					return []byte("inactive"), nil
+				case "is-enabled":
+					if enabled[args[1]] {
+						return []byte("enabled"), nil
+					}
+					return []byte("disabled"), nil
+				case "enable", "disable":
+					enabled[args[1]] = args[0] == "enable"
+				}
+			}
 		case "curl":
 			return nil, os.WriteFile(args[2], []byte("TEST ONLY download"), 0o600)
 		case "gpg":
@@ -575,7 +590,11 @@ func writeFakeIdentity(l Layout) error {
 	if err := os.WriteFile(filepath.Join(l.IdentityDir, "ca.pem"), []byte("ca\n"), 0o600); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(nodeInfo{NodeID: uuid.NewString(), NodeIncarnationID: uuid.NewString()})
+	node := nodeInfo{NodeID: uuid.NewString(), NodeIncarnationID: uuid.NewString()}
+	if err := fakeEnrollmentDB(l, node, uuid.NewString(), true); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(node)
 	if err != nil {
 		return err
 	}

@@ -24,7 +24,7 @@ func TestAT07_InstallRetriesAfterLateForwardingConflict(t *testing.T) {
 		if name == l.agentBin() && args[0] == "enroll" && err == nil {
 			calls++
 			mustWrite(t, request, `{"enrollment_request_id":"`+uuid.NewString()+`"}`)
-			mustWrite(t, store, readTrim(t, request))
+
 			for _, path := range []string{filepath.Join(l.IdentityDir, "key.pem"), l.nodeFile(), request, store} {
 				hashes[path] = hashFile(t, path)
 			}

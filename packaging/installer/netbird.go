@@ -86,9 +86,6 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 	if err := env.run(ctx, "apt-get", "update"); err != nil {
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot read the package lists after adding the NetBird repository in %s: %s", l.AptList, childWords("apt-get update", "apt-get", err))
 	}
-	if err := j.Note("package", "netbird", "netbird", "installed "+NetBirdPin+" from pkgs.netbird.io"); err != nil {
-		return false, err
-	}
 	if err := env.run(ctx, "apt-get", "install", "-y", "--no-install-recommends", "netbird="+NetBirdPin); err != nil {
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot install netbird %s: %s", NetBirdPin, childWords("apt-get install netbird="+NetBirdPin, "apt-get", err))
 	}
@@ -99,6 +96,9 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 			path = ""
 		}
 		return false, errf(ExitDependency, "NETBIRD_VERSION", "after installing netbird %s from pkgs.netbird.io, %s", NetBirdPin, netbirdVersionWords(path, out, err))
+	}
+	if err := j.record(Record{Action: "package", Path: "netbird", Data: "netbird", Confirmed: true, Note: "installed " + NetBirdPin + " from pkgs.netbird.io"}); err != nil {
+		return false, errf(ExitFailed, "failed", "netbird was installed but its ownership could not be recorded. Check the package and the install journal before retrying")
 	}
 	return true, nil
 }

@@ -102,6 +102,8 @@ func updaterStatusWords(l Layout, journal string, err error) string {
 		return fmt.Sprintf("cannot read the update journal %s: permission denied", journal)
 	case errors.As(err, &syntax), errors.As(err, &typed):
 		return "fvpn-updater status did not print its status as JSON" + see
+	case errors.Is(err, errUnverifiedTree):
+		return errUnverifiedTree.Error()
 	case errors.Is(err, errStatusRelease):
 		return "fvpn-updater status names a current release that is not a release ID" + see
 	default:
@@ -197,12 +199,16 @@ func unitStopRefusal(j *Journal, unit, format string, args ...any) error {
 // startFailure says why install stopped after the release was in place.
 // That rollback keeps the release and stops only the services this run
 // started.
-func startFailure(err, undo error) error {
+func (j *Journal) startFailure(ctx context.Context, err error) error {
+	undo := j.Rollback(ctx)
 	var e *Error
 	if !errors.As(err, &e) {
 		e = errf(ExitFailed, "failed", "%s", oneLine(err.Error()))
 	}
 	kept := "the release stays installed, and install stopped the services this run had started"
+	if j.keptWatchdog {
+		kept = "the release stays installed and the watchdog remains active to protect the running agent"
+	}
 	if undo != nil {
 		kept = "the release stays installed, but stopping the services this run had started also failed: " + undoCause(undo) + "; run install again to retry the unfinished rollback"
 	}

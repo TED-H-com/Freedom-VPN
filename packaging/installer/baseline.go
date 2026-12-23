@@ -131,10 +131,10 @@ func seedWords(what string, r CommandResult, said bool) string {
 	return s
 }
 
-// firstLine is the first line of s with text, cut to 200 bytes.
+// firstLine is the first nonempty line after test notices, cut to 200 bytes.
 func firstLine(s string) string {
 	for _, line := range strings.Split(s, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "TEST ONLY.") {
 			return cutLine(line)
 		}
 	}

@@ -153,7 +153,6 @@ func Test6_3_UnitStepsSayWhatSystemdDid(t *testing.T) {
 }
 
 func Test6_3_InstallSaysWhatSystemdDidWithTheUnits(t *testing.T) {
-	undone := "; install undid the changes this run had made"
 
 	t.Run("a reload that systemctl refuses", func(t *testing.T) {
 		dir := t.TempDir()
@@ -161,9 +160,19 @@ func Test6_3_InstallSaysWhatSystemdDidWithTheUnits(t *testing.T) {
 		useSystemd(t, env, unitFake{fail: "systemctl daemon-reload", err: exitStatus(t, 1)})
 		fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
 		_, err := Install(context.Background(), env, mustReq(t, dir, fx))
-		want := "failed: reloading systemd after installing the units failed: systemctl daemon-reload stopped with exit status 1; the line above from systemctl says why" + undone
+		want := "failed: reloading systemd after installing the units failed: systemctl daemon-reload stopped with exit status 1; the line above from systemctl says why" +
+			"; undoing the changes this run had made also failed: cannot reload the restored units: systemctl daemon-reload stopped with exit status 1; the line above from systemctl says why. Restore systemd access and retry install; the install journal " + env.Layout.journalFile() + " lists each change"
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
+		}
+		j, err := readInstallJournal(env.Layout)
+		if err != nil || j.Phase != "open" || j.Undone {
+			t.Fatal("reload failure did not remain retryable")
+		}
+		services := NewMemServices()
+		env.Services = services
+		if err := prepareJournal(env); err != nil || services.Reloads != 1 {
+			t.Fatalf("retry did not reload the restored units: %v", err)
 		}
 	})
 

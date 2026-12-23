@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -370,9 +371,34 @@ func installArgs(rel crel, url, ca, bundle, token string, extra ...string) []str
 	return append(args, extra...)
 }
 
+// The probe uses a fresh fvw name. Compare both name and interface
+// index so an occupied probe name must also survive the attempt.
+func probeInterfaces(t *testing.T, c string) map[string]int {
+	t.Helper()
+	raw := mustExec(t, c, "ip", "-j", "link", "show")
+	var links []struct {
+		Name  string `json:"ifname"`
+		Index int    `json:"ifindex"`
+	}
+	if err := json.Unmarshal([]byte(raw), &links); err != nil || len(links) == 0 {
+		t.Fatalf("cannot read interface inventory: %v", err)
+	}
+	probes := map[string]int{}
+	for _, link := range links {
+		if strings.HasPrefix(link.Name, "fvw") {
+			probes[link.Name] = link.Index
+		}
+	}
+	return probes
+}
+
 func doInstall(t *testing.T, c string, rel crel, url, ca, bundle, token string, extra ...string) (installer.Result, string, int) {
 	t.Helper()
+	before := probeInterfaces(t, c)
 	out, code := dexec(t, c, installArgs(rel, url, ca, bundle, token, extra...)...)
+	if after := probeInterfaces(t, c); !maps.Equal(before, after) {
+		t.Fatalf("WireGuard probe inventory changed on install exit %d: before %v, after %v", code, before, after)
+	}
 	var res installer.Result
 	if i := strings.Index(out, "{"); i >= 0 {
 		_ = decodeJSON(out[i:], &res)
@@ -494,9 +520,6 @@ func TestFaultRollback(t *testing.T) {
 		t.Fatal("rollback left inet fvpn_install")
 	}
 	assertForeign(t, name, defRoute, resolv)
-	if _, code := dexec(t, name, "ip", "link", "show", "fvwprobe"); code == 0 {
-		t.Fatal("wireguard probe interface remains")
-	}
 }
 
 func TestInstallLifecycle(t *testing.T) {

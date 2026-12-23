@@ -2,20 +2,11 @@ package installer
 
 import (
 	"context"
-	"crypto/sha256"
-	"database/sql"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
-	"github.com/TED-H-com/Freedom-VPN/pkg/api"
-	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -56,7 +47,13 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 		return nil, err
 	}
 	defer operation.Release()
-	defer lk.Release()
+	defer func() { _ = lk.Release() }()
+	if err := recoverJournal(ctx, env, &lk); err != nil {
+		return nil, err
+	}
+	if err := requireNoReenrollment(l); err != nil {
+		return nil, err
+	}
 	cur, err := upgradeCurrent(ctx, env)
 	if err != nil {
 		return nil, err
@@ -68,6 +65,12 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	}
 	if cur.ReleaseID == id && cur.ManifestSHA256 != verified.SHA {
 		return nil, errf(ExitFailed, "IMMUTABLE", "%s", immutableWords(id, cur.ManifestSHA256, verified.SHA))
+	}
+	if info, err := os.Lstat(l.StagingDir); err == nil && !info.IsDir() {
+		return nil, errf(ExitFailed, "failed", "release %s was not staged: cannot create the staging directory %s: a file is where a directory should be", id, l.StagingDir)
+	}
+	if err := verifyCurrentTree(ctx, l); err != nil {
+		return nil, installedStateRefusal(err.Error())
 	}
 	if err := reconcileMarker(ctx, env); err != nil {
 		return nil, err
@@ -86,16 +89,14 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	if err := os.MkdirAll(l.ReleasesDir, 0o755); err != nil {
 		return nil, notStaged("create the releases directory", l.ReleasesDir, err)
 	}
-	if err := extractRelease(artifactPath, dest, p.Arch, verified, l); err != nil {
+	// The supplied path may change. Both extraction and the updater
+	// handoff use the same private copy checked against the signed digest.
+	if err := retainArchive(l, nil, artifactPath, p.Arch, verified); err != nil {
 		return nil, err
 	}
-	sum, err := fileSHA(artifactPath)
-	if err != nil {
-		return nil, errf(ExitFailed, "failed", "release %s was not staged: cannot read the archive %s: %s", id, artifactPath, fileWords(err))
-	}
-	staged := filepath.Join(l.StagingDir, sum+".tar.zst")
-	if err := copyFile(artifactPath, staged, 0o644); err != nil {
-		return nil, notStaged("copy the archive to", staged, err)
+	staged := filepath.Join(l.StagingDir, releaseArtifact(verified, p.Arch).Sha256+".tar.zst")
+	if err := extractRelease(staged, dest, p.Arch, verified, l); err != nil {
+		return nil, err
 	}
 	manifest := l.releaseManifest(id)
 	if err := fsutil.WriteFileAtomic(manifest, verified.Raw, 0o600); err != nil {
@@ -165,43 +166,13 @@ func upgradeCurrent(ctx context.Context, env *Env) (installedState, error) {
 	if err != nil {
 		return refused("cannot follow the current release link %s: %s", l.CurrentLink, fileWords(err))
 	}
-	if target != l.releaseDir(cur.ReleaseID) || readBaseline(l).Status == "seeded" {
-		journal := filepath.Join(l.UpdateJournal, "journal.db")
-		st, err := readUpdaterStatus(ctx, env, true)
-		switch {
-		case err != nil:
-			return refused("%s", updaterStatusWords(l, journal, err))
-		case st == nil, st.CurrentReleaseID == "":
-			return refused("the update journal %s records no current release", journal)
-		case st.RecoveryRequired:
-			return refused("the updater reports that recovery is required, so no installed release is known to be safe; %s status --journal %s says why", l.updaterBin(), journal)
-		}
-		u := url.URL{Scheme: "file", Path: journal, RawQuery: "mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(50)"}
-		db, err := sql.Open("sqlite", u.String())
-		if err != nil {
-			return refused("cannot open the update journal %s", journal)
-		}
-		defer db.Close()
-		var raw []byte
-		var digest string
-		if err := db.QueryRowContext(ctx, `SELECT manifest_envelope, manifest_sha256 FROM releases WHERE release_id = ?`, st.CurrentReleaseID).Scan(&raw, &digest); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return refused("the update journal %s has no record of the current release %s", journal, st.CurrentReleaseID)
-			}
-			return refused("cannot read the current release %s from the update journal %s", st.CurrentReleaseID, journal)
-		}
-		hash, err := canonjson.HashHex(raw)
-		if err != nil || hash != digest {
-			return refused("the update journal's record of the current release %s does not match its SHA-256", st.CurrentReleaseID)
-		}
-		var record struct {
-			Signed api.ReleaseManifest `json:"signed"`
-		}
-		if json.Unmarshal(raw, &record) != nil || record.Signed.ReleaseId.String() != st.CurrentReleaseID {
-			return refused("the update journal's record of the current release %s is not that release's signed manifest", st.CurrentReleaseID)
-		}
-		cur.ReleaseID, cur.ManifestSHA256 = st.CurrentReleaseID, digest
-		cur.ReleaseSequence = record.Signed.ReleaseSequence.String()
+	journal := filepath.Join(l.UpdateJournal, "journal.db")
+	if _, err := os.Lstat(journal); os.IsNotExist(err) && (target != l.releaseDir(cur.ReleaseID) || readBaseline(l).Status == "seeded") {
+		return refused("the update journal %s is missing", journal)
+	}
+	cur, _, _, err = journalCurrent(ctx, l, true)
+	if err != nil {
+		return refused("%s", AsError(err).Msg)
 	}
 	if _, err := decstr.Parse(cur.ReleaseSequence); err != nil {
 		return refused("the current release %s has sequence %s, which is not a whole number", cur.ReleaseID, plainValue(cur.ReleaseSequence))
@@ -214,17 +185,4 @@ func upgradeCurrent(ctx context.Context, env *Env) (installedState, error) {
 		return refused("the current release link %s points to %s, not to the directory of release %s", l.CurrentLink, target, cur.ReleaseID)
 	}
 	return cur, nil
-}
-
-func fileSHA(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }

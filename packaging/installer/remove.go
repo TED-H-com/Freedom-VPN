@@ -26,6 +26,9 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	}
 	defer operation.Release()
 	defer lk.Release()
+	if err := requireNoReenrollment(l); err != nil {
+		return nil, err
+	}
 	journal, err := readInstallJournal(l)
 	if err != nil {
 		return nil, err

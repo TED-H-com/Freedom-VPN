@@ -18,6 +18,7 @@ import (
 type ServiceManager interface {
 	DaemonReload(ctx context.Context) error
 	Enable(ctx context.Context, unit string) error
+	Enabled(ctx context.Context, unit string) (bool, error)
 	Disable(ctx context.Context, unit string) error
 	Start(ctx context.Context, unit string) error
 	Stop(ctx context.Context, unit string) error
@@ -340,4 +341,43 @@ func filepathDir(path string) string {
 		return "/"
 	}
 	return path[:i]
+}
+
+// Only a definite enabled or disabled state can be restored. In particular,
+// a failed manager query is not evidence of a previously disabled unit.
+func (s systemdManager) Enabled(ctx context.Context, unit string) (bool, error) {
+	out, err := s.env.output(ctx, "systemctl", "is-enabled", unit)
+	switch strings.TrimSpace(string(out)) {
+	case "enabled":
+		if err == nil {
+			return true, nil
+		}
+	case "disabled":
+		var status *exec.ExitError
+		if err == nil || errors.As(err, &status) && status.ExitCode() == 1 {
+			return false, nil
+		}
+	}
+	return false, errf(ExitFailed, "failed", "cannot determine enablement of %s. Check systemctl is-enabled and restore a persistent enabled or disabled state before retrying", unit)
+}
+
+func (m *MemServices) Enabled(_ context.Context, unit string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.enabled[unit], nil
+}
+
+func (f *fileServices) Enabled(_ context.Context, unit string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st, err := f.load()
+	return st.Enabled[unit], err
+}
+
+func (j *Journal) recordStop(ctx context.Context, unit, note string) error {
+	state, err := j.env.services().Active(ctx, unit)
+	if err != nil || state != "active" && state != "inactive" && state != "failed" {
+		return errf(ExitFailed, "failed", "cannot determine whether %s was active. Check its service state and retry install when it is stable", unit)
+	}
+	return j.record(Record{Action: "stop", Path: unit, Data: unit, Prev: state, Note: note})
 }

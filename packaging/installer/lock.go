@@ -48,3 +48,22 @@ func lockInstaller(ctx context.Context, l Layout) (operation, shared *nodelock.L
 	}
 	return operation, shared, nil
 }
+
+// Oneshots take the update lock themselves. Keep the outer operation lock
+// throughout rollback. A caller continuing with install or upgrade must
+// reacquire the update lock and reread release evidence after any restart.
+func recoverJournal(ctx context.Context, env *Env, lk **nodelock.Lock) error {
+	released := false
+	err := prepareJournalForRestart(ctx, env, func() error {
+		released = true
+		return (*lk).Release()
+	})
+	if err != nil || !released {
+		return err
+	}
+	*lk, err = tryLock(ctx, env.layout())
+	if err != nil {
+		return lockRefusal(env.layout(), err)
+	}
+	return nil
+}
