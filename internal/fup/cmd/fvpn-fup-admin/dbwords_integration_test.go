@@ -63,10 +63,8 @@ func Test17_1_FupAdminStatementWordsAgainstPostgres(t *testing.T) {
 		if code := finish(&out, err); code != 1 {
 			t.Fatalf("exit %d; want 1 (stderr %q)", code, out.String())
 		}
-		for _, leak := range leaks {
-			if leak != "" && strings.Contains(out.String(), leak) {
-				t.Fatalf("stderr %q names %q", out.String(), leak)
-			}
+		if leaksConnection(out.String(), leaks) {
+			t.Fatal("stderr includes database connection details")
 		}
 		return out.String()
 	}
@@ -126,7 +124,7 @@ func Test17_1_FupAdminStatementWordsAgainstPostgres(t *testing.T) {
 			c.AfterConnect = func(ctx context.Context, c *pgx.Conn) error { _, err := c.Exec(ctx, "SET ROLE "+role); return err }
 		})
 		got := cli(t, p, "admins")
-		if want := "(SQLSTATE 42501); the database role lacks that privilege; this command runs as fvpn_control, so check that the URL in database_url_file names that role, then run fvpn-migrate grants from this release\n"; !strings.HasPrefix(got, "fvpn-fup-admin: read administrator identities: the database refused it: permission denied for ") || !strings.HasSuffix(got, want) {
+		if want := "(SQLSTATE 42501); " + privilegeHint + "\n"; !strings.HasPrefix(got, "fvpn-fup-admin: read administrator identities: the database refused it: permission denied for ") || !strings.HasSuffix(got, want) {
 			t.Fatalf("stderr %q", got)
 		}
 	})
@@ -169,4 +167,39 @@ func Test17_1_FupAdminStatementWordsAgainstPostgres(t *testing.T) {
 			t.Fatalf("stderr\n%q\nwant\n%q", got, want)
 		}
 	})
+}
+
+const privilegeHint = "the database role lacks that privilege; this command runs as fvpn_control, so check that the URL in database_url_file names that role, then run fvpn-migrate grants from this release"
+
+func leaksConnection(text string, leaks []string) bool {
+	text = strings.TrimPrefix(text, "fvpn-fup-admin: ")
+	for _, leak := range leaks {
+		if leak != "" && strings.Contains(text, leak) {
+			// The exact 42501 advice names a public role and command. Count
+			// every occurrence so even one extra copy of the login fails.
+			if strings.Contains(text, "(SQLSTATE 42501); "+privilegeHint) &&
+				strings.Count(text, leak) == strings.Count("fvpn_control", leak)+strings.Count("fvpn-migrate", leak) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func TestSEC02_FupAdminConnectionNameOverlapsCommand(t *testing.T) {
+	const prefix = "fvpn-fup-admin: "
+	leaks := []string{strings.Split(prefix, "-")[0]}
+	if leaksConnection(prefix+"connection failed", leaks) {
+		t.Error("public command was mistaken for connection data")
+	}
+	const advice = "(SQLSTATE 42501); " + privilegeHint
+	if leaksConnection(prefix+advice, leaks) {
+		t.Error("fixed privilege advice was mistaken for connection data")
+	}
+	for _, diagnostic := range []string{"connection failed for " + leaks[0], prefix, advice + leaks[0], leaks[0] + advice, advice + advice} {
+		if !leaksConnection(prefix+diagnostic, leaks) {
+			t.Error("additional connection data went undetected")
+		}
+	}
 }

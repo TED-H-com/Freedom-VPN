@@ -352,10 +352,8 @@ func poolAt(t *testing.T, addr string) *pgxpool.Pool {
 // checkLeaks fails when got names any of leaks.
 func checkLeaks(t *testing.T, got string, leaks []string) {
 	t.Helper()
-	for _, leak := range leaks {
-		if leak != "" && strings.Contains(got, leak) {
-			t.Fatalf("stderr %q names %q", got, leak)
-		}
+	if leaksConnection(got, leaks) {
+		t.Fatal("stderr includes database connection details")
 	}
 }
 
@@ -539,5 +537,38 @@ func Test17_1_NetBirdBootstrapPaidGroupsReadStopped(t *testing.T) {
 	}
 	if calls := f.takeCalls(); len(calls) != 0 {
 		t.Fatalf("NetBird calls %v", calls)
+	}
+}
+
+func leaksConnection(text string, leaks []string) bool {
+	text = strings.TrimPrefix(text, "fvpn-netbird-bootstrap: ")
+	for _, leak := range leaks {
+		if leak != "" && strings.Contains(text, leak) {
+			// The exact 42501 advice names a public role and command. Count
+			// every occurrence so even one extra copy of the login fails.
+			if strings.Contains(text, "(SQLSTATE 42501); "+privilegeHint) &&
+				strings.Count(text, leak) == strings.Count("fvpn_control", leak)+strings.Count("fvpn-migrate", leak) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func TestSEC02_NetBirdBootstrapConnectionNameOverlapsCommand(t *testing.T) {
+	const prefix = "fvpn-netbird-bootstrap: "
+	leaks := []string{strings.Split(prefix, "-")[0]}
+	if leaksConnection(prefix+"connection failed", leaks) {
+		t.Error("public command was mistaken for connection data")
+	}
+	const advice = "(SQLSTATE 42501); " + privilegeHint
+	if leaksConnection(prefix+advice, leaks) {
+		t.Error("fixed privilege advice was mistaken for connection data")
+	}
+	for _, diagnostic := range []string{"connection failed for " + leaks[0], prefix, advice + leaks[0], leaks[0] + advice, advice + advice} {
+		if !leaksConnection(prefix+diagnostic, leaks) {
+			t.Error("additional connection data went undetected")
+		}
 	}
 }

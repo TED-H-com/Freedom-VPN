@@ -4,6 +4,7 @@ package worker
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -35,6 +36,9 @@ type discoveryManagement struct {
 	beforePeerRead  func()
 	beforeKeyUpdate func()
 	peerDeleted     bool
+	route           *netbird.Route
+	failNameservers bool
+	nameserverReads int
 	// injectPeerOnGroupRead simulates the node enrolling after the setup-key
 	// snapshot and before the correlation-group read. Empty leaves GETs unchanged.
 	injectPeerOnGroupRead string
@@ -47,6 +51,16 @@ func (f *discoveryManagement) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	respond := func(v any) { w.Header().Set("Content-Type", "application/json"); _ = json.NewEncoder(w).Encode(v) }
 	path := strings.TrimPrefix(r.URL.Path, "/api/")
 	switch {
+	case path == "dns/nameservers" && f.failNameservers:
+		f.nameserverReads++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	case path == "routes" && f.route != nil:
+		respond([]netbird.Route{*f.route})
+	case path == "routes/TEST-route" && f.route != nil && r.Method == "DELETE":
+		f.route = nil
+		respond(map[string]any{})
+	case path == "peers" && f.failNameservers:
+		respond([]netbird.Peer{{ID: "TEST-peer"}})
 	case path == "policies" || path == "routes" || path == "dns/nameservers":
 		respond([]any{})
 	case path == "groups" && r.Method == "GET":
@@ -453,5 +467,37 @@ func TestAT07_D055_AmbiguousWithdrawalRetainsCorrelationAndAuditsFailure(t *test
 	}
 	if !retained {
 		t.Fatal("discarded ambiguous correlation")
+	}
+}
+
+func TestAT07_RevocationIndependentOfNameservers(t *testing.T) {
+	f := newDiscoveryWorker(t)
+	f.fake.useKey("TEST-peer")
+	f.dispatch(t, "node.peer.discover")
+	const kind = "node.publication_changed"
+	// Use the production publication adapter against management.
+	f.app.dispatcher.registry[kind] = NodeJobs(f.r, f.client, nil, 2)[kind]
+	f.revoke(t)
+	var exitID uuid.UUID
+	if err := f.r.Pool.QueryRow(t.Context(), `SELECT id FROM exits WHERE node_id=$1`, f.report.NodeId).Scan(&exitID); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte(exitID.String()))
+	f.fake.mu.Lock()
+	for _, group := range f.fake.groups {
+		group["peers"] = []any{map[string]any{"id": "TEST-peer"}}
+	}
+	f.fake.route = &netbird.Route{ID: "TEST-route", NetworkID: fmt.Sprintf("fvpn-exit-%x", digest[:12]), Peer: "TEST-peer", Enabled: true}
+	f.fake.failNameservers = true
+	f.fake.mu.Unlock()
+	event := f.dispatch(t, kind)
+	var confirmed bool
+	if err := f.r.Pool.QueryRow(t.Context(), `SELECT x.delivered_at IS NOT NULL AND o.status='partially_succeeded' AND o.steps #>> '{netbird_route_readback,status}'='succeeded' AND o.steps #>> '{netbird_identity_cleanup,status}'='succeeded' FROM outbox_events x JOIN operations o ON o.id=(x.payload->>'operation_id')::uuid WHERE x.id=$1`, event).Scan(&confirmed); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	if !confirmed || f.fake.route != nil || !f.fake.peerDeleted || f.fake.key["revoked"] != true || f.fake.nameserverReads != 0 {
+		t.Fatalf("confirmed=%t route retained=%t peer removed=%t nameserver reads=%d", confirmed, f.fake.route != nil, f.fake.peerDeleted, f.fake.nameserverReads)
 	}
 }

@@ -44,9 +44,14 @@ func (a *RevocationAdapter) readRoute(ctx context.Context, deployment string, ex
 	if err := adapter.check(deployment); err != nil {
 		return exits.ObservedExitState{}, err
 	}
-	observed, err := adapter.client.ReadObservedState(ctx)
+	inventory, err := adapter.client.ReadInventory(ctx)
 	if err != nil {
 		return exits.ObservedExitState{}, err
+	}
+	// Identity and route inventory excludes the DNS and policy snapshots.
+	var observed netbird.ObservedState
+	for _, r := range inventory.Routes {
+		observed.Routes = append(observed.Routes, r.Route)
 	}
 	route, err := observedRoute(exitID, externalID, observed)
 	if err != nil || route == nil {

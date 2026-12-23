@@ -682,6 +682,10 @@ func (s *Service) ListNodes(ctx context.Context, p ListNodesParams) (api.NodeLis
 	}, nil
 }
 
+// Version 1 continued by region and display name. Its UUID alone cannot
+// recover that position after a rename or removal.
+const memberExitCursorVersion byte = 2
+
 // ListMemberExits returns the member-visible exit list (`GET /member/exits`, §14.3)
 // for a member entitled to the exits' member groups via D-030 serving eligibility.
 func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID, p api.ListMemberExitsParams) (api.MemberExitList, error) {
@@ -697,7 +701,7 @@ func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID, p api
 	var after *uuid.UUID
 	if p.Cursor != nil {
 		raw, err := base64.RawURLEncoding.Strict().DecodeString(*p.Cursor)
-		if err != nil || len(*p.Cursor) != 44 || len(raw) != 33 || raw[0] != 1 || uuid.UUID(raw[1:17]) != memberID || uuid.UUID(raw[17:]) == uuid.Nil {
+		if err != nil || len(*p.Cursor) != 44 || len(raw) != 33 || raw[0] != memberExitCursorVersion || uuid.UUID(raw[1:17]) != memberID || uuid.UUID(raw[17:]) == uuid.Nil {
 			return api.MemberExitList{}, apierr.New(apierr.MalformedRequest, "Invalid exit cursor.")
 		}
 		id := uuid.UUID(raw[17:])
@@ -766,7 +770,7 @@ func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID, p api
 	if len(items) > limit {
 		items = items[:limit]
 		id := items[limit-1].ExitId
-		next.Set(base64.RawURLEncoding.EncodeToString(append(append([]byte{1}, memberID[:]...), id[:]...)))
+		next.Set(base64.RawURLEncoding.EncodeToString(append(append([]byte{memberExitCursorVersion}, memberID[:]...), id[:]...)))
 	}
 	return api.MemberExitList{Items: items, NextCursor: next}, nil
 }

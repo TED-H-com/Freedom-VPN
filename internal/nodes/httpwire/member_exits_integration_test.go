@@ -3,6 +3,7 @@
 package httpwire_test
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"slices"
@@ -110,4 +111,20 @@ func addMemberExits(f *fixture, nodeID uuid.UUID, count int) {
 	INSERT INTO exit_groups(exit_id,group_id)
 	SELECT p.id,g.group_id FROM published p CROSS JOIN exits e JOIN exit_groups g ON g.exit_id=e.id
 	WHERE e.node_id=$1`, nodeID, count)
+}
+
+func TestEXIT02_RejectsPreviousExitCursor(t *testing.T) {
+	f, enrolled, _, member, _ := servingFixture(t)
+	addMemberExits(f, enrolled.NodeId, 4)
+	f.p.Role, f.p.ID = auth.Member, member
+	const path = "/api/v1/member/exits?limit=2"
+	page := decode[api.MemberExitList](t, f.call("GET", path, nil, nil, nil), http.StatusOK)
+	old := base64.RawURLEncoding.EncodeToString(append(append([]byte{1}, member[:]...), page.Items[1].ExitId[:]...))
+	failure := decode[api.ErrorEnvelope](t, f.call("GET", path+"&cursor="+old, nil, nil, nil), http.StatusBadRequest)
+	if failure.Error.Code != api.ErrorCodeMALFORMEDREQUEST || failure.Error.Retryable {
+		t.Fatal(failure.Error.Code)
+	}
+	fresh := decode[api.MemberExitList](t, f.call("GET", path, nil, nil, nil), http.StatusOK)
+	cursor := mustValue(t, fresh.NextCursor)
+	decode[api.MemberExitList](t, f.call("GET", path+"&cursor="+cursor, nil, nil, nil), http.StatusOK)
 }

@@ -20,6 +20,8 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
 	"github.com/TED-H-com/Freedom-VPN/internal/enrollment"
+	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
+	"github.com/TED-H-com/Freedom-VPN/internal/nodes/commandtx"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki/pkitest"
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
@@ -870,5 +872,58 @@ func scanSecrets(t *testing.T, f fixture, secrets []string) {
 		if strings.Contains(f.logs.String(), secret) {
 			t.Fatal("secret in captured service log")
 		}
+	}
+}
+
+func TestAT06_EnrollmentWaitsForPublicationBeforeFleet(t *testing.T) {
+	f := setup(t)
+	created := create(t, f)
+	req, _ := pkitest.Request(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	owner, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Rollback(t.Context())
+	if _, err = owner.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, nodes.PublicationLockKey(created.Enrollment.NodeId)); err != nil {
+		t.Fatal(err)
+	}
+	consume, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consume.Rollback(t.Context())
+	pid := consume.Conn().PgConn().PID()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.s.Enroll(commandtx.WithTransaction(ctx, consume), nullableValue(created.Token), req)
+		done <- err
+		close(done)
+	}()
+	defer func() {
+		_ = owner.Rollback(t.Context())
+		if err := <-done; err != nil {
+			t.Error("enrollment after publication", err)
+		}
+	}()
+	// Observe a real wait, then take the same fleet lock the worker needs.
+	// NOWAIT exposes an inversion without waiting for either lock timeout.
+	for {
+		var waiting bool
+		if err := owner.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=$1 AND locktype='advisory' AND NOT granted)`, pid).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatal("enrollment did not wait", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if _, err := owner.Exec(ctx, `SELECT id FROM fleet_config FOR UPDATE NOWAIT`); err != nil {
+		t.Fatal("enrollment blocked a fleet writer", err)
 	}
 }

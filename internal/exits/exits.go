@@ -775,23 +775,20 @@ func (s *Service) ExecuteOperation(ctx context.Context, opID uuid.UUID) (api.Ope
 		return api.Operation{}, err
 	}
 	defer unlock()
+	switch string(op.Kind) {
+	case nodes.OpKindPublish, nodes.OpKindUnpublish, nodes.OpKindDisable:
+		if _, err := s.supersedeContradictoryPublication(ctx, opID, op.Resource.Id); err != nil {
+			return api.Operation{}, err
+		}
+	}
+	// An observation may have finished or superseded this operation while
+	// we waited for the fleet row. Read its disposition after that lock.
 	op, err = nodes.GetOperation(ctx, s.pool, opID)
 	if err != nil {
 		return api.Operation{}, err
 	}
 	if op.Status == api.OperationStatusSucceeded || op.Status == api.OperationStatusSuperseded || op.Status == api.OperationStatusPartiallySucceeded {
 		return op, nil
-	}
-
-	switch string(op.Kind) {
-	case nodes.OpKindPublish, nodes.OpKindUnpublish, nodes.OpKindDisable:
-		superseded, err := s.supersedeContradictoryPublication(ctx, opID, op.Resource.Id)
-		if err != nil {
-			return api.Operation{}, err
-		}
-		if superseded {
-			return nodes.GetOperation(ctx, s.pool, opID)
-		}
 	}
 
 	nodeID := op.Resource.Id
@@ -821,6 +818,11 @@ func (s *Service) supersedeContradictoryPublication(ctx context.Context, opID, n
   (operations.kind IN ('node.unpublish','node.disable') AND publication_intent='published')))`
 	var superseded bool
 	err := commandtx.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
+		_, obsolete, err := nodes.RecoverOperationBindingTx(ctx, tx, nodeID, opID, s.now().UTC())
+		if err != nil || obsolete {
+			superseded = obsolete
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE operations SET status='running',resource_version=coalesce(resource_version,0)+1
  WHERE id=$1 AND status='failed' AND `+contradiction, opID, nodeID); err != nil {
 			return err

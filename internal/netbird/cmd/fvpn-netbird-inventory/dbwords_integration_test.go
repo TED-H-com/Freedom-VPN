@@ -65,10 +65,8 @@ func connLeaks(base *pgxpool.Pool) []string {
 // checkLeaks fails when got names any of leaks.
 func checkLeaks(t *testing.T, got string, leaks []string) {
 	t.Helper()
-	for _, leak := range leaks {
-		if leak != "" && strings.Contains(got, leak) {
-			t.Fatalf("stderr %q names %q", got, leak)
-		}
+	if leaksConnection(got, leaks) {
+		t.Fatal("stderr includes database connection details")
 	}
 }
 
@@ -279,5 +277,38 @@ func Test17_1_NetBirdInventoryRunStoppedHalfwayAgainstPostgres(t *testing.T) {
 	}
 	if rows := netbirdAudits(t, pool); !slices.Equal(rows, audited) {
 		t.Fatalf("NetBird audit events after the second run = %v, want %v", rows, audited)
+	}
+}
+
+func leaksConnection(text string, leaks []string) bool {
+	text = strings.TrimPrefix(text, "fvpn-netbird-inventory: ")
+	for _, leak := range leaks {
+		if leak != "" && strings.Contains(text, leak) {
+			// The exact 42501 advice names a public role and command. Count
+			// every occurrence so even one extra copy of the login fails.
+			if strings.Contains(text, "(SQLSTATE 42501); "+privilegeHint) &&
+				strings.Count(text, leak) == strings.Count("fvpn_control", leak)+strings.Count("fvpn-migrate", leak) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func TestSEC02_NetBirdInventoryConnectionNameOverlapsCommand(t *testing.T) {
+	const prefix = "fvpn-netbird-inventory: "
+	leaks := []string{strings.Split(prefix, "-")[0]}
+	if leaksConnection(prefix+"connection failed", leaks) {
+		t.Error("public command was mistaken for connection data")
+	}
+	const advice = "(SQLSTATE 42501); " + privilegeHint
+	if leaksConnection(prefix+advice, leaks) {
+		t.Error("fixed privilege advice was mistaken for connection data")
+	}
+	for _, diagnostic := range []string{"connection failed for " + leaks[0], prefix, advice + leaks[0], leaks[0] + advice, advice + advice} {
+		if !leaksConnection(prefix+diagnostic, leaks) {
+			t.Error("additional connection data went undetected")
+		}
 	}
 }
