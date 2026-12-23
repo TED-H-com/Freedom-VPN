@@ -48,14 +48,16 @@ offering access to members.
 **2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
 added the administrator's device activity filters, reduced NetBird inventory
 requests and database calls, and packaged Linux servers and the official NetBird
-desktop installers. [#726](https://github.com/TED-H-com/Freedom-VPN/pull/726)
-merged Sprints 88 to 269. Administrators can search the audit log and retry
-an update for one node. Members can copy NetBird exit names and see daily
+desktop installers. With [#726](https://github.com/TED-H-com/Freedom-VPN/pull/726),
+administrators can search the audit log, load more groups, nodes and releases,
+and retry an update for one node. Members can copy NetBird exit names and see daily
 usage and renewal status. Node and installer messages identify failed steps.
 The [central builder](../deploy/central/build-dist.sh) packages binaries,
 systemd units and `central.sha256`. Control and worker report their build with
 `-version`, check local files with `-check-config` and test dependencies with
-`-check-connections`. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
+`-check-connections`. Both checks reject remote databases without verified
+TLS before connecting. An issued tunnel probe requires measured traffic in
+both directions with member counters unchanged. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
 remains available.
 
 ## Handover guide revisions

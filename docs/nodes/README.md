@@ -41,12 +41,20 @@ Every node maintains strictly separate **desired** and **observed** fields. A `2
 | `lifecycle_state` | `enrolling`, `registered`, `revoked`, `retired` | `nodes.lifecycle_state` | `retired` is a terminal tombstone (`DELETE` on `nodes` is forbidden by DB trigger). |
 | `provisioning_state` | `pending`, `applying`, `ready`, `failed` | `nodes.provisioning_state` | Local node configuration readiness. |
 | `publication_intent` | `unpublished`, `published`, `disabled` | `exits.publication_intent` | Authoritative copy lives **only** on `exits` (§15.3) and is joined into node views. |
-| `publication_observed` | `absent`, `applying`, `active`, `withdrawn`, `error` | `exits.publication_observed` | Updated only after NetBird read-back and node observation evidence. |
+| `publication_observed` | `absent`, `applying`, `active`, `withdrawn`, `error` | `exits.publication_observed` | Activation requires NetBird read-back and node observation evidence. Reinstall resets an `active` or `applying` observation to `error`. |
 | `control_status` | `online`, `stale`, `offline` | `nodes.control_status` | Derived from central `last_seen_at` (accepted receipt time), not node `observed_at` or the local watchdog. The worker uses stale age `min(90s, online_seconds)` and offline age `online_seconds`; with `online_seconds = 180` these are 90s and 180s. Scheduled processing may occur later. |
 | `safety_status` | `unknown`, `passed`, `failed`, `expired` | `nodes.safety_status` | Fail-closed: requires `internet_only=passed`, `meter_path=passed`, and `netbird.backend=kernel`. |
 | `data_health` | `unknown`, `healthy`, `degraded`, `failed` | `nodes.data_health` | Data-plane probe health. |
-| `config_generation` | `desired` vs `applied` (`decstr.U64`) | `nodes.desired_config_generation`, `nodes.applied_config_generation` | Monotonic per `(node_id, incarnation_id)`. |
+| `config_generation` | `desired` vs `applied` (`decstr.U64`) | `nodes.desired_config_generation`, `nodes.applied_config_generation` | Desired generation stays with the node. Applied generation is monotonic per installation. A stored zero reads as `null` in both list and detail. |
 | `releases` | `desired_release_id`, `current_release_id`, `last_good_release_id` | `nodes.*_release_id` | Desired release is separate from observed running release. |
+
+When a fresh enrollment replaces a revoked installation (§5.1, AT07), the
+same transaction resets the applied generation, heartbeat, health, forwarding
+and exit observations, current and last good releases, and current fleet job
+and target references. Wait for evidence from the new installation. The node
+keeps its desired state, generation counters for desired configuration and
+updates, and history. Migration `00203_reinstall_applied_generation.sql`
+allows this reset and leaves evidence from earlier reinstalls unchanged.
 
 ### Allowed Lifecycle Transitions (`internal/nodes/transitions.go`)
 

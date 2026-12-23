@@ -25,6 +25,13 @@ On startup, `SessionProvider` (`src/context/SessionContext.tsx`) calls `GET /aut
 
 The requested role follows the page. At `/` the check selects `member` when both sessions exist. A single session is returned regardless of the selector. The start address opens `/admin` for an administrator session and `/member` otherwise. A server failure or no answer during the check offers a retry.
 
+Following a menu link between `/admin` and `/member` loads a new document.
+The destination checks its own session and obtains its own CSRF token.
+If the only session is an administrator’s, a member page shows the member
+sign-in prompt. It never renders member data under the administrator session.
+The browser test `e2e/session-switch.spec.ts` checks the role change, a
+member device revocation and sign-out.
+
 On success the server responds with HTTP `200 OK` and `Cache-Control: no-store`:
 
 ### Anonymous (no active session)

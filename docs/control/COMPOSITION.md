@@ -132,27 +132,39 @@ keep the field on both binaries.
 
 `fvpn-control -version` and `fvpn-worker -version` print the same line and exit 0
 before reading configuration or secrets, so an operator can check an installed
-binary before restarting the service. `TestMain_ControlVersionPrintsTheBuildAndStops`
+binary before restarting the service. Both commands reject positional arguments
+with exit status 2 before reading configuration.
+`TestMain_ControlVersionPrintsTheBuildAndStops`
 and `TestMain_WorkerVersionPrintsTheBuildAndStops` run both.
 
 `fvpn-control -check-config` and `fvpn-worker -check-config` read the same
 configuration and run the file checks a real start makes, without the database
 or the network, then exit. Each setting gets one line: `ok`, `skip` with why, or
 `FAIL` with the setting and a one-line reason. A count follows, then a line on
-what only a real start reaches: the database, Stripe and the listening
+what the connection check can reach: the database, Stripe and the listening
 addresses, and control's identity provider or the worker's NetBird, threat feeds
-and release storage. The exit
-status is 0 when every check passes and 1 when any fails. A successful
-offline check writes the setting lines to stderr and a single JSON record
+and release storage. The exit status is 0 when every check passes and 1
+when any fails. A successful offline check writes the setting lines to
+stderr and a single JSON record
 to stdout with `msg` set to `local configuration checks passed` and the
 checked `billing_live` boolean. Failed checks and `-check-connections` write
-the setting lines to stdout without a startup log.
+the setting lines to stdout without a startup log. Failure to write the
+report also makes the check fail.
 Run it after editing a configuration file and before restarting the service,
 because a failed start logs only the setting name.
 
-The shipped units run this offline check in `ExecStartPre` from `/etc/fvpn`.
-It rejects malformed database settings and requires verified TLS for remote
-PostgreSQL hosts. Control checks its own settings, including MFA entries and
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before every start. When started directly without this check, each service logs one warning and continues to open the database.
+
+若遠端資料庫主機未使用可驗證伺服器身分的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。隨附的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過此檢查直接啟動服務，服務會記錄一次警告，然後繼續連線至資料庫。
+
+The units run the check in `ExecStartPre` from `/etc/fvpn`. Both checks and
+startup use the same database pool parser.
+
+Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files and each control TLS certificate chain, key and agent CA bundle. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 HTTPS `return_urls` of at most 2,048 bytes each.
+
+請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔，以及控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個 HTTPS 網址，每個網址最多 2,048 位元組。
+
+Control checks its own settings, including MFA entries and
 pool size, `database_url_file`, `oidc_secret_file` (skipped
 when unset), the TLS pair and its chain dates, a current CA in `agent_ca_file`, `metrics_address` (a loopback IP
 address and port, as its start requires), and the members, DNS, nodes, policies and
@@ -171,21 +183,26 @@ share these checks with startup through `CheckFiles` in
 `TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging` break one
 file at a time and check that only its line fails and no secret is printed.
 
-`-check-connections` runs the same checks, then makes the connections a start
-makes before it serves, and still changes nothing. Both binaries connect to the
-database once and close the connection; a failure says why in words (the
+`-check-connections` runs the same checks, then tests dependencies and
+listeners without changing data. For an accepted database configuration,
+each binary opens and closes one test connection with the pool's session
+settings. The worker separately rechecks the database URL before opening
+the pool for the feed inventory. A failed test connection reports the cause (the
 server's refusal with its SQLSTATE, a server that did not answer, an address
 where nothing listens, a host name that did not resolve, missing TLS or a
-certificate that did not verify) and never prints the database URL. A connection
-that passes but can leave the host without verified TLS carries the warning a
-start logs. Control also reads the identity provider's discovery document and
-names an issuer that does not match `oidc_issuer`, an HTTP error, a document
+certificate that did not verify) and never prints the database URL.
+Control also reads the identity provider's discovery document and
+reports a mismatch with `oidc_issuer`, an HTTP error, a document
 that is not JSON or a certificate this host does not trust. The worker never
-reaches the identity provider. The worker also reads NetBird's group list
-once with the token its member and node jobs call NetBird with, from
-`members_config_file` and `nodes_config_file`, in one line when the two name
-the same server, account and token file; control makes no NetBird call. A
-failure says why in words (a token NetBird refused, a server with no group
+reaches the identity provider. Control makes no NetBird call.
+The worker reads NetBird's group list using the credentials from
+`members_config_file` and `nodes_config_file`.
+
+The worker combines NetBird checks only when the server, deployment, token file and timeout match. Member jobs use 10 seconds and node jobs use `fetch_seconds`. Diagnostics omit unsafe listener addresses, storage origins and issuer values.
+
+只有伺服器、部署識別碼、權杖檔案與逾時設定都相同時，背景工作程式才會合併 NetBird 檢查。會員工作的逾時時間為 10 秒，節點工作則採用 `fetch_seconds`。診斷訊息會省略可能洩漏資訊的監聽位址、儲存服務來源與簽發者值。
+
+A NetBird failure says why in words (a token NetBird refused, a server with no group
 list, no answer, a certificate this host does not trust) and never prints the
 token. The worker's start does not call NetBird, so the count then says that
 it starts and that its NetBird jobs fail until the check passes. Both binaries
@@ -207,7 +224,8 @@ separated by semicolons. A file or setting that failed its own check skips the
 connection that needs it. The worker last fetches the source of each active
 threat feed once, as its next refresh would, with `feed_max_removal_percent`
 from `dns_config_file`, and stores nothing: no list, refresh state, audit row or
-event, and it takes no refresh lease. It reads the feeds from the database, so a
+event, and it takes no refresh lease. It reads active feeds in pages of 32 and closes each read-only
+transaction before fetching over the network. A
 database that did not pass skips this check, and with no active feed there is
 nothing to fetch. One line per feed, named by its feed code, says in words why a
 refresh would refuse what the source sends (an approval period that has not
@@ -223,7 +241,7 @@ it resolves the host, refuses a host that resolves to an address that is not
 public, completes the TLS handshake and sends one `HEAD` request for the
 origin's root, waiting at most `fetch_seconds`. Any HTTP answer passes, since storage need not
 serve its root, and it downloads nothing. One line per origin, named by its
-host, says why not in words (a host name that did not resolve or resolves to an
+host when safe, explains failures in words (a host name that did not resolve or resolves to an
 address that is not public, a certificate this host does not trust, no answer
 or nothing listening), and a nodes file that did not pass skips it. The
 worker's start downloads no release file, so the count then says that it starts
@@ -232,8 +250,8 @@ such a release has to be signed again under a new release ID. Last both
 binaries open each listening address their start opens, in the same order, keep
 them open until every one was tried and then close them all: control's
 `public_address`, `agent_address` and `metrics_address`, and the worker's
-`metrics_address`. One line per address, named by its setting and address, says
-why not in words (empty, not a host and port, a port that is not a number from 0
+`metrics_address`. One line per listener names the setting and, when safe,
+the address. It explains failures in words (empty, not a host and port, a port that is not a number from 0
 to 65535 or a service name this host knows, a host name that did not resolve, no
 network interface with that IP address, no networking for that IP version, a
 port below 1024, which needs a capability the shipped systemd unit does not
@@ -243,7 +261,7 @@ address the running service holds fails. A control `metrics_address` that failed
 its own check skips its line. Both starts open the same addresses before any
 other work, the worker now before its dispatcher and runners, and a start that
 cannot open one stops and logs `listening address unusable` with the setting,
-the address and the reason in words, never the operating system's error text,
+the reason and, when safe, the address, never the operating system's error text,
 before the stop line. Control's `-check-connections` then leaves only whether
 members, nodes and monitoring reach the listening addresses over the network,
 since it opens each one on this host only, and the worker's only whether NetBird
@@ -276,7 +294,7 @@ against fake servers on loopback ports.
 `TestMain_ControlLogsWhichListeningAddressStoppedIt` and
 `TestMain_WorkerLogsWhichListeningAddressStoppedIt` check the lines for ports
 that are in use, shared or on no interface of this host, that no work starts
-when one cannot be opened, and that the log names the setting, the address and
+when one cannot be opened, and that the log names the setting, the safe address and
 the reason without the operating system's error text.
 `TestD054_CheckFetchesEachActiveFeedAndStoresNothing` and
 `TestAPI01_WorkerCheckConnectionsFetchesEachActiveThreatFeed` also use a test

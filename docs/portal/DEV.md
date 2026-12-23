@@ -38,6 +38,9 @@ make -f mk/portal.mk portal-e2e
 
 On hosts where `/tmp` is tmpfs, set `TMPDIR` for the entire target (including Chromium) to a unique, short disk-backed directory beneath `$HOME/agent-work/tmp/`, and remove it with Python after the run. Long worktree paths can exceed Chromium's Unix socket path limit. Do not use `/dev/shm` or another tmpfs for test data.
 
+The live driver reads `deploy/devstack/portal-notice.html`. Changes to that
+file also trigger the [Portal CI workflow](../../.github/workflows/portal.yml).
+
 ### Optional member screen evidence (AT04 / F4-04)
 
 All screen assertions run with or without evidence capture. Set

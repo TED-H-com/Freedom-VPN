@@ -31,7 +31,8 @@ remains downloadable.
 
 The [device activity integration test](internal/members/httpadapter/activity_integration_test.go)
 checks admin-only traffic and connection filters. The [D164 Linux isolation lab](docs/e2e/at/isolation/d164-acceptance.md)
-recorded 27 passes and 2 blocked cases. [Portal CI](.github/workflows/portal.yml)
+recorded 27 passes and 2 blocked cases. On the v1.0.0 release tree,
+1,695 portal tests passed across 157 test files. [Portal CI](.github/workflows/portal.yml)
 exercises the browser against test services. [Release dry run](.github/workflows/release.yml)
 runs `make release-checks` and a node release rehearsal. Started manually from
 `main`, a `release/*` branch or a version tag, it stages six unsigned release
@@ -135,8 +136,8 @@ management URLs. The portal manages your account. The app handles the VPN connec
    [member guide](docs/handover/member-guide.md), set its **Management URL** to your
    operator's address from **Getting Started**, and sign in with the same identity used in the portal.
 3. **Check device authorization.** Return to the portal's device list and wait for
-   the device to show **authorized**. Authorization is automatic when identity,
-   membership and device allowance checks pass. Contact the operator if it stays pending.
+   the device to show **Authorized**. Authorization is automatic when identity,
+   membership and device allowance checks pass. Contact the operator if it stays **Pending**.
 4. **Choose an exit.** Manually select an available exit in NetBird to send traffic
    through it. **Available Exits** lists the name to look for in the app.
 
@@ -202,18 +203,19 @@ lookup, saving one database query per denial.
 Both builds used the same Vite production settings. The browser loads only
 the member entry script at first. It loads `AdminRoutes` after administrator
 authorization. The larger admin
-file includes the expanded screens and both language dictionaries.
+file includes the expanded screens and both language dictionaries. The v1.0.0 gzip
+sizes use `gzip -9`.
 
 | JavaScript | #725 bytes | v1.0.0 bytes | #725 gzip bytes | v1.0.0 gzip bytes |
 |---|---:|---:|---:|---:|
-| Initial member script | 452,323 | 430,562 | 139,664 | 133,212 |
-| AdminRoutes | 195,361 | 453,091 | 40,562 | 107,582 |
+| Initial member script | 452,323 | 429,048 | 139,664 | 132,452 |
+| AdminRoutes | 195,361 | 467,992 | 40,562 | 110,227 |
 
-The portal reuses a date formatter for each language. In the
-[#725 benchmark](https://github.com/TED-H-com/Freedom-VPN/pull/725), formatting 100 timestamps
-took **0.089 ms**, down from **2.43 ms** (median of 21 local runs alternating
-English and Traditional Chinese on Node.js 24.23.0). This measures formatting
-alone and excludes page rendering and network time.
+The portal reuses a date formatter for each language and rebuilds it when
+the local offset changes at either of two fixed dates in January and July.
+On v1.0.0, formatting 100 timestamps took **0.102 ms** with reuse and
+**2.583 ms** without (median of 21 local runs on Node.js v24.23.0).
+These times exclude page rendering and network time. Accounting months stay in UTC.
 
 In the [local fixture](internal/netbird/adapter_test.go), peer discovery took
 one NetBird inventory request instead of five.
@@ -261,7 +263,8 @@ bash deploy/central/build-dist.sh -arch amd64 -out dist
    with no protection against rollback of the whole vault.
    Before an upgrade, back up the database. As the migrator, run `fvpn-migrate up`
    then `fvpn-migrate grants`. Migrations `00200` and `00201` cover device activity.
-   `00202` stores the portal return path for sign-in.
+   `00202` stores the portal return path for sign-in. Migration `00203`
+   lets a reinstall clear the previous installation’s applied generation.
 3. Adapt the [control](docs/control/config.example.json), [member](docs/members/config.example.json),
    [DNS](docs/dns/config.example.json) and [usage](docs/usage/usage-config.example.json)
    examples. Use [deployment §6](docs/handover/deploy.md#6-central-configuration-files-d-026-d-045)
@@ -284,7 +287,8 @@ files offline. Both units repeat it before startup. Repeat the last two commands
 with `-check-connections` in place of `-check-config` to check the database, plan
 prices and listening addresses. Control also checks identity discovery. The
 worker checks NetBird groups, active threat feeds and release origins.
-Neither mode applies migrations. Stop on any error.
+Both checks reject a remote database host without verified TLS before
+connecting. Neither mode applies migrations. Stop on any error.
 
 After checks pass, follow [Step 12](docs/handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
 to remove NetBird's default policy, run `systemctl daemon-reload`, start control

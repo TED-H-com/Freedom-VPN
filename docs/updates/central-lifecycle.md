@@ -96,7 +96,13 @@ intent therefore agrees with the authorization row on every retrieval.
 Queued/downloading/verifying jobs become superseded when a newer target appears.
 Applying/checking jobs finish first while the desired pointer already names the
 newest job. A reinstall gets independent first-sync work with a higher generation;
-old incarnation work cannot be transferred. Nodes created after the snapshot
+old incarnation work cannot be transferred. The replacement transaction
+clears current job and target references, observed update generation and
+recovery status, and the previous installation's current and last good
+releases. It preserves the desired release, update generation, sealed jobs
+and receipts. See [node state](../nodes/README.md).
+
+Nodes created after the snapshot
 also get the fleet default in a separate one-node system batch with
 `reason='first_sync'`. Intent/result batch and target IDs identify that actual
 system snapshot; they are non-null. This never enlarges an earlier admin batch

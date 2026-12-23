@@ -3,6 +3,8 @@
 This stack is an end-to-end run of a node built from the repository against a
 control plane built from the repository (§3, §5–§8, §10, §13, §17, §19). It is
 a lab. Prices, the host reserve and policy inputs are TEST ONLY.
+Use only deploy/devstack/up.sh and down.sh with a dedicated prefix and scratch directory. Never bind production database, state or key directories to a lab service.
+
 Shared setup calls and probe commands are documented in [RUN.md](RUN.md).
 
 ## Parameters
@@ -147,6 +149,8 @@ blocked row, the nightly gate's report takes its detail from that scenario's
 record in the same directory: the observations named `error` or `blocker`, or
 ending in `_error` or `_errors`, redacted and cut to 400 characters. A row
 whose record is missing, unreadable or for another scenario has no detail.
+Blocked scenarios record a `blocker`. The gate prints it first and ignores
+empty details and `-` placeholders.
 `FVPN_E2E_PORTAL_BILLING=1` with `-run '^TestE2E_PortalBilling$'` reruns just
 `portal-billing-return` and `billing` with their prerequisites on a fresh stack.
 
@@ -184,13 +188,13 @@ Names inside each lab stay `*.example.invalid`. The control port is
 | `usage` | `GET /member/usage` and real agent samples after a positive counted flow | §10, §19 AT14, AT15 |
 | `release-register` | real packages, registration, verification and API-activated support policy | §13.2–§13.4 |
 | `update-good`, `update-bad` | batch, `fvpn-updater run`, tampered artifact | §13, §19 AT23, AT25, AT27 |
-| `lease-expiry` | stop control and read the forward chain again | §5, §19 AT29 |
+| `lease-expiry` | confirm live TCP and UDP traffic, stop control and verify the cutoff | §5, §19 AT29 |
 | `threat-feed-central` | approved bootstrap, wrong-pin rejection, audit, worker metrics, resolver document | §12.3, §12.5, §19 AT22 groundwork |
 | `threat-feed-node` | issued document, verified mTLS bytes, applied projection and synthetic block | §12.5, §19 AT22 |
 | `threat-feed-tamper` | separate corrupted-response and last-good proof | §12.5, §19 AT22 |
 | `device-revoke` | two counted native devices, member DELETE, ingress drop, frozen counters and surviving sibling | §8, §10, AT02, F3-02 |
 | `gateway-privacy` | forced upstream failure with a synthetic auth query; value-free diagnostics | SECOPS-16, AT28 |
-| `second-exit` | independent real enrollment, resolver and nft namespace via shared hooks | F3-03, AT09 groundwork |
+| `second-exit` | independent real enrollment, resolver and nft namespace via shared hooks, applied generation from `config_generation.applied` | F3-03, AT09 groundwork |
 | `revoke` | `POST /admin/nodes/{id}/revoke` | §5, §19 AT13 |
 
 AT07 (reinstall of an existing node) is not executed. A `pass` record is only
@@ -303,15 +307,28 @@ wired and checked. See [threat feed](scenarios/threat-feed.md). No feed is fetch
   compares lease/applied generations and actual admission counters, with a
   [hop-by-hop trace](followup9-forwarding-trace.md).
   Exact member counts, deadlines and heartbeat remain in `member-traffic`.
-- Only a native controlled-origin request with a device admission counter
-  increment can pass forwarding. Usage must come from the real sampler. Expiry
-  faults run only after that positive flow; none is claimed from a baseline.
+- For a counted request, the runner checks one ruleset snapshot for a
+  non-baseline generation, the device’s live address grant and accept rules
+  in both directions. A fresh serving heartbeat must match that generation.
+  It checks admission again just before sending the single request to the
+  controlled origin. Lost admission can restart preparation within the same
+  deadline. A failed request under stable admission fails the scenario.
+  Forwarding needs a device counter increase and usage needs real samples.
+- Before stopping control, `lease-expiry` requires continued admission,
+  increasing counters and replies on established TCP and UDP flows. After
+  cutoff the forward chain must be readable with policy `drop` and zero
+  member accepts. Attempts must continue while replies and byte counts stop.
 - D-061 resolver configuration uses the stable `node-netns` namespace shared by
   node and AdGuard, with root-owned mode-0600 credentials. The exact runtime
   `dns` object, signed reference and projected apply evidence are in
   `threat-feed-node`. `threat-feed-tamper` separately reports whether a corrupt
   mTLS response was injected; a central wrong pin is not node last-good proof.
 - D-053 runs real candidates and records their actual runtime health answers.
+  For `update-good`, check the fresh challenge, probe writes and replies,
+  byte deltas in both directions, unchanged member counters, grant removal
+  and the origin receipt with the expected egress address. Missing measurements
+  block proof. A terminal local success that contradicts complete measurements
+  or a confirmed absence of the configured probe fails the scenario.
   A successful update does not prove serving traffic or rollback to last-good.
 - Shared importable helpers and a 20-users × 3-peers scale hook are documented
   in RUN.md. Acceptance executes the full 20 × 3 native admission cohort. Deadline faults,

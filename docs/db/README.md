@@ -48,7 +48,8 @@ Investigate the history before proceeding. For a newer recorded version,
 `status` and `up` can still exit 0 with a `note:` on stderr naming both
 versions. Use the binaries from the release that migrated the database.
 
-`grants` applies nothing with pending migrations or a newer database.
+`grants` holds the migration advisory lock from its migration-state check
+through commit. It applies nothing with pending migrations or a newer database.
 For SQLSTATE `42704` create the runtime roles. For `42P01` or `42703` run
 `fvpn-migrate up` first. If the connection fails at commit, either all
 grants took effect or none did. Repeating `grants` is safe. A failed
@@ -126,9 +127,9 @@ section numbers remain authoritative if that document is reformatted.
 | External identity scope | Provider, deployment and OIDC client scope are explicit text columns; email is neither unique nor a join key. | §15.1 L1596; §15.2 L1615–1616 |
 | Central and device time | All stored timestamps, including goose's `tstamp`, are TIMESTAMPTZ. Pools use UTC. `received_at` defaults to database time and is separate from `observed_at`. `updated_at` triggers use database time. | §15.1 L1598 |
 | Exact integers | Every unsigned byte/count/sequence/generation/revision/resource-version field uses NUMERIC(20,0), explicit 0..18446744073709551615 checks. Event sequences additionally start at 1. Go helpers use decimal strings. | §10.5; §15.1 L1600 |
-| Aggregates and corrections | Rollup directions are nonnegative NUMERIC(40,0), total is generated NUMERIC(41,0). Adjustments are signed NUMERIC(40,0), never negative original samples. | §10.7; §15.1 L1600; §15.4 L1657 |
+| Aggregates and corrections | Rollup directions are nonnegative NUMERIC(40,0), total is generated NUMERIC(41,0). Adjustments are signed NUMERIC(40,0), never negative original samples. The service accepts each new byte delta only within ±9007199254740991 and leaves historical rows unchanged. | §10.7; §15.1 L1600; §15.4 L1657 |
 | Money | Nonnegative amount_minor BIGINT (0..9223372036854775807), uppercase three-letter currency. Type identifies refunds/corrections; amounts are not floating-point or signed deltas. | §15.1 L1600 |
-| Versions | Conditional UPDATE increments resource_version, conflicting/missing row returns ErrVersionConflict; triggers require resource_version to strictly increase on every UPDATE, and reject regressions in node/fleet generations and entitlement/NetBird binding revisions. | §14.5; §15.1 L1602 |
+| Versions | Conditional UPDATE increments resource_version, conflicting/missing row returns ErrVersionConflict; triggers require resource_version to strictly increase on every UPDATE, and reject regressions in node/fleet generations and entitlement/NetBird binding revisions except for the applied generation reset under `00203` below. | §14.5; §15.1 L1602 |
 | Typed JSON | JSONB has an explicit positive schema_version (manifest_schema_version for releases); object shape is checked. Identity, status, expiry and uniqueness fields are relational. Callers validate the actual versioned schema before insertion. | §15.1 L1604 |
 | Time intervals | Service, grace, grants, entitlement, binding, assignment, sample and rollup intervals check start < end. Finite expiries reject infinity/-infinity and are NOT NULL where required. No invented maximum grant/certificate business lifetime. | §15.1 L1606 |
 | Historical references | No FK uses ON DELETE CASCADE. Members, nodes and devices reject DELETE/TRUNCATE even without dependents. Close/revoke/retire and later anonymize identifying fields. | §5.2; §15.1 L1608; §16.4 |
@@ -167,7 +168,7 @@ numeric/hash/JSON checks.
 | device_bindings | `device_bindings_revision_key`: U(device_id,binding_revision); device/member composite FK; host-address masks only; valid interval; `device_bindings_no_overlap` GiST exclusion on scope, inet IP and `[valid_from,valid_until)`; historical identity immutable; valid_until may close a mapping only without excluding committed usage. Samples lock the binding against concurrent shortening. | §2; §15.2 L1623 |
 | member_groups | U(code), U(name). | §15.2 L1624 |
 | assignments | Exactly one of member_id/plan_revision_id; group FK; valid interval; separate partial exclusion constraints prevent overlapping member/group and plan-revision/group assignments. Adjacent intervals are allowed. | §15.2 L1624 |
-| nodes | Lifecycle/provisioning allowlists; current incarnation composite FK ensures same node; separate desired/applied config and current/desired/last_good release references; monotonic generations/version; immutable ID; no deletion. | §5; §15.3 L1634 |
+| nodes | Lifecycle/provisioning allowlists; current incarnation composite FK ensures same node; separate desired/applied config and current/desired/last_good release references; monotonic desired and update generations and resource version. Migration `00203` allows the applied generation to reset to zero only when a freshly consumed enrollment replaces a revoked installation. Immutable ID and no deletion. | §5; §15.3 L1634 |
 | node_incarnations | `node_incarnations_active_key`: partial U(node_id) WHERE revoked_at IS NULL; U(public_key_fingerprint), `node_incarnations_peer_key`: U(deployment_id,peer_id); peer fields both absent/present; architecture allowlist; immutable node/key identity; deployment/peer pair binds once from NULL, then cannot change or clear; revocation stays irreversible. | §15.3 L1635 |
 | node_enrollments | U(token_hash); finite created_at..expiry; state allowlist; consumed requires key and timestamp. Token/node/expiry identity cannot change; non-null public key, consumption and revocation timestamps cannot be rewritten. Request ID is a tracing reference. | §15.3 L1636; §15.5.1 |
 | node_certificates | `node_certificates_serial_key`: U(issuer,serial); incarnation FK; finite not_before..not_after; only public certificate bytes and metadata, never a private key. Controlled overlapping renewals are allowed. | §15.3 L1637 |

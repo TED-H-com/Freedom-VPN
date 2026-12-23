@@ -25,6 +25,7 @@ Freedom VPN 是自架會員制 VPN 的開源平台。您可以在自己的主機
 
 [裝置活動整合測試](internal/members/httpadapter/activity_integration_test.go)檢查後台專用的流量與連線篩選。
 [D164 Linux 隔離實驗](docs/e2e/at/isolation/d164-acceptance.md)記錄 27 項通過、2 項待驗。
+v1.0.0 的入口網站測試共 157 個測試檔，1,695 項測試通過。
 [Portal CI](.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
 [Release dry run](.github/workflows/release.yml)執行 `make release-checks` 及節點發行演練。
 從 `main`、`release/*` 分支或版本標籤手動執行時，會備妥六個未經營運者簽署的發行套件，
@@ -106,8 +107,8 @@ FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers FVPN_DISTRIBUTION_SI
 2. **設定 NetBird。** 依[會員指南](docs/handover/member-guide.md)安裝指定版本的官方
    App，將 **Management URL（管理伺服器網址）** 設為「開始使用」頁面提供的位址，並使用
    與會員入口相同的身分登入。
-3. **確認裝置授權。** 回到入口網站的裝置清單，等待狀態顯示為 **authorized（已授權）**。
-   身分、會員資格與裝置額度檢查通過後，系統會自動授權。若持續待處理，請聯絡營運人員。
+3. **確認裝置授權。** 回到入口網站的裝置清單，等待狀態顯示為 **已授權**。
+   身分、會員資格與裝置額度檢查通過後，系統會自動授權。若持續顯示 **等待授權**，請聯絡營運人員。
 4. **選擇出口。** 在 NetBird 手動選擇可使用的出口，讓流量經由該節點轉送。
    「可用出口」頁面列出每個出口在 App 內的名稱。
 
@@ -164,16 +165,16 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 每次拒絕可省下一次資料庫查詢。
 
 兩次建置採用相同的 Vite 正式環境設定。網頁一開始只載入會員入口程式。管理員通過授權後才會載入 `AdminRoutes`。
-後台程式包含擴充的管理畫面與中英文兩套介面文字，因此檔案變大。
+後台程式包含擴充的管理畫面與中英文兩套介面文字，因此檔案變大。v1.0.0 的壓縮後大小以 `gzip -9` 量測。
 
 | JavaScript | #725 位元組 | v1.0.0 位元組 | #725 gzip 位元組 | v1.0.0 gzip 位元組 |
 |---|---:|---:|---:|---:|
-| 會員入口初始程式 | 452,323 | 430,562 | 139,664 | 133,212 |
-| AdminRoutes | 195,361 | 453,091 | 40,562 | 107,582 |
+| 會員入口初始程式 | 452,323 | 429,048 | 139,664 | 132,452 |
+| AdminRoutes | 195,361 | 467,992 | 40,562 | 110,227 |
 
-入口網站依語系重用日期格式化工具。在 [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725) 的本機測試中，處理 100 筆時間戳記的中位數從 **2.43 毫秒**
-降至 **0.089 毫秒**。這是本機 Node.js 24.23.0 交替使用繁中與英文的 21 輪測量結果，
-只計算格式化時間，未計入畫面繪製與網路延遲。
+入口網站依語系重用日期格式化工具，並檢查一月與七月各一個固定日期的本機時差。任一時差改變就會重建工具。
+v1.0.0 在本機以 Node.js v24.23.0 測量 21 輪，處理 100 筆時間戳記的中位數為重用時 **0.102 毫秒**、
+未重用時 **2.583 毫秒**，未計入畫面繪製與網路延遲。用量結算月份仍以 UTC 為準。
 
 在[本機測試](internal/netbird/adapter_test.go)中，取得 NetBird 裝置清單的請求從 5 次降至 1 次。
 同一會員有 32 台已知裝置時，[PostgreSQL 17 實測](internal/devices/discovery_budget_integration_test.go)的 pgx 呼叫從 136 次降至 **12 次**，
@@ -213,6 +214,7 @@ bash deploy/central/build-dist.sh -arch amd64 -out dist
    隨附的服務單元採用[測試環境的金鑰庫配置](docs/handover/first-deployment.md#what-this-walkthrough-does-not-cover)，無法防止整個金鑰庫回復至舊版。升級前請先備份資料庫。
    使用遷移帳號依序執行 `fvpn-migrate up` 與 `fvpn-migrate grants`。
    `00200` 與 `00201` 涵蓋裝置活動紀錄，`00202` 保存登入後要返回的入口網站路徑。
+   遷移 `00203` 讓節點重裝時能清除上次安裝回報的已套用設定世代。
 3. 參考[中央服務](docs/control/config.example.json)、[會員](docs/members/config.example.json)、
    [DNS](docs/dns/config.example.json) 與[用量](docs/usage/usage-config.example.json)設定範例，
    依[部署指南 §6](docs/handover/deploy.md#6-central-configuration-files-d-026-d-045)備齊
@@ -232,6 +234,7 @@ runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.
 `-version` 顯示建置資訊與提交版本。`-check-config` 離線核對設定與本機檔案，兩個服務啟動前都會重做這項檢查。
 將最後兩道指令中的 `-check-config` 換成 `-check-connections` 再執行一次，檢查資料庫、方案價格及監聽位址。
 Control 另查身分提供者的探索文件，Worker 另查 NetBird 群組、啟用中的威脅情資與發行檔來源。
+若遠端資料庫未使用可驗證伺服器身分的 TLS，兩種檢查都會拒絕該設定，且不會連線至該主機。
 兩種檢查都不會執行資料庫遷移。任一項失敗請先停止。
 
 檢查通過後，依[步驟 12](docs/handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units)

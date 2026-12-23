@@ -76,6 +76,8 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 也可以直接開啟 `https://vpn.example.com/`。入口網站會先檢查登入狀態。若無法完成檢查，請重試。需要管理權限時，請前往 `/admin`。若目前以會員身分登入，請選擇 **以管理員身分登入**，完成驗證後回到原本的管理頁面。
 
+在管理後台與會員入口之間切換時，瀏覽器會重新載入頁面並確認該身分的登入狀態。若您只以管理員身分登入，開啟會員頁面時，請再以會員身分登入。
+
 ### 2.2 第二步：設定 NetBird 管理網址、登入 OIDC 並由中央自動授權裝置 (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
 會員入口網站的 **開始使用** 頁面會在 **伺服器網址（Management URL）** 下顯示本服務的伺服器網址，並提供 **複製伺服器網址** 按鈕。以下步驟以 `https://netbird.example.com` 為例，請改填該頁面顯示的網址。若頁面顯示 **目前尚無法取得伺服器網址，請向營運此服務的團隊索取。**，請聯絡客服（第 7 節）。
@@ -86,7 +88,7 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 Linux 未安裝桌面版時，請執行 **開始使用** 提供的 `netbird up --management-url https://netbird.example.com`（請使用頁面上的實際網址），在瀏覽器登入後執行 `netbird networks list`。使用 `netbird networks select <fvpn-exit-…>` 選擇出口，停止使用時執行 `netbird networks deselect <fvpn-exit-…>`，兩者都要填入同一個應用程式中的名稱。
 
-> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 `pending`（等待授權）自動變為 **`authorized`（已授權）**。
+> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 **等待授權** 自動變為 **已授權**。
 
 會員身分由相同的標準化 Issuer 與 Subject 決定（`internal/members/issuer/issuer.go` 的 `issuer.Canonical` 僅移除未編碼路徑尾端的字面值 `/`，保留 `%2F` / `%2f`，`docs/members/README.md`）；管理員更換入口網站的 OIDC Client ID 時會沿用原會員，不會建立新會員。若身分比對遭拒，請聯絡支援人員，勿改用相同 Email 的另一帳號嘗試合併（[身分規則](../control/AUTH.md)）。
 
@@ -95,28 +97,28 @@ Linux 未安裝桌面版時，請執行 **開始使用** 提供的 `netbird up -
 2. 第一次開啟 NetBird 時選擇 **Self-hosted**。若曾使用 NetBird，請先到 **Settings → Profiles** 新增並選取設定檔。
 3. 輸入 `https://netbird.example.com` 並選擇 **Connect**（或於 PowerShell 執行 `netbird up --management-url https://netbird.example.com`）。
 4. 系統會開啟瀏覽器，請使用您的 Freedom VPN OIDC 帳號完成 SSO 登入。
-5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 `pending`（等待授權）轉為 **`authorized`（已授權）**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。
+5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 **等待授權** 轉為 **已授權**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。
 6. 在通知區域的 NetBird 選單開啟 **Exit Nodes**，選取出口在應用程式中的名稱（或於 CLI 執行 `netbird networks select <fvpn-exit-…>`；所有獨立出口預設關閉自動套用 `skip_auto_apply = true`，**裝置僅在手動選取出口後才會透過該出口轉發流量**——在 NetBird `0.82.0` 上 `netbird networks select all` 不會自動選取出口，`§7.2`、`§18.4`、`EXIT02`、[`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace"）。
 
 #### B. macOS（候選版本 `v0.82.0`，待實測 `AT01`）
 1. 安裝官方候選版 `v0.82.0` macOS 套件並啟動應用程式（首次啟動時請允許 macOS 新增 VPN 設定檔與系統網路延伸模組）。
 2. 第一次開啟 NetBird 時選擇 **Self-hosted**。若曾使用 NetBird，請先到 **Settings → Profiles** 新增並選取設定檔。
 3. 將 **Management URL** 設為 `https://netbird.example.com` 並儲存，接著點擊 **Connect** 完成瀏覽器 OIDC 登入。
-4. 前往會員入口網站 `https://vpn.example.com/member/devices` 確認該 macOS 裝置已被中央自動納管且狀態顯示為 **`authorized`（已授權）**。
+4. 前往會員入口網站 `https://vpn.example.com/member/devices` 確認該 macOS 裝置已被中央自動納管且狀態顯示為 **已授權**。
 5. 於選單列 NetBird 圖示開啟 **Exit Nodes**，手動選擇出口節點（或於終端機執行 `netbird networks select <fvpn-exit-…>`；裝置僅在選取出口後才會透過出口轉發流量）。
 
 #### C. iOS / iPadOS（候選版本 `v0.4.1 build 2` TestFlight，待實測 `AT01`）
 1. 安裝候選版 **NetBird** iOS App（`v0.4.1, build 2`；注意：上游將 `build 2` 標示為 **TestFlight** 版本，尚未斷言 App Store 正式上架狀態，正式發布前須完成 `AT01` 實機確認，`docs/netbird/VERSIONS.md`）。
 2. 開啟 **Settings → Change Server**。確認後會清除先前的 NetBird 設定。在 **Server** 輸入 `https://netbird.example.com`，不填 setup key，點選 **Change**。
 3. 點擊連線按鈕，於系統彈窗點擊 **Allow（允許新增 VPN 設定）**，並在彈出的瀏覽器視窗完成 OIDC SSO 登入。
-4. 開啟 `https://vpn.example.com/member/devices` 確認您的 iPhone / iPad 已自動列於清單且狀態轉為 **`authorized`（已授權）**。
+4. 開啟 `https://vpn.example.com/member/devices` 確認您的 iPhone / iPad 已自動列於清單且狀態轉為 **已授權**。
 5. 回到 NetBird App 的 **Connection -> Exit node** 手動選擇已授權的出口節點（裝置僅在選取出口後才會透過出口轉發流量）。
 
 #### D. Android（候選版本 `v0.6.2`，待實測 `AT01`、`AT21`）
 1. 安裝候選版 **NetBird** Android App（`v0.6.2`）。
 2. 開啟 **Settings → Profiles** 並新增設定檔。在 **Management Server** 選擇 **Self-hosted**，輸入 `https://netbird.example.com`，儲存並切換至該設定檔。請勿勾選 **Add this device with a setup key**。
 3. 點擊連線按鈕，核准 Android VPN 連線權限並於瀏覽器完成 OIDC SSO 登入。
-4. 前往 `https://vpn.example.com/member/devices` 確認您的 Android 裝置已由中央自動授權且狀態顯示為 **`authorized`（已授權）**，再於 App 內手動選擇出口節點（裝置僅在選取出口後才會透過出口轉發流量）。
+4. 前往 `https://vpn.example.com/member/devices` 確認您的 Android 裝置已由中央自動授權且狀態顯示為 **已授權**，再於 App 內手動選擇出口節點（裝置僅在選取出口後才會透過出口轉發流量）。
 5. **重要 DNS 設定（`§12.6`、`AT21`）**：Android 的系統「私人 DNS（Private DNS）」開啟時可能繞過 VPN 指派的 DNS 解析器。使用本服務之網域防護時，請至 Android **設定 -> 網路和網際網路 -> 私人 DNS（Private DNS）**（實際路徑依手機廠牌與系統版本而異），將其設為 **「關閉（Off）」**（詳見第 6 節說明）。
 
 ---
@@ -216,7 +218,7 @@ Linux 未安裝桌面版時，請執行 **開始使用** 提供的 `netbird up -
    - **撤銷生效時間說明**：點擊撤銷**並非瞬間在全球所有節點同步斷線**。在中央與出口節點皆在線的正常路徑下，系統會非同步撤除 NetBird 權限並下發新政策版本以終止既有與新連線（規格在線撤權目標以 **60 秒**為起點，`§16.5`；實際端到端切斷時間 **尚未實測 / not yet measured**，待執行 `AT02`、`AT04`、`AT29`）。若某台出口節點當時與控制面失聯，該節點上的轉發最長受既有核心租約/服務截止期限（`min(effective_service_end, node_lease_end, signed_server_time + max_offline_seconds)`，預設最長 `86,400` 秒，`§16.3`、`AT29`）約束。
    - 頁面上的處理進度會先顯示 **已收到您的要求，正在處理中。**，完成後顯示 **已完成，變更已生效。**；此時配額已釋出，即可讓新裝置取得授權。若處理進度說明有一台出口伺服器尚未確認，該伺服器最遲會在目前授權到期時停止為此裝置提供服務（#685）。
 
-方案降低裝置名額時，中央保留最早授權的裝置，超額裝置轉為 `pending` 並撤除權限；資格恢復後，只會在現有名額內重新授權先前已授權且未撤銷、身分證明有效的裝置。在服務備份還原後，若某台裝置的授權狀態尚待營運人員確認，該裝置亦可能暫時顯示為 `pending`，直到營運人員完成確認為止，會員端的任何操作均不會改變此狀態。`D-077`（`#238`、`#244`；2026-10-30 EDT）新增 `authorization_unconfirmed` 標記，表示「需營運人員重新授權」。合約中此欄位為選填；省略表示伺服器尚未投影此資訊，不代表已確認。當日 `main` 的 `GET /api/v1/member/devices` 每筆都回傳此布林值：受還原圍欄保護者為 `pending` + `authorization_unconfirmed: true`，其他裝置為 `false`。會員無法自行重新授權；可聯絡營運人員或撤銷裝置（`D-076`、`#227`）。請在 `/member/devices` 確認目前狀態；詳見[會員與裝置規則](../members/README.md#quota-withdrawals-and-finite-binding-history)。
+方案降低裝置名額時，中央保留最早授權的裝置，超額裝置轉為 `pending` 並撤除權限；資格恢復後，只會在現有名額內重新授權先前已授權且未撤銷、身分證明有效的裝置。入口網站將 `pending` 顯示為 **等待授權**。在服務備份還原後，若某台裝置的授權狀態尚待營運人員確認，該裝置亦可能暫時顯示為 `pending`，直到營運人員完成確認為止，會員端的任何操作均不會改變此狀態。`D-077`（`#238`、`#244`；2026-10-30 EDT）新增 `authorization_unconfirmed` 標記，表示「需營運人員重新授權」。合約中此欄位為選填；省略表示伺服器尚未投影此資訊，不代表已確認。當日 `main` 的 `GET /api/v1/member/devices` 每筆都回傳此布林值：受還原圍欄保護者為 `pending` + `authorization_unconfirmed: true`，其他裝置為 `false`。會員無法自行重新授權；可聯絡營運人員或撤銷裝置（`D-076`、`#227`）。請在 `/member/devices` 確認目前狀態；詳見[會員與裝置規則](../members/README.md#quota-withdrawals-and-finite-binding-history)。
 
 ---
 
@@ -331,6 +333,8 @@ Freedom VPN v1 is designed to use the official **NetBird Client** paired with th
 
 You can also open `https://vpn.example.com/`. The portal checks your session first. Retry if that check fails. For administrator access, open `/admin`. If you are signed in as a member, choose **Sign in as an administrator** to return to the same admin page after verification.
 
+When you switch between the administrator and member areas, the browser reloads the page and checks the sign-in for that role. If you are signed in only as an administrator, sign in as a member when prompted.
+
 ### 2.2 Step 2: Point NetBird to the Management URL, Sign In via SSO, and Verify Automatic Central Authorization (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
 The Member Portal's **Getting Started** page shows this service's server address under **Server address (management URL)**, with a **Copy server address** button. The steps below use `https://netbird.example.com` as an example; enter the address that page shows instead. If the page says **The server address is not available yet. Please ask the team that runs this service for it.**, contact support (section 7).
@@ -341,7 +345,7 @@ In NetBird look for the `fvpn-exit-` name shown under **Name in the app** on **A
 
 On Linux without the desktop app, run the command from **Getting Started**, for example `netbird up --management-url https://netbird.example.com` with your actual server address. Sign in through the browser and run `netbird networks list`. Use `netbird networks select <fvpn-exit-…>` to choose an exit and `netbird networks deselect <fvpn-exit-…>` to stop using it. Substitute the same name from the app in both commands.
 
-> **How Device Authorization and `D-052` Shared-Issuer Public-Subject Discovery Actually Work (`§2 [S36]`, `§7.3`, `§9.4`, `§15.2`, `MEM01`, `MEM02`)**: There is **no** manual authorization button on `/member/devices` and no member device-creation API endpoint in the 50-operation OpenAPI `1.14.0` contract (contract revision 18). Once the server projects the mark, a device fenced after a ledger restore reads `status: pending` with `authorization_unconfirmed: true`; until then the field is absent. You cannot clear that flag, and there is still no member authorize button. When you point the official NetBird client's **Management URL** to `https://netbird.example.com` and sign in with the **same OIDC issuer and public subject** used in the Member Portal, `fvpn-worker`'s `devices.discover` handler matches the NetBird user ID to `identity_bindings.subject` under `oidc_issuer` and writes `netbird_user_bindings` (`mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`, excluding service/blocked accounts and failing closed as `identity_unmapped` on pairwise or unknown subjects—never matching by email or display name). Central then checks your active entitlement and `device_limit` quota under a database transaction lock, and dispatches the asynchronous `member.device_authorize` synchronization job to grant exit and DNS permissions. You simply check `https://vpn.example.com/member/devices` (`GET /api/v1/member/devices`) to see your device appear and transition from `pending` to **`authorized`**.
+> **How Device Authorization and `D-052` Shared-Issuer Public-Subject Discovery Actually Work (`§2 [S36]`, `§7.3`, `§9.4`, `§15.2`, `MEM01`, `MEM02`)**: There is **no** manual authorization button on `/member/devices` and no member device-creation API endpoint in the 50-operation OpenAPI `1.14.0` contract (contract revision 18). Once the server projects the mark, a device fenced after a ledger restore reads `status: pending` with `authorization_unconfirmed: true`; until then the field is absent. You cannot clear that flag, and there is still no member authorize button. When you point the official NetBird client's **Management URL** to `https://netbird.example.com` and sign in with the **same OIDC issuer and public subject** used in the Member Portal, `fvpn-worker`'s `devices.discover` handler matches the NetBird user ID to `identity_bindings.subject` under `oidc_issuer` and writes `netbird_user_bindings` (`mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`, excluding service/blocked accounts and failing closed as `identity_unmapped` on pairwise or unknown subjects—never matching by email or display name). Central then checks your active entitlement and `device_limit` quota under a database transaction lock, and dispatches the asynchronous `member.device_authorize` synchronization job to grant exit and DNS permissions. You simply check `https://vpn.example.com/member/devices` (`GET /api/v1/member/devices`) to see your device appear and transition from **Pending** to **Authorized**.
 
 Your member identity is the same canonical issuer and subject across a portal OIDC client-ID rotation (`issuer.Canonical` in `internal/members/issuer/issuer.go` trims only literal trailing `/` characters from the escaped URL path and preserves `%2F` / `%2f`, `docs/members/README.md`); the existing member is reused. If identity matching is refused, contact support instead of trying to link a different account by matching its email ([identity rules](../control/AUTH.md)).
 
@@ -349,27 +353,27 @@ Your member identity is the same canonical issuer and subject across a portal OI
 1. Install the candidate `v0.82.0` Windows installer.
 2. Choose **Self-hosted** when NetBird first opens. If you have used it before, first add and select a profile under **Settings → Profiles**. Enter `https://netbird.example.com` and choose **Connect** (or run `netbird up --management-url https://netbird.example.com` in PowerShell).
 3. Complete the browser OIDC SSO sign-in when prompted.
-4. Open `https://vpn.example.com/member/devices` and confirm your Windows device appears automatically and transitions from `pending` to **`authorized`** (if your device quota is full, revoke an older device on `/member/devices` first, `AT02`).
+4. Open `https://vpn.example.com/member/devices` and confirm your Windows device appears automatically and transitions from **Pending** to **Authorized** (if your device quota is full, revoke an older device on `/member/devices` first, `AT02`).
 5. Choose the exit by its app name under **Exit Nodes** in the NetBird tray menu (or run `netbird networks select <fvpn-exit-…>` on the CLI; independent exits have `skip_auto_apply = true`, so **a device forwards traffic through an exit only after selecting it**—`netbird networks select all` does not select an exit on NetBird `0.82.0`, `§7.2`, `§18.4`, `EXIT02`, [`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace").
 
 #### B. macOS (Candidate `v0.82.0`, needs operator run `AT01`)
 1. Install the candidate `v0.82.0` macOS package, launch NetBird, and approve the macOS VPN configuration and system extension prompts.
 2. Choose **Self-hosted** when NetBird first opens. If you have used it before, first add and select a profile under **Settings → Profiles**. Enter `https://netbird.example.com` and choose **Connect** to sign in through the browser.
-3. Open `https://vpn.example.com/member/devices` and verify that central device synchronization has transitioned your Mac from `pending` to **`authorized`**.
+3. Open `https://vpn.example.com/member/devices` and verify that central device synchronization has transitioned your Mac from **Pending** to **Authorized**.
 4. Manually select an authorized exit node under **Exit Nodes** from the NetBird menu bar icon (or run `netbird networks select <fvpn-exit-…>`; a device forwards through the exit only after selecting it).
 
 #### C. iOS / iPadOS (Candidate `v0.4.1 build 2` TestFlight, needs operator run `AT01`)
 1. Install the candidate **NetBird** iOS client (`v0.4.1, build 2`; note: upstream labels `build 2` as a **TestFlight** release and does not assert App Store availability — verify the exact distribution channel and build during the `AT01` operator run, `docs/netbird/VERSIONS.md`).
 2. Open **Settings → Change Server**. Confirming clears the app’s previous NetBird settings. Enter `https://netbird.example.com` under **Server**, leave the setup key empty and tap **Change**.
 3. Tap the connect button, approve the iOS VPN configuration prompt, and sign in with your OIDC account in the browser sheet.
-4. Open `https://vpn.example.com/member/devices` and confirm your iPhone/iPad is listed and automatically transitions from `pending` to **`authorized`**.
+4. Open `https://vpn.example.com/member/devices` and confirm your iPhone/iPad is listed and automatically transitions from **Pending** to **Authorized**.
 5. In the NetBird app (`Connection -> Exit node`), manually select an authorized exit node (a device forwards through the exit only after selecting it).
 
 #### D. Android (Candidate `v0.6.2`, needs operator run `AT01`, `AT21`)
 1. Install the candidate **NetBird** Android app (`v0.6.2`).
 2. Add a profile under **Settings → Profiles**. Under **Management Server** choose **Self-hosted**, enter `https://netbird.example.com`, save and switch to that profile. Leave **Add this device with a setup key** unticked.
 3. Tap Connect, accept the Android VPN permission prompt, and complete OIDC SSO sign-in.
-4. Check `https://vpn.example.com/member/devices` to confirm your Android device is automatically **`authorized`**, then manually select an exit node in the app (a device forwards through the exit only after selecting it).
+4. Check `https://vpn.example.com/member/devices` to confirm your Android device is automatically marked **Authorized**, then manually select an exit node in the app (a device forwards through the exit only after selecting it).
 5. **Important DNS Step (`§12.6`, `AT21`)**: Android's system "Private DNS" can bypass VPN-assigned DNS resolvers when enabled. To use Freedom VPN's domain filtering, open Android **Settings -> Network & internet -> Private DNS** (exact menu path varies by OEM) and set it to **Off** (see Section 6 below).
 
 ---
@@ -469,7 +473,7 @@ On **Getting Started**, follow the link under **A lost or replaced device** to *
    - **Propagation Timing (Not Instantaneous)**: Revoking a device is an asynchronous control-plane and node-policy operation, **not** an instantaneous global disconnect. When the control plane and exit nodes are online, the spec design target for revoking existing and new flows starts at **60 seconds** (`§16.5`; actual end-to-end cutoff timing is **not yet measured**, pending `AT02`, `AT04`, `AT29`). If an exit node is unreachable from the control plane, forwarding on that node remains bounded by the earliest kernel lease/service deadline (`min(effective_service_end, node_lease_end, signed_server_time + max_offline_seconds)`, default `86,400s`, `§16.3`, `AT29`).
    - The progress panel first shows **We received your request and are working on it.** and then **Done. The change is in effect.**; the device slot is then released for a new device. If the panel says an exit server has not confirmed yet, that server stops serving the device by the time its current authorization expires (#685).
 
-When a plan reduces your device allowance, central keeps the oldest authorizations and moves excess devices to `pending` while withdrawing access. Restored entitlement readmits previously authorized, non-revoked devices with valid identity proof within the current quota. After a service restore, a device may show as `pending` until an operator confirms it, and nothing you do on the member side changes that. Under `D-077` (`#238`, `#244`; 2026-10-30 EDT), `authorization_unconfirmed: true` is the “needs operator re-authorization” mark on a `pending` device. The field is optional in the contract: absent means the server does not project it yet, not that authorization is confirmed. On that day, `main` always emits the boolean on `GET /api/v1/member/devices`, including `false` for devices without a fence. Members cannot re-authorize themselves; contact an operator or revoke the device (`D-076`, `#227`). Check `/member/devices` for current status; see [member and device rules](../members/README.md#quota-withdrawals-and-finite-binding-history).
+When a plan reduces your device allowance, central keeps the oldest authorizations and moves excess devices to `pending` while withdrawing access. Restored entitlement readmits previously authorized, non-revoked devices with valid identity proof within the current quota. The portal displays `pending` as **Pending**. After a service restore, a device may show as `pending` until an operator confirms it, and nothing you do on the member side changes that. Under `D-077` (`#238`, `#244`; 2026-10-30 EDT), `authorization_unconfirmed: true` is the “needs operator re-authorization” mark on a `pending` device. The field is optional in the contract: absent means the server does not project it yet, not that authorization is confirmed. On that day, `main` always emits the boolean on `GET /api/v1/member/devices`, including `false` for devices without a fence. Members cannot re-authorize themselves; contact an operator or revoke the device (`D-076`, `#227`). Check `/member/devices` for current status; see [member and device rules](../members/README.md#quota-withdrawals-and-finite-binding-history).
 
 ---
 

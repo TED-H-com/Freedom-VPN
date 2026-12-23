@@ -117,7 +117,11 @@ The fragment below does not provision the repository by itself. [Walkthrough Ste
 
 In `postgresql.conf` `[production only]`:
 
-For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples. Control and worker log a warning at startup when their DSN can leave the host without verified TLS (#572).
+For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples.
+
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before every start. When started directly without this check, each service logs one warning and continues to open the database.
+
+若遠端資料庫主機未使用可驗證伺服器身分的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。隨附的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過此檢查直接啟動服務，服務會記錄一次警告，然後繼續連線至資料庫。
 
 ```ini
 ssl = on
@@ -246,7 +250,7 @@ fvpn_backup pg_read_all_data=true
 
 The last line reads back the §3.2 grant with `pg_has_role(..., 'USAGE')`. It reads `false` when the grant is missing or was made `WITH INHERIT FALSE`; the command then prints a warning naming the statement to run as the cluster administrator, and still exits 0, so read the line (#604).
 
-`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` reads through the `pg_read_all_data` membership from §3.2, which the file does not grant. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership, a role membership or `CREATE` on the schema, so the schema owner, which is not a superuser, can apply every statement; an integration test applies it that way (#604). A database refusal while applying the file rolls the transaction back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
+`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. The command holds the migration advisory lock from the migration-state check through commit. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` reads through the `pg_read_all_data` membership from §3.2, which the file does not grant. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership, a role membership or `CREATE` on the schema, so the schema owner, which is not a superuser, can apply every statement; an integration test applies it that way (#604). A database refusal while applying the file rolls the transaction back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
 
 `grants` applies nothing with pending migrations or a newer database.
 For SQLSTATE `42704` create the runtime roles. For `42P01` or `42703` run
@@ -394,7 +398,11 @@ The initializer does not write the runtime JSON configurations or install servic
 
 ## 6. Central Configuration Files (`D-026`, `D-045`)
 
-With the §7.2 service configuration, both processes read `/etc/fvpn/control.json`. Control loads members, nodes, policies and usage; worker also loads DNS. Loaded domain configuration files reject unknown JSON fields, trailing data and missing files with a setting error; see [Central composition](../control/COMPOSITION.md).
+With the §7.2 service configuration, both processes read `/etc/fvpn/control.json`. Both units check the members, DNS, nodes, policies and usage files before startup. Control loads members, nodes, policies and usage at runtime. The worker also loads DNS. Loaded domain configuration files reject unknown JSON fields, trailing data and missing files with a setting error; see [Central composition](../control/COMPOSITION.md).
+
+Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files and each control TLS certificate chain, key and agent CA bundle. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 HTTPS `return_urls` of at most 2,048 bytes each.
+
+請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔，以及控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個 HTTPS 網址，每個網址最多 2,048 位元組。
 
 ### 6.1 `/etc/fvpn/control.json`
 
@@ -513,7 +521,7 @@ Carried gap: production payment-provider/webhook setup and provisioning of the A
 
 `full_refund_policy`, `grace_seconds`, `trial_max_seconds` and `billing_lease_seconds` in this example are owner decisions, not compiled defaults. [Prices, plans, and billing entitlements](calibration.md#11-prices-plans-and-billing-entitlements-51-9-21) names each one. `full_refund_policy` is `revoke_original_period` or `keep_original_period`; this example keeps `revoke_original_period`. Calibration's `test only` status means the repository example is not a silent default, and it leaves this choice in place. `grace_seconds` `259200` is Ted's `待決策` choice, the same duration as `72 * time.Hour` in `entitlement.TestConfig`; the accepted range is `0..31622400` seconds and `0` disables grace. `trial_max_seconds` `0` disables trials and is Ted's `待決策` choice for this production example. The [repository inventory](#2-repository-test-only-inventory-and-production-replacements-1-agentsmd-1-3-8) lists the TEST ONLY durations in `docs/members/config.example.json`, which are a different set from this choice. `billing_lease_seconds` `120` is the core team's choice within `1..600`. Calibration marks that setting `test only` because the repository fixture is a placeholder; this example's `120` is the chosen value.
 
-The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. With no `return_urls` the page shows neither billing button, and with no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price` (contract revision 16). Activating a plan does not compare it with the price the payment provider charges for that `provider_price_ref`, so after you activate or change a plan, and after you change a price at the payment provider, run the read-only check:
+The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. If the response contains no return URLs the page hides both billing buttons. With no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price` (contract revision 16). Activating a plan does not compare it with the price the payment provider charges for that `provider_price_ref`, so after you activate or change a plan, and after you change a price at the payment provider, run the read-only check:
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -prices
@@ -738,7 +746,7 @@ Both units repeat the offline settings and file check in `ExecStartPre`.
 Keep `netbird_token_file` private to `fvpn` (mode `0600`) in both domain
 configurations. Each check prints one line per item and exits 1 if any
 fail. The connection check repeats the offline checks and makes read-only
-requests. Both binaries connect to PostgreSQL and read each Stripe price.
+requests. For an accepted database configuration, both binaries test the connection to PostgreSQL. Each also reads the configured Stripe prices.
 Control checks OIDC discovery. The worker reads NetBird groups, fetches
 active threat feeds without storing them and checks release origins.
 A provider failure can leave a service running with affected jobs or
@@ -747,7 +755,7 @@ checkout unavailable. See [the check results](../control/COMPOSITION.md#lifecycl
 Each binary opens its listeners together, then closes them. Control checks
 `public_address`, `agent_address` and `metrics_address`. The worker checks
 `metrics_address`. A running instance can occupy the ports. If startup logs
-`listening address unusable`, check the named setting and address for a
+`listening address unusable`, check the address in the named setting for a
 collision, an unavailable interface or an invalid or privileged port.
 Follow [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
 for installation, daemon reload, enablement and startup. Compare the
@@ -765,7 +773,7 @@ curl -fsS https://vpn.example.com:8443/readyz
 
 Before enrolling any exit node, register the initial node software release (`amd64` + `arm64`) and activate the baseline policy revisions (`release_support`, `fair_use`, `domain_rule_set`, `dns_profile`, `plan`).
 
-Before registration check every `release storage <host>` result in §7.2.
+Before registration check every `release storage` result in §7.2. The worker prints the host name only when it is safe to show.
 The worker sends one `HEAD` per distinct `release_origins` root within
 `fetch_seconds` using the public-address-only download path. Verify the
 files too. A release that fails verification needs a new ID and signature.

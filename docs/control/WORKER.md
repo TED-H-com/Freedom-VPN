@@ -128,13 +128,16 @@ service user to check settings and files offline. In both the nodes and members 
 `netbird_token_file` must point to a file with no group or other permissions.
 
 With the worker stopped, use `-check-connections` to repeat those checks,
-connect to the database once and test the following without changing data.
+test the database connection and run the following checks without changing data.
+Both checks reject remote database hosts without verified TLS. The worker
+checks the database URL again before opening the feed inventory pool.
 Each mode prints one line per check and exits 1 on any failure, 0 otherwise.
 The count explains which jobs can fail even when the worker starts.
 
 - Read NetBird groups with the credentials from `members_config_file` and
-  `nodes_config_file`. Matching server, account and token file need one
-  read. Failed reads can delay devices, access and publication.
+  `nodes_config_file`. One read covers both jobs only when the server,
+  deployment, token file and timeout match. Member jobs use 10 seconds
+  and node jobs use `fetch_seconds`. Failed reads can delay devices, access and publication.
 - Read each Stripe price in `price_ids` using `api_key_file`. A bad key or
   mode affects billing jobs. Check individual prices for checkout eligibility.
 - Fetch each active threat feed once using `feed_max_removal_percent` from
@@ -146,8 +149,8 @@ The count explains which jobs can fail even when the worker starts.
   certificate trust and reachability before registering a release. A failed
   verification requires signing again under a new release ID.
 - Open and close `metrics_address`. At startup the worker opens it before
-  dispatch or jobs. `listening address unusable` names the setting, address
-  and reason, including a port already in use.
+  dispatch or jobs. `listening address unusable` names the setting and
+  reason, including a port already in use. Unsafe addresses are omitted.
 
 NetBird writes and the presence of each release’s files remain unchecked.
 See [connection checks](COMPOSITION.md#lifecycle-and-responsibilities).

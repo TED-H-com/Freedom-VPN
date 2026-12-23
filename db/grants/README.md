@@ -32,8 +32,8 @@ runtime role can reach:
 ```text
 current_database="fvpn"
 runtime grants applied
-fvpn_control tables=86
-fvpn_worker tables=74
+fvpn_control tables=87
+fvpn_worker tables=75
 fvpn_recovery tables=27
 fvpn_retention tables=0
 fvpn_backup pg_read_all_data=true
@@ -46,7 +46,8 @@ statement to run on standard error, and logical exports as `fvpn_backup` cannot 
 the tables until it is in place. The runtime grants themselves were applied, so the
 command still exits 0; read that line rather than the exit status.
 
-Before it runs the file, the command reads which migrations the database records.
+The command holds the migration advisory lock from the migration-state
+check through commit.
 While any of this release's migrations is pending, it changes no grant and says to
 run `fvpn-migrate up` first, because the file is written for the schema they make.
 When the database records a migration newer than this release carries, it changes
@@ -67,7 +68,8 @@ it first revokes every table, sequence and function privilege the roles hold in
 the public schema, so it also removes the staging grants, and then grants the same
 set again. Run it after each migration run, because a new table gets no runtime
 privilege until then. `psql "$MIGRATOR_DSN" --single-transaction -v ON_ERROR_STOP=1
--f db/grants/runtime.sql` is equivalent.
+-f db/grants/runtime.sql` applies the same SQL but skips the migration-state
+check and advisory lock. Use `fvpn-migrate grants` after `fvpn-migrate up`.
 
 ## What each role gets
 

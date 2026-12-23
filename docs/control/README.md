@@ -255,8 +255,9 @@ nodes and monitoring separately. Each mode reports one line per check and
 exits 1 on any failure, 0 otherwise. A Stripe failure can leave control
 running with checkouts or the billing portal unavailable.
 
-At startup `listening address unusable` names the setting, address and
-reason. Check the host and port, local interfaces, address family, ports
+Both checks reject a remote database host without verified TLS before
+connecting. At startup `listening address unusable` names the setting and
+reason and includes the address only when safe. Check the host and port, local interfaces, address family, ports
 below 1024 and collisions with another listener or a running service.
 See [connection checks](COMPOSITION.md#lifecycle-and-responsibilities).
 

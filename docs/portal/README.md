@@ -29,9 +29,9 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 - **Compile-time safety:** `apiClient.callOperation({ method, path, pathParams, query, body })` extracts allowed paths, path parameters, query parameters, request body, and response body directly from `paths` and `operations` in `@contracts/schema`. Passing an unknown path or wrong request body is a TypeScript compile error.
 - **Session cookies:** All requests send `credentials: 'include'`.
 - **CSRF protection:** Unsafe methods (`POST`, `PATCH`, `PUT`, `DELETE`) attach `X-CSRF-Token` from the session check’s response header unless a readable `__Host-fvpn-csrf` cookie supplies it first. Safe `GET` requests never attach `X-CSRF-Token`.
-- **Idempotency (`§14.5`):** Mutating methods automatically attach a UUID `Idempotency-Key` scoped to the logical user action so retries reuse the same key. A command sent without an explicit action id keeps its key only until control answers: a 2xx answer or a refusal (any 4xx except 408 and 429) ends it, so the next click on the same route, such as resuming a member after suspending them or adding a second grant, gets a new key instead of `409 IDEMPOTENCY_CONFLICT` or a replay of the first command. No answer, 408, 429 or 5xx keeps the key so a retry replays the first command (`answerEndsAction` in `src/api/client.ts`, tests `TestAPI02_*` in `src/api/__tests__/api_client.test.tsx`). Saves that send an `If-Match` version (node settings, member settings, fleet settings and policy activation) build their action id from that version and what they send, so a retry after no answer replays the first request and a different change gets a new key; re-authorizing a device keeps a fresh key per click (tests `TestNODE03_ANodeSettingsSaveWithNoAnswerReplaysItsKey`, `TestD057_AMemberSettingsSaveWithNoAnswerReplaysItsKey`, `Test18_AFleetSettingsSaveWithNoAnswerReplaysItsKey` and `TestPolicy_AnActivationWithNoAnswerReplaysItsKey` in `src/pages/__tests__/unreachable_server.test.tsx`).
-- **No answer:** A request that gets no answer (the network failed, the server is down or a proxy dropped the connection) rejects with `NetworkError` from `src/api/errors.ts` and keeps its idempotency key; a request the caller cancelled stays cancelled. `ApiErrorAlert` names no answer, or any other failure that is not the server's own answer, in the chosen language (`api.error.unreachable`, `api.error.unexpected`), keeps the browser's own text under the technical details, and shows a reference only when the server sent one. A sign-in check with no answer, or one the server failed, says it could not check the sign-in and offers a retry instead of asking the reader to sign in; only a refused check (401) asks for a sign-in (`RoleGuard.tsx`). A sign-out that did not finish says the reader is still signed in (`AppLayout.tsx`). The settings and getting-started pages show a failed load with a retry instead of an empty page or a loading line that never ends, and the groups form keeps its key after no answer so a second press replays the first request (tests `Test18_*` and `TestAUTH01_*` in `src/pages/__tests__/unreachable_server.test.tsx`).
-- **Update batch reads:** An update batch the portal could not read leaves what it would have shown unknown, and the page says so with a retry. The node page marks the policy evidence as not loaded rather than not reported, the overview shows the update attention count as unknown rather than counting nodes still off their desired release, and the fleet updates page, with no batch named, says it could not check whether an update is already running while lookup by batch ID still works. The node page names the update state in words (`updateStateLabel`), as the fleet updates page does (tests in `src/pages/__tests__/update_batch_read_failures.test.tsx`). When the node read works and no node names a batch, the fleet updates page says that no update is running and how to start one, rather than leaving the space under the batch lookup empty (`TestUPD_NoRunningUpdateSaysSo_<locale>` in `src/pages/__tests__/admin_fleet_updates.test.tsx`).
+- **Idempotency (`§14.5`):** Mutating methods automatically attach a UUID `Idempotency-Key` scoped to the logical user action so retries reuse the same key. A command sent without an explicit action id keeps its key only until control answers: a valid 2xx response or a refusal (any 4xx except 408 and 429) ends it, so the next click on the same route, such as resuming a member after suspending them or adding a second grant, gets a new key instead of `409 IDEMPOTENCY_CONFLICT` or a replay of the first command. A lost or malformed response, including a 202 without a usable operation or batch receipt, or a 408, 429 or 5xx keeps the key so a retry replays the first command (`answerEndsAction` in `src/api/client.ts`, tests `TestAPI02_*` in `src/api/__tests__/api_client.test.tsx`). Saves that send an `If-Match` version (node settings, member settings, fleet settings and policy activation) build their action id from that version and what they send, so a retry after no answer replays the first request and a different change gets a new key; re-authorizing a device keeps a fresh key per click (tests `TestNODE03_ANodeSettingsSaveWithNoAnswerReplaysItsKey`, `TestD057_AMemberSettingsSaveWithNoAnswerReplaysItsKey`, `Test18_AFleetSettingsSaveWithNoAnswerReplaysItsKey` and `TestPolicy_AnActivationWithNoAnswerReplaysItsKey` in `src/pages/__tests__/unreachable_server.test.tsx`).
+- **No answer:** A request that gets no answer (the network failed, the server is down or a proxy dropped the connection) rejects with `NetworkError` from `src/api/errors.ts` and keeps its idempotency key; a request the caller cancelled stays cancelled. `ApiErrorAlert` names no answer, or any other failure that is not the server's own answer, in the chosen language (`api.error.unreachable`, `api.error.unexpected`), keeps the browser's own text under the technical details, and shows a reference only when the server sent one. A sign-in check with no answer, or one the server failed, says it could not check the sign-in and offers a retry instead of asking the reader to sign in; a refused check (401) asks for a sign-in, as does a member page with only an administrator session (`RoleGuard.tsx`). A sign-out that did not finish says the reader is still signed in (`AppLayout.tsx`). The settings and getting-started pages show a failed load with a retry instead of an empty page or a loading line that never ends, and the groups form keeps its key after no answer so a second press replays the first request (tests `Test18_*` and `TestAUTH01_*` in `src/pages/__tests__/unreachable_server.test.tsx`).
+- **Update batch reads:** An update batch the portal could not read leaves what it would have shown unknown, and the page says so with a retry. The node page marks the policy evidence as not loaded rather than not reported, the overview shows the update attention count as unknown rather than counting nodes still off their desired release, and the fleet updates page, with no batch named, says it could not check whether an update is already running while lookup by batch ID still works. The node page names the update state in words (`updateStateLabel`), as the fleet updates page does (tests in `src/pages/__tests__/update_batch_read_failures.test.tsx`). When the complete node list has no eligible node naming a batch, the fleet updates page says that no update is running and how to start one, rather than leaving the space under the batch lookup empty (`TestUPD_NoRunningUpdateSaysSo_<locale>` in `src/pages/__tests__/admin_fleet_updates.test.tsx`).
 - **Setup guide:** The member getting started page gives each system its own four steps (install, point the app at this service, sign in, choose an exit), taken from the official NetBird apps' screens that `docs/poc/G1-app-checklist.md` lists as not yet tested on real devices, and links to NetBird's own install page for that system. It starts on the system the browser runs on (`systemFromBrowser` in `src/lib/memberSystem.ts`; an iPad that names itself a Mac counts as iOS, and ChromeOS or an unknown browser picks nothing and asks), and says it picked it. Linux also shows `netbird up --management-url` with the operator's address, quoted for the shell only when the address needs it. The Android Private DNS note shows only for Android (tests `TestMEM01_*` in `src/pages/__tests__/member_getting_started.test.tsx`).
 - **Getting help:** Where a member screen says to get help (the help next step, a next step the page cannot show, the billing page when it offers nothing to pay, a device waiting for an operator to authorize it again, a member change that failed, a server failure or an error code the portal does not know, an answer it cannot read, and a screen that stopped working), it names the operator's `support_email` from `GET /member/me` as a mail link, or says to ask the team that runs the service when there is none (`MemberSupportContact` in `src/components/common/MemberSupportContact.tsx`). The link is made only for a plain address, with the characters that would start a mail link's own fields kept inside the address (`mailtoHref` in `src/lib/mailto.ts`); any other address is shown as text (tests `TestMEM01_*` in `src/pages/__tests__/member_support_contact.test.tsx`). Error messages say to ask for help only for those failures (`errorAsksForHelp` in `src/api/errors.ts`); a refusal says what to change and a busy or unreachable server says when to try again, so neither carries the line, and the admin console never does (`src/pages/__tests__/member_error_help.test.tsx`). The help line reads `GET /member/me` only when nothing has been read yet, so a help line shown because that read failed does not start it again.
 - **Failed loads:** A page whose main read failed keeps its heading (`PageLoadFailed`), so the reader still knows where they are, and every failed read offers a retry when reading again could help: no answer, a server failure, a busy server (408, 429) or an answer the server marked as retryable (`retryCanHelp` and `loadRetry` in `src/lib/loadRetry.ts`). A refusal or a missing record would answer the same way again, so it offers none (tests in `src/pages/__tests__/page_load_failures.test.tsx`).
@@ -46,6 +46,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 - `src/mocks/handlers.ts` serves responses derived from those fixtures so mock responses cannot drift from `contracts/openapi.yaml`.
 - `src/mocks/__tests__/contract_examples.test.ts` verifies every imported example's required keys, decimal-string fields (`^(0|[1-9][0-9]*)$`), UTC RFC 3339 timestamps ending in `Z`, and enum values against the generated union members.
 - Control does not serve the production bundle; the HTTPS front does, so the front must also send the browser protections control sends on `/api/v1/*` and `/auth/*`. `nginx/portal-headers.conf` holds those lines: a Content-Security-Policy that lets the page load only its own scripts, styles, images, fonts and API, refuses `<object>`, other base addresses and forms to other sites, and refuses framing by any site (`frame-ancestors 'none'`), plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Strict-Transport-Security: max-age=31536000`, the values control uses. The front includes the file in each location that serves portal files, not at server level, because nginx drops inherited `add_header` lines in a location that sets its own and the control routes already carry control's headers. `e2e/front-headers.test.mjs` (run by `npm test`) checks that the file holds only `add_header ... always;` lines with exactly that policy and no `'unsafe-inline'`, `'unsafe-eval'`, `data:` or wildcard source, and that `index.html` and the production sources need nothing the policy refuses: no inline script, style or handler, no HTML written from strings, no `eval` or `new Function`, no stylesheet `url()` or `@import`, and no imported image or font that Vite could turn into a `data:` address. `e2e/dev-stack.mjs` serves the bundle with the same lines (read through `e2e/front-headers.mjs`), and `TestSEC01_PortalPagesLoadUnderTheFrontsBrowserProtections` in `e2e/portal.spec.ts` opens a member page and two admin pages under them and fails on any refusal the browser reports.
+- The nginx example discards this server’s error log because it can expose sign-in codes and client addresses. Check the access log for the server name, request method, response status and upstream status. Connection and TLS error details are unavailable there.
 - `nginx/portal-site.conf` is the whole HTTPS front server block: the control routes proxied unchanged, as in the first-deployment guide, and three locations for portal files that each include the header file. `index.html` and every page address answer with `Cache-Control: no-cache`, so a browser asks again on each visit and picks up a new release's file names. Files under `/assets/` are named by Vite after their content, so they answer with `Cache-Control: public, max-age=31536000, immutable`, and a missing one is a 404 rather than `index.html`: a page left open from an older release then fails plainly instead of loading HTML as a script. The keep line has no `always`, so that 404 is never kept. `e2e/front-site.test.mjs` reads the server block the way nginx picks a location and follows `try_files`, and checks the proxy location, the headers and caching of each answer, the 404 for a missing built file, the log format, and that nothing in `vite.config.ts` or `public/` puts an unrenamed file under `/assets/`. `e2e/dev-stack.mjs` answers portal paths through the same reading of the file (`e2e/front-site.mjs`), and `TestPortalFront_UpgradedPortalIsFetchedAgainAndOldFilesFailPlainly` in `e2e/portal.spec.ts` checks the built page, its files and a missing file against the live stack.
 - `index.html` holds a `<noscript>` message in both portal languages, each paragraph marked with its `lang`, so a browser with JavaScript turned off says to turn it on and reload instead of showing an empty page. `e2e/index-page.test.mjs` checks the message, and `TestPortalFront_PortalWithoutScriptsSaysToTurnThemOn` in `e2e/portal.spec.ts` loads a page with scripts off against the live stack.
 
@@ -56,6 +57,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
 - Moving to another page, by the side menu or a link inside a page, puts focus on the main region (`#main-content`), so a keyboard or screen reader user starts at the new page instead of on a link that is no longer what they read. The first page, the start address that only sends the reader on, and a language switch leave focus where it was (`AppLayout.tsx`; tests `Test18_*` in `src/pages/__tests__/focus_on_navigation.test.tsx`). The main region draws no focus ring, since it is not a control.
 - Every table says what it lists: screens draw tables through `TableRegion` (`src/components/common/TableRegion.tsx`), which names the table after its page or section heading, so a screen reader announces the list instead of a bare table. A table wider than the screen scrolls sideways inside a region with the same name that takes keyboard focus, so a reader without a mouse can reach it with Tab and scroll it with the arrow keys; a table that fits adds no stop to the Tab order. `Test18_EveryTableTheScreensDrawIsATableRegion` in `src/components/common/__tests__/table_region.test.tsx` fails when a screen draws a table or a `table-wrapper` box of its own.
 - Every dialog that asks for a decision is a real modal: screens draw it through `ModalDialog` (`src/components/common/ModalDialog.tsx`), which opens it in the browser's top layer so the page behind cannot be reached, moves focus to the first control inside it (or the reason field, where the dialog asks for one), and puts focus back on the control that opened it when it closes. Escape closes a dialog only where closing is a safe answer, as in the re-authorize and policy activation questions while nothing is being sent; the edit conflict dialog stays open until the record is reloaded. `Test18_EveryDialogTheScreensDrawIsAModalDialog` in `src/components/common/__tests__/modal_dialog.test.tsx` fails when a screen draws a `<dialog>`, a `role="dialog"` box or a backdrop of its own. Because the page behind an open dialog cannot be read, an error from the dialog's own action shows inside the dialog, and on the card once the dialog closes (`Test18_AnActivationErrorShowsInsideItsDialog` in `src/pages/__tests__/unreachable_server.test.tsx`).
+- Moving between the member and administrator areas reloads the document and checks the [destination role’s session and CSRF token](AUTH.md#2-session-bootstrap-get-authsession).
 - The start address (`/`) waits for the sign-in check, then sends a signed-in administrator to `/admin` and everyone else to `/member`, so a member who opens the bare address signs in as a member instead of reaching the administrator sign-in, which control refuses without the administrator claim. Its session check asks for the member session (`sessionRoleForPath` in `src/api/auth.ts`): with one role signed in control answers with that role whatever is asked, and with both it would refuse a check that names neither. Administrators sign in from `/admin` (tests `TestAUTH01_*` in `src/pages/__tests__/start_address.test.tsx`).
 - An address the portal has no page for shows `NotFoundPage` (`src/pages/common/NotFoundPage.tsx`), which says the page was not found and links back to the start page, instead of an empty frame (tests `Test18_*` in `src/pages/__tests__/page_titles.test.tsx`).
 - A sign-in that control refuses lands on `/sign-in-problem` (`SignInProblemPage.tsx`), which needs no sign-in to read. It says in the chosen language why the sign-in did not go through (cancelled or expired, not an administrator, no second factor for an administrator, too many sign-ins, a closed account, or a server problem), shows control's request ID as the reference, and offers the one step that can help: sign in again, the member pages, or where to ask for help. Control sends a navigating browser there instead of showing its error envelope; the reasons are listed in [AUTH.md](AUTH.md#refused-sign-ins) (tests `TestAUTH01_*` in `src/pages/__tests__/sign_in_problem.test.tsx`).
@@ -111,6 +113,7 @@ Per `AGENTS.md` §2 and Project Spec §18.4, the Portal is an untrusted browser 
     2. `null`: `尚無回報紀錄` / `No report yet` (`node-usage-outbox-null`).
     3. Object (`NodeUsageOutbox`): unacked count / bytes (`unacked_event_count` / `unacked_payload_bytes`), acked-through / last durable seq (`central_acked_through` / `last_durable_event_seq`), oldest unacked age computed relative to `observed_at`, archive bytes (`acked_archive_bytes`), and `observed_at` (`node-usage-outbox-values`).
 - **A new enrollment code (`AdminAddNodePage.tsx`, `POST /api/v1/admin/enrollments`):**
+  - Requesting another code immediately clears the previous code and its copy confirmation. If a retry returns an existing enrollment without its code, choose `查看啟用狀態` / `View enrollment status`. Revoke the unused code before creating a replacement.
   - The panel says the code is shown only this once and takes focus when it appears. Its link reads "Hide the code and show its status" and hides the code before opening the enrollment. The copy button says copied only when the browser wrote the code to the clipboard; a missing or refused clipboard shows `copy-enrollment-token-failed`, which says to select the code and copy it by hand, and the code stays on screen (`useCopyText` in `src/lib/copyText.ts`; tests `TestAT06_*` in `src/pages/__tests__/admin_enrollment_code_banner.test.tsx`). The member getting started page copies the server address the same way (`copy-mgmt-url-failed`).
 - **Revoking an unused enrollment (`AdminEnrollmentDetailPage.tsx`, `POST /api/v1/admin/enrollments/{enrollment_id}/revoke`):**
   - The button opens a panel that says the install command stops working and the step cannot be undone, and asks for the operator's reason (saved in the audit log, spaces alone do not count); only `{reason}` is sent. A refusal shows in `enrollment-revoke-error` and keeps the panel and the typed reason. The page shows when the enrollment was used or revoked, and a missing planned name or region as none (tests `TestENR01_*` and `TestENR02_*` in `src/pages/__tests__/admin_enrollment_revoke.test.tsx`).
@@ -380,7 +383,10 @@ in `src/pages/__tests__/admin_node_list_groups.test.tsx` cover both languages.
 
 ### 9g. Registered releases (§18.1, UPD02)
 
-The release and update page lists every registered release under
+When control accepts registration with a `202`, the page follows verification
+to success or failure and refreshes the release list. Acceptance alone does
+not confirm registration. Use `載入更多版本` / `Load more releases` when
+only part of the list is shown. The page lists the releases it has read under
 `已登錄的版本` / `Registered releases`, in the order control returns them, with
 its version and sequence, a fleet default badge on the fleet default, its
 architectures (`x86 64 位元, ARM 64 位元` / `x86 64-bit, ARM 64-bit`), its
@@ -519,8 +525,10 @@ operation in the log, so its row offers none. `TestENT01_*` in
 Control stores a node's name, region or notes at once and answers `200`, so
 the node has nothing to apply; the page says `已儲存。…` / `Saved. …`
 (`node-saved-banner`). A group or capacity change gets a new configuration
-generation and a `node.update` operation (`202`). The page follows that
-operation in the progress panel: `已儲存，等待套用` / `Saved, waiting to apply`
+generation and a `node.update` operation (`202`). Publication waits for
+the refreshed node and its own `ETag`. The selected groups keep their UUIDs
+even if a different group uses one of those UUIDs as its code.
+The page follows the operation in the progress panel: `已儲存，等待套用` / `Saved, waiting to apply`
 with both generations until the node reports the new one applied, then
 `已套用` / `Applied` with the time control confirmed it (`確認時間：` /
 `Confirmed at`). Every admin progress panel shows that time for a finished
@@ -581,7 +589,8 @@ and opens the member list filtered to each (`?entitlement_state=suspended`,
 `?entitlement_state=expired`). The member list keeps its access state filter
 in the address, ignores a state it does not know, and starts again from the
 first page when the filter changes, since a page token belongs to the filter
-it was made for. `TestMEM01_*` in
+it was made for. Control filters by effective entitlement at one instant
+before it limits each page. `TestMEM01_*` in
 `src/pages/__tests__/admin_member_filters.test.tsx` cover both languages.
 
 ### 9v. Fleet update targets by state (§18.1, §18.3, UPD02)
@@ -711,9 +720,10 @@ not a filter that cannot be bypassed.
 
 ### 9zd. What one update reaches and keeps (§13.1, §13.12, UPD01, UPD03)
 
-Before the operator presses Update all nodes, the release and update page says
-how many nodes the update reaches now: every node that is not revoked or
-retired, counted from the node list. It says that nodes that are offline, not
+The release and update page counts every node except those revoked or
+retired. If the list is incomplete, choose `載入更多節點` / `Load more nodes`
+to finish the count and find the current batch before pressing `Update all nodes`.
+It says that nodes that are offline, not
 published or still enrolling are included and update when they connect or
 finish enrolling, and that a node added later gets the release on its first
 sync without being counted in this update. It also says that an update changes
@@ -723,6 +733,10 @@ generation: it sends the generation it read with the release list, and when
 another update has moved the fleet on, control refuses the request with a
 state conflict and the page reads the release list again. The mock refuses an
 older generation and moves the fleet generation on by one, as control does.
+If the answer is lost, retry on the same page with the same release and
+reason. The portal replays the original generation, request body and key
+even after a refresh of the list. Changing the release or reason starts a
+different command with its own key.
 `TestUPD01_UpdateAllNodesCountsEveryNodeNotRevokedOrRetired_*`,
 `TestUPD03_UpdateAllNodesSaysWhatAnUpdateKeeps_*`,
 `TestUPD01_AnUnreadableNodeListSaysTheNodesCannotBeCounted_*`,
@@ -741,9 +755,10 @@ reinstall the form leaves out the name, region and groups, says that the node
 keeps them and its history and stays disabled after it enrolls again until it
 is published on its node page, and sends only the node, the delivery, the
 validity and any notes. A link to a node that is not revoked says so and sets
-the form for a new node. While the node list cannot be read, the node from the
-link stays chosen and the form cannot be sent until it is read or the operator
-chooses a new node. The code's validity can be from 1 minute to 720 hours
+the form for a new node. When a partial list of revoked nodes omits the
+linked node, the page looks it up directly. While the target is unknown,
+the link stays selected and the form cannot be sent until the lookup
+succeeds or the operator chooses another target. The code's validity can be from 1 minute to 720 hours
 (30 days), as the API allows; a value outside that is refused in words instead
 of being quietly changed, and an empty field leaves the default for the
 delivery to control. The mock refuses a reinstall for an unknown node, a
@@ -769,7 +784,9 @@ an update reaches every node that is not revoked or retired, and each such
 node names the batch of its current update job. A revoked or retired node
 keeps naming the batch it last ran, so both pages leave it out, and when the
 nodes name several batches, each is read and the one created last is the
-current update. With no such node naming a batch, the overview counts the
+current update. The release and update page waits for the complete node
+list before it reports that no batch was found. The overview marks partial
+counts separately. With no such node naming a batch, the overview counts the
 nodes an update reaches that are not on their desired release, and the page
 says that no update is running. When the node list or one of the batches
 cannot be read, the overview says the count is unknown and the page says it
@@ -925,12 +942,18 @@ closed account shows neither explanation, since it offers neither step.
 Each row of a member whose account is open also offers "Give access",
 whether or not the member is suspended, and names its member for a screen
 reader. The row's dialog names the member by ID and email address and says
-what a grant does, in the member page's words (section 9zn). The end field
-starts 14 days ahead in UTC, as on the member page, and shows the typed time
-on the operator's own clock. Nothing is sent until the end is a UTC time in
+what a grant does, in the member page's words (section 9zn). If the member
+has no plan, both the dialog and the member page require
+`本次授權的方案版本` / `Plan revision for this grant`. Choose a revision
+even if there is only one. Use `載入更多方案` / `Load more plans` when needed.
+If there are none, create a plan revision first. A new grant after withdrawal
+gets a new request key even if its terms match the earlier grant.
+
+The end field starts 14 days ahead in UTC, as on the member page, and shows
+the typed time on the operator's own clock. Nothing is sent until the end is a UTC time in
 the form `2027-01-31T00:00:00Z` and the operator has typed a reason; the
 dialog says which one is missing next to its field. "Give access until then"
-sends the grant with its end and reason; "Cancel" or Escape closes the
+sends the grant with its end, reason and any selected plan revision. "Cancel" or Escape closes the
 dialog without sending anything and puts focus back on the row's button. For
 a suspended member, the dialog says that the grant gives exit access only
 after an administrator resumes them, and only until its end time. When
@@ -962,15 +985,26 @@ languages.
 
 ### 9zq. Fixing a false block from the domain check (§12.5, §18.1, DNS01)
 
-The DNS page's domain check offers the fix the priority order allows. When
-no rule in use matches and a threat feed is enabled, a feed may still block
-the domain on the resolvers, so the check offers `允許這個網域` / `Allow this
-domain`. The button fills the add-rule form with an allow rule for the exact
+`依啟用中的 DNS 設定檔檢查網域` / `Check a domain against the active DNS profile`
+uses matching rules from every rule set revision the active profile references
+and only the threat feeds it names. A first draft is never active. If the
+profile or a referenced revision is unavailable, the result is unknown.
+If a feed lacks current approval or a usable copy, the page shows the
+configured rules and warns that the resolver result is unknown.
+
+When no rule matches and the profile uses a threat feed, a resolver may
+still block the domain. If the profile uses the editable set’s active
+revision and no pending change already answers the question, the check
+offers `允許這個網域` / `Allow this domain`.
+The button fills the add-rule form with an allow rule for the exact
 name checked, with subdomains off, and moves to the reason field; nothing is
 sent until the operator gives a reason and adds the rule, which lands in the
-revision waiting to be published. When that waiting revision answers the
-domain differently from the rules in use, the check says which rule and
-revision will change the answer, and offers no second rule. When a block rule
+revision waiting to be published. Publish the rule set, activate a DNS
+profile revision that references it and check that each node applied it.
+Publishing the rule set alone leaves the active profile unchanged.
+When the waiting revision answers the domain differently, the check
+identifies the rule and revision that would change the answer and
+offers no second rule. When a block rule
 in use matches, the check says that an allow rule cannot override it and
 names the block rule. With no threat feed enabled there is nothing to fix and
 no button. `TestDNS01_*` in `src/pages/__tests__/admin_dns_policy.test.tsx`
@@ -979,13 +1013,14 @@ cover both languages.
 ### 9zr. Removing a domain rule (§12.5, §18.1, DNS01)
 
 Each rule the next revision builds on has a `移除` / `Remove` button: the
-rules waiting to be published when a revision waits, otherwise the rules in
-use. The button asks first, names the rule, says that the resolvers keep
-using it until the revision is published, and sends nothing until the
-operator gives a reason. It then creates a new waiting revision without the
-rule, and control's refusal shows inside the dialog with the reason kept.
+rules waiting to be published when a revision waits, otherwise those in
+`已啟用的規則集（{count}）` / `Active rule set ({count})`. The button asks
+first, names the rule and explains how to update a profile that uses it.
+The operator must give a reason before the portal requests a new revision
+without the rule. If control refuses, the dialog shows the error and keeps
+the reason.
 The domain check (section 9zq) offers `移除這條封鎖規則` / `Remove this block
-rule` beside a block rule that wins, and says when the waiting revision no
+rule` only for a winning block in the editable set, and says when the waiting revision no
 longer has a rule for the domain. `TestDNS01_*` in
 `src/pages/__tests__/admin_dns_policy.test.tsx` cover both languages.
 
@@ -1116,13 +1151,13 @@ languages.
 ### 9zz. The device list names each device's member (§18.1, MEM01)
 
 The "Member Devices" page's `所屬會員` / `Member` column names each
-device's member by their name, or by their email when they gave no name, or
-says `未提供名稱` / `No name given` when they gave neither. The member ID
-stays under the name, and the name opens the member's page. Until the member
-record is read, or if reading it fails, the column shows the member ID alone,
-which still opens the member's page. The column reads the same member record
-the member page reads, so each member is read once however many devices they
-have. `TestMEM01_DeviceListNamesEachDevicesMember_*` and
+device's member using `member_display_name`. An explicitly cleared name
+shows `未提供名稱` / `No name given` without a separate member read.
+Only older responses that omit the field need a member lookup, shared
+across that member’s devices. This lookup can fall back to the member’s
+email or the same missing-name label. The member ID stays under the name,
+and the name opens the member’s page. While a lookup is pending or if it
+fails, the ID alone opens that page. `TestMEM01_DeviceListNamesEachDevicesMember_*` and
 `TestMEM01_DeviceListNamesAMemberWithNoNameByEmailOrInWords_*` in
 `src/pages/__tests__/admin_device_grant_words.test.tsx` cover both languages.
 
@@ -1162,7 +1197,8 @@ the portal reads every page of the member list first and says
 - The member list cannot be read: the error is shown and the list is left as
   it is.
 
-Typed text never reaches control as a member ID.
+A late search result or error cannot replace a newer filter.
+Typed search text never reaches control as a member ID.
 `TestMEM01_DeviceListFindsAMemberByNameOrEmail_*`,
 `TestMEM01_DeviceListMemberFilterOffersAChoiceOrSaysNoneMatch_*`,
 `TestMEM01_DeviceListMemberFilterSaysWhenItReadOnlyPartOfTheList_*` and
@@ -1524,8 +1560,17 @@ and `admin-overview-members-cut-short`). The same reader fills the group
 pickers (add node, node detail, member detail, fair-use), the release pickers
 (fleet updates, DNS release support) and the policy definitions behind the
 fair-use and DNS pages, so a group, release or policy on a later page is
-offered too. The member exit list (`/member/exits`) reads every page the same
-way, so an exit on a later page can still be picked. The operator still browses nodes, members, groups, devices, audit events
+offered too. After this initial read, the add node page offers
+`載入更多群組` / `Load more groups`. Fleet updates offers
+`載入更多節點` / `Load more nodes` and `載入更多版本` / `Load more releases`.
+A failed page can be retried. On a repeated cursor, `重試` / `Retry`
+starts the list again. On member detail, enter the exact `群組代碼` /
+`Group code` and choose `查找群組` / `Find group` to look beyond a partial list.
+
+The member exit list (`/member/exits`) follows the same initial bounds.
+Control orders pages by region, display name and exit ID. The portal
+shows exits from later pages but has no continuation button beyond that read.
+The operator still browses nodes, members, groups, devices, audit events
 and update targets one page at a time. Node and member searches also read
 across pages within the selected filters. See the [request counts](../control/AUTH.md)
 for region choices, update discovery and retry checks. `src/lib/__tests__/all_pages.test.ts` and

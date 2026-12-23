@@ -48,10 +48,10 @@ The node/desired-state/lease owners must adopt these helpers in their follow-ups
 
 | Operation ID | Contract route | Behavior |
 |---|---|---|
-| `ListMembers` | `GET /admin/members` | Admin page, entitlement-state filter and filter-bound cursor; usage from the usage service, with `fair_use_tier_index` from the stored fair-use state. |
+| `ListMembers` | `GET /admin/members` | Admin page with a filter-bound cursor. Control filters by effective entitlement before applying the limit, using one evaluation time and database snapshot per page. Usage from the usage service, with `fair_use_tier_index` from the stored fair-use state. |
 | `GetMember` | `GET /admin/members/{member_id}` | Admin detail, finite grants, subscription reconciliation and strong ETag; usage as in the list. |
 | `UpdateMember` | `PATCH /admin/members/{member_id}` | If-Match under the member lock; metadata 200, changed service rights 202. |
-| `CreateMemberGrant` | `POST /admin/members/{member_id}/grants` | Explicit finite, reasoned grant; 202 operation. |
+| `CreateMemberGrant` | `POST /admin/members/{member_id}/grants` | Explicit finite, reasoned grant. Supply `plan_revision_id` when the member has no plan. Returns a 202 operation. |
 | `RevokeMemberGrant` | `POST /admin/members/{member_id}/grants/{grant_id}/revoke` | Admin session, CSRF, required reason and `Idempotency-Key`; 202 `member.grant_revoke` receipt. |
 | `ListAdminDevices` | `GET /admin/devices` | Admin page of every member device. Opaque cursor, stable ascending (`member_id`, `device_id`), limit default 50 maximum 100. Optional `member_id`, `authorization_unconfirmed`, and `status` select the page and do not change the order. |
 | `AuthorizeMemberDevice` | `POST /admin/members/{member_id}/devices/{device_id}/authorize` | Admin session, CSRF, `Idempotency-Key`, no body. 202 `member.device_authorize`. Re-grants a fenced device and authorizes an ordinary pending device. |
@@ -97,8 +97,9 @@ retries the webhook event while the provider is unavailable (#682).
 `price_ids` allowlist that `createCheckoutSession` uses, so every listed
 `plan_id` checks out and no other plan does; a plan whose stored price it cannot
 read is left out, and the provider's price reference is never shown.
-`checkout.return_urls` is the first 16 configured `return_urls`, the exact
-allowlist both session endpoints accept. The list says what the server accepts,
+`checkout.return_urls` contains the complete `return_urls` allowlist both
+session endpoints accept. Configure 1–16 HTTPS URLs of at most 2,048 bytes
+each, without credentials or fragments. The list says what the server accepts,
 not what this member may do: the open-subscription refusal above still applies.
 `TestMEM01_OfferListsExactlyWhatCheckoutAccepts` in
 `internal/billing/offer_integration_test.go` checks the offer against checkout
@@ -283,13 +284,17 @@ is the same kind of overlap. Both are returned to the dispatcher for retry and
 do not call `failOperations`, so the operation's `netbird` step stays `pending`
 or `running`. NetBird HTTP errors, invalid state, and database errors other than
 that conflict still mark the step `failed` with `DEPENDENCY_UNAVAILABLE`.
-Discovery emits `device.authorize` and `identity_binding.rejected` once per
-decision transition: the first time an unmapped peer or user is seen, and again
-only when the reason changes. The last reason is stored per peer and per
+Discovery saves verified connections for known authorized devices before
+trying to admit new peers. A failed admission can be retried without losing
+those observations. Discovery audits a refusal (`device.authorize` or
+`identity_binding.rejected`) on the first denial and when the decision changes,
+including for mapped peers that remain ineligible. Explicit administrator
+attempts are audited every time. The last reason is stored per peer and per
 external user in `external_bindings` under kind `discovery_decision`; a later
-pass with the same set adds no denial row. Admission replaces that stored
-reason, so the same denial audits again if it returns. The counter still
-increments on every pass. An unmapped peer has no domain row, so those audits
+pass with the same decision adds no denial row. Successful discovery
+admission clears that decision in the same transaction. If the denial
+recurs, discovery records it again. The counter still increments on
+every pass. An unmapped peer has no domain row, so those audits
 stay on `fleet_config:00000000-0000-0000-0000-000000000001`.
 
 The reversible key is in `resource_type`; the resource UUID derives from the

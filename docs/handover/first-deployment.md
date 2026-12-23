@@ -188,7 +188,7 @@ runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/pos
 
 `fvpn-migrate` takes `up`, `status` or `grants`, and it reads `FVPN_DATABASE_URL`. `grants` runs `db/grants/runtime.sql` in one transaction and prints the number of tables each runtime role can reach; a missing role rolls it back and is named in the error. Its last line, `fvpn_backup pg_read_all_data=true`, confirms the runbook's one-time `GRANT pg_read_all_data TO fvpn_backup`, which the cluster administrator runs with the roles because the schema owner cannot grant a predefined role; `false` comes with a warning naming that statement (#604).
 
-`fvpn-migrate -h` prints usage and exits 0. Apply through `00202`. On failure, `up` identifies the migration, the database refusal and SQLSTATE, what rolled back and which earlier migrations remain applied. A gap below an applied version stops `up`. If `up` or `status` exits 0 with a `note:` about a newer migration, use that release’s binaries. Pending or newer migrations prevent `grants` from changing anything. Check roles for `42704` and run `up` for `42P01` or `42703`. A lost connection at commit is safe to retry. A failed read-back leaves the grants in place. See [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate).
+`fvpn-migrate -h` prints usage and exits 0. Apply all migrations. Check that `00203_reinstall_applied_generation.sql` is included so a reinstall can clear the previous installation’s applied generation. On failure, `up` identifies the migration, the database refusal and SQLSTATE, what rolled back and which earlier migrations remain applied. A gap below an applied version stops `up`. If `up` or `status` exits 0 with a `note:` about a newer migration, use that release’s binaries. Pending or newer migrations prevent `grants` from changing anything. The command holds the migration advisory lock from the migration-state check through commit. Check roles for `42704` and run `up` for `42P01` or `42703`. A lost connection at commit is safe to retry. A failed read-back leaves the grants in place. See [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate).
 
 **Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 5 connections: 25 at the default of 4, and 60 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control opens up to `control_db_max_connections`, 10 unless [control.json](deploy.md#61-etcfvpncontroljson) sets it and at most 60 (#666). `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`), and `fvpn-retention-purge` opens 1. At the default concurrency that is about 66 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5, so 10 comes to about 96 and 11 to about 101, one over the default: a `worker_concurrency` of 11 needs `max_connections` raised. Each connection added to `control_db_max_connections` adds one more: at 60, with the default `worker_concurrency`, the budget comes to about 116, which also needs `max_connections` raised. Once they run, control and each worker report the size their pool took as `fvpn_control_db_pool_max_connections` and `fvpn_worker_db_pool_max_connections` (Step 12).
 
@@ -203,7 +203,11 @@ runuser -u postgres -- psql -Atc "select current_setting('max_connections')::int
 
 Every migration is `applied`, the second command prints `fvpn_control`, the third prints `fvpn_retention|t` once the runtime grants have run, and the fourth prints `t`.
 
-**Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. The product passes the DSN to `pgx` unchanged (`internal/db/db.go:27`). Control and the worker log a warning at startup when their DSN could leave the host without that check: a host other than a Unix socket or loopback, with any `sslmode` below `verify-full` (`internal/db/transport.go:18`, `apps/control/cmd/fvpn-control/main.go:83`, `apps/worker/cmd/fvpn-worker/main.go:83`).
+**Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. Use `sslmode=verify-full` for every host in the DSN, including fallback hosts. Unix sockets and loopback addresses stay local.
+
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before every start. When started directly without this check, each service logs one warning and continues to open the database.
+
+若遠端資料庫主機未使用可驗證伺服器身分的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。隨附的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過此檢查直接啟動服務，服務會記錄一次警告，然後繼續連線至資料庫。
 
 On the database host:
 
@@ -288,7 +292,7 @@ FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bi
 FVPN_DATABASE_URL="$(sed 's/sslmode=verify-full/sslmode=disable/' /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate status; echo "exit=$?"
 ```
 
-Every migration is `applied`. The second command must fail with `database connection failed` followed by the reason and a non-zero exit, because `pg_hba.conf` refuses the central host without TLS. After Step 12, check the running services from the database host, and check that neither unit logged the warning:
+Every migration is `applied`. The second command must fail with `database connection failed` followed by the reason and a non-zero exit, because `pg_hba.conf` refuses the central host without TLS. After Step 12, check the running services with the first command on the database host. Run the second on the central host to check that neither unit logged the warning.
 
 ```sh
 runuser -u postgres -- psql -d fvpn -Atc "select a.usename, s.ssl, s.version from pg_stat_activity a join pg_stat_ssl s using (pid) where a.usename in ('fvpn_control','fvpn_worker') group by 1, 2, 3"
@@ -524,7 +528,7 @@ Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`
   - `release_origins` is `["https://releases.example.com"]`.
   - `dns_resolver_ipv4` is `["<central-overlay-ip>"]`, the central host's NetBird address from Step 16. At least one resolver address is required (`internal/config/nodes.go:74`). If it is not known yet, finish Step 16's NetBird peer part first.
 
-Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. With both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, connects to the database and reads Stripe prices. Control also reads OIDC discovery. The worker reads NetBird groups, checks each active threat feed without saving it and sends one `HEAD` to the root of each distinct release origin within `fetch_seconds`. Check that each host resolves to public addresses, answers and serves a certificate the worker trusts. Check `release storage <host>` before Step 13. A failed verification requires signing again under a new release ID.
+Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. With both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, tests the database connection if the settings pass and reads Stripe prices. Control also reads OIDC discovery. The worker reads NetBird groups, checks each active threat feed without saving it and sends one `HEAD` to the root of each distinct release origin within `fetch_seconds`. Check that each host resolves to public addresses, answers and serves a certificate the worker trusts. Check each `release storage` result before Step 13. The worker omits unsafe host names. A failed verification requires signing again under a new release ID.
 
 Each service then opens its listening addresses together and closes them. A failed check exits 1. Read the count even when the service can start. Provider failures can prevent checkout, billing, NetBird changes or feed refreshes. Check actual client reachability, NetBird writes and individual release files separately.
 
@@ -546,12 +550,17 @@ For the release archive, copy the contents of `server/portal/` and use both ngin
 # Control does not serve portal files and sends its own headers on its routes,
 # so only the locations that serve portal files include the portal headers.
 # Logs carry no addresses and no query strings.
-log_format fvpn_safe '$server_name $request_method $status';
+log_format fvpn_safe '$server_name $request_method $status $upstream_status';
 server {
     listen 443 ssl;
     server_name vpn.example.com;
     ssl_certificate     /etc/fvpn/front/vpn.example.com.fullchain.pem;
     ssl_certificate_key /etc/fvpn/front/vpn.example.com.key.pem;
+    # Upstream errors can include the client address and the entire request
+    # line, including sign-in codes. Discard this server's error diagnostics.
+    # You lose connection and TLS failure details. Monitor the sanitized access
+    # log below for the response status and upstream status (for example, 502).
+    error_log /dev/null;
     access_log /var/log/nginx/fvpn-portal.log fvpn_safe;
     root /srv/fvpn-portal;
     index index.html;
@@ -644,7 +653,7 @@ curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override.* 1$'
 curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_fup_mode_override.* 1$'
 ```
 
-Match the `build` field in each `effective configuration` record to its version line. If `listening address unusable` appears, check the named address and port, including whether another service holds it. The worker opens its metrics listener before starting jobs.
+Match the `build` field in each `effective configuration` record to its version line. If `listening address unusable` appears, check the address and port in the named setting, including whether another service holds the port. The worker opens its metrics listener before starting jobs.
 
 `/readyz` on control pings the database (`apps/control/server.go:192`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:1107`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
 

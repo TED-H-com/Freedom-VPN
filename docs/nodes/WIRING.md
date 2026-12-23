@@ -32,7 +32,8 @@ The following transitional 501 handlers are removed:
 | `enrollNode` | CSR proof, durable incarnation/certificate/provisioning operation; same proof returns the original certificate. |
 | `consumeAgentBootstrap` | Authenticated single delivery: 409 not ready, one 200, then 410 consumed; expired undelivered material returns 410 expired. |
 | `renewAgentCertificate` | New CSR and serial with bounded older-serial overlap; same renewal ID replays. |
-| `listNodes`, `getNode`, `listMemberExits` | Registry and member-scoped exit views, including the current fleet job summary. Node detail projects current exit `group_ids`, reported DNS document evidence, check diagnostics, `identity_conflict` (D-072), and per-incarnation `usage_outbox` (`node_incarnations.usage_outbox` + `usage_outbox_observed_at`, migration `00189`, SECOPS-19 / D-075 / D-077 §2). |
+| `listMemberExits` | `GET /member/exits` returns visible exits ordered by region, display name and exit UUID. The default limit is 50 and the allowed range is 1–100. Pass `next_cursor` as `cursor` for the same member until it is null. |
+| `listNodes`, `getNode` | Registry views include the current fleet job summary. Node detail projects current exit `group_ids`, reported DNS document evidence, check diagnostics, `identity_conflict` (D-072), and per-incarnation `usage_outbox` (`node_incarnations.usage_outbox` + `usage_outbox_observed_at`, migration `00189`, SECOPS-19 / D-075 / D-077 §2). |
 | `createAdminGroup`, `listAdminGroups` | Immutable groups, unique code/name, exact code filtering and cursor pages; creation has an idempotent 201 receipt and `group.create` audit. |
 | `getResolverDocument` | mTLS node/current-incarnation issuance authorization, exact canonical bytes, digest ETag and a current/previous-generation window. Publisher and compiler integration status is described below. |
 | `updateNode`, `revokeNode`, `retireNode` | Strong If-Match under transaction locks; metadata 200 or pending operation 202; retirement retains history. |
@@ -305,7 +306,7 @@ is not a production HSM or independent anti-rollback appliance.
 | `retired_ca_certificate_files` | Optional, at most four earlier node CA certificate files, one PEM certificate each, with no file or certificate listed twice or repeating `ca_certificate_file`. Node certificates from a retired CA still authenticate and renew onto the active CA, which issues every renewal and enrollment; a retired CA never issues. Absent outside a [node CA rollover](../pki/rotation.md#node-ca-rollover) (#624). |
 | `certificate_seconds`, `renewal_overlap_seconds` | Explicit certificate lifetime and nonnegative overlap less than lifetime. |
 | `bootstrap_seconds` | Explicit local one-time delivery lifetime, independent of NetBird's external lifetime. |
-| `installer_seconds`, `preinstalled_seconds` | Defaults 900 and 604800; configurable. |
+| `installer_seconds`, `preinstalled_seconds` | Defaults 900 and 604800 seconds. Each must be between 60 and 2,592,000 seconds inclusive. |
 | `authorization_seconds`, `online_seconds`, `stuck_seconds` | Explicit fleet authorization, online, and watchdog windows. `online_seconds` is the offline threshold of `node.staleness.sweep`; that sweep's stale threshold is `min(90s, online_seconds)`. |
 | `reconcile_seconds`, `fetch_seconds`, `desired_state_seconds` | Explicit reconciliation, HTTP fetch, and desired-envelope durations. `reconcile_seconds` is the full `node.reconcile` successor delay, and `min(reconcile_seconds, 60)` is the bounded cadence shared by the staleness sweep and resolver reconciliation. |
 | `release_origins` | Exact HTTPS origins for immutable manifests/artifacts. |

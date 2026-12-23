@@ -35,11 +35,13 @@
 
 **2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
 新增後台裝置活動篩選，減少讀取 NetBird 裝置清單與查詢資料庫的次數，並提供 Linux 伺服器套件與 NetBird 桌面端官方安裝程式。
-[#726](https://github.com/TED-H-com/Freedom-VPN/pull/726) 合併 Sprint 88 至 269。
-管理員可搜尋稽核紀錄、重試單一節點的更新。會員能複製 NetBird 顯示的出口名稱、查看每日用量與續訂狀態。
+[#726](https://github.com/TED-H-com/Freedom-VPN/pull/726) 讓管理員能搜尋稽核紀錄、繼續載入群組、節點與版本清單，以及重試單一節點的更新。
+會員能複製 NetBird 顯示的出口名稱、查看每日用量與續訂狀態。
 節點與安裝程式會指出失敗的步驟。[中央服務建置指令碼](../deploy/central/build-dist.sh)
 會一併產生執行檔、systemd 單元與 `central.sha256`。Control 與 Worker 可用 `-version`
 顯示建置資訊、`-check-config` 檢查本機檔案、`-check-connections` 測試相依服務。
+若遠端資料庫未使用可驗證伺服器身分的 TLS，兩項檢查都會在連線前拒絕該設定。
+若有核發隧道探測，必須量到雙向流量通過節點，且會員計數器維持不變，探測才算通過。
 已由正式版取代的[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。
 
 ## 交接指南修訂

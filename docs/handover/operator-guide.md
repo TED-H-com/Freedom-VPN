@@ -195,19 +195,22 @@ as `fvpn` with each unit’s environment. Check `fvpn-control -version` and
 `fvpn-worker -version` against the intended build. Neither reads configuration.
 Run `-check-config` on each binary with `-config /etc/fvpn/control.json`
 after editing settings or if startup logs only a setting name. Both units
-run this offline check before starting. Keep `netbird_token_file` at `0600`.
+run this offline check before starting. Both check modes reject remote
+database hosts without verified TLS before connecting. Keep `netbird_token_file` at `0600`.
 
-Run `-check-connections` while stopped. It repeats the local checks, opens
-one database connection, reads each Stripe price and tests local listeners.
+Run `-check-connections` while stopped. It repeats the local checks, tests
+the database connection if the configuration passes, reads each Stripe
+price and tests local listeners.
 Control reads OIDC discovery and opens `public_address`, `agent_address`
 and `metrics_address` together. The worker reads NetBird groups with its
-member and node credentials, checks active feeds and release storage, and
+member and node credentials, rechecks the database URL before opening
+the feed inventory pool, checks active feeds and release storage, and
 opens `metrics_address`. Each closes its listeners. A failed check exits 1.
 Read the count for failures that allow startup but delay access changes,
 checkout, billing, feed refreshes or release verification. NetBird writes,
 individual release files and client reachability need separate checks.
 At startup compare `build` in `effective configuration` with the version
-line. For `listening address unusable` check the named address, local
+line. For `listening address unusable` check the address in the named setting, local
 interface and port, including whether another process holds it.
 
 **Operator commands.** `-h` prints usage on stderr and exits 0 for
@@ -228,7 +231,8 @@ arguments to make only the missing changes.
 ### 1.1 Daily Operator Tasks
 
 1. **Review Admin Overview (`/admin`)**:
-   - The Admin Portal overview aggregates `GET /api/v1/admin/nodes`, `GET /api/v1/admin/members`, `GET /api/v1/admin/policies`, `GET /api/v1/admin/releases`, and `GET /api/v1/admin/audit-events`. Check online vs. stale/offline exit nodes (`control_status`), active member count, policy and threat-feed status (`threat_feed_status`), and usage ledger mode (`normal`, `frozen`, or `reconciling` in `usage_ledger_state`).
+   - The overview reads `GET /api/v1/admin/nodes` and `GET /api/v1/admin/members` and checks the update batch when a node identifies one. If it flags an incomplete list, treat the counts as partial. Check online, stale and offline nodes (`control_status`) and member status.
+   - Review policies and threat feeds (`threat_feed_status`), releases and the audit log separately with `GET /api/v1/admin/policies`, `GET /api/v1/admin/releases` and `GET /api/v1/admin/audit-events`. Check the ledger mode in `usage_ledger_state` (`normal`, `frozen` or `reconciling`).
 
    - The [portal’s 13-rule node summary](../portal/README.md#10-node-summary-181) describes only the listed node fields. Only `online_serving` gets the green success badge. The overview chooses the latest readable `last_seen_at` by parsed instant, displays the original API string, and uses the no-report label when none is readable.
 2. **Inspect Failed or Stuck Asynchronous Operations (`GET /api/v1/admin/operations/{operation_id}`)**:
@@ -447,6 +451,11 @@ update state. Filter by **Region** or **Allowed member group** (including
 region or node ID search reads across matching pages. For **No name given**
 or **No region given**, use **Name, region and groups** on the row.
 Check the saved settings against the confirmed settings on the node.
+In **Add a Node**, choose **Load more groups** if the group is missing
+from a partial list. When you change a node’s groups, the portal keeps
+the selected group IDs even if another group uses one as its code.
+After a settings save returns `202`, publication waits for the refreshed
+node and its `ETag`.
 
 **Node status** shows the control connection, member traffic path, settings,
 system, observed exit addresses and added and retired times. Read each
@@ -800,8 +809,8 @@ curl -fsS -X POST "https://vpn.example.com:8443/api/v1/admin/nodes/${NODE_ID}/re
 
 ### 4.1 Registering a Release and Updating `release_support` (`§13.3`, `§13.4`)
 
-Before registration check the worker’s `release storage <host>` line for
-each distinct origin in `release_origins`. One `HEAD` of the root within
+Before registration check the worker’s `release storage` result for
+each distinct origin in `release_origins`. Only safe host names appear. One `HEAD` of the root within
 `fetch_seconds` checks public address resolution, TLS and reachability.
 Check the individual files separately. If verification fails, sign again
 under a new release ID.
@@ -809,6 +818,9 @@ under a new release ID.
 In **Releases & Updates**, inspect **Registered releases** for version,
 sequence, fleet default, supported architectures, signature, approval,
 continued use, compatibility and registration time before updating.
+Choose **Load more releases** if the list is incomplete. A `202` accepts
+the request for verification. Wait for the portal to report the outcome
+and check the refreshed list before using the release.
 
 1. Build and sign the release (`amd64` + `arm64`) using `fvpn-release` and upload artifacts to `https://releases.example.com/<release_id>/` (see [`deploy.md` §8](deploy.md)).
 2. Register the signed manifest envelope via `POST /api/v1/admin/releases` (`ReleaseRegisterRequest`):
@@ -831,10 +843,15 @@ continued use, compatibility and registration time before updating.
 
 In v1, fleet updates use `scope: "all_nodes"` and `set_fleet_default: true` (`§13.4`, `§13.10.1`), guarded by `expected_generation` (the current `fleet_config.generation` decimal string; mismatch returns `409 STATE_CONFLICT`).
 
-The portal supplies `expected_generation` from the fleet it read. Review
-the node count and enter **Reason for this update**. Offline, unpublished
+The portal supplies `expected_generation` from the fleet it read. If the
+list is incomplete, choose **Load more nodes** before relying on the
+count or concluding that no update is running. Review the node count
+and enter **Reason for this update**. Offline, unpublished
 and enrolling nodes are included. Revoked and retired nodes are excluded.
 The update preserves identity, publication settings and member usage.
+If the reply is lost, retry on the same page with the same release and
+reason to reuse the original generation and request key. Changing either
+the release or the reason starts a new command.
 
 `[Verified on dev/test stack]`
 ```bash
@@ -935,6 +952,7 @@ When `fvpn-updater` executes a signed `UpdateIntent`:
    - If no valid rollback target exists or rollback health attestation fails, `fvpn-updater` writes `/var/lib/vpn-node/update-journal/forwarding.blocked`, forces the fail-closed `inet fvpn` baseline (blocking all member forwarding while keeping control/SSH up), and records `status: "failed"`, `recovery_required: true`, `error_code: "ROLLBACK_FAILED"` (exit code `2`).
 
 **Bounded synthetic probes (`§13.9`, `D-063`, `D-064`, `#142`, `#144`, `#150`, `#154`, `#156`, `#162`, `#168`, `#170`, `#171`, `#192`, `docs/updates/node-updater.md`, `docs/updates/node-health-attestation.md`, `node/updater/probe.go`, `node/updater/probe_addresses.go`, `node/updater/retain.go`, `docs/node/README.md`, `docs/poc/G2-netlab.md`):**
+- **Reading the result.** For an issued probe, the dedicated peer must send traffic through the live exception in both directions. Both `probe_up` and `probe_down` must increase while member counters stay unchanged. The updater checks the measured deltas again at its final decision. A claimed pass without that evidence can leave `probe_traversal_missing` in `txn_events`. Without a configured probe, `overlay_liveness_only` confirms only that the overlay is up.
 - **Updater `probe_peer` configuration, per-issuance address validation, and `probe_omitted` evidence (`#142`, `#154`, `#156`, `#168`, `#171`, `#192`, `node/updater/probe.go`, `node/updater/probe_addresses.go`, `node/updater/host.go`, `node/updater/retain.go`, `node/enforce/prefixes.go`, `docs/updates/node-health-attestation.md`):** `/etc/vpn-node/updater.json` accepts an optional `probe_peer` object (`peer_id` nonblank up to 128 bytes with no ASCII control characters, `source_v4` one IPv4 `/32` prefix, `destinations` `1..4` public IPv4 `/32` destination objects with `addr_v4`, `proto` `"tcp"` or `"udp"`, and `port` `1..65535`, and optional `resolver_dns`) plus optional `agent_config` (default `/etc/vpn-node/agent.json`, regular file `<= 1 MiB` verified via `os.Lstat`, `O_NOFOLLOW|O_NONBLOCK`, `fstat` regular check, and `os.SameFile` so symlinks, FIFOs, and replaced files fail closed as `agent_config_unavailable`; resolver credentials never opened). `probe_peer` is validated at `LoadConfig`, `Config.Engine()`, and every `issueChallenge` (`Engine.challengeProbe`) against:
   1. `enforce.SpecDeniedV4()` (`#156`): every IANA IPv4 Special-Purpose Address Registry block with `Globally Reachable != True` plus multicast `224.0.0.0/4` (`0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16` and `169.254.169.254/32`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24` RFC 7526 6to4 relay anycast, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `255.255.255.255/32`; globally reachable `192.31.196.0/24`, `192.52.193.0/24`, and `192.175.48.0/24` are allowed);
   2. the host's live IPv4 global-unicast interface addresses (`net.InterfaceAddrs`, refusing an empty filtered global-unicast IPv4 list with `node_addresses_unavailable` in `#168`, and refusing any matching host IPv4 address as `source_v4` or destination; other private/CGNAT `/32` overlay addresses remain valid as `source_v4`); and
@@ -1032,7 +1050,13 @@ curl -fsS -X POST "https://vpn.example.com:8443/api/v1/admin/update-batches/${BA
 
 ### 5.1 How Threat Feeds and Resolver Documents Are Published and Delivered
 
-In **Web & DNS Policy**, distinguish **No refresh status reported yet**
+In **Web & DNS Policy**, use **Check a domain against the active DNS profile**.
+The check uses the rule set revisions and feeds that profile references.
+An unreadable revision leaves the result unknown. After publishing a rule
+set, activate a profile revision that references it and check each node’s
+applied state.
+
+Distinguish **No refresh status reported yet**
 from **No verified copy yet**. The former leaves failure counts unknown.
 Check the source, license, approval period and last refresh. A policy with
 no active revision still needs activation. The worker’s `-check-connections`
@@ -1094,11 +1118,13 @@ The `fvpn-usage-admin` CLI operates directly against PostgreSQL and the central 
 
 `fvpn-usage-admin` reports database refusals with SQLSTATE and the next
 action without exposing the database address. Check `fvpn_recovery` and
-`fvpn-migrate grants` for `42501` or the primary for `25006`. After losing
-a connection, repeat reads, `freeze`, `hold-worker`, `release-worker` or
-`rebuild-projection` safely. Check `recovery-status` before repeating
-`begin-recovery` or `complete-recovery` and `drill-down` for the member and
-month before another `adjust`. A failed hold read may follow a successful
+`fvpn-migrate grants` for `42501` or the primary for `25006`. After a lost connection,
+repeat reads. If a commit may have succeeded, check `recovery-status`
+for a freeze or recovery change and the worker hold after a freeze.
+Do not repeat `hold-worker`, `release-worker` or `rebuild-projection`.
+Check the hold and its audit history, or find the queued event and run
+`projection-rebuild-status --event-id` with its ID. Check `drill-down`
+for the member and month before another `adjust`. A failed hold read may follow a successful
 freeze. If a later wait fails, `rebuild-projection --wait` names the event
 already queued.
 
@@ -1159,6 +1185,13 @@ Portal follow-up 16 (#255) supplies `/admin/devices` with authorization-unconfir
 
 ### 6.2 Inspecting Member Usage Breakdown & Recording Adjustments (`drill-down`, `adjust`)
 
+Each upload and download adjustment must be between `-9007199254740991`
+and `9007199254740991` bytes. An out-of-range value stops the command
+before any write. If the commit reply is lost, check `drill-down` for the
+member and month before adjusting again. For a worker hold or rebuild,
+follow the [read-back steps](../usage/WIRING.md#4-operator-cli--admin-operations-internalusagecmdfvpn-usage-admin)
+before taking further action.
+
 Raw `usage_events` and `usage_samples` are immutable (`F-02`). If a member requires a usage credit or correction, record an explicit signed adjustment in `usage_adjustments` (`§10.9`):
 
 `[Verified on dev/test stack]`
@@ -1187,7 +1220,8 @@ Raw `usage_events` and `usage_samples` are immutable (`F-02`). If a member requi
 ### 7.1 Suspending and Reactivating a Member (`PATCH /api/v1/admin/members/{member_id}`)
 
 In **Members**, search by name, email address or member ID. Search reads
-across pages within the selected state. Narrow the filter if the search
+across pages within the selected state. Control filters by effective
+entitlement before limiting each page. Narrow the filter if the search
 stops early. The list and member page show the applied fair-use tier.
 **No tier applied** covers shadow mode or a first evaluation still pending.
 **Normal** is tier 0. Higher tiers appear as **Adjusted, tier {index}**.
@@ -1196,7 +1230,9 @@ Check **Access and service dates** for the plan, grace end, cancellation
 and last access calculation. Review the month’s total and completeness.
 Under **Payment provider subscription** compare the provider status with
 **Matches the provider**, **Not checked yet** or **Mismatch found**.
-Check **Registered devices** for the affected devices.
+Check **Registered devices** for the affected devices. If the group list
+on the member page is incomplete, enter the exact **Group code** and
+choose **Find group**.
 
 Choose **Suspend** or **Resume** on the row, or use
 **Suspend or resume service** on the member page. Check who suspended service, when and why.
@@ -1223,7 +1259,7 @@ curl -fsS -X PATCH "https://vpn.example.com:8443/api/v1/admin/members/${MEMBER_I
 ```
 To reactivate, send `"admin_suspended": false` and `"suspension_reason": ""` with the new `If-Match` ETag (`member.unsuspend` operation).
 
-Plan downgrades keep the oldest authorizations (`authorized_at`, then device ID); excess devices become `pending` and are withdrawn. Loss of entitlement withdraws access; restoration readmits only previously authorized, non-revoked devices with verified mappings within the current quota. Removed exit groups trigger policy withdrawal on previously serving nodes too. Inspect `device.authorize` denial audits: the `recordDiscoveryDenial` path audits **once per decision transition**. `identity_binding.rejected` is separately deduplicated through `noteDiscoveryDecision`. Discovery uses `recordDiscoveryDenial` for an unverified identity. For a verified identity, `relaxDiscoveryDecision` updates a previously stored decision, if any; `ObserveAndAuthorize` can then reach `AuthorizeDevice`, whose error path uses ordinary `recordDenial` without deduplication. A mapped peer that stays ineligible can therefore add a denial on every discovery pass. A `device.authorize` denial uses the peer's existing device row when present, otherwise a known member; `fleet_config:00000000-0000-0000-0000-000000000001` (`fleet_config`) is the fallback when neither is known, never to an invented member. Likewise (`#205`, `#208`), operations are never marked `failed` because two worker goroutines handled the same member concurrently (`SyncDevice` and `SyncMember` use non-blocking `pg_try_advisory_lock` in namespace `120` and return `db.ErrLeaseLost` / `entitlement.ErrConflict` for retry without calling `failOperations`; see §2.1 above). See [members operations](../members/README.md#quota-withdrawals-and-finite-binding-history).
+Plan downgrades keep the oldest authorizations (`authorized_at`, then device ID); excess devices become `pending` and are withdrawn. Loss of entitlement withdraws access; restoration readmits only previously authorized, non-revoked devices with verified mappings within the current quota. Removed exit groups trigger policy withdrawal on previously serving nodes too. Discovery saves verified connections for known devices before trying to admit new peers. A failed admission can be retried. Discovery audits a denial when the decision changes, even for a mapped peer that stays ineligible. An administrator’s explicit attempt is audited every time. **Do not read the absence of repeated denials as stalled discovery.** A successful admission clears the stored denial in the same transaction. `identity_binding.rejected` is separately deduplicated through `noteDiscoveryDecision`. A `device.authorize` denial uses the peer's existing device row when present, otherwise a known member; `fleet_config:00000000-0000-0000-0000-000000000001` (`fleet_config`) is the fallback when neither is known, never to an invented member. Likewise (`#205`, `#208`), operations are never marked `failed` because two worker goroutines handled the same member concurrently (`SyncDevice` and `SyncMember` use non-blocking `pg_try_advisory_lock` in namespace `120` and return `db.ErrLeaseLost` / `entitlement.ErrConflict` for retry without calling `failOperations`; see §2.1 above). See [members operations](../members/README.md#quota-withdrawals-and-finite-binding-history).
 
 - **`D-076`, `D-077`, and `D-081` — A Restored Older Device Authorization Never Re-Grants By Itself (`#227`, `#238`, `#242`, `#244`, `SECOPS-18`, `db/migrations/00188_device_authorization_fences.sql`, `internal/devices/worker.go`, `internal/devices/service.go`, `internal/members/httpadapter/handlers.go`, [`docs/members/README.md`](../members/README.md#restored-authorization-does-not-re-grant-d-076))**:
   After a ledger restore, `SyncDevice` fences any device whose authorization central cannot confirm (when `member_devices.status = 'authorized'`, `device_authorization_observations.observed_authorized = true`, and preflight `ObservePeer` reports the peer withdrawn from the expected paid group in NetBird, confirmed by a second `ObservePeer` in the same sync pass, with no newer `member.device_revoke` operation or `device.revoke` audit event): the peer stays withdrawn (`allow=false`, `Adapter.SetAuthorization` is called with that value and an empty group list), the member read-back (`GET /api/v1/member/devices`) shows `pending` and `MemberDevice.authorization_unconfirmed: true` (`#238`, `#244`, always emitted as a boolean on `main`, where `true` means fenced in `device_authorization_fences` and `false` otherwise; absent on a server that does not project the field yet), one audit `device.authorization.external_withdrawal` records successful creation of the protective fence, not an authorization denial (`resource = "member_device:<device_id>"`, `actor = system`, `result = "succeeded"`; `changes.after` contains `member_id`, `peer_id`, `observed_groups` and `reason: "external_withdrawal"`), the durable mark is a row in `device_authorization_fences` (`db/migrations/00188_device_authorization_fences.sql`, columns `device_id`, `fenced_at`, `observed_group_ids`, joined to `member_devices` on `id = device_id` for `member_id`, `peer_id`, and `status`, while the reason is recorded in the `device.authorization.external_withdrawal` audit event and the worker log line `device authorization unconfirmed during ledger restore`), and `fvpn_device_restore_fence_decisions_total` counts the decisions on the worker registry. Entitlement restoration does not clear a fence; only an explicit re-authorization (`AuthorizeDevice`, operation kind `member.device_authorize`, actor `system` or `admin`, new idempotency key) or a revoke does (`RevokeDevice` / `member.device_revoke`, through `deleteAuthorizationFence`). On `main` (`#238`, `#244`, `D-077`, `D-081`):
@@ -1236,7 +1272,10 @@ Plan downgrades keep the oldest authorizations (`authorized_at`, then device ID)
 ### 7.2 Issuing Finite Entitlement Grants (`POST /api/v1/admin/members/{member_id}/grants`)
 
 Choose **Give access** on the member row or **Give access for a limited time**
-on the member page. Supply a UTC end time and reason. A grant for a
+on the member page. Supply a UTC end time and reason. If the member
+has no plan, both forms require **Plan revision for this grant**. Use
+**Load more plans** if needed. The API example below assumes an existing
+plan. Otherwise supply `plan_revision_id` too. A grant for a
 suspended member counts only after resumption while the grant is valid.
 
 Manual entitlement grants (`GrantCreateRequest`) require a `source` (`admin_grant`, `compensation`, `trial`, or `migration`), a `reason`, and a finite `[valid_from, valid_until)` interval bounded by `members.json:grant_max_seconds` (`F-05` rejects unbounded grants):

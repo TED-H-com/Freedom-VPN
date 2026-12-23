@@ -128,10 +128,14 @@ go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json rele
 mistake prints usage and exits 2 before reading configuration. A database
 refusal explains its SQLSTATE without the database address. For `42501`
 check `fvpn_recovery` and run `fvpn-migrate grants`. For `25006` use the
-primary. After a lost connection repeat reads, `freeze`, `hold-worker`,
-`release-worker` or `rebuild-projection`. Check `recovery-status` before
-repeating `begin-recovery` or `complete-recovery` and `drill-down` for the
-member and month before another `adjust`. A failed hold read can follow a
+primary. After a lost connection, repeat reads. If the commit reply was
+lost, [read back the change](WIRING.md#4-operator-cli--admin-operations-internalusagecmdfvpn-usage-admin).
+Check `recovery-status` for a freeze or recovery change and the worker
+hold after a freeze. Do not repeat `hold-worker`, `release-worker` or
+`rebuild-projection`. Leave a newer hold in place and contact its owner.
+Find the rebuild’s audit event and use its `outbox_event_id` with
+`projection-rebuild-status --event-id`. Check `drill-down` for the member
+and month before another `adjust`. A failed hold read can follow a
 successful freeze. A failed wait after `rebuild-projection --wait` names
 the queued event.
 

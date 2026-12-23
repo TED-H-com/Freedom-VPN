@@ -310,10 +310,12 @@ is incomplete. This applies to group, policy and release pickers as well as
 the full lists below. On a cold load with one page per list:
 
 - Overview reads nodes and members together. Fleet updates reads releases
-  and two node lists together, one to find the current batch and one to
-  count the nodes an update reaches. With one batch named, its detail
-  follows (four GETs in all on fleet updates). A batch in the address
-  skips discovery. Neither page reads release-support policies.
+  and one node list together. It uses the complete list both to count
+  nodes and to find the current batch. With one batch named, its detail
+  follows (three GETs in all before any failure search). A batch in the
+  address skips discovery. Neither page reads release-support policies.
+  Add node can request more groups. Fleet updates can request more nodes
+  and releases. A repeated cursor offers a restart from the first page.
 - Both pages ignore revoked and retired nodes for discovery. For several
   distinct batch IDs they read each in parallel with `limit=1` to find the
   newest by `created_at`. Fleet updates pages the selected batch and, for
@@ -325,11 +327,15 @@ the full lists below. On a cold load with one page per list:
 - The node list reads the displayed page, all nodes for regions, groups
   and releases. Name, group and attention filters also need every matching
   node, sharing the region read when unfiltered. Add node reads groups
-  and revoked nodes. Enrollment detail reads the
+  and revoked nodes. A linked reinstall target missing from a partial
+  list adds a direct `getNode` read. Enrollment detail reads the
   enrollment and groups. Settings reads the fleet configuration.
 - Members reads a page, adding the full filtered list for search. Member
-  detail reads `getMember` and groups. Devices reads a page and can add
-  `getMember` per distinct member to label rows or a member filter. Finding
+  detail reads `getMember` and groups. A partial list allows a separate
+  group lookup by exact code. Both grant forms read plan revisions if
+  the member has no plan. Devices reads a page and can add `getMember`
+  for a member filter or for each distinct owner whose
+  `member_display_name` field was omitted. An empty name needs no read. Finding
   a member by name or email reads the member list.
 - Groups pages `listAdminGroups` at 50. Fair-use reads policies and groups.
   DNS reads policies and adds releases for a `release_support` revision.
