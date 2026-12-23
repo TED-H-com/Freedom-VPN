@@ -7,12 +7,14 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/fakecontrol"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/healthattest"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/nodelock"
+	"github.com/TED-H-com/Freedom-VPN/node/internal/timeanchor"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 	"github.com/google/uuid"
@@ -728,6 +730,113 @@ func TestAT25_ProbeWorkReservesRemovalTime(t *testing.T) {
 			if at := requireAttest(t, r, ch); at.Traversal == nil || p.last.Probe != nil {
 				t.Fatal("valid probe not measured and cleared")
 			}
+		})
+	}
+}
+
+// Delay the first authority check after the polling timer wakes. Virtual
+// time stands still during the preceding sample and its post-read checks.
+type delayedPollClock struct {
+	*timeanchor.Manual
+	start time.Time
+	wake  func()
+}
+
+func (c *delayedPollClock) Wall() time.Time {
+	if c.wake != nil && time.Now().After(c.start) {
+		wake := c.wake
+		c.wake = nil
+		wake()
+	}
+	return c.Manual.Wall()
+}
+
+func TestAT25_ProbeBudgetBetweenSamples(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		reads      int
+	}{
+		{"zero", "probe_no_traffic", 2},
+		{"one way", "probe_one_way", 2},
+		{"read overrun", "probe_timeout", 3},
+		{"no comparison", "probe_timeout", 1},
+		{"caller canceled", "probe_timeout", 2},
+		{"issuance deadline", "probe_timeout", 2},
+		{"challenge expiry", "probe_timeout", 2},
+		{"quarantine", "probe_quarantined", 2},
+		{"authority lost", "probe_authority_lost", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				clock := &delayedPollClock{Manual: timeanchor.NewManual(time.Now(), time.Hour)}
+				p := &scriptedProbePlane{memPlane: &memPlane{}}
+				e := &Engine{
+					cfg:   rigConfig(t, t.TempDir(), "https://control.example.invalid"),
+					clock: clock, plane: p, enrolled: true, nodeID: uuid.New(), incID: uuid.New(), bootID: uuid.New(),
+				}
+				var err error
+				e.anchor, err = timeanchor.Observe(e.bootID, clock.Wall(), clock)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r := &rig{eng: e, clock: clock.Manual}
+				holdUpdateLock(t, r)
+				ch := probeChallenge(t, r, labProbe(), 0)
+				result := &candidateProbe{challenge: ch, deadline: clock.Mono() + time.Minute}
+				if tc.name == "issuance deadline" {
+					result.deadline = clock.Mono() + probeTimeout
+				}
+				probe, ok := e.challengeProbe(ch, e.trustedNow())
+				if !ok {
+					t.Fatal("invalid probe fixture")
+				}
+				p.last.Probe = probe
+				p.sample = func(read int) (probeSample, string) {
+					if read == 3 {
+						// A late bidirectional result must never pass.
+						time.Sleep(time.Until(p.readUntil))
+						return traversalSample(read), ""
+					}
+					s := traversalSample(0)
+					if read == 2 && tc.name == "one way" {
+						s.up = traversalSample(read).up
+					}
+					return s, ""
+				}
+				clock.start = time.Now()
+				clock.wake = func() {
+					if tc.name == "read overrun" {
+						return
+					}
+					time.Sleep(time.Until(p.readUntil))
+					switch tc.name {
+					case "caller canceled":
+						cancel()
+					case "issuance deadline":
+						clock.Advance(probeTimeout)
+					case "challenge expiry":
+						clock.Advance(ch.ExpiresAt.Sub(clock.Manual.Wall()))
+					case "quarantine":
+						e.quarantinePending = true
+					case "authority lost":
+						e.planeLocked = true
+					}
+				}
+				e.measureProbe(ctx, result, p.last, func(context.Context) {
+					e.lastProbe = ProbeResult{Ran: true, Check: api.HealthCheckStatusPassed}
+					if tc.name == "no comparison" {
+						time.Sleep(probeTimeout)
+					}
+				})
+				if time.Now().Before(p.readUntil) {
+					t.Fatal("measurement ended before the simulated budget expiry")
+				}
+				if result.failure != tc.want || result.traversal != nil || p.reads != tc.reads {
+					t.Fatalf("reason %q, traversal %+v, reads %d, want %q and %d reads", result.failure, result.traversal, p.reads, tc.want, tc.reads)
+				}
+			})
 		})
 	}
 }

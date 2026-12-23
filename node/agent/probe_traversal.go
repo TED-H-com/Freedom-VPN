@@ -120,11 +120,15 @@ func probeLinksUp(raw []byte, dp enforce.Datapath) bool {
 	return ingress && uplink
 }
 
-func (e *Engine) probeAuthority(ctx context.Context, result *candidateProbe) string {
-	now := e.trustedNow()
+func probeContextDone(ctx context.Context) bool {
 	// The cancellation callback can run after the deadline on a busy node.
 	deadline, bounded := ctx.Deadline()
-	if ctx.Err() != nil || (bounded && !time.Now().Before(deadline)) || e.clock.Mono() >= result.deadline || !now.Before(result.challenge.ExpiresAt) {
+	return ctx.Err() != nil || (bounded && !time.Now().Before(deadline))
+}
+
+func (e *Engine) probeAuthority(ctx context.Context, result *candidateProbe) string {
+	now := e.trustedNow()
+	if probeContextDone(ctx) || e.clock.Mono() >= result.deadline || !now.Before(result.challenge.ExpiresAt) {
 		return "probe_timeout"
 	}
 	if e.quarantinePending || e.memberPathPending {
@@ -137,19 +141,23 @@ func (e *Engine) probeAuthority(ctx context.Context, result *candidateProbe) str
 	return ""
 }
 
-func (e *Engine) sampleProbe(ctx context.Context, result *candidateProbe, model enforce.Model) (probeSample, string) {
+func (e *Engine) sampleProbe(ctx context.Context, result *candidateProbe, model enforce.Model) (sample probeSample, reason string, started bool) {
 	if reason := e.probeAuthority(ctx, result); reason != "" {
-		return probeSample{}, reason
+		return probeSample{}, reason, false
 	}
 	reader, ok := e.plane.(probeReader)
 	if !ok {
-		return probeSample{}, "probe_unreadable"
+		return probeSample{}, "probe_unreadable", false
 	}
-	sample, reason := reader.readProbe(ctx, model)
+	// Reading the challenge and checking the lock can exhaust the budget.
+	if probeContextDone(ctx) {
+		return probeSample{}, "probe_timeout", false
+	}
+	sample, reason = reader.readProbe(ctx, model)
 	if lost := e.probeAuthority(ctx, result); lost != "" {
-		return probeSample{}, lost
+		return probeSample{}, lost, true
 	}
-	return sample, reason
+	return sample, reason, true
 }
 
 // Start both deltas after the verified installation. Counters from earlier
@@ -158,7 +166,7 @@ func (e *Engine) sampleProbe(ctx context.Context, result *candidateProbe, model 
 func (e *Engine) measureProbe(ctx context.Context, result *candidateProbe, model enforce.Model, run func(context.Context)) {
 	readCtx, cancel := context.WithTimeout(ctx, min(probeTimeout, result.deadline-e.clock.Mono()))
 	defer cancel()
-	before, reason := e.sampleProbe(readCtx, result, model)
+	before, reason, _ := e.sampleProbe(readCtx, result, model)
 	run(readCtx) // Observe the actual NetBird version even when read-back failed.
 	if reason != "" {
 		result.failure = reason
@@ -178,8 +186,14 @@ func (e *Engine) measureProbe(ctx context.Context, result *candidateProbe, model
 		return
 	}
 	last := before
+poll:
 	for {
-		after, reason := e.sampleProbe(readCtx, result, model)
+		after, reason, started := e.sampleProbe(readCtx, result, model)
+		if !started && reason == "probe_timeout" && result.failure != "" {
+			// The timer woke late after a completed comparison. Treat this
+			// like readCtx.Done() between reads, never like an overrun.
+			break
+		}
 		if reason != "" {
 			result.failure = reason
 			return
@@ -205,16 +219,18 @@ func (e *Engine) measureProbe(ctx context.Context, result *candidateProbe, model
 		}
 		const interval = 50 * time.Millisecond
 		if deadline, ok := readCtx.Deadline(); ok && time.Until(deadline) <= interval {
-			return
+			break
 		}
 		select {
 		case <-readCtx.Done():
-			if lost := e.probeAuthority(ctx, result); lost != "" {
-				result.failure = lost
-			}
-			return
+			break poll
 		case <-time.After(interval):
 		}
+	}
+	// Only the read budget may expire between samples. The caller,
+	// issuance and challenge must still authorize the last observation.
+	if lost := e.probeAuthority(ctx, result); lost != "" {
+		result.failure = lost
 	}
 }
 
