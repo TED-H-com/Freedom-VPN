@@ -5,8 +5,9 @@ from pathlib import Path
 
 from labstate import lab_state
 
-root = Path(__file__).resolve().parents[3]
+# Check the lab state first: a copy outside the repository must be refused, not crash.
 source = lab_state() / 'recordings'
+root = Path(__file__).resolve().parents[3]
 target = root / 'internal/netbird/testdata'
 ids = {}
 addresses = {}
