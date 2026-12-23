@@ -4214,17 +4214,17 @@
    "plan": true
   },
   {
-   "sql": "SELECT r.id,r.manifest,encode(r.manifest_hash,'hex'),r.created_at,v.state,v.error_code FROM releases r JOIN release_verifications v ON v.release_id=r.id WHERE r.id>$1 AND ($3::uuid IS NULL OR r.id=$3) ORDER BY r.id LIMIT $2",
+   "sql": "SELECT r.id,coalesce(r.payload->>'feed_code',''),r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' AND ($2::uuid IS NULL OR (coalesce(r.payload->>'feed_code',''),r.id)>($1,$2)) ORDER BY 2,1 LIMIT $3",
    "roles": [
-    "fvpn_control"
+    "fvpn_worker"
    ],
    "source": "literal",
    "plan": true
   },
   {
-   "sql": "SELECT r.id,r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' ORDER BY r.payload->>'feed_code',r.id",
+   "sql": "SELECT r.id,r.manifest,encode(r.manifest_hash,'hex'),r.created_at,v.state,v.error_code FROM releases r JOIN release_verifications v ON v.release_id=r.id WHERE r.id>$1 AND ($3::uuid IS NULL OR r.id=$3) ORDER BY r.id LIMIT $2",
    "roles": [
-    "fvpn_worker"
+    "fvpn_control"
    ],
    "source": "literal",
    "plan": true

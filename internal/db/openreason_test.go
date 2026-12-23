@@ -141,7 +141,10 @@ func TestSEC02_OperatorCommandsSayWhyTheDatabaseConnectionFailed(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git") {
+		// .agent is the tree's ignored scratch directory. The database make
+		// targets put Go's temporary build directories there, and those
+		// vanish while this walk runs.
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git" || d.Name() == ".agent") {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
