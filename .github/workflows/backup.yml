@@ -17,6 +17,7 @@ on:
       - "go.sum"
       - "internal/db/*"
       - "internal/db/cmd/fvpn-migrate/**"
+      - "internal/secretfile/**"
   pull_request:
     paths:
       - "deploy/backup/**"
@@ -33,6 +34,7 @@ on:
       - "go.sum"
       - "internal/db/*"
       - "internal/db/cmd/fvpn-migrate/**"
+      - "internal/secretfile/**"
   workflow_dispatch:
     inputs:
       record_evidence:
