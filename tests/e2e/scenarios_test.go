@@ -176,6 +176,7 @@ func (r *runner) record(rec Record) {
 		if owner := owners[rec.ID]; owner != "" {
 			rec.Observations = append(rec.Observations, Observation{Name: "owner", Detail: owner})
 		}
+		recordBlocker(&rec)
 	}
 	if rec.Status != StatusPass {
 		r.bad = true
@@ -464,7 +465,11 @@ func (r *runner) member(ctx context.Context, admin *session) {
 	}, map[string]string{"Idempotency-Key": uuid.NewString()})
 	rec.Observations = append(rec.Observations, Observation{Name: "checkout", Detail: httpDetail(checkout, err)})
 	if r.usageReady {
-		r.flowCounted = r.countedFlow(ctx, recPathNote(&rec))
+		result := r.countedFlowResult(ctx, recPathNote(&rec))
+		r.flowCounted = result == flowPassed
+		if result == flowFailed {
+			rec.Status = StatusFail
+		}
 		if r.flowCounted {
 			rec.Status = StatusPass
 			r.forwarding(r.lab.forwardChain())
@@ -612,6 +617,13 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		return
 	}
 	var finishProbe func() bool
+	defer func() {
+		if finishProbe != nil {
+			finishProbe()
+		}
+	}()
+	var contradiction string
+	var watcherOK bool
 	issued := false
 	var stopProbeWatch func() bool
 	if !wantHash {
@@ -622,7 +634,12 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 			return
 		}
 		r.updateOwner = "w2-agent-core / w1-netlab: challenge exception and observed probe traversal"
-		finishProbe = r.startProbeCapture(ctx, recPathNote(&rec))
+		finishProbe = r.startProbeCapture(ctx, func(key, detail string) {
+			recPathNote(&rec)(key, detail)
+			if key == "probe_contradiction" {
+				contradiction = detail
+			}
+		})
 		// One in-node process polls the short-lived challenge. Per-poll Docker
 		// exec missed it while the nft observer was also running.
 		watch := exec.CommandContext(ctx, "docker", "exec", "-i", r.lab.node, "fvpn-e2e-nodeconfig", "probe-issued")
@@ -642,9 +659,11 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		}
 		stopProbeWatch = func() bool {
 			_ = os.WriteFile(filepath.Join(r.lab.state, "node", "var", "e2e", "probe-issued-stop"), []byte("1\n"), 0o644)
-			_ = watch.Wait()
+			watchErr := watch.Wait()
+			value := strings.TrimSpace(issuedOut.String())
+			watcherOK = watchErr == nil && (value == "true" || value == "false")
 			_ = os.Remove(filepath.Join(r.lab.state, "node", "var", "e2e", "probe-issued-stop"))
-			return strings.TrimSpace(issuedOut.String()) == "true"
+			return watcherOK && value == "true"
 		}
 		defer func() {
 			if stopProbeWatch != nil {
@@ -653,11 +672,6 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		}()
 	}
 	probeOK := wantHash
-	defer func() {
-		if finishProbe != nil {
-			finishProbe()
-		}
-	}()
 	// D-125 requires the running agent to answer the fresh withdrawal latch.
 	// The real updater owns stop/start after it verifies that checkpoint.
 	_ = os.Remove(filepath.Join(r.lab.state, "node", "var", "e2e", "updater-result.json"))
@@ -702,6 +716,10 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	}
 	blob := journal.Text + "\n" + string(outLog)
 	words := scanWords(blob)
+	// Only the terminal journal row for this release confirms success.
+	if !wantHash {
+		words["locally_succeeded"] = journal.Stage == "locally_succeeded"
+	}
 	rec.Observations = append(rec.Observations, Observation{Name: "exit_code", Detail: itoa(exit.Code)})
 	for _, w := range []string{"locally_succeeded", "rolled_back", "HASH_MISMATCH", "recovery_required", "ISOLATION_BASELINE_MISSING", "artifact url address"} {
 		rec.Observations = append(rec.Observations, Observation{Name: w, Detail: boolText(words[w])})
@@ -719,18 +737,29 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 			stopProbeWatch = nil
 		}
 		probeOK = finishProbe() && outLogErr == nil && probeOmissions == 0 && issued
-		recPathNote(&rec)("configured_probe_issued", boolText(issued))
+		if watcherOK {
+			recPathNote(&rec)("configured_probe_issued", boolText(issued))
+		} else {
+			recPathNote(&rec)("blocker", "Challenge watcher unavailable")
+		}
 		finishProbe = nil
 	}
 	switch {
 	case !wantHash && words["locally_succeeded"] && !candidateRunning:
 		rec.Status = StatusFail
-		recPathNote(&rec)("candidate_identity", "journal success without the exact release-root executable")
-	case !wantHash && words["locally_succeeded"] && !issued:
+		recPathNote(&rec)("error", "Journal success without the exact release-root executable")
+	case !wantHash && words["locally_succeeded"] && contradiction != "":
 		rec.Status = StatusFail
-		recPathNote(&rec)("probe_gate", "terminal success without the configured probe in a fresh challenge")
+		recPathNote(&rec)("error", "Local success contradicts the observed probe. "+contradiction)
+	case !wantHash && words["locally_succeeded"] && watcherOK && !issued:
+		rec.Status = StatusFail
+		recPathNote(&rec)("error", "Terminal success without the configured probe in a fresh challenge")
 	case !wantHash && !probeOK:
-		recPathNote(&rec)("probe_gate", "real candidate result does not prove §13.9; see observed grant and traversal counters; owner w2-agent-core / w1-netlab")
+		if contradiction != "" {
+			recPathNote(&rec)("probe_gate", contradiction)
+		} else {
+			recPathNote(&rec)("probe_gate", "Candidate result lacks complete challenge and traversal evidence for §13.9")
+		}
 	case wantHash && words["locally_succeeded"]:
 		rec.Status = StatusFail
 		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: "tampered artifact incorrectly accepted"})
@@ -748,13 +777,30 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 
 func (r *runner) controlStop(ctx context.Context) {
 	rec := Record{ID: "lease-expiry", Title: "Control stop leaves forwarding off", Spec: []string{"§5", "§19 AT29"}, Status: StatusBlocked}
-	if !r.flowCounted || !r.countedFlow(ctx, recPathNote(&rec)) {
-		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: "No positive counted flow before fault; control stop is not injected."})
+	ready, cancelReady := context.WithTimeout(ctx, 90*time.Second)
+	defer cancelReady()
+	result := admissionLost
+	if r.flowCounted {
+		result = r.countedFlowResult(ready, recPathNote(&rec))
+	}
+	if result != flowPassed {
+		if result == flowFailed {
+			rec.Status = StatusFail
+		}
+		recPathNote(&rec)("note", "No positive counted flow before fault. Control stop is not injected.")
 		r.record(rec)
 		return
 	}
 	s := &Stack{lab: r.lab}
-	if _, err := s.StartEstablishedTransports(ctx, r.usageDevice); err != nil {
+	if !waitUntil(ready, time.Second, func() bool {
+		_, ok := r.readAdmission(ready)
+		return ok && ready.Err() == nil
+	}) {
+		recPathNote(&rec)("blocker", "Device admission lost before establishing transports")
+		r.record(rec)
+		return
+	}
+	if _, err := s.StartEstablishedTransports(ready, r.usageDevice); err != nil {
 		rec.Status = StatusFail
 		recPathNote(&rec)("transport_start", err.Error())
 		r.record(rec)
@@ -765,12 +811,32 @@ func (r *runner) controlStop(ctx context.Context) {
 		defer cancel()
 		_ = s.StopEstablishedTransports(cleanup)
 	}()
-	active, _ := s.EstablishedStatus(ctx)
-	recPathNote(&rec)("established_before", fmt.Sprintf("tcp=%d udp=%d running=%t", active.TCPEchoes, active.UDPReplies, active.Running))
-	before := r.lab.forwardChain()
 	recPathNote(&rec)("desired_before_stop", expiryView(r.desiredRaw()))
 	heartbeatBefore, _ := r.lab.docker(r.lab.node, "cat", "/run/vpn-node/heartbeat")
 	recPathNote(&rec)("heartbeat_before_stop", strings.TrimSpace(string(heartbeatBefore)))
+	var first, active MemberTransportStatus
+	var before, last admission
+	live := waitUntil(ready, 200*time.Millisecond, func() bool {
+		var err error
+		active, err = s.EstablishedStatus(ready)
+		var admitted bool
+		last, admitted = r.readAdmission(ready)
+		if err != nil || !active.Running || !admitted {
+			before = admission{}
+			return false
+		}
+		if !before.samePolicy(last) {
+			first, before = active, last
+			return false
+		}
+		return readyForControlStop(before, last, active.TCPEchoes > first.TCPEchoes, active.UDPReplies > first.UDPReplies)
+	})
+	recPathNote(&rec)("established_before", fmt.Sprintf("tcp=%d udp=%d running=%t", active.TCPEchoes, active.UDPReplies, active.Running))
+	if !live || ready.Err() != nil {
+		recPathNote(&rec)("blocker", "Device admission or live counted TCP and UDP traffic lost before control stop")
+		r.record(rec)
+		return
+	}
 	recPathNote(&rec)("control_stop_requested_at", time.Now().UTC().Format(time.RFC3339Nano))
 	cmd := exec.Command("docker", "stop", "-t", "20", r.lab.control)
 	if err := cmd.Run(); err != nil {
@@ -782,42 +848,46 @@ func (r *runner) controlStop(ctx context.Context) {
 	recPathNote(&rec)("control_stopped_at", time.Now().UTC().Format(time.RFC3339Nano))
 	waitStarted := time.Now()
 	waitExpiry, cancelExpiry := context.WithTimeout(ctx, 11*time.Minute)
-	waitUntil(waitExpiry, 2*time.Second, func() bool { return r.lab.forwardChain().MemberAccept == 0 })
+	var after forwardView
+	cutoff := waitUntil(waitExpiry, 2*time.Second, func() bool {
+		after = r.lab.forwardChainContext(waitExpiry)
+		return waitExpiry.Err() == nil && cutoffObserved(after.Present, after.Policy, after.MemberAccept)
+	})
 	cancelExpiry()
 	recPathNote(&rec)("forwarding_wait_elapsed", time.Since(waitStarted).String())
-	after := r.lab.forwardChain()
 	heartbeat, _ := r.lab.docker(r.lab.node, "cat", "/run/vpn-node/heartbeat")
 	recPathNote(&rec)("heartbeat_after_wait", strings.TrimSpace(string(heartbeat)))
 	recPathNote(&rec)("wait_finished_at", time.Now().UTC().Format(time.RFC3339))
 	if after.MemberAccept > 0 {
 		recPathNote(&rec)("owner", "w2-agent-core: forwarding remains after 11-minute control-loss window; compare signed desired expiry and heartbeat below; member lease expiry may be later")
 	}
-	rec.Observations = append(rec.Observations, Observation{Name: "table_before", Detail: boolText(before.Present)})
-	rec.Observations = append(rec.Observations, Observation{Name: "policy_before", Detail: emptyDash(before.Policy)})
-	rec.Observations = append(rec.Observations, Observation{Name: "member_accept_before", Detail: itoa(before.MemberAccept)})
-	rec.Observations = append(rec.Observations, Observation{Name: "table_after", Detail: boolText(after.Present)})
-	rec.Observations = append(rec.Observations, Observation{Name: "policy_after", Detail: emptyDash(after.Policy)})
-	rec.Observations = append(rec.Observations, Observation{Name: "member_accept_after", Detail: itoa(after.MemberAccept)})
-	if before.MemberAccept == 0 {
-		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: "the forward chain had no member accept rule before the stop, so AT29 is not claimed"})
-	} else if after.MemberAccept == 0 {
+	recPathNote(&rec)("table_before", "true")
+	recPathNote(&rec)("policy_before", "drop")
+	recPathNote(&rec)("member_accept_before", itoa(last.accepts))
+	recPathNote(&rec)("table_after", boolText(after.Present))
+	recPathNote(&rec)("policy_after", emptyDash(after.Policy))
+	recPathNote(&rec)("member_accept_after", itoa(after.MemberAccept))
+	if cutoff {
 		rec.Status = StatusPass
-		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: "member accept rules were present and then gone"})
+		recPathNote(&rec)("note", "member accept rules were present and then gone")
+	} else {
+		rec.Status = StatusFail
+		recPathNote(&rec)("error", "No readable drop policy with zero member accepts within the control-loss window")
 	}
 	// Keep sending on the same sockets while measuring the closed path.
 	time.Sleep(3 * time.Second)
-	stopped, _ := s.EstablishedStatus(ctx)
+	stopped, stoppedErr := s.EstablishedStatus(ctx)
 	bytesStopped, bytesErr := s.DeviceByteCounters(ctx, r.usageDevice)
 	time.Sleep(3 * time.Second)
 	later, statusErr := s.EstablishedStatus(ctx)
 	bytesLater, laterErr := s.DeviceByteCounters(ctx, r.usageDevice)
-	quiet := statusErr == nil && bytesErr == nil && laterErr == nil && bytesStopped.Present && bytesLater.Present && later.Running && later.TCPAttempts > stopped.TCPAttempts && later.UDPAttempts > stopped.UDPAttempts && later.TCPEchoes == stopped.TCPEchoes && later.UDPReplies == stopped.UDPReplies && bytesStopped.Upload == bytesLater.Upload && bytesStopped.Download == bytesLater.Download
+	quiet := stoppedErr == nil && stopped.Running && statusErr == nil && bytesErr == nil && laterErr == nil && bytesStopped.Present && bytesLater.Present && later.Running && later.TCPAttempts > stopped.TCPAttempts && later.UDPAttempts > stopped.UDPAttempts && later.TCPEchoes == stopped.TCPEchoes && later.UDPReplies == stopped.UDPReplies && bytesStopped.Upload == bytesLater.Upload && bytesStopped.Download == bytesLater.Download
 	recPathNote(&rec)("active_senders_after_cutoff", boolText(later.Running && later.TCPAttempts > stopped.TCPAttempts && later.UDPAttempts > stopped.UDPAttempts))
 	recPathNote(&rec)("established_replies_and_bytes_stopped", boolText(quiet))
 	recPathNote(&rec)("established_after", fmt.Sprintf("tcp=%d udp=%d attempts_tcp=%d attempts_udp=%d", later.TCPEchoes, later.UDPReplies, later.TCPAttempts, later.UDPAttempts))
 	recPathNote(&rec)("quiet_first_sample", fmt.Sprintf("tcp=%d udp=%d attempts_tcp=%d attempts_udp=%d upload=%d download=%d", stopped.TCPEchoes, stopped.UDPReplies, stopped.TCPAttempts, stopped.UDPAttempts, bytesStopped.Upload, bytesStopped.Download))
 	recPathNote(&rec)("quiet_second_sample", fmt.Sprintf("tcp=%d udp=%d attempts_tcp=%d attempts_udp=%d upload=%d download=%d", later.TCPEchoes, later.UDPReplies, later.TCPAttempts, later.UDPAttempts, bytesLater.Upload, bytesLater.Download))
-	if !quiet || after.MemberAccept > 0 {
+	if !quiet || !cutoff {
 		rec.Status = StatusFail
 		recPathNote(&rec)("owner", "w2-agent-core / node enforcement: established traffic cutoff")
 	}
@@ -1051,6 +1121,7 @@ func pickAutoGroup(groups []nbGroup) string {
 }
 
 type journalView struct {
+	Stage       string
 	Text        string
 	Health      string
 	ErrorCode   string
@@ -1084,6 +1155,7 @@ func (r *runner) readJournal(releaseID string) journalView {
 	if err != nil {
 		return view
 	}
+	view.Stage = stage
 	view.Health = health
 	view.ErrorCode = code
 	var b strings.Builder

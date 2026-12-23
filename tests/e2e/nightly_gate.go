@@ -173,8 +173,26 @@ var nightlyScenarioID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 const (
 	nightlyRecordDetailRunes = 400
-	nightlyRecordMaxBytes    = 1 << 20
+	// Two populated, JSON-escaped nft traces can exceed 1 MiB together.
+	nightlyRecordMaxBytes = 2 << 20
 )
+
+// Prefer the specific gate reached over an ownership hint. Preserve any
+// explicit blocker supplied by the scenario.
+func recordBlocker(rec *Record) {
+	for _, key := range []string{"blocker", "probe_gate", "gate", "note", "owner"} {
+		for _, o := range rec.Observations {
+			if o.Name != key || strings.TrimSpace(o.Detail) == "" || strings.TrimSpace(o.Detail) == "-" {
+				continue
+			}
+			if key != "blocker" {
+				rec.Observations = append(rec.Observations, Observation{Name: "blocker", Detail: o.Detail})
+			}
+			return
+		}
+	}
+	rec.Observations = append(rec.Observations, Observation{Name: "blocker", Detail: rec.Title + " did not complete"})
+}
 
 // nightlyRecordDetail returns the step a failed or blocked scenario names in
 // its record, <runDir>/<id>.json, because the acceptance summary lists only
@@ -205,10 +223,14 @@ func nightlyRecordDetail(runDir, id string) string {
 			continue
 		}
 		detail := strings.Join(strings.Fields(obs.Detail), " ")
-		if detail == "" {
+		if detail == "" || detail == "-" {
 			continue
 		}
-		parts = append(parts, name+": "+detail)
+		if name == "blocker" {
+			parts = append([]string{name + ": " + detail}, parts...)
+		} else {
+			parts = append(parts, name+": "+detail)
+		}
 	}
 	detail := Redact(strings.Join(parts, "; "))
 	if runes := []rune(detail); len(runes) > nightlyRecordDetailRunes {

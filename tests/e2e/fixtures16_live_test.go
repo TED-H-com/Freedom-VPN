@@ -240,12 +240,13 @@ func (r *runner) fixtureServingMember(ctx context.Context, admin *session) {
 		}
 		return
 	}
-	wait, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
-	attempt := 0
-	r.flowCounted = waitUntil(wait, 3*time.Second, func() bool { attempt++; note("counted_attempt", fmt.Sprint(attempt)); return r.countedFlow(wait, note) })
+	// countedFlowResult owns the readiness window and the single request.
+	result := r.countedFlowResult(ctx, note)
+	r.flowCounted = result == flowPassed
 	if r.flowCounted {
 		rec.Status = StatusPass
+	} else if result == flowFailed {
+		rec.Status = StatusFail
 	}
 }
 

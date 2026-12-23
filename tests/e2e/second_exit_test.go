@@ -243,9 +243,14 @@ func (r *runner) secondExit(ctx context.Context) {
 		}
 		return string(detail["provisioning_state"]) == `"ready"`
 	})
-	for _, key := range []string{"provisioning_state", "safety_status", "data_health", "applied_config_generation"} {
+	for _, key := range []string{"provisioning_state", "safety_status", "data_health"} {
 		note(key, string(detail[key]))
 	}
+	var generation struct {
+		Applied string `json:"applied"`
+	}
+	_ = json.Unmarshal(detail["config_generation"], &generation)
+	note("applied_config_generation", emptyDash(generation.Applied))
 	raw, e := r.lab.docker(r.lab.prefix+"-node2", "nft", "-j", "list", "table", "inet", "fvpn")
 	note("independent_nft_table", boolText(e == nil && len(raw) > 0))
 	note("scope", "real second node hook; publication and simultaneous two-exit traffic remain harness scenarios, physical topology and boot flavours need operator runs")

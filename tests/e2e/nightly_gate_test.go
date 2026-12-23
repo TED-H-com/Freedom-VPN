@@ -466,3 +466,28 @@ func TestD144_RecordDetailIsRedactedAndClipped(t *testing.T) {
 		t.Fatalf("detail not clipped on a character: %d runes, valid=%v", utf8.RuneCountInString(got), utf8.ValidString(got))
 	}
 }
+
+func TestD144_BlockedRowShowsBlockerInsteadOfPlaceholder(t *testing.T) {
+	dir := t.TempDir()
+	rec := Record{ID: "update-good", Status: StatusBlocked, Observations: []Observation{
+		{Name: "before_node_nft", Detail: strings.Repeat("x", 550000)},
+		{Name: "after_node_nft", Detail: strings.Repeat("x", 550000)},
+		{Name: "result_last_error", Detail: " - "},
+		{Name: "owner", Detail: "updater"},
+		{Name: "probe_gate", Detail: "probe window unavailable"},
+	}}
+	recordBlocker(&rec)
+	if err := Write(dir, rec); err != nil {
+		t.Fatal(err)
+	}
+	summary := writeSummaryFixture(t, dir, []SummaryRow{{ID: rec.ID, Status: rec.Status}})
+	list, err := historicalNightlyExpectedBlockedList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := EvaluateNightlyGate(summary, list, NightlyGateOptions{})
+	if err == nil || rep.OK || len(rep.UnexpectedBlocked) != 1 || rep.UnexpectedBlocked[0].Detail != "blocker: probe window unavailable" ||
+		!strings.Contains(rep.Markdown(), "| `update-good` | **blocked** | blocker: probe window unavailable |") {
+		t.Fatalf("unexpected gate result %v %s", err, rep.Markdown())
+	}
+}

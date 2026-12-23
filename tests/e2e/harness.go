@@ -248,7 +248,11 @@ func (l *lab) projectionCounts(ctx context.Context, memberID string) (users, dev
 }
 
 func (l *lab) docker(container string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	return l.dockerContext(context.Background(), container, args...)
+}
+
+func (l *lab) dockerContext(parent context.Context, container string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", container}, args...)...)
 	var out diagnosticBuffer
@@ -452,7 +456,11 @@ type forwardView struct {
 }
 
 func (l *lab) forwardChain() forwardView {
-	out, err := l.docker(l.node, "nft", "list", "chain", "inet", "fvpn", "forward")
+	return l.forwardChainContext(context.Background())
+}
+
+func (l *lab) forwardChainContext(ctx context.Context) forwardView {
+	out, err := l.dockerContext(ctx, l.node, "nft", "list", "chain", "inet", "fvpn", "forward")
 	if err != nil {
 		return forwardView{}
 	}
