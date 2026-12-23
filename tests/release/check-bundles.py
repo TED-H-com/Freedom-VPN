@@ -1,4 +1,4 @@
-"""Validate the six release candidates without installing or executing clients."""
+"""Validate the six release archives without installing or executing clients."""
 
 import gzip
 import hashlib
@@ -61,6 +61,8 @@ def check_server(path, revision, arch):
             elif name not in REQUIRED:
                 if not re.fullmatch(r"server/portal/assets/[\w.-]+\.(?:js|css)", name, re.ASCII):
                     raise ValueError("unexpected server file")
+                if Path(name).name == "mockServiceWorker.js":
+                    raise ValueError("unexpected test worker in portal assets")
                 has_script |= name.endswith(".js")
     if not REQUIRED <= seen or not has_script:
         raise ValueError("incomplete server archive")

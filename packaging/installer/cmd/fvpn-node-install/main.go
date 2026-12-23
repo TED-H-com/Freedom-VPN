@@ -32,6 +32,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, usageLine)
 		return installer.ExitUsage
 	}
+	if os.Getenv("FVPN_INSTALL_SERVICE_MANAGER") == "file" && !installerLab(stderr, "FVPN_INSTALL_SERVICE_MANAGER=file") {
+		return installer.ExitUsage
+	}
 	switch args[0] {
 	case "version":
 		fmt.Fprintln(stdout, buildinfo.Line("fvpn-node-install"))
@@ -61,6 +64,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usage: unknown command %q\n", args[0])
 		return installer.ExitUsage
 	}
+}
+
+// Only the two disposable installer images opt in. The ordinary installer
+// owns the host's real identity, service and update directories.
+func installerLab(stderr io.Writer, setting string) bool {
+	if os.Getenv("container") != "docker" || os.Getenv("FVPN_INSTALL_LAB") != "1" {
+		fmt.Fprintf(stderr, "TEST ONLY: %s requires the isolated installer container with FVPN_INSTALL_LAB=1\n", setting)
+		return false
+	}
+	fmt.Fprintf(stderr, "TEST ONLY: %s enabled in the installer lab\n", setting)
+	return true
 }
 
 func envOf(stdout, stderr io.Writer) *installer.Env {
@@ -113,6 +127,12 @@ func cmdInstall(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return installer.ExitUsage
 	}
+	if *loopback && !installerLab(stderr, "--allow-loopback") {
+		return installer.ExitUsage
+	}
+	if *fault != "" && !installerLab(stderr, "--fault-after") {
+		return installer.ExitUsage
+	}
 	env := envOf(stdout, stderr)
 	res, err := installer.Install(context.Background(), env, installer.InstallRequest{
 		ManifestPath: *manifest, ArtifactPath: *artifact, TrustPath: *trust,
@@ -138,6 +158,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return installer.ExitUsage
 	}
+	fmt.Fprintln(stderr, "Read-only installer check. Nothing was changed. Hardware capacity still needs measurement on the target host.")
 	rep, err := installer.Check(context.Background(), envOf(stdout, stderr))
 	if rep != nil {
 		if *asJSON {
@@ -260,6 +281,7 @@ func cmdVerify(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return installer.ExitUsage
 	}
+	fmt.Fprintln(stderr, "Read-only archive check. Nothing was changed. The operator supplies --trust.")
 	v, err := installer.VerifyArchive(*manifest, *artifact, *trust, runtime.GOARCH, time.Now())
 	if err != nil {
 		return fail(stderr, err)

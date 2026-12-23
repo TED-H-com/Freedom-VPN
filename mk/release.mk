@@ -18,7 +18,7 @@ release-dryrun:
 release-bundles:
 	bash packaging/distribution/build.sh
 
-# Run only on locally built candidates on Linux amd64. Needs 7z and qemu-aarch64.
+# Run only on locally built archives on Linux amd64. Needs 7z and qemu-aarch64.
 .PHONY: release-platforms
 release-platforms: release-bundles
 	python3 -B -m unittest discover -s tests/release -p test_platforms.py

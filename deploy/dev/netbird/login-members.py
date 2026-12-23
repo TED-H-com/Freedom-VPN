@@ -4,7 +4,6 @@ from html.parser import HTMLParser
 import http.cookiejar
 import json
 import os
-from pathlib import Path
 import re
 import socket
 import subprocess
@@ -12,8 +11,10 @@ import time
 import urllib.parse
 import urllib.request
 
-ROOT = Path(__file__).resolve().parent
-STATE = ROOT / '.state'
+from labstate import lab_state
+
+STATE = lab_state()
+ROOT = STATE.parent
 PORT = int(os.environ.get('FVPN_NB_API_PORT', '18080'))
 URL = f'http://netbird.example.invalid:{PORT}'
 

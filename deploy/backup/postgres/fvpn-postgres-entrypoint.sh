@@ -117,6 +117,22 @@ prepare_isolated_restore() {
 	done
 }
 
+# Check the verifier mounts before any startup writes. A promoted drill may
+# restart without recovery.signal, but retains the restored archive command.
+check_isolated_storage() {
+	local data_dir="$1" mounts="$2"
+	if ! awk -v data="$data_dir" '
+		$5 == "/var/lib/pgbackrest" && $6 ~ /(^|,)ro(,|$)/ { repo=1 }
+		$5 == data && $6 ~ /(^|,)rw(,|$)/ { target=1 }
+		END { exit !(repo && target) }
+	' "$mounts" || [[ -L "$data_dir/postgresql.auto.conf" ]] ||
+		! grep -q '^restore_command = ' "$data_dir/postgresql.auto.conf" 2>/dev/null; then
+		echo "FVPN_PG_ISOLATED_RESTORE=1 requires a separate restored PGDATA mount and read-only backup repository" >&2
+		return 2
+	fi
+	echo "Isolated restore drill. FVPN_PG_ISOLATED_RESTORE=1 disables archiving on the restored copy." >&2
+}
+
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
 	return 0
 fi
@@ -137,6 +153,11 @@ ISOLATED_RESTORE="${FVPN_PG_ISOLATED_RESTORE:-0}"
 PG_USER="${POSTGRES_USER:-postgres}"
 PG_DB="${POSTGRES_DB:-$PG_USER}"
 PGDATA_DIR="${PGDATA:-/var/lib/postgresql/data}"
+if [[ "$ISOLATED_RESTORE" == "1" ]]; then
+	check_isolated_storage "$PGDATA_DIR" /proc/self/mountinfo
+elif [[ "$ARCHIVE_TIMEOUT" != 300s ]]; then
+	echo "TEST ONLY: FVPN_PG_ARCHIVE_TIMEOUT overrides the production archive timeout of 300s" >&2
+fi
 
 if [[ "$(id -u)" == "0" ]]; then
 	install -d -o postgres -g postgres -m 0750 \

@@ -1,9 +1,9 @@
 # Portal Local Development & Control Service Proxy (`DEV.md`)
 
 This guide explains how to run `apps/portal` in three modes:
-1. **Live Control Plane Stack (`portal-dev-stack` & `portal-e2e`):** Runs real `fvpn-control` and `fvpn-worker` against an isolated PostgreSQL database from `$FVPN_TEST_DATABASE_URL` with test OIDC and fake NetBird/Stripe servers.
+1. **TEST ONLY — Live Control Plane Stack (`portal-dev-stack` & `portal-e2e`):** Runs real `fvpn-control` and `fvpn-worker` against an isolated PostgreSQL database from `$FVPN_TEST_DATABASE_URL` with test OIDC and fake NetBird/Stripe servers.
 2. **Live Control Service Mode (`fvpn-control` proxy):** Proxies `/api/v1` and `/auth` from the Vite dev server to a local `fvpn-control` process.
-3. **Contract-Mocked Mode (`VITE_API_MOCK=1` in dev & Vitest):** Runs standalone in the browser/Vitest using MSW handlers backed by `contracts/examples/valid/*.json`. Never included in production builds (`import.meta.env.PROD`).
+3. **TEST ONLY — Contract-Mocked Mode (`VITE_API_MOCK=1` in dev & Vitest):** Runs standalone in the browser/Vitest using MSW handlers backed by `contracts/examples/valid/*.json`. Never included in production builds (`import.meta.env.PROD`).
 
 ---
 
@@ -15,14 +15,16 @@ All Vite and E2E environment variables are optional and have contract-compliant 
 |---|---|---|
 | `VITE_API_BASE_URL` | `/api/v1` | Base URL prefix for all 50 OpenAPI contract operations (revision 14) (`src/api/client.ts`). |
 | `VITE_AUTH_BASE_URL` | `/auth` | Base URL prefix for browser session routes (`GET /auth/session`, `/auth/login`, `POST /auth/logout` in `src/api/auth.ts`). |
-| `VITE_API_MOCK` | `0` in prod build (`VITE_API_MOCK=1` only in dev) | Set to `1` in non-production dev to enable browser MSW mocking; production builds strip MSW completely. |
-| `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8080` | Target origin for Vite's dev proxy when `VITE_API_MOCK=0`. |
+| `VITE_API_MOCK` | `0` in prod build (`VITE_API_MOCK=1` only in dev) | Use `1` only with the dev server. Keep the default API and sign-in paths. Builds refuse mock mode and omit the mock worker. |
+| `VITE_API_PROXY_TARGET` | `https://127.0.0.1:8443` | Target origin for Vite's dev proxy when `VITE_API_MOCK=0`. |
 | `PORTAL_E2E_EVIDENCE_DIR` | unset | Optional absolute directory for AT04/F4-04 screenshots and visible text. Unset/empty disables capture; relative paths fail before any evidence is written. CI does not set this variable. |
 | `PORTAL_E2E_BASE_URL` | `http://127.0.0.1:4173` | Target URL for Playwright end-to-end tests (`apps/portal/playwright.config.ts`). |
 
 ---
 
 ## Mode 0: Full Live Control Plane Stack (`portal-dev-stack` & `portal-e2e`)
+
+Unset `FVPN_DATABASE_URL` and all `FVPN_*_FILE` overrides before starting this test stack. Use a separate test cluster.
 
 Requires `$FVPN_TEST_DATABASE_URL` (an admin PostgreSQL 17 DSN). Creates an isolated `fvpn_w3_portal_live_*` database, runs migrations, starts `fvpn-control` and `fvpn-worker` with test OIDC, fake NetBird, and fake Stripe servers, enrolls a live mTLS node, drives an initial fleet update batch and mTLS update result (`POST /api/v1/admin/update-batches` → `GET /api/v1/agent/desired-state` → `POST /api/v1/agent/update-results` → `POST /api/v1/agent/observations`), and serves the portal on `http://127.0.0.1:4173` (dropping the isolated database on exit):
 

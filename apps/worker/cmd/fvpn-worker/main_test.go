@@ -204,7 +204,7 @@ func TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testin
 	}
 	absent := filepath.Join(t.TempDir(), "absent")
 	t.Setenv("FVPN_DATABASE_URL_FILE", absent)
-	if out := runCheck(t, "-config", absent+".json"); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\n" {
+	if out := runCheck(t, "-config", absent+".json"); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\nRead-only check. Nothing was changed. Check each threat feed with its provider before deployment.\n" {
 		t.Fatalf("unreadable configuration printed:\n%s", out)
 	}
 	out := runCheck(t)
@@ -251,7 +251,7 @@ func TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *tes
 		return out.String()
 	}
 	dir := t.TempDir()
-	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\n" {
+	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\nRead-only check. Nothing was changed. Check each threat feed with its provider before deployment.\n" {
 		t.Fatalf("unreadable configuration printed:\n%s", out)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -267,7 +267,7 @@ func TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *tes
 	t.Setenv("FVPN_DATABASE_URL_FILE", url)
 	t.Setenv("FVPN_METRICS_ADDRESS", "127.0.0.1:0")
 	out := runCheck(t)
-	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nskip  threat feeds: the database did not pass its check\nskip  release storage: nodes_config_file did not pass its check\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\n") {
+	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nskip  threat feeds: the database did not pass its check\nskip  release storage: nodes_config_file did not pass its check\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\nRead-only check. Nothing was changed. Check each threat feed with its provider before deployment.\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {

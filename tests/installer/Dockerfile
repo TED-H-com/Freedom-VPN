@@ -4,6 +4,8 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV container=docker
+# TEST ONLY. The installer may exercise loopback and rollback in this disposable filesystem.
+ENV FVPN_INSTALL_LAB=1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

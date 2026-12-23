@@ -1,4 +1,4 @@
-"""Run the binaries inside a candidate on a matching, disposable native runner."""
+"""Run the binaries inside a release archive on a matching, disposable native runner."""
 
 import hashlib
 from pathlib import Path
@@ -71,4 +71,4 @@ def check_native(root, system, arch):
 
 if __name__ == '__main__':
     check_native(Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3])
-    print('Native candidate smoke passed:', sys.argv[2], sys.argv[3])
+    print('Native binary checks passed. Device sign-in and exit selection still need testing.', sys.argv[2], sys.argv[3])

@@ -35,6 +35,12 @@ class CentralChecksums(unittest.TestCase):
                 checker["check_server"](archive, revision, "amd64")
 
             check(lines)
+            for name in ('server/bin/fvpn-labcontrol', 'server/vault.key',
+                         'server/portal/assets/mockServiceWorker.js'):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'unexpected'):
+                    files[name] = b'TEST ONLY'
+                    check(lines)
+                del files[name]
             for bad in (lines[1:], lines[:-1], lines + lines[:1]):
                 with self.assertRaisesRegex(ValueError, "central checksums"):
                     check(bad)

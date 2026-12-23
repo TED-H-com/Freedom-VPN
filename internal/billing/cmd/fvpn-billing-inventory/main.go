@@ -599,7 +599,7 @@ func openSource(ctx context.Context, configFile string, replay bool) (source, fu
 	stripe, err := billing.NewStripe(billing.StripeConfig{APIKeyFile: m.APIKeyFile, WebhookSecretFiles: m.WebhookSecretFiles,
 		LiveMode: *m.LiveMode, PortalSessionTTL: time.Duration(m.PortalTTLSeconds) * time.Second})
 	if err != nil {
-		return nil, nil, errors.New("cannot build the Stripe client from the members configuration")
+		return nil, nil, errors.New("cannot build the Stripe client from the members configuration. Check api_key_file and live_mode")
 	}
 	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {

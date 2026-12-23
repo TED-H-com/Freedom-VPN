@@ -62,7 +62,26 @@ func (c Members) Validate() error {
 	if _, e := c.Entitlements(); e != nil {
 		return errors.New("invalid member business settings")
 	}
-	if c.Provider != "stripe" || c.LiveMode == nil || c.APIKeyFile == "" || len(c.WebhookSecretFiles) == 0 || c.VaultActiveKey == "" || c.VaultKeyFiles[c.VaultActiveKey] == "" || len(c.PriceIDs) == 0 || len(c.ReturnURLs) == 0 || c.NetBirdDeployment == "" || c.NetBirdTokenFile == "" || c.OverlayScope == "" {
+	if c.LiveMode == nil {
+		return errors.New("live_mode is required (false for test payments, true for live payments)")
+	}
+	if *c.LiveMode {
+		// The published example is usable only in a separate test deployment.
+		// Reject its marked references before the runtime opens any of them.
+		refs := []string{c.APIKeyFile, c.VaultActiveKey, c.NetBirdTokenFile, c.NetBirdDeployment, c.OverlayScope, c.GraceReason}
+		refs = append(refs, c.WebhookSecretFiles...)
+		refs = append(refs, c.PriceIDs...)
+		for id, path := range c.VaultKeyFiles {
+			refs = append(refs, id, path)
+		}
+		for _, ref := range refs {
+			upper := strings.ToUpper(ref)
+			if strings.Contains(upper, "TEST-ONLY") || strings.Contains(upper, "TEST ONLY") {
+				return errors.New("live_mode=true refuses TEST ONLY settings in members_config_file")
+			}
+		}
+	}
+	if c.Provider != "stripe" || c.APIKeyFile == "" || len(c.WebhookSecretFiles) == 0 || c.VaultActiveKey == "" || c.VaultKeyFiles[c.VaultActiveKey] == "" || len(c.PriceIDs) == 0 || len(c.ReturnURLs) == 0 || c.NetBirdDeployment == "" || c.NetBirdTokenFile == "" || c.OverlayScope == "" {
 		return errors.New("member provider and NetBird settings required")
 	}
 	if c.FullRefundPolicy != billing.RevokeRefundedPeriod && c.FullRefundPolicy != billing.KeepRefundedPeriod {

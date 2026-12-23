@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import type { Plugin, ViteDevServer } from 'vite';
+import { loadEnv, type Plugin, type ViteDevServer } from 'vite';
 import { en } from './src/i18n/en';
 import { zhTW } from './src/i18n/zh-TW';
 import { HOME_ICONS, drawHomeIcon } from './home-icons.mjs';
@@ -16,7 +16,7 @@ const MOCK_WORKER_FILE = 'mockServiceWorker.js';
 
 // Keep one source per language. Only the lazy routes import the admin text.
 // The loading message and the enrollment tab title belong to the shell.
-function routeDictionaries(): Plugin {
+function routeDictionaries(build: boolean): Plugin {
   const shared = 'virtual:portal-shared';
   const admin = 'virtual:portal-admin';
   const adminOnly = (key: string) =>
@@ -34,7 +34,9 @@ function routeDictionaries(): Plugin {
       const select = (words: typeof en) =>
         Object.fromEntries(
           Object.entries(words).filter(
-            ([key]) => adminOnly(key) === (id === '\0' + admin),
+            ([key]) =>
+              (!build || !key.startsWith('app.mockSwitcher.')) &&
+              adminOnly(key) === (id === '\0' + admin),
           ),
         );
       return (
@@ -95,17 +97,38 @@ function homeScreenIcons(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const apiMockEnv = process.env.VITE_API_MOCK;
-  const mockEnabled =
-    mode === 'production' ? false : apiMockEnv ? apiMockEnv === '1' : mode === 'test';
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, __dirname, 'VITE_');
+  const build = command === 'build';
+  const mockEnabled = env.VITE_API_MOCK === '1' || mode === 'test';
+  if (mockEnabled && (build || mode === 'production')) {
+    throw new Error('TEST ONLY: VITE_API_MOCK=1 and --mode test require the dev server');
+  }
+  if (mockEnabled) {
+    // Unhandled MSW requests must never reach an external API or sign-in service.
+    for (const [name, local] of Object.entries({
+      VITE_API_BASE_URL: '/api/v1',
+      VITE_AUTH_BASE_URL: '/auth',
+    })) {
+      if (env[name] && env[name] !== local) {
+        throw new Error(
+          `TEST ONLY: unset ${name} when using VITE_API_MOCK or --mode test`,
+        );
+      }
+    }
+  }
   const proxyTarget =
     process.env.VITE_API_PROXY_TARGET ??
     process.env.VITE_DEV_API_ORIGIN ??
     'https://127.0.0.1:8443';
 
   return {
-    plugins: [react(), routeDictionaries(), noMockWorkerInBuild(), homeScreenIcons()],
+    plugins: [
+      react(),
+      routeDictionaries(build),
+      noMockWorkerInBuild(),
+      homeScreenIcons(),
+    ],
     resolve: {
       alias: {
         '@contracts': path.resolve(repoRoot, 'contracts/ts'),

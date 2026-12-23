@@ -53,7 +53,7 @@ def desktop(path, platform, arch, work):
         extract(installer, member, binary)
         with binary.open('rb') as f:
             check_binary(f.read(4096), platform, arch)
-    print(f'{platform}/{arch} installer CLI and GUI verified')
+    print(f'{platform}/{arch} installer CLI and GUI architectures checked. Device testing is pending.')
 
 
 def server(path, arch, work):
@@ -68,7 +68,7 @@ def server(path, arch, work):
                                     timeout=30)
             if b'-config' not in result.stdout + result.stderr:
                 raise ValueError(f'{name} did not report the configuration option')
-    print(f'linux/{arch} control and worker CLI passed')
+    print(f'linux/{arch} control and worker help checks passed. This does not measure hardware performance.')
 
 
 if __name__ == '__main__':

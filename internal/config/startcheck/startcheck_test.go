@@ -110,13 +110,21 @@ func TestAT28_LocalReportPreservesBillingModeAndSettingLines(t *testing.T) {
 			t.Fatal(err)
 		}
 		var record struct {
-			Msg  string
-			Live *bool `json:"billing_live"`
+			Msg    string
+			Live   *bool `json:"billing_live"`
+			Notice string
 		}
 		if err := json.Unmarshal(out.Bytes(), &record); err != nil || record.Msg != "local configuration checks passed" || record.Live == nil || *record.Live != live {
 			t.Fatalf("invalid success record: %s", out.String())
 		}
-		if diagnostics.String() != "fvpn-test configuration check\nok    members_config_file\nAll 1 checks passed.\n" {
+		mode := "TEST ONLY payments (live_mode=false)"
+		if live {
+			mode = "live_mode=true enables real payments"
+		}
+		if !strings.Contains(record.Notice, "Nothing was changed") || !strings.Contains(record.Notice, mode) {
+			t.Fatalf("missing mode or read-only notice: %q", record.Notice)
+		}
+		if diagnostics.String() != "fvpn-test configuration check\nok    members_config_file\nAll 1 checks passed.\n"+record.Notice+"\n" {
 			t.Fatalf("missing setting report: %s", diagnostics.String())
 		}
 	}

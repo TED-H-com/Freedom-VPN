@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -67,8 +68,16 @@ func NewStripe(c StripeConfig) (*Stripe, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Stripe{key: string(key), base: "https://api.stripe.com", live: c.LiveMode, portalTTL: c.PortalSessionTTL, now: time.Now}
+	// A Checkout POST can have effects before any response is checked.
+	// Refuse a known opposite-mode secret or restricted key locally.
+	token := string(key)
 	clear(key)
+	for _, prefix := range []string{"sk_", "rk_"} {
+		if (c.LiveMode && strings.HasPrefix(token, prefix+"test_")) || (!c.LiveMode && strings.HasPrefix(token, prefix+"live_")) {
+			return nil, errors.New("api_key_file does not match live_mode")
+		}
+	}
+	s := &Stripe{key: token, base: "https://api.stripe.com", live: c.LiveMode, portalTTL: c.PortalSessionTTL, now: time.Now}
 	if len(c.WebhookSecretFiles) == 0 || c.PortalSessionTTL <= 0 || c.PortalSessionTTL > 5*time.Minute {
 		return nil, ErrPayload
 	}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -26,6 +27,7 @@ func main() {
 	stateDir := flag.String("state-dir", "", "Path to deploy/dev/adguard/.state directory")
 	upstreamAddr := flag.String("upstream", "upstream:5353", "Upstream authoritative DNS server address")
 	flag.Parse()
+	fmt.Fprintln(os.Stderr, "TEST ONLY: local AdGuard Home bootstrap")
 
 	if *stateDir == "" {
 		fmt.Fprintln(os.Stderr, "error: --state-dir is required")
@@ -38,7 +40,50 @@ func main() {
 	}
 }
 
+func checkState(stateDir string) error {
+	refusal := fmt.Errorf("TEST ONLY: --state-dir must be deploy/dev/adguard/.state or an empty FVPN_NETLAB=1 temporary directory without symlinks")
+	dir, err := filepath.Abs(stateDir)
+	if err != nil {
+		return refusal
+	}
+	dev, err := filepath.Abs("deploy/dev/adguard/.state")
+	if err != nil {
+		return refusal
+	}
+	if dir != dev {
+		rel, err := filepath.Rel(os.TempDir(), dir)
+		if os.Getenv("FVPN_NETLAB") != "1" || err != nil || !filepath.IsLocal(rel) || rel == "." {
+			return refusal
+		}
+		if resolved, err := filepath.EvalSymlinks(dir); err != nil || resolved != dir {
+			return refusal
+		}
+		if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+			return refusal
+		}
+		return nil
+	}
+	// Check the existing parents before creating or reading any credentials.
+	if resolved, err := filepath.EvalSymlinks(filepath.Dir(dir)); err != nil || resolved != filepath.Dir(dir) {
+		return refusal
+	}
+	for _, name := range []string{".", "credentials.json", "credentials.env", "resolver1", "resolver2", "resolver1/conf", "resolver2/conf", "resolver1/work", "resolver2/work", "resolver1/conf/AdGuardHome.yaml", "resolver2/conf/AdGuardHome.yaml"} {
+		info, err := os.Lstat(filepath.Join(dir, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return refusal
+		}
+	}
+	return nil
+}
+
 func run(stateDir, upstreamAddr string) error {
+	if err := checkState(stateDir); err != nil {
+		return err
+	}
+	stateDir = filepath.Clean(stateDir)
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return fmt.Errorf("mkdir %s: %w", stateDir, err)
 	}
@@ -48,7 +93,11 @@ func run(stateDir, upstreamAddr string) error {
 
 	var creds DevStateCredentials
 	if raw, err := os.ReadFile(credsPath); err == nil {
-		_ = json.Unmarshal(raw, &creds)
+		if json.Unmarshal(raw, &creds) != nil || !strings.HasPrefix(creds.Comment, "TEST ONLY") || creds.Username != "admin" || !strings.HasPrefix(creds.Password, "testonly-") {
+			return fmt.Errorf("TEST ONLY: --state-dir contains unrecognized credentials")
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("TEST ONLY: cannot read credentials in --state-dir")
 	}
 
 	if creds.Username == "" || creds.Password == "" {

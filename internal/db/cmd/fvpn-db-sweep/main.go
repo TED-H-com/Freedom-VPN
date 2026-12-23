@@ -18,6 +18,7 @@ import (
 func main() { os.Exit(run()) }
 
 func run() int {
+	fmt.Fprintln(os.Stderr, "TEST ONLY: sweeping idle test databases selected by FVPN_TEST_DATABASE_URL")
 	dsn := os.Getenv("FVPN_TEST_DATABASE_URL")
 	if dsn == "" {
 		fmt.Fprintln(os.Stderr, "FVPN_TEST_DATABASE_URL is required")

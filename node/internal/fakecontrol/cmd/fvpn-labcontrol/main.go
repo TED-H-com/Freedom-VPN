@@ -22,19 +22,54 @@ import (
 )
 
 func main() {
-	dir := flag.String("dir", "/scratch/w2", "directory for CA, trust and the token file")
+	dir := flag.String("dir", "", "TEST ONLY: use /scratch/w2 in the isolated agent lab")
 	admin := flag.String("admin", "127.0.0.1:9091", "admin listen address inside the container")
 	flag.Parse()
+	if err := checkLab(*dir, *admin); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	if err := serve(*dir, *admin); err != nil {
-		fmt.Fprintln(os.Stderr, "labcontrol: failed")
+		fmt.Fprintln(os.Stderr, "TEST ONLY labcontrol: failed")
 		os.Exit(1)
 	}
 }
 
-func serve(dir, admin string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+func checkLab(dir, admin string) error {
+	if dir != "/scratch/w2" {
+		return errors.New("TEST ONLY: -dir must be /scratch/w2 in the isolated agent lab")
+	}
+	host, _, err := net.SplitHostPort(admin)
+	if err != nil || !net.ParseIP(host).IsLoopback() {
+		return errors.New("TEST ONLY: -admin must be a loopback address")
+	}
+	// The harness creates the scratch directory before starting this command.
+	if resolved, err := filepath.EvalSymlinks(dir); err != nil || resolved != dir {
+		return errors.New("TEST ONLY: -dir must be an existing lab directory without symlinks")
+	}
+	return nil
+}
+
+// Replace only the directory entry, never a linked file's contents.
+func writeFixture(dir, name string, data []byte, mode os.FileMode) error {
+	file, err := os.CreateTemp(dir, ".lab-*")
+	if err != nil {
 		return err
 	}
+	defer os.Remove(file.Name())
+	if _, err = file.Write(data); err == nil {
+		err = file.Chmod(mode)
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join(dir, name))
+}
+
+func serve(dir, admin string) error {
 	srv, err := fakecontrol.Start()
 	if err != nil {
 		return err
@@ -58,16 +93,16 @@ func serve(dir, admin string) error {
 	})
 	token := "test-only-enrollment-token"
 	srv.AddToken(token)
-	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), srv.CACertPEM(), 0o644); err != nil {
+	if err := writeFixture(dir, "ca.pem", srv.CACertPEM(), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "trust.json"), srv.TrustJSON(), 0o644); err != nil {
+	if err := writeFixture(dir, "trust.json", srv.TrustJSON(), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "token"), []byte(token+"\n"), 0o600); err != nil {
+	if err := writeFixture(dir, "token", []byte(token+"\n"), 0o600); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "url"), []byte(srv.URL+"\n"), 0o644); err != nil {
+	if err := writeFixture(dir, "url", []byte(srv.URL+"\n"), 0o644); err != nil {
 		return err
 	}
 	mux := http.NewServeMux()
@@ -191,10 +226,10 @@ func serve(dir, admin string) error {
 			fmt.Fprintln(os.Stderr, "labcontrol admin stopped")
 		}
 	}()
-	if err := os.WriteFile(filepath.Join(dir, "ready"), []byte("ok\n"), 0o644); err != nil {
+	if err := writeFixture(dir, "ready", []byte("ok\n"), 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "labcontrol ready")
+	fmt.Fprintln(os.Stderr, "TEST ONLY labcontrol ready")
 	select {}
 }
 

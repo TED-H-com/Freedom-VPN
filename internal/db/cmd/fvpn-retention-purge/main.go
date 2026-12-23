@@ -112,6 +112,7 @@ type result struct {
 	// ClearedMembers replaces DeletedRows on the closed_members line.
 	ClearedMembers *int64 `json:"cleared_members,omitempty"`
 	DryRun         bool   `json:"dry_run,omitempty"`
+	Notice         string `json:"notice,omitempty"`
 	Error          string `json:"error,omitempty"`
 }
 
@@ -184,6 +185,7 @@ func run(ctx context.Context, args []string, stdout io.Writer, now time.Time, op
 	if *dryRun {
 		for _, r := range plan {
 			r.DryRun = true
+			r.Notice = "Dry run. Nothing was changed."
 			if err := enc.Encode(r); err != nil {
 				return err
 			}

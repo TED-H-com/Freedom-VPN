@@ -1,3 +1,4 @@
+# TEST ONLY. Use the local bootstrap and its dedicated .state directory.
 name: ${FVPN_DNS_PREFIX:-fvpn-dev-adguard}
 
 services:

@@ -49,7 +49,8 @@ export const zhTW = {
 
   // Auth & Guards
   'auth.anonymous.title': '請先登入',
-  'auth.anonymous.description': '請先登入您的帳號，才能進入會員中心或管理控制台。',
+  'auth.anonymous.description':
+    '請先登入您的帳號，才能進入會員中心或管理控制台。本版僅以模擬的身分識別服務測試登入流程。',
   'auth.anonymous.loginBtn': '登入',
   'auth.mfaRequired.title': '管理員登入需要第二道驗證',
   'auth.mfaRequired.description':
@@ -355,7 +356,7 @@ export const zhTW = {
   'node.provisioningState.failed': '失敗',
   'node.platformOs.ubuntu': 'Ubuntu',
   'node.architecture.amd64': 'x86 64 位元',
-  'node.architecture.arm64': 'ARM 64 位元',
+  'node.architecture.arm64': 'ARM 64 位元（尚待實機測試）',
   'node.driftField.netbirdRoute': 'NetBird 出口路由',
   'node.driftField.netbirdRouteConfig': 'NetBird 出口路由設定',
   'node.driftField.netbirdRouteEvidence': '從 NetBird 讀回出口路由',
@@ -907,7 +908,7 @@ export const zhTW = {
   'member.gettingStarted.osUnknown': '請選擇要設定之裝置的系統，以查看設定步驟。',
   'member.gettingStarted.installPage': 'NetBird 官方安裝頁面（在新分頁開啟）',
   'member.gettingStarted.appLabelsNote':
-    '選單名稱取自 NetBird 官方應用程式，不同版本的名稱可能略有不同。',
+    '這些步驟尚未在實體電腦與手機上完成測試。NetBird 的選單名稱可能因版本而異。',
   'member.gettingStarted.exitNames':
     '應用程式會以 fvpn-exit- 開頭的名稱列出各個出口，而不是本入口網站顯示的出口名稱。可用出口頁面會列出每個出口在應用程式中的名稱。',
   'member.gettingStarted.linuxCommandLabel': '未安裝桌面應用程式時使用的 Linux 指令',
@@ -955,7 +956,7 @@ export const zhTW = {
   'member.gettingStarted.killSwitchWarningTitle':
     '重要限制說明：無完整 Always-on／Kill Switch 保護',
   'member.gettingStarted.killSwitchWarningBody':
-    '官方 NetBird 客戶端目前不提供完整的系統級 always-on／kill-switch 模式。本平台的伺服器端隔離僅保護經過 VPN 隧道的流量；若 VPN 隧道斷線或切換網路，您的裝置可能會直接使用原本的本地 ISP 或 Wi-Fi 網路連線。',
+    '官方 NetBird 客戶端目前不提供完整的系統級 always-on／kill-switch 模式。本平台的伺服器端隔離僅保護經過 VPN 隧道的流量；若 VPN 隧道斷線或切換網路，您的裝置可能會直接使用原本的本地 ISP 或 Wi-Fi 網路連線。出口節點會封鎖隧道內的會員 IPv6 流量。您的裝置能否防止 IPv6 流量外洩，仍待實機測試。',
   'member.gettingStarted.androidPrivateDnsWarning':
     'Android 特別注意事項：Android 的「私人 DNS（Private DNS）」功能會略過 VPN 的 DNS 設定。請到 Android「設定 → 網路和網際網路 → 私人 DNS」將其設為「關閉」，網站防護才會生效。',
   'member.gettingStarted.loading': '正在載入安裝說明…',
@@ -1048,7 +1049,7 @@ export const zhTW = {
   'member.usage.daily.quality': '資料狀態',
 
   'member.billing.noCardNotice':
-    '安全承諾：本平台絕不在自家網頁收集信用卡號或付款資料。付款與訂閱管理都在支付供應商的安全頁面上進行。',
+    '安全承諾：本平台絕不在自家網頁收集信用卡號或付款資料。付款與訂閱管理都在支付供應商的安全頁面上進行。本版僅測試過模擬付款。付款前，請您先向服務管理員確認付款模式。',
   'member.billing.checkoutBtn': '前往支付供應商頁面付款',
   'member.billing.portalBtn': '前往支付供應商管理帳單',
   'member.billing.redirectReady': '支付供應商頁面已就緒：',
@@ -1539,7 +1540,8 @@ export const zhTW = {
   'admin.fup.planInterval.month': '每月',
   'admin.fup.planInterval.year': '每年',
   'admin.fup.planPriceRefLabel': 'Stripe 價格 ID',
-  'admin.fup.planPriceRefHint': '您在 Stripe 為此方案建立的價格 ID，開頭是 price_。',
+  'admin.fup.planPriceRefHint':
+    '您在 Stripe 為此方案建立的價格 ID，開頭是 price_。正式收款尚未實測。請您確認價格與會員設定檔中的 live_mode 模式相符。',
   'admin.fup.planExitGroupsLabel': '此方案會員可以使用的出口群組',
   'admin.fup.planGroupNotListed': '不在群組清單中',
   'admin.fup.planGroupsLoading': '正在載入出口群組…',
@@ -1727,7 +1729,7 @@ export const zhTW = {
   'admin.dns.feed.error.internalError': '這次更新失敗，控制端沒有顯示原因。',
   'admin.dns.feedSource.title': '威脅名單來源與核准',
   'admin.dns.feedSource.note':
-    '只有在核准期間內，控制端才會下載這份名單，並提供使用它的 DNS 設定檔。',
+    '只有在核准期間內，控制端才會下載這份名單，並提供使用它的 DNS 設定檔。本版僅用範例名單測試。啟用前，請您先測試供應商提供的名單。',
   'admin.dns.feedSource.col.feed': '名單',
   'admin.dns.feedSource.col.blocks': '封鎖的類別',
   'admin.dns.feedSource.col.source': '來源網址',
@@ -1857,7 +1859,7 @@ export const zhTW = {
   'admin.nodeDetail.status.platform': '系統',
   'admin.nodeDetail.status.platformValue': '{os} {version}，{arch}',
   'admin.nodeDetail.status.exitIpv4': '觀測到的出口位址（IPv4）',
-  'admin.nodeDetail.status.exitIpv6': '觀測到的出口位址（IPv6）',
+  'admin.nodeDetail.status.exitIpv6': '觀測到的出口位址（IPv6，已封鎖會員轉送）',
   'admin.nodeDetail.status.appExitName': 'NetBird 應用程式中的出口名稱',
   'admin.nodeDetail.status.addedAt': '加入時間',
   'admin.nodeDetail.status.retiredAt': '退役時間',

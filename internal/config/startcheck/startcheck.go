@@ -84,6 +84,25 @@ func Report(out, diagnostics io.Writer, program string, results []Result, notChe
 			live = r.BillingLive
 		}
 	}
+	notice := "Read-only check. Nothing was changed."
+	if live != nil {
+		if *live {
+			notice += " live_mode=true enables real payments. Live payments have not been field-tested."
+		} else {
+			notice += " TEST ONLY payments (live_mode=false). Use a separate test database and key directory."
+		}
+	}
+	switch program {
+	case "fvpn-control":
+		notice += " Checking oidc_issuer does not verify a real sign-in."
+	case "fvpn-worker":
+		notice += " Check each threat feed with its provider before deployment."
+	}
+	if notChecked == "" {
+		notChecked = notice
+	} else {
+		notChecked += "\n" + notice
+	}
 	if first == "" && !connections {
 		if live == nil {
 			return &config.SettingError{Name: "members_config_file", Err: failed}
@@ -91,7 +110,7 @@ func Report(out, diagnostics io.Writer, program string, results []Result, notChe
 		if _, err := Write(diagnostics, program, results, notChecked); err != nil {
 			return err
 		}
-		slog.New(slog.NewJSONHandler(out, nil)).Info("local configuration checks passed", "billing_live", *live)
+		slog.New(slog.NewJSONHandler(out, nil)).Info("local configuration checks passed", "billing_live", *live, "notice", notice)
 		return nil
 	}
 	if _, err := Write(out, program, results, notChecked); err != nil {

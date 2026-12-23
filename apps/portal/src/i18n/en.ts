@@ -54,7 +54,7 @@ export const en: Record<TranslationKey, string> = {
   // Auth & Guards
   'auth.anonymous.title': 'Sign in required',
   'auth.anonymous.description':
-    'Sign in to your account to open the Member Area or the admin console.',
+    'Sign in to your account to open the Member Area or the admin console. This release has only been tested with a simulated identity provider.',
   'auth.anonymous.loginBtn': 'Sign in',
   'auth.mfaRequired.title': 'Administrators need a second sign-in step',
   'auth.mfaRequired.description':
@@ -372,7 +372,7 @@ export const en: Record<TranslationKey, string> = {
   'node.provisioningState.failed': 'Failed',
   'node.platformOs.ubuntu': 'Ubuntu',
   'node.architecture.amd64': 'x86 64-bit',
-  'node.architecture.arm64': 'ARM 64-bit',
+  'node.architecture.arm64': 'ARM 64-bit (hardware testing pending)',
   'node.driftField.netbirdRoute': 'Exit route in NetBird',
   'node.driftField.netbirdRouteConfig': 'Exit route settings in NetBird',
   'node.driftField.netbirdRouteEvidence': 'Reading the exit route back from NetBird',
@@ -982,7 +982,7 @@ export const en: Record<TranslationKey, string> = {
     'Choose the system of the device you are setting up to see its steps.',
   'member.gettingStarted.installPage': "NetBird's install page (opens in a new tab)",
   'member.gettingStarted.appLabelsNote':
-    "Menu names come from NetBird's own apps and can differ slightly between app versions.",
+    'These steps still need testing on physical computers and phones. NetBird menu names can vary by version.',
   'member.gettingStarted.exitNames':
     "The app lists each exit by a name that starts with fvpn-exit-, not by the exit name shown on this portal. Available Exits shows each exit's name in the app.",
   'member.gettingStarted.linuxCommandLabel': 'Command for Linux without the desktop app',
@@ -1032,7 +1032,7 @@ export const en: Record<TranslationKey, string> = {
   'member.gettingStarted.killSwitchWarningTitle':
     'Important limitation: No complete always-on / kill-switch mode',
   'member.gettingStarted.killSwitchWarningBody':
-    'The official NetBird client does not provide a complete OS-level always-on / kill-switch mode. Server-side isolation protects traffic inside the VPN tunnel, but if the VPN tunnel disconnects or switches networks, your device may send traffic directly over your local ISP or Wi-Fi.',
+    'The official NetBird client does not provide a complete OS-level always-on / kill-switch mode. Server-side isolation protects traffic inside the VPN tunnel, but if the VPN tunnel disconnects or switches networks, your device may send traffic directly over your local ISP or Wi-Fi. The exit blocks member IPv6 traffic inside the tunnel. IPv6 leak protection on your device remains unverified.',
   'member.gettingStarted.androidPrivateDnsWarning':
     'Android note: the Android "Private DNS" setting bypasses the VPN DNS settings. Go to "Settings → Network & internet → Private DNS" and set it to "Off" so web protection works.',
   'member.gettingStarted.loading': 'Loading setup instructions…',
@@ -1129,7 +1129,7 @@ export const en: Record<TranslationKey, string> = {
   'member.usage.daily.quality': 'Data',
 
   'member.billing.noCardNotice':
-    "Security promise: Freedom VPN never asks for card numbers on its own pages. Payment and subscription changes both happen on the payment provider's secure pages.",
+    "Security promise: Freedom VPN never asks for card numbers on its own pages. Payment and subscription changes both happen on the payment provider's secure pages. This release has only been tested with simulated payments. Confirm the payment mode with your operator before paying.",
   'member.billing.checkoutBtn': 'Continue to secure checkout',
   'member.billing.portalBtn': 'Manage billing with the payment provider',
   'member.billing.redirectReady': 'Your payment provider page is ready:',
@@ -1654,7 +1654,7 @@ export const en: Record<TranslationKey, string> = {
   'admin.fup.planInterval.year': 'Every year',
   'admin.fup.planPriceRefLabel': 'Stripe price ID',
   'admin.fup.planPriceRefHint':
-    'The ID of the price you created in Stripe for this plan. It starts with price_.',
+    'The ID of the price you created in Stripe for this plan. It starts with price_. Live payments have not been tested. Match the price to live_mode in your members configuration.',
   'admin.fup.planExitGroupsLabel': 'Exit groups members on this plan may use',
   'admin.fup.planGroupNotListed': 'Not in the group list',
   'admin.fup.planGroupsLoading': 'Loading exit groups…',
@@ -1858,7 +1858,7 @@ export const en: Record<TranslationKey, string> = {
     'The refresh failed for a reason control does not show.',
   'admin.dns.feedSource.title': 'Feed sources and approval',
   'admin.dns.feedSource.note':
-    'Control downloads a feed, and serves a DNS profile that uses it, only while the feed is approved.',
+    'Control downloads a feed, and serves a DNS profile that uses it, only while the feed is approved. Tests used sample lists. Check your provider’s feed before enabling it.',
   'admin.dns.feedSource.col.feed': 'Feed',
   'admin.dns.feedSource.col.blocks': 'What it blocks',
   'admin.dns.feedSource.col.source': 'Source address',
@@ -1990,7 +1990,8 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.status.platform': 'System',
   'admin.nodeDetail.status.platformValue': '{os} {version}, {arch}',
   'admin.nodeDetail.status.exitIpv4': 'Exit address seen (IPv4)',
-  'admin.nodeDetail.status.exitIpv6': 'Exit address seen (IPv6)',
+  'admin.nodeDetail.status.exitIpv6':
+    'Exit address seen (IPv6, member forwarding blocked)',
   'admin.nodeDetail.status.appExitName': 'Exit name in the NetBird app',
   'admin.nodeDetail.status.addedAt': 'Added',
   'admin.nodeDetail.status.retiredAt': 'Retired',

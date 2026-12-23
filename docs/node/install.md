@@ -182,7 +182,7 @@ The generated `/etc/vpn-node/updater.json` contains:
 | `mtls_ca` | `/etc/vpn-node/ca.pem`, copied from `--server-ca`, the same server trust as the agent. |
 | `mtls_cert`, `mtls_key` | Enrolled node files `/var/lib/vpn-node/identity/cert.pem` and `key.pem`; the key stays on the node. |
 | `allowed_artifact_origins` | Exactly the supplied control origin, including its port. The updater uses this existing field for both result delivery and artifacts. It permits private/CGNAT addresses only at this origin; it is not a subnet wildcard. |
-| `allow_loopback` | False by default. `install --allow-loopback` is **TEST ONLY** for an isolated HTTPS lab control. It uses the updater's existing test exception; do not enable it in production. |
+| `allow_loopback` | False by default. `install --allow-loopback` is **TEST ONLY** for an isolated HTTPS lab control. This flag, `--fault-after` and `FVPN_INSTALL_SERVICE_MANAGER=file` require the disposable installer image with `container=docker` and `FVPN_INSTALL_LAB=1`. Never mount production state or keys into this lab. |
 
 The enrollment response's `identity/ca.pem` is the **node certificate issuer**;
 it need not be the HTTPS server issuer and is not used as the result sink's

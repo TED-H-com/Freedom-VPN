@@ -1,4 +1,4 @@
-# Dev stack for an end-to-end acceptance run (§3, §5–§8, §10, §13, §17).
+# TEST ONLY. Dev stack for an end-to-end acceptance run (§3, §5–§8, §10, §13, §17).
 # Runtime objects use fvpn-<FVPN_E2E_PREFIX>-*; shared images use fvpn-devstack-*.
 # Bridges do not masquerade, so
 # containers have no working path to the public Internet, and published ports
@@ -52,7 +52,7 @@ services:
     volumes:
       - pg:/var/lib/postgresql/data
       - pgbackrest:/var/lib/pgbackrest
-      - ${FVPN_E2E_STATE}/secrets/postgres.password:/run/secrets/postgres.password:ro
+      - ${FVPN_E2E_STATE:?TEST ONLY - use deploy/devstack/up.sh}/secrets/postgres.password:/run/secrets/postgres.password:ro
     networks:
       lab:
         ipv4_address: ${FVPN_E2E_LAB_PREFIX:-172.28.30}.10

@@ -66,3 +66,29 @@ func TestMEM01_MemberConnectionSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestBILL01_LiveModeRefusesFixtureSettings(t *testing.T) {
+	c := validMemberSettings()
+	c.LiveMode = nil
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "live_mode") {
+		t.Fatalf("missing live_mode: %v", err)
+	}
+	live := true
+	c.LiveMode = &live
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "live_mode=true") {
+		t.Fatalf("accepted test example in live mode: %v", err)
+	}
+	c.APIKeyFile, c.NetBirdTokenFile = "api.key", "netbird.token"
+	c.VaultActiveKey = "v1"
+	c.VaultKeyFiles = map[string]string{"v1": "vault.key"}
+	c.WebhookSecretFiles = []string{"webhook.key"}
+	c.PriceIDs = []string{"price_reference"}
+	c.NetBirdDeployment, c.OverlayScope = "deployment", "overlay"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.VaultKeyFiles["previous"] = "TEST-ONLY-key"
+	if err := c.Validate(); err == nil {
+		t.Fatal("accepted test decryption key in live vault")
+	}
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build candidates only. Node installation still requires a signed release.
+# Build unsigned distribution archives. Node installation still requires a signed release.
 set -euo pipefail
 export LC_ALL=C TZ=UTC CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off GOFLAGS=
 umask 022
@@ -33,7 +33,11 @@ cp LICENSE "$server/"
 cp -R apps/portal/dist/{index.html,assets} "$server/portal/"
 echo "$revision" >"$server/REVISION"
 cat >"$server/START.txt" <<EOF
-Freedom VPN central server candidate for Linux / 中央服務候選版本
+Freedom VPN central server for Linux / Linux 中央服務
+These archives are unsigned until you sign them with your own distribution key.
+請您使用自己的發行金鑰簽署這批套件。建置流程不會自動簽署。
+Test on your own hardware before deployment. Arm64 hardware testing is pending.
+部署前請您先在自己的主機上測試。Arm64 硬體仍待實機測試。
 Read the deployment steps before starting the services / 啟動前請先閱讀部署步驟
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/handover/first-deployment.md
 The staging units use separate database roles. Place the shared configuration in
@@ -81,4 +85,4 @@ if [[ -d $out ]]; then
   cmp "$out/SHA256SUMS" "$destination/SHA256SUMS"
   (cd "$destination" && sha256sum --strict --check SHA256SUMS)
 fi
-echo "Release candidates: dist/distribution/$revision"
+echo "Unsigned release archives: dist/distribution/$revision"

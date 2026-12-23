@@ -3,14 +3,15 @@
 import fcntl
 import json
 import os
-from pathlib import Path
 import secrets
 import tempfile
 import time
 import urllib.error
 import urllib.request
 
-STATE = Path(__file__).resolve().parent / '.state'
+from labstate import lab_state
+
+STATE = lab_state()
 API = f"http://127.0.0.1:{int(os.environ.get('FVPN_NB_API_PORT', '18080'))}/api"
 
 

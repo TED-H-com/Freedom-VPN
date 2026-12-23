@@ -43,7 +43,7 @@ func Test6_3_InstallAndVerifyArchiveNameMissingFlags(t *testing.T) {
 		{[]string{"install"}, installer.ExitUsage,
 			"usage: --manifest, --artifact, --trust, --control-url, --server-ca, --trust-bundle, --host-reserve-bps, --netbird-management-url and --snat are not set; --host-reserve-bps has no default and must be greater than zero"},
 		{[]string{"verify-archive"}, installer.ExitFailed,
-			"failed: --manifest, --artifact and --trust are not set"},
+			"Read-only archive check. Nothing was changed. The operator supplies --trust.\nfailed: --manifest, --artifact and --trust are not set"},
 		{[]string{"install", "--token", "x"}, installer.ExitUsage,
 			"usage: enrollment token must not be passed as an argument; put it in a mode 0600 file and give --token-file, or type it at the prompt"},
 	} {
@@ -52,5 +52,34 @@ func Test6_3_InstallAndVerifyArchiveNameMissingFlags(t *testing.T) {
 		if code != tc.exit || strings.TrimSpace(errb.String()) != tc.want || out.Len() != 0 {
 			t.Fatalf("%v: exit %d, stdout %q\nstderr %q\nwant   %q", tc.args, code, out.String(), errb.String(), tc.want)
 		}
+	}
+}
+
+func TestPKG01_InstallerLabRequiresIsolatedImage(t *testing.T) {
+	for _, setting := range []string{"--allow-loopback", "--fault-after=directories", "FVPN_INSTALL_SERVICE_MANAGER=file"} {
+		t.Run(setting, func(t *testing.T) {
+			t.Setenv("FVPN_INSTALL_LAB", "")
+			t.Setenv("container", "docker")
+			t.Setenv("FVPN_INSTALL_SERVICE_MANAGER", "")
+			args := []string{"install"}
+			if strings.HasPrefix(setting, "FVPN_") {
+				t.Setenv("FVPN_INSTALL_SERVICE_MANAGER", "file")
+			} else {
+				args = append(args, setting)
+			}
+			var out, diag strings.Builder
+			if code := run(args, &out, &diag); code != installer.ExitUsage || !strings.Contains(diag.String(), "TEST ONLY") || !strings.Contains(diag.String(), strings.Split(setting, "=")[0]) || !strings.Contains(diag.String(), "FVPN_INSTALL_LAB") || out.Len() != 0 {
+				t.Fatalf("refusal: %d %q", code, diag.String())
+			}
+			t.Setenv("FVPN_INSTALL_LAB", "1")
+			diag.Reset()
+			if code := run(args, &out, &diag); code != installer.ExitUsage || !strings.Contains(diag.String(), "TEST ONLY") || !strings.Contains(diag.String(), "--manifest") {
+				t.Fatalf("lab did not reach ordinary validation: %d %q", code, diag.String())
+			}
+			t.Setenv("container", "")
+			if installerLab(&diag, setting) {
+				t.Fatal("accepted lab flag outside container")
+			}
+		})
 	}
 }

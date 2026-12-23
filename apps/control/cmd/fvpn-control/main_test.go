@@ -235,7 +235,7 @@ func TestMain_ControlCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testi
 	}
 	absent := filepath.Join(t.TempDir(), "absent")
 	t.Setenv("FVPN_DATABASE_URL_FILE", absent)
-	if out := runCheck(t, "-config", absent+".json"); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\n" {
+	if out := runCheck(t, "-config", absent+".json"); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\nRead-only check. Nothing was changed. Checking oidc_issuer does not verify a real sign-in.\n" {
 		t.Fatalf("unreadable configuration printed:\n%s", out)
 	}
 	out := runCheck(t)
@@ -280,7 +280,7 @@ func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *te
 		return out.String()
 	}
 	dir := t.TempDir()
-	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\n" {
+	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\nRead-only check. Nothing was changed. Checking oidc_issuer does not verify a real sign-in.\n" {
 		t.Fatalf("unreadable configuration printed:\n%s", out)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -298,7 +298,7 @@ func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *te
 		t.Setenv(name, "127.0.0.1:0")
 	}
 	out := runCheck(t)
-	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nok    public_address 127.0.0.1:0\nok    agent_address 127.0.0.1:0\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\n") {
+	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nok    public_address 127.0.0.1:0\nok    agent_address 127.0.0.1:0\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\nRead-only check. Nothing was changed. Checking oidc_issuer does not verify a real sign-in.\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {

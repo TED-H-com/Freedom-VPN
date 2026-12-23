@@ -153,7 +153,7 @@ func TestDryRunPrintsCutoffsWithoutConnecting(t *testing.T) {
 	rs := decode(t, &out)
 	got := make([]string, 0, len(rs))
 	for _, r := range rs {
-		if !r.DryRun || r.DeletedRows != nil || r.ClearedMembers != nil {
+		if !r.DryRun || r.Notice != "Dry run. Nothing was changed." || r.DeletedRows != nil || r.ClearedMembers != nil {
 			t.Fatalf("dry-run line %+v", r)
 		}
 		got = append(got, r.Target+"="+r.Cutoff)

@@ -60,4 +60,4 @@ if __name__ == "__main__":
         result = verify(args.cli.resolve(strict=True), args.management)
     except (ValueError, OSError, subprocess.SubprocessError):
         parser.exit(1, "Check failed. Verify the installed version, management address and sign-in.\n")
-    print("Management connected:", *result)
+    print("Read-only check. Nothing was changed. Management connected on this device:", *result)

@@ -31,6 +31,41 @@ type integrationEnv struct {
 	r2DNSAddr string
 }
 
+func checkLabState(state, override string) error {
+	refuse := errors.New("TEST ONLY: FVPN_DNS_STATE_DIR must be deploy/dev/adguard/.state without symlinks")
+	if override != "" {
+		if path, err := filepath.Abs(override); err != nil || path != state {
+			return refuse
+		}
+	}
+	for _, name := range []string{".", "credentials.json", "resolver1", "resolver2"} {
+		path := filepath.Join(state, name)
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			continue
+		}
+		if actual, err := filepath.EvalSymlinks(path); err != nil || actual != path {
+			return refuse
+		}
+	}
+	return nil
+}
+
+func TestAT20_LabStateRejectsForeignCredentials(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	if err := checkLabState(dir, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLabState(dir, other); err == nil || !strings.Contains(err.Error(), "FVPN_DNS_STATE_DIR") {
+		t.Fatalf("foreign state: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(other, "credentials.json"), filepath.Join(dir, "credentials.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLabState(dir, ""); err == nil {
+		t.Fatal("accepted redirected credentials")
+	}
+}
+
 func setupIntegrationEnv(t *testing.T) *integrationEnv {
 	t.Helper()
 
@@ -39,25 +74,29 @@ func setupIntegrationEnv(t *testing.T) *integrationEnv {
 		prefix = "fvpn-dev-adguard"
 	}
 
-	stateDir := os.Getenv("FVPN_DNS_STATE_DIR")
-	if stateDir == "" {
-		wd, err := os.Getwd()
-		if err != nil {
-			t.Fatalf("getwd: %v", err)
-		}
-		stateDir = filepath.Clean(filepath.Join(wd, "..", "..", "deploy", "dev", "adguard", ".state"))
+	stateDir, err := filepath.Abs("../../deploy/dev/adguard/.state")
+	if err != nil {
+		t.Fatal(err)
 	}
-
+	if err := checkLabState(stateDir, os.Getenv("FVPN_DNS_STATE_DIR")); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("TEST ONLY: using the prepared local AdGuard stack")
 	credsBytes, err := os.ReadFile(filepath.Join(stateDir, "credentials.json"))
 	if err != nil {
 		t.Skipf("skipping adguard_integration test: credentials not found at %s (run 'make -f mk/dns.mk dns-up'): %v", stateDir, err)
 	}
 	var creds struct {
+		Comment  string `json:"_comment"`
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	if err := json.Unmarshal(credsBytes, &creds); err != nil {
 		t.Fatalf("parse credentials.json: %v", err)
+	}
+
+	if !strings.HasPrefix(creds.Comment, "TEST ONLY") || creds.Username != "admin" || !strings.HasPrefix(creds.Password, "testonly-") {
+		t.Fatal("TEST ONLY: FVPN_DNS_STATE_DIR contains unrecognized credentials")
 	}
 
 	r1HTTPPort := envOrDefault("FVPN_DNS_RESOLVER1_HTTP_PORT", "18081")

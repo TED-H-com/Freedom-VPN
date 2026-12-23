@@ -284,3 +284,27 @@ func TestSEC02_AuthenticatedEncryptionTamperAndKeyRotation(t *testing.T) {
 		t.Fatal("tampered ciphertext accepted")
 	}
 }
+
+func TestBILL01_OppositeModeKeyRefusedBeforeCheckout(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "mode")
+	for _, prefix := range []string{"sk_", "rk_"} {
+		for _, live := range []bool{true, false} {
+			// TEST ONLY. A mode prefix alone, without key material.
+			mode := "test_"
+			if live {
+				mode = "live_"
+			}
+			if err := os.WriteFile(file, []byte(prefix+mode), 0600); err != nil {
+				t.Fatal(err)
+			}
+			c := StripeConfig{APIKeyFile: file, LiveMode: !live, WebhookSecretFiles: []string{file}, PortalSessionTTL: time.Minute}
+			if _, err := NewStripe(c); err == nil || err.Error() != "api_key_file does not match live_mode" {
+				t.Fatalf("wrong refusal: %v", err)
+			}
+			c.LiveMode = live
+			if _, err := NewStripe(c); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
