@@ -261,6 +261,16 @@ func refuseAdminRedirect(*http.Request, []*http.Request) error {
 	return errAdminRedirect
 }
 
+// newHTTPClient connects to each resolver's admin URL directly. It ignores
+// HTTP_PROXY, HTTPS_PROXY and NO_PROXY, as node/internal/controlclient does,
+// so the admin credentials go only to the configured address (D-061).
 func newHTTPClient() *http.Client {
-	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: refuseAdminRedirect}
+	var tr *http.Transport
+	if def, ok := http.DefaultTransport.(*http.Transport); ok {
+		tr = def.Clone()
+	} else {
+		tr = &http.Transport{}
+	}
+	tr.Proxy = nil
+	return &http.Client{Timeout: 10 * time.Second, Transport: tr, CheckRedirect: refuseAdminRedirect}
 }

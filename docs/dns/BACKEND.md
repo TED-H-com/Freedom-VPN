@@ -219,3 +219,5 @@ Each compiled bundle embeds a deterministic metadata header at the top of `user_
 | `/control/filtering/set_rules` | `POST` | Atomically replaces `user_rules` with the compiled bundle (or `lastGood` on rollback). |
 | `/control/filtering/refresh` | `POST` | Forces immediate reload of filter structures. |
 | `/control/filtering/check_host` | `GET` | Smoke-tests candidate domains against the active `urlfilter` engine before marking publish complete. |
+
+`node/dns` sends its admin requests, with each resolver's Basic credentials, straight to that resolver's admin URL. It ignores `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, as the node's control client does, and refuses every redirect, so the credentials reach only the configured address (D-061).

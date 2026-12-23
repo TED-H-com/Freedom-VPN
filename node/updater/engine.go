@@ -1063,8 +1063,10 @@ func (e *Engine) httpClient() *http.Client {
 
 // clientWithDial clones base and pins every dial to dialPolicy. The request
 // scheme is stored on the dial context so the allowlist matches scheme, host
-// and effective port. A transport that is not *http.Transport is left alone;
-// the URL check still runs.
+// and effective port. The clone connects directly: it drops any proxy,
+// including HTTP_PROXY, HTTPS_PROXY and NO_PROXY from the environment, so the
+// dial goes to the checked address of the URL's own host (D-046). A transport
+// that is not *http.Transport is left alone; the URL check still runs.
 func clientWithDial(base *http.Client, policy urlPolicy) *http.Client {
 	if base == nil {
 		base = http.DefaultClient
@@ -1080,6 +1082,7 @@ func clientWithDial(base *http.Client, policy urlPolicy) *http.Client {
 		}
 	}
 	if tr != nil {
+		tr.Proxy = nil
 		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 			return dialPolicy(ctx, network, addr, policy)
 		}
