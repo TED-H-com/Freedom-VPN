@@ -131,6 +131,7 @@ func command(name string, args []string, stderr io.Writer) int {
 		configFailed(stderr, *cfgPath, err)
 		return 1
 	}
+	noticeLoopback(stderr, cfg.AllowLoopback)
 	if name == "flush" && cfg.ResultURL == "" {
 		fmt.Fprintf(stderr, "fvpn-updater: flush sends results to control, and the configuration at %s has no result_url.\n", *cfgPath)
 		return 1

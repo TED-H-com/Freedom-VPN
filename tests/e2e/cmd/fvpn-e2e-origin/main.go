@@ -33,6 +33,7 @@ func main() {
 	dir := flag.String("dir", "/var/lib/releases", "artifact root")
 	secretFile := flag.String("secret-file", "", "upload secret")
 	flag.Parse()
+	noticeLabService()
 	if *dnsUpstream != "" {
 		var err error
 		if *dnsTraceRole != "" {

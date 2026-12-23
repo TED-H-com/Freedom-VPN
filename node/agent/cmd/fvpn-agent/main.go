@@ -146,6 +146,7 @@ func open(path string) (*agent.Engine, error) {
 	if err != nil {
 		return nil, &configError{path: path, err: err}
 	}
+	noticeTestMode(cfg.TestMode)
 	log := slog.New(agent.RedactHandler{Next: slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})})
 	return agent.Start(agent.Options{Config: cfg, Log: log})
 }

@@ -36,7 +36,7 @@ func main() {
 	twoResolvers := flag.Bool("two-resolvers", false, "TEST ONLY publish two controlled resolver addresses")
 	flag.Parse()
 	if *state == "" {
-		fmt.Fprintln(os.Stderr, "fvpn-e2e-prepare: -state is required")
+		fmt.Fprintln(os.Stderr, stateRefusal)
 		os.Exit(2)
 	}
 	lay, err := parseLayout(*prefix, *portBase)
@@ -45,13 +45,16 @@ func main() {
 		os.Exit(2)
 	}
 	if err := run(*state, *reset, lay, *graceSeconds, *twoResolvers); err != nil {
-		fmt.Fprintf(os.Stderr, "fvpn-e2e-prepare: failed: %s\n", err.Error())
+		fmt.Fprintln(os.Stderr, prepareFailure(err))
 		os.Exit(1)
 	}
 	fmt.Println("e2e state ready")
 }
 
 func run(state string, reset bool, lay layout, graceSeconds int, twoResolvers ...bool) error {
+	if !isolatedState(state, lay.Prefix) {
+		return errUnsafeState
+	}
 	if graceSeconds < 0 || graceSeconds > 366*24*60*60 {
 		return fmt.Errorf("grace-seconds must be 0..31622400")
 	}

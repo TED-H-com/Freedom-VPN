@@ -28,6 +28,7 @@ func main() {
 	webhookFile := flag.String("webhook-secret-file", "", "TEST ONLY webhook signing secret")
 	apiKeyFile := flag.String("api-key-file", "", "expected bearer token")
 	flag.Parse()
+	noticeLabService()
 	if *cert == "" || *keyFile == "" || *apiKeyFile == "" {
 		fmt.Fprintln(os.Stderr, "fvpn-e2e-payment: cert, key and api key are required")
 		os.Exit(2)

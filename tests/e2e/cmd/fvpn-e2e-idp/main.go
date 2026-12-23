@@ -45,6 +45,7 @@ func main() {
 	adminEmail := flag.String("admin-email", "admin@example.invalid", "profile value that receives the admin role")
 	adminName := flag.String("admin-name", "E2E Admin", "profile name that receives the admin role")
 	flag.Parse()
+	noticeLabService()
 	if *cert == "" || *key == "" || *secretFile == "" || *clientSecretFile == "" {
 		fmt.Fprintln(os.Stderr, "fvpn-e2e-idp: cert, key and secret files are required")
 		os.Exit(2)
