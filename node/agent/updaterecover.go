@@ -16,7 +16,7 @@ import (
 const recoverRetryInterval = time.Second
 
 // Only the first pass waits for the fast path. Later Steps poll the result
-// without waiting, so the agent can supply the child's checkpoint/attestation.
+// without waiting, so the agent can supply the independent updater's checkpoint/attestation.
 const recoverFastWait = 250 * time.Millisecond
 
 type recoveryJob struct {
@@ -63,7 +63,8 @@ func (e *Engine) recoverOnce(ctx context.Context) {
 	if parent == nil {
 		parent = context.Background()
 	}
-	childCtx, cancel := context.WithCancel(parent)
+	// An interrupted check supplies no evidence. Stay blocked and retry.
+	childCtx, cancel := context.WithTimeout(parent, 90*time.Second)
 	job := &recoveryJob{cancel: cancel, done: make(chan struct{})}
 	e.recoverJob = job
 	e.recoverRetryAt = e.clock.Mono() + recoverRetryInterval
@@ -71,7 +72,7 @@ func (e *Engine) recoverOnce(ctx context.Context) {
 	go func() {
 		defer close(job.done)
 		defer cancel()
-		cmd := exec.CommandContext(childCtx, command, "recover", "-config", config)
+		cmd := exec.CommandContext(childCtx, command, "recover", "-agent", "-config", config)
 		// An updater may be waiting on its own helper. Cancel the child group
 		// as well as the updater, and reap the direct child with Run/Wait.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

@@ -99,15 +99,21 @@ func status(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// Covers the meter handshake, service commands, health checks, rollback
+// and reporting, including work after READY. The regular unit waits for
+// this process to exit before starting run's ordinary contention budget.
+const bootRecoveryTimeout = 20 * time.Minute
+
 func command(name string, args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "updater config JSON (paths only, no keys)")
 	pending := fs.String("pending", "", "installer pending-release.json to apply")
 	var manifest, tree string
-	var boot bool
+	var boot, agent bool
 	if name == "recover" {
 		fs.BoolVar(&boot, "boot", false, "notify systemd when the agent may start")
+		fs.BoolVar(&agent, "agent", false, "defer active transactions to the independent updater")
 	}
 	if name == "seed" {
 		fs.StringVar(&manifest, "manifest", "", "retained signed release envelope")
@@ -124,7 +130,7 @@ func command(name string, args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "fvpn-updater: apply requires -config and -pending")
 		return 64
 	}
-	if fs.NArg() != 0 || (name != "apply" && *pending != "") {
+	if fs.NArg() != 0 || (name != "apply" && *pending != "") || (agent && boot) {
 		fmt.Fprintln(stderr, "fvpn-updater: unexpected arguments")
 		return 64
 	}
@@ -155,9 +161,14 @@ func command(name string, args []string, stderr io.Writer) int {
 	case "run":
 		runErr = eng.Run(ctx)
 	case "recover":
-		if boot {
-			runErr = eng.RecoverBoot(ctx, notifyReady)
-		} else {
+		switch {
+		case agent:
+			runErr = eng.RecoverAgent(ctx)
+		case boot:
+			bootCtx, cancel := context.WithTimeout(ctx, bootRecoveryTimeout)
+			defer cancel()
+			runErr = eng.RecoverBoot(bootCtx, notifyReady)
+		default:
 			runErr = eng.Recover(ctx)
 		}
 	case "apply":

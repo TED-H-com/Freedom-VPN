@@ -3,7 +3,8 @@ Description=Freedom VPN update recovery
 # §13.5: READY releases agent startup after journal reconciliation and any
 # required forwarding block. The updater keeps the lock through health checks
 # and rollback. Exit 2 means members stay blocked.
-After=local-fs.target
+After=local-fs.target network-online.target fvpn-netbird.service
+Wants=network-online.target fvpn-netbird.service
 Before=fvpn-agent.service fvpn-watchdog.service fvpn-updater.service
 DefaultDependencies=no
 
@@ -12,7 +13,9 @@ Type=notify
 TimeoutStartSec=90s
 RemainAfterExit=yes
 SuccessExitStatus=0 2
-ExecStart=/opt/vpn-node/current/fvpn-updater recover -boot -config /etc/vpn-node/updater.json
+# --no-fork keeps the READY sender as MainPID. This separate boot lock
+# lasts through process exit, including work after READY.
+ExecStart=/usr/bin/flock --no-fork --timeout 5 /run/vpn-node/boot-recovery.lock /opt/vpn-node/current/fvpn-updater recover -boot -config /etc/vpn-node/updater.json
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

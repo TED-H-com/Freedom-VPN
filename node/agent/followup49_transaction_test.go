@@ -65,10 +65,14 @@ func (f f49RecoveryFixture) engine(t *testing.T) *updater.Engine {
 // Executed as the child of the production recoverOnce command. Explicit
 // argv marker keeps ordinary go test from invoking it; no environment seam.
 func TestF49_RecoveryChild(t *testing.T) {
-	if len(os.Args) < 4 || os.Args[len(os.Args)-4] != "f49-recover-child" {
+	if len(os.Args) < 5 || os.Args[len(os.Args)-5] != "f49-recover-child" {
 		return
 	}
-	raw, err := os.ReadFile(os.Args[len(os.Args)-1])
+	args := os.Args[len(os.Args)-4:]
+	if args[0] != "recover" || args[1] != "-agent" || args[2] != "-config" {
+		t.Fatal("unsafe recovery child arguments")
+	}
+	raw, err := os.ReadFile(args[3])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +81,7 @@ func TestF49_RecoveryChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := f.engine(t)
-	err = e.Recover(context.Background())
+	err = e.RecoverAgent(context.Background())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}
@@ -87,7 +91,7 @@ func TestF49_RecoveryChild(t *testing.T) {
 	os.Exit(updater.ExitCode(err))
 }
 
-func f49PrepareTransaction(t *testing.T, r *rig, stage updatejournal.Stage) {
+func f49PrepareTransaction(t *testing.T, r *rig, stage updatejournal.Stage) f49RecoveryFixture {
 	t.Helper()
 	cfg := r.eng.cfg
 	f := f49RecoveryFixture{
@@ -209,13 +213,14 @@ func f49PrepareTransaction(t *testing.T, r *rig, stage updatejournal.Stage) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(r.dir, "recover-transaction")
-	// Production passes recover -config PATH. Preserve those arguments after
+	// Production passes recover -agent -config PATH. Preserve those arguments after
 	// the helper marker. Paths originate solely from disk-backed test temp dirs.
 	body := fmt.Sprintf("#!/bin/sh\nexec %q -test.run '^TestF49_RecoveryChild$' -- f49-recover-child \"$@\" 2>%q\n", exe, filepath.Join(r.dir, "recover-child.log"))
 	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	r.eng.cfg.UpdaterRecover, r.eng.cfg.UpdaterConfig = script, config
+	return f
 }
 
 func TestD155_CrashedTransactionsKeepAgentRunning(t *testing.T) {
@@ -229,7 +234,7 @@ func TestD155_CrashedTransactionsKeepAgentRunning(t *testing.T) {
 			if err := r.eng.Close(); err != nil {
 				t.Fatal(err)
 			}
-			f49PrepareTransaction(t, r, stage)
+			f := f49PrepareTransaction(t, r, stage)
 			cfg.UpdaterRecover, cfg.UpdaterConfig = r.eng.cfg.UpdaterRecover, r.eng.cfg.UpdaterConfig
 			cand, err := Start(Options{Config: cfg, Clock: r.clock, Plane: r.plane, Log: r.eng.log, MeterSource: staticSource{boot: boot.String()}, Prober: &verProbe{version: "0.76.2"}})
 			if err != nil {
@@ -243,10 +248,46 @@ func TestD155_CrashedTransactionsKeepAgentRunning(t *testing.T) {
 			if cand.serving || !cand.recoverBlocked || cand.recovered {
 				t.Fatal("served before recovery result")
 			}
-			// No wall-clock advance in the agent fixture is needed to drive recovery.
-			// At most one child; the agent alone writes its real meter/health evidence.
-			deadline := time.Now().Add(5 * time.Second)
-			for !cand.recovered && time.Now().Before(deadline) {
+			// Let the agent child get the lock first, as on a missed READY.
+			// It must defer without attempting service or release changes.
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			if job := cand.recoverJob; job != nil {
+				select {
+				case <-job.done:
+					cand.recoverOnce(ctx)
+				case <-ctx.Done():
+					t.Fatal("agent child tried to finish active transaction")
+				}
+			}
+			if cand.recovered || !cand.recoverBlocked || cand.serving {
+				t.Fatal("agent child did not defer active transaction")
+			}
+
+			// The independent updater owns the transaction. The agent alone
+			// writes real meter/health evidence while it remains blocked.
+			worker := f.engine(t)
+			done := make(chan error, 1)
+			go func() {
+				err := worker.Recover(ctx)
+				done <- errors.Join(err, worker.Close())
+			}()
+			defer func() {
+				cancel()
+				if done != nil {
+					<-done
+				}
+			}()
+			for !cand.recovered && ctx.Err() == nil {
+				select {
+				case err := <-done:
+					done = nil
+					if err != nil {
+						t.Fatal(err)
+					}
+					r.clock.Advance(recoverRetryInterval)
+				default:
+				}
 				if err := cand.Step(context.Background()); err != nil {
 					t.Fatal(err)
 				}

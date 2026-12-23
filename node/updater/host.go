@@ -252,8 +252,8 @@ func readTrust(path string) (*envelope.TrustStore, error) {
 	return ts, nil
 }
 
-// ExitBusy identifies live update-lock contention (D-155). Recovery has not
-// completed; a caller may defer it and retry after the holder releases the lock.
+// ExitBusy identifies live lock contention (D-155) or an agent child
+// deferring an open transaction to the independent updater.
 const ExitBusy = 3
 
 // ExitCode maps an engine error to a process status. 2 means member
@@ -264,6 +264,9 @@ func ExitCode(err error) int {
 	}
 	if errors.Is(err, ErrMembersBlocked) {
 		return 2
+	}
+	if errors.Is(err, errAgentPending) {
+		return ExitBusy
 	}
 	var op *OpError
 	if errors.As(err, &op) && op.Code == apierr.UpdateBusy && op.Detail == "lock" {
