@@ -194,6 +194,8 @@ type Engine struct {
 	runRecovery          func(context.Context, *exec.Cmd) error // nil uses cmd.Run
 	recoverClosed        bool
 	recoverRetryAt       time.Duration
+	recoverRequestAt     time.Duration
+	recoverRequestLogged bool
 	latchBlocked         bool
 	outboxFull           bool
 	meterFailed          bool

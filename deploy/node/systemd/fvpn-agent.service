@@ -1,10 +1,10 @@
 [Unit]
 Description=Freedom VPN node agent
-# After NetBird and update recovery. Not Requires=recover: a recover failure
+# Start enforcement independently of the NetBird client. Recovery failure
 # must not keep the agent down; the updater latch is inside the updater (§13.5).
 # CAP_NET_ADMIN: nftables, tc, ip and network namespaces.
 # CAP_NET_RAW: the datapath's raw sockets and conntrack helpers.
-After=network-online.target fvpn-netbird.service fvpn-updater-recover.service
+After=network-online.target fvpn-updater-recover.service
 Wants=network-online.target
 StartLimitIntervalSec=120
 StartLimitBurst=5

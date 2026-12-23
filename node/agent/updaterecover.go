@@ -15,15 +15,21 @@ import (
 // exits and interruptions. Lock-only deferrals do not spawn a process.
 const recoverRetryInterval = time.Second
 
+// Keep quick unit failures from exhausting systemd's start limit. Journal
+// checks retain their own cadence even when the timer is the only fallback.
+const recoverRequestInterval = time.Minute
+
 // Only the first pass waits for the fast path. Later Steps poll the result
 // without waiting, so the agent can supply the independent updater's checkpoint/attestation.
 const recoverFastWait = 250 * time.Millisecond
 
 type recoveryJob struct {
-	cancel      context.CancelFunc
-	done        chan struct{}
-	err         error // published by closing done; only Boot/Step applies it
-	interrupted bool
+	cancel        context.CancelFunc
+	done          chan struct{}
+	code          int // published by closing done; only Boot/Step applies it
+	requested     bool
+	requestFailed bool
+	interrupted   bool
 }
 
 func (e *Engine) recoverOnce(ctx context.Context) {
@@ -69,6 +75,8 @@ func (e *Engine) recoverOnce(ctx context.Context) {
 	e.recoverJob = job
 	e.recoverRetryAt = e.clock.Mono() + recoverRetryInterval
 	command, config := e.cfg.UpdaterRecover, e.cfg.UpdaterConfig
+	mayRequest := e.clock.Mono() >= e.recoverRequestAt
+	requesting := make(chan struct{})
 	go func() {
 		defer close(job.done)
 		defer cancel()
@@ -83,10 +91,26 @@ func (e *Engine) recoverOnce(ctx context.Context) {
 			}
 			return err
 		}
+		var err error
 		if e.runRecovery != nil {
-			job.err = e.runRecovery(childCtx, cmd)
+			err = e.runRecovery(childCtx, cmd)
 		} else {
-			job.err = cmd.Run()
+			err = cmd.Run()
+		}
+		if err != nil {
+			job.code = 1
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				job.code = exit.ExitCode()
+			}
+		}
+		if job.code == 64 && childCtx.Err() == nil {
+			job.code = compatibleRecovery(childCtx, config)
+		}
+		if job.code == updater.ExitAgentPending && mayRequest && childCtx.Err() == nil {
+			close(requesting)
+			job.requested = true
+			job.requestFailed = updater.RequestRecovery(childCtx) != nil
 		}
 		job.interrupted = childCtx.Err() != nil
 	}()
@@ -95,11 +119,29 @@ func (e *Engine) recoverOnce(ctx context.Context) {
 	select {
 	case <-job.done:
 		e.finishRecovery()
+	case <-requesting:
+		// Do not spend even the fast-path budget on the service manager.
 	case <-ctx.Done():
 		// The local Boot/Step budget is not the child's lifetime. A real
 		// stop cancels runCtx, or Close cancels and joins explicitly.
 	case <-timer.C:
 	}
+}
+
+// Older parsers reject -agent with usage status 64 before doing any work.
+// Use this agent's linked updater with the same configuration and lock.
+// Never retry plain recover, which could act on a newly opened transaction.
+func compatibleRecovery(ctx context.Context, path string) int {
+	cfg, err := updater.LoadConfig(path)
+	if err != nil {
+		return 1
+	}
+	eng, err := cfg.Engine()
+	if err != nil {
+		return 1
+	}
+	defer eng.Close()
+	return updater.ExitCode(eng.RecoverAgent(ctx))
 }
 
 // Called only by Boot/Step with recoverMu held. No background goroutine
@@ -110,13 +152,19 @@ func (e *Engine) finishRecovery() {
 	if job.interrupted {
 		return
 	} // interrupted recovery supplies no failure evidence
-	var ee *exec.ExitError
-	if errors.As(job.err, &ee) && ee.ExitCode() == updater.ExitBusy {
+	if job.requested {
+		e.recoverRequestAt = e.clock.Mono() + recoverRequestInterval
+		if job.requestFailed && !e.recoverRequestLogged {
+			e.log.Warn("cannot request independent updater; forwarding stays blocked pending retry or timer")
+			e.recoverRequestLogged = true
+		}
+	}
+	if job.code == updater.ExitBusy || job.code == updater.ExitAgentPending {
 		return
 	}
 	e.recovered = true
-	e.recoverBlocked = job.err != nil
-	if job.err != nil && !(errors.As(job.err, &ee) && ee.ExitCode() == 2) {
+	e.recoverBlocked = job.code != 0
+	if job.code != 0 && job.code != 2 {
 		e.log.Error("updater recover", "err", "forwarding stays blocked")
 	}
 }

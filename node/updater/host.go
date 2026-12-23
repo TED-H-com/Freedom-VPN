@@ -252,9 +252,12 @@ func readTrust(path string) (*envelope.TrustStore, error) {
 	return ts, nil
 }
 
-// ExitBusy identifies live lock contention (D-155) or an agent child
-// deferring an open transaction to the independent updater.
+// ExitBusy identifies live lock contention (D-155).
 const ExitBusy = 3
+
+// ExitAgentPending means recover -agent acquired the lock and found an
+// open transaction. Only this result calls for an independent updater run.
+const ExitAgentPending = 4
 
 // ExitCode maps an engine error to a process status. 2 means member
 // forwarding must stay off (§13.5, §13.9) and takes precedence over ExitBusy.
@@ -266,7 +269,7 @@ func ExitCode(err error) int {
 		return 2
 	}
 	if errors.Is(err, errAgentPending) {
-		return ExitBusy
+		return ExitAgentPending
 	}
 	var op *OpError
 	if errors.As(err, &op) && op.Code == apierr.UpdateBusy && op.Detail == "lock" {
@@ -366,6 +369,14 @@ func (c CommandServices) Start(ctx context.Context, releaseDir string) error {
 		return errors.New("updater: empty release directory")
 	}
 	return runArgv(ctx, c.StartCmd, []string{releaseDir})
+}
+
+// RequestRecovery queues the packaged updater without waiting for its job.
+// The updater can stop the requesting agent during a switch or rollback.
+func RequestRecovery(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return runArgv(ctx, []string{"systemctl", "--no-block", "start", "fvpn-updater.service"}, nil)
 }
 
 func runArgv(ctx context.Context, argv, extra []string) error {

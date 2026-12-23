@@ -65,6 +65,37 @@ func TestAT25_SystemdBootRecovery(t *testing.T) {
 	}
 }
 
+// Only the packaged agent can request a new run here. The timer is stopped
+// and the installer hand-off was skipped before applying in a separate process.
+func TestAT25_SystemdAbandonedRecovery(t *testing.T) {
+	const c = "fvpn-w5-node-installer-abandoned"
+	startSystemd(t, c)
+	stage(t, c)
+	url, ca, bundle := startControl(t, c, "--upgrade-health")
+	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
+	r, out, code := doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token", "--desired-trust", bundle)
+	if code != 0 {
+		t.Fatalf("install: %d %s", code, out)
+	}
+	assertBaseline(t, r.Baseline, out)
+	mustExec(t, c, "systemctl", "stop", "fvpn-updater.timer", "fvpn-updater.service")
+	enableUpgradeProbe(t, c)
+	interruptBootUpgrade(t, c, "checking")
+	out, code = runCmd(t, 2*time.Minute, "docker", "exec", c, "sh", "-ec", `
+until test -f /run/vpn-node/test-updater-complete; do sleep 1; done
+test "$(systemctl show -p ActiveState --value fvpn-updater.timer)" = inactive
+systemctl is-active --quiet fvpn-agent.service
+`)
+	if code != 0 {
+		t.Fatalf("agent did not restart the independent updater: %d %s", code, out)
+	}
+	final := bootJournal(t, c)
+	if final.Job == "" || final.Stage != "locally_succeeded" || final.State != "succeeded" || final.Recovery ||
+		final.Current != rel2.ReleaseID || final.LastGood != rel2.ReleaseID || final.Health["tunnel_probe"] != "passed" {
+		t.Fatalf("abandoned candidate did not pass verification: %+v", final)
+	}
+}
+
 type bootSnapshot struct {
 	Job      string            `json:"job_id"`
 	Stage    string            `json:"journal_stage"`
@@ -104,7 +135,14 @@ func interruptBootUpgrade(t *testing.T, c, point string) {
 		t.Fatal(err)
 	}
 	script := `kill -KILL "$PPID"`
-	if point == "rolling_back" {
+	if point == "checking" {
+		// Observe success of the independent unit, never start it from the test.
+		writeStdin(t, c, drop+"/completion.conf", "[Service]\nExecStartPost=/usr/bin/touch /run/vpn-node/test-updater-complete\n", "0644")
+		mustExec(t, c, "systemctl", "daemon-reload")
+		// Start the candidate normally, then die on the second Start after
+		// the journal reached checking and the challenge was published.
+		script = `if [ ! -s /var/lib/vpn-node/update-journal/health-challenge.json ]; then exec systemctl start fvpn-watchdog.service fvpn-agent.service; fi; ` + script
+	} else if point == "rolling_back" {
 		script = `if [ "$1" = "/opt/vpn-node/releases/` + rel2.ReleaseID + `" ]; then exit 1; fi; ` + script
 	}
 	start, err := json.Marshal([]string{"/bin/sh", "-c", script, "test-only"})
@@ -149,7 +187,9 @@ systemctl start fvpn-updater.service
 systemctl is-active --quiet fvpn-updater-recover.service
 test "$(systemctl show -p MainPID --value fvpn-updater-recover.service)" = 0
 test "$(systemctl show -p Result --value fvpn-updater.service)" = success
-test "$(systemctl show -p ExecMainStartTimestampMonotonic --value fvpn-updater-recover.service)" -ge "$(systemctl show -p ActiveEnterTimestampMonotonic --value fvpn-test-network.service)"
+network=$(systemctl show -p ActiveEnterTimestampMonotonic --value fvpn-test-network.service)
+test "$(systemctl show -p ActiveEnterTimestampMonotonic --value fvpn-updater-recover.service)" -lt "$network"
+test "$(systemctl show -p ExecMainStartTimestampMonotonic --value fvpn-agent.service)" -ge "$network"
 `)
 	if code != 0 {
 		t.Fatalf("boot jobs failed: %d %s", code, out)

@@ -235,6 +235,7 @@ func TestD155_CrashedTransactionsKeepAgentRunning(t *testing.T) {
 				t.Fatal(err)
 			}
 			f := f49PrepareTransaction(t, r, stage)
+			manager := recoveryManager(t, "exit 0")
 			cfg.UpdaterRecover, cfg.UpdaterConfig = r.eng.cfg.UpdaterRecover, r.eng.cfg.UpdaterConfig
 			cand, err := Start(Options{Config: cfg, Clock: r.clock, Plane: r.plane, Log: r.eng.log, MeterSource: staticSource{boot: boot.String()}, Prober: &verProbe{version: "0.76.2"}})
 			if err != nil {
@@ -264,6 +265,7 @@ func TestD155_CrashedTransactionsKeepAgentRunning(t *testing.T) {
 				t.Fatal("agent child did not defer active transaction")
 			}
 
+			checkRecoveryRequests(t, manager, 1)
 			// The independent updater owns the transaction. The agent alone
 			// writes real meter/health evidence while it remains blocked.
 			worker := f.engine(t)

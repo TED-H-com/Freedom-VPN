@@ -298,7 +298,7 @@ func TestAT25_AgentDefersActiveRecovery(t *testing.T) {
 	err := w.eng.RecoverAgent(t.Context())
 	txn, activeErr := w.eng.Journal.ActiveTxn(t.Context())
 	blocked, _, _ := w.gate.snapshot()
-	if _, starts := w.svc.counts(); ExitCode(err) != ExitBusy || activeErr != nil || txn.Stage != updatejournal.StageChecking || !blocked || starts != 0 {
+	if _, starts := w.svc.counts(); ExitCode(err) != ExitAgentPending || activeErr != nil || txn.Stage != updatejournal.StageChecking || !blocked || starts != 0 {
 		last, _ := w.eng.Journal.LastTxn(t.Context())
 		t.Fatalf("agent child: err %v, last stage %s, blocked %v, starts %d", err, last.Stage, blocked, starts)
 	}

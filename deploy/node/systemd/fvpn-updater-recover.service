@@ -3,8 +3,8 @@ Description=Freedom VPN update recovery
 # §13.5: READY releases agent startup after journal reconciliation and any
 # required forwarding block. The updater keeps the lock through health checks
 # and rollback. Exit 2 means members stay blocked.
-After=local-fs.target network-online.target fvpn-netbird.service
-Wants=network-online.target fvpn-netbird.service
+# The synchronous agent start waits for network-online after READY.
+After=local-fs.target
 Before=fvpn-agent.service fvpn-watchdog.service fvpn-updater.service
 DefaultDependencies=no
 

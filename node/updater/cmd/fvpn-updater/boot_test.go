@@ -15,6 +15,28 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/node/internal/updatejournal"
 )
 
+func TestAT25_BootBaselineOrdering(t *testing.T) {
+	_, _, tree, _, _ := seedCLIInputs(t)
+	for _, name := range []string{"fvpn-updater-recover", "fvpn-watchdog", "fvpn-agent"} {
+		raw, err := os.ReadFile(filepath.Join(tree, "lib/systemd", name+".service"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.SplitSeq(string(raw), "\n") {
+			key, deps, _ := strings.Cut(line, "=")
+			if key == "After" && strings.Contains(deps, "fvpn-netbird.service") {
+				t.Errorf("%s delays enforcement until NetBird starts: %s", name, line)
+			}
+			if name == "fvpn-updater-recover" && (key == "Wants" || key == "Requires") && strings.Contains(deps, "fvpn-netbird.service") {
+				t.Errorf("recovery starts NetBird outside the installer journal: %s", line)
+			}
+		}
+		if name != "fvpn-updater-recover" && !strings.Contains(string(raw), "After=network-online.target") {
+			t.Errorf("%s bypasses the network startup job", name)
+		}
+	}
+}
+
 func TestAT25_BootRecoveryUnit(t *testing.T) {
 	lay, cfg, tree, _, _ := seedCLIInputs(t)
 	raw, err := os.ReadFile(filepath.Join(tree, "lib/systemd/fvpn-updater-recover.service"))
@@ -23,8 +45,7 @@ func TestAT25_BootRecoveryUnit(t *testing.T) {
 	}
 	unit := string(raw)
 	for _, line := range []string{
-		"After=local-fs.target network-online.target fvpn-netbird.service",
-		"Wants=network-online.target fvpn-netbird.service",
+		"After=local-fs.target",
 		"Type=notify", "Before=fvpn-agent.service fvpn-watchdog.service fvpn-updater.service",
 		"TimeoutStartSec=90s", "RemainAfterExit=yes", "SuccessExitStatus=0 2",
 		"ExecStart=/usr/bin/flock --no-fork --timeout 5 /run/vpn-node/boot-recovery.lock /opt/vpn-node/current/fvpn-updater recover -boot -config /etc/vpn-node/updater.json",
@@ -101,7 +122,7 @@ func TestAT25_AgentRecoveryCommand(t *testing.T) {
 		Generation: 1, ReleaseID: "candidate", ManifestSHA256: "aa"}); err != nil {
 		t.Fatal(err)
 	}
-	if code := run(args, &out, &stderr); code != 3 {
+	if code := run(args, &out, &stderr); code != 4 {
 		t.Fatalf("active journal exit %d: %s", code, &stderr)
 	}
 	if txn, err := j.ActiveTxn(t.Context()); err != nil || txn.Stage != updatejournal.StagePrepared {
