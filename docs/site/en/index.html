@@ -526,7 +526,7 @@
               packaging and units. Its manual native checks cover command
               help, CLI versions and UI files.
               Starting the Installer workflow by hand also runs the privileged systemd suite on a hosted <code>ubuntu-24.04</code> runner.
-              The <code>lab</code> job runs <code>make -f mk/installer.mk installer-test</code>. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped.
+              The <code>lab</code> job runs <code>make -f mk/installer.mk installer-test</code>. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped. The suite also checks that a refused baseline seed leaves the installed tree and journal unchanged and can be retried. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
             </p>
           </div>
           <h3>Not yet measured for your deployment</h3>
@@ -580,13 +580,13 @@
             <div class="use">
               <h3>Re-enrollment</h3>
               <p>
-                Use a token for the same node record with <code>reenroll</code>. With a token for another node record, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for the file and <code>reenroll</code> fails, naming that unit. For a different node record, use <code>remove --purge</code> and then <code>install</code> from the outset. Pending re-enrollment blocks removal. The installer cannot repair a malformed enrollment reply from control.
+                Use a token for the same node record with <code>reenroll</code>. With another node’s token, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for it. <code>reenroll</code> reports the failed unit and both recovery options. Unfinished re-enrollment blocks <code>remove</code>, <code>install</code>, <code>upgrade</code> and <code>image-prepare</code>. Retry <code>reenroll</code> with the original token file path and enrollment address, or run <code>remove --purge</code> to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run <code>install</code>.
               </p>
             </div>
             <div class="use">
               <h3>Installer compatibility</h3>
               <p>
-                Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads only update journal schemas 1 and 2.
+                Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control.
               </p>
             </div>
             <div class="use">
@@ -598,7 +598,7 @@
             <div class="use">
               <h3>Route withdrawal</h3>
               <p>
-                After an upgrade, a withdrawal stays <code>partially_succeeded</code> if the original installation cannot be verified. Check the exit’s current intent and the new operation for it.
+                After an upgrade, a withdrawal stays <code>partially_succeeded</code> if the original installation cannot be verified. Check the exit’s current intent and the new operation for it. Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
               </p>
             </div>
           </div>

@@ -682,7 +682,13 @@ file once the node has enrolled. A code for reinstalling a node also names the
 image keeps no code, and that each box needs its own code, as
 [the node install guide](../node/install.md) describes.
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
 
 `TestAT06_APreinstalledBoxCodeGoesInTheFirstBootFile_*`,
 `TestAT06_AnInstallerCodeIsTypedAtThePromptOrReadFromAFile_*` and
@@ -881,10 +887,15 @@ revoked. Once control accepts the revoke, the list says so above the table
 with the progress panel, and the row reads the node as revoked. It then
 offers no more changes, only "Make a reinstall code", which opens the add
 node page with that node chosen (section 9ze).
+
 `TestNODE03_RevokingFromTheListSaysWhatHappensAndAsksForAReason_*`,
 `TestNODE03_KeepingTheNodeSendsNothingAndReturnsFocus_*` and
 `TestNODE03_ARevokeAfterAChangeIsAConflictToReload_*` in
 `src/pages/__tests__/admin_node_list_revoke.test.tsx` check it.
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again. Withdrawing the revoked installation’s route needs no peer, nameserver or policy list. Unpublishing or disabling an exit still removes both the route and the access policy.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。撤回該節點的路由時，無須讀取對等端、名稱伺服器或政策清單。取消發布或停用出口時，仍會移除路由及存取政策。
 
 ### 9zl. The member list searches every member (§18.1, MEM01)
 

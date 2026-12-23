@@ -175,7 +175,7 @@ generation and node operation steps still require agent observations (§14.5).
 
 | Event | Durable evidence and external calls |
 |---|---|
-| `node.publication_changed` | Validates the operation/node and current claim, then runs the exits executor for publish/unpublish/disable/revoke/retire. After checking the binding, the executor supersedes a `node.publish`, `node.unpublish` or `node.disable` for another installation or one that contradicts the exit's current `publication_intent` in every ledger mode. A failed one moves to `running` and then `superseded`. While the usage ledger is not `normal`, the dispatcher claims this event only for a `node.unpublish`, `node.disable`, `node.revoke` or `node.retire` operation; a publish event waits unleased until the ledger is `normal` (#546). Publication requires agent policy ACK, route/group/policy read-back and stored data-path probe evidence before `active`/`succeeded`. Withdrawal removes the targeted route and access policy even offline. A missing ACK from the original installation stays unconfirmed. Revoke/retire additionally require confirmed setup-key revocation and peer deletion in `netbird_identity_cleanup` before finalization. |
+| `node.publication_changed` | Validates the operation/node and current claim, then runs the exits executor for publish/unpublish/disable/revoke/retire. After checking the binding, the executor supersedes a `node.publish`, `node.unpublish` or `node.disable` for another installation or one that contradicts the exit's current `publication_intent` in every ledger mode. A failed one moves to `running` and then `superseded`. While the usage ledger is not `normal`, the dispatcher claims this event only for a `node.unpublish`, `node.disable`, `node.revoke` or `node.retire` operation; a publish event waits unleased until the ledger is `normal` (#546). Publication requires agent policy ACK, route/group/policy read-back and stored data-path probe evidence before `active`/`succeeded`. Unpublish and disable remove the targeted route and access policy even offline. Revoke and retire withdraw only the revoked installation’s route. A missing ACK from the original installation stays unconfirmed. Revoke/retire additionally require confirmation that the setup key is revoked or absent and the peer is absent in `netbird_identity_cleanup` before finalization. |
 | `node.provision.requested` | `CreateNodeSetupKey(operation_id)` locates the stable name and saved ID before creation. The adapter ensures the shared staging group plus an empty per-enrollment correlation group (D-055), creates a one-off/usage_limit=1/non-ephemeral key with 86400-second external expiry, and GETs it to verify settings. Only then is bounded AES-GCM ciphertext stored and `netbird_setup` advanced; the same transaction seeds/coalesces `node.peer.discover`. |
 | `node.peer.observe` | Every deduplicated observation enqueues this job. A reported or previously bound ID goes through `EnsureNodePeer` read-back; an absent, unbound ID schedules/coalesces discovery. Baseline readiness and `node_policy` still depend on the latest report's safety and generation ACK. Frozen/revoked incarnations are acknowledged without external work. |
 | `node.peer.discover` | D-055 management-only correlation via `DiscoverNodePeer(operation_id, node/incarnation)`, under the deployment lock and claim/identity fence. Confirmed binding and temporary-group cleanup precede the central `peer_id`, audit evidence and `peer_readback` commit. No hostname, address or timing inference. |
@@ -261,8 +261,8 @@ and calls `Client.PublishExit`. The client preserves stable route bindings,
 manual exit selection and source addresses, and reads back group/policy/route
 writes. `ReadExitState` independently uses `ReadObservedState`, checks route
 identity, peer, groups and forwarding options, and hashes actual read-back.
-`WithdrawExit` deletes the route and access policy and confirms their absence;
-it does not revoke the node's identity. The bridge matches the client's reserved
+For unpublish and disable, `WithdrawExit` deletes the route and access policy and confirms their absence.
+It does not revoke the node's identity. The bridge matches the client's reserved
 stable route name after a binding is deleted, with an integration test against
 that client's implementation. It has no raw HTTP bypass and sanitizes failures
 before they can become public operation messages.
@@ -285,18 +285,31 @@ they do not prove real NetBird deployment behavior or packet forwarding.
 Enrollment revoke/retire commands now enqueue one `node.publication_changed`
 event bound to the revoked installation, with the operation's desired generation,
 standard withdrawal steps and required `netbird_identity_cleanup`.
-Before withdrawal, the NetBird adapter reads the peer list and then the routes. A nameserver read is not required.
-Under the node’s publication lock the worker checks who owns the route. It
-preserves a route known to belong to a replacement and refuses uncertain
-ownership. If the route is absent or belongs to the revoked installation,
-the worker withdraws it and reads back its absence. If both peer IDs
-for the route and the revoked installation are empty, the node must still
-point at that installation, be revoked or retired and have a disabled exit.
+Under the node’s publication lock the adapter calls `ReadRoutes` to read
+the route list in one request. This withdrawal needs no peer, nameserver
+or policy list. The worker preserves a route known to belong to a replacement
+and refuses uncertain ownership. If both peer IDs for the route and the
+revoked installation are empty, the node must still point at that
+installation, be revoked or retired and have a disabled exit.
+
+For an absent route or one owned by the revoked installation,
+`WithdrawRevokedRoute` checks the binding and stable name again under the
+deployment lock. It removes only the observed route, and only if its ID
+and owning peer still match. Conflicting bindings or names, a changed ID
+or owner and a route that appeared after an observed absence all stop
+withdrawal. An already absent route needs no deletion. The adapter uses
+the same route-only read to confirm absence before identity cleanup.
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
 Cleanup for an earlier installation leaves the replacement’s route binding
 and observed publication state alone. `httpwire.RevocationAdapter` limits `RevokeNodeSetupKey` (including stable-key
 lookup), `EnsureNodePeer` and `DeletePeer` to that installation. It verifies
-key revocation or absence and peer absence. Nodes revoked before peer read-back use the configured NetBird
-deployment. Cleanup records a system audit event and its reference on the
+key revocation or absence and peer absence. If the temporary enrollment
+group still exists, `RevokeNodeSetupKey` checks the policy, route and
+nameserver lists for references to it before removing it. Failure here can
+leave identity cleanup unfinished after route withdrawal. Nodes revoked
+before peer read-back use the configured NetBird deployment. Cleanup records a system audit event and its reference on the
 required step under the current claim. Failure records an unconfirmed failed
 step, follows the same attempt budget, and cannot finalize the operation.
 Offline withdrawals finish `partially_succeeded` only after route and identity
@@ -769,6 +782,9 @@ registered on `httpapi.Composite`, all 47 OpenAPI operations are wired.
   A single switch `X -> Y` inside `activeWindow` keeps `X` mapped in `node_identity_endpoints` and records `Y` as a roaming candidate, promoting `Y` only after `X` has been quiet for a full `activeWindow`. Interleaving (`X -> Y -> X` inside `activeWindow`, `Y` and `X` both seen within one window twice, or a third domain `Z` while `X` and `Y` are active) inserts one `node_identity_conflicts` row, sets `node_identity_endpoints.mapping_frozen = true`, increments `nodes.resource_version`, and emits one `node.identity.conflict` audit event (`incarnation_id`, `conflict_count`, `observed_at` only). While frozen, automatic NetBird peer/route mapping mutations are suppressed and `SubmitObservationTx` projects the D-055 terminal state (`provisioning_state = 'failed'`, `safety_status = 'failed'`, `member_forwarding_observed = false`).
 - **`NodeDetail.identity_conflict` read model and ETag (`internal/nodes/nodes.go`, `internal/nodes/httpwire/handlers.go`)**:
   `getNodeWithQuerier` joins `node_identity_endpoints` and a `LATERAL` aggregation over `node_identity_conflicts` for `nodes.current_incarnation_id` in the single `GetNode` query: `null` when `current_incarnation_id` is null or no `node_identity_endpoints` row exists yet for the current incarnation, and `{mapping_frozen, conflict_count, last_conflict_at}` otherwise. Endpoint hashes, IP addresses, and compatibility domains are never serialized. `Handlers.GetNode` honours `If-None-Match` (`304 Not Modified` when the `"<resource_version>"` ETag matches). Operator reconciliation is `revokeNode` followed by re-enrollment (`createEnrollment` + `enrollNode`).
-  Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
+
+  Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+  When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
 
 

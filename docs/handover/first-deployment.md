@@ -976,7 +976,17 @@ ip route show default
 
 Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). So the installer takes both: `--enroll-url` is the public listener and `--control-url` is the agent listener. It enrolls once at the enroll URL with a temporary copy of the agent config, then writes only the agent listener into `agent.json` and `updater.json` (`packaging/installer/enroll.go:30`, [install docs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). It records the enroll URL so that `reenroll` and first boot use it too. The lab uses the same split (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
 
 1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`. This example uses `--token-file`. Without it, interactive install prompts for the code. The agent shreds the file after successful enrollment.
 2. Install, following [verified download](../node/install.md#verified-download-182-pkg01) and [what install changes](../node/install.md#what-install-changes-63). `--server-ca` is the Step 7 server CA, and it must authenticate both listeners. `--trust-bundle` is the Step 6 trust bundle. `--host-reserve-bps` is required and has no default; it is a business decision.

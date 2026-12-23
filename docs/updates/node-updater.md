@@ -233,9 +233,23 @@ isolated quiescent candidate run nor these component tests replace those runs.
 
 ## Installer hand-off (D-080, D-089, D-110)
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
 
-Install and installer-staged upgrades retain the exact verified signed envelope (`Verified.Raw`) as mode 0600 under update-staging. Re-enrollment tries to use the retained manifest for the selected release. A release installed by central update may lack that file, leaving re-enrollment pending at seed. After releasing `/var/lib/vpn-node/update.lock`, the installer probes `<current>/fvpn-updater seed --help`, then invokes:
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
+
+Install and installer-staged upgrades retain the exact verified signed envelope (`Verified.Raw`) as mode 0600 under update-staging. After activation, `reenroll` clears its pending marker before seeding. If a central update left no retained manifest, the installer recovers the current signed envelope from the updater journal, checks its digest and restores the file. A seed failure returns `baseline_failed` with enrollment complete. Correct the problem and rerun `install` with the same signed release and archive.
+
+中央更新完成後，重新註冊作業可從更新程式日誌取得目前版本的已簽署資訊清單。若後續建立基準失敗，註冊仍已完成，請修正所回報的問題，再使用相同的已簽署發行版本及封存檔重新執行 `install`。
+
+After releasing `/var/lib/vpn-node/update.lock`, the installer probes `<current>/fvpn-updater seed --help`, then invokes:
 
 ```sh
 /opt/vpn-node/current/fvpn-updater seed \
@@ -269,10 +283,11 @@ does **not** fall back to downloading: wrong hash is
 `updater: SIZE_MISMATCH: staged artifact`, and an unreadable/non-regular cache is
 `updater: ARTIFACT_INVALID: staged artifact is unreadable`. These failures leave
 the current pointer and existing baseline evidence intact. Restore the original
-signed package. When the journal confirms the current release, a same-release
-install can reverify and repair the archive before seed. If the initial seed
-failed and the journal has no current release, the installer can refuse that
-retry. For an absent cache restore access and trust to the signed URL and rerun seed. Never substitute the live tree
+signed package. A matching `install` can reverify and repair the archive
+before seed. It can also resume a failed first seed when the journal has
+no update history and the release matches the install record and `current`.
+See [the installer’s journal checks](../node/install.md#what-install-changes-63).
+For an absent cache restore access and trust to the signed URL and rerun seed. Never substitute the live tree
 or a locally computed hash for the signed artifact. No unverified download is
 accepted, and a corrupt retained archive is never silently replaced by seed.
 See the [follow-up 19 acceptance record](node-followup19-2026-10-31.md) for F11-02.
@@ -383,6 +398,10 @@ With an issued probe, an updater from before this change rejects the new travers
 未設定且未核發合成探測時，健康的代理程式沿用既有的 `overlay_up` 或 `overlay_partial` 原因碼，並省略 `traversal`。這些原因碼僅證明覆疊網路連線仍可用。已設定探測但核發時遭拒的情況，仍依原有的拒絕處理方式判定。
 
 已核發合成探測時，此次變更前的更新程式會以 `unreadable` 拒絕新版的 `traversal` 物件；目前版本的更新程式則會以 `probe_traversal_missing` 拒絕舊版代理程式僅憑覆疊網路連線可用所回報的成功結果。兩種版本組合均會維持封鎖。若還原的版本無法通過必要的健康檢查，節點可能進入 `recovery_required` 狀態。
+
+If the read budget expires between samples, the agent rechecks the caller, issuance deadline, challenge, quarantine state and update lock. If all still permit the probe, it keeps the last completed comparison’s reason, `probe_no_traffic` or `probe_one_way`. A read that runs over budget, caller cancellation, an expired issuance or challenge, or a budget that ends before the first comparison gives `probe_timeout`. The candidate fails in all these cases.
+
+若在兩次取樣之間用盡讀取時間，代理程式會再次檢查呼叫端是否已取消、核發期限、挑戰、隔離狀態及更新鎖。若仍符合探測條件，就保留上次完成比對的原因碼 `probe_no_traffic` 或 `probe_one_way`。若讀取本身逾時、呼叫端取消、核發期限已過、挑戰已到期，或首次比對前就用盡讀取時間，原因碼仍為 `probe_timeout`。上述情況下，候選版本都無法通過檢查。
 
 An omitted configured probe is also recorded outside logs:
 

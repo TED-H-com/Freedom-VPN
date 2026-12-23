@@ -43,21 +43,32 @@ fvpn-agent: cannot use the configuration at missing.json: there is no file there
 fvpn-updater: cannot use the configuration at missing.json: there is no file there.
 ```
 
-An install that will enroll checks TLS before prompting or changing the
-host. It uses `--enroll-url` or falls back to `--control-url`. Before stopping
-a unit, `reenroll` tries the address selected from `--enroll-url`, recorded
+For a fresh enrollment, `install` checks TLS before prompting for a code. It uses `--enroll-url` or falls back to `--control-url`. Before stopping
+a unit for a new request, `reenroll` tries the address selected from `--enroll-url`, recorded
 `enroll_url` or `agent.json`’s `control_url` in that order. Both trust only
 the server CA and send no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE`
 names the address, source and cause. The existing identity and services
 are undisturbed on a failed connection check.
 
-The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. `fvpn-agent: enrollment failed:` explains a refusal or why control could not be reached, without printing the code supplied by the operator. Before work begins, an unreadable token, invalid setting or unusable local file is identified by name and cause. If enrollment succeeded but token cleanup failed, delete the remaining token file. A second `enroll` does not mint another key or incarnation (AT06, AT07).
+The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. `fvpn-agent: enrollment failed:` explains a refusal or why control could not be reached, without printing the code supplied by the operator. Before work begins, an unreadable token, invalid setting or unusable local file is identified by name and cause. If enrollment committed but token cleanup failed, delete the consumed token file or move any replacement aside. To finish that `reenroll`, retry with the original `--token-file` path even though the file is now absent. See [re-enrollment recovery](install.md#reenroll-62-at07). A second `enroll` does not mint another key or incarnation (AT06, AT07).
+
+若註冊已完成，但權杖檔案清理失敗，請刪除已使用的權杖檔案，或將後來放入的替代檔案移至其他位置。確認原路徑已無檔案後，仍請使用原本的 `--token-file` 路徑重試 `reenroll`。
 
 For a refusal, `fvpn-agent enroll` uses only recognized error codes and otherwise reports the HTTP status. For a malformed enrollment reply it reports `control returned an invalid enrollment response` without decoder details. Redirects, malformed status lines or trailers and malformed certificates get the same fixed diagnostic. A malformed reply followed by extra bytes also produces that diagnostic. Enrollment closes the connection after each exchange so trailing bytes stay out of the process log.
 
 控制服務拒絕註冊時，`fvpn-agent enroll` 只採用已知的錯誤碼，否則回報 HTTP 狀態。若註冊回應格式錯誤，只會顯示 `control returned an invalid enrollment response`，不會列出解碼細節。
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
 
 `agent.json` holds paths and ids. It never holds a token, a private key, a setup key, or a resolver password. The password lives in `dns.resolver_credentials_file` or in a resolver's own `credentials_file`. The agent rejects unknown fields, so an agent built before `credentials_file` was added (#547) refuses an `agent.json` whose resolver sets it: upgrade the agent before adding the field. The watchdog ignores unknown fields so both programs can share one file.
 
@@ -301,6 +312,10 @@ Failure semantics. A wrong release, boot, incarnation, or node leaves any existi
 A fresh packaged installation does not configure `probe_peer` by default. Ordinary overlay and egress checks do not issue a synthetic probe. For an issued probe, installation and measurement reserve bounded time for removal within the original deadline. The agent durably spends the attempt before installing the exception, so a restart can recover cleanup but cannot repeat that measurement. A fresh challenge is required.
 
 全新安裝的套件預設不會設定 `probe_peer`。一般覆疊網路及出口連線檢查不會核發合成探測。已核發探測時，安裝與量測作業會在原定期限內預留有限的移除時間。代理程式會在安裝例外規則前將本次嘗試已使用的狀態寫入持久儲存，因此重新啟動後可繼續清除例外規則，但無法重複執行同一次量測。再次量測必須取得新的挑戰。
+
+If the read budget expires between samples, the agent rechecks the caller, issuance deadline, challenge, quarantine state and update lock. If all still permit the probe, it keeps the last completed comparison’s reason, `probe_no_traffic` or `probe_one_way`. A read that runs over budget, caller cancellation, an expired issuance or challenge, or a budget that ends before the first comparison gives `probe_timeout`. The candidate fails in all these cases.
+
+若在兩次取樣之間用盡讀取時間，代理程式會再次檢查呼叫端是否已取消、核發期限、挑戰、隔離狀態及更新鎖。若仍符合探測條件，就保留上次完成比對的原因碼 `probe_no_traffic` 或 `probe_one_way`。若讀取本身逾時、呼叫端取消、核發期限已過、挑戰已到期，或首次比對前就用盡讀取時間，原因碼仍為 `probe_timeout`。上述情況下，候選版本都無法通過檢查。
 
 A challenge `probe` object names the test peer, its /32 source, the destination sockets, and whether resolver DNS is included. The updater now issues it when its validated `probe_peer` configuration names a dedicated peer and team-controlled public sockets; otherwise it omits the object. D-064 is amended: the §13.9 exception is installed only while the node update lock is held by another process (`nodelock.TryAcquire` on `lock_path` returns busy) and a live challenge names this process and is `Same` as the challenge being answered. With a free lock, a requested installation is refused and the candidate tunnel check fails. Ordinary overlay monitoring continues independently. Lock errors other than contention do not authorize installation. Installation and the answer both use `trustedNow()`, require `issued_at < now < expires_at`, and refuse a missing anchor or clock anomaly. Installation additionally requires at least one second remaining and an issuance window no longer than `ProbeMaxSeconds` (300). `updatejournal.Snapshot` currently has no active transaction ID; when that API exposes one, the challenge `TxnID` must match it as well.
 

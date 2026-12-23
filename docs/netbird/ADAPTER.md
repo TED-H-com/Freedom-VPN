@@ -19,7 +19,9 @@ stable managed name. Duplicate matches or a renamed bound resource fail with
 | `EnsureMemberDevice(MemberDevice)` | `GET /peers/{id}`, `GET /users`; require the expected external user, non-service/non-blocked user, no user auto-groups and non-ephemeral peer. Record verified member/user and device/peer bindings. Does not grant access. |
 | `EnsurePaidGroup(groupID)` | `GET /groups`, `GET /groups/{id}`, then `POST /groups` if absent or `PUT /groups/{id}` for drift, then GET. First creation is empty. Existing peer memberships are preserved. |
 | `PublishExit(Exit)` | Verify node and paid groups. Reconcile a one-node destination group and minimal ICMP policy with `/groups` and `/policies`; then `GET /routes`, `POST /routes` or `PUT /routes/{id}`, and `GET /routes/{id}`. Fixed single-peer IPv4 default route, enabled, metric 9999, no masquerade, no automatic application. |
-| `WithdrawExit(exitID)` | Locate and `DELETE /routes/{id}`, confirm GET 404; then delete/read back the exit-specific policy. Keep the empty/reusable destination group. Retry is safe, including a previously lost DELETE response. |
+| `ReadRoutes()` | One `GET /routes` per observation. The worker uses this read before withdrawal for a revoked node and again to confirm absence. Neither read requires the peer, nameserver or policy list. |
+| `WithdrawRevokedRoute(exitID, routeID, peerID)` | Under the deployment lock, check the binding, stable name, route ID and owning peer again. Refuse conflicts and a route that appeared after an observed absence. For the matching route, `DELETE /routes/{id}` and confirm GET 404. A route already absent needs no deletion. |
+| `WithdrawExit(exitID)` | For unpublish or disable, locate and `DELETE /routes/{id}`, confirm GET 404; then delete/read back the exit-specific policy. Keep the empty/reusable destination group. Retry is safe, including a previously lost DELETE response. |
 | `ApplyDeviceAuthorization(device, paidGroupIDs)` | Reverify member identity for grants; revocation of a known immutable device binding remains possible even if its upstream user was blocked/deleted. Read all groups; replace only this peer's memberships in the reserved `fvpn-paid-*` namespace, using `PUT /groups/{id}` and GET. Remove obsolete memberships before adding new ones. Preserve all other peers. Empty desired set revokes paid exit and DNS distribution. |
 | `WithdrawPaidGroups(peerID)` | Post-restore withdrawal. Under the deployment lock, `GET /groups`; record the `fvpn-paid-*` groups that hold the peer, then remove it from each with the same `PUT /groups/{id}` and GET as a revocation, refreshing the group's binding when it has one. Never adds a membership, touches no other group and keeps the peer. A peer in no paid group writes nothing. |
 | `DisableRoute(routeID)` | Post-restore withdrawal. Under the deployment lock, `GET /routes/{id}`; if enabled, `PUT /routes/{id}` with every request field unchanged except `enabled=false` (an empty `peer`, `network`, `peer_groups` or `domains` is left out), then GET and compare. Never deletes the route and keeps its binding, so `PublishExit` turns a republished exit back on. An already disabled route writes nothing. |
@@ -287,8 +289,17 @@ policy/route/nameserver references return `Conflict` with a fixed safe reason. C
 records terminal operation/audit evidence without inventing a peer binding.
 The per-attempt group is `fvpn-enroll-peer-` plus the stable hash; the shared
 `fvpn-unpublished-nodes` group and its peer membership survive discovery cleanup.
-Revocation deletes the enrolled peer when that attempt proves its identity;
-management removes a deleted peer from shared memberships too. Binding and a separate durable withdrawal receipt
+
+[Node revocation](../nodes/WIRING.md#worker-jobs-and-read-back) withdraws the
+revoked installation’s route and preserves a replacement’s route. It revokes
+the setup key and deletes the enrolled peer when the enrollment attempt proves
+its identity. Management removes a deleted peer from shared memberships too.
+The exit’s access policy and group remain. They grant nothing without the
+peer and publication reuses them. If the temporary enrollment group still
+exists, identity cleanup checks policies, routes and nameservers for
+references to that group before removing it.
+
+Binding and a separate durable withdrawal receipt
 precede group cleanup so a crash cannot lose the deletion target; revoked keys always reject
 discovery. A consumed one-off key may be `overused` or expired with exactly one
 use. Neither discovery nor cleanup publishes a node or admits a member.
