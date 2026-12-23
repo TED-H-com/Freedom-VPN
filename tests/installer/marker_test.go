@@ -33,7 +33,7 @@ func TestAT07_D116InstallerMarkerAndAgentRules(t *testing.T) {
 	_, out, code := doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
 	if code != 0 {
 		t.Logf("failed install nft read-back: %s", mustExec(t, c, "nft", "-j", "list", "ruleset"))
-		t.Fatalf("install: %d %s", code, out)
+		t.Fatalf("install: %d %s", code, installerDiagnostic(out))
 	}
 	waitPath(t, c, "/run/vpn-node/heartbeat")
 	model := enforce.Model{Datapath: enforce.Datapath{
@@ -68,7 +68,7 @@ func TestAT07_D116InstallerMarkerAndAgentRules(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		res, out, code := doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
 		if code != 0 || res.Status != "already_current" {
-			t.Fatalf("rerun: %d %+v %s", code, res, out)
+			t.Fatalf("rerun: %d %s", code, installerDiagnostic(out))
 		}
 		if after := mustExec(t, c, "nft", "-j", "list", "table", "inet", "fvpn"); before != after {
 			t.Fatal("migration/rerun changed agent rules beyond removing legacy owner")

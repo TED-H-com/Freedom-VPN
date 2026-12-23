@@ -76,8 +76,7 @@ func assertCorrelatedReceipt(t *testing.T, c, job string) {
 }
 
 // The public sequence from devstack 18: seed -> stage -> apply/switch ->
-// revoke -> reenroll/seed. This remains an isolated fake-control test; the
-// serving campaign and same-node central reenrollment belong to devstack.
+// revoke -> reenroll/seed. The control and its revocation endpoint are TEST ONLY.
 func assertPostUpgradeReenroll(t *testing.T, c, url, ca string) {
 	t.Helper()
 	mustExec(t, c, "systemctl", "stop", "fvpn-updater.timer", "fvpn-agent", "fvpn-watchdog")
@@ -87,14 +86,15 @@ func assertPostUpgradeReenroll(t *testing.T, c, url, ca string) {
 	}
 	beforeTrees := trees()
 	mustExec(t, c, "test", "-d", root+rel1.ReleaseID)
-	usage := sha(t, c, "/var/lib/vpn-node/state/usage.db")
-	inc := incarnation(t, c)
+	first := readIdentity(t, c)
+	assertUsageRetained := observeReenrollment(t, c, first)
 	identity := map[string]string{}
 	for _, name := range []string{"key.pem", "cert.pem", "node.json"} {
 		identity[name] = sha(t, c, "/var/lib/vpn-node/identity/"+name)
 	}
-	admin := strings.TrimSpace(mustExec(t, c, "cat", "/run/w5-control/admin"))
-	mustExec(t, c, "curl", "--fail", "--silent", "--show-error", "-X", "POST", admin+"/revoke")
+	mustExec(t, c, "curl", "--fail", "--silent", "--show-error", "--cacert", ca,
+		"--cert", "/var/lib/vpn-node/identity/cert.pem", "--key", "/var/lib/vpn-node/identity/key.pem",
+		"-X", "POST", url+"/revoke")
 	assertRevoked := func(dir string) {
 		t.Helper()
 		out := mustExec(t, c, "curl", "--silent", "--show-error", "--cacert", ca,
@@ -113,11 +113,11 @@ func assertPostUpgradeReenroll(t *testing.T, c, url, ca string) {
 		mustExec(t, c, "tar", "--zstd", "--extract", "--same-permissions", "--file", relIn("2", rel2.ReleaseID).Artifact, "--directory", "/var/tmp/w5/seed-reference")
 		t.Logf("resolved-current/previous inventory:\n%s", trees())
 		t.Log(mustExec(t, c, "sh", "-c", `cd /var/tmp/w5/seed-reference && find . -printf '%P %y %m %s\n' | sort; find . -type f -exec sha256sum {} + | sort`))
-		t.Fatalf("post-upgrade reenroll: exit=%d %s", code, out)
+		t.Fatalf("post-upgrade reenroll: exit=%d %s", code, installerDiagnostic(out))
 	}
 	var result installer.Result
 	if err := decodeJSON(out, &result); err != nil || result.Status != "reenrolled" {
-		t.Fatalf("reenroll result: %s %v", out, err)
+		t.Fatalf("reenroll result: %s %v", installerDiagnostic(out), err)
 	}
 	assertBaseline(t, result.Baseline, out)
 	if result.Baseline.TreePath != root+rel2.ReleaseID || result.Baseline.ManifestPath != "/var/lib/vpn-node/update-staging/"+rel2.ReleaseID+".manifest.json" {
@@ -126,8 +126,9 @@ func assertPostUpgradeReenroll(t *testing.T, c, url, ca string) {
 	if beforeTrees != trees() || strings.TrimSpace(mustExec(t, c, "readlink", "/opt/vpn-node/current")) != "releases/"+rel2.ReleaseID {
 		t.Fatal("reenroll/seed mutated release bytes, modes, mtimes or current")
 	}
-	if usage != sha(t, c, "/var/lib/vpn-node/state/usage.db") || incarnation(t, c) == inc || sha(t, c, "/var/lib/vpn-node/identity/key.pem") == identity["key.pem"] {
-		t.Fatal("reenroll did not preserve ledger and replace identity")
+	assertUsageRetained(result.IncarnationID)
+	if sha(t, c, "/var/lib/vpn-node/identity/key.pem") == identity["key.pem"] {
+		t.Fatal("reenroll did not replace the identity")
 	}
 	retired := strings.TrimSpace(mustExec(t, c, "find", "/var/lib/vpn-node/identity.retired", "-mindepth", "1", "-maxdepth", "1", "-type", "d"))
 	if strings.TrimSpace(mustExec(t, c, "stat", "-c", "%a", retired)) != "700" {
@@ -139,10 +140,16 @@ func assertPostUpgradeReenroll(t *testing.T, c, url, ca string) {
 		}
 	}
 	assertRevoked(retired)
+	status := mustExec(t, c, "curl", "--silent", "--show-error", "--cacert", ca,
+		"--cert", "/var/lib/vpn-node/identity/cert.pem", "--key", "/var/lib/vpn-node/identity/key.pem",
+		"--output", "/dev/null", "--write-out", "%{http_code}", url+"/api/v1/agent/desired-state")
+	if status != "200" {
+		t.Fatalf("replacement certificate could not read desired state: HTTP %s", status)
+	}
 	mustExec(t, c, "test", "!", "-e", "/run/w5-token2")
 	check := mustCheck(t, c, 0)
 	if check.ReleaseID != rel2.ReleaseID || check.Baseline.Status != "seeded" {
 		t.Fatalf("upgraded reenrollment check: %+v", check)
 	}
-	t.Log("F9-02/devstack18: apply umask 022 -> real revoke (403 IDENTITY_REVOKED) -> installer reenroll/seed umask 077 exit 0; candidate and previous tree bytes/modes/mtimes unchanged; ledger hash preserved; retired key/cert/node hashes preserved at 0700; check healthy")
+	t.Log("F9-02/devstack18: apply umask 022 -> fixture revoke (403 IDENTITY_REVOKED) -> installer reenroll/seed umask 077 exit 0; candidate and previous tree bytes/modes/mtimes unchanged; original usage stream retained; retired key/cert/node hashes preserved at 0700; check healthy")
 }

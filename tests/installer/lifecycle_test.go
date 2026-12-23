@@ -8,7 +8,66 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/packaging/installer"
+	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 )
+
+// Both callers have stopped the agent. Keep the whole-file comparison at
+// the last quiescent point, before the real agent adopts the ledger. D-105
+// retirement then changes SQLite pages, potentially through the WAL.
+func observeReenrollment(t *testing.T, c string, first nodeIdentity) func(string) {
+	t.Helper()
+	const db = "/var/lib/vpn-node/state/usage.db"
+	const dir = "/run/systemd/system/fvpn-agent.service.d"
+	const dropIn = dir + "/observe-usage.conf"
+	const observed = "/run/vpn-node/usage-before-start.sha256"
+	type snapshot struct {
+		Node, Current, Origin string
+		Last, Ack             decstr.U64
+		Events                map[decstr.U64]string
+	}
+	stream := func(id nodeIdentity) snapshot {
+		t.Helper()
+		raw := mustExec(t, c, "/usr/local/bin/fvpn-w5-control", "--usage-stream", first.Inc)
+		var s snapshot
+		if err := json.Unmarshal([]byte(raw), &s); err != nil || s.Events == nil || s.Ack > s.Last {
+			t.Fatal("invalid usage stream snapshot")
+		}
+		if s.Node != id.Node || s.Current != id.Inc || s.Origin != first.Inc {
+			t.Fatal("usage ledger has the wrong node, current incarnation or origin")
+		}
+		return s
+	}
+	before := mustExec(t, c, "sha256sum", db)
+	original := stream(first)
+	mustExec(t, c, "mkdir", "-p", dir)
+	// RuntimeDirectoryPreserve=yes keeps the first observation across restarts.
+	mustExec(t, c, "rm", "-f", observed)
+	writeStdin(t, c, dropIn, "[Service]\nExecStartPre=/bin/sh -c 'test -e "+observed+" || sha256sum "+db+" > "+observed+"'\n", "0644")
+	mustExec(t, c, "systemctl", "daemon-reload")
+	return func(inc string) {
+		t.Helper()
+		if mustExec(t, c, "cat", observed) != before {
+			t.Fatal("reenroll changed the usage store before agent startup")
+		}
+		mustExec(t, c, "rm", dropIn)
+		mustExec(t, c, "systemctl", "daemon-reload")
+		mustExec(t, c, "rm", observed)
+		next := readIdentity(t, c)
+		if next.Node != first.Node || next.Inc == first.Inc || next.Inc != inc {
+			t.Fatal("reenroll did not issue a new incarnation of the same node")
+		}
+		retired := stream(next)
+		if retired.Last != original.Last || retired.Ack < original.Ack {
+			t.Fatal("retired usage last sequence changed or ACK regressed")
+		}
+		// A handoff ACK permits purging only the contiguous acknowledged prefix.
+		for seq, digest := range original.Events {
+			if seq > retired.Ack && retired.Events[seq] != digest {
+				t.Fatalf("unacknowledged usage event %s missing or altered", seq)
+			}
+		}
+	}
+}
 
 func testENR06Runtime(t *testing.T, c string) {
 	t.Helper()
@@ -39,11 +98,6 @@ func testENR06Runtime(t *testing.T, c string) {
 	mustCheck(t, c, 0)
 	logs := mustExec(t, c, "journalctl", "-u", "fvpn-netbird", "-u", "fvpn-agent", "--no-pager")
 	if strings.Contains(logs, "read-only file system") {
-		for _, line := range strings.Split(logs, "\n") {
-			if strings.Contains(line, "read-only file system") {
-				t.Log(line)
-			}
-		}
 		t.Fatal("ENR-06 read-only-path diagnostic returned")
 	}
 	t.Log("ENR-06: real NetBird socket bound; enrollment -> services active -> check healthy; shared runtime survives all consumer stop/start cycles")
@@ -71,14 +125,14 @@ func TestD089_SeedRefusalKeepsInstalledTreeAndJournal(t *testing.T) {
 	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
 	r, out, code := doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
 	if code != 0 {
-		t.Fatalf("install: %d %s", code, out)
+		t.Fatalf("install: %d %s", code, installerDiagnostic(out))
 	}
 	assertBaseline(t, r.Baseline, out)
 	before := seededStatus(t, c, rel1.ReleaseID)
 	key := sha(t, c, "/var/lib/vpn-node/identity/key.pem")
 	_, out, code = doInstall(t, c, relIn("2", rel2.ReleaseID), url, ca, bundle, "")
 	if code != installer.ExitFailed || !strings.Contains(out, "baseline_failed") {
-		t.Fatalf("different journal seed: %d %s", code, out)
+		t.Fatalf("different journal seed: %d %s", code, installerDiagnostic(out))
 	}
 	if got := strings.TrimSpace(mustExec(t, c, "readlink", "/opt/vpn-node/current")); got != "releases/"+rel2.ReleaseID {
 		t.Fatal("seed refusal rolled back the completed installation")

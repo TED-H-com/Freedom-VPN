@@ -15,7 +15,7 @@ func TestF905_CLIDowngradeHasNoStagingEffects(t *testing.T) {
 	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
 	_, out, code := doInstall(t, c, relIn("2", rel2.ReleaseID), url, ca, bundle, "/run/w5-token")
 	if code != 0 {
-		t.Fatalf("install: %d %s", code, out)
+		t.Fatalf("install: %d %s", code, installerDiagnostic(out))
 	}
 	assertCLIDowngrade(t, c)
 }
@@ -33,7 +33,7 @@ func assertCLIDowngrade(t *testing.T, c string) {
 	out, code := dexec(t, c, "/usr/local/bin/fvpn-node-install", "upgrade", "--json",
 		"--manifest", lower.Manifest, "--artifact", lower.Artifact, "--trust", lower.Trust)
 	if code != 1 || !strings.Contains(out, "DOWNGRADE") || strings.Contains(out, `"staged"`) {
-		t.Fatalf("downgrade: exit=%d %s", code, out)
+		t.Fatalf("downgrade: exit=%d %s", code, installerDiagnostic(out))
 	}
 	if snapshot() != before {
 		t.Fatal("downgrade changed release/staging bytes, modes, mtimes, current or marker")
