@@ -8,6 +8,7 @@
  * - Never converts counters through float64 / JavaScript Number().
  * - Formats bytes in decimal GB (1 GB = 1,000,000,000 bytes, §10.4)
  *   and explicit binary GiB (1 GiB = 1,073,741,824 bytes).
+ * - Groups the whole part in threes with commas, as both portal languages do.
  */
 
 export const DECIMAL_STRING_REGEX = /^(0|[1-9][0-9]*)$/;
@@ -134,6 +135,18 @@ export function subDecimalStrings(a: string, b: string): string {
 }
 
 /**
+ * Groups a counter's digits in threes with commas ("1840" -> "1,840"), the
+ * way both portal languages write large numbers. Text that is not a plain
+ * counter is returned as it is.
+ */
+export function groupDigits(digits: string): string {
+  if (!/^[0-9]+$/.test(digits)) {
+    return digits;
+  }
+  return digits.replace(/\B(?=(?:[0-9]{3})+$)/g, ',');
+}
+
+/**
  * Internal helper that formats `numerator / unit` with `decimals` fractional digits
  * using pure BigInt division and half-up rounding, never calling Number() on the counter.
  */
@@ -144,12 +157,12 @@ function formatFixedBigInt(numerator: bigint, unit: bigint, decimals: number): s
   const scale = 10n ** BigInt(decimals);
   const scaled = (numerator * scale + unit / 2n) / unit;
   if (decimals === 0) {
-    return scaled.toString();
+    return groupDigits(scaled.toString());
   }
   const whole = scaled / scale;
   const frac = scaled % scale;
   const fracStr = frac.toString().padStart(decimals, '0');
-  return `${whole.toString()}.${fracStr}`;
+  return `${groupDigits(whole.toString())}.${fracStr}`;
 }
 
 /**

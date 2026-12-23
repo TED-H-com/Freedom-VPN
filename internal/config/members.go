@@ -109,17 +109,17 @@ func LoadMembers(path string) (Members, error) {
 	var c Members
 	f, e := os.Open(path)
 	if e != nil {
-		return c, errors.New("cannot open member configuration")
+		return c, fileFailed("cannot open member configuration", "member configuration", "members_config_file", stepOpen, e, nil, 1<<20)
 	}
 	defer f.Close()
 	d := json.NewDecoder(io.LimitReader(f, 1<<20))
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil {
-		return c, errors.New("invalid member configuration")
+	if e := d.Decode(&c); e != nil {
+		return c, fileFailed("invalid member configuration", "member configuration", "members_config_file", stepDecode, e, f, 1<<20)
 	}
 	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return c, errors.New("trailing member configuration")
+	if e := d.Decode(&extra); e != io.EOF {
+		return c, fileFailed("trailing member configuration", "member configuration", "members_config_file", stepTrailing, e, f, 1<<20)
 	}
 	return c, c.Validate()
 }

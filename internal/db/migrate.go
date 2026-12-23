@@ -37,3 +37,26 @@ func MigrationStatus(ctx context.Context, pool *pgxpool.Pool) (status []*goose.M
 	err = withMigrations(pool, func(p *goose.Provider) error { var e error; status, e = p.Status(ctx); return e })
 	return
 }
+
+// MigrationState is what the database records against the migrations this
+// build embeds: the status of each embedded migration, oldest first, and the
+// newest version the database records. Newest is higher than every embedded
+// version when the database was migrated past this build.
+type MigrationState struct {
+	Status []*goose.MigrationStatus
+	Newest int64
+}
+
+// ReadMigrationState reads MigrationStatus and the newest version the database
+// records, each under the migration lock.
+func ReadMigrationState(ctx context.Context, pool *pgxpool.Pool) (state MigrationState, err error) {
+	err = withMigrations(pool, func(p *goose.Provider) error {
+		var e error
+		if state.Status, e = p.Status(ctx); e != nil {
+			return e
+		}
+		state.Newest, e = p.GetDBVersion(ctx)
+		return e
+	})
+	return
+}

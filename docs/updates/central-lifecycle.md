@@ -328,6 +328,11 @@ into `superseded`; target rows preserve the exact reason. Any waiting_online
 bucket takes display precedence over running work. All-terminal snapshots are
 completed only if every target succeeded or was already_current. Empty snapshots
 complete with zero targets. Cursor pages never change whole-batch counts.
+`target_state` on `GET /api/v1/admin/update-batches/{batch_id}` returns only the
+target rows whose own state is exactly that state (for example `failed`, or
+`cancelled_revoked` rather than the folded `cancelled` count); the cursor pages
+inside the filtered rows and the counts stay whole-batch. An unknown state is
+refused with `422 VALIDATION_FAILED` (`TestUPD02_GetBatchFiltersTargetsByState`).
 Target `node_name` comes from the exit display name and is null only when the
 node has no display name.
 

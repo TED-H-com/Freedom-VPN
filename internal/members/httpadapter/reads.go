@@ -115,7 +115,26 @@ func (h Handlers) summary(ctx context.Context, m members.Member) (api.MemberSumm
 	if err != nil {
 		return api.MemberSummary{}, err
 	}
+	if total, err = withFairUseTier(ctx, h.Services, m.ID, total); err != nil {
+		return api.MemberSummary{}, err
+	}
 	return api.MemberSummary{MemberId: m.ID, DisplayName: nullableText(m.DisplayName), Email: email(m.Email), AccountStatus: api.MemberSummaryAccountStatus(accountStatus(m.Status)), CreatedAt: m.CreatedAt.UTC(), ResourceVersion: m.ResourceVersion, AuthorizedDeviceCount: m.AuthorizedDevices, Entitlement: e, Usage: total}, nil
+}
+
+// withFairUseTier sets the usage summary's fair_use_tier_index to the tier the
+// fair-use policy applies to the member for the summary's own month. With no
+// FairUse reader the index stays null; a failed read fails the summary rather
+// than report that no tier applies.
+func withFairUseTier(ctx context.Context, s *Services, memberID uuid.UUID, usage api.MemberUsageSummary) (api.MemberUsageSummary, error) {
+	if s == nil || s.FairUse == nil {
+		return usage, nil
+	}
+	idx, err := s.FairUse.MemberTierIndex(ctx, memberID, usage.PeriodId)
+	if err != nil {
+		return api.MemberUsageSummary{}, err
+	}
+	usage.FairUseTierIndex = presence.FromPointer(idx)
+	return usage, nil
 }
 func (h Handlers) detail(ctx context.Context, m members.Member) (api.MemberDetail, error) {
 	summary, err := h.summary(ctx, m)

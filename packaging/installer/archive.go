@@ -19,7 +19,7 @@ func retainArchive(l Layout, j *Journal, src, arch string, v Verified) error {
 		}
 	}
 	if sum == "" {
-		return errf(ExitFailed, "failed", "archive architecture is missing")
+		return errf(ExitFailed, "failed", "the release manifest lists no archive for the %s architecture", arch)
 	}
 	dst := filepath.Join(l.StagingDir, sum+".tar.zst")
 	if st, err := os.Lstat(dst); err == nil && st.Mode().IsRegular() && release.CheckArtifact(v.Manifest, arch, dst) == nil {
@@ -29,15 +29,18 @@ func retainArchive(l Layout, j *Journal, src, arch string, v Verified) error {
 		tmp := dst + "." + fsutil.RandHex(8)
 		defer os.Remove(tmp)
 		if err := fsutil.CopyFile(src, tmp, 0o600); err != nil {
-			return err
+			return stepRefusal(err, "cannot copy the release archive %s into %s for the updater", src, l.StagingDir)
 		}
 		if err := release.CheckArtifact(v.Manifest, arch, tmp); err != nil {
-			return errf(ExitFailed, "failed", "retained archive check failed")
+			return errf(ExitFailed, "failed", "the copy of the release archive kept for the updater in %s does not match the manifest's size and SHA-256", dst)
 		}
 		if err := os.Rename(tmp, dst); err != nil {
-			return err
+			return stepRefusal(err, "cannot move the copy of the release archive into place at %s", dst)
 		}
-		return fsutil.SyncDir(l.StagingDir)
+		if err := fsutil.SyncDir(l.StagingDir); err != nil {
+			return stepRefusal(err, "cannot save the directory %s to disk", l.StagingDir)
+		}
+		return nil
 	}
 	if j != nil {
 		return j.replaceFile(dst, 0o600, write)

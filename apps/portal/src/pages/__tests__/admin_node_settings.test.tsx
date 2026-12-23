@@ -82,7 +82,8 @@ const LOCALES = [
   {
     locale: 'en',
     unchanged: 'Nothing changed, so nothing was saved.',
-    saved: 'Saved, waiting to apply',
+    saved:
+      'Saved. The name, region and notes stay on the control server, so the node has nothing to apply.',
     downRequired: 'Download speed: Required',
     noCapacity: 'This node has no capacity set.',
     groupName: 'Standard Member Exits',
@@ -90,7 +91,7 @@ const LOCALES = [
   {
     locale: 'zh-TW',
     unchanged: '沒有變更，所以沒有儲存。',
-    saved: '已儲存，等待套用',
+    saved: '已儲存。名稱、地區與備註只保存在控制伺服器，節點不需要套用任何設定。',
     downRequired: '下行速率：必須填寫',
     noCapacity: '這個節點還沒有設定容量。',
     groupName: 'Standard Member Exits',
@@ -126,9 +127,7 @@ describe('Admin node settings form', () => {
         await user.click(screen.getByTestId('save-node-patch-btn'));
         await waitFor(() => expect(capture.sent).toHaveLength(1));
         expect(capture.sent[0]).toEqual({ notes: 'Moved to rack 4' });
-        expect(await screen.findByTestId('saved-pending-apply-banner')).toHaveTextContent(
-          c.saved,
-        );
+        expect(await screen.findByTestId('node-saved-banner')).toHaveTextContent(c.saved);
 
         await waitFor(() =>
           expect(screen.getByTestId('edit-node-notes')).toHaveValue('Moved to rack 4'),

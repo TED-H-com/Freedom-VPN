@@ -50,6 +50,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	journal := fs.String("journal", "", "existing journal database file")
 	config := fs.String("config", "", "updater config JSON")
+	text := fs.Bool("text", false, "say the snapshot in words instead of JSON")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*journal != "" && *config != "") {
 		return 64
 	}
@@ -57,7 +58,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	if *config != "" {
 		cfg, err := updater.LoadConfig(*config)
 		if err != nil {
-			fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+			configFailed(stderr, *config, err)
 			return 1
 		}
 		path = filepath.Join(cfg.Layout.Journal, updatejournal.FileName)
@@ -67,8 +68,15 @@ func status(args []string, stdout, stderr io.Writer) int {
 	}
 	snapshot, err := updatejournal.Snapshot(context.Background(), path)
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: status unavailable: %v\n", err)
+		journalFailed(stderr, path, err)
 		return 1
+	}
+	if *text {
+		if _, err := io.WriteString(stdout, statusText(snapshot)); err != nil {
+			fmt.Fprintln(stderr, "fvpn-updater: write status failed")
+			return 1
+		}
+		return 0
 	}
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
@@ -120,16 +128,16 @@ func command(name string, args []string, stderr io.Writer) int {
 	}
 	cfg, err := updater.LoadConfig(*cfgPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+		configFailed(stderr, *cfgPath, err)
 		return 1
 	}
 	if name == "flush" && cfg.ResultURL == "" {
-		fmt.Fprintln(stderr, "fvpn-updater: flush requires result_url")
+		fmt.Fprintf(stderr, "fvpn-updater: flush sends results to control, and the configuration at %s has no result_url.\n", *cfgPath)
 		return 1
 	}
 	eng, err := cfg.Engine()
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+		engineFailed(stderr, *cfgPath, cfg, err)
 		return 1
 	}
 	defer eng.Close()

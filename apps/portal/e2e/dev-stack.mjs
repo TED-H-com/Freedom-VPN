@@ -35,6 +35,7 @@ import {
 import { createServingLeaseSession, observationDue } from './serving-lease.mjs';
 import { createAppliedStateFixture } from './applied-state.mjs';
 import { publicationGateDiagnostics as pendingPublicationGates } from './publication-diagnostics.mjs';
+import { readFrontSite, resolveFront } from './front-site.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3523,6 +3524,7 @@ async function main() {
     let currentInteractiveRole = 'member';
     let memberSelectionGeneration = 0;
 
+    const frontSite = readFrontSite();
     const portalServer = http.createServer(async (req, res) => {
       try {
         const reqUrl = new URL(req.url || '/', portalBaseUrl);
@@ -4115,20 +4117,37 @@ async function main() {
           currentInteractiveRole = 'member';
         }
 
-        let filePath = path.join(
-          distDir,
-          reqUrl.pathname === '/' ? 'index.html' : reqUrl.pathname,
-        );
-        if (
-          !filePath.startsWith(distDir) ||
-          !fs.existsSync(filePath) ||
-          fs.statSync(filePath).isDirectory()
-        ) {
-          filePath = path.join(distDir, 'index.html');
+        // Portal paths are answered the way the production front's server
+        // block answers them: the same file or fallback, the same status and
+        // the same headers, so the live suite runs under production rules.
+        const answer = resolveFront(frontSite, reqUrl.pathname, (uri) => {
+          const filePath = path.join(distDir, uri);
+          if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
+            return { file: false, dir: false };
+          }
+          const stat = fs.statSync(filePath, { throwIfNoEntry: false });
+          return { file: Boolean(stat?.isFile()), dir: Boolean(stat?.isDirectory()) };
+        });
+        if (answer.proxied) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not found');
+          return;
         }
-        const ext = path.extname(filePath);
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        res.writeHead(200, { 'Content-Type': contentType });
+        if (answer.file === undefined) {
+          res.writeHead(answer.status, {
+            ...Object.fromEntries(answer.headers),
+            'Content-Type': 'text/plain',
+          });
+          res.end('Not found');
+          return;
+        }
+        const filePath = path.join(distDir, answer.file);
+        const contentType =
+          MIME_TYPES[path.extname(filePath)] || 'application/octet-stream';
+        res.writeHead(answer.status, {
+          ...Object.fromEntries(answer.headers),
+          'Content-Type': contentType,
+        });
         fs.createReadStream(filePath).pipe(res);
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });

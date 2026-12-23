@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"strings"
 	"testing"
@@ -32,6 +33,9 @@ type fakeStore struct {
 	recomputeIn   []uuid.UUID
 	recomputeErr  error
 	mode          api.FairUsePayloadMode
+	// adminsErr, isAdminErr, memberErr and overridesErr are what the reads
+	// return in place of an answer.
+	adminsErr, isAdminErr, memberErr, overridesErr error
 }
 
 // recomputeFailed is the error the engine returns when the recompute after a
@@ -39,17 +43,25 @@ type fakeStore struct {
 func recomputeFailed(cause error) error { return fmt.Errorf("%w: %w", fup.ErrRecomputeFailed, cause) }
 
 func (f *fakeStore) Admins(context.Context) ([]adminIdentity, error) {
+	if f.adminsErr != nil {
+		return nil, f.adminsErr
+	}
 	out := []adminIdentity{}
 	for id := range f.admins {
 		out = append(out, adminIdentity{ID: id, Issuer: "https://idp.example.com", ClientScope: "admin", Subject: "admin-1", CreatedAt: testNow})
 	}
 	return out, nil
 }
-func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) { return f.admins[id], nil }
+func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) {
+	return f.admins[id], f.isAdminErr
+}
 func (f *fakeStore) MemberExists(_ context.Context, id uuid.UUID) (bool, error) {
-	return f.members[id], nil
+	return f.members[id], f.memberErr
 }
 func (f *fakeStore) Overrides(context.Context, uuid.UUID) ([]fup.MemberOverride, error) {
+	if f.overridesErr != nil {
+		return nil, f.overridesErr
+	}
 	return f.overrides, nil
 }
 func (f *fakeStore) Set(_ context.Context, in fup.SetOverrideInput) (*fup.MemberOverride, *fup.EvaluationResult, error) {
@@ -344,5 +356,24 @@ func TestRunListStates(t *testing.T) {
 	}
 	if err := h.run("admins"); err != nil || !strings.Contains(h.stdout.String(), h.admin.String()) || !strings.Contains(h.stdout.String(), `"client_scope": "admin"`) {
 		t.Fatalf("admins err = %v, stdout = %s", err, h.stdout.String())
+	}
+}
+
+// TestRunHelp proves -h, before or after the command, asks for the usage
+// without opening the database or writing anything; main prints the usage on
+// stderr and exits 0.
+func TestRunHelp(t *testing.T) {
+	h := newHarness()
+	for _, args := range [][]string{{"-h"}, {"admins", "-h"}, {"list", "-help"}, {"set", "-member", h.member.String(), "-h"}, {"revoke", "-h"}, {"recompute", "-h"}} {
+		h.opened = false
+		if err := h.run(args...); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("%q: err = %v, want flag.ErrHelp", args, err)
+		}
+		if h.opened || h.stdout.Len() != 0 || h.stderr.Len() != 0 {
+			t.Fatalf("%q: opened %v, stdout %q, stderr %q", args, h.opened, h.stdout.String(), h.stderr.String())
+		}
+	}
+	if err := run(context.Background(), []string{"-h"}, &h.stdout, &h.stderr, nil, time.Now); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("-h without -config: %v", err)
 	}
 }

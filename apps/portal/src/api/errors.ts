@@ -99,8 +99,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'Too many requests. Please wait a moment and try again.',
   },
   INTERNAL_ERROR: {
-    'zh-TW': '系統發生錯誤，請稍後再試；若仍無法完成，請附上參考編號聯繫客服。',
-    en: 'Something went wrong on our side. Try again later, and if it keeps happening, contact support with the reference number.',
+    'zh-TW': '系統發生錯誤，請稍後再試；若仍無法完成，請在尋求協助時附上參考編號。',
+    en: 'Something went wrong on our side. Try again later, and if it keeps happening, ask for help and give the reference number.',
   },
   NOT_IMPLEMENTED: {
     'zh-TW': '此功能目前無法使用。',
@@ -311,12 +311,12 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
     en: 'The node bootstrap credential delivery deadline has expired.',
   },
   NODE_INCARNATION_ACTIVE: {
-    'zh-TW': '節點目前的實例仍有效，請先撤銷再重新註冊。',
-    en: 'The current node incarnation must be revoked before re-enrollment.',
+    'zh-TW': '此節點目前的安裝仍受信任。請先在節點頁面撤銷節點，再重新安裝。',
+    en: "This node's current installation is still trusted. Revoke the node on its node page before you reinstall it.",
   },
   NODE_RETIRED: {
-    'zh-TW': '此節點已退役，無法重新註冊。',
-    en: 'This node is retired and cannot re-enroll.',
+    'zh-TW': '此節點已退役，無法重新安裝。請改為新增節點。',
+    en: 'This node is retired and cannot be reinstalled. Add it as a new node instead.',
   },
   WEBHOOK_SIGNATURE_INVALID: {
     'zh-TW': '支付供應商 Webhook 簽章驗證失敗。',
@@ -325,8 +325,8 @@ const ERROR_CODE_MESSAGES: Record<ApiErrorCode, Record<'zh-TW' | 'en', string>> 
 };
 
 const GENERIC_MESSAGES: Record<'zh-TW' | 'en', string> = {
-  'zh-TW': '操作無法完成，請稍後再試；若仍無法完成，請附上參考編號聯繫客服。',
-  en: 'This could not be completed. Try again later, and if it keeps happening, contact support with the reference number.',
+  'zh-TW': '操作無法完成，請稍後再試；若仍無法完成，請在尋求協助時附上參考編號。',
+  en: 'This could not be completed. Try again later, and if it keeps happening, ask for help and give the reference number.',
 };
 
 export function containsSensitiveLeak(text: string): boolean {
@@ -371,6 +371,15 @@ export const KNOWN_API_ERROR_CODES = Object.keys(ERROR_CODE_MESSAGES) as ApiErro
 
 export function isKnownErrorCode(code: string): code is ApiErrorCode {
   return Object.prototype.hasOwnProperty.call(ERROR_CODE_MESSAGES, code);
+}
+
+/**
+ * Whether the message for this code tells the reader to ask for help: a
+ * failure on the server's side, or a code this portal does not know. The
+ * other codes say what to change or when to try again.
+ */
+export function errorAsksForHelp(code: string): boolean {
+  return code === 'INTERNAL_ERROR' || !isKnownErrorCode(code);
 }
 
 export function getUserErrorMessage(
@@ -439,6 +448,18 @@ export class ApiError extends Error implements NormalizedApiError {
 
   messageForLocale(locale: 'zh-TW' | 'en'): string {
     return this.userMessage[locale];
+  }
+}
+
+/**
+ * The request got no answer from the server: the network failed, the server
+ * was down or a proxy dropped the connection. The browser's own message is
+ * kept for support, never shown as the user-facing text.
+ */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'NetworkError';
   }
 }
 

@@ -106,7 +106,7 @@
    "plan": true
   },
   {
-   "sql": "DELETE FROM oidc_login_flows WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>clock_timestamp() RETURNING nonce,verifier,role,expires_at",
+   "sql": "DELETE FROM oidc_login_flows WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>clock_timestamp() RETURNING nonce,verifier,role,return_to,expires_at",
    "roles": [
     "fvpn_control"
    ],
@@ -636,7 +636,7 @@
    "plan": true
   },
   {
-   "sql": "INSERT INTO oidc_login_flows(state_hash,browser_hash,nonce,verifier,role,expires_at,id) VALUES($1,$2,$3,$4,$5,$6,$7)",
+   "sql": "INSERT INTO oidc_login_flows(state_hash,browser_hash,nonce,verifier,role,return_to,expires_at,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
    "roles": [
     "fvpn_control"
    ],
@@ -4221,6 +4221,14 @@
    "sql": "SELECT r.id,r.manifest,encode(r.manifest_hash,'hex'),r.created_at,v.state,v.error_code FROM releases r JOIN release_verifications v ON v.release_id=r.id WHERE r.id>$1 AND ($3::uuid IS NULL OR r.id=$3) ORDER BY r.id LIMIT $2",
    "roles": [
     "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT r.id,r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' ORDER BY r.payload->>'feed_code',r.id",
+   "roles": [
+    "fvpn_worker"
    ],
    "source": "literal",
    "plan": true

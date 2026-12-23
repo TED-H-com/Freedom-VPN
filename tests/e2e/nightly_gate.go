@@ -167,6 +167,56 @@ func nightlyOneLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// nightlyScenarioID is the shape of a scenario ID that the gate will open as
+// a record file beside the summary.
+var nightlyScenarioID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+const (
+	nightlyRecordDetailRunes = 400
+	nightlyRecordMaxBytes    = 1 << 20
+)
+
+// nightlyRecordDetail returns the step a failed or blocked scenario names in
+// its record, <runDir>/<id>.json, because the acceptance summary lists only
+// each scenario's status. Observations named error or blocker, or ending in
+// _error or _errors, are joined as "name: detail". A missing, unreadable or
+// mismatched record gives "", so the report says no more than before.
+func nightlyRecordDetail(runDir, id string) string {
+	if !nightlyScenarioID.MatchString(id) {
+		return ""
+	}
+	path := filepath.Join(runDir, id+".json")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > nightlyRecordMaxBytes {
+		return ""
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var rec Record
+	if json.Unmarshal(raw, &rec) != nil || rec.ID != id {
+		return ""
+	}
+	var parts []string
+	for _, obs := range rec.Observations {
+		name := strings.TrimSpace(obs.Name)
+		if name != "error" && name != "blocker" && !strings.HasSuffix(name, "_error") && !strings.HasSuffix(name, "_errors") {
+			continue
+		}
+		detail := strings.Join(strings.Fields(obs.Detail), " ")
+		if detail == "" {
+			continue
+		}
+		parts = append(parts, name+": "+detail)
+	}
+	detail := Redact(strings.Join(parts, "; "))
+	if runes := []rune(detail); len(runes) > nightlyRecordDetailRunes {
+		detail = string(runes[:nightlyRecordDetailRunes]) + "..."
+	}
+	return detail
+}
+
 func ParseAcceptanceSummaryFile(path string) (ParsedAcceptanceSummary, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -368,6 +418,14 @@ func EvaluateNightlyGate(summaryPath string, list NightlyExpectedBlockedList, op
 	rep.SourceCommit = parsed.SourceCommit
 	rep.RunID = parsed.RunID
 
+	runDir := filepath.Dir(summaryPath)
+	detailOf := func(row AcceptanceSummaryRow) string {
+		if strings.TrimSpace(row.Detail) != "" {
+			return row.Detail
+		}
+		return nightlyRecordDetail(runDir, row.ID)
+	}
+
 	expectedByID := make(map[string]NightlyExpectedBlockedEntry, len(list.Entries))
 	for _, entry := range list.Entries {
 		expectedByID[entry.ID] = entry
@@ -406,7 +464,7 @@ func EvaluateNightlyGate(summaryPath string, list NightlyExpectedBlockedList, op
 					ID:     row.ID,
 					Spec:   row.Spec,
 					Status: row.Status,
-					Detail: row.Detail,
+					Detail: detailOf(row),
 				})
 				rep.OK = false
 			}
@@ -416,7 +474,7 @@ func EvaluateNightlyGate(summaryPath string, list NightlyExpectedBlockedList, op
 				ID:     row.ID,
 				Spec:   row.Spec,
 				Status: row.Status,
-				Detail: row.Detail,
+				Detail: detailOf(row),
 			})
 			rep.OK = false
 		default:

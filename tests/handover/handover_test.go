@@ -37723,6 +37723,23 @@ func distributionPriorPath(path string) string {
 	}
 }
 
+// Restore only the service directives added after follow-up 110. Require
+// each insertion in its exact position. The separate central unit test
+// compares the live blocks to the files installed on the host.
+func restoreCentralUnitInputs(t *testing.T, guide string) string {
+	t.Helper()
+	for _, program := range []string{"fvpn-control", "fvpn-worker"} {
+		command := "/usr/local/bin/" + program + " -config /etc/fvpn/control.json"
+		start := "ExecStart=" + command + "\n"
+		current := "WorkingDirectory=/etc/fvpn\nExecStartPre=" + command + " -check-config\n" + start
+		if strings.Count(guide, current) != 1 {
+			t.Fatalf("deploy.md: expected exactly one offline pre-start check for %s", program)
+		}
+		guide = strings.Replace(guide, current, start, 1)
+	}
+	return guide
+}
+
 // The first digest covers the published follow-up 110 text reconstructed
 // from its immutable edits. The second covers the revision 18 guide.
 var activityGuideHashes = map[string][2]string{
@@ -37843,6 +37860,9 @@ func TestHandover_Followup110Claims(t *testing.T) {
 		for _, path := range changed {
 			before := readOwnedDoc(t, root, followup110PriorPath(path))
 			live := readOwnedDoc(t, root, distributionPriorPath(path))
+			if path == "docs/handover/deploy.md" {
+				live = restoreCentralUnitInputs(t, live)
+			}
 			var revised strings.Builder
 			pos, delta := 0, 0
 			for _, e := range edits {

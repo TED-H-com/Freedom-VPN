@@ -56,6 +56,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	l := env.layout()
 	tempToken := ""
 	if !identityPresent(l) {
+		// Enrollment needs control, so check that its address answers
+		// before asking for a code or changing anything on the host.
+		if err := installReach(ctx, env, req); err != nil {
+			return nil, err
+		}
 		if req.TokenFile == "" {
 			line, err := promptToken()
 			if err != nil {
@@ -68,7 +73,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			tempToken = path
 			req.TokenFile = path
 		}
-		if err := checkTokenFile(req.TokenFile); err != nil {
+		from := "--token-file"
+		if tempToken != "" {
+			from = "written from the prompt"
+		}
+		if err := checkTokenFile(req.TokenFile, from); err != nil {
 			if tempToken != "" {
 				_ = shredFile(tempToken)
 			}
@@ -76,7 +85,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		}
 	} else if req.TokenFile != "" {
 		if _, statErr := os.Lstat(req.TokenFile); statErr == nil {
-			if err := checkTokenFile(req.TokenFile); err != nil {
+			if err := checkTokenFile(req.TokenFile, "--token-file"); err != nil {
 				return nil, err
 			}
 		}
@@ -103,16 +112,13 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
 		out, verr := env.output(ctx, "netbird", "version")
 		if verr != nil || !netbirdVersionOK(string(out)) {
-			return nil, errf(ExitDependency, "NETBIRD_VERSION", "installed netbird is not %s", NetBirdPin)
+			return nil, errf(ExitDependency, "NETBIRD_VERSION", "%s; %s", netbirdVersionWords(path, out, verr), netbirdKeepWords)
 		}
 	}
 
 	lk, err := tryLock(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
-		}
-		return nil, err
+		return nil, lockRefusal(l, err)
 	}
 	released := false
 	release := func() {
@@ -129,10 +135,10 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	cur, has := readInstalled(l)
 	id := verified.Manifest.ReleaseId.String()
 	if has && cur.ReleaseID == id && cur.ManifestSHA256 != verified.SHA {
-		return nil, errf(ExitFailed, "IMMUTABLE", "release %s is already installed with a different manifest", id)
+		return nil, errf(ExitFailed, "IMMUTABLE", "%s", immutableWords(id, cur.ManifestSHA256, verified.SHA))
 	}
 	if has && cur.ReleaseID != id && seqCmp(cur.ReleaseSequence, verified.Manifest.ReleaseSequence.String()) >= 0 {
-		return nil, errf(ExitFailed, "DOWNGRADE", "refusing to replace release %s with %s", cur.ReleaseID, id)
+		return nil, errf(ExitFailed, "DOWNGRADE", "%s", downgradeWords(cur.ReleaseID, cur.ReleaseSequence, id, verified.Manifest.ReleaseSequence.String()))
 	}
 	same := has && cur.ReleaseID == id && cur.ManifestSHA256 == verified.SHA
 	agentMatches := agentConfigMatch(l, req, verified)
@@ -150,7 +156,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return nil, err
 		}
 		if err := fsutil.WriteFileAtomic(l.releaseManifest(id), verified.Raw, 0o600); err != nil {
-			return nil, err
+			return nil, stepRefusal(err, "cannot write the release manifest %s", l.releaseManifest(id))
 		}
 		release()
 		baseline, err := seedBaseline(ctx, env)
@@ -168,11 +174,10 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 
 	j, err := openJournal(env)
 	if err != nil {
-		return nil, err
+		return nil, stepRefusal(err, "cannot start the install journal in %s", l.InstallDir)
 	}
 	fail := func(e error) (*Result, error) {
-		_ = j.Rollback(ctx)
-		return nil, e
+		return nil, installFailure(e, j.Rollback(ctx), l)
 	}
 	if err := makeDirs(j, l); err != nil {
 		return fail(err)
@@ -201,9 +206,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return fail(err)
 		}
 		if err := stopForBinaryReplace(ctx, env.services(), UnitAgent); err != nil {
-			stopErr := errf(ExitFailed, "failed", "stopping %s for a changed agent.json failed: %s", UnitAgent, oneLine(err.Error()))
-			journalErr := j.Note("stop-failed", UnitAgent, UnitAgent, stopErr.Error())
-			return fail(errors.Join(stopErr, journalErr))
+			return fail(unitStopRefusal(j, UnitAgent, "stopping %s for a changed agent.json failed: %s", UnitAgent, unitWords(err)))
 		}
 	}
 	if has && !same {
@@ -212,9 +215,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 				return fail(err)
 			}
 			if err := stopForBinaryReplace(ctx, env.services(), unit); err != nil {
-				stopErr := errf(ExitFailed, "failed", "stopping %s for binary replace failed: %s", unit, oneLine(err.Error()))
-				journalErr := j.Note("stop-failed", unit, unit, stopErr.Error())
-				return fail(errors.Join(stopErr, journalErr))
+				return fail(unitStopRefusal(j, unit, "stopping %s to replace its release failed: %s", unit, unitWords(err)))
 			}
 		}
 	}
@@ -235,11 +236,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return fail(err)
 	}
 	if err := env.services().DaemonReload(ctx); err != nil {
-		return fail(err)
+		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err)))
 	}
 	for _, unit := range requiredUnits {
 		if err := env.services().Enable(ctx, unit); err != nil {
-			return fail(err)
+			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, unitWords(err)))
 		}
 	}
 	if err := writePublic(j, l, req); err != nil {
@@ -271,7 +272,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	if !identityPresent(l) {
 		if err := enrollAgent(ctx, env, l, req.TokenFile, req.EnrollURL); err != nil {
-			return fail(errf(ExitFailed, "failed", "enrollment failed: %s", oneLine(err.Error())))
+			kept := "the token file " + req.TokenFile + " was kept for another try"
+			if tempToken != "" {
+				kept = "the token typed at the prompt was not kept"
+			}
+			return fail(errf(ExitFailed, "failed", "enrollment failed: %s; %s", enrollWords(err), kept))
 		}
 		if tempToken == "" {
 			_ = shredFile(req.TokenFile)
@@ -307,16 +312,14 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	release()
 	for _, unit := range startOrder {
 		if err := j.Note("start", unit, unit, "started"); err != nil {
-			_ = j.Rollback(ctx)
-			return nil, err
+			return nil, startFailure(err, j.Rollback(ctx))
 		}
 		if err := env.services().Start(ctx, unit); err != nil {
-			_ = j.Rollback(ctx)
-			return nil, errf(ExitFailed, "failed", "starting %s failed: %s", unit, oneLine(err.Error()))
+			return nil, startFailure(errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, unitWords(err), unit), j.Rollback(ctx))
 		}
 	}
 	if err := j.Finish(); err != nil {
-		return nil, err
+		return nil, errf(ExitFailed, "failed", "cannot record the finished install in the install journal %s: %s; the release is installed and its services were started", l.journalFile(), writeWords(err))
 	}
 	baseline, err := seedBaseline(ctx, env)
 	if err != nil {
@@ -375,7 +378,7 @@ func copyInto(j *Journal, src, dst string) error {
 	}
 	raw, err := os.ReadFile(src)
 	if err != nil {
-		return errf(ExitFailed, "failed", "cannot read input file")
+		return errf(ExitFailed, "failed", "cannot read %s: %s", src, fileWords(err))
 	}
 	return j.WriteFile(dst, raw, 0o644)
 }

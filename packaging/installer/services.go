@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -39,27 +38,62 @@ type systemdManager struct{ env *Env }
 // Allow the agent's 15 s forced-stop backstop plus 5 s for systemctl to return.
 const replaceStopTimeout = 20 * time.Second
 
+// unitError is a systemctl step that did not succeed. After a failed
+// start it also holds the result systemd recorded for the unit and the
+// last line the unit logged, so a refusal can say why (§6.3).
+type unitError struct {
+	Command string
+	Unit    string
+	Result  string
+	LastLog string
+	Err     error
+}
+
+func (e *unitError) Error() string {
+	s := e.Command + ": " + e.Err.Error()
+	if e.LastLog != "" {
+		s += ": " + e.LastLog
+	}
+	return s
+}
+
+func (e *unitError) Unwrap() error { return e.Err }
+
+func (s systemdManager) step(ctx context.Context, unit string, args ...string) error {
+	if err := s.env.run(ctx, "systemctl", args...); err != nil {
+		return &unitError{Command: "systemctl " + strings.Join(args, " "), Unit: unit, Err: err}
+	}
+	return nil
+}
+
 func (s systemdManager) DaemonReload(ctx context.Context) error {
-	return s.env.run(ctx, "systemctl", "daemon-reload")
+	return s.step(ctx, "", "daemon-reload")
 }
 
 func (s systemdManager) Enable(ctx context.Context, unit string) error {
-	return s.env.run(ctx, "systemctl", "enable", unit)
+	return s.step(ctx, unit, "enable", unit)
 }
 
 func (s systemdManager) Disable(ctx context.Context, unit string) error {
-	return s.env.run(ctx, "systemctl", "disable", unit)
+	return s.step(ctx, unit, "disable", unit)
 }
 
 func (s systemdManager) Start(ctx context.Context, unit string) error {
-	if err := s.env.run(ctx, "systemctl", "start", unit); err != nil {
-		// systemctl does not forward the unit's own logs. Keep a short
-		// tail so a failed install says which unit and why (§6.3).
-		st, _ := s.env.output(ctx, "systemctl", "status", unit, "--no-pager", "-l", "--lines", "20")
-		jrn, _ := s.env.output(ctx, "journalctl", "-u", unit, "--no-pager", "-n", "40", "-o", "cat")
-		return fmt.Errorf("start %s: %w: %s", unit, err, oneLine(string(st)+" "+string(jrn)))
+	err := s.step(ctx, unit, "start", unit)
+	var u *unitError
+	if !errors.As(err, &u) {
+		return err
 	}
-	return nil
+	// systemctl does not forward the unit's own logs. Read the result
+	// systemd recorded and the unit's last log line so a failed start
+	// says which unit stopped and why (§6.3).
+	if out, rerr := s.env.output(ctx, "systemctl", "show", "--property=Result", "--value", unit); rerr == nil {
+		u.Result = strings.TrimSpace(string(out))
+	}
+	if out, jerr := s.env.output(ctx, "journalctl", "-u", unit, "--no-pager", "-n", "40", "-o", "cat"); jerr == nil {
+		u.LastLog = lastLine(string(out))
+	}
+	return u
 }
 
 func oneLine(s string) string {
@@ -72,7 +106,7 @@ func oneLine(s string) string {
 }
 
 func (s systemdManager) Stop(ctx context.Context, unit string) error {
-	return s.env.run(ctx, "systemctl", "stop", unit)
+	return s.step(ctx, unit, "stop", unit)
 }
 
 // stopForBinaryReplace bounds the critical stop before any binary or unit is

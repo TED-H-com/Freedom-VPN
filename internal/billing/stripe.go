@@ -39,20 +39,31 @@ type Stripe struct {
 	now       func() time.Time
 }
 
-func NewStripe(c StripeConfig) (*Stripe, error) {
-	read := func(path string) ([]byte, error) {
-		b, err := secretfile.Read(path, 4096, 0)
-		if err != nil {
-			return nil, ErrProvider
-		}
-		defer clear(b)
-		token := strings.TrimSpace(string(b))
-		if token == "" {
-			return nil, ErrProvider
-		}
-		return []byte(token), nil
+// readSecret reads a Stripe key or webhook secret file: readable, at most 4096
+// bytes, and not empty once surrounding space is trimmed.
+func readSecret(path string) ([]byte, error) {
+	b, err := secretfile.Read(path, 4096, 0)
+	if err != nil {
+		return nil, ErrProvider
 	}
-	key, err := read(c.APIKeyFile)
+	defer clear(b)
+	token := strings.TrimSpace(string(b))
+	if token == "" {
+		return nil, ErrProvider
+	}
+	return []byte(token), nil
+}
+
+// CheckSecretFile reports whether NewStripe would accept path as a key or
+// webhook secret file. It keeps nothing it reads.
+func CheckSecretFile(path string) error {
+	b, err := readSecret(path)
+	clear(b)
+	return err
+}
+
+func NewStripe(c StripeConfig) (*Stripe, error) {
+	key, err := readSecret(c.APIKeyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +73,7 @@ func NewStripe(c StripeConfig) (*Stripe, error) {
 		return nil, ErrPayload
 	}
 	for _, path := range c.WebhookSecretFiles {
-		secret, e := read(path)
+		secret, e := readSecret(path)
 		if e != nil {
 			return nil, e
 		}
@@ -111,11 +122,11 @@ func (s *Stripe) send(ctx context.Context, method, path string, values url.Value
 	}
 	response, err := s.client.Do(req)
 	if err != nil {
-		return 0, ErrProvider
+		return 0, &ProviderFailure{}
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return response.StatusCode, ErrProvider
+		return response.StatusCode, answered(response)
 	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<20+1))
 	if err != nil || len(raw) > 4<<20 || json.Unmarshal(raw, out) != nil {

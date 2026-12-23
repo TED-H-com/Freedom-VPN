@@ -7,7 +7,7 @@
  * small hand-written module per the contract boundary (§14.1, §16.1).
  */
 
-import { parseApiError } from './errors';
+import { NetworkError, parseApiError } from './errors';
 
 export type SessionRole = 'admin' | 'member';
 
@@ -44,6 +44,21 @@ export function inferRoleFromPath(pathname?: string): SessionRole | undefined {
     return 'member';
   }
   return undefined;
+}
+
+/**
+ * The role a session check asks for on this page. The start address asks for
+ * the member session: with one role signed in, control answers with that role
+ * whatever is asked, and with both signed in it would refuse a check that
+ * names neither, so the start address picks the member pages.
+ */
+export function sessionRoleForPath(pathname?: string): SessionRole | undefined {
+  const path =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  if (path === '/' || path === '') {
+    return 'member';
+  }
+  return inferRoleFromPath(path);
 }
 
 export function getAuthBaseUrl(override?: string): string {
@@ -130,6 +145,16 @@ export function buildLoginUrl(
 }
 
 /**
+ * `/auth/login` with no page and no role, for starting over after a refused
+ * sign-in: control picks the role from the account and lands on the start
+ * address, which sends an administrator to the administrator pages and
+ * everyone else to the member pages.
+ */
+export function buildFreshLoginUrl(authBaseUrl?: string): string {
+  return `${getAuthBaseUrl(authBaseUrl)}/login`;
+}
+
+/**
  * Performs a full-page browser redirect to `/auth/login?return_to=<relative path>`.
  */
 export function redirectToLogin(
@@ -160,17 +185,23 @@ export async function getAuthSession(
   role?: SessionRole,
 ): Promise<AuthSession> {
   const base = getAuthBaseUrl(authBaseUrl);
-  const effectiveRole = role ?? inferRoleFromPath();
+  const effectiveRole = role ?? sessionRoleForPath();
   const query = effectiveRole ? `?role=${encodeURIComponent(effectiveRole)}` : '';
-  const response = await fetchImpl(`${base}/session${query}`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-    },
-  });
-
-  const text = await response.text();
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetchImpl(`${base}/session${query}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+    text = await response.text();
+  } catch (cause) {
+    // No answer says nothing about whether the browser is signed in.
+    throw new NetworkError(cause);
+  }
   let parsed: unknown = null;
   if (text.trim().length > 0) {
     try {
@@ -238,11 +269,16 @@ export async function logoutAuthSession(
     headers.set(CSRF_HEADER_NAME, csrfToken);
   }
 
-  const response = await fetchImpl(`${base}/logout${query}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetchImpl(`${base}/logout${query}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+    });
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
 
   if (!response.ok) {
     const text = await response.text();

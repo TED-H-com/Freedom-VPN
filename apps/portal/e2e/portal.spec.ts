@@ -308,7 +308,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.goto('/member/devices');
       await expect(page.getByTestId('member-devices-page')).toBeVisible();
       await expect(page.getByTestId('member-devices-table')).toContainText(
-        '裝置識別碼 (Device ID)',
+        '裝置識別碼（Device ID）',
       );
       await expect(page.getByTestId('device-quota-badge')).toContainText('3 / 3');
       await expect(page.getByTestId('device-limit-warning')).toBeVisible();
@@ -316,6 +316,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       // 3. Revoke the first device (202 Accepted operation -> succeeded, never observed failed at concurrency 4) and verify count drops to 2 / 3 (AT02)
       const firstDeviceId = seededDeviceIds[0];
       await page.getByTestId(`revoke-own-device-${firstDeviceId}`).click();
+      await page.getByTestId('member-device-revoke-confirm').click();
 
       const revokePoll = await waitForOperationHeadline(
         page,
@@ -376,7 +377,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.goto('/member/usage');
       await expect(page.getByTestId('member-usage-page')).toBeVisible();
       await expect(page.getByTestId('usage-total-card')).toContainText(
-        '18014398509481988',
+        '18,014,398,509,481,988',
       );
       await expect(page.getByTestId('usage-as-of-badge')).toContainText(/Z\)/);
       await expect(page.getByTestId('honest-metering-banner')).toBeVisible();
@@ -384,6 +385,111 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     } finally {
       const restoreRes = await request.post(`${BASE_URL}/__e2e/restore-default-member`);
       expect(restoreRes.ok()).toBeTruthy();
+    }
+  });
+
+  test('TestSEC01_PortalPagesLoadUnderTheFrontsBrowserProtections', async ({ page }) => {
+    // dev-stack serves portal files with nginx/portal-headers.conf, the lines the
+    // production front adds. A page that needed anything the policy refuses would
+    // log a refusal here.
+    const refused: string[] = [];
+    page.on('console', (message) => {
+      if (/Content Security Policy/i.test(message.text())) refused.push(message.text());
+    });
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.defineProperty(window, '__fvpnRefused', { value: seen });
+      document.addEventListener('securitypolicyviolation', (event) => {
+        seen.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    const refusedInPage = () =>
+      page.evaluate(
+        () => (window as unknown as { __fvpnRefused?: string[] }).__fvpnRefused ?? [],
+      );
+
+    for (const [route, pageTestId] of [
+      ['/member/service', 'member-service-page'],
+      ['/admin/nodes', 'admin-nodes-list-page'],
+      ['/admin/audit', 'admin-audit-page'],
+    ]) {
+      const response = await page.goto(route);
+      const headers = response?.headers() ?? {};
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+      expect(headers['content-security-policy']).toContain("script-src 'self'");
+      expect(headers['x-frame-options']).toBe('DENY');
+      expect(headers['x-content-type-options']).toBe('nosniff');
+      expect(headers['referrer-policy']).toBe('no-referrer');
+      await expect(page.getByTestId(pageTestId)).toBeVisible();
+      expect(await refusedInPage(), `${route} needed nothing the policy refuses`).toEqual(
+        [],
+      );
+    }
+    expect(refused).toEqual([]);
+  });
+
+  test('TestPortalFront_UpgradedPortalIsFetchedAgainAndOldFilesFailPlainly', async ({
+    request,
+  }) => {
+    // dev-stack answers portal paths the way nginx/portal-site.conf does. The
+    // page is asked for again on every visit, so a browser picks up a new
+    // release's file names, and each named built file may be kept.
+    const front = await request.get(`${BASE_URL}/`);
+    expect(front.status()).toBe(200);
+    expect(front.headers()['content-type']).toContain('text/html');
+    expect(front.headers()['cache-control']).toBe('no-cache');
+    const built = [
+      ...(await front.text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g),
+    ].map((match) => match[1]);
+    expect(built.length, 'the built page loads its script from /assets/').toBeGreaterThan(
+      0,
+    );
+    for (const file of built) {
+      const response = await request.get(`${BASE_URL}${file}`);
+      expect(response.status(), file).toBe(200);
+      expect(response.headers()['cache-control'], file).toBe(
+        'public, max-age=31536000, immutable',
+      );
+    }
+
+    // A page left open from an older release asks for a file that is gone. It
+    // gets an error, never the page as a script, and the error is not kept.
+    const gone = await request.get(`${BASE_URL}/assets/index-from-an-older-release.js`);
+    expect(gone.status()).toBe(404);
+    expect(gone.headers()['content-type'] ?? '').not.toContain('text/html');
+    expect(gone.headers()['cache-control']).toBeUndefined();
+    expect(gone.headers()['x-frame-options']).toBe('DENY');
+  });
+
+  test('TestSEC01_ProductionBuildShipsNoMockServiceWorker', async ({ request }) => {
+    // The stack serves the production build. Only the dev server registers the
+    // mock service worker, so the build leaves it out and its address is just
+    // another page address that gets the portal page.
+    const response = await request.get(`${BASE_URL}/mockServiceWorker.js`);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('text/html');
+    expect(await response.text()).not.toContain('Mock Service Worker');
+  });
+
+  test('TestPortalFront_PortalWithoutScriptsSaysToTurnThemOn', async ({ browser }) => {
+    // With scripts off the portal cannot build its screens, so the page itself
+    // says what is needed instead of staying empty.
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${BASE_URL}/member/billing`);
+      const chinese = page.locator('noscript p[lang="zh-TW"]');
+      const english = page.locator('noscript p[lang="en"]');
+      await expect(chinese).toBeVisible();
+      await expect(chinese).toHaveText(
+        '本網站需要瀏覽器開啟 JavaScript 才能使用。請開啟後重新整理此頁面。',
+      );
+      await expect(english).toBeVisible();
+      await expect(english).toHaveText(
+        'This portal needs JavaScript. Turn it on in your browser, then reload this page.',
+      );
+    } finally {
+      await context.close();
     }
   });
 
@@ -421,12 +527,12 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.locator('#edit-node-notes').fill('Updated note via E2E step 1');
       const patch200Promise = page.waitForResponse(
         (res) =>
-          res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}`) &&
+          new URL(res.url()).pathname === `/api/v1/admin/nodes/${tpeNode.node_id}` &&
           res.request().method() === 'PATCH',
       );
       const postPatchGetPromise = page.waitForResponse(
         (res) =>
-          res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}`) &&
+          new URL(res.url()).pathname === `/api/v1/admin/nodes/${tpeNode.node_id}` &&
           res.request().method() === 'GET',
       );
       await page.getByTestId('save-node-patch-btn').click();
@@ -437,7 +543,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       const postPatchNode = (await postPatchGetRes.json()) as {
         resource_version: string;
       };
-      await expect(page.getByTestId('saved-pending-apply-banner')).toBeVisible();
+      await expect(page.getByTestId('node-saved-banner')).toBeVisible();
       await expect(page.getByTestId('node-detail-meta')).toContainText(
         `版本："${postPatchNode.resource_version}"`,
       );
@@ -452,7 +558,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await page.locator('#edit-node-notes').fill('Stale write attempt');
       const patch412Promise = page.waitForResponse(
         (res) =>
-          res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}`) &&
+          new URL(res.url()).pathname === `/api/v1/admin/nodes/${tpeNode.node_id}` &&
           res.request().method() === 'PATCH',
       );
       await page.getByTestId('save-node-patch-btn').click();
@@ -464,7 +570,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       // 6. Click reload in ConflictDialog -> verify latest version & concurrent notes load cleanly
       const reloadGetPromise = page.waitForResponse(
         (res) =>
-          res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}`) &&
+          new URL(res.url()).pathname === `/api/v1/admin/nodes/${tpeNode.node_id}` &&
           res.request().method() === 'GET',
       );
       await page.getByTestId('conflict-reload-btn').click();
@@ -527,6 +633,8 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
 
     // 5. Revoke the unused enrollment token
     await page.getByTestId('revoke-enrollment-btn').click();
+    await page.getByTestId('enrollment-revoke-reason').fill('Install was cancelled');
+    await page.getByTestId('enrollment-revoke-confirm').click();
     await expect(page.getByTestId('enrollment-state-badge')).toContainText('已撤銷');
     await expect(page.getByTestId('enrollment-state-badge')).toHaveAttribute(
       'data-state',
@@ -605,11 +713,12 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('target-detail-node-id')).toContainText(rollbackNodeId);
     await expect(page.getByTestId('target-detail-state')).toHaveText('已自動退回');
     await expect(page.getByTestId('target-detail-rollback-health-section')).toBeVisible();
+    // The live seed checks the rollback IDs. The panel names both versions.
     await expect(page.getByTestId('target-detail-restored-release-id')).toHaveText(
-      'cdb25ffa-5395-400c-ad3e-b32899f14bb8',
+      '1.0.0',
     );
     await expect(page.getByTestId('target-detail-previous-release-id')).toHaveText(
-      '6d2797d0-b9a5-4724-96af-9b3039d351b1',
+      '1.1.0',
     );
     for (const checkKey of [
       'processes',
@@ -676,7 +785,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Not yet reported',
     );
     await expect(page.getByTestId('target-detail-no-receipt-evidence')).toContainText(
-      'No update receipt or health checks reported for this batch yet',
+      'This node has not reported an update result or health check in this batch yet',
     );
     await expect(page.getByTestId('target-detail-previous-release-id')).toContainText(
       'Not yet reported',
@@ -812,7 +921,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     );
     await expect(page.getByTestId('node-dns-policy-evidence-section')).toBeVisible();
     await expect(page.getByTestId('node-dns-evidence-disclaimer')).toContainText(
-      '絕非中央驗證已套用之證明',
+      '這些數值由節點回報，控制台不會把它們當作政策已套用的證明。',
     );
     await expect(page.getByTestId('node-dns-evidence-outcome')).toHaveText('已套用');
     await expect(page.getByTestId('node-dns-evidence-outcome')).toHaveAttribute(
@@ -855,14 +964,14 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}/publication`) &&
         res.request().method() === 'PUT',
     );
+    await page.getByTestId('node-publication-reason').fill('New exit group for Asia');
     await page.getByTestId('publish-node-btn').click();
     const pub412Res = await pub412Promise;
     expect(pub412Res.status()).toBe(412);
     await expect(page.getByTestId('conflict-dialog')).toBeVisible();
     const pubReloadGetPromise = page.waitForResponse(
       (res) =>
-        res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}`) &&
-        !res.url().includes('/publication') &&
+        new URL(res.url()).pathname === `/api/v1/admin/nodes/${tpeNode.node_id}` &&
         res.request().method() === 'GET',
     );
     await page.getByTestId('conflict-reload-btn').click();
@@ -879,10 +988,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('pub-group-checkbox-asia-premium')).toBeChecked();
     const pub202GetPromise = page.waitForResponse(
       (res) =>
-        res.url().includes(`/api/v1/admin/nodes/${tpeNode.node_id}`) &&
-        !res.url().includes('/publication') &&
+        new URL(res.url()).pathname === `/api/v1/admin/nodes/${tpeNode.node_id}` &&
         res.request().method() === 'GET',
     );
+    await page.getByTestId('node-publication-reason').fill('New exit group for Asia');
     await page.getByTestId('publish-node-btn').click();
     const pub202GetRes = await pub202GetPromise;
     expect(pub202GetRes.status()).toBe(200);
@@ -920,13 +1029,13 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       'Node serving lease has expired; member forwarding has stopped.',
     );
     await expect(page.getByTestId('node-publication-groups-editor')).toContainText(
-      'Exit Attached Groups',
+      'Exit attached groups',
     );
     await expect(page.getByTestId('node-checks-section')).toContainText(
-      'Node Local Safety & Health Checks',
+      'Safety and health checks on the node',
     );
     await expect(page.getByTestId('node-dns-evidence-disclaimer')).toContainText(
-      'reported by the node and are never central proof of apply',
+      'Control does not treat them as proof that the policy is applied.',
     );
     await page.getByTestId('locale-switcher').selectOption('zh-TW');
 
@@ -1040,7 +1149,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       '已套用（已取得實際觀測確認）',
     );
     await expect(page.getByTestId('op-step-desired_state_compile')).toContainText(
-      'succeeded',
+      '已完成',
+    );
+    await expect(page.getByTestId('op-step-desired_state_compile')).toContainText(
+      '已將政策編譯為各節點的設定',
     );
 
     // 3. Navigate to /admin/audit and verify real audit events recorded by fvpn-control
@@ -1051,6 +1163,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(auditRows.first()).toBeVisible();
     await expect(auditRows).not.toHaveCount(0);
     await expect(page.getByTestId('audit-table')).toContainText('policy.activate');
+    await expect(page.getByTestId('audit-table')).toContainText('啟用政策修訂');
   });
 
   test('TestD065_OperatorFleetConfigSettings_UpdateAuditReload412ConflictAndRestore', async ({
@@ -1074,10 +1187,10 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await expect(page.getByTestId('admin-settings-page')).toBeVisible();
       await expect(page.getByTestId('nav-admin-settings')).toBeVisible();
       await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
-        '86400 s',
+        '86400 秒（1 天）',
       );
       await expect(page.getByTestId('fleet-config-default-seconds')).toHaveText(
-        '86400 s',
+        '86400 秒（1 天）',
       );
       await expect(page.getByTestId('fleet-config-updated-at')).toContainText(/Z\)/);
       await expect(page.getByTestId('fleet-config-semantics-copy')).toContainText(
@@ -1106,7 +1219,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
 
       await expect(page.getByTestId('fleet-config-saved-banner')).toBeVisible();
       await expect(page.getByTestId('fleet-config-saved-banner')).toContainText('3600');
-      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('3600 s');
+      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
+        '3600 秒（1 小時）',
+      );
       await expect(page.getByTestId('fleet-config-audit-link')).toBeVisible();
 
       // 3. Follow the audit link to /admin/audit?resource_type=fleet_config and observe the fleet_config.update row with before/after values
@@ -1117,6 +1232,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       await expect(auditRows.first()).toBeVisible();
       await expect(auditRows).not.toHaveCount(0);
       await expect(auditRows.first()).toContainText('fleet_config.update');
+      await expect(auditRows.first()).toContainText('變更系統設定');
       await expect(auditRows.first()).toContainText('86400');
       await expect(auditRows.first()).toContainText('3600');
       await expect(auditRows.first()).toContainText(updateReason);
@@ -1136,7 +1252,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
         resource_version: string;
       };
       await expect(page.getByTestId('admin-settings-page')).toBeVisible();
-      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('3600 s');
+      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
+        '3600 秒（1 小時）',
+      );
       await expect(page.getByTestId('fleet-config-lease-seconds-input')).toHaveValue(
         '3600',
       );
@@ -1195,7 +1313,9 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       const conflictReloadGetRes = await conflictReloadGetPromise;
       expect(conflictReloadGetRes.status()).toBe(200);
       await expect(page.getByTestId('conflict-dialog')).toHaveCount(0);
-      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText('1800 s');
+      await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
+        '1800 秒（30 分鐘）',
+      );
       await expect(page.getByTestId('fleet-config-etag')).toHaveText(
         `版本："${concurrentUpdated.resource_version}"`,
       );
@@ -1215,7 +1335,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       expect(restorePutRes.status()).toBe(200);
 
       await expect(page.getByTestId('fleet-config-current-seconds')).toHaveText(
-        '86400 s',
+        '86400 秒（1 天）',
       );
       const finalGetRes = await request.get(`${BASE_URL}/api/v1/admin/fleet-config`);
       expect(finalGetRes.status()).toBe(200);
@@ -1454,10 +1574,13 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     });
     expect(replayResponse.status()).toBe(202);
     expect((await replayResponse.json()).operation_id).toBe(receipt.operation_id);
-    await expect(page.getByTestId('operation-banner').getByRole('link')).toHaveAttribute(
-      'href',
-      `/api/v1/admin/operations/${receipt.operation_id}`,
-    );
+    // The operation ID link reads the operation itself; the banner's other
+    // link opens the change in the audit log.
+    await expect(
+      page
+        .getByTestId('operation-banner')
+        .getByRole('link', { name: receipt.operation_id }),
+    ).toHaveAttribute('href', `/api/v1/admin/operations/${receipt.operation_id}`);
     // The old operation may already have succeeded. Only device read-back proves the grant.
     await expect(page.getByTestId('reauthorize-device-state')).toContainText(
       '已確認裝置授權',
@@ -1532,7 +1655,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('admin-node-detail-page')).toBeVisible();
     await expect(page.getByTestId('node-usage-outbox-values')).toBeVisible();
     await expect(page.getByTestId('node-usage-outbox-unacked')).toContainText(
-      '2 / 1840 B',
+      '2 / 1,840 B',
     );
     await expect(page.getByTestId('node-usage-outbox-acked-through')).toContainText(
       '10 / 12',
@@ -1549,7 +1672,7 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
       `${ageSeconds} 秒`,
     );
     await expect(page.getByTestId('node-usage-outbox-archive-bytes')).toContainText(
-      '4096 B',
+      '4,096 B',
     );
     await expect(page.getByTestId('node-usage-outbox-observed-at')).toContainText(
       usageOutbox.observed_at,
@@ -1694,7 +1817,7 @@ async function assertInactiveScreen(
               : `Authorized devices: ${displayedMe.limits.authorized_device_count}`
             : zh
               ? `已授權裝置名額使用量：${displayedMe.limits.authorized_device_count} / ${displayedMe.limits.device_limit} 台`
-              : `Authorized Device Quota: ${displayedMe.limits.authorized_device_count} / ${displayedMe.limits.device_limit} devices`,
+              : `Authorized device quota: ${displayedMe.limits.authorized_device_count} / ${displayedMe.limits.device_limit} devices`,
         );
         if (me.entitlement.effective_service_end === null) {
           await expect(page.getByTestId('member-effective-end')).toHaveText(
@@ -1715,8 +1838,16 @@ async function assertInactiveScreen(
             : 'An administrator has suspended your service; payment or renewal does not lift the suspension.';
           await expect(page.getByTestId('member-state-reason')).toHaveText(reason);
           await expect(page.getByTestId('member-suspended-notice')).toHaveText(reason);
+          // The help step names the operator's address when the server sends one.
+          const supportEmail = displayedMe.connection?.support_email ?? null;
           await expect(page.getByTestId('member-next-contact_support')).toHaveText(
-            zh ? '請聯絡客服。' : 'Contact support.',
+            supportEmail
+              ? zh
+                ? `如需協助，請寄電子郵件至 ${supportEmail}。`
+                : `For help, write to ${supportEmail}.`
+              : zh
+                ? '如需協助，請洽詢營運此服務的團隊。'
+                : 'For help, ask the team that runs this service.',
           );
           await expect(page.getByTestId('member-expired-notice')).toHaveCount(0);
         } else {

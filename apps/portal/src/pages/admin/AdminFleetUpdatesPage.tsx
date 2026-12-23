@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
@@ -9,23 +9,35 @@ import {
   type UpdateHealth,
   type UpdateTargetWithResult,
 } from '../../api';
+import { getUserErrorMessage, isKnownErrorCode } from '../../api/errors';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { PageNumber } from '../../components/common/PageNumber';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
+import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { computeVerifiedSuccessCount, sumBatchBuckets } from '../../lib/batch';
+import { findRetryableFailure } from '../../lib/batchTarget';
+import { useCurrentBatchId } from '../../lib/currentBatch';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
-import { releaseNames } from '../../lib/policyWords';
+import { architectureLabel } from '../../lib/nodeStateWords';
+import { releaseName, releaseNames } from '../../lib/policyWords';
 import {
+  releaseSupportLabel,
+  releaseVerificationLabel,
   updateBatchStateLabel,
   updateHealthCheckLabel,
   updateHealthResultLabel,
+  updateJobStateFilter,
   updateStateLabel,
+  UPDATE_JOB_STATES,
 } from '../../lib/updateWords';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
-const MOCK_FALLBACK_BATCH_ID = MOCK_TOOLS_ENABLED
-  ? '85ef720a-31a0-4250-90d2-4b92c58695bc'
-  : '';
 const MOCK_FALLBACK_RELEASE_ID = MOCK_TOOLS_ENABLED
   ? '6d2797d0-b9a5-4724-96af-9b3039d351b1'
   : '';
@@ -39,25 +51,48 @@ const UPDATE_HEALTH_CHECK_KEYS: ReadonlyArray<keyof UpdateHealth> = [
 ];
 
 export function AdminFleetUpdatesPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { session } = useSession();
   // Each state, check and result in words; a code the portal does not know
   // shows as control reports it.
   const inWords = (label: ReturnType<typeof updateStateLabel>, code: string): string =>
     label ? t(label) : code;
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  // The targets table shows one state when the address names one
+  // (?target_state=failed), so a link can open the nodes it is about; a value
+  // that is not an update state shows every node.
+  const targetState = updateJobStateFilter(searchParams.get('target_state'));
+  const setTargetStateFilter = (value: string): void => {
+    const next = new URLSearchParams(searchParams);
+    const state = updateJobStateFilter(value);
+    if (state) {
+      next.set('target_state', state);
+    } else {
+      next.delete('target_state');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
-  const initialBatchId = searchParams.get('batch_id') ?? MOCK_FALLBACK_BATCH_ID;
+  const initialBatchId = searchParams.get('batch_id') ?? '';
   const [activeBatchId, setActiveBatchId] = useState<string>(initialBatchId);
   const [batchLookupInput, setBatchLookupInput] = useState<string>(initialBatchId);
   const [selectedTargetNodeId, setSelectedTargetNodeId] = useState<string>('');
-  const [targetsCursor, setTargetsCursor] = useState<string | undefined>(undefined);
-  const [targetsCursorHistory, setTargetsCursorHistory] = useState<
-    Array<string | undefined>
-  >([]);
+  // Target pages belong to one batch, one state filter and one address: a
+  // change of any of them starts again from the first page.
+  const targetsPagingKey = `${location.key} ${activeBatchId}`;
+  const [targetsPaging, setTargetsPaging] = useState<{
+    key: string;
+    cursor?: string;
+    history: Array<string | undefined>;
+  }>({ key: '', history: [] });
+  const onThesePages = targetsPaging.key === targetsPagingKey;
+  const targetsCursor = onThesePages ? targetsPaging.cursor : undefined;
+  const targetsCursorHistory = onThesePages ? targetsPaging.history : [];
+  const firstTargetsPage = (): void => setTargetsPaging({ key: '', history: [] });
 
   const [selectedReleaseId, setSelectedReleaseId] = useState(MOCK_FALLBACK_RELEASE_ID);
-  const [expectedGeneration, setExpectedGeneration] = useState<string>('');
   const [acceptedNotice, setAcceptedNotice] = useState(false);
   // Starting and retrying an update are audited with the operator's own reason.
   const [runReason, setRunReason] = useState('');
@@ -75,32 +110,73 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   const releasesQuery = useQuery({
     queryKey: ['admin', 'releases'],
-    queryFn: () => apiClient.listReleases(),
+    queryFn: () => readAllPages((cursor) => apiClient.listReleases(pageQuery(cursor))),
   });
 
   const nodesForBatchDiscoveryQuery = useQuery({
     queryKey: ['admin', 'nodes', 'all', 'all'],
-    queryFn: () => apiClient.listNodes(),
+    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
     enabled: !activeBatchId,
+  });
+  // With no batch named, the page opens the current update: the batch the
+  // nodes an update reaches name, never an older one a revoked or retired node
+  // still names.
+  const currentBatch = useCurrentBatchId(
+    nodesForBatchDiscoveryQuery.data?.items,
+    !activeBatchId,
+  );
+
+  // Every node, to count the nodes an update reaches: all that are not revoked
+  // or retired (§13.1).
+  const updateReachQuery = useQuery({
+    queryKey: ['admin', 'nodes', 'all', 'update-reach'],
+    queryFn: () => readAllPages((cursor) => apiClient.listNodes(pageQuery(cursor))),
   });
 
   const batchQuery = useQuery({
-    queryKey: ['admin', 'update-batch', activeBatchId, targetsCursor],
-    queryFn: () => apiClient.getUpdateBatch(activeBatchId, { cursor: targetsCursor }),
+    queryKey: [
+      'admin',
+      'update-batch',
+      activeBatchId,
+      targetState ?? 'all',
+      targetsCursor,
+    ],
+    queryFn: () =>
+      apiClient.getUpdateBatch(activeBatchId, {
+        cursor: targetsCursor,
+        target_state: targetState,
+      }),
     enabled: Boolean(activeBatchId),
+    // Another page or state of the same batch keeps the batch on screen while
+    // it loads, so the filter and the page buttons do not vanish under the
+    // operator; another batch starts empty.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === activeBatchId ? previous : undefined,
+  });
+
+  // A batch-wide retry restarts only failed nodes whose error a retry can fix,
+  // and control refuses it when there is none. The page asks control for the
+  // batch's failed nodes and offers the retry only when one can be retried.
+  const failedInBatch = batchQuery.data?.counts.failed ?? 0;
+  const retryableFailureQuery = useQuery({
+    queryKey: ['admin', 'update-batch', activeBatchId, 'retryable-failure'],
+    queryFn: () =>
+      findRetryableFailure((cursor) =>
+        apiClient.getUpdateBatch(activeBatchId, {
+          ...pageQuery(cursor),
+          target_state: 'failed',
+        }),
+      ),
+    enabled: Boolean(activeBatchId) && failedInBatch > 0,
   });
 
   useEffect(() => {
-    if (!activeBatchId && nodesForBatchDiscoveryQuery.data) {
-      const discovered = nodesForBatchDiscoveryQuery.data.items.find(
-        (n) => n.update?.batch_id,
-      )?.update?.batch_id;
-      if (discovered) {
-        setActiveBatchId(discovered);
-        setBatchLookupInput(discovered);
-      }
+    const discovered = currentBatch.batchId;
+    if (!activeBatchId && discovered) {
+      setActiveBatchId(discovered);
+      setBatchLookupInput(discovered);
     }
-  }, [activeBatchId, nodesForBatchDiscoveryQuery.data]);
+  }, [activeBatchId, currentBatch.batchId]);
 
   useEffect(() => {
     const items = releasesQuery.data?.items ?? [];
@@ -116,7 +192,12 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   if (releasesQuery.error) {
     return (
       <div data-testid="admin-fleet-updates-page">
-        <ApiErrorAlert error={releasesQuery.error} testId="admin-updates-error" />
+        <PageLoadFailed
+          title={t('nav.admin.updates')}
+          error={releasesQuery.error}
+          testId="admin-updates-error"
+          onRetry={loadRetry(releasesQuery.error, releasesQuery.refetch)}
+        />
       </div>
     );
   }
@@ -124,7 +205,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   if (
     releasesQuery.isLoading ||
     !releasesQuery.data ||
-    (!activeBatchId && nodesForBatchDiscoveryQuery.isLoading) ||
+    // A batch just found among the nodes opens on the next render.
+    (!activeBatchId &&
+      (nodesForBatchDiscoveryQuery.isLoading ||
+        currentBatch.isLoading ||
+        Boolean(currentBatch.batchId))) ||
     (Boolean(activeBatchId) && batchQuery.isLoading)
   ) {
     return (
@@ -136,6 +221,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
 
   const releases = releasesQuery.data.items;
   const fleet = releasesQuery.data.fleet;
+  // Each architecture in words; one the portal does not know keeps its code.
+  const architectureWords = (codes: readonly string[]): string =>
+    codes.map((code) => inWords(architectureLabel(code), code)).join(', ');
   const batch = batchQuery.data ?? null;
   const selectedTarget =
     batch?.targets.find((target) => target.node_id === selectedTargetNodeId) ??
@@ -152,12 +240,49 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
   const fleetDefaultName =
     fleet.fleet_default_release_id === null
       ? t('common.none')
-      : (releaseNames([fleet.fleet_default_release_id], releases)[0] ??
-        fleet.fleet_default_release_id);
+      : releaseName(fleet.fleet_default_release_id, releases);
   const servingNames =
     fleet.serving_release_ids.length > 0
       ? releaseNames(fleet.serving_release_ids, releases).join(', ')
       : t('common.none');
+  // The nodes an update reaches now: every node that is not revoked or retired,
+  // whatever its connection or publication (§13.1).
+  const reachedNodeCount = updateReachQuery.data?.items.filter(
+    (n) => n.lifecycle_state !== 'revoked' && n.lifecycle_state !== 'retired',
+  ).length;
+
+  // With no batch named, a failed node read means the page cannot tell whether
+  // an update is already running, and so does a failed read of the batches the
+  // nodes name when they name several.
+  const nodeReadFailed =
+    Boolean(nodesForBatchDiscoveryQuery.error) && !nodesForBatchDiscoveryQuery.data;
+  const discoveryUnreadable =
+    !activeBatchId && (nodeReadFailed || Boolean(currentBatch.error));
+  const discoveryError = nodeReadFailed
+    ? nodesForBatchDiscoveryQuery.error
+    : currentBatch.error;
+  const discoveryRefetch = nodeReadFailed
+    ? nodesForBatchDiscoveryQuery.refetch
+    : currentBatch.refetch;
+  // With no batch named and no node an update reaches naming one, no update is
+  // running: the page says so rather than leaving the space under the lookup
+  // empty.
+  const noBatchRunning = !activeBatchId && currentBatch.batchId === null;
+
+  // Offer the retry when control reports a failed node it would retry. When
+  // the check could not finish (it failed, or stopped before reading every
+  // failed node), still offer it and let control decide.
+  const retryableFailure = retryableFailureQuery.data;
+  const retryOffer: 'offer' | 'noneFailed' | 'notAllowed' | 'checking' =
+    failedInBatch === 0
+      ? 'noneFailed'
+      : retryableFailure
+        ? retryableFailure.target || retryableFailure.cutShort
+          ? 'offer'
+          : 'notAllowed'
+        : retryableFailureQuery.error
+          ? 'offer'
+          : 'checking';
 
   const bucketSum = batch ? sumBatchBuckets(batch.counts) : 0;
   const verifiedSuccess = batch ? computeVerifiedSuccessCount(batch.counts) : 0;
@@ -170,15 +295,13 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       return;
     }
     try {
-      const targetGen =
-        expectedGeneration.trim() ||
-        fleet.generation ||
-        batch?.targets[0]?.generation ||
-        '0';
+      // The update starts from the fleet generation the page read. When another
+      // update started since, control refuses this one and the page reads the
+      // fleet again.
       const created = await apiClient.createUpdateBatch({
         release_id: selectedRelease.release_id,
         scope: 'all_nodes',
-        expected_generation: targetGen,
+        expected_generation: fleet.generation,
         set_fleet_default: true,
         reason: runReasonText,
       });
@@ -187,8 +310,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       if (created?.batch_id) {
         setActiveBatchId(created.batch_id);
         setBatchLookupInput(created.batch_id);
-        setTargetsCursor(undefined);
-        setTargetsCursorHistory([]);
+        firstTargetsPage();
       }
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
       await queryClient.invalidateQueries({
@@ -196,6 +318,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       });
     } catch (err) {
       setError(err);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
     }
   };
 
@@ -242,7 +365,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         manifest: parsedManifest,
       });
       setRegisterSuccess(
-        'release_id' in registered ? registered.release_id : registered.operation_id,
+        'release_id' in registered
+          ? registered.product_version || registered.release_id
+          : registered.operation_id,
       );
       setManifestEnvelopeJson('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'releases'] });
@@ -255,7 +380,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
     <div data-testid="admin-fleet-updates-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.updates.title')}</h1>
+          <h1>{t('nav.admin.updates')}</h1>
           <p className="page-subtitle">{t('admin.updates.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -271,7 +396,23 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
       <ApiErrorAlert
         error={error ?? batchQuery.error}
         testId="admin-updates-action-error"
+        onRetry={
+          error == null ? loadRetry(batchQuery.error, batchQuery.refetch) : undefined
+        }
       />
+
+      {discoveryUnreadable && (
+        <div data-testid="admin-updates-discovery-failed">
+          <p className="text-muted" style={{ fontSize: '0.85rem' }}>
+            {t('admin.updates.discoveryFailed')}
+          </p>
+          <ApiErrorAlert
+            error={discoveryError}
+            testId="admin-updates-discovery-error"
+            onRetry={loadRetry(discoveryError, discoveryRefetch)}
+          />
+        </div>
+      )}
 
       <OperationBanner
         operation={retryOperation}
@@ -291,8 +432,19 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
         </div>
       )}
 
-      {/* One-action Update All Nodes control (§13.12, UPD01) */}
+      {/* One-action Update all nodes control (§13.12, UPD01) */}
       <section className="card">
+        <div data-testid="update-reach">
+          <p data-testid="update-reach-count">
+            {reachedNodeCount !== undefined
+              ? t('admin.updates.reachCount', { count: reachedNodeCount })
+              : updateReachQuery.error
+                ? t('admin.updates.reachUnknown')
+                : t('admin.updates.reachCounting')}
+          </p>
+          <p>{t('admin.updates.reachScope')}</p>
+          <p data-testid="update-keeps">{t('admin.updates.keeps')}</p>
+        </div>
         <div className="form-grid" style={{ alignItems: 'end' }}>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label htmlFor="target-release-select">
@@ -310,7 +462,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   {t('admin.updates.releaseOption', {
                     version: String(rel.product_version),
                     sequence: String(rel.release_sequence),
-                    arch: rel.architectures.join(', '),
+                    arch: architectureWords(rel.architectures),
                   })}
                 </option>
               ))}
@@ -323,20 +475,6 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 {t('admin.updates.noApprovedRelease')}
               </p>
             )}
-          </div>
-
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label htmlFor="expected-gen-input">
-              {t('admin.updates.expectedGenerationLabel')}
-            </label>
-            <input
-              id="expected-gen-input"
-              data-testid="expected-generation-input"
-              className="mono"
-              value={expectedGeneration}
-              placeholder={batch?.targets[0]?.generation ?? '0'}
-              onChange={(e) => setExpectedGeneration(e.target.value)}
-            />
           </div>
 
           <div>
@@ -409,8 +547,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
               onClick={() => {
                 const next = batchLookupInput.trim();
                 setActiveBatchId(next);
-                setTargetsCursor(undefined);
-                setTargetsCursorHistory([]);
+                firstTargetsPage();
                 if (next) {
                   setSearchParams({ batch_id: next });
                 } else {
@@ -423,6 +560,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           </div>
         </div>
       </section>
+
+      {noBatchRunning && (
+        <section className="card" data-testid="admin-updates-no-batch">
+          <p className="text-muted" style={{ margin: 0 }}>
+            {t('admin.updates.noBatchSelected')}
+          </p>
+        </section>
+      )}
 
       {/* Batch Progress & 12 Mutually Exclusive Buckets (§13.12) */}
       {batch && (
@@ -438,8 +583,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             }}
           >
             <div>
-              <h2>{t('admin.updates.batchTitle', { batchId: batch.batch_id })}</h2>
+              <h2>{t('admin.updates.batchTitle')}</h2>
               <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                <span data-testid="batch-release">
+                  {t('admin.updates.batchRelease', {
+                    release: releaseName(batch.release_id, releases),
+                  })}
+                </span>{' '}
+                ·{' '}
                 {t('admin.updates.batchStateLabel', {
                   state: inWords(updateBatchStateLabel(batch.state), batch.state),
                 })}{' '}
@@ -451,35 +602,91 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   })}
                 </span>
               </div>
+              <div
+                style={{
+                  fontSize: '0.85rem',
+                  color: 'var(--color-text-muted)',
+                  marginTop: '0.35rem',
+                }}
+                data-testid="batch-details"
+              >
+                <div data-testid="batch-started">
+                  {batch.created_by === session?.admin_id
+                    ? t('admin.updates.batchStartedByYou', {
+                        time: formatLocaleWithUtc(batch.created_at, locale),
+                      })
+                    : t('admin.updates.batchStartedBy', {
+                        time: formatLocaleWithUtc(batch.created_at, locale),
+                        admin: batch.created_by,
+                      })}
+                </div>
+                <div data-testid="batch-reason">
+                  {batch.reason.trim()
+                    ? t('admin.updates.batchReason', { reason: batch.reason })
+                    : t('admin.updates.batchNoReason')}
+                </div>
+                <div data-testid="batch-restart">
+                  {t(
+                    batch.requires_service_restart
+                      ? 'admin.updates.restartRequiredYes'
+                      : 'admin.updates.restartRequiredNo',
+                  )}
+                </div>
+                <div data-testid="batch-updated-at">
+                  {t('admin.updates.batchUpdatedAt', {
+                    time: formatLocaleWithUtc(batch.updated_at, locale),
+                  })}
+                </div>
+                <div className="mono" data-testid="batch-id">
+                  {t('admin.updates.batchId', { id: batch.batch_id })}
+                </div>
+              </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="retry-update-reason-input">
-                  {t('admin.updates.retryReasonLabel')}
-                </label>
-                <input
-                  id="retry-update-reason-input"
-                  data-testid="retry-update-reason-input"
-                  value={retryReason}
-                  aria-required="true"
-                  aria-invalid={retryReasonMissing}
-                  onChange={(e) => setRetryReason(e.target.value)}
-                />
-                <ReasonRequired
-                  show={retryReasonMissing}
-                  testId="retry-update-reason-required"
-                />
+            {retryOffer === 'offer' ? (
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="retry-update-reason-input">
+                    {t('admin.updates.retryReasonLabel')}
+                  </label>
+                  <input
+                    id="retry-update-reason-input"
+                    data-testid="retry-update-reason-input"
+                    value={retryReason}
+                    aria-required="true"
+                    aria-invalid={retryReasonMissing}
+                    onChange={(e) => setRetryReason(e.target.value)}
+                  />
+                  <ReasonRequired
+                    show={retryReasonMissing}
+                    testId="retry-update-reason-required"
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="retry-failed-targets-btn"
+                  onClick={() => void handleRetryFailed()}
+                >
+                  {t('admin.updates.retryFailedBtn')}
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                data-testid="retry-failed-targets-btn"
-                onClick={() => void handleRetryFailed()}
+            ) : (
+              <p
+                className="text-muted"
+                data-testid="retry-failed-unavailable"
+                role={retryOffer === 'checking' ? 'status' : undefined}
+                style={{ margin: 0, maxWidth: '24rem', fontSize: '0.85rem' }}
               >
-                {t('admin.updates.retryFailedBtn')}
-              </button>
-            </div>
+                {t(
+                  retryOffer === 'noneFailed'
+                    ? 'admin.updates.retryNoneFailed'
+                    : retryOffer === 'notAllowed'
+                      ? 'admin.updates.retryNotAllowed'
+                      : 'admin.updates.retryChecking',
+                )}
+              </p>
+            )}
           </div>
 
           <div
@@ -506,7 +713,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   padding: '0.5rem 0.75rem',
                   border: '1px solid var(--color-border)',
                   borderRadius: 'var(--radius-sm)',
-                  background: count > 0 ? '#f8fafc' : '#ffffff',
+                  background: count > 0 ? 'var(--bg-page)' : 'var(--bg-surface)',
                 }}
                 data-testid={`bucket-${bucketName}`}
               >
@@ -518,8 +725,52 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
             ))}
           </div>
 
-          <div className="table-wrapper">
-            <table className="data-table" data-testid="batch-targets-table">
+          <div className="form-group" style={{ maxWidth: '22rem' }}>
+            <label htmlFor="batch-target-state-filter">
+              {t('admin.updates.filter.targetState')}
+            </label>
+            <select
+              id="batch-target-state-filter"
+              data-testid="batch-target-state-filter"
+              value={targetState ?? 'all'}
+              onChange={(e) => setTargetStateFilter(e.target.value)}
+            >
+              <option value="all">{t('admin.updates.filter.allTargets')}</option>
+              {UPDATE_JOB_STATES.map((state) => (
+                <option key={state} value={state}>
+                  {inWords(updateStateLabel(state), state)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {targetState && (
+            <p className="text-muted" data-testid="batch-targets-filter-note">
+              {t('admin.updates.filter.note', {
+                state: inWords(updateStateLabel(targetState), targetState),
+              })}
+            </p>
+          )}
+
+          {targetState &&
+          batch.targets.length === 0 &&
+          targetsCursorHistory.length === 0 ? (
+            <p className="text-muted" data-testid="batch-targets-none-in-state">
+              {t('admin.updates.filter.noneInState', {
+                state: inWords(updateStateLabel(targetState), targetState),
+              })}
+            </p>
+          ) : (
+            <TableRegion
+              label={
+                targetState
+                  ? t('admin.updates.filter.tableLabel', {
+                      state: inWords(updateStateLabel(targetState), targetState),
+                    })
+                  : t('admin.updates.targetCountLabel', { count: batch.target_count })
+              }
+              testId="batch-targets-table"
+            >
               <thead>
                 <tr>
                   <th>{t('admin.updates.col.node')}</th>
@@ -535,7 +786,14 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 {batch.targets.map((target) => (
                   <tr key={target.node_id} data-testid={`batch-target-${target.node_id}`}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{target.node_name}</div>
+                      <div
+                        style={{ fontWeight: 600 }}
+                        data-testid={`target-node-name-${target.node_id}`}
+                      >
+                        {target.node_name ?? (
+                          <span className="text-muted">{t('admin.nodes.noName')}</span>
+                        )}
+                      </div>
                       <div
                         className="mono"
                         style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}
@@ -555,8 +813,15 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                           : t('admin.updates.offlineAtStart')}
                       </span>
                     </td>
-                    <td className="mono" style={{ fontSize: '0.8rem' }}>
-                      {target.current_release_id ?? '-'} → {batch.release_id}
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.8rem' }}
+                      data-testid={`target-versions-${target.node_id}`}
+                    >
+                      {target.current_release_id === null
+                        ? t('common.notReported')
+                        : releaseName(target.current_release_id, releases)}{' '}
+                      → {releaseName(batch.release_id, releases)}
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -636,11 +901,20 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         </div>
                       </div>
                     </td>
-                    <td className="mono" style={{ fontSize: '0.75rem' }}>
-                      {target.current_job?.error_code ?? '-'} (
-                      {target.last_result_at ??
-                        target.last_observed_at ??
-                        t('admin.updates.resultPending')}
+                    <td
+                      style={{ fontSize: '0.75rem' }}
+                      data-testid={`target-error-${target.node_id}`}
+                    >
+                      <span className="mono">
+                        {target.current_job?.error_code ?? t('common.none')}
+                      </span>{' '}
+                      (
+                      {(target.last_result_at ?? target.last_observed_at)
+                        ? formatLocaleWithUtc(
+                            target.last_result_at ?? target.last_observed_at,
+                            locale,
+                          )
+                        : t('admin.updates.resultPending')}
                       )
                     </td>
                     <td>
@@ -657,15 +931,15 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableRegion>
+          )}
 
           {selectedTarget && (
             <div
               className="card"
               style={{
                 marginTop: '1rem',
-                background: '#f8fafc',
+                background: 'var(--bg-page)',
                 border: '1px solid var(--color-border)',
               }}
               data-testid="batch-target-detail-panel"
@@ -683,7 +957,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 <div>
                   <h3 style={{ margin: 0 }}>
                     {t('admin.updates.targetDetailTitle', {
-                      hostname: selectedTarget.node_name ?? selectedTarget.node_id,
+                      hostname: selectedTarget.node_name ?? t('admin.nodes.noName'),
                     })}
                   </h3>
                   <div
@@ -709,7 +983,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                   style={{ fontSize: '0.8rem' }}
                   data-testid="target-detail-node-link"
                 >
-                  {selectedTarget.node_name} →
+                  {selectedTarget.node_name ?? t('admin.updates.openNodePage')} →
                 </Link>
               </div>
 
@@ -723,7 +997,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 <div
                   style={{
                     padding: '0.6rem 0.75rem',
-                    background: '#ffffff',
+                    background: 'var(--bg-surface)',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--color-border)',
                   }}
@@ -754,7 +1028,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 <div
                   style={{
                     padding: '0.6rem 0.75rem',
-                    background: '#ffffff',
+                    background: 'var(--bg-surface)',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--color-border)',
                   }}
@@ -808,7 +1082,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         <div
                           style={{
                             padding: '0.6rem 0.75rem',
-                            background: '#ffffff',
+                            background: 'var(--bg-surface)',
                             borderRadius: 'var(--radius-sm)',
                             border: '1px solid var(--color-border)',
                           }}
@@ -835,8 +1109,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                               className="mono"
                               data-testid="target-detail-restored-release-id"
                             >
-                              {rollbackHealth.restoredReleaseId ??
-                                t('admin.updates.evidenceNotReported')}
+                              {rollbackHealth.restoredReleaseId === null
+                                ? t('admin.updates.evidenceNotReported')
+                                : releaseName(rollbackHealth.restoredReleaseId, releases)}
                             </span>
                           </div>
                           {rollbackHealth.health == null ? (
@@ -896,7 +1171,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                         <div
                           style={{
                             padding: '0.6rem 0.75rem',
-                            background: '#ffffff',
+                            background: 'var(--bg-surface)',
                             borderRadius: 'var(--radius-sm)',
                             border: '1px solid var(--color-border)',
                           }}
@@ -923,8 +1198,9 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                               className="mono"
                               data-testid="target-detail-previous-release-id"
                             >
-                              {rollbackHealth.previousReleaseId ??
-                                t('admin.updates.evidenceNotReported')}
+                              {rollbackHealth.previousReleaseId === null
+                                ? t('admin.updates.evidenceNotReported')
+                                : releaseName(rollbackHealth.previousReleaseId, releases)}
                             </span>
                           </div>
                           {rollbackHealth.candidateHealth == null ? (
@@ -992,7 +1268,7 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                       style={{
                         marginTop: '0.85rem',
                         padding: '0.6rem 0.75rem',
-                        background: '#ffffff',
+                        background: 'var(--bg-surface)',
                         borderRadius: 'var(--radius-sm)',
                         border: '1px solid var(--color-border)',
                       }}
@@ -1072,19 +1348,20 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 className="btn btn-secondary"
                 data-testid="batch-targets-prev-btn"
                 disabled={targetsCursorHistory.length === 0}
-                onClick={() => {
-                  const prev = targetsCursorHistory[targetsCursorHistory.length - 1];
-                  setTargetsCursorHistory((h) => h.slice(0, -1));
-                  setTargetsCursor(prev);
-                }}
+                onClick={() =>
+                  setTargetsPaging({
+                    key: targetsPagingKey,
+                    cursor: targetsCursorHistory[targetsCursorHistory.length - 1],
+                    history: targetsCursorHistory.slice(0, -1),
+                  })
+                }
               >
                 {t('common.pagination.prev')}
               </button>
-              <span className="mono" style={{ fontSize: '0.8rem' }}>
-                {t('common.pagination.position', {
-                  cursor: targetsCursor ?? t('common.pagination.firstPage'),
-                })}
-              </span>
+              <PageNumber
+                pagesBack={targetsCursorHistory.length}
+                testId="batch-targets-page-number"
+              />
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -1092,8 +1369,11 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
                 disabled={!batch.next_cursor}
                 onClick={() => {
                   if (batch.next_cursor) {
-                    setTargetsCursorHistory((h) => [...h, targetsCursor]);
-                    setTargetsCursor(batch.next_cursor);
+                    setTargetsPaging({
+                      key: targetsPagingKey,
+                      cursor: batch.next_cursor,
+                      history: [...targetsCursorHistory, targetsCursor],
+                    });
                   }
                 }}
               >
@@ -1103,6 +1383,128 @@ export function AdminFleetUpdatesPage(): React.ReactElement {
           )}
         </section>
       )}
+
+      {/* Every registered release with its architectures, signature check,
+          approval, serving and compatibility (§18.1, UPD02). */}
+      <section className="card" data-testid="registered-releases-card">
+        <h2>{t('admin.updates.releases.title')}</h2>
+        {releases.length === 0 ? (
+          <p className="text-muted" data-testid="registered-releases-none">
+            {t('admin.updates.releases.none')}
+          </p>
+        ) : (
+          <TableRegion
+            label={t('admin.updates.releases.title')}
+            testId="registered-releases-table"
+          >
+            <thead>
+              <tr>
+                <th>{t('admin.updates.releases.col.release')}</th>
+                <th>{t('admin.updates.releases.col.architectures')}</th>
+                <th>{t('admin.updates.releases.col.signature')}</th>
+                <th>{t('admin.updates.releases.col.support')}</th>
+                <th>{t('admin.updates.releases.col.serving')}</th>
+                <th>{t('admin.updates.releases.col.compatibility')}</th>
+                <th>{t('admin.updates.releases.col.registered')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {releases.map((rel) => {
+                const id = rel.release_id;
+                const compat = rel.compatibility;
+                const verificationError = rel.verification_error;
+                return (
+                  <tr key={id} data-testid={`release-row-${id}`}>
+                    <td data-testid={`release-name-${id}`}>
+                      <strong>{rel.product_version}</strong>
+                      <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                        {t('admin.updates.releases.sequence', {
+                          sequence: rel.release_sequence,
+                        })}
+                      </div>
+                      {rel.is_fleet_default && (
+                        <span
+                          className="badge badge-info"
+                          data-testid={`release-fleet-default-${id}`}
+                        >
+                          {t('admin.updates.releases.fleetDefault')}
+                        </span>
+                      )}
+                    </td>
+                    <td data-testid={`release-architectures-${id}`}>
+                      {architectureWords(rel.architectures)}
+                    </td>
+                    <td data-testid={`release-signature-${id}`}>
+                      <span
+                        className={`badge ${
+                          rel.verification_state === 'verified'
+                            ? 'badge-success'
+                            : rel.verification_state === 'rejected'
+                              ? 'badge-danger'
+                              : 'badge-neutral'
+                        }`}
+                      >
+                        {inWords(
+                          releaseVerificationLabel(rel.verification_state),
+                          rel.verification_state,
+                        )}
+                      </span>
+                      {verificationError && (
+                        <div
+                          className="text-danger"
+                          style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}
+                          data-testid={`release-signature-error-${id}`}
+                        >
+                          {isKnownErrorCode(verificationError)
+                            ? getUserErrorMessage(verificationError, locale)
+                            : verificationError}
+                        </div>
+                      )}
+                    </td>
+                    <td data-testid={`release-support-${id}`}>
+                      {inWords(releaseSupportLabel(rel.support_state), rel.support_state)}
+                    </td>
+                    <td data-testid={`release-serving-${id}`}>
+                      {t(rel.serving_allowed ? 'common.yes' : 'common.no')}
+                    </td>
+                    <td
+                      data-testid={`release-compatibility-${id}`}
+                      style={{ fontSize: '0.8rem' }}
+                    >
+                      <div>
+                        {t('admin.updates.releases.controlApi', {
+                          major: compat.control_api_major,
+                        })}
+                      </div>
+                      <div>
+                        {t('admin.updates.releases.minimumUpdater', {
+                          version: compat.minimum_updater_version,
+                        })}
+                      </div>
+                      <div>
+                        {t('admin.updates.releases.stateSchema', {
+                          from: compat.state_schema_from.join(', '),
+                          to: compat.state_schema_to,
+                        })}
+                      </div>
+                      <div>
+                        {t(
+                          compat.requires_service_restart
+                            ? 'admin.updates.restartRequiredYes'
+                            : 'admin.updates.restartRequiredNo',
+                        )}
+                      </div>
+                    </td>
+                    <td data-testid={`release-registered-${id}`}>
+                      {formatLocaleWithUtc(rel.registered_at, locale)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </TableRegion>
+        )}
+      </section>
 
       {/* Register Signed Release Manifest (§13.2, §13.3) */}
       <section className="card" data-testid="register-release-card">

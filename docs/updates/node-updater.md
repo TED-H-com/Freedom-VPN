@@ -14,6 +14,7 @@ fvpn-updater recover -config updater.json
 fvpn-updater flush   -config updater.json
 fvpn-updater status  -config updater.json
 fvpn-updater status  -journal /var/lib/vpn-node/update-journal/journal.db
+fvpn-updater status  -text -journal /var/lib/vpn-node/update-journal/journal.db
 fvpn-updater apply   -config updater.json -pending /var/lib/vpn-node/update-staging/pending-release.json
 fvpn-updater seed --config updater.json --manifest retained.manifest.json --tree /opt/vpn-node/releases/<release_id>
 fvpn-updater version
@@ -465,9 +466,39 @@ Sidecar files next to the database (not inside it): `identity.snap` (identity tr
 
 The single-updater lock is `/var/lib/vpn-node/update.lock`, a kernel `flock(LOCK_EX|LOCK_NB)` held by `node/nodelock`. `node/internal/nodelock` is a thin alias so existing `node/` callers keep compiling. `packaging/installer` uses the same `node/nodelock`. The descriptor stays open until `Release`. Holder metadata (`pid`, `boot_id`, `start_time`) is written only after the lock is held. `boot_id` in that record is `/proc/sys/kernel/random/boot_id`. `start_time` is field 22 of `/proc/<pid>/stat` (clock ticks since boot), counted after the last `)` of the command name. A stale pid, a different boot id, or the same pid with a different start time does not steal a lock the kernel still holds, and the file is not removed on contention. A live flock is `UPDATE_BUSY`. A held lock whose record is stale is also `UPDATE_BUSY`, and the error names the reason (`boot id`, `pid`, `process` or `start time`). The agent, the installer and the updater take that same lock.
 
+## When a command cannot start (§13.4)
+
+When `run`, `recover`, `apply`, `seed`, `flush` or `status -config` cannot use the configuration, the command prints one line that names the configuration file and says in words what is wrong, then exits 1. The line names settings, never a value from the file, so a peer ID, an address or a rejected JSON value does not reach a log (SEC02):
+
+```text
+fvpn-updater: cannot use the configuration at /etc/vpn-node/updater.json: release_trust and meter_checkpoint are not set.
+fvpn-updater: cannot use the configuration at /etc/vpn-node/updater.json: it is not valid JSON (at byte 52).
+fvpn-updater: cannot use the configuration at /etc/vpn-node/updater.json: meter_checkpoint_wait_ms must be a whole number from 0 to 300000.
+fvpn-updater: cannot use the configuration at /etc/vpn-node/updater.json: result_url must start with https://.
+```
+
+Every empty required setting is named at once, in the order the configuration lists it. A setting the updater does not know is named only when its name is a plain setting name. A `probe_peer` refusal names the kind of refusal, such as a malformed probe or a destination that is the node itself, and never the probe's addresses.
+
+When a setting names a file the updater cannot use, the line names that file and the setting together:
+
+```text
+fvpn-updater: cannot read the release trust bundle at /etc/vpn-node/release-trust.json (release_trust): there is no file there.
+fvpn-updater: the file at /etc/vpn-node/desired-trust.json (desired_trust) is not a node trust bundle this updater can read.
+fvpn-updater: the files at /etc/vpn-node/node.crt (mtls_cert) and /etc/vpn-node/node.key (mtls_key) are not a PEM certificate and its matching private key.
+fvpn-updater: the file at /etc/vpn-node/ca.pem (mtls_ca) holds no PEM certificate.
+```
+
+A file that cannot be read says why: there is no file there, this user may not read it, part of its path is a file, or it is a directory. `flush` without `result_url` says that `flush` sends results to control and the configuration has none.
+
+When `status` cannot read the journal, it says why in the same way, with or without `-text`: there is no file there, it is not a regular file, it has no journal schema, a newer updater release wrote it, or it is not an update journal this release can read. Nothing goes to stdout, so `check` still reads only a snapshot.
+
+The library keeps its fixed error texts and adds types the command reads: `NotSetError`, `ConfigJSONError`, `SettingError` (setting and file), `ProbeRefusalReason`, and in `node/internal/updatejournal` `ErrSnapshotNotFile` and `SnapshotSchemaError`. The agent's own matching of the journal texts is unchanged. Engine and lock errors after start keep the `fvpn-updater: updater: CODE: detail` line (`node/updater/cmd/fvpn-updater/words.go`).
+
 ## Read-only status and agent observations (D-062e)
 
 `fvpn-updater status` emits a JSON snapshot. For `rolled_back` it also shows `candidate_health` with the wire value (including null before candidate checks); `candidate_health_json` remains the local diagnostic field on all states. With no flags it reads the default journal database. `-journal` accepts an existing database **file**, not a directory; `-config` selects the journal path from an updater config. The flags are mutually exclusive. No engine, service command, migration, directory creation or updater lock is needed.
+
+`-text` says the same snapshot in words, one line per topic: `release` names the current and last good release, `baseline` the release install handed to the updater (when there is one), `update` the newest job with its generation, where it came from, the release it asked for and its state and stage, `checks` the stored health checks, `recovery` that recovery is required, and `refused result` the newest result control refused with its HTTP status and codes. For `rolled_back`, `checks` holds the restored release's checks and `failed release checks` the candidate's, or says that none ran. A journal value that is not a plain identifier is quoted on one line. The JSON form stays the default and is unchanged, so `check` and scripts keep reading it (`node/updater/cmd/fvpn-updater/statuswords.go`).
 
 The agent can import `node/internal/updatejournal` and call:
 

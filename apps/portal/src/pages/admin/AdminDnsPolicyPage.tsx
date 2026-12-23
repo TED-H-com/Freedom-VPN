@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -12,15 +12,16 @@ import {
   type OperationResource,
   type PolicyDefinition,
   type PolicyRevisionCreate,
-  type Release,
   type ReleaseSupportPayload,
   type ThreatFeedPayload,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { ModalDialog } from '../../components/common/ModalDialog';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
 import { normalizeAndValidateDomainInput, previewDnsDomainMatch } from '../../lib/dns';
 import {
   DNS_BLOCK_RESPONSES,
@@ -31,8 +32,18 @@ import {
   EMPTY_DNS_PROFILE_DRAFT,
   MAX_BLOCKED_TTL_SECONDS,
 } from '../../lib/dnsProfileDraft';
+import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatDurationWords } from '../../lib/duration';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsRuleReasonLabel, POLICY_TYPE_LABELS } from '../../lib/policyWords';
+import { feedErrorWords } from '../../lib/threatFeedWords';
+import {
+  feedApproval,
+  feedSourceOf,
+  licenseHref,
+  type FeedApproval,
+  type FeedSource,
+} from '../../lib/threatFeedSource';
 import {
   RELEASE_SUPPORT_CHOICES,
   type ReleaseSupportChoice,
@@ -51,6 +62,10 @@ import {
   threatFeedDraftProblems,
   threatFeedPayloadFrom,
 } from '../../lib/threatFeedDraft';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
+import { releaseVerificationLabel } from '../../lib/updateWords';
+import { TableRegion } from '../../components/common/TableRegion';
 
 // The threat feed form's choice for a feed that does not exist yet.
 const NEW_FEED = 'new-feed';
@@ -74,19 +89,23 @@ const FEED_CATEGORY_LABELS: Readonly<Record<ThreatFeedCategory, TranslationKey>>
   family: 'admin.dns.threatFeedForm.category.family',
 };
 
+const APPROVAL_LABELS: Readonly<Record<FeedApproval, TranslationKey>> = {
+  not_started: 'admin.dns.feedSource.approval.notStarted',
+  approved: 'admin.dns.feedSource.approval.approved',
+  ended: 'admin.dns.feedSource.approval.ended',
+};
+
+const APPROVAL_BADGES: Readonly<Record<FeedApproval, string>> = {
+  not_started: 'badge-warning',
+  approved: 'badge-success',
+  ended: 'badge-danger',
+};
+
 const RELEASE_CHOICE_LABELS: Readonly<Record<ReleaseSupportChoice, TranslationKey>> = {
   approved: 'admin.dns.releaseSupportForm.choice.approved',
   serving: 'admin.dns.releaseSupportForm.choice.serving',
   revoked: 'admin.dns.releaseSupportForm.choice.revoked',
   unlisted: 'admin.dns.releaseSupportForm.choice.unlisted',
-};
-
-const RELEASE_VERIFICATION_LABELS: Readonly<
-  Record<Release['verification_state'], TranslationKey>
-> = {
-  verifying: 'admin.dns.releaseSupportForm.verification.verifying',
-  verified: 'admin.dns.releaseSupportForm.verification.verified',
-  rejected: 'admin.dns.releaseSupportForm.verification.rejected',
 };
 
 type FeedTextKey = Exclude<keyof ThreatFeedDraft, 'categories' | 'format'>;
@@ -188,52 +207,72 @@ function RuleReason({ code }: { code: string }): React.ReactElement {
 
 function DomainRulesTable({
   rules,
+  label,
   testId,
+  onRemove,
 }: {
   rules: DomainRule[];
+  label: string;
   testId: string;
+  // Only the rules the next revision builds on can be removed from it.
+  onRemove?: (rule: DomainRule) => void;
 }): React.ReactElement {
   const { t } = useI18n();
   return (
-    <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-      <table className="data-table" data-testid={testId}>
-        <thead>
-          <tr>
-            <th>{t('admin.dns.rules.col.domain')}</th>
-            <th>{t('admin.dns.rules.col.action')}</th>
-            <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
-            <th>{t('admin.dns.rules.col.reason')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rules.map((r) => (
-            <tr key={r.rule_id}>
-              <td className="mono">{r.domain}</td>
+    <TableRegion label={label} testId={testId} style={{ marginTop: '0.75rem' }}>
+      <thead>
+        <tr>
+          <th>{t('admin.dns.rules.col.domain')}</th>
+          <th>{t('admin.dns.rules.col.action')}</th>
+          <th>{t('admin.dns.rules.col.includeSubdomains')}</th>
+          <th>{t('admin.dns.rules.col.reason')}</th>
+          {onRemove && <th>{t('admin.dns.rules.col.change')}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rules.map((r) => (
+          <tr key={r.rule_id}>
+            <td className="mono">{r.domain}</td>
+            <td>
+              <span
+                className={`badge ${r.action === 'block' ? 'badge-danger' : 'badge-success'}`}
+              >
+                {t(
+                  r.action === 'block'
+                    ? 'admin.dns.rules.action.block'
+                    : 'admin.dns.rules.action.allow',
+                )}
+              </span>
+            </td>
+            <td>{t(r.include_subdomains ? 'common.yes' : 'common.no')}</td>
+            <td>
+              <RuleReason code={r.reason} />
+            </td>
+            {onRemove && (
               <td>
-                <span
-                  className={`badge ${r.action === 'block' ? 'badge-danger' : 'badge-success'}`}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="dns-remove-rule-btn"
+                  aria-label={t('admin.dns.removeRuleFor', { domain: r.domain })}
+                  onClick={() => onRemove(r)}
                 >
-                  {t(
-                    r.action === 'block'
-                      ? 'admin.dns.rules.action.block'
-                      : 'admin.dns.rules.action.allow',
-                  )}
-                </span>
+                  {t('admin.dns.removeRule')}
+                </button>
               </td>
-              <td>{t(r.include_subdomains ? 'common.yes' : 'common.no')}</td>
-              <td>
-                <RuleReason code={r.reason} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </TableRegion>
   );
 }
 
 export function AdminDnsPolicyPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // A code the portal does not know shows as control reports it.
+  const inWords = (label: TranslationKey | null, code: string): string =>
+    label ? t(label) : code;
   const queryClient = useQueryClient();
 
   const [domainInput, setDomainInput] = useState('');
@@ -242,6 +281,13 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   // Reasons go into the audit log, so they start empty for the operator.
   const [reason, setReason] = useState('');
   const [reasonMissing, setReasonMissing] = useState(false);
+  const reasonInputRef = useRef<HTMLInputElement>(null);
+  // Removing a rule makes a new revision without it, with its own reason.
+  const [removing, setRemoving] = useState<DomainRule | null>(null);
+  const [removeReason, setRemoveReason] = useState('');
+  const [removeReasonMissing, setRemoveReasonMissing] = useState(false);
+  const [removeSending, setRemoveSending] = useState(false);
+  const [removeError, setRemoveError] = useState<unknown>(null);
   // On a fresh install the first rule creates the rule set, under a code the
   // operator chooses.
   const [ruleSetCode, setRuleSetCode] = useState('');
@@ -285,12 +331,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
 
   const dnsQuery = useQuery({
     queryKey: ['admin', 'policies'],
-    queryFn: () => apiClient.listPolicies(),
+    queryFn: () => readAllPages((cursor) => apiClient.listPolicies(pageQuery(cursor))),
   });
 
   const releasesQuery = useQuery({
     queryKey: ['admin', 'releases'],
-    queryFn: () => apiClient.listReleases(),
+    queryFn: () => readAllPages((cursor) => apiClient.listReleases(pageQuery(cursor))),
     enabled: extraSchemaType === 'release_support',
   });
 
@@ -355,7 +401,12 @@ export function AdminDnsPolicyPage(): React.ReactElement {
   if (dnsQuery.error) {
     return (
       <div data-testid="admin-dns-policy-page">
-        <ApiErrorAlert error={dnsQuery.error} testId="admin-dns-error" />
+        <PageLoadFailed
+          title={t('nav.admin.dns')}
+          error={dnsQuery.error}
+          testId="admin-dns-error"
+          onRetry={loadRetry(dnsQuery.error, dnsQuery.refetch)}
+        />
       </div>
     );
   }
@@ -370,6 +421,17 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       </div>
     );
   }
+
+  // Each threat feed with the details control uses for it, read at render.
+  const nowMs = Date.now();
+  const feedSources: { def: PolicyDefinition; source: FeedSource }[] = (
+    dnsQuery.data.items as PolicyDefinition[]
+  )
+    .filter((d) => d.type === 'threat_feed')
+    .flatMap((def) => {
+      const source = feedSourceOf(def);
+      return source ? [{ def, source }] : [];
+    });
 
   const handleAddRule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -592,17 +654,82 @@ export function AdminDnsPolicyPage(): React.ReactElement {
     }
   };
 
-  const previewResult = previewDnsDomainMatch(
-    previewQuery,
-    dns.rules,
-    dns.threat_feeds.some((f) => f.enabled),
-  );
+  const feedsEnabled = dns.threat_feeds.some((f) => f.enabled);
+  const previewResult = previewDnsDomainMatch(previewQuery, dns.rules, feedsEnabled);
+  // The revision waiting to be published holds the rules in use plus the ones
+  // added since. When its answer for the domain differs, the check says what
+  // changes once it is published and offers no second rule.
+  const waitingResult =
+    dns.publish_target && dns.pending_rules && previewResult.validQuery
+      ? previewDnsDomainMatch(previewQuery, dns.pending_rules, feedsEnabled)
+      : null;
+  const waitingAnswer =
+    waitingResult !== null && waitingResult.outcome !== previewResult.outcome
+      ? waitingResult
+      : null;
+  // The block rule the next revision would keep, which the check offers to
+  // remove: an allow rule cannot override it.
+  const nextResult = waitingResult ?? previewResult;
+  const blockToRemove =
+    nextResult.outcome === 'blocked_admin' ? nextResult.matchedRule : undefined;
+
+  // The rules the next revision builds on: the waiting revision's, or the
+  // rules in use when nothing waits.
+  const nextRevisionRules = dns.pending_rules ?? dns.rules;
+
+  const openRemoveRule = (rule: DomainRule) => {
+    setRemoveReason('');
+    setRemoveReasonMissing(false);
+    setRemoveError(null);
+    setRemoving(rule);
+  };
+  const closeRemoveRule = () => {
+    if (removeSending) return;
+    setRemoving(null);
+  };
+  const sendRemoveRule = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (removing === null || ruleSetDefinitionId === null) return;
+    const why = removeReason.trim();
+    setRemoveReasonMissing(why === '');
+    if (why === '') return;
+    setRemoveSending(true);
+    setRemoveError(null);
+    try {
+      await apiClient.createPolicyRevision({
+        definition_id: ruleSetDefinitionId,
+        type: 'domain_rule_set',
+        schema_version: 1,
+        reason: why,
+        payload: {
+          rules: nextRevisionRules.filter((r) => r.rule_id !== removing.rule_id),
+        },
+      });
+      setRemoving(null);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'policies'] });
+    } catch (err) {
+      setRemoveError(err);
+    } finally {
+      setRemoveSending(false);
+    }
+  };
+
+  // Fixing a false block (§12.5): an allow rule outranks the threat feeds, so
+  // the add-rule form takes the checked domain as an allow rule for that exact
+  // name, and the operator gives the reason before anything is sent.
+  const startAllowRule = (domain: string) => {
+    setDomainInput(domain);
+    setAction('allow');
+    setIncludeSubdomains(false);
+    setDomainErrorKey(null);
+    reasonInputRef.current?.focus();
+  };
 
   return (
     <div data-testid="admin-dns-policy-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.dns.title')}</h1>
+          <h1>{t('nav.admin.dns')}</h1>
           <p className="page-subtitle">{t('admin.dns.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -669,131 +796,324 @@ export function AdminDnsPolicyPage(): React.ReactElement {
       {/* Threat Feed Refresh & Last-Good Status (§12.5, D-058) */}
       <section className="card" data-testid="threat-feed-status-section">
         <h2>{t('admin.dns.threatFeedStatus.title')}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="threat-feed-status-table">
-            <thead>
-              <tr>
-                <th>{t('admin.dns.threatFeedStatus.col.feedCode')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.state')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.approvedSha256')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.lastGoodSha256')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.failures')}</th>
-                <th>{t('admin.dns.threatFeedStatus.col.schedule')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dnsQuery.data.items
-                .filter((d) => d.type === 'threat_feed')
-                .map((def) => {
-                  const st = def.threat_feed_status ?? null;
-                  const lastResult = st?.last_result ?? 'never';
-                  const hasLastGood = Boolean(st?.last_good_content_sha256);
+        <TableRegion
+          label={t('admin.dns.threatFeedStatus.title')}
+          testId="threat-feed-status-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.dns.threatFeedStatus.col.feedCode')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.state')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.approvedSha256')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.lastGoodSha256')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.failures')}</th>
+              <th>{t('admin.dns.threatFeedStatus.col.schedule')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dnsQuery.data.items
+              .filter((d) => d.type === 'threat_feed')
+              .map((def) => {
+                const st = def.threat_feed_status ?? null;
+                const lastResult = st?.last_result ?? 'never';
+                const hasLastGood = Boolean(st?.last_good_content_sha256);
+                const lastErrorText = st?.last_error_code
+                  ? (feedErrorWords(st.last_error_code, t) ?? st.last_error_message)
+                  : null;
 
-                  let stateLabel = t('admin.dns.threatFeedStatus.bootstrapEmpty');
-                  let badgeClass = 'badge-warning';
-                  if (lastResult === 'success') {
-                    stateLabel = t('admin.dns.threatFeedStatus.lastGood');
-                    badgeClass = 'badge-success';
-                  } else if (lastResult === 'failed') {
-                    stateLabel = hasLastGood
-                      ? t('admin.dns.threatFeedStatus.failingRetainingLastGood')
-                      : t('admin.dns.threatFeedStatus.failingNoLastGood');
-                    badgeClass = 'badge-danger';
-                  }
+                let stateLabel = t('admin.dns.threatFeedStatus.bootstrapEmpty');
+                let badgeClass = 'badge-warning';
+                if (!st) {
+                  stateLabel = t('admin.dns.threatFeedStatus.noStatus');
+                  badgeClass = 'badge-neutral';
+                } else if (lastResult === 'success') {
+                  stateLabel = t('admin.dns.threatFeedStatus.lastGood');
+                  badgeClass = 'badge-success';
+                } else if (lastResult === 'failed') {
+                  stateLabel = hasLastGood
+                    ? t('admin.dns.threatFeedStatus.failingRetainingLastGood')
+                    : t('admin.dns.threatFeedStatus.failingNoLastGood');
+                  badgeClass = 'badge-danger';
+                }
 
-                  return (
-                    <tr
-                      key={def.definition_id}
-                      data-testid={`threat-feed-status-row-${def.code}`}
+                return (
+                  <tr
+                    key={def.definition_id}
+                    data-testid={`threat-feed-status-row-${def.code}`}
+                  >
+                    <td>
+                      <div className="mono" style={{ fontWeight: 700 }}>
+                        {def.code}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.82rem',
+                          color: 'var(--color-text-muted)',
+                        }}
+                      >
+                        {def.active_revision?.type === 'threat_feed'
+                          ? `${def.active_revision.payload.provider} (${def.active_revision.payload.feed_code})`
+                          : def.code}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${badgeClass}`}
+                        data-testid={`threat-feed-state-${def.code}`}
+                      >
+                        {stateLabel}
+                      </span>
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
+                      data-testid={`threat-feed-approved-sha-${def.code}`}
                     >
-                      <td>
-                        <div className="mono" style={{ fontWeight: 700 }}>
-                          {def.code}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: '0.82rem',
-                            color: 'var(--color-text-muted)',
-                          }}
-                        >
-                          {def.active_revision?.type === 'threat_feed'
-                            ? `${def.active_revision.payload.provider} (${def.active_revision.payload.feed_code})`
-                            : def.code}
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${badgeClass}`}
-                          data-testid={`threat-feed-state-${def.code}`}
-                        >
-                          {stateLabel}
-                        </span>
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
-                        data-testid={`threat-feed-approved-sha-${def.code}`}
-                      >
-                        {st?.approved_content_sha256 ?? '—'}
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
-                        data-testid={`threat-feed-last-good-${def.code}`}
-                      >
-                        <div>sha256: {st?.last_good_content_sha256 ?? '—'}</div>
-                        <div>
-                          {t('admin.dns.feed.ruleCount', {
-                            count: String(st?.last_good_rule_count ?? '—'),
-                          })}{' '}
-                          ·{' '}
-                          {t('admin.dns.feed.age', {
-                            age:
-                              st?.last_good_age_seconds != null
-                                ? `${st.last_good_age_seconds}s`
-                                : '—',
-                          })}
-                        </div>
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem' }}
-                        data-testid={`threat-feed-failures-${def.code}`}
-                      >
-                        <div>
-                          {t('admin.dns.feed.failures', {
-                            count: String(st?.consecutive_failures ?? 0),
-                          })}
-                        </div>
-                        {st?.last_error_code && (
-                          <div className="text-danger">
-                            {st.last_error_code}
-                            {st.last_error_message ? `: ${st.last_error_message}` : ''}
+                      {st ? st.approved_content_sha256 : t('common.notReported')}
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
+                      data-testid={`threat-feed-last-good-${def.code}`}
+                    >
+                      {!st ? (
+                        t('common.notReported')
+                      ) : !st.last_good_content_sha256 ? (
+                        t('admin.dns.feed.noLastGood')
+                      ) : (
+                        <>
+                          <div>sha256: {st.last_good_content_sha256}</div>
+                          <div data-testid={`threat-feed-updated-${def.code}`}>
+                            {t('admin.dns.feed.updated', {
+                              at: st.last_good_at
+                                ? formatLocaleWithUtc(st.last_good_at, locale)
+                                : t('common.unknown'),
+                            })}
                           </div>
-                        )}
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.78rem' }}
-                        data-testid={`threat-feed-schedule-${def.code}`}
+                          <div>
+                            {t('admin.dns.feed.ruleCount', {
+                              count: st.last_good_rule_count ?? t('common.unknown'),
+                            })}{' '}
+                            ·{' '}
+                            {t('admin.dns.feed.age', {
+                              age:
+                                st.last_good_age_seconds == null
+                                  ? t('common.unknown')
+                                  : formatDurationWords(
+                                      st.last_good_age_seconds,
+                                      locale,
+                                      t,
+                                    ),
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </td>
+                    <td
+                      style={{ fontSize: '0.78rem' }}
+                      data-testid={`threat-feed-failures-${def.code}`}
+                    >
+                      <div>
+                        {st
+                          ? t('admin.dns.feed.failures', {
+                              count: st.consecutive_failures,
+                            })
+                          : t('common.notReported')}
+                      </div>
+                      {st?.last_error_code && (
+                        <>
+                          {lastErrorText && (
+                            <div
+                              className="text-danger"
+                              data-testid={`threat-feed-error-${def.code}`}
+                            >
+                              {lastErrorText}
+                            </div>
+                          )}
+                          <div
+                            className="mono text-muted"
+                            data-testid={`threat-feed-error-code-${def.code}`}
+                          >
+                            {t('admin.dns.feed.errorCode', { code: st.last_error_code })}
+                          </div>
+                        </>
+                      )}
+                    </td>
+                    <td
+                      style={{ fontSize: '0.78rem' }}
+                      data-testid={`threat-feed-schedule-${def.code}`}
+                    >
+                      {st ? (
+                        <>
+                          <div>
+                            {t('admin.dns.feed.lastAttempt', {
+                              at: st.last_attempt_at
+                                ? formatLocaleWithUtc(st.last_attempt_at, locale)
+                                : t('common.never'),
+                            })}
+                          </div>
+                          <div>
+                            {t('admin.dns.feed.nextDue', {
+                              at: st.next_due_at
+                                ? formatLocaleWithUtc(st.next_due_at, locale)
+                                : t('admin.dns.feed.notScheduled'),
+                            })}
+                          </div>
+                        </>
+                      ) : (
+                        t('common.notReported')
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </TableRegion>
+      </section>
+
+      {/* Where each threat feed comes from, its license and how long its
+          approval lasts (§18.1, DNS01). */}
+      <section className="card" data-testid="threat-feed-sources-section">
+        <h2>{t('admin.dns.feedSource.title')}</h2>
+        <p className="text-muted">{t('admin.dns.feedSource.note')}</p>
+        <TableRegion
+          label={t('admin.dns.feedSource.title')}
+          testId="threat-feed-sources-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.dns.feedSource.col.feed')}</th>
+              <th>{t('admin.dns.feedSource.col.blocks')}</th>
+              <th>{t('admin.dns.feedSource.col.source')}</th>
+              <th>{t('admin.dns.feedSource.col.license')}</th>
+              <th>{t('admin.dns.feedSource.col.approval')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {feedSources.length === 0 && (
+              <tr>
+                <td colSpan={5} data-testid="threat-feed-sources-empty">
+                  {t('admin.dns.feedSource.none')}
+                </td>
+              </tr>
+            )}
+            {feedSources.map(({ def, source }) => {
+              const p = source.payload;
+              const approval = feedApproval(p, nowMs);
+              const href = licenseHref(p.license_url);
+              const secondsLeft = Math.floor((Date.parse(p.valid_until) - nowMs) / 1000);
+              return (
+                <tr
+                  key={def.definition_id}
+                  data-testid={`threat-feed-source-row-${def.code}`}
+                >
+                  <td>
+                    <div className="mono" style={{ fontWeight: 700 }}>
+                      {def.code}
+                    </div>
+                    <div>{p.provider}</div>
+                    {!source.active && (
+                      <span
+                        className="badge badge-warning"
+                        data-testid={`threat-feed-source-inactive-${def.code}`}
                       >
-                        <div>
-                          {t('admin.dns.feed.lastAttempt', {
-                            at: String(st?.last_attempt_at ?? '—'),
-                          })}
-                        </div>
-                        <div>
-                          {t('admin.dns.feed.nextDue', {
-                            at: String(st?.next_due_at ?? '—'),
-                          })}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
+                        {t('admin.dns.feedSource.notActive')}
+                      </span>
+                    )}
+                    {source.waitingRevision !== null && (
+                      <div
+                        className="text-muted"
+                        data-testid={`threat-feed-source-waiting-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.waiting', {
+                          revision: source.waitingRevision,
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td data-testid={`threat-feed-source-blocks-${def.code}`}>
+                    <div>
+                      {p.categories
+                        .map((c) => t(FEED_CATEGORY_LABELS[c]))
+                        .join(t('admin.dns.feedSource.listSeparator'))}
+                    </div>
+                    <div className="text-muted">{t(FEED_FORMAT_LABELS[p.format])}</div>
+                  </td>
+                  <td
+                    className="mono"
+                    style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}
+                    data-testid={`threat-feed-source-url-${def.code}`}
+                  >
+                    {p.source_url}
+                  </td>
+                  <td data-testid={`threat-feed-license-${def.code}`}>
+                    <div>
+                      {href ? (
+                        <a href={href} target="_blank" rel="noopener noreferrer">
+                          {p.license_name}
+                        </a>
+                      ) : (
+                        p.license_name
+                      )}
+                    </div>
+                    <div data-testid={`threat-feed-commercial-basis-${def.code}`}>
+                      {t('admin.dns.feedSource.commercialBasis', {
+                        basis: p.commercial_use_basis,
+                      })}
+                    </div>
+                    {p.attribution && (
+                      <div
+                        className="text-muted"
+                        data-testid={`threat-feed-attribution-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.attribution', { text: p.attribution })}
+                      </div>
+                    )}
+                  </td>
+                  <td data-testid={`threat-feed-approval-${def.code}`}>
+                    <span
+                      className={`badge ${APPROVAL_BADGES[approval]}`}
+                      data-testid={`threat-feed-approval-state-${def.code}`}
+                    >
+                      {t(APPROVAL_LABELS[approval])}
+                    </span>
+                    <div data-testid={`threat-feed-approval-period-${def.code}`}>
+                      {t('admin.dns.feedSource.period', {
+                        from: formatLocaleWithUtc(p.valid_from, locale),
+                        until: formatLocaleWithUtc(p.valid_until, locale),
+                      })}
+                    </div>
+                    {approval === 'approved' && (
+                      <div data-testid={`threat-feed-approval-left-${def.code}`}>
+                        {t('admin.dns.feedSource.timeLeft', {
+                          duration: formatDurationWords(secondsLeft, locale, t),
+                        })}
+                      </div>
+                    )}
+                    {approval === 'not_started' && (
+                      <div
+                        className="text-muted"
+                        data-testid={`threat-feed-approval-note-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.notStartedNote')}
+                      </div>
+                    )}
+                    {approval === 'ended' && (
+                      <div
+                        className="text-danger"
+                        data-testid={`threat-feed-approval-note-${def.code}`}
+                      >
+                        {t('admin.dns.feedSource.endedNote')}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TableRegion>
       </section>
 
       {/* Add Domain Rule Form */}
@@ -876,6 +1196,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
               <input
                 id="dns-reason-input"
                 data-testid="dns-reason-input"
+                ref={reasonInputRef}
                 value={reason}
                 aria-required="true"
                 aria-invalid={reasonMissing}
@@ -956,6 +1277,59 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                     query: previewResult.canonicalQuery,
                   })}
             </div>
+            {previewResult.outcome === 'blocked_admin' &&
+              previewResult.matchedRule &&
+              waitingAnswer === null && (
+                <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-block-wins">
+                  <p style={{ margin: 0 }}>
+                    {t('admin.dns.previewBlockWins', {
+                      source: previewResult.matchedRule.domain,
+                    })}
+                  </p>
+                  {blockToRemove && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ marginTop: '0.5rem' }}
+                      data-testid="dns-preview-remove-block-btn"
+                      onClick={() => openRemoveRule(blockToRemove)}
+                    >
+                      {t('admin.dns.previewRemoveBlockBtn')}
+                    </button>
+                  )}
+                </div>
+              )}
+            {waitingAnswer && dns.publish_target && (
+              <p style={{ margin: '0.5rem 0 0' }} data-testid="dns-preview-waiting">
+                {waitingAnswer.matchedRule
+                  ? t(
+                      waitingAnswer.matchedRule.action === 'allow'
+                        ? 'admin.dns.previewWaitingAllows'
+                        : 'admin.dns.previewWaitingBlocks',
+                      {
+                        revision: dns.publish_target.revision,
+                        source: waitingAnswer.matchedRule.domain,
+                      },
+                    )
+                  : t('admin.dns.previewWaitingNoRule', {
+                      revision: dns.publish_target.revision,
+                    })}
+              </p>
+            )}
+            {previewResult.outcome === 'feeds_on_resolver' && waitingAnswer === null && (
+              <div style={{ marginTop: '0.5rem' }} data-testid="dns-preview-fix">
+                <p style={{ margin: 0 }}>{t('admin.dns.previewFixFalseBlock')}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ marginTop: '0.5rem' }}
+                  data-testid="dns-preview-allow-btn"
+                  onClick={() => startAllowRule(previewResult.canonicalQuery)}
+                >
+                  {t('admin.dns.previewAllowBtn')}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -974,15 +1348,96 @@ export function AdminDnsPolicyPage(): React.ReactElement {
             })}
           </h2>
           <p style={{ color: 'var(--text-muted)' }}>{t('admin.dns.pendingRulesNote')}</p>
-          <DomainRulesTable rules={dns.pending_rules} testId="dns-pending-rules-table" />
+          <DomainRulesTable
+            rules={dns.pending_rules}
+            label={t('admin.dns.pendingRulesTitle', {
+              revision: dns.publish_target.revision,
+              count: dns.pending_rules.length,
+            })}
+            testId="dns-pending-rules-table"
+            onRemove={openRemoveRule}
+          />
         </section>
       )}
 
       {/* Rules in use */}
       <section className="card">
         <h2>{t('admin.dns.rulesTitle', { count: dns.rules.length })}</h2>
-        <DomainRulesTable rules={dns.rules} testId="dns-rules-table" />
+        <DomainRulesTable
+          rules={dns.rules}
+          label={t('admin.dns.rulesTitle', { count: dns.rules.length })}
+          testId="dns-rules-table"
+          onRemove={dns.pending_rules ? undefined : openRemoveRule}
+        />
       </section>
+
+      {removing && (
+        <ModalDialog
+          labelledBy="dns-remove-rule-title"
+          testId="dns-remove-rule-dialog"
+          onCancel={closeRemoveRule}
+        >
+          <form onSubmit={(event) => void sendRemoveRule(event)}>
+            <h2 id="dns-remove-rule-title" style={{ marginTop: 0 }}>
+              {t('admin.dns.removeRuleTitle', { domain: removing.domain })}
+            </h2>
+            <p data-testid="dns-remove-rule-identity">
+              <span className="mono">{removing.domain}</span> ·{' '}
+              {t(
+                removing.action === 'block'
+                  ? 'admin.dns.rules.action.block'
+                  : 'admin.dns.rules.action.allow',
+              )}
+            </p>
+            <p>{t('admin.dns.removeRuleExplain')}</p>
+            <div className="form-group">
+              <label htmlFor="dns-remove-rule-reason">
+                {t('admin.dns.removeRuleReason')}
+              </label>
+              <input
+                id="dns-remove-rule-reason"
+                data-testid="dns-remove-rule-reason"
+                value={removeReason}
+                aria-required="true"
+                aria-invalid={removeReasonMissing}
+                disabled={removeSending}
+                onChange={(event) => setRemoveReason(event.target.value)}
+              />
+              <ReasonRequired
+                show={removeReasonMissing}
+                testId="dns-remove-rule-reason-required"
+              />
+            </div>
+            <ApiErrorAlert error={removeError} testId="dns-remove-rule-error" />
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'flex-end',
+                marginTop: '1rem',
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="dns-remove-rule-cancel"
+                disabled={removeSending}
+                onClick={closeRemoveRule}
+              >
+                {t('admin.dns.removeRuleKeep')}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-danger"
+                data-testid="dns-remove-rule-confirm"
+                disabled={removeSending}
+              >
+                {t('admin.dns.removeRuleConfirm')}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
+      )}
 
       {/* Create Revision for dns_profile / threat_feed / release_support */}
       <section className="card" data-testid="extra-policy-creator-card">
@@ -1324,6 +1779,7 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                   <ApiErrorAlert
                     error={releasesQuery.error}
                     testId="release-support-releases-error"
+                    onRetry={loadRetry(releasesQuery.error, releasesQuery.refetch)}
                   />
                 ) : releasesQuery.isLoading ? (
                   <div role="status">{t('admin.dns.releaseSupportForm.loading')}</div>
@@ -1368,7 +1824,10 @@ export function AdminDnsPolicyPage(): React.ReactElement {
                           </select>
                           <div style={{ fontSize: '0.8rem', marginTop: '4px' }}>
                             {item
-                              ? t(RELEASE_VERIFICATION_LABELS[item.verification_state])
+                              ? inWords(
+                                  releaseVerificationLabel(item.verification_state),
+                                  item.verification_state,
+                                )
                               : t('admin.dns.releaseSupportForm.notRegistered')}
                           </div>
                         </div>

@@ -36,20 +36,20 @@ func TestTokenFileMode(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTokenFile(path); err == nil || AsError(err).Exit != ExitUsage {
+	if err := checkTokenFile(path, "--token-file"); err == nil || AsError(err).Exit != ExitUsage {
 		t.Fatalf("mode: %v", err)
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTokenFile(path); err != nil {
+	if err := checkTokenFile(path, "--token-file"); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "link")
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTokenFile(link); err == nil {
+	if err := checkTokenFile(link, "--token-file"); err == nil {
 		t.Fatal("symlink accepted")
 	}
 }

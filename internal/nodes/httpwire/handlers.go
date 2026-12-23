@@ -382,7 +382,7 @@ func (h *Handlers) GetUpdateBatch(ctx context.Context, r gen.GetUpdateBatchReque
 	if e := h.ready(ctx); e != nil {
 		return nil, e
 	}
-	out, e := h.Runtime.Fleet.GetBatch(ctx, r.BatchId, value(r.Params.Cursor), value(r.Params.Limit))
+	out, e := h.Runtime.Fleet.GetBatchInState(ctx, r.BatchId, value(r.Params.Cursor), value(r.Params.Limit), value(r.Params.TargetState))
 	return gen.GetUpdateBatch200JSONResponse{Body: out}, e
 }
 func (h *Handlers) RetryUpdateBatch(ctx context.Context, r gen.RetryUpdateBatchRequestObject) (gen.RetryUpdateBatchResponseObject, error) {

@@ -8,12 +8,20 @@ import {
   type NextAction,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { MemberSupportContact } from '../../components/common/MemberSupportContact';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
+import { planName } from '../../lib/memberWords';
+import { speedName } from '../../lib/speedWords';
 
-const nextSteps: Record<NextAction, { label: TranslationKey; to?: string }> = {
+// Each next step is a page the member can go to, or, for help, where to write.
+type NextStep = { label: TranslationKey; to?: string } | { support: true };
+
+const nextSteps: Record<NextAction, NextStep> = {
   complete_payment: {
     label: 'member.service.next.complete_payment',
     to: '/member/billing',
@@ -37,7 +45,7 @@ const nextSteps: Record<NextAction, { label: TranslationKey; to?: string }> = {
     label: 'member.service.next.renew_subscription',
     to: '/member/billing',
   },
-  contact_support: { label: 'member.service.next.contact_support' },
+  contact_support: { support: true },
 };
 
 export function MemberServicePage(): React.ReactElement {
@@ -57,7 +65,12 @@ export function MemberServicePage(): React.ReactElement {
   if (selfQuery.error) {
     return (
       <div data-testid="member-service-page">
-        <ApiErrorAlert error={selfQuery.error} testId="member-service-error" />
+        <PageLoadFailed
+          title={t('nav.member.service')}
+          error={selfQuery.error}
+          testId="member-service-error"
+          onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
+        />
       </div>
     );
   }
@@ -78,20 +91,19 @@ export function MemberServicePage(): React.ReactElement {
   const actions = me.next_actions.length ? me.next_actions : [stateView.fallbackAction];
   const knownActions = actions.filter((action) => Object.hasOwn(nextSteps, action));
   const resetAt = me.fair_use_reset_at;
-  const planName =
-    ent.plan?.display_name[locale] ??
-    ent.plan?.display_name['zh-TW'] ??
-    ent.plan?.code ??
-    '-';
+  const planText = planName(ent.plan, locale) ?? t('common.none');
   const reasonText = deriveMemberServiceReason(me, locale);
+  const supportEmail = me.connection?.support_email ?? null;
+  // Until usage answers, the speed is unknown; it is never assumed to be normal.
+  const speed = usage ? speedName(usage.fair_use, locale) : null;
 
   return (
     <div data-testid="member-service-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.service.title')}</h1>
-          <p className="page-subtitle mono">
-            {me.display_name} · {me.email ?? '-'}
+          <h1>{t('nav.member.service')}</h1>
+          <p className="page-subtitle mono" data-testid="member-identity">
+            {[me.display_name, me.email].filter(Boolean).join(' · ')}
           </p>
         </div>
         <span
@@ -129,7 +141,11 @@ export function MemberServicePage(): React.ReactElement {
       />
 
       {usageQuery.error && (
-        <ApiErrorAlert error={usageQuery.error} testId="member-service-usage-error" />
+        <ApiErrorAlert
+          error={usageQuery.error}
+          testId="member-service-usage-error"
+          onRetry={loadRetry(usageQuery.error, usageQuery.refetch)}
+        />
       )}
 
       <div className="metrics-grid">
@@ -154,8 +170,12 @@ export function MemberServicePage(): React.ReactElement {
 
         <div className="metric-card">
           <span className="stat-label">{t('member.service.planLabel')}</span>
-          <span className="metric-value" style={{ fontSize: '1.35rem' }}>
-            {planName}
+          <span
+            className="metric-value"
+            style={{ fontSize: '1.35rem' }}
+            data-testid="member-plan-name"
+          >
+            {planText}
           </span>
           <span className="metric-desc mono" data-testid="member-device-quota">
             {me.limits.device_limit === null
@@ -196,9 +216,15 @@ export function MemberServicePage(): React.ReactElement {
             {resetAt ? formatLocaleWithUtc(resetAt, locale) : t('common.none')}
           </span>
           <span className="metric-desc" data-testid="member-service-speed">
-            {usage?.fair_use.tier_name
-              ? (usage.fair_use.tier_name[locale] ?? usage.fair_use.tier_name['zh-TW'])
-              : t('member.service.normalSpeed')}
+            {speed
+              ? 'name' in speed
+                ? speed.name
+                : t(speed.key)
+              : t(
+                  usageQuery.error
+                    ? 'member.service.speedUnavailable'
+                    : 'member.service.speedLoading',
+                )}
           </span>
         </div>
       </div>
@@ -210,15 +236,26 @@ export function MemberServicePage(): React.ReactElement {
       >
         <h2 id="member-next-step-title">{t('member.service.nextLabel')}</h2>
         {knownActions.length === 0 && (
-          <p data-testid="member-next-unavailable">
-            {t('member.service.nextUnavailable')}
-          </p>
+          <>
+            <p data-testid="member-next-unavailable">
+              {t('member.service.nextUnavailable')}
+            </p>
+            <p data-testid="member-next-support">
+              <MemberSupportContact email={supportEmail} />
+            </p>
+          </>
         )}
         {knownActions.map((action) => {
           const step = nextSteps[action];
           return (
             <p key={action} data-testid={`member-next-${action}`}>
-              {step.to ? <Link to={step.to}>{t(step.label)}</Link> : t(step.label)}
+              {'support' in step ? (
+                <MemberSupportContact email={supportEmail} />
+              ) : step.to ? (
+                <Link to={step.to}>{t(step.label)}</Link>
+              ) : (
+                t(step.label)
+              )}
             </p>
           );
         })}

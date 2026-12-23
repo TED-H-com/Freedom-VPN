@@ -37,8 +37,8 @@ import type {
   UpdateResult,
   UpdateTarget,
 } from './types';
-import { en } from '../i18n/en';
-import { zhTW, type TranslationKey } from '../i18n/zh-TW';
+import shared from 'virtual:portal-shared';
+import type { TranslationKey } from '../i18n/zh-TW';
 import { formatLocaleWithUtc } from '../lib/datetime';
 
 export function buildOperationStepViewModel(step: OperationStep): OperationStep & {
@@ -207,6 +207,30 @@ export function deriveNodeSummaryPhrase(
   return 'online_published_not_serviceable';
 }
 
+/** Kinds of nodes the overview counts as needing attention. */
+export const NODE_ATTENTIONS = ['safety', 'setup'] as const;
+export type NodeAttention = (typeof NODE_ATTENTIONS)[number];
+
+/**
+ * Whether a node needs the given kind of attention. The overview counts nodes
+ * with this test and its cards open the node list filtered by the same test,
+ * so a card's count and the list it opens always agree.
+ */
+export function nodeNeedsAttention(
+  node: NodeListResponse['items'][number],
+  attention: NodeAttention,
+): boolean {
+  if (attention === 'safety') {
+    return node.safety_status === 'failed' || node.safety_status === 'expired';
+  }
+  return (
+    node.lifecycle_state === 'enrolling' ||
+    node.provisioning_state === 'pending' ||
+    node.provisioning_state === 'applying' ||
+    node.provisioning_state === 'failed'
+  );
+}
+
 export interface AdminOverviewViewModel {
   as_of: string | null;
   available_exits_count: number;
@@ -247,8 +271,12 @@ export function buildAdminOverviewViewModel(
     ? latestBatch.counts.failed +
       latestBatch.counts.rolled_back +
       latestBatch.counts.waiting_online
-    : nodeItems.filter(
+    : // Without a batch, count the nodes an update reaches that are not on
+      // their desired release; a revoked or retired node gets no update.
+      nodeItems.filter(
         (n) =>
+          n.lifecycle_state !== 'revoked' &&
+          n.lifecycle_state !== 'retired' &&
           Boolean(n.releases.desired_release_id) &&
           n.releases.current_release_id !== n.releases.desired_release_id,
       ).length;
@@ -260,16 +288,9 @@ export function buildAdminOverviewViewModel(
     control_online_count: nodeItems.filter((n) => n.control_status === 'online').length,
     control_stale_count: nodeItems.filter((n) => n.control_status === 'stale').length,
     control_offline_count: nodeItems.filter((n) => n.control_status === 'offline').length,
-    safety_failed_nodes: nodeItems.filter(
-      (n) => n.safety_status === 'failed' || n.safety_status === 'expired',
-    ).length,
-    enrollments_pending_or_failed: nodeItems.filter(
-      (n) =>
-        n.lifecycle_state === 'enrolling' ||
-        n.provisioning_state === 'pending' ||
-        n.provisioning_state === 'applying' ||
-        n.provisioning_state === 'failed',
-    ).length,
+    safety_failed_nodes: nodeItems.filter((n) => nodeNeedsAttention(n, 'safety')).length,
+    enrollments_pending_or_failed: nodeItems.filter((n) => nodeNeedsAttention(n, 'setup'))
+      .length,
     update_attention_nodes: batchAttention,
     active_members_count: memberItems.filter(
       (m) =>
@@ -658,7 +679,7 @@ export function deriveMemberServiceReason(
   self: MemberSelf,
   locale: 'zh-TW' | 'en',
 ): string {
-  const dict = locale === 'zh-TW' ? zhTW : en;
+  const dict = shared[locale];
   const view = deriveMemberServiceState(self);
   // §9.2: billing facts can survive a full refund with no effective service end.
   // Every date named by a sentence must be supplied; never borrow another field.
@@ -667,7 +688,7 @@ export function deriveMemberServiceReason(
   )
     ? view.datedReason.key
     : view.reason;
-  return dict[reason]
+  return (dict[reason] ?? reason)
     .replaceAll(
       '{end}',
       formatLocaleWithUtc(self.entitlement.effective_service_end, locale),
@@ -782,43 +803,4 @@ export function getNodeUsageOutboxState(node: NodeDetail): NodeUsageOutboxViewSt
     return { state: 'null' };
   }
   return { state: 'object', usageOutbox: node.usage_outbox };
-}
-
-/**
- * Computes a relative age string for `oldest_unacked_at` measured against `observed_at`
- * (D-077, SECOPS-19). Returns `'—'` when `oldest_unacked_at` is null/absent or timestamps are invalid.
- */
-export function formatRelativeAgeFromObservedAt(
-  oldestUnackedAt: string | null | undefined,
-  observedAt: string | null | undefined,
-  locale: 'zh-TW' | 'en',
-): string {
-  if (!oldestUnackedAt || !observedAt) {
-    return '—';
-  }
-  const oldestMs = Date.parse(oldestUnackedAt);
-  const observedMs = Date.parse(observedAt);
-  if (Number.isNaN(oldestMs) || Number.isNaN(observedMs)) {
-    return '—';
-  }
-  const totalSeconds = Math.max(0, Math.floor((observedMs - oldestMs) / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (locale === 'zh-TW') {
-    if (hours > 0) {
-      return `${hours} 小時 ${minutes} 分 ${seconds} 秒`;
-    }
-    if (minutes > 0) {
-      return `${minutes} 分 ${seconds} 秒`;
-    }
-    return `${seconds} 秒`;
-  }
-  if (hours > 0) {
-    return `${hours}h ${minutes}m ${seconds}s`;
-  }
-  if (minutes > 0) {
-    return `${minutes}m ${seconds}s`;
-  }
-  return `${seconds}s`;
 }

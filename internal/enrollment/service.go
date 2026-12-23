@@ -397,7 +397,18 @@ func (s *Service) RevokeEnrollment(ctx context.Context, cmd Command, id uuid.UUI
 		if e = tx.QueryRow(ctx, `SELECT state FROM node_enrollments WHERE id=$1 FOR UPDATE`, id).Scan(&state); e != nil {
 			return e
 		}
-		if state != "pending" {
+		switch state {
+		case "pending":
+		case "revoked":
+			// Revoking an already revoked enrollment returns it unchanged. Nothing
+			// changes, so no audit row is written; the command record answers a
+			// replay of this key with the same enrollment.
+			if e = complete(ctx, tx, record, api.ResourceTypeEnrollment, id, 200, nil); e != nil {
+				return e
+			}
+			out, e = get(ctx, tx, id)
+			return e
+		default:
 			return apierr.New(apierr.StateConflict, "Only an unused enrollment can be revoked; revoke the node after consumption.")
 		}
 		if _, e = tx.Exec(ctx, `UPDATE node_enrollments SET state='revoked',revoked_at=clock_timestamp() WHERE id=$1`, id); e != nil {

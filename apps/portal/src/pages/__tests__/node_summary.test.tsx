@@ -21,6 +21,7 @@ import {
 } from '../../api';
 import { SessionProvider } from '../../context/SessionContext';
 import { en, I18nProvider, zhTW, type TranslationKey } from '../../i18n';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import {
   CONTRACT_EXAMPLES_USED_BY_MOCKS,
   FALLBACK_RELEASE_ID,
@@ -942,7 +943,9 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
       screen.queryByTestId('admin-overview-as-of') ??
       overview.querySelector('.page-header .badge');
     expect(asOfBadge).not.toBeNull();
-    expect(asOfBadge!.textContent).toBe('最近節點回報（UTC）：2026-10-28T14:06:30Z');
+    expect(asOfBadge!.textContent).toBe(
+      `最近節點回報：${formatLocaleWithUtc('2026-10-28T14:06:30Z', 'zh-TW')}`,
+    );
     expect(asOfBadge!.textContent).not.toContain('15:00:00Z');
     expect(screen.getByTestId('admin-overview-as-of')).toBe(asOfBadge);
 
@@ -956,7 +959,9 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
     expect(screen.getByTestId('card-safety-failed-desc')).toBe(safetyDesc);
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
-    expect(asOfBadge!.textContent).toBe('Latest node report (UTC): 2026-10-28T14:06:30Z');
+    expect(asOfBadge!.textContent).toBe(
+      `Latest node report: ${formatLocaleWithUtc('2026-10-28T14:06:30Z', 'en')}`,
+    );
     expect(asOfBadge!.textContent).not.toContain('15:00:00Z');
     expect(safetyDesc!.textContent).toBe('Nodes whose isolation check failed or expired');
 
@@ -1031,11 +1036,13 @@ describe('Admin Node Summary & Overview (§5, §5.1, §6.1, §18.1, §18.3)', ()
       screen.queryByTestId('admin-overview-as-of') ??
       overview.querySelector('.page-header .badge');
     expect(asOfBadge).not.toBeNull();
-    expect(asOfBadge!.textContent).toBe('最近節點回報（UTC）：2026-10-28T14:06:30.5Z');
+    expect(asOfBadge!.textContent).toBe(
+      `最近節點回報：${formatLocaleWithUtc('2026-10-28T14:06:30.5Z', 'zh-TW')}`,
+    );
 
     await user.selectOptions(screen.getByTestId('locale-switcher'), 'en');
     expect(asOfBadge!.textContent).toBe(
-      'Latest node report (UTC): 2026-10-28T14:06:30.5Z',
+      `Latest node report: ${formatLocaleWithUtc('2026-10-28T14:06:30.5Z', 'en')}`,
     );
 
     await assertAccessible(container);

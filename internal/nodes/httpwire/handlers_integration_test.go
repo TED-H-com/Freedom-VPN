@@ -301,6 +301,32 @@ func TestAT23_AT24_AT26_HTTPBatchSnapshotAndResultEvidence(t *testing.T) {
 	if view.TargetCount != 2 || len(view.Targets) != 2 {
 		t.Fatal("snapshot enlarged")
 	}
+	// UPD02: the contract's target_state filter reaches control. Only targets in
+	// that state come back, the counts stay whole-batch, and an unknown state
+	// is refused before control reads anything.
+	batchPath := "/api/v1/admin/update-batches/" + batch.BatchId.String()
+	state := view.Targets[0].State
+	inState := 0
+	for _, target := range view.Targets {
+		if target.State == state {
+			inState++
+		}
+	}
+	filtered := decode[api.UpdateBatch](t, f.call("GET", batchPath+"?target_state="+string(state), nil, nil, nil), 200)
+	if len(filtered.Targets) != inState || filtered.TargetCount != 2 || filtered.Counts != view.Counts {
+		t.Fatalf("target_state=%s returned %d targets, want %d", state, len(filtered.Targets), inState)
+	}
+	for _, target := range filtered.Targets {
+		if target.State != state {
+			t.Fatalf("target_state=%s returned a %s target", state, target.State)
+		}
+	}
+	if none := decode[api.UpdateBatch](t, f.call("GET", batchPath+"?target_state=rolled_back", nil, nil, nil), 200); len(none.Targets) != 0 || none.TargetCount != 2 {
+		t.Fatal("target_state=rolled_back returned targets")
+	}
+	if w := f.call("GET", batchPath+"?target_state=unknown_state", nil, nil, nil); w.Code != 422 || !strings.Contains(w.Body.String(), "VALIDATION_FAILED") {
+		t.Fatalf("unknown target_state: status %d", w.Code)
+	}
 	raw, e := os.ReadFile("../../../contracts/examples/valid/UpdateResult.json")
 	if e != nil {
 		t.Fatal(e)

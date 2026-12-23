@@ -10,3 +10,13 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+declare module 'virtual:portal-shared' {
+  const words: import('./i18n').RouteDictionaries;
+  export default words;
+}
+
+declare module 'virtual:portal-admin' {
+  const words: import('./i18n').RouteDictionaries;
+  export default words;
+}

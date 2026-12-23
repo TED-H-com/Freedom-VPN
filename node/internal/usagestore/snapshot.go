@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,9 +27,99 @@ const SnapshotBusyTimeout = time.Second
 
 // sqlite result codes. Extended codes keep the primary code in the low byte.
 const (
-	sqliteBusy   = 5 // SQLITE_BUSY
-	sqliteLocked = 6 // SQLITE_LOCKED
+	sqliteError    = 1  // SQLITE_ERROR
+	sqlitePerm     = 3  // SQLITE_PERM
+	sqliteBusy     = 5  // SQLITE_BUSY
+	sqliteLocked   = 6  // SQLITE_LOCKED
+	sqliteReadOnly = 8  // SQLITE_READONLY
+	sqliteIOErr    = 10 // SQLITE_IOERR
+	sqliteCorrupt  = 11 // SQLITE_CORRUPT
+	sqliteFull     = 13 // SQLITE_FULL
+	sqliteCantOpen = 14 // SQLITE_CANTOPEN
+	sqliteAuth     = 23 // SQLITE_AUTH
+	sqliteNotADB   = 26 // SQLITE_NOTADB
 )
+
+// CorruptError says why a snapshot could not use the file as a usage ledger.
+// errors.Is(err, ErrCorrupt) holds for it. Reason is plain words: it never
+// holds SQLite's own text, SQL or a payload.
+type CorruptError struct {
+	Reason string
+}
+
+func (e *CorruptError) Error() string {
+	return "usagestore: usage store is corrupt: " + e.Reason
+}
+
+// Is makes a CorruptError match ErrCorrupt.
+func (e *CorruptError) Is(target error) bool { return target == ErrCorrupt }
+
+func corrupt(format string, args ...any) error {
+	return &CorruptError{Reason: fmt.Sprintf(format, args...)}
+}
+
+// statWords says why the ledger's path could not be looked at.
+func statWords(err error) string {
+	switch {
+	case errors.Is(err, syscall.ENOTDIR):
+		return "part of its path is a file, not a directory"
+	case errors.Is(err, fs.ErrPermission):
+		return "this user may not look in the folder that holds it"
+	}
+	return "it cannot be looked at"
+}
+
+// typeWords says what is at the ledger's path instead of a file.
+func typeWords(mode fs.FileMode) string {
+	if mode.IsDir() {
+		return "it is a directory, not a file"
+	}
+	return "it is not a regular file"
+}
+
+// sqliteWords says why SQLite could not read the file, from the primary
+// result code alone.
+func sqliteWords(code int) string {
+	switch code {
+	case sqliteNotADB:
+		return "it is not a SQLite database"
+	case sqliteCorrupt:
+		return "SQLite found the database file damaged"
+	case sqliteCantOpen, sqlitePerm, sqliteReadOnly, sqliteAuth:
+		return "SQLite could not open it; check that this user may read it and the -wal and -shm files beside it"
+	case sqliteIOErr:
+		return "the disk returned an error while SQLite read it"
+	case sqliteFull:
+		return "the disk is full"
+	case sqliteError:
+		return "its tables are not the usage ledger's"
+	}
+	return "SQLite could not read it"
+}
+
+// readWords says why a read inside the snapshot failed.
+func readWords(err error) string {
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		return sqliteWords(se.Code() & 0xff)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return "it has no ledger record in its meta table"
+	}
+	return "SQLite could not read it"
+}
+
+// versionWords says why the file's schema version is not one this reader
+// takes.
+func versionWords(v int) string {
+	switch {
+	case v == 0:
+		return "it is a SQLite database that holds no usage ledger (its schema version is 0)"
+	case v > schemaVersion:
+		return fmt.Sprintf("a newer fvpn-agent wrote it (schema version %d; this one reads versions 1 and %d), so read it with that release's fvpn-agent", v, schemaVersion)
+	}
+	return fmt.Sprintf("its schema version %d is not one this agent reads (1 and %d)", v, schemaVersion)
+}
 
 // Snapshot is one consistent read of the local usage ledger (§10.5, §10.6).
 // Decimal fields are canonical decimal strings (§10.4). Sequences and byte
@@ -160,10 +252,10 @@ func readSnapshot(ctx context.Context, path string, busy time.Duration) (Snapsho
 		if errors.Is(err, os.ErrNotExist) {
 			return Snapshot{}, ErrAbsent
 		}
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("%s", statWords(err))
 	}
 	if !st.Mode().IsRegular() {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("%s", typeWords(st.Mode()))
 	}
 	if busy <= 0 {
 		busy = SnapshotBusyTimeout
@@ -175,7 +267,7 @@ func readSnapshot(ctx context.Context, path string, busy time.Duration) (Snapsho
 	dsn := "file:" + path + "?mode=ro&_pragma=busy_timeout(" + strconv.FormatInt(ms, 10) + ")&_pragma=query_only(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("SQLite could not open it")
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -187,7 +279,7 @@ func readSnapshot(ctx context.Context, path string, busy time.Duration) (Snapsho
 		if isSQLiteBusy(err) {
 			return Snapshot{}, ErrLocked
 		}
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("%s", readWords(err))
 	}
 	return snap, nil
 }
@@ -213,7 +305,7 @@ func readSnapshotDB(ctx context.Context, db *sql.DB) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if userVersion != 1 && userVersion != schemaVersion {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("%s", versionWords(userVersion))
 	}
 
 	var nodeID, incID string
@@ -225,20 +317,20 @@ func readSnapshotDB(ctx context.Context, db *sql.DB) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if nextSeq < 1 || acked < 0 || acked > nextSeq-1 {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("its sequence counters disagree (next sequence %d, acknowledged through %d)", nextSeq, acked)
 	}
 	if _, err := canonicalUUID(nodeID); err != nil {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("its node ID is not a UUID")
 	}
 	if _, err := canonicalUUID(incID); err != nil {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("its incarnation ID is not a UUID")
 	}
 	var maxSeq int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM events`).Scan(&maxSeq); err != nil {
 		return Snapshot{}, err
 	}
 	if maxSeq < 0 || maxSeq >= nextSeq {
-		return Snapshot{}, ErrCorrupt
+		return Snapshot{}, corrupt("it holds event %d, but it has assigned sequences only through %d", maxSeq, nextSeq-1)
 	}
 
 	epochs, err := readMeterEpochs(ctx, tx, openEpoch)
@@ -263,7 +355,7 @@ func readSnapshotDB(ctx context.Context, db *sql.DB) (Snapshot, error) {
 	}
 	if ledger.Valid && ledger.String != "" {
 		if _, err := canonicalUUID(ledger.String); err != nil {
-			return Snapshot{}, ErrCorrupt
+			return Snapshot{}, corrupt("its ledger epoch is not a UUID")
 		}
 		v := ledger.String
 		snap.LedgerEpoch = &v
@@ -273,6 +365,10 @@ func readSnapshotDB(ctx context.Context, db *sql.DB) (Snapshot, error) {
 	}
 	return snap, nil
 }
+
+// errEpochs is a meter epoch list that does not agree with the open epoch
+// meta records.
+var errEpochs = &CorruptError{Reason: "its open meter epoch does not agree with its list of meter epochs"}
 
 func readMeterEpochs(ctx context.Context, tx *sql.Tx, open sql.NullString) ([]MeterEpoch, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT epoch_id, closed_at FROM epochs ORDER BY opened_at, epoch_id`)
@@ -293,17 +389,17 @@ func readMeterEpochs(ctx context.Context, tx *sql.Tx, open sql.NullString) ([]Me
 			return nil, err
 		}
 		if _, err := canonicalUUID(id); err != nil {
-			return nil, ErrCorrupt
+			return nil, corrupt("a meter epoch ID is not a UUID")
 		}
 		state := "closed"
 		if !closed.Valid || closed.String == "" {
 			if openID == "" || id != openID || sawCurrent {
-				return nil, ErrCorrupt
+				return nil, errEpochs
 			}
 			state = "current"
 			sawCurrent = true
 		} else if id == openID {
-			return nil, ErrCorrupt
+			return nil, errEpochs
 		}
 		out = append(out, MeterEpoch{MeterEpochID: id, State: state})
 	}
@@ -311,7 +407,7 @@ func readMeterEpochs(ctx context.Context, tx *sql.Tx, open sql.NullString) ([]Me
 		return nil, err
 	}
 	if openID != "" && !sawCurrent {
-		return nil, ErrCorrupt
+		return nil, errEpochs
 	}
 	if out == nil {
 		out = []MeterEpoch{}
@@ -336,16 +432,22 @@ func readUnacked(ctx context.Context, tx *sql.Tx, nodeID, incID string, acked, l
 		if err := rows.Scan(&seq, &payload, &columnHash, &payloadLen); err != nil {
 			return nil, 0, err
 		}
-		if seq <= acked || seq > last || payloadLen != int64(len(payload)) || payloadLen < 0 {
-			return nil, 0, ErrCorrupt
+		if seq <= acked {
+			return nil, 0, corrupt("event %d is waiting to be sent, but the ledger counts events through %d as acknowledged", seq, acked)
+		}
+		if seq > last {
+			return nil, 0, corrupt("event %d is waiting to be sent, but the ledger has assigned sequences only through %d", seq, last)
+		}
+		if payloadLen != int64(len(payload)) || payloadLen < 0 {
+			return nil, 0, corrupt("event %d is not the length it records", seq)
 		}
 		ev, err := unackedFromPayload(uint64(seq), payload, columnHash, nodeID, incID)
 		if err != nil {
-			return nil, 0, ErrCorrupt
+			return nil, 0, err
 		}
 		n := uint64(len(payload))
 		if total > ^uint64(0)-n {
-			return nil, 0, ErrCorrupt
+			return nil, 0, corrupt("its unacknowledged payload byte total overflows")
 		}
 		total += n
 		out = append(out, ev)
@@ -356,20 +458,30 @@ func readUnacked(ctx context.Context, tx *sql.Tx, nodeID, incID string, acked, l
 	return out, total, nil
 }
 
+func badRecord(seq uint64) error {
+	return corrupt("event %d has a record with a value that is not valid", seq)
+}
+
 func unackedFromPayload(seq uint64, payload []byte, columnHash, nodeID, incID string) (UnackedEvent, error) {
 	sum, err := canonjson.HashHex(payload, "payload_sha256")
-	if err != nil || sum != columnHash || !hex64(sum) {
-		return UnackedEvent{}, ErrCorrupt
+	if err != nil {
+		return UnackedEvent{}, corrupt("event %d is not a canonical JSON event", seq)
+	}
+	if sum != columnHash || !hex64(sum) {
+		return UnackedEvent{}, corrupt("event %d fails its hash check", seq)
 	}
 	var body storedPayload
 	if err := json.Unmarshal(payload, &body); err != nil {
-		return UnackedEvent{}, ErrCorrupt
+		return UnackedEvent{}, corrupt("event %d is not a canonical JSON event", seq)
 	}
-	if body.PayloadSHA256 != sum || body.NodeID != nodeID || body.NodeIncarnationID != incID {
-		return UnackedEvent{}, ErrCorrupt
+	if body.PayloadSHA256 != sum {
+		return UnackedEvent{}, corrupt("event %d fails its hash check", seq)
+	}
+	if body.NodeID != nodeID || body.NodeIncarnationID != incID {
+		return UnackedEvent{}, corrupt("event %d names another node or incarnation", seq)
 	}
 	if body.EventSeq != decstr.U64(seq).String() {
-		return UnackedEvent{}, ErrCorrupt
+		return UnackedEvent{}, corrupt("event %d records another sequence number", seq)
 	}
 	recs := make([]UnackedRecord, 0, len(body.Records))
 	periods := []string{}
@@ -377,26 +489,26 @@ func unackedFromPayload(seq uint64, payload []byte, columnHash, nodeID, incID st
 	seenDevice := map[string]bool{}
 	for _, r := range body.Records {
 		if _, err := canonicalUUID(r.MemberID); err != nil {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		if _, err := canonicalUUID(r.DeviceID); err != nil {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		if seenDevice[r.DeviceID] {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		seenDevice[r.DeviceID] = true
 		if err := canonicalDecimal(r.BindingRevision); err != nil || r.BindingRevision == "0" {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		if err := canonicalDecimal(r.UploadBytes); err != nil {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		if err := canonicalDecimal(r.DownloadBytes); err != nil {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		if r.PeriodID == "" || strings.ContainsAny(r.PeriodID, " \t\r\n") {
-			return UnackedEvent{}, ErrCorrupt
+			return UnackedEvent{}, badRecord(seq)
 		}
 		recs = append(recs, UnackedRecord(r))
 		if !seenPeriod[r.PeriodID] {

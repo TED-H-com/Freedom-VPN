@@ -52,17 +52,17 @@ func LoadDNS(path string) (DNS, error) {
 	var c DNS
 	f, err := os.Open(path)
 	if err != nil {
-		return c, errors.New("cannot open dns configuration")
+		return c, fileFailed("cannot open dns configuration", "DNS configuration", "dns_config_file", stepOpen, err, nil, 1<<20)
 	}
 	defer f.Close()
 	d := json.NewDecoder(io.LimitReader(f, 1<<20))
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil {
-		return c, errors.New("invalid dns configuration")
+	if err := d.Decode(&c); err != nil {
+		return c, fileFailed("invalid dns configuration", "DNS configuration", "dns_config_file", stepDecode, err, f, 1<<20)
 	}
 	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return c, errors.New("trailing dns configuration")
+	if err := d.Decode(&extra); err != io.EOF {
+		return c, fileFailed("trailing dns configuration", "DNS configuration", "dns_config_file", stepTrailing, err, f, 1<<20)
 	}
 	return c, c.Validate()
 }

@@ -5,17 +5,14 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { zhTW, type TranslationKey } from './zh-TW';
-import { en } from './en';
+import shared from 'virtual:portal-shared';
+import type { TranslationKey } from './zh-TW';
 
 export type Locale = 'zh-TW' | 'en';
 
 export const LOCALE_STORAGE_KEY = 'fvpn_portal_locale';
 
-const DICTIONARIES: Record<Locale, Record<TranslationKey, string>> = {
-  'zh-TW': zhTW,
-  en,
-};
+export type RouteDictionaries = Record<Locale, Partial<Record<TranslationKey, string>>>;
 
 export type TranslateFn = (
   key: TranslationKey,
@@ -29,6 +26,43 @@ interface I18nContextValue {
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
+
+function useTranslate(locale: Locale, extra?: RouteDictionaries): TranslateFn {
+  return useCallback<TranslateFn>(
+    (key, params) => {
+      let text =
+        extra?.[locale][key] ??
+        shared[locale][key] ??
+        extra?.['zh-TW'][key] ??
+        shared['zh-TW'][key] ??
+        key;
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          text = text.replaceAll(`{${k}}`, String(v));
+        }
+      }
+      return text;
+    },
+    [locale, extra],
+  );
+}
+
+// The lazy subtree shares the shell's language and language switcher.
+export function RouteTranslations({
+  words,
+  children,
+}: {
+  words: RouteDictionaries;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const { locale, setLocale } = useI18n();
+  const t = useTranslate(locale, words);
+  return (
+    <I18nContext.Provider value={{ locale, setLocale, t }}>
+      {children}
+    </I18nContext.Provider>
+  );
+}
 
 function readInitialLocale(): Locale {
   try {
@@ -68,19 +102,7 @@ export function I18nProvider({
     }
   }, [locale]);
 
-  const t: TranslateFn = useCallback(
-    (key, params) => {
-      const dict = DICTIONARIES[locale] ?? zhTW;
-      let text: string = dict[key] ?? zhTW[key] ?? key;
-      if (params) {
-        for (const [k, v] of Object.entries(params)) {
-          text = text.replaceAll(`{${k}}`, String(v));
-        }
-      }
-      return text;
-    },
-    [locale],
-  );
+  const t = useTranslate(locale);
 
   return (
     <I18nContext.Provider value={{ locale, setLocale, t }}>
@@ -97,5 +119,6 @@ export function useI18n(): I18nContextValue {
   return ctx;
 }
 
-export { zhTW, en };
+export { zhTW } from './zh-TW';
+export { en } from './en';
 export type { TranslationKey };

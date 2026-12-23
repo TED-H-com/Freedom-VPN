@@ -141,17 +141,17 @@ func Load(path string) (Config, error) {
 	if path != "" {
 		f, e := os.Open(path)
 		if e != nil {
-			return c, errors.New("cannot open configuration")
+			return c, fileFailed("cannot open configuration", "configuration", "", stepOpen, e, nil, 0).by("-config")
 		}
 		defer f.Close()
 		d := json.NewDecoder(f)
 		d.DisallowUnknownFields()
-		if d.Decode(&c) != nil {
-			return c, errors.New("invalid configuration file")
+		if e := d.Decode(&c); e != nil {
+			return c, fileFailed("invalid configuration file", "configuration", "", stepDecode, e, f, 0).by("-config")
 		}
 		var extra any
-		if d.Decode(&extra) != io.EOF {
-			return c, errors.New("trailing configuration data")
+		if e := d.Decode(&extra); e != io.EOF {
+			return c, fileFailed("trailing configuration data", "configuration", "", stepTrailing, e, f, 0).by("-config")
 		}
 	}
 	v := reflect.ValueOf(&c).Elem()
@@ -247,17 +247,31 @@ func (c Config) ValidateControl() error {
 	if c.OIDCClientID == "" || c.AdminClaim == "" || c.AdminValue == "" || len(c.MFAAMR)+len(c.MFAACR) == 0 || c.TLSCertificateFile == "" || c.TLSKeyFile == "" || c.AgentCAFile == "" {
 		return errors.New("OIDC, MFA and TLS settings required")
 	}
+	for _, values := range [][]string{c.MFAAMR, c.MFAACR} {
+		for _, v := range values {
+			if strings.TrimSpace(v) == "" {
+				return &SettingError{Name: "mfa_amr/mfa_acr", Err: errors.New("blank MFA value")}
+			}
+		}
+	}
 	return nil
 }
-func ReadSecret(path string) (string, error) {
+
+func ReadSecret(path string) (string, error) { return ReadSecretSetting("", path) }
+
+// ReadSecretSetting is ReadSecret for the file that setting names. Its errors
+// keep ReadSecret's fixed texts; their Words name the setting.
+func ReadSecretSetting(setting, path string) (string, error) {
 	b, e := secretfile.Read(path, 1<<20, 0)
 	if e != nil {
-		return "", errors.New("cannot read secret file")
+		return "", fileFailed("cannot read secret file", "secret", setting, stepOpen, e, nil, 0)
 	}
 	defer clear(b)
 	s := strings.TrimSpace(string(b))
 	if s == "" {
-		return "", errors.New("empty secret file")
+		f := fileFailed("empty secret file", "secret", setting, stepEmpty, nil, nil, 0)
+		f.blank = len(b) > 0
+		return "", f
 	}
 	return s, nil
 }

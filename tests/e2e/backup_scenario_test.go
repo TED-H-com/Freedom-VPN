@@ -124,7 +124,9 @@ func (r *runner) backup(ctx context.Context, admin *session) {
 		return
 	}
 	query := fmt.Sprintf("SELECT (SELECT count(*) FROM nodes WHERE id='%s'),(SELECT count(*) FROM nodes WHERE id='%s'),pg_is_in_recovery(),current_setting('archive_mode');", before, after)
-	rows, ok := command("restored_readback", 5*time.Second, "docker", "exec", restored, "psql", "-U", "fvpn", "-d", "fvpn", "-Atc", query)
+	// The isolated verifier admits only the postgres OS user over its socket
+	// (peer map fvpn_verifier), as restore-pitr.sh's own promotion check does.
+	rows, ok := command("restored_readback", 5*time.Second, "docker", "exec", "--user", "postgres", restored, "psql", "-U", "fvpn", "-d", "fvpn", "-Atc", query)
 	if !ok {
 		return
 	}

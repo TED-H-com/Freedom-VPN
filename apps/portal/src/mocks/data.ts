@@ -28,6 +28,7 @@ import memberUsageJson from '../../../../contracts/examples/valid/MemberUsage.js
 import nodeDetailJson from '../../../../contracts/examples/valid/NodeDetail.json';
 import nodeDetailDnsEvidenceJson from '../../../../contracts/examples/valid/NodeDetail.dns-evidence.json';
 import nodeDetailDnsEvidenceNullJson from '../../../../contracts/examples/valid/NodeDetail.dns-evidence-null.json';
+import nodeIncarnationListJson from '../../../../contracts/examples/valid/NodeIncarnationList.json';
 import nodeListJson from '../../../../contracts/examples/valid/NodeList.json';
 import operationJson from '../../../../contracts/examples/valid/Operation.json';
 import policyDefinitionListJson from '../../../../contracts/examples/valid/PolicyDefinitionList.json';
@@ -66,6 +67,8 @@ import type {
   MemberSelf,
   MemberUsageResponse,
   NodeDetail,
+  NodeIncarnation,
+  NodeIncarnationList,
   NodeListResponse,
   OperationResource,
   PolicyDefinition,
@@ -107,6 +110,7 @@ export const CONTRACT_EXAMPLES_USED_BY_MOCKS = {
   NodeDetail: nodeDetailJson as unknown as NodeDetail,
   NodeDetailDnsEvidence: nodeDetailDnsEvidenceJson as unknown as NodeDetail,
   NodeDetailDnsEvidenceNull: nodeDetailDnsEvidenceNullJson as unknown as NodeDetail,
+  NodeIncarnationList: nodeIncarnationListJson as unknown as NodeIncarnationList,
   NodeList: nodeListJson as unknown as NodeListResponse,
   Operation: operationJson as unknown as OperationResource,
   PolicyDefinitionList:
@@ -268,6 +272,12 @@ export function buildMemberSelfForPersona(persona: MockPersona): MemberSelf {
   return base;
 }
 
+// Relative use on each day of the mock month: four weeks of the same pattern,
+// 100 parts in all, so 28 days add up to the mock's monthly totals.
+const MOCK_USAGE_DAY_WEIGHTS: readonly number[] = [
+  3, 2, 2, 3, 4, 6, 5, 3, 2, 2, 3, 4, 6, 5, 3, 2, 2, 3, 4, 6, 5, 3, 2, 2, 3, 4, 6, 5,
+];
+
 export function buildMemberUsageForPersona(persona: MockPersona): MemberUsageResponse {
   const base = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberUsage);
   if (persona === 'member_throttled') {
@@ -281,6 +291,15 @@ export function buildMemberUsageForPersona(persona: MockPersona): MemberUsageRes
     download_bytes: '80000000000',
     total_bytes: '120000000000',
   };
+  // One complete day for each day of the month so far, adding up to the
+  // totals above, so the usage chart has a month to draw.
+  base.days = MOCK_USAGE_DAY_WEIGHTS.map((weight: number, index: number) => ({
+    date: `2026-10-${String(index + 1).padStart(2, '0')}`,
+    upload_bytes: String(400_000_000 * weight),
+    download_bytes: String(800_000_000 * weight),
+    total_bytes: String(1_200_000_000 * weight),
+    quality: { estimated: false, gap: false, reconciliation_in_progress: false },
+  }));
   base.quality = {
     estimated: false,
     gap: false,
@@ -374,6 +393,11 @@ function buildInitialNodeDetails(): Record<string, NodeDetail> {
   safetyFailed.publication_observed = 'withdrawn';
   safetyFailed.safety_status = 'failed';
   safetyFailed.member_forwarding_observed = false;
+  // NetBird read-back found the published route missing, as control's route
+  // reconciliation records it.
+  safetyFailed.drift = [
+    { field: 'netbird_route', desired: 'published', observed: 'withdrawn' },
+  ];
   safetyFailed.group_ids = [PRIMARY_GROUP_ID];
   safetyFailed.member_group_ids = [PRIMARY_GROUP_ID];
   safetyFailed.resource_version = '19';
@@ -420,6 +444,7 @@ function buildInitialNodeDetails(): Record<string, NodeDetail> {
   offlineNode.data_health = 'unknown';
   offlineNode.safety_status = 'unknown';
   offlineNode.member_forwarding_observed = false;
+  offlineNode.drift = [];
   offlineNode.group_ids = [];
   offlineNode.member_group_ids = [];
   offlineNode.resource_version = '7';
@@ -713,7 +738,9 @@ function buildInitialUpdateBatch(): UpdateBatchDetail {
     rolledBackTarget.health = rolledBackResult.health;
     rolledBackTarget.candidate_health = rolledBackResult.candidate_health ?? null;
     rolledBackTarget.last_result = rolledBackResult;
-    rolledBackTarget.retryable = true;
+    // Control offers a retry only for a failed job whose error a retry can
+    // fix; a rolled-back or waiting target is never retryable.
+    rolledBackTarget.retryable = false;
     rolledBackTarget.needs_attention = true;
     rolledBackTarget.unconfirmed = false;
     rolledBackTarget.policy_generation = '127';
@@ -736,7 +763,7 @@ function buildInitialUpdateBatch(): UpdateBatchDetail {
     waitingOfflineTarget.previous_release_id = null;
     waitingOfflineTarget.health = null;
     waitingOfflineTarget.candidate_health = null;
-    waitingOfflineTarget.retryable = true;
+    waitingOfflineTarget.retryable = false;
     waitingOfflineTarget.needs_attention = false;
     waitingOfflineTarget.unconfirmed = true;
     waitingOfflineTarget.policy_generation = null;
@@ -828,6 +855,8 @@ export interface MockState {
   persona: MockPersona;
   forceSession401: boolean;
   nodes: Record<string, NodeDetail>;
+  /** Installs per node id, newest first; a node without an entry has none. */
+  nodeIncarnations: Record<string, NodeIncarnation[]>;
   groups: MemberGroup[];
   fleetConfig: FleetConfig;
   enrollments: Record<string, EnrollmentRecord>;
@@ -845,12 +874,26 @@ export interface MockState {
   idempotencyRecords: Record<string, { status: number; body: unknown }>;
 }
 
+// The seeded nodes start from the contract's node example, so each carries
+// that example's current install and the install it replaced.
+function buildInitialNodeIncarnations(
+  nodes: Record<string, NodeDetail>,
+): Record<string, NodeIncarnation[]> {
+  const out: Record<string, NodeIncarnation[]> = {};
+  for (const nodeId of Object.keys(nodes)) {
+    out[nodeId] = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.NodeIncarnationList.items);
+  }
+  return out;
+}
+
 export function createInitialMockState(persona: MockPersona = 'admin'): MockState {
   const baseOp = clone(CONTRACT_EXAMPLES_USED_BY_MOCKS.Operation);
+  const nodes = buildInitialNodeDetails();
   return {
     persona,
     forceSession401: false,
-    nodes: buildInitialNodeDetails(),
+    nodes,
+    nodeIncarnations: buildInitialNodeIncarnations(nodes),
     groups: [
       {
         group_id: PRIMARY_GROUP_ID,

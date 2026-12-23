@@ -6,12 +6,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
+	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 )
 
 func main() {
@@ -21,62 +24,66 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "enroll":
-		os.Exit(enroll(os.Args[2:]))
+		os.Exit(enroll(os.Args[2:], os.Stderr))
 	case "run":
 		os.Exit(run(os.Args[2:], true))
 	case "step":
 		os.Exit(run(os.Args[2:], false))
 	case "version":
-		fmt.Println("fvpn-agent dev")
+		// The release this node runs is agent_release in agent.json, which the
+		// node reports to control; this names the build of the binary itself.
+		fmt.Println(buildinfo.Line("fvpn-agent"))
 	case "usage":
 		os.Exit(usageCommand(os.Args[2:]))
+	case "status":
+		os.Exit(statusCommand(os.Args[2:], os.Stdout, os.Stderr, time.Now))
 	default:
 		usage()
 		os.Exit(2)
 	}
 }
 
-func usage() {
-	fmt.Fprintln(os.Stderr, "usage: fvpn-agent enroll -config path -token-file path|-")
-	fmt.Fprintln(os.Stderr, "       fvpn-agent run|step -config path")
-	fmt.Fprintln(os.Stderr, "       fvpn-agent usage snapshot -config path [-json]")
-	fmt.Fprintln(os.Stderr, "       fvpn-agent version")
+func usage() { usageTo(os.Stderr) }
+
+func usageTo(w io.Writer) {
+	fmt.Fprintln(w, "usage: fvpn-agent enroll -config path -token-file path|-")
+	fmt.Fprintln(w, "       fvpn-agent run|step -config path")
+	fmt.Fprintln(w, "       fvpn-agent usage snapshot -config path [-json]")
+	fmt.Fprintln(w, "       fvpn-agent status -config path")
+	fmt.Fprintln(w, "       fvpn-agent version")
 }
 
-func enroll(args []string) int {
+func enroll(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("enroll", flag.ContinueOnError)
 	config := fs.String("config", "", "path to agent.json")
 	tokenFile := fs.String("token-file", "", "enrollment token file, or - for stdin")
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(stderr)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 0 || *config == "" || *tokenFile == "" {
-		usage()
+		usageTo(stderr)
 		return 2
 	}
 	// The token is read from the file or stdin only. The environment is ignored (§6.1).
 	token, err := agent.ReadToken(*tokenFile)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-agent: token file")
+		fmt.Fprintln(stderr, tokenWords(*tokenFile, err))
 		return 1
 	}
 	eng, err := open(*config)
 	if err != nil {
-		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(os.Stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
-			return agent.ExitUsage
-		}
-		fmt.Fprintln(os.Stderr, "fvpn-agent:", err.Error())
-		return 1
+		return openFailed(stderr, err)
 	}
 	defer eng.Close()
 	if err := eng.Enroll(context.Background(), token); err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-agent: enrollment failed")
+		// The reason names control's error code or the kind of network
+		// failure, never the token (§6.1).
+		fmt.Fprintln(stderr, "fvpn-agent: enrollment failed:", agent.EnrollFailure(err))
 		return 1
 	}
 	if err := agent.NeutralizeToken(*tokenFile); err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-agent: token file")
+		fmt.Fprintln(stderr, neutralizeWords(*tokenFile, err))
 		return 1
 	}
 	return 0
@@ -110,12 +117,7 @@ func runWithOpen(args []string, loop bool, open func(string) (runEngine, error))
 	}
 	eng, err := open(*config)
 	if err != nil {
-		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(os.Stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
-			return agent.ExitUsage
-		}
-		fmt.Fprintln(os.Stderr, "fvpn-agent:", err.Error())
-		return 1
+		return openFailed(os.Stderr, err)
 	}
 	defer eng.Close()
 	if loop {
@@ -136,10 +138,13 @@ func runWithOpen(args []string, loop bool, open func(string) (runEngine, error))
 	return 0
 }
 
+// open loads agent.json and starts the agent. A configuration it cannot
+// use comes back as a configError naming the file; a start failure comes
+// back as the agent's StartError.
 func open(path string) (*agent.Engine, error) {
 	cfg, err := agent.LoadConfig(path)
 	if err != nil {
-		return nil, err
+		return nil, &configError{path: path, err: err}
 	}
 	log := slog.New(agent.RedactHandler{Next: slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})})
 	return agent.Start(agent.Options{Config: cfg, Log: log})

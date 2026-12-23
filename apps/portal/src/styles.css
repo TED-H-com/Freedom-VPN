@@ -1,4 +1,7 @@
 :root {
+  /* The portal follows the system's light or dark setting. The colours below
+     are the light ones; the block after this one sets the dark ones. */
+  color-scheme: light dark;
   --bg-page: #f8fafc;
   --bg-surface: #ffffff;
   --bg-subtle: #f1f5f9;
@@ -22,6 +25,64 @@
   --info-bg: #eff6ff;
   --info-border: #93c5fd;
   --focus-ring: #2563eb;
+  --input-bg: #ffffff;
+  --control-border: #64748b;
+  --danger-solid: #b91c1c;
+  --danger-solid-hover: #991b1b;
+  --danger-solid-text: #ffffff;
+  --code-bg: #0f172a;
+  --code-text: #f8fafc;
+  --code-border: #0f172a;
+  --step-bg: rgba(255, 255, 255, 0.7);
+
+  /* Names that inline styles on some screens use for the same colours. */
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border-color);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --radius-sm: 4px;
+}
+
+/* Dark colours keep every text at least 4.5 to 1 against what it sits on, and
+   focus rings and field borders at least 3 to 1 (colour_scheme.test.ts).
+   The top bar and the product's mark look the same in both. They are for the
+   screen only: a printed page keeps the light colours (print_styles.test.ts). */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --bg-page: #020617;
+    --bg-surface: #0f172a;
+    --bg-subtle: #1e293b;
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --border-color: #475569;
+    --primary: #93c5fd;
+    --primary-hover: #bfdbfe;
+    --primary-text: #0f172a;
+    --danger: #fca5a5;
+    --danger-bg: #450a0a;
+    --danger-border: #b91c1c;
+    --warning: #fcd34d;
+    --warning-bg: #451a03;
+    --warning-border: #b45309;
+    --success: #86efac;
+    --success-bg: #052e16;
+    --success-border: #15803d;
+    --info: #bfdbfe;
+    --info-bg: #172554;
+    --info-border: #1d4ed8;
+    --focus-ring: #60a5fa;
+    --input-bg: #020617;
+    --control-border: #94a3b8;
+    --danger-solid: #dc2626;
+    --danger-solid-hover: #b91c1c;
+    --danger-solid-text: #ffffff;
+    --code-bg: #020617;
+    --code-text: #f8fafc;
+    --code-border: #334155;
+    --step-bg: rgba(2, 6, 23, 0.5);
+  }
 }
 
 * {
@@ -78,7 +139,7 @@ a:hover {
   flex-direction: column;
 }
 
-.app-header {
+.top-bar {
   background: #0f172a;
   color: #f8fafc;
   padding: 12px 24px;
@@ -90,24 +151,41 @@ a:hover {
   border-bottom: 1px solid #334155;
 }
 
-.app-header-brand {
+.top-bar-brand {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   font-size: 1.15rem;
   font-weight: 700;
   color: #ffffff;
-  text-decoration: none;
 }
 
-.app-header-controls {
+.top-bar-label {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: #cbd5e1;
+}
+
+.brand-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
+.top-bar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 
-.app-header-controls label {
+.top-bar-controls label {
   font-size: 0.875rem;
   color: #e2e8f0;
   display: inline-flex;
@@ -115,14 +193,18 @@ a:hover {
   gap: 6px;
 }
 
-.app-header-controls select,
-.app-header-controls button {
+.top-bar-controls select,
+.top-bar-controls button {
   font-size: 0.85rem;
   padding: 6px 10px;
   border-radius: 4px;
   border: 1px solid #64748b;
   background: #1e293b;
   color: #ffffff;
+}
+
+.top-bar-controls button:hover:not(:disabled) {
+  background: #334155;
 }
 
 /* Keep language and mock-persona controls inside narrow viewports. */
@@ -140,12 +222,28 @@ a:hover {
   flex: 1;
 }
 
-.app-sidebar {
+.sidebar {
   width: 260px;
   background: var(--bg-surface);
   border-right: 1px solid var(--border-color);
   padding: 20px 16px;
   flex-shrink: 0;
+}
+
+/* The menu button shows only on a narrow screen, where the menu folds. */
+.nav-toggle {
+  display: none;
+}
+
+.nav-toggle-icon {
+  display: inline-block;
+  width: 18px;
+  height: 2px;
+  margin: 6px 0;
+  background: currentColor;
+  box-shadow:
+    0 -6px 0 currentColor,
+    0 6px 0 currentColor;
 }
 
 .nav-section-title {
@@ -170,7 +268,7 @@ a:hover {
   gap: 4px;
 }
 
-.nav-link {
+.sidebar .nav-list a {
   display: block;
   padding: 8px 12px;
   border-radius: 6px;
@@ -180,22 +278,15 @@ a:hover {
   font-weight: 500;
 }
 
-.nav-link:hover {
+.sidebar .nav-list a:hover {
   background: var(--bg-subtle);
 }
 
-.nav-link.active {
+.sidebar .nav-list a[aria-current='page'] {
   background: var(--info-bg);
   color: var(--primary);
   font-weight: 700;
   border-left: 3px solid var(--primary);
-}
-
-.app-main {
-  flex: 1;
-  padding: 24px 32px;
-  max-width: 1360px;
-  width: 100%;
 }
 
 .app-footer {
@@ -211,7 +302,8 @@ a:hover {
   margin-bottom: 20px;
 }
 
-.page-header h1 {
+.page-header h1,
+.page-title {
   margin: 0 0 6px;
   font-size: 1.55rem;
 }
@@ -233,6 +325,12 @@ a:hover {
 .card h2,
 .card h3 {
   margin-top: 0;
+}
+
+.section-title,
+.card-title {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
 }
 
 .metrics-grid {
@@ -263,6 +361,43 @@ a:hover {
   font-size: 0.86rem;
   color: var(--text-secondary);
   margin: 0 0 10px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.stat-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.stat-subtext {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .badge {
@@ -304,14 +439,16 @@ a:hover {
   border-color: var(--border-color);
 }
 
-.alert {
+.alert,
+.banner {
   padding: 14px 16px;
   border-radius: 8px;
   margin-bottom: 16px;
   border: 1px solid var(--border-color);
 }
 
-.alert-info {
+.alert-info,
+.banner-info {
   background: var(--info-bg);
   color: var(--info);
   border-color: var(--info-border);
@@ -333,6 +470,10 @@ a:hover {
   background: var(--success-bg);
   color: var(--success);
   border-color: var(--success-border);
+}
+
+.alert-title {
+  font-weight: 700;
 }
 
 .table-wrapper {
@@ -366,30 +507,56 @@ a:hover {
   margin-bottom: 14px;
 }
 
-.form-field {
+.form-field,
+.form-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.form-field label {
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-field label,
+.form-group > label,
+.form-label {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.form-field input,
+.form-field input:not([type='checkbox']):not([type='radio']),
 .form-field select,
-.form-field textarea {
+.form-field textarea,
+.form-group input:not([type='checkbox']):not([type='radio']),
+.form-group select,
+.form-group textarea,
+.form-input {
   padding: 8px 10px;
-  border: 1px solid #64748b;
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   font-size: 0.92rem;
-  background: #ffffff;
+  background: var(--input-bg);
   color: var(--text-primary);
 }
 
-.btn-row {
+.grid-2,
+.grid-3 {
+  display: grid;
+  gap: 14px;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.btn-row,
+.btn-group {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -432,19 +599,65 @@ a:hover {
 }
 
 .btn-danger {
-  background: var(--danger);
-  color: #ffffff;
-  border-color: var(--danger);
+  background: var(--danger-solid);
+  color: var(--danger-solid-text);
+  border-color: var(--danger-solid);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: #991b1b;
+  background: var(--danger-solid-hover);
+}
+
+.btn-secondary {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--control-border);
+}
+
+.btn-sm {
+  padding: 4px 10px;
+  font-size: 0.82rem;
+}
+
+/* Codes, addresses and identifiers. A long one breaks only where it would
+   otherwise run out of its box; a table with one scrolls sideways instead. */
+.mono {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  overflow-wrap: break-word;
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-danger {
+  color: var(--danger);
+}
+
+/* An audit event's changes, one field per line. Values can be long reasons
+   or identifiers, so they break where they would run out of the cell. */
+.audit-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-changes li + li {
+  margin-top: 4px;
+}
+
+.audit-changes em {
+  color: var(--text-muted);
 }
 
 .code-box {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  background: #0f172a;
-  color: #f8fafc;
+  background: var(--code-bg);
+  color: var(--code-text);
+  border: 1px solid var(--code-border);
   padding: 12px 16px;
   border-radius: 6px;
   overflow-x: auto;
@@ -466,7 +679,7 @@ a:hover {
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--step-bg);
   border-radius: 4px;
   font-size: 0.88rem;
 }
@@ -477,31 +690,38 @@ a:hover {
   min-width: 0;
 }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.65);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  z-index: 900;
-}
-
+/* Dialogs open with showModal() (ModalDialog), so the browser draws them in
+   the top layer over a backdrop and keeps the page behind out of reach. */
 .modal-dialog {
   background: var(--bg-surface);
+  color: inherit;
   border: 2px solid var(--danger);
   border-radius: 8px;
   max-width: 560px;
-  width: 100%;
+  width: calc(100% - 40px);
+  max-height: calc(100% - 40px);
+  overflow: auto;
   padding: 24px;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
+}
+
+.modal-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.65);
 }
 
 /* Keep detail tables inside the available width, including on small screens. */
 .main-content {
   flex: 1;
   min-width: 0;
+  padding: 24px 32px;
+  max-width: 1360px;
+  width: 100%;
+}
+
+/* The main region takes focus when the page changes. It is not a control, so
+   it draws no focus ring; the controls inside it keep theirs. */
+.main-content:focus {
+  outline: none;
 }
 
 .device-filters {
@@ -523,10 +743,6 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
-.authorization-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.65);
-}
-
 .usage-outbox-values {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -543,9 +759,60 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+/* The member's daily usage chart: one bar per listed UTC day, scaled to the
+   busiest day. A day whose data is not final has a dashed outline. */
+.usage-chart {
+  margin: 0.75rem 0 0;
+}
+
+.usage-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 120px;
+  padding-top: 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.usage-chart-bar {
+  flex: 1 1 0;
+  min-width: 3px;
+  max-width: 28px;
+  background: var(--primary);
+  border-radius: 3px 3px 0 0;
+}
+
+.usage-chart-bar-partial {
+  background: var(--warning-bg);
+  border: 2px dashed var(--warning);
+  border-bottom: none;
+}
+
+.usage-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.usage-chart-caption {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
 @media (max-width: 768px) {
   .app-body {
     flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    padding: 12px 16px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
   }
 
   .sidebar .nav-list {
@@ -554,11 +821,37 @@ a:hover {
     gap: 12px;
   }
 
-  .main-content {
-    width: 100%;
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
   }
 
-  .form-grid {
+  .sidebar:not(.nav-open) .nav-menu {
+    display: none;
+  }
+
+  .sidebar.nav-open .nav-menu {
+    margin-top: 12px;
+  }
+
+  .main-content {
+    width: 100%;
+    padding: 16px;
+  }
+
+  .form-grid,
+  .grid-2,
+  .grid-3 {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -571,5 +864,101 @@ a:hover {
   .device-filters input,
   .device-filters select {
     min-height: 44px;
+  }
+}
+
+/* A forced-colours mode, such as a Windows contrast theme, replaces every
+   background with the theme's own and drops shadows. The usage bars and the
+   menu icon are drawn only by their background, so they take the theme's
+   text colours instead of disappearing (colour_scheme.test.ts). */
+@media (forced-colors: active) {
+  .usage-chart-bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .usage-chart-bar-partial {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .nav-toggle-icon {
+    forced-color-adjust: none;
+    background: ButtonText;
+    box-shadow:
+      0 -6px 0 ButtonText,
+      0 6px 0 ButtonText;
+  }
+}
+
+/* Printing: a member may print Getting Started or their usage, an operator a
+   node or audit page. Paper keeps no backgrounds by default, so a printed page
+   keeps the light colours whatever the system's setting, text that sits on a
+   dark background (the top bar, command boxes) prints dark on white, the
+   usage bars keep their colour, and long commands wrap instead of being cut.
+   The menu, the top bar's controls and every button do nothing on paper and
+   are left out, and a link that opens another site prints its address. A
+   one-time enrollment code is never printed, so no copy of it stays on paper
+   (print_styles.test.ts). */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  .skip-link,
+  .top-bar-controls,
+  .sidebar,
+  .nav-toggle,
+  button,
+  .btn,
+  .secret-value {
+    display: none !important;
+  }
+
+  .app-body {
+    display: block;
+  }
+
+  .main-content {
+    max-width: none;
+    padding: 0;
+  }
+
+  .top-bar {
+    background: none;
+    color: var(--text-primary);
+    border-bottom-color: var(--border-color);
+    padding: 0 0 8px;
+    margin-bottom: 16px;
+  }
+
+  .top-bar-brand {
+    color: var(--text-primary);
+  }
+
+  .top-bar-label {
+    color: var(--text-secondary);
+  }
+
+  .code-box {
+    background: none;
+    color: var(--text-primary);
+    border-color: var(--control-border);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .table-wrapper {
+    overflow: visible;
+  }
+
+  .usage-chart-bar {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .main-content a[target='_blank'][href^='http']::after {
+    content: ' (' attr(href) ')';
+    overflow-wrap: anywhere;
   }
 }

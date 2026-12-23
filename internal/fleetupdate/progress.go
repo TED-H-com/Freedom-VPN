@@ -123,7 +123,23 @@ func recomputeAll(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (s *Service) GetBatch(ctx context.Context, id uuid.UUID, cursor string, limit int) (api.UpdateBatch, error) {
+	return s.GetBatchInState(ctx, id, cursor, limit, "")
+}
+
+// GetBatchInState is GetBatch with the contract's target_state filter: a
+// non-empty state returns only the targets whose reported state is exactly
+// that state (the row's own state, not the folded count bucket). Paging still
+// follows target IDs, and the counts still describe the whole batch.
+func (s *Service) GetBatchInState(ctx context.Context, id uuid.UUID, cursor string, limit int, state api.UpdateJobState) (api.UpdateBatch, error) {
 	var b api.UpdateBatch
+	var stateFilter *string
+	if state != "" {
+		if !state.Valid() {
+			return b, apierr.New(apierr.ValidationFailed, "Unknown update target state")
+		}
+		filter := string(state)
+		stateFilter = &filter
+	}
 	after, e := releases.ParseCursor(cursor)
 	if e != nil {
 		return b, e
@@ -157,7 +173,7 @@ func (s *Service) GetBatch(ctx context.Context, id uuid.UUID, cursor string, lim
    AND ack->>'accepted'='true' AND ack->>'accepted_as_history'='false'
   ORDER BY received_at DESC,result_id DESC LIMIT 1
  ) current_result ON true
- WHERE t.batch_id=$1 AND t.id>$2 ORDER BY t.id LIMIT $3`, id, after, limit+1)
+ WHERE t.batch_id=$1 AND t.id>$2 AND ($4::text IS NULL OR (`+targetStateSQL+`)=$4::text) ORDER BY t.id LIMIT $3`, id, after, limit+1, stateFilter)
 		if e != nil {
 			return e
 		}

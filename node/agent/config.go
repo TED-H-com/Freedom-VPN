@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
@@ -177,8 +178,8 @@ func (c Config) validate() error {
 	if c.HostReserveBPS == 0 {
 		return ErrHostReserve
 	}
-	if c.ControlURL == "" || c.ServerCAFile == "" || c.TrustBundle == "" {
-		return errors.New("agent: control URL, CA and trust bundle are required")
+	if err := requireSet(map[string]string{"control_url": c.ControlURL, "server_ca_file": c.ServerCAFile, "trust_bundle": c.TrustBundle}); err != nil {
+		return err
 	}
 	if c.AgentRelease == "" || c.AgentRelease == "latest" || !releaseRE.MatchString(c.AgentRelease) {
 		return errors.New("agent: agent_release must be a pinned version")
@@ -194,13 +195,13 @@ func (c Config) validate() error {
 	if _, err := c.DatapathValue(); err != nil {
 		return err
 	}
-	if _, err := parsePrefixes(c.TestExemptV4); err != nil {
+	if err := checkPrefixes("test_exempt_v4", c.TestExemptV4); err != nil {
 		return err
 	}
-	if _, err := parsePrefixes(c.ExtraDeniedV4); err != nil {
+	if err := checkPrefixes("extra_denied_v4", c.ExtraDeniedV4); err != nil {
 		return err
 	}
-	if _, err := parsePrefixes(c.HostV4); err != nil {
+	if err := checkPrefixes("host_v4", c.HostV4); err != nil {
 		return err
 	}
 	switch c.NetbirdBackend {
@@ -242,14 +243,14 @@ func (c Config) UsageDBPath() string { return filepath.Join(c.StateDir, "usage.d
 // DatapathValue parses the datapath section.
 func (c Config) DatapathValue() (enforce.Datapath, error) {
 	if !ifNameRE.MatchString(c.Datapath.MemberIngress) || !ifNameRE.MatchString(c.Datapath.Uplink) {
-		return enforce.Datapath{}, errors.New("agent: datapath interface names must start with fv")
+		return enforce.Datapath{}, errors.New("agent: datapath.member_ingress and datapath.uplink must be interface names that start with fv")
 	}
 	if c.Datapath.MemberIngress == c.Datapath.Uplink {
-		return enforce.Datapath{}, errors.New("agent: member ingress and uplink must differ")
+		return enforce.Datapath{}, errors.New("agent: datapath.member_ingress and datapath.uplink must name different interfaces")
 	}
 	snat, err := netip.ParseAddr(c.Datapath.SNAT)
 	if err != nil || !snat.Is4() {
-		return enforce.Datapath{}, errors.New("agent: snat must be an IPv4 address")
+		return enforce.Datapath{}, errors.New("agent: datapath.snat must be an IPv4 address")
 	}
 	return enforce.Datapath{MemberIngress: c.Datapath.MemberIngress, Uplink: c.Datapath.Uplink, SNAT: snat}, nil
 }
@@ -261,6 +262,34 @@ func (c Config) ReleaseUUID() uuid.UUID {
 		return uuid.Nil
 	}
 	return id
+}
+
+// requireSet names every required setting that is empty, in name order.
+func requireSet(settings map[string]string) error {
+	var missing []string
+	for name, v := range settings {
+		if v == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	sort.Strings(missing)
+	if len(missing) == 1 {
+		return fmt.Errorf("agent: %s is not set", missing[0])
+	}
+	return fmt.Errorf("agent: %s and %s are not set", strings.Join(missing[:len(missing)-1], ", "), missing[len(missing)-1])
+}
+
+// checkPrefixes names the setting and the entry that is not an address prefix.
+func checkPrefixes(name string, in []string) error {
+	for _, s := range in {
+		if _, err := netip.ParsePrefix(s); err != nil {
+			return fmt.Errorf("agent: %s holds %q, which is not an address prefix such as 192.0.2.0/24", name, s)
+		}
+	}
+	return nil
 }
 
 func parsePrefixes(in []string) ([]netip.Prefix, error) {

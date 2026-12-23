@@ -5,15 +5,21 @@
 
 import { http, HttpResponse } from 'msw';
 import type {
+  AuditEvent,
   BillingPortalSessionRequest,
   CheckoutSessionRequest,
   EnrollmentCreateRequest,
+  EnrollmentRecord,
+  EntitlementGrant,
   FleetConfigUpdate,
   GrantCreateRequest,
+  MemberDetail,
   MemberGroupCreate,
+  MemberListResponse,
   MemberPatchRequest,
   NodeDetail,
   NodeIdentityConflict,
+  NodeIncarnation,
   NodePatchRequest,
   NodeSummaryItem,
   OperationResource,
@@ -25,6 +31,8 @@ import type {
   UpdateBatchAccepted,
   UpdateBatchCreateRequest,
   UpdateBatchRetryRequest,
+  UpdateJobState,
+  UpdateTarget,
 } from '../api/types';
 import type {
   NodeDetailWithForwardingReasons,
@@ -37,6 +45,7 @@ import {
   buildPersonaSession,
   CONTRACT_EXAMPLES_USED_BY_MOCKS,
   createInitialMockState,
+  MOCK_ADMIN_ID,
   PRIMARY_DEVICE_ID,
   PRIMARY_MEMBER_ID,
   PRIMARY_NODE_ID,
@@ -48,10 +57,12 @@ export type { MockPersona };
 
 let state: MockState = createInitialMockState('admin');
 let opCounter = 500;
+let auditCounter = 500;
 
 export function resetMockState(persona: MockPersona = 'admin'): void {
   state = createInitialMockState(persona);
   opCounter = 500;
+  auditCounter = 500;
 }
 
 export function setMockRolledBackCandidateHealth(mode: 'populated' | 'null'): void {
@@ -69,6 +80,56 @@ export function setMockRolledBackCandidateHealth(mode: 'populated' | 'null'): vo
   target.health = source.health;
   target.candidate_health = source.candidate_health ?? null;
   target.last_result = source;
+}
+
+type UpdateErrorCode = NonNullable<
+  NonNullable<UpdateTarget['current_job']>['error_code']
+>;
+
+// Moves one count of the batch from a target's old state to its new one, so
+// every target stays in exactly one count, as control reports them.
+function moveBatchCount(from: string, to: string): void {
+  const counts = state.updateBatch.counts as unknown as Record<string, number>;
+  if ((counts[from] ?? 0) > 0) counts[from] = (counts[from] ?? 0) - 1;
+  counts[to] = (counts[to] ?? 0) + 1;
+}
+
+// The update job states the contract lists; target_state takes one of them.
+const UPDATE_JOB_STATES: ReadonlySet<string> = new Set<UpdateJobState>([
+  'queued',
+  'waiting_online',
+  'downloading',
+  'verifying',
+  'applying',
+  'checking',
+  'succeeded',
+  'already_current',
+  'failed',
+  'rolled_back',
+  'superseded',
+  'superseded_incarnation',
+  'cancelled_revoked',
+  'cancelled_retired',
+]);
+
+// Makes a node's batch target a failed job, as control reports one whose error
+// a retry can fix (retryable) or cannot (not retryable).
+export function setMockUpdateTargetFailed(
+  nodeId: string,
+  options: { retryable: boolean; errorCode?: UpdateErrorCode; attempts?: number },
+): UpdateTarget {
+  const target = state.updateBatch.targets.find((t) => t.node_id === nodeId);
+  if (!target) throw new Error(`no update target for node ${nodeId}`);
+  moveBatchCount(target.state, 'failed');
+  target.state = 'failed';
+  target.retryable = options.retryable;
+  target.attempts = options.attempts ?? 1;
+  if (target.current_job) {
+    target.current_job.state = 'failed';
+    target.current_job.attempt = target.attempts;
+    target.current_job.error_code = options.errorCode ?? 'DEPENDENCY_UNAVAILABLE';
+  }
+  return structuredClone(target);
 }
 
 export function setMockNodeIdentityConflict(
@@ -113,6 +174,62 @@ export const FENCED_PENDING_DEVICE_ID = '33333333-e7e8-4bd4-9f2c-a5836dd0d8eb';
 export const FRESH_PENDING_DEVICE_ID = '44444444-e7e8-4bd4-9f2c-a5836dd0d8ec';
 export const REVOKED_DEVICE_ID = '55555555-e7e8-4bd4-9f2c-a5836dd0d8ed';
 export const OVER_LIMIT_DEVICE_ID = '66666666-e7e8-4bd4-9f2c-a5836dd0d8ee';
+
+/** Replaces the primary member's manual access grants. */
+// Revoking or retiring a node ends its install in service, as control does;
+// the install stays current until a reinstall replaces it.
+function retireActiveInstall(nodeId: string, at: string): void {
+  for (const install of state.nodeIncarnations[nodeId] ?? []) {
+    if (install.state === 'active') {
+      install.state = 'retired';
+      install.retired_at = at;
+      install.retire_reason = 'revocation';
+    }
+  }
+}
+
+// Stores an enrollment the way control would return it, for screens that read
+// one in a state the add node flow cannot reach, such as a used code.
+export function setMockEnrollment(record: EnrollmentRecord): void {
+  state.enrollments[record.enrollment_id] = structuredClone(record);
+}
+
+export function setMockNodeIncarnations(nodeId: string, items: NodeIncarnation[]): void {
+  state.nodeIncarnations[nodeId] = structuredClone(items);
+}
+
+export function setMockMemberGrants(grants: EntitlementGrant[]): void {
+  state.memberDetail.grants = structuredClone(grants);
+}
+
+// The member list's row for the mock member, kept in step with its detail.
+function primaryMemberSummary(): MemberListResponse['items'][number] | undefined {
+  return state.memberList.items.find((m) => m.member_id === state.memberDetail.member_id);
+}
+
+// A suspension recorded the way control records one, for screens that read it.
+export function setMockMemberSuspension(suspension: MemberDetail['suspension']): void {
+  state.memberDetail.suspension = { ...suspension };
+  state.memberDetail.entitlement.admin_suspended = suspension.suspended;
+  state.memberDetail.entitlement.state = suspension.suspended ? 'suspended' : 'active';
+  const summary = primaryMemberSummary();
+  if (summary) {
+    summary.entitlement.admin_suspended = suspension.suspended;
+    summary.entitlement.state = state.memberDetail.entitlement.state;
+  }
+}
+
+// A closed account; control refuses its settings, suspension and new grants.
+export function setMockMemberClosed(closedAt: string | null): void {
+  state.memberDetail.account_status = 'closed';
+  state.memberDetail.closed_at = closedAt;
+  state.memberDetail.entitlement.state = 'closed';
+  const summary = primaryMemberSummary();
+  if (summary) {
+    summary.account_status = 'closed';
+    summary.entitlement.state = 'closed';
+  }
+}
 
 export function setMockDeviceStatesForRevision12(options?: {
   omitAbsentOnFreshPending?: boolean;
@@ -369,6 +486,44 @@ function nextOperationId(): string {
   return `8089f821-cd9b-4c3f-a526-${suffix}`;
 }
 
+// Like control, each command request gets its own request ID, which its
+// operation and its audit record both carry.
+function operationRequestId(operationId: string): string {
+  return `c3d1f0a2-5e6b-4a7c-8d9e-${operationId.slice(-12)}`;
+}
+
+// Control records an admin's change in the audit log under the record it
+// changes, with the operation that carries it out when there is one.
+function recordMockAudit(entry: {
+  action: string;
+  resource: AuditEvent['resource'];
+  operationId: string | null;
+  // The request that made the change, when it is not the operation's own.
+  requestId?: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown>;
+}): void {
+  auditCounter += 1;
+  const suffix = String(auditCounter).padStart(12, '0');
+  const requestId =
+    (entry.operationId !== null
+      ? state.operations[entry.operationId]?.request_id
+      : undefined) ??
+    entry.requestId ??
+    `a12d4141-4f3e-487b-b638-${suffix}`;
+  state.auditEvents.unshift({
+    audit_event_id: `e65aa0a1-1ddb-4445-b7d9-${suffix}`,
+    occurred_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    actor: { type: 'admin', id: MOCK_ADMIN_ID },
+    action: entry.action,
+    resource: entry.resource,
+    request_id: requestId,
+    operation_id: entry.operationId,
+    result: 'succeeded',
+    changes: { before: entry.before, after: entry.after },
+  });
+}
+
 function makeErrorResponse(
   status: number,
   code: string,
@@ -439,12 +594,13 @@ function createTrackedOperation(
   resourceId: string,
   steps: OperationResource['steps'],
   desiredGen = '129',
-  observedGen = '128',
+  observedGen: string | null = '128',
   resourceVersion: string | null = '43',
 ): OperationResource {
   const op = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.Operation);
   const opId = nextOperationId();
   op.operation_id = opId;
+  op.request_id = operationRequestId(opId);
   op.kind = kind;
   op.status = 'running';
   op.resource = {
@@ -484,6 +640,12 @@ function advanceAndGetOperation(operationId: string): OperationResource | null {
     }
     op.updated_at = '2026-10-28T15:05:10Z';
     op.completed_at = '2026-10-28T15:05:10Z';
+    // A settings change succeeds when the node reports the new generation
+    // applied, so the node shows it applied too.
+    const node = op.kind === 'node.update' ? state.nodes[op.resource.id] : undefined;
+    if (node && op.status === 'succeeded' && op.desired_generation) {
+      node.config_generation.applied = op.desired_generation;
+    }
   }
   return op;
 }
@@ -608,6 +770,8 @@ export const handlers = [
     const url = new URL(request.url);
     const pubFilter = url.searchParams.get('publication_intent');
     const controlFilter = url.searchParams.get('control_status');
+    const lifecycleFilter = url.searchParams.get('lifecycle_state');
+    const regionFilter = url.searchParams.get('region');
 
     let items = Object.values(state.nodes).map(toNodeSummary);
     if (pubFilter) {
@@ -615,6 +779,13 @@ export const handlers = [
     }
     if (controlFilter) {
       items = items.filter((n) => n.control_status === controlFilter);
+    }
+    if (lifecycleFilter) {
+      items = items.filter((n) => n.lifecycle_state === lifecycleFilter);
+    }
+    // As control does: a region matches the node's region exactly.
+    if (regionFilter) {
+      items = items.filter((n) => n.region === regionFilter);
     }
 
     return HttpResponse.json({
@@ -637,6 +808,43 @@ export const handlers = [
       headers: {
         ETag: `"${node.resource_version}"`,
       },
+    });
+  }),
+
+  http.get('/api/v1/admin/nodes/:nodeId/incarnations', ({ request, params }) => {
+    const guard = checkSessionGuard(request, true);
+    if (guard) return guard;
+
+    const nodeId = String(params.nodeId);
+    if (!state.nodes[nodeId]) {
+      return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', `Node ${nodeId} not found.`);
+    }
+    // Control pages a node's installs newest first; the mock's cursor is the
+    // last install ID of the page before.
+    const url = new URL(request.url);
+    const cursorParam = url.searchParams.get('cursor');
+    const limitParam = Number(url.searchParams.get('limit') ?? '50');
+    if (!Number.isInteger(limitParam) || limitParam < 1 || limitParam > 100) {
+      return makeErrorResponse(400, 'VALIDATION_FAILED', 'limit must be 1..100', false, {
+        field: 'limit',
+      });
+    }
+    const items = state.nodeIncarnations[nodeId] ?? [];
+    let startIdx = 0;
+    if (cursorParam) {
+      const idx = items.findIndex((i) => i.incarnation_id === cursorParam);
+      if (idx >= 0) {
+        startIdx = idx + 1;
+      }
+    }
+    const pageItems = items.slice(startIdx, startIdx + limitParam);
+    const hasMore = startIdx + limitParam < items.length;
+    return HttpResponse.json({
+      items: pageItems,
+      next_cursor:
+        hasMore && pageItems.length > 0
+          ? (pageItems[pageItems.length - 1]?.incarnation_id ?? null)
+          : null,
     });
   }),
 
@@ -695,15 +903,47 @@ export const handlers = [
     }
 
     const nextVer = String(BigInt(node.resource_version) + 1n);
-    const nextGen = String(BigInt(node.config_generation.desired) + 1n);
     node.resource_version = nextVer;
-    node.config_generation.desired = nextGen;
 
-    return HttpResponse.json(node, {
-      status: 200,
-      headers: {
-        ETag: `"${nextVer}"`,
-      },
+    // As control does: groups and capacity change the node's policy, so they
+    // get a new generation and an operation that ends when the node applies
+    // it; a name, region or notes change is stored at once.
+    const policyAffected =
+      body.member_group_ids !== undefined ||
+      body.capacity !== undefined ||
+      body.clear_capacity === true;
+    if (!policyAffected) {
+      return HttpResponse.json(node, {
+        status: 200,
+        headers: {
+          ETag: `"${nextVer}"`,
+        },
+      });
+    }
+
+    const nextGen = String(BigInt(node.config_generation.desired) + 1n);
+    node.config_generation.desired = nextGen;
+    const op = createTrackedOperation(
+      'node.update',
+      'node',
+      nodeId,
+      [
+        {
+          name: 'agent_policy',
+          status: 'pending',
+          required: true,
+          observed_at: null,
+          error_code: null,
+          message: null,
+        },
+      ],
+      nextGen,
+      node.config_generation.applied,
+      nextVer,
+    );
+    return HttpResponse.json(op, {
+      status: 202,
+      headers: { Location: `/api/v1/admin/operations/${op.operation_id}` },
     });
   }),
 
@@ -739,6 +979,7 @@ export const handlers = [
     node.publication_observed = 'withdrawn';
     node.member_forwarding_observed = false;
     node.retired_at = '2026-10-28T15:05:00Z';
+    retireActiveInstall(nodeId, node.retired_at);
     const nextVer = String(BigInt(node.resource_version) + 1n);
     node.resource_version = nextVer;
 
@@ -795,6 +1036,16 @@ export const handlers = [
     }
 
     const body = (await request.json()) as PublicationRequest;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < 1 || reason.length > 500) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'reason must be 1..500 characters',
+        false,
+        { field: 'reason' },
+      );
+    }
     if (body.group_ids !== undefined) {
       const knownIds = new Set(state.groups.map((g) => g.group_id));
       for (const gid of body.group_ids) {
@@ -930,15 +1181,26 @@ export const handlers = [
     }
 
     const body = (await request.json()) as ReasonRequest;
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length < 1 || reason.length > 500) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'reason must be 1..500 characters',
+        false,
+        { field: 'reason' },
+      );
+    }
     const nextGen = String(BigInt(node.config_generation.desired) + 1n);
     const nextVer = String(BigInt(node.resource_version) + 1n);
     node.lifecycle_state = 'revoked';
     node.publication_intent = 'disabled';
     node.publication_observed = 'withdrawn';
     node.member_forwarding_observed = false;
+    retireActiveInstall(nodeId, new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
     node.config_generation.desired = nextGen;
     node.resource_version = nextVer;
-    node.notes = `${node.notes ?? ''} [Revoked: ${body.reason}]`.trim();
+    // Control keeps the reason in the audit log only; the node's notes stay as they are.
 
     const op = createTrackedOperation(
       'node.revoke',
@@ -990,8 +1252,42 @@ export const handlers = [
     }
 
     const body = (await request.json()) as EnrollmentCreateRequest;
+    if (body.node_id !== undefined) {
+      // A reinstall reserves an existing node (§6.1, AT07). Control refuses an
+      // unknown node, a retired node and a node with an install still trusted.
+      // The mock keeps every node's example install list, so it counts only a
+      // node that is not revoked as still holding a trusted install.
+      const node = state.nodes[body.node_id];
+      if (!node) {
+        return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', 'Node not found.');
+      }
+      if (node.lifecycle_state === 'retired') {
+        return makeErrorResponse(409, 'NODE_RETIRED', 'Node is retired.');
+      }
+      const installTrusted =
+        node.lifecycle_state !== 'revoked' &&
+        (state.nodeIncarnations[body.node_id] ?? []).some(
+          (install) => install.state === 'active',
+        );
+      if (installTrusted) {
+        return makeErrorResponse(
+          409,
+          'NODE_INCARNATION_ACTIVE',
+          'Revoke the current incarnation before reinstalling.',
+        );
+      }
+    }
     const created = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.EnrollmentCreated);
     created.enrollment.delivery = body.delivery;
+    if (body.node_id !== undefined) {
+      // Control stores only what the request names on the enrollment and leaves
+      // the node's own name, region and groups as they are.
+      created.enrollment.node_id = body.node_id;
+      created.enrollment.name = body.name ?? null;
+      created.enrollment.region = body.region ?? null;
+      created.enrollment.member_group_ids = body.member_group_ids ?? [];
+      created.enrollment.notes = body.notes ?? null;
+    }
     if (body.name !== undefined) {
       created.enrollment.name = body.name;
     }
@@ -1037,19 +1333,50 @@ export const handlers = [
     });
   }),
 
-  http.post('/api/v1/admin/enrollments/:enrollmentId/revoke', ({ request, params }) => {
-    const guard = checkSessionGuard(request, true);
-    if (guard) return guard;
+  http.post(
+    '/api/v1/admin/enrollments/:enrollmentId/revoke',
+    async ({ request, params }) => {
+      const guard = checkSessionGuard(request, true);
+      if (guard) return guard;
 
-    const enrollmentId = String(params.enrollmentId);
-    const record = state.enrollments[enrollmentId];
-    if (!record) {
-      return makeErrorResponse(404, 'NOT_FOUND', `Enrollment ${enrollmentId} not found.`);
-    }
-    record.state = 'revoked';
-    record.revoked_at = '2026-10-28T15:06:00Z';
-    return HttpResponse.json(record);
-  }),
+      const enrollmentId = String(params.enrollmentId);
+      const record = state.enrollments[enrollmentId];
+      if (!record) {
+        return makeErrorResponse(
+          404,
+          'NOT_FOUND',
+          `Enrollment ${enrollmentId} not found.`,
+        );
+      }
+      // Control takes the operator's reason for the audit log and revokes only
+      // an enrollment nobody has used yet. Revoking one already revoked
+      // returns it unchanged.
+      const body = (await request.json()) as { reason?: unknown };
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length < 1 || reason.length > 500) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'reason must be 1..500 characters',
+          false,
+          { field: 'reason' },
+        );
+      }
+      if (record.state === 'revoked') {
+        return HttpResponse.json(record);
+      }
+      if (record.state !== 'pending') {
+        return makeErrorResponse(
+          409,
+          'STATE_CONFLICT',
+          'Only an unused enrollment can be revoked; revoke the node after consumption.',
+        );
+      }
+      record.state = 'revoked';
+      record.revoked_at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      return HttpResponse.json(record);
+    },
+  ),
 
   // --- Admin Releases & Fleet Updates (§13.12) ---
   http.get('/api/v1/admin/releases', ({ request }) => {
@@ -1091,6 +1418,14 @@ export const handlers = [
         'Only an approved release can be rolled out.',
       );
     }
+    // Like control, an update starts only from the current fleet generation
+    // and moves it on by one.
+    if (body.expected_generation !== state.releaseList.fleet.generation) {
+      return makeErrorResponse(409, 'STATE_CONFLICT', 'Fleet generation changed');
+    }
+    state.releaseList.fleet.generation = String(
+      BigInt(state.releaseList.fleet.generation) + 1n,
+    );
 
     state.releaseList.fleet.fleet_default_release_id = rel.release_id;
     state.updateBatch.release_id = rel.release_id;
@@ -1118,6 +1453,23 @@ export const handlers = [
     if (batchId !== state.updateBatch.batch_id) {
       return makeErrorResponse(404, 'NOT_FOUND', `Update batch ${batchId} not found.`);
     }
+    // Like control, target_state returns only the targets in exactly that
+    // state, and the counts still describe the whole batch.
+    const targetState = new URL(request.url).searchParams.get('target_state');
+    if (targetState !== null) {
+      if (!UPDATE_JOB_STATES.has(targetState)) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'Request does not match the API schema.',
+        );
+      }
+      return HttpResponse.json({
+        ...state.updateBatch,
+        targets: state.updateBatch.targets.filter((t) => t.state === targetState),
+        next_cursor: null,
+      });
+    }
     return HttpResponse.json(state.updateBatch);
   }),
 
@@ -1142,6 +1494,69 @@ export const handlers = [
           false,
           { field: 'reason' },
         );
+      }
+
+      // As control: every named target must be in the batch and retryable;
+      // with none named, every retryable target is retried, and a batch with
+      // none is refused.
+      const targetIds = retryBody.target_ids;
+      if (targetIds !== undefined) {
+        if (!Array.isArray(targetIds) || targetIds.length < 1) {
+          return makeErrorResponse(
+            422,
+            'VALIDATION_FAILED',
+            'target_ids must name at least one target',
+            false,
+            { field: 'target_ids' },
+          );
+        }
+        for (const id of targetIds) {
+          if (!state.updateBatch.targets.some((t) => t.target_id === id)) {
+            return makeErrorResponse(
+              404,
+              'RESOURCE_NOT_FOUND',
+              'Retry target is outside this batch',
+            );
+          }
+        }
+        if (
+          state.updateBatch.targets.some(
+            (t) => targetIds.includes(t.target_id) && !t.retryable,
+          )
+        ) {
+          return makeErrorResponse(
+            409,
+            'STATE_CONFLICT',
+            'Selected target is not retryable or has newer work',
+          );
+        }
+      }
+      const chosen = state.updateBatch.targets.filter(
+        (t) =>
+          t.retryable && (targetIds === undefined || targetIds.includes(t.target_id)),
+      );
+      if (chosen.length === 0) {
+        return makeErrorResponse(
+          409,
+          'STATE_CONFLICT',
+          'No retryable current failed targets',
+        );
+      }
+
+      // Each retried target gets a new attempt, queued until its node takes it.
+      for (const target of chosen) {
+        moveBatchCount(target.state, 'queued');
+        target.state = 'queued';
+        target.retryable = false;
+        target.attempts += 1;
+        if (target.current_job) {
+          target.current_job.state = 'queued';
+          target.current_job.attempt = target.attempts;
+          target.current_job.error_code = null;
+          target.current_job.stage = null;
+          target.current_job.started_at = null;
+          target.current_job.finished_at = null;
+        }
       }
 
       const op = createTrackedOperation('update_batch.retry', 'update_batch', batchId, [
@@ -1214,6 +1629,14 @@ export const handlers = [
         'Member resource version conflict.',
         false,
         { current_resource_version: state.memberDetail.resource_version },
+      );
+    }
+    // Like control, a closed account takes no settings or suspension change.
+    if (state.memberDetail.account_status === 'closed') {
+      return makeErrorResponse(
+        409,
+        'STATE_CONFLICT',
+        'Resource state conflicts with this request.',
       );
     }
 
@@ -1324,9 +1747,18 @@ export const handlers = [
         'Grant requires a finite UTC RFC 3339 valid_until timestamp and a non-empty reason.',
       );
     }
+    // Like control, a closed account takes no new grant.
+    if (state.memberDetail.account_status === 'closed') {
+      return makeErrorResponse(
+        409,
+        'STATE_CONFLICT',
+        'Resource state conflicts with this request.',
+      );
+    }
 
+    const grantId = `3bc6d106-3081-443d-b9f4-${String(state.memberDetail.grants.length + 10).padStart(12, '0')}`;
     state.memberDetail.grants.push({
-      grant_id: `3bc6d106-3081-443d-b9f4-${String(state.memberDetail.grants.length + 10).padStart(12, '0')}`,
+      grant_id: grantId,
       member_id: memberId,
       source: body.source,
       valid_from: body.valid_from ?? '2026-10-28T15:05:00Z',
@@ -1343,8 +1775,15 @@ export const handlers = [
     ) {
       state.memberDetail.entitlement.effective_service_end = body.valid_until;
     }
+    const summary = primaryMemberSummary();
+    if (summary && summary.member_id === memberId) {
+      summary.entitlement.effective_service_end =
+        state.memberDetail.entitlement.effective_service_end;
+    }
 
-    const op = createTrackedOperation('member.grant', 'member', memberId, [
+    // Like control, the operation and the audit record belong to the new
+    // grant, not to the member.
+    const op = createTrackedOperation('member.grant', 'entitlement_grant', grantId, [
       {
         name: 'policy_outbox_sync',
         status: 'running',
@@ -1354,8 +1793,83 @@ export const handlers = [
         message: null,
       },
     ]);
+    recordMockAudit({
+      action: 'member.grant',
+      resource: { type: 'entitlement_grant', id: grantId },
+      operationId: op.operation_id,
+      before: null,
+      after: { grant_id: grantId, source: body.source, valid_until: body.valid_until },
+    });
     return HttpResponse.json(op, { status: 202 });
   }),
+
+  // Control withdraws a grant that is current or starts later; one already
+  // withdrawn or ended is a state conflict.
+  http.post(
+    '/api/v1/admin/members/:memberId/grants/:grantId/revoke',
+    async ({ request, params }) => {
+      const guard = checkSessionGuard(request, true);
+      if (guard) return guard;
+
+      const body = (await request.json()) as ReasonRequest;
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (reason.length < 1 || reason.length > 500) {
+        return makeErrorResponse(
+          422,
+          'VALIDATION_FAILED',
+          'reason must be 1..500 characters',
+          false,
+          { field: 'reason' },
+        );
+      }
+      const grant = state.memberDetail.grants.find(
+        (g) =>
+          g.grant_id === String(params.grantId) &&
+          g.member_id === String(params.memberId),
+      );
+      if (!grant) {
+        return makeErrorResponse(404, 'RESOURCE_NOT_FOUND', 'Grant not found.');
+      }
+      if (grant.revoked_at !== null || Date.parse(grant.valid_until) <= Date.now()) {
+        return makeErrorResponse(
+          409,
+          'STATE_CONFLICT',
+          'The grant is already withdrawn or has ended.',
+        );
+      }
+      const revokedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      grant.revoked_at = revokedAt;
+
+      const op = createTrackedOperation(
+        'member.grant_revoke',
+        'entitlement_grant',
+        grant.grant_id,
+        [
+          {
+            name: 'policy_outbox_sync',
+            status: 'running',
+            required: true,
+            observed_at: null,
+            error_code: null,
+            message: null,
+          },
+        ],
+      );
+      recordMockAudit({
+        action: 'member.grant_revoke',
+        resource: { type: 'entitlement_grant', id: grant.grant_id },
+        operationId: op.operation_id,
+        before: { revoked_at: null },
+        after: {
+          revoked_at: revokedAt,
+          member_id: grant.member_id,
+          grant_id: grant.grant_id,
+          reason,
+        },
+      });
+      return HttpResponse.json(op, { status: 202 });
+    },
+  ),
 
   http.get('/api/v1/admin/devices', ({ request }) => {
     const guard = checkSessionGuard(request, true);
@@ -1508,6 +2022,16 @@ export const handlers = [
         ],
       );
       op.status = 'succeeded';
+      // Control records a re-authorization under the device without an
+      // operation.
+      recordMockAudit({
+        action: 'device.authorize',
+        resource: { type: 'member_device', id: deviceId },
+        operationId: null,
+        requestId: op.request_id,
+        before: { status: 'pending' },
+        after: { member_id: memberId, status: 'authorized', reason: 'admin_authorized' },
+      });
       state.idempotencyRecords[recordKey] = { status: 202, body: op };
       return HttpResponse.json(op, { status: 202 });
     },
@@ -1750,9 +2274,42 @@ export const handlers = [
 
     const url = new URL(request.url);
     const resourceType = url.searchParams.get('resource_type');
+    const resourceId = url.searchParams.get('resource_id');
     let items = state.auditEvents;
     if (resourceType) {
       items = items.filter((e) => e.resource.type === resourceType);
+    }
+    if (resourceId) {
+      items = items.filter((e) => e.resource.id === resourceId);
+    }
+    // Control matches a whole request ID or actor ID and an occurred_from
+    // (inclusive) to occurred_to (exclusive) period.
+    const requestId = url.searchParams.get('request_id');
+    const actorId = url.searchParams.get('actor_id');
+    const occurredFrom = url.searchParams.get('occurred_from');
+    const occurredTo = url.searchParams.get('occurred_to');
+    if (
+      occurredFrom &&
+      occurredTo &&
+      Date.parse(occurredFrom) >= Date.parse(occurredTo)
+    ) {
+      return makeErrorResponse(
+        422,
+        'VALIDATION_FAILED',
+        'Time range must be increasing.',
+      );
+    }
+    if (requestId) {
+      items = items.filter((e) => e.request_id === requestId);
+    }
+    if (actorId) {
+      items = items.filter((e) => e.actor.id === actorId);
+    }
+    if (occurredFrom) {
+      items = items.filter((e) => Date.parse(e.occurred_at) >= Date.parse(occurredFrom));
+    }
+    if (occurredTo) {
+      items = items.filter((e) => Date.parse(e.occurred_at) < Date.parse(occurredTo));
     }
     return HttpResponse.json({
       items,
@@ -1932,7 +2489,31 @@ export const handlers = [
   http.get('/api/v1/member/devices', ({ request }) => {
     const guard = checkSessionGuard(request, false);
     if (guard) return guard;
-    return HttpResponse.json(state.memberDevices);
+
+    // Control pages the member's devices; the mock's cursor is the last
+    // device ID of the page before.
+    const url = new URL(request.url);
+    const cursorParam = url.searchParams.get('cursor');
+    const limitParam = Number(url.searchParams.get('limit') ?? '50');
+    const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 50;
+    const items = state.memberDevices.items;
+    let startIdx = 0;
+    if (cursorParam) {
+      const idx = items.findIndex((d) => d.device_id === cursorParam);
+      if (idx >= 0) {
+        startIdx = idx + 1;
+      }
+    }
+    const pageItems = items.slice(startIdx, startIdx + limit);
+    const hasMore = startIdx + limit < items.length;
+    return HttpResponse.json({
+      ...state.memberDevices,
+      items: pageItems,
+      next_cursor:
+        hasMore && pageItems.length > 0
+          ? (pageItems[pageItems.length - 1]?.device_id ?? null)
+          : null,
+    });
   }),
 
   http.delete('/api/v1/member/devices/:deviceId', ({ request, params }) => {
@@ -1944,8 +2525,11 @@ export const handlers = [
     if (!dev) {
       return makeErrorResponse(404, 'NOT_FOUND', `Device ${deviceId} not found.`);
     }
-    dev.status = 'revoked';
-    dev.revoked_at = '2026-10-28T15:05:00Z';
+    // Control replays a revoke of a device that is already revoked.
+    if (dev.status !== 'revoked') {
+      dev.status = 'revoked';
+      dev.revoked_at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    }
     state.memberDevices.authorized_count = state.memberDevices.items.filter(
       (d) => d.status === 'authorized',
     ).length;

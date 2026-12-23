@@ -26,7 +26,7 @@ const (
 
 func meterWaitDuration(ms int) (time.Duration, error) {
 	if ms < 0 || ms > 300000 {
-		return 0, errors.New("updater: meter_checkpoint_wait_ms must be 0..300000")
+		return 0, ErrMeterWait
 	}
 	if ms == 0 {
 		return MeterCheckpointWait, nil

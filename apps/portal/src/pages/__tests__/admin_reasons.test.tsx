@@ -96,8 +96,8 @@ describe("Admin actions wait for the operator's own reason", () => {
           'aria-invalid',
           'true',
         );
-        await user.click(screen.getByTestId('resume-member-btn'));
-        expect(screen.getByTestId('suspend-reason-required')).toHaveTextContent(line);
+        // A member who is not suspended is offered no resume.
+        expect(screen.queryByTestId('resume-member-btn')).not.toBeInTheDocument();
 
         await typeInto(user, screen.getByTestId('grant-reason'), '   ');
         await user.click(screen.getByTestId('create-grant-btn'));
@@ -119,6 +119,15 @@ describe("Admin actions wait for the operator's own reason", () => {
           body: { admin_suspended: true, suspension_reason: 'Card dispute under review' },
         });
         expect(screen.queryByTestId('suspend-reason-required')).not.toBeInTheDocument();
+
+        // The suspension reason is not reused: the resume waits for its own.
+        await screen.findByTestId('resume-member-btn');
+        expect(screen.queryByTestId('suspend-member-btn')).not.toBeInTheDocument();
+        expect(screen.getByTestId('suspend-reason-input')).toHaveValue('');
+        await user.click(screen.getByTestId('resume-member-btn'));
+        expect(screen.getByTestId('suspend-reason-required')).toHaveTextContent(line);
+        await settle();
+        expect(capture.sent).toHaveLength(1);
         await assertAccessible(container);
       } finally {
         capture.stop();

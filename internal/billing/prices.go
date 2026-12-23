@@ -62,7 +62,10 @@ func (s *Stripe) FetchPrice(ctx context.Context, id string) (ProviderPrice, erro
 	if err != nil {
 		return ProviderPrice{}, err
 	}
-	if wire.ID != id || wire.Live != s.live || wire.Currency == "" || (wire.UnitAmount != nil && *wire.UnitAmount < 0) {
+	if wire.Live != s.live {
+		return ProviderPrice{}, &ModeMismatch{Live: s.live}
+	}
+	if wire.ID != id || wire.Currency == "" || (wire.UnitAmount != nil && *wire.UnitAmount < 0) {
 		return ProviderPrice{}, ErrAnomaly
 	}
 	out := ProviderPrice{ID: wire.ID, Active: wire.Active, Currency: strings.ToUpper(wire.Currency), UnitAmount: wire.UnitAmount,

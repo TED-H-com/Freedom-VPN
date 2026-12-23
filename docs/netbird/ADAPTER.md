@@ -42,12 +42,35 @@ not a substitute for the G2 forwarding boundary (§8.2).
 Operators run `RemoveDefaultPolicy` and `BootstrapAccess` with
 `fvpn-netbird-bootstrap` (`internal/netbird/cmd/fvpn-netbird-bootstrap`). It
 reads Control's configuration for the NetBird token and the central database,
-and prints one JSON status line. The `access` step takes each resolver as
+and prints one JSON status line. When a NetBird call fails, `netbird.Words`
+makes its last line say what NetBird answered and which setting to look at,
+then the category and HTTP status in brackets, for example
+`fvpn-netbird-bootstrap: NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)`.
+`fvpn-netbird-inventory` does the same, and so does
+`fvpn-worker -check-connections`, which reads the group list once with the
+adapter's `CheckAccess` and changes nothing. The `access` step takes each
+resolver as
 `PEER_ID=OVERLAY_IP` and the ops ports explicitly, and fills the paid groups
 from `KnownPaidGroups`: the `paid:` group bindings this deployment has already
 confirmed by read-back. It refuses to run before the worker has created any
 paid group, so the DNS rules never start out empty. The walkthrough runs it in
 Steps 12 and 16 (`docs/handover/first-deployment.md`).
+
+When a database statement fails, `fvpn-netbird-bootstrap` says why in words in
+the same way as `fvpn-netbird-inventory` below, without the database's address,
+role or database name; it runs as `fvpn_control`. `remove-default-policy` takes
+the adapter lock before any change, and the lock is its only statement, so a
+lost connection or a lock that another session held past `lock_timeout` adds
+that nothing was changed and the command can be run again. Reading the paid
+groups for `access` changes nothing either. Once `access` is making changes, a
+failed statement adds that any change made before it stays in NetBird and that
+the command makes only the changes still missing, so it can be run again with
+the same arguments. A run whose time ran out, or that was stopped, before
+NetBird or the database answered says so and is never taken for a database
+statement; it adds that the command makes only the changes still missing, so
+it can be run again with the same arguments, and for `access` that any change
+made before it stays in NetBird. Each change looks for its object by its
+stable name before it creates one, so a second run never makes it twice.
 
 After a database restore, `fvpn-netbird-inventory`
 (`internal/netbird/cmd/fvpn-netbird-inventory`) lists every NetBird peer and
@@ -77,8 +100,8 @@ each one:
 
 `-restore-point RFC3339` adds `created_after_restore_point` to each peer whose
 NetBird creation time is known. Exit status 3 means at least one `withdraw`
-line, 2 a usage error and 1 any other failure. Without the flags below the
-command only reports.
+line, 2 a usage error and 1 any other failure; `-h` prints the usage on
+stderr and exits 0. Without the flags below the command only reports.
 
 The operator withdraws what a fresh run marks `withdraw` by naming it:
 `-withdraw-peer PEER_ID` removes that peer from every paid group
@@ -101,6 +124,24 @@ reads NetBird and the database again and prints the report as they now stand.
 A withdrawal run uses two database connections: the adapter lock holds one
 while the bindings use the other. It never deletes a peer or a route; deleting
 one stays an operator decision taken in NetBird or through the admin API.
+
+When a database statement fails, the command's last line says why in words in
+place of the driver's text, without the database's address, role or database
+name: for example a lock that another session held past `lock_timeout`, a role
+that lacks the privilege (the command runs as `fvpn_control`), or a server that
+takes no changes. A NetBird call that ran out of the command's time, or was
+stopped, says so and is never taken for a database statement; for a change,
+which also waits on the database for the adapter lock and the bindings, it
+names both. Before the first change the line adds that nothing was changed, so
+the command can be run again. Once a change is made, it says that the changes
+printed above it are done and audited, and to run the command without
+`-withdraw-peer` and `-disable-route` to see where each peer and route now
+stands. A change whose audit write failed is done in NetBird; the line says its
+audit event was not written, or may or may not have been when the connection
+was lost, the server ended the session or the command's time ran out while the
+database answered. A run with the same flags is refused
+whole once any peer it names has left every paid group or any route it names is
+off, so it never repeats a finished change.
 
 ## Identity and persistence boundaries
 
@@ -147,6 +188,10 @@ Names use `fvpn-<kind>-` plus 24 hex characters of SHA-256 of the internal ID.
 They remain stable across retries and display-name changes. NetBird network IDs
 are stable machine labels; the route description carries the friendly name.
 Native app display of that friendly name remains a manual acceptance item.
+Until it passes, the portal shows each exit's network ID beside its display
+name on the member exits page and the admin node page.
+`apps/portal/src/lib/appExitName.ts` computes it with the same rule, and the
+`TestEXIT02_` tests in `internal/netbird` and in the portal pin one example.
 A stable-name match is a recovery mechanism, never member identity proof.
 
 ## Retry, hashes and completion
@@ -192,6 +237,11 @@ forwarding, leases and existing-flow revocation remain G2/Agent work.
 
 `Config.Token` accepts a `SecretSource`; `TokenFile` checks regular-file mode
 (no group/other permissions), caps size and rereads on each call for rotation.
+`TokenFile.Problem` applies the same rules in the same order and says which one
+a file fails, without its path or contents. Control's and the worker's start
+checks use it for both `netbird_token_file` settings, so a file the adapter
+would refuse on every call stops the start, for example
+`netbird_token_file: cannot read NetBird token: its group or other users have access (mode 0644); give it mode 0600, so only its owner can read it`.
 Production URLs require HTTPS. `AllowInsecureHTTP` is an explicit dev-only
 opt-in. The package has no logger, and error strings contain only a category
 and HTTP status, never URLs, bodies, headers, token-source errors or certificates.

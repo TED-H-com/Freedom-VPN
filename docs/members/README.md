@@ -48,8 +48,8 @@ The node/desired-state/lease owners must adopt these helpers in their follow-ups
 
 | Operation ID | Contract route | Behavior |
 |---|---|---|
-| `ListMembers` | `GET /admin/members` | Admin page, entitlement-state filter and filter-bound cursor; usage from the usage service. |
-| `GetMember` | `GET /admin/members/{member_id}` | Admin detail, finite grants, subscription reconciliation and strong ETag. |
+| `ListMembers` | `GET /admin/members` | Admin page, entitlement-state filter and filter-bound cursor; usage from the usage service, with `fair_use_tier_index` from the stored fair-use state. |
+| `GetMember` | `GET /admin/members/{member_id}` | Admin detail, finite grants, subscription reconciliation and strong ETag; usage as in the list. |
 | `UpdateMember` | `PATCH /admin/members/{member_id}` | If-Match under the member lock; metadata 200, changed service rights 202. |
 | `CreateMemberGrant` | `POST /admin/members/{member_id}/grants` | Explicit finite, reasoned grant; 202 operation. |
 | `RevokeMemberGrant` | `POST /admin/members/{member_id}/grants/{grant_id}/revoke` | Admin session, CSRF, required reason and `Idempotency-Key`; 202 `member.grant_revoke` receipt. |
@@ -444,10 +444,17 @@ email-based linking fallback.
 `GET /member/me` returns `connection` (contract revision 17). Its
 `management_url` is the scheme and host of `netbird_url`, without the `/api`
 path, which is the address members enter in the official NetBird app; the
-portal's Getting Started page shows it with a copy button. Its `support_email`
+portal's Getting Started page shows it with a copy button, with steps for the
+member's system and, on Linux, the `netbird up --management-url` command that
+uses it. Its `support_email`
 is `support_email`, or `null` when it is not set; the web protection page tells
 members to send a wrongly blocked domain there, or to the team that runs the
-service when it is `null`.
+service when it is `null`. Every other member screen that tells members to get
+help names the same address as a mail link, or the team that runs the service:
+the help next step, the billing page when it offers nothing to pay, a device
+waiting for an operator to authorize it again, a change that failed, a failure
+on the server's side or an answer the portal cannot read, and a screen that
+stopped working.
 
 Prices must also be pinned in offered immutable plan revisions created through
 the policy area. `price_ids` restricts checkout without inventing prices.
@@ -492,6 +499,39 @@ dashboard. `TestBILL01_ComparePriceNamesEveryDifference` and
 and `TestMEM01_CheckoutCandidatesSayWhyAPlanIsLeftOut` covers why a plan is
 left out.
 
+When a Stripe call fails, this check and the subscription and event
+inventories print one line on stderr that says in words what Stripe answered,
+followed by the HTTP status, and exit 1, for example
+`fvpn-billing-inventory: read Stripe subscriptions: Stripe did not accept the API key in api_key_file; ... (HTTP 401)`.
+A host that cannot reach Stripe ends with `(no answer)`, and a key made for the
+other mode than `live_mode` is named as such. Before reading Stripe the command
+checks `api_key_file` and each `webhook_secret_files` entry as `-check-config`
+does. `TestBILL01_WordsSayWhatStripeAnswered` and
+`TestBILL01_InventorySaysWhyStripeRefused` cover the words.
+
+When a database statement fails, the three checks say why in words too, never
+with the database's address, role or database name: what the database refused
+and what its code means for a command that runs as `fvpn_control`, or that the
+connection was lost or could not be opened. A read that fails, or a refusal
+that changed nothing, ends with
+`nothing was changed, so the command can be run again`. When a `-replay` queue
+fails, the line says how many replays, or event recoveries, the run had already
+queued, or that the one that failed may or may not be queued, and that running
+the same command again is safe, because a replay or recovery already queued is
+reported as such and never queued twice. `fvpn-member-admin` and
+`fvpn-fup-admin` say a failed statement the same way.
+`Test17_1_BillingInventorySaysWhatAReplayRunQueued` and
+`Test17_1_BillingInventoryReplayRunStoppedHalfway` cover the words.
+
+`fvpn-control -check-connections` and `fvpn-worker -check-connections` make a
+lighter check before a restart, without the database: they read each price in
+`price_ids` once with the key in `api_key_file` and say in the same words why
+Stripe refused the key, and, when it accepts the key, which listed price a
+checkout cannot sell because Stripe has no such price for that key or it is
+archived, one-time or metered. They do not compare prices with plan revisions;
+`-prices` above does. The control and worker guide in
+`docs/control/COMPOSITION.md` says what each line means.
+
 ## Closing an account (`fvpn-member-admin`)
 
 The §9.2 state table gives an account a `closed` state that ends its device
@@ -535,6 +575,34 @@ runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.js
   on what the operator did not see. Closing a member that is already closed
   prints its `closed_at`, changes nothing and exits `0`. Usage errors exit `2`;
   other failures exit `1`.
+- When it cannot reach the database, it prints `database connection failed`
+  and why, for example `nothing accepts connections at the database address`
+  or the server's own refusal with its SQLSTATE, never the connection string,
+  and exits `1`. Every operator command that opens the database, `fvpn-migrate`
+  included, says it the same way; `fvpn-control -check-connections` gives the
+  same reason for the services.
+- When a statement fails, because the connection was lost, a new connection
+  could not be opened, or the server refused it, it says so in words instead of
+  the driver's text, which can name the database's address, role and database.
+  A refusal keeps the server's message and SQLSTATE and says what it means, for
+  example `the database role lacks that privilege` for `42501`, or
+  `the URL in database_url_file names a server that takes no changes, such as a standby; point it at the primary`
+  for `25006`. Then it says what to do: after a read, or a refusal that changed
+  nothing, `nothing was changed, so the command can be run again`; when the
+  connection was lost during `close`, the account may or may not be closed, and
+  running the same `close` again is safe, because it closes the account or says
+  it was already closed. `fvpn-fup-admin` says it the same way.
+- When it cannot use a file it reads before the database, it names the flag or
+  the setting that names the file and says why, for example
+  `cannot open the member configuration file named in members_config_file: there is no file there`
+  or
+  `cannot use the configuration file named by -config: it is not valid JSON (at byte 2)`,
+  and exits `1`. It never prints the file's path or what the file holds.
+  `fvpn-fup-admin`, `fvpn-usage-admin`, `fvpn-billing-inventory`,
+  `fvpn-netbird-inventory`, `fvpn-netbird-bootstrap` and `fvpn-retention-purge`
+  say it the same way. The services keep the short fixed text, such as
+  `members_config_file: cannot open member configuration`, in their logs and in
+  `-check-config`.
 - `-reason` is required, up to 500 characters, but it is not recorded: the
   audit event records only that the account closed, and the request record
   keeps a hash of the reason. Keep the reason in your own ticket.

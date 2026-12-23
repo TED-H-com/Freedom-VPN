@@ -66,7 +66,7 @@ func (s *Stripe) ListEvents(ctx context.Context, since time.Time) ([]ProviderEve
 	out := make([]ProviderEvent, 0, len(list))
 	for _, w := range list {
 		if w.Live != s.live {
-			return nil, ErrAnomaly
+			return nil, &ModeMismatch{Live: s.live}
 		}
 		if w.Type == "" || w.Created <= 0 {
 			return nil, ErrPayload

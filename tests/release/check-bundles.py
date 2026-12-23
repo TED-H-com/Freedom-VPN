@@ -15,17 +15,18 @@ TOOLS = {
 }
 BINARIES = {"server/bin/fvpn-" + tool for tool in TOOLS}
 DIRECTORIES = {"server", "server/bin", "server/portal", "server/portal/assets", "server/systemd"}
-REQUIRED = BINARIES | {"server/LICENSE", "server/NOTICES.txt", "server/REVISION",
-                       "server/START.txt", "server/portal/index.html",
-                       "server/systemd/fvpn-control.service", "server/systemd/fvpn-worker.service",
-                       "server/systemd/fvpn-retention-purge.service",
-                       "server/systemd/fvpn-retention-purge.timer"}
+UNITS = {"server/systemd/fvpn-control.service", "server/systemd/fvpn-worker.service",
+         "server/systemd/fvpn-retention-purge.service", "server/systemd/fvpn-retention-purge.timer"}
+REQUIRED = BINARIES | UNITS | {"server/LICENSE", "server/NOTICES.txt", "server/REVISION",
+                               "server/START.txt", "server/portal/index.html", "server/central.sha256"}
 ASSETS = Path("packaging/distribution")
 
 
 def check_server(path, revision, arch):
     seen = set()
     has_script = False
+    checksums = []
+    manifest = []
     # Streaming is important here. Seeking back to each ELF in a compressed
     # tar would repeatedly inflate the preceding executables.
     with gzip.open(path, "rb") as raw, tarfile.open(fileobj=raw, mode="r|", bufsize=131072) as archive:
@@ -38,12 +39,22 @@ def check_server(path, revision, arch):
                 continue
             if not member.isfile() or not 0 < member.size <= 512 << 20 or member.mode & 0o7000:
                 raise ValueError("invalid server archive entry")
-            if name in BINARIES:
-                header = archive.extractfile(member).read(20)
-                machine = int.from_bytes(header[18:20], "little")
-                if (not member.mode & 0o111 or header[:6] != b"\x7fELF\x02\x01"
-                        or machine != {"amd64": 62, "arm64": 183}[arch]):
-                    raise ValueError("invalid server executable")
+            if name in BINARIES or name in UNITS:
+                with archive.extractfile(member) as content:
+                    header = content.read(20)
+                    if name in BINARIES:
+                        machine = int.from_bytes(header[18:20], "little")
+                        if (not member.mode & 0o111 or header[:6] != b"\x7fELF\x02\x01"
+                                or machine != {"amd64": 62, "arm64": 183}[arch]):
+                            raise ValueError("invalid server executable")
+                    digest = hashlib.sha256(header)
+                    while chunk := content.read(131072):
+                        digest.update(chunk)
+                checksums.append(f"{digest.hexdigest()}  {name.removeprefix('server/')}")
+            elif name == "server/central.sha256":
+                if member.size > 4096:
+                    raise ValueError("oversize central checksums")
+                manifest = archive.extractfile(member).read().decode("ascii").splitlines()
             elif name == "server/REVISION":
                 if archive.extractfile(member).read(42) != (revision + "\n").encode():
                     raise ValueError("wrong server revision")
@@ -53,6 +64,8 @@ def check_server(path, revision, arch):
                 has_script |= name.endswith(".js")
     if not REQUIRED <= seen or not has_script:
         raise ValueError("incomplete server archive")
+    if sorted(manifest) != sorted(checksums):
+        raise ValueError("invalid or duplicate central checksums")
 
 
 def check_client(path, system, arch, pins):

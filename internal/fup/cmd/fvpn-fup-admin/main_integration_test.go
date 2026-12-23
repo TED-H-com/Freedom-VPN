@@ -179,21 +179,43 @@ func TestOverrideCommandsAgainstSchema(t *testing.T) {
 		t.Fatal("set accepted an actor that is not an administrator")
 	}
 
-	// No active fair_use policy: the change is recorded, the recompute fails.
-	clock = now.Add(time.Minute)
-	err = cli("set", "-member", m, "-actor", a, "-down-bps", "150000000", "-up-bps", "75000000", "-priority", "1", "-for", "1h", "-reason", "TEST ONLY")
-	if err == nil || !strings.Contains(err.Error(), "is recorded, but recomputing") {
-		t.Fatalf("set without a policy err = %v", err)
+	// No active fair_use policy: recompute changes nothing; set and revoke
+	// record the change and say that recompute waits for a policy.
+	said := func(err error) string {
+		var b bytes.Buffer
+		finish(&b, err)
+		return b.String()
 	}
+	const noPolicy = "no fair-use policy is active, so there are no tiers to place the member in; "
+	const activate = "activate a fair-use policy on the admin portal's Plans & Fair Use page, then "
+	clock = now.Add(time.Minute)
+	err = cli("recompute", "-member", m, "-actor", a)
+	if got, want := said(err), "fvpn-fup-admin: "+noPolicy+"nothing was changed; "+activate+"run recompute again\n"; got != want {
+		t.Fatalf("recompute without a policy\n%q\nwant\n%q", got, want)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("recompute without a policy stdout = %s", stdout.String())
+	}
+	var stateRows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM fup_member_states WHERE member_id = $1`, member).Scan(&stateRows); err != nil || stateRows != 0 {
+		t.Fatalf("fair-use states after recompute without a policy = %d, %v", stateRows, err)
+	}
+	err = cli("set", "-member", m, "-actor", a, "-down-bps", "150000000", "-up-bps", "75000000", "-priority", "1", "-for", "1h", "-reason", "TEST ONLY")
 	var early setOut
 	if jerr := json.Unmarshal(stdout.Bytes(), &early); jerr != nil || early.Override.ID == uuid.Nil || early.Evaluation != nil {
 		t.Fatalf("set without a policy stdout = %s, %v", stdout.String(), jerr)
 	}
+	if got, want := said(err), "fvpn-fup-admin: override "+early.Override.ID.String()+" is recorded, but recomputing the member's fair-use state failed: "+
+		noPolicy+activate+"run recompute for this member to apply it\n"; got != want {
+		t.Fatalf("set without a policy\n%q\nwant\n%q", got, want)
+	}
 	if got := states(); got != "active" {
 		t.Fatalf("states after set without a policy = %s", got)
 	}
-	if err := cli(revoke(early.Override.ID)...); err == nil || !strings.Contains(err.Error(), "is revoked, but recomputing") {
-		t.Fatalf("revoke without a policy err = %v", err)
+	err = cli(revoke(early.Override.ID)...)
+	if got, want := said(err), "fvpn-fup-admin: override "+early.Override.ID.String()+" is revoked, but recomputing the member's fair-use state failed: "+
+		noPolicy+activate+"run recompute for this member to apply the revocation\n"; got != want {
+		t.Fatalf("revoke without a policy\n%q\nwant\n%q", got, want)
 	}
 	if got := states(); got != "revoked" {
 		t.Fatalf("states after revoke without a policy = %s", got)

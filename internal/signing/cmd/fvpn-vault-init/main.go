@@ -81,6 +81,18 @@ type receipt struct {
 func purposes() []signing.Purpose {
 	return []signing.Purpose{signing.NodeCA, signing.BootstrapSecret, signing.DesiredState, signing.Lease, signing.Recovery, signing.LedgerEpoch}
 }
+
+// Exit statuses. As with fvpn-vault and fvpn-vault-keys, exit 0 always means a
+// result (here a completed ceremony), so -h is a usage failure like any other
+// argument mistake: it prints the usage line and exits 2.
+const (
+	exitOK    = 0
+	exitFail  = 1
+	exitUsage = 2
+)
+
+const usage = "usage: fvpn-vault-init -config CONFIG.json -out NEW_DIRECTORY"
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("fvpn-vault-init", flag.ContinueOnError)
@@ -88,13 +100,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	path := fs.String("config", "", "explicit ceremony JSON configuration")
 	out := fs.String("out", "", "new output directory; parent must already exist")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *path == "" || *out == "" {
-		fmt.Fprintln(stderr, "usage: fvpn-vault-init -config CONFIG.json -out NEW_DIRECTORY")
-		return 1
+		fmt.Fprintln(stderr, "fvpn-vault-init: "+usage)
+		return exitUsage
 	}
 	raw, err := os.ReadFile(*path)
 	if err != nil {
 		fmt.Fprintln(stderr, "fvpn-vault-init: cannot read configuration")
-		return 1
+		return exitFail
 	}
 	p, err := prepare(raw)
 	if err == nil {
@@ -102,13 +114,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "fvpn-vault-init:", err)
-		return 1
+		return exitFail
 	}
 	if _, err := fmt.Fprintln(stdout, "FileProvider ceremony complete; inspect receipt.json before deployment."); err != nil {
 		fmt.Fprintln(stderr, "fvpn-vault-init: output failed; completed receipt remains in destination")
-		return 1
+		return exitFail
 	}
-	return 0
+	return exitOK
 }
 
 func duration(raw string, zero bool) (time.Duration, error) {

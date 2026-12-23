@@ -7,6 +7,7 @@ import {
   formatBytesDual,
   formatBytesGB,
   formatBytesGiB,
+  groupDigits,
   isValidDecimalString,
   MAX_UINT64,
   parseDecimalString,
@@ -90,5 +91,30 @@ describe('src/lib/decimal.ts (§10.4, §14.1, AGENTS.md §4)', () => {
     expect(formatBpsMbps('100000000')).toBe('100 Mbps');
 
     expect(() => formatBytesGB('1000', -1)).toThrow(RangeError);
+  });
+
+  it('TestMTR01_LargeFiguresGroupTheirDigits', () => {
+    // Whole parts group in threes with commas; fractions never do.
+    expect(groupDigits('0')).toBe('0');
+    expect(groupDigits('999')).toBe('999');
+    expect(groupDigits('1000')).toBe('1,000');
+    expect(groupDigits('1840')).toBe('1,840');
+    expect(groupDigits('123456')).toBe('123,456');
+    expect(groupDigits('1234567')).toBe('1,234,567');
+    expect(groupDigits('18446744073709551615')).toBe('18,446,744,073,709,551,615');
+    // Anything that is not plain digits is left exactly as it came.
+    expect(groupDigits('')).toBe('');
+    expect(groupDigits('12.5')).toBe('12.5');
+    expect(groupDigits('-1000')).toBe('-1000');
+
+    expect(formatBytesGB('1500000000000', 2)).toBe('1,500.00 GB');
+    expect(formatBytesGiB('1099511627776', 2)).toBe('1,024.00 GiB');
+    expect(formatBytesDual('1500000000000', 2)).toBe('1,500.00 GB (1,396.98 GiB)');
+    expect(formatBytesGB('18446744073709551615', 0)).toBe('18,446,744,074 GB');
+    expect(formatBpsMbps('1000000000')).toBe('1,000 Mbps');
+    expect(formatBpsMbps('10000000000')).toBe('10,000 Mbps');
+    // Figures under a thousand read as before.
+    expect(formatBytesGB('999990000000', 2)).toBe('999.99 GB');
+    expect(formatBpsMbps('999000000')).toBe('999 Mbps');
   });
 });

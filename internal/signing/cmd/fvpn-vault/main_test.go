@@ -761,6 +761,9 @@ func TestSEC01_ArgumentsTouchNothing(t *testing.T) {
 		{"export-trust", "-vault", f.dir, "-out", out, "-out", out},
 		{"export-trust", "-vault", f.dir, "-out", out, "-check-keys"},
 		{"export-trust", "-vault", f.dir, "-out", out, "extra"},
+		// Exit 0 always carries a result, so asking for help is a usage failure.
+		{"-h"}, {"-help"}, {"--help"}, {"help"}, {"inspect", "-h"},
+		{"inspect", "-vault", f.dir, "-help"}, {"export-trust", "-vault", f.dir, "-out", out, "-h"},
 	}
 	for _, duration := range []string{"bad", "0", "0s", "-1s", "999999999999999999999h"} {
 		for _, args := range commands(f.dir, out) {

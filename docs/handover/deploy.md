@@ -646,6 +646,8 @@ Type=simple
 User=fvpn
 Group=fvpn
 Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url
+WorkingDirectory=/etc/fvpn
+ExecStartPre=/usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-config
 ExecStart=/usr/local/bin/fvpn-control -config /etc/fvpn/control.json
 Restart=on-failure
 RestartSec=2s
@@ -672,6 +674,8 @@ User=fvpn
 Group=fvpn
 Environment=FVPN_METRICS_ADDRESS=127.0.0.1:9092
 Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url
+WorkingDirectory=/etc/fvpn
+ExecStartPre=/usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
 ExecStart=/usr/local/bin/fvpn-worker -config /etc/fvpn/control.json
 Restart=on-failure
 RestartSec=2s

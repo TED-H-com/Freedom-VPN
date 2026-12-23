@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -26,17 +27,28 @@ type fakeStore struct {
 	closeErr      error
 	afterConflict *memberView
 	operation     uuid.UUID
+	// adminsErr, isAdminErr and memberErr are what the reads return in place
+	// of an answer.
+	adminsErr, isAdminErr, memberErr error
 }
 
 func (f *fakeStore) Admins(context.Context) ([]adminIdentity, error) {
+	if f.adminsErr != nil {
+		return nil, f.adminsErr
+	}
 	out := []adminIdentity{}
 	for id := range f.admins {
 		out = append(out, adminIdentity{ID: id, Issuer: "https://idp.example.com", ClientScope: "admin", Subject: "admin-1", CreatedAt: testNow})
 	}
 	return out, nil
 }
-func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) { return f.admins[id], nil }
+func (f *fakeStore) IsAdmin(_ context.Context, id uuid.UUID) (bool, error) {
+	return f.admins[id], f.isAdminErr
+}
 func (f *fakeStore) Member(_ context.Context, id uuid.UUID) (*memberView, error) {
+	if f.memberErr != nil {
+		return nil, f.memberErr
+	}
 	if f.closeIn != nil && f.afterConflict != nil {
 		return f.afterConflict, nil
 	}
@@ -282,5 +294,23 @@ func TestCloseReportsAConcurrentChange(t *testing.T) {
 	f.store.closeErr = errors.New("connection reset")
 	if err := f.run(f.closeArgs()...); err == nil || err.Error() != "connection reset" {
 		t.Fatalf("other error: %v", err)
+	}
+}
+
+// TestHelpAsksForTheUsage proves -h, before or after the command, asks for the
+// usage without opening the database or writing anything; main prints the
+// usage on stderr and exits 0.
+func TestHelpAsksForTheUsage(t *testing.T) {
+	f := newFixture()
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"admins", "-h"}, {"show", "-h"}, {"close", "-member", f.member.String(), "-help"}} {
+		if err := f.run(args...); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("%q: got %v, want flag.ErrHelp", args, err)
+		}
+		if f.opened || f.stdout.Len() != 0 || f.stderr.Len() != 0 {
+			t.Fatalf("%q: opened %v, stdout %q, stderr %q", args, f.opened, f.stdout.String(), f.stderr.String())
+		}
+	}
+	if err := run(context.Background(), []string{"-h"}, &f.stdout, &f.stderr, nil); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("-h without -config: %v", err)
 	}
 }

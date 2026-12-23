@@ -160,7 +160,7 @@ func TestInstallRefusesBadEnrollURLBeforeHostCommands(t *testing.T) {
 			req.EnrollURL = bad
 			_, err := Install(context.Background(), env, req)
 			e := AsError(err)
-			if err == nil || e.Exit != ExitUsage || !strings.Contains(e.Error(), "enroll URL") {
+			if err == nil || e.Exit != ExitUsage || !strings.HasPrefix(e.Error(), "usage: --enroll-url ") || strings.Contains(e.Error(), bad) {
 				t.Fatalf("got %v", err)
 			}
 			if calls := joinedCalls(env); calls != "" {

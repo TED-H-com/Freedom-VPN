@@ -1,19 +1,23 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/apps/worker"
+	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 )
 
 func TestAPI01_StartupPoolBoundBeforeDatabase(t *testing.T) {
@@ -24,7 +28,7 @@ func TestAPI01_StartupPoolBoundBeforeDatabase(t *testing.T) {
 	t.Setenv("FVPN_WORKER_CONCURRENCY", "12")
 	// No secret exists: the budget must reject startup before a database read.
 	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(t.TempDir(), "absent-database-secret"))
-	err := run(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	err := run(slog.New(slog.NewTextHandler(io.Discard, nil)), io.Discard)
 	var bound *worker.PoolBudgetError
 	if !errors.As(err, &bound) || bound.Maximum != 11 || !strings.Contains(err.Error(), "largest accepted worker_concurrency is 11") {
 		t.Fatalf("startup: %v", err)
@@ -105,9 +109,193 @@ func TestAT28_WorkerCheckConfigReturnsSettingWithoutStartup(t *testing.T) {
 	d := t.TempDir()
 	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(d, "missing"))
 	var output strings.Builder
-	err := run(slog.New(slog.NewJSONHandler(&output, nil)))
+	err := run(slog.New(slog.NewJSONHandler(&output, nil)), io.Discard)
 	var setting interface{ Setting() string }
 	if !errors.As(err, &setting) || setting.Setting() != "database_url_file" || strings.Contains(err.Error(), d) || output.Len() != 0 {
 		t.Fatalf("unexpected preflight error or startup logging: %v", err)
+	}
+}
+
+// TestMain_WorkerLogsItsBuildAtStartup reads run in main.go: the startup
+// "effective configuration" record must carry a "build" field set to
+// buildinfo.Line("fvpn-worker"), so an operator can tell from the first log line
+// which release and commit is running.
+func TestMain_WorkerLogsItsBuildAtStartup(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		if msg, ok := call.Args[0].(*ast.BasicLit); !ok || msg.Value != `"effective configuration"` {
+			return true
+		}
+		for i := 1; i+1 < len(call.Args); i += 2 {
+			key, ok := call.Args[i].(*ast.BasicLit)
+			if !ok || key.Value != `"build"` {
+				continue
+			}
+			value, ok := call.Args[i+1].(*ast.CallExpr)
+			if !ok || len(value.Args) != 1 {
+				continue
+			}
+			s, ok := value.Fun.(*ast.SelectorExpr)
+			if !ok {
+				continue
+			}
+			pkg, ok := s.X.(*ast.Ident)
+			arg, argOK := value.Args[0].(*ast.BasicLit)
+			if ok && argOK && pkg.Name == "buildinfo" && s.Sel.Name == "Line" && arg.Value == `"fvpn-worker"` {
+				found++
+			}
+		}
+		return true
+	})
+	if found != 1 {
+		t.Fatalf("main.go logs the build on the effective configuration record %d times, want 1", found)
+	}
+}
+
+// TestMain_WorkerVersionPrintsTheBuildAndStops runs fvpn-worker -version: it must
+// print one line naming the program and its build, and return before it reads
+// configuration or a database secret.
+func TestMain_WorkerVersionPrintsTheBuildAndStops(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-worker", flag.ContinueOnError)
+	os.Args = []string{"fvpn-worker", "-version", "-config", filepath.Join(t.TempDir(), "absent-config.json")}
+	t.Setenv("FVPN_DATABASE_URL_FILE", filepath.Join(t.TempDir(), "absent-database-secret"))
+	var out, logs bytes.Buffer
+	if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); err != nil {
+		t.Fatalf("-version: %v", err)
+	}
+	line := out.String()
+	if !strings.HasPrefix(line, "fvpn-worker ") || !strings.HasSuffix(line, "\n") || strings.Count(line, "\n") != 1 {
+		t.Fatalf("-version printed %q, want one line starting with %q", line, "fvpn-worker ")
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("-version wrote log records: %q", logs.String())
+	}
+}
+
+// TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging runs
+// fvpn-worker -check-config: it prints one line per setting to standard output,
+// writes no log records, and returns the error main turns into exit status 1
+// without logging; an unreadable configuration stops it after one line.
+func TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	runCheck := func(t *testing.T, args ...string) string {
+		t.Helper()
+		flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-worker", flag.ContinueOnError)
+		os.Args = append([]string{"fvpn-worker", "-check-config"}, args...)
+		var out, logs bytes.Buffer
+		if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); !errors.Is(err, errCheckFailed) {
+			t.Fatalf("-check-config returned %v, want errCheckFailed", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("-check-config wrote log records: %q", logs.String())
+		}
+		return out.String()
+	}
+	absent := filepath.Join(t.TempDir(), "absent")
+	t.Setenv("FVPN_DATABASE_URL_FILE", absent)
+	if out := runCheck(t, "-config", absent+".json"); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\n" {
+		t.Fatalf("unreadable configuration printed:\n%s", out)
+	}
+	out := runCheck(t)
+	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database_url_file: cannot read secret file\n") || !strings.Contains(out, "checks failed; fvpn-worker does not start until they pass.\n") {
+		t.Fatalf("configuration with absent files printed:\n%s", out)
+	}
+	source, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exit := strings.Index(string(source), "if errors.Is(err, errCheckFailed) {\n\t\t\tos.Exit(1)\n\t\t}")
+	if exit < 0 || exit > strings.Index(string(source), "log.Error(") {
+		t.Fatal("main must exit 1 on errCheckFailed before it logs anything")
+	}
+}
+
+// TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging runs
+// fvpn-worker -check-connections: after the -check-config lines it connects to
+// the database, here a loopback port with nothing listening, prints why in
+// words without the database URL, writes no log records, and returns the error
+// main turns into exit status 1. An unreadable configuration stops it before
+// any connection. NetBird's group list is read only with node and member files
+// that passed their own checks, so here both NetBird lines are skips, and so is
+// the Stripe line, which needs a members file that passed, the threat feed
+// line, which needs the database, and the release storage line, which needs a
+// nodes file that passed. The worker never reaches the identity provider.
+func TestMain_WorkerCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSSLROOTCERT", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT", "PGTARGETSESSIONATTRS"} {
+		t.Setenv(name, "")
+	}
+	runCheck := func(t *testing.T, args ...string) string {
+		t.Helper()
+		flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-worker", flag.ContinueOnError)
+		os.Args = append([]string{"fvpn-worker", "-check-connections"}, args...)
+		var out, logs bytes.Buffer
+		if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); !errors.Is(err, errCheckFailed) {
+			t.Fatalf("-check-connections returned %v, want errCheckFailed", err)
+		}
+		if logs.Len() != 0 {
+			t.Fatalf("-check-connections wrote log records: %q", logs.String())
+		}
+		return out.String()
+	}
+	dir := t.TempDir()
+	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-worker configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckNotReached+"\n" {
+		t.Fatalf("unreadable configuration printed:\n%s", out)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := ln.Addr().String()
+	_ = ln.Close()
+	url := filepath.Join(dir, "database-url")
+	if err := os.WriteFile(url, []byte("postgres://fvpn_worker:TEST-ONLY-database-secret@"+closed+"/fvpn?sslmode=disable"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FVPN_DATABASE_URL_FILE", url)
+	t.Setenv("FVPN_METRICS_ADDRESS", "127.0.0.1:0")
+	out := runCheck(t)
+	if !strings.HasPrefix(out, "fvpn-worker configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  NetBird (members_config_file): members_config_file did not pass its check\nskip  NetBird (nodes_config_file): nodes_config_file did not pass its check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nskip  threat feeds: the database did not pass its check\nskip  release storage: nodes_config_file did not pass its check\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-worker does not start until they pass.\n"+worker.CheckConnectionsNotReached+"\n") {
+		t.Fatalf("-check-connections printed:\n%s", out)
+	}
+	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {
+		t.Fatalf("-check-connections printed the database URL:\n%s", out)
+	}
+}
+
+// TestMain_WorkerLogsWhichListeningAddressStoppedIt shows what fvpn-worker logs
+// when a listening address stops it: the setting, the address and the reason
+// in our own words, never the operating system's error text, then the stop.
+func TestMain_WorkerLogsWhichListeningAddressStoppedIt(t *testing.T) {
+	logs := func(err error) string {
+		var out bytes.Buffer
+		logStopped(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		}})), err)
+		return out.String()
+	}
+	err := fmt.Errorf("start: %w", &startcheck.ListenError{Setting: "metrics_address", Address: "127.0.0.1:9092", Reason: "another program already listens on that port, such as an fvpn-worker that is still running", Err: errors.New("TEST ONLY operating system text")})
+	want := `level=ERROR msg="listening address unusable" setting=metrics_address address=127.0.0.1:9092 reason="another program already listens on that port, such as an fvpn-worker that is still running"` + "\n" +
+		`level=ERROR msg="worker stopped" error_code=STARTUP_OR_RUNTIME_FAILURE` + "\n"
+	if got := logs(err); got != want {
+		t.Fatalf("logs:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := logs(errors.New("TEST ONLY operating system text")), `level=ERROR msg="worker stopped" error_code=STARTUP_OR_RUNTIME_FAILURE`+"\n"; got != want {
+		t.Fatalf("logs for another error:\n%s\nwant:\n%s", got, want)
 	}
 }

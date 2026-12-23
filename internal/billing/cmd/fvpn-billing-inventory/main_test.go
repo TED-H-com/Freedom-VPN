@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -196,6 +197,7 @@ type fakeSource struct {
 	subsErr  error
 	recsErr  error
 	queueErr error
+	failAt   map[string]error // a queue of this subscription or event ID fails with its error
 	queued   *[]string
 	seen     map[string]bool // subscriptions queued before, reported as duplicates
 
@@ -224,6 +226,9 @@ func (f fakeSource) QueueReplay(_ context.Context, id string) (billing.IngestRes
 	if f.queueErr != nil {
 		return billing.IngestResult{}, f.queueErr
 	}
+	if err := f.failAt[id]; err != nil {
+		return billing.IngestResult{}, err
+	}
 	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(id)), Duplicate: f.seen[id]}, nil
 }
 
@@ -245,6 +250,9 @@ func (f fakeSource) QueueEvent(_ context.Context, e billing.ProviderEvent) (bill
 	}
 	if f.queueErr != nil {
 		return billing.IngestResult{}, f.queueErr
+	}
+	if err := f.failAt[e.ID]; err != nil {
+		return billing.IngestResult{}, err
 	}
 	return billing.IngestResult{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(e.ID)), Duplicate: f.seen[e.ID]}, nil
 }
@@ -434,5 +442,65 @@ func TestRunReplayFailurePrintsNothing(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("output after a queue failure: %s", out.String())
+	}
+}
+
+// TestRunHelp proves -h asks for the usage without opening the configuration
+// or writing anything; main prints the usage on stderr and exits 0.
+func TestRunHelp(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"-config", "c.json", "-events", "-h"}} {
+		var cfg string
+		var out bytes.Buffer
+		if err := run(context.Background(), args, &out, openFake(fakeSource{}, &cfg)); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("args %v: err = %v, want flag.ErrHelp", args, err)
+		}
+		if cfg != "" || out.Len() != 0 {
+			t.Fatalf("args %v: opened %q, output %q", args, cfg, out.String())
+		}
+	}
+}
+
+// TestBILL01_InventorySaysWhyStripeRefused checks that a failed Stripe call
+// reaches stderr in plain words with the status Stripe answered with, under
+// the step that made it, and that each outcome keeps its exit status.
+func TestBILL01_InventorySaysWhyStripeRefused(t *testing.T) {
+	var cfg string
+	plans := planSet{Candidates: []billing.CheckoutCandidate{candidate("basic", "TEST-price-basic", 15000, "")}}
+	for _, tc := range []struct {
+		name string
+		args []string
+		f    fakeSource
+		want string
+	}{
+		{"subscriptions refused", nil, fakeSource{recs: emptyRecords(), subsErr: &billing.ProviderFailure{Status: 401}},
+			"fvpn-billing-inventory: read Stripe subscriptions: Stripe did not accept the API key in api_key_file; it may have been deleted or replaced in the Stripe Dashboard, so write the account's current key to that file (HTTP 401)\n"},
+		{"Stripe not reached", nil, fakeSource{recs: emptyRecords(), subsErr: &billing.ProviderFailure{}},
+			"fvpn-billing-inventory: read Stripe subscriptions: no answer came from Stripe; check that this host can reach api.stripe.com over HTTPS and trusts its certificate (no answer)\n"},
+		{"price from the other mode", []string{"-prices"}, fakeSource{plans: plans, priceErr: &billing.ModeMismatch{Live: true}},
+			"fvpn-billing-inventory: read Stripe price TEST-price-basic for plan basic: Stripe answered with test-mode objects, but live_mode is true in the members configuration; the key in api_key_file is a test-mode key, so write a live-mode key to that file or set live_mode to false\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := run(context.Background(), append([]string{"-config", "c.json"}, tc.args...), &bytes.Buffer{}, openFake(tc.f, &cfg))
+			var stderr bytes.Buffer
+			if code := finish(&stderr, err); code != 1 || stderr.String() != tc.want {
+				t.Fatalf("exit %d, stderr:\n%q\nwant exit 1 and\n%q", code, stderr.String(), tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		err   error
+		code  int
+		usage bool
+	}{
+		{nil, 0, false},
+		{flag.ErrHelp, 0, true},
+		{usageError{"-config is required"}, 2, true},
+		{errFindings, 3, false},
+		{errPriceFindings, 3, false},
+	} {
+		var stderr bytes.Buffer
+		if code := finish(&stderr, tc.err); code != tc.code || strings.Contains(stderr.String(), usage) != tc.usage {
+			t.Fatalf("%v: exit %d, stderr %q", tc.err, code, stderr.String())
+		}
 	}
 }

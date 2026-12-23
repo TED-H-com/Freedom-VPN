@@ -3,8 +3,10 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -63,7 +65,7 @@ func prepareJournal(env *Env) error {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return err
+		return readRefusal(err, "cannot read the install journal %s", path)
 	}
 	var f journalFile
 	if json.Unmarshal(raw, &f) != nil || f.Phase != "open" || f.Undone {
@@ -71,16 +73,20 @@ func prepareJournal(env *Env) error {
 	}
 	j := &Journal{env: env, path: path, file: f}
 	if err := j.Rollback(context.Background()); err != nil {
-		return err
+		return errf(ExitFailed, "failed", "an earlier run stopped part way, and undoing its changes failed: %s; the install journal %s lists each change", undoCause(err), path)
 	}
-	return rotateJournal(env, path)
+	if err := rotateJournal(env, path); err != nil {
+		e := AsError(err)
+		return errf(e.Exit, e.Code, "%s; the changes of the earlier run that stopped part way were undone first", e.Msg)
+	}
+	return nil
 }
 
 func rotateJournal(env *Env, path string) error {
 	stamp := env.now().UTC().Format("20060102T150405.000000000Z")
 	dest := filepath.Join(env.layout().InstallDir, "journal-"+stamp+".json")
 	if err := os.Rename(path, dest); err != nil && !os.IsNotExist(err) {
-		return err
+		return stepRefusal(err, "cannot move the install journal %s to %s", path, dest)
 	}
 	return nil
 }
@@ -113,7 +119,10 @@ func openJournal(env *Env) (*Journal, error) {
 
 func (j *Journal) record(rec Record) error {
 	j.file.Records = append(j.file.Records, rec)
-	return j.flush()
+	if err := j.flush(); err != nil {
+		return errf(ExitFailed, "failed", "cannot write the install journal %s: %s", j.path, writeWords(err))
+	}
+	return nil
 }
 
 // Seal keeps every record so far across a later rollback (§6.2).
@@ -129,6 +138,19 @@ func (j *Journal) Finish() error {
 	j.file.Phase = "committed"
 	j.file.Undone = false
 	return j.flush()
+}
+
+// isDirOrLinkToDir reports whether an existing path can hold a directory:
+// a directory, or a symbolic link to one, such as /var on another disk.
+func isDirOrLinkToDir(st os.FileInfo, path string) bool {
+	if st.IsDir() {
+		return true
+	}
+	if st.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	target, err := os.Stat(path)
+	return err == nil && target.IsDir()
 }
 
 // Rollback undoes records after Commit, once. Missing files are ignored.
@@ -158,44 +180,49 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			return nil
 		}
 		if !j.env.layout().owns(rec.Path) {
-			return errf(ExitFailed, "failed", "rollback refused a path outside the installer layout")
+			return outsideRefusal("remove the directory", rec.Path)
 		}
 		if err := os.RemoveAll(rec.Path); err != nil && !os.IsNotExist(err) {
-			return err
+			return stepRefusal(err, "cannot remove the directory %s, which this run created", rec.Path)
 		}
 		return nil
 	case "chmod":
 		mode, err := parseMode(rec.PrevMode)
 		if err != nil {
-			return err
+			return errf(ExitFailed, "failed", "cannot put back the mode of %s: the install journal records no earlier mode it can read", rec.Path)
 		}
 		if err := os.Chmod(rec.Path, mode); err != nil && !os.IsNotExist(err) {
-			return err
+			return stepRefusal(err, "cannot put back the mode of %s to %04o", rec.Path, mode.Perm())
 		}
 		return nil
 	case "write":
 		if !j.env.layout().owns(rec.Path) {
-			return errf(ExitFailed, "failed", "rollback refused a path outside the installer layout")
+			return outsideRefusal("remove or restore", rec.Path)
 		}
 		if rec.Prev == "absent" {
 			if err := os.Remove(rec.Path); err != nil && !os.IsNotExist(err) {
-				return err
+				return stepRefusal(err, "cannot remove %s, which this run wrote", rec.Path)
 			}
 			return nil
 		}
 		if rec.Backup == "" {
 			return nil
 		}
-		return copyFile(rec.Backup, rec.Path, parseModeOr(rec.PrevMode, 0o600))
+		if err := copyFile(rec.Backup, rec.Path, parseModeOr(rec.PrevMode, 0o600)); err != nil {
+			return restoreRefusal(err, rec.Path, rec.Backup)
+		}
+		return nil
 	case "symlink":
 		if !j.env.layout().owns(rec.Path) {
-			return errf(ExitFailed, "failed", "rollback refused a path outside the installer layout")
+			return outsideRefusal("change the link", rec.Path)
 		}
 		if err := os.Remove(rec.Path); err != nil && !os.IsNotExist(err) {
-			return err
+			return stepRefusal(err, "cannot remove the link %s, which this run changed", rec.Path)
 		}
 		if rec.Prev != "" && rec.Prev != "absent" {
-			return os.Symlink(rec.Prev, rec.Path)
+			if err := os.Symlink(rec.Prev, rec.Path); err != nil {
+				return stepRefusal(err, "cannot point %s back to %s", rec.Path, rec.Prev)
+			}
 		}
 		return nil
 	case "nft-table":
@@ -203,7 +230,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		return nil
 	case "nft-marker-table":
 		if rec.Data != j.env.layout().markerTable() {
-			return errf(ExitFailed, "failed", "rollback refused an unknown nft table")
+			return errf(ExitFailed, "failed", "rollback refused to delete the nft table %s: it is not the installer's marker table %s", plainValue(rec.Data), j.env.layout().markerTable())
 		}
 		return removeMarker(ctx, j.env)
 	case "netns":
@@ -211,9 +238,12 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		return nil
 	case "sysctl":
 		if rec.Path != j.env.layout().ProcIPForward || rec.Prev != "0" {
-			return errf(ExitFailed, "failed", "rollback refused an unknown kernel parameter")
+			return errf(ExitFailed, "failed", "rollback refused to change %s: it is not the IPv4 forwarding setting %s that install turns on", rec.Path, j.env.layout().ProcIPForward)
 		}
-		return os.WriteFile(rec.Path, []byte(rec.Prev+"\n"), 0o644)
+		if err := os.WriteFile(rec.Path, []byte(rec.Prev+"\n"), 0o644); err != nil {
+			return stepRefusal(err, "cannot turn IPv4 forwarding back off in %s", rec.Path)
+		}
+		return nil
 	case "link":
 		_ = j.env.run(ctx, "ip", "link", "delete", rec.Data)
 		return nil
@@ -227,7 +257,10 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		if rec.Data == "" {
 			return nil
 		}
-		return j.env.run(ctx, "apt-get", "remove", "-y", rec.Data)
+		if err := j.env.run(ctx, "apt-get", "remove", "-y", rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot remove the package %s that this run installed: %s", plainValue(rec.Data), childWords("apt-get remove "+rec.Data, "apt-get", err))
+		}
+		return nil
 	default:
 		return nil
 	}
@@ -238,7 +271,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 func (j *Journal) Chmod(path string, mode os.FileMode) error {
 	st, err := os.Stat(path)
 	if err != nil {
-		return err
+		return readRefusal(err, "cannot read the mode of %s", path)
 	}
 	if st.Mode().Perm() == mode.Perm() {
 		return nil
@@ -250,21 +283,29 @@ func (j *Journal) Chmod(path string, mode os.FileMode) error {
 	}); err != nil {
 		return err
 	}
-	return os.Chmod(path, mode)
+	if err := os.Chmod(path, mode); err != nil {
+		return stepRefusal(err, "cannot set the mode of %s to %04o", path, mode.Perm())
+	}
+	return nil
 }
 
-// MkdirAll records every missing path, then creates it. sticky is set only
-// on VarDir and InstallDir, which rollback keeps as the evidence of the attempt.
+// MkdirAll records every missing path, then creates it. sticky is set on
+// VarDir and InstallDir, which rollback keeps as the evidence of the attempt,
+// and on a directory outside the installer layout, such as the apt sources
+// directory, which rollback never removes (§6.3).
 func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 	path = filepath.Clean(path)
 	var missing []string
 	for cur := path; ; {
-		_, err := os.Lstat(cur)
+		st, err := os.Lstat(cur)
 		if err == nil {
+			if !isDirOrLinkToDir(st, cur) {
+				return errf(ExitFailed, "failed", "cannot create the directory %s: %s is not a directory, and the installer does not replace it", path, cur)
+			}
 			break
 		}
 		if !os.IsNotExist(err) {
-			return err
+			return readRefusal(err, "cannot look at %s", cur)
 		}
 		missing = append(missing, cur)
 		parent := filepath.Dir(cur)
@@ -276,7 +317,7 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 	l := j.env.layout()
 	for i := len(missing) - 1; i >= 0; i-- {
 		p := missing[i]
-		sticky := p == l.VarDir || p == l.InstallDir
+		sticky := p == l.VarDir || p == l.InstallDir || !l.owns(p)
 		if err := j.record(Record{
 			Action: "mkdir", Path: p, Prev: "absent",
 			Mode: fmt.Sprintf("%04o", mode.Perm()), Sticky: sticky,
@@ -284,10 +325,10 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 			return err
 		}
 		if err := os.Mkdir(p, mode); err != nil && !os.IsExist(err) {
-			return err
+			return stepRefusal(err, "cannot create the directory %s", p)
 		}
 		if err := os.Chmod(p, mode); err != nil {
-			return err
+			return stepRefusal(err, "cannot set the mode of %s to %04o", p, mode.Perm())
 		}
 	}
 	return nil
@@ -304,16 +345,16 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 	backup := ""
 	if st, err := os.Lstat(path); err == nil {
 		if st.Mode()&os.ModeSymlink != 0 {
-			return errf(ExitFailed, "failed", "refusing to replace a symlink")
+			return errf(ExitFailed, "failed", "%s is a symbolic link, and the installer replaces only regular files", path)
 		}
 		prev = "present"
 		prevMode = fmt.Sprintf("%04o", st.Mode().Perm())
 		backup = filepath.Join(j.env.layout().blobDir(), fmt.Sprintf("%d-%s", len(j.file.Records), filepath.Base(path)))
 		if err := copyFile(path, backup, 0o600); err != nil {
-			return err
+			return stepRefusal(err, "cannot keep a copy of %s in %s before replacing it", path, backup)
 		}
 	} else if !os.IsNotExist(err) {
-		return err
+		return readRefusal(err, "cannot look at %s", path)
 	}
 	if err := j.record(Record{
 		Action: "write", Path: path, Prev: prev, PrevMode: prevMode,
@@ -322,12 +363,15 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return stepRefusal(err, "cannot create the directory %s", filepath.Dir(path))
 	}
 	if err := write(); err != nil {
-		return err
+		return stepRefusal(err, "cannot write %s", path)
 	}
-	return os.Chmod(path, mode)
+	if err := os.Chmod(path, mode); err != nil {
+		return stepRefusal(err, "cannot set the mode of %s to %04o", path, mode.Perm())
+	}
+	return nil
 }
 
 // Symlink records the previous target, then points link at target.
@@ -337,12 +381,15 @@ func (j *Journal) Symlink(link, target string) error {
 	if t, err := os.Readlink(link); err == nil {
 		prev = t
 	} else if !os.IsNotExist(err) {
-		return err
+		return readRefusal(err, "cannot read the link %s", link)
 	}
 	if err := j.record(Record{Action: "symlink", Path: link, Prev: prev, Data: target}); err != nil {
 		return err
 	}
-	return fsutil.SwitchSymlink(link, target)
+	if err := fsutil.SwitchSymlink(link, target); err != nil {
+		return stepRefusal(err, "cannot point %s to %s", link, target)
+	}
+	return nil
 }
 
 func (j *Journal) Note(action, path, data, note string) error {
@@ -387,4 +434,21 @@ func parseModeOr(s string, def os.FileMode) os.FileMode {
 		return def
 	}
 	return m
+}
+
+// outsideRefusal says that rollback left path alone because it lies outside
+// the installer's own paths, which rollback never changes (§6.3).
+func outsideRefusal(what, path string) error {
+	return errf(ExitFailed, "failed", "rollback refused to %s %s: it is outside the installer layout", what, path)
+}
+
+// restoreRefusal says why rollback could not put back the earlier file at
+// path from the copy it kept: the copy could not be read, or the file could
+// not be written.
+func restoreRefusal(err error, path, backup string) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) && pe.Path == backup && pe.Op == "open" {
+		return errf(ExitFailed, "failed", "cannot put back the earlier %s: its copy %s could not be read: %s", path, backup, fileWords(err))
+	}
+	return stepRefusal(err, "cannot put back the earlier %s from its copy %s", path, backup)
 }

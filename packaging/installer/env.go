@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -30,6 +31,11 @@ type Env struct {
 	// sets it. Tests leave it false and set Command, so a unit test cannot
 	// change the development host (§6.3).
 	AllowHost bool
+	// DialControl, when set, replaces the network dial of the check that
+	// control's enrollment address answers before install or reenroll
+	// changes the host. Unset, the check dials only when AllowHost is set,
+	// so a unit test reaches no network.
+	DialControl func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 func (e *Env) now() time.Time {

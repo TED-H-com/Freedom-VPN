@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import {
+  answerEndsAction,
   apiClient,
   ApiError,
   buildLoginUrl,
@@ -12,7 +13,7 @@ import {
   readCsrfToken,
   sanitizeReturnTo,
 } from '../index';
-import { PRIMARY_NODE_ID } from '../../mocks/data';
+import { PRIMARY_MEMBER_ID, PRIMARY_NODE_ID } from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 
@@ -224,14 +225,29 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     );
 
     const actionId = `publish:${PRIMARY_NODE_ID}:attempt`;
-    await apiClient.publishNode(PRIMARY_NODE_ID, '"42"', actionId);
-    await apiClient.publishNode(PRIMARY_NODE_ID, '"42"', actionId);
+    await apiClient.publishNode(
+      PRIMARY_NODE_ID,
+      'New exit for members',
+      '"42"',
+      actionId,
+    );
+    await apiClient.publishNode(
+      PRIMARY_NODE_ID,
+      'New exit for members',
+      '"42"',
+      actionId,
+    );
 
     expect(receivedKeys).toHaveLength(2);
     expect(receivedKeys[0]).toBeTruthy();
     expect(receivedKeys[0]).toBe(receivedKeys[1]);
 
-    await apiClient.publishNode(PRIMARY_NODE_ID, '"42"', 'publish:different-action');
+    await apiClient.publishNode(
+      PRIMARY_NODE_ID,
+      'New exit for members',
+      '"42"',
+      'publish:different-action',
+    );
     expect(receivedKeys[2]).not.toBe(receivedKeys[0]);
   });
 
@@ -261,6 +277,7 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     const detail = await apiClient.getNode(PRIMARY_NODE_ID);
     const opInitial = await apiClient.publishNode(
       PRIMARY_NODE_ID,
+      'New exit for members',
       detail.etag ?? undefined,
     );
     expect(opInitial.status).toBe('running');
@@ -316,6 +333,168 @@ describe('src/api (Typed Client, Auth Bootstrap, CSRF, Idempotency, ETag, Operat
     expect(unknownCodeErr.messageForLocale('en')).toContain(
       'This could not be completed',
     );
+  });
+
+  describe('Idempotency-Key for a command without an action id', () => {
+    const grant = {
+      source: 'admin_grant' as const,
+      valid_until: '2027-01-31T00:00:00Z',
+      reason: 'Support case',
+    };
+
+    let operations = 0;
+    function accepted(kind: string): Response {
+      operations += 1;
+      return HttpResponse.json(
+        {
+          operation_id: `00000000-0000-4000-8000-${String(operations).padStart(12, '0')}`,
+          kind,
+          status: 'running',
+          resource: { type: 'member', id: PRIMARY_MEMBER_ID },
+          resource_version: '43',
+          desired_generation: '129',
+          observed_generation: '128',
+          steps: [],
+          error: null,
+          request_id: 'req-idem-implicit',
+          created_at: '2026-10-28T15:00:00Z',
+          updated_at: '2026-10-28T15:00:00Z',
+          completed_at: null,
+        },
+        { status: 202 },
+      );
+    }
+
+    function refused(status: number, code: string): Response {
+      return HttpResponse.json(
+        {
+          error: {
+            code,
+            message: 'Refused for the test.',
+            request_id: `req-${status}`,
+            retryable: status >= 500 || status === 429,
+          },
+        },
+        { status },
+      );
+    }
+
+    // Answers each grant request with the next scripted answer, then accepts.
+    function scriptGrantAnswers(answers: Array<() => Response>): string[] {
+      const keys: string[] = [];
+      server.use(
+        http.post('/api/v1/admin/members/:memberId/grants', ({ request }) => {
+          keys.push(request.headers.get('Idempotency-Key') ?? '');
+          const next = answers.shift();
+          return next ? next() : accepted('member.grant');
+        }),
+      );
+      return keys;
+    }
+
+    it('TestAPI02_EachNewCommandOnARouteGetsItsOwnKey', async () => {
+      const client = new FreedomVpnApiClient();
+      const keys = scriptGrantAnswers([]);
+
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, {
+        ...grant,
+        reason: 'Second support case',
+      });
+      // The same body again is a new grant the operator asked for, not a replay.
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+
+      expect(keys).toHaveLength(3);
+      expect(new Set(keys).size).toBe(3);
+    });
+
+    it('TestAPI02_ARetryAfterNoAnswerReusesTheKey', async () => {
+      const client = new FreedomVpnApiClient();
+      const keys = scriptGrantAnswers([() => HttpResponse.error()]);
+
+      await expect(client.createMemberGrant(PRIMARY_MEMBER_ID, grant)).rejects.toThrow();
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+
+      expect(keys).toHaveLength(3);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    });
+
+    it('TestAPI02_ARetryAfterAServerErrorOrThrottleReusesTheKey', async () => {
+      const client = new FreedomVpnApiClient();
+      const keys = scriptGrantAnswers([
+        () => refused(503, 'DEPENDENCY_UNAVAILABLE'),
+        () => refused(429, 'RATE_LIMITED'),
+      ]);
+
+      await expect(
+        client.createMemberGrant(PRIMARY_MEMBER_ID, grant),
+      ).rejects.toMatchObject({
+        status: 503,
+      });
+      await expect(
+        client.createMemberGrant(PRIMARY_MEMBER_ID, grant),
+      ).rejects.toMatchObject({
+        status: 429,
+      });
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+
+      expect(keys).toHaveLength(4);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).toBe(keys[0]);
+      expect(keys[3]).not.toBe(keys[0]);
+    });
+
+    it('TestAPI02_ARefusalEndsTheCommand', async () => {
+      const client = new FreedomVpnApiClient();
+      const keys = scriptGrantAnswers([
+        () => refused(409, 'IDEMPOTENCY_CONFLICT'),
+        () => refused(422, 'VALIDATION_FAILED'),
+      ]);
+
+      await expect(
+        client.createMemberGrant(PRIMARY_MEMBER_ID, grant),
+      ).rejects.toMatchObject({
+        status: 409,
+      });
+      await expect(
+        client.createMemberGrant(PRIMARY_MEMBER_ID, grant),
+      ).rejects.toMatchObject({
+        status: 422,
+      });
+      await client.createMemberGrant(PRIMARY_MEMBER_ID, grant);
+
+      expect(keys).toHaveLength(3);
+      expect(new Set(keys).size).toBe(3);
+    });
+
+    it('TestAPI02_SuspendThenResumeSendTwoKeys', async () => {
+      const client = new FreedomVpnApiClient();
+      const keys: string[] = [];
+      server.use(
+        http.patch('/api/v1/admin/members/:memberId', ({ request }) => {
+          keys.push(request.headers.get('Idempotency-Key') ?? '');
+          return accepted(keys.length === 1 ? 'member.suspend' : 'member.unsuspend');
+        }),
+      );
+
+      await client.suspendMember(PRIMARY_MEMBER_ID, 'Chargeback review', '"42"');
+      await client.resumeMember(PRIMARY_MEMBER_ID, 'Chargeback review', '"43"');
+
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).not.toBe(keys[0]);
+    });
+
+    it('TestAPI02_AnswersThatEndACommand', () => {
+      for (const status of [200, 201, 202, 204, 400, 401, 403, 404, 409, 412, 422, 428]) {
+        expect(answerEndsAction(status), String(status)).toBe(true);
+      }
+      for (const status of [408, 429, 500, 502, 503, 504]) {
+        expect(answerEndsAction(status), String(status)).toBe(false);
+      }
+    });
   });
 
   it('TestAUTH01_401UnauthorizedTriggersSessionExpiredHandler', async () => {

@@ -26,18 +26,19 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 	if err == nil && path != "" {
 		out, verr := env.output(ctx, "netbird", "version")
 		if verr != nil {
-			return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "netbird version could not be read")
+			return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "%s; %s", netbirdVersionWords(path, out, verr), netbirdKeepWords)
 		}
 		if !netbirdVersionOK(string(out)) {
-			return false, errf(ExitDependency, "NETBIRD_VERSION", "installed netbird is not %s", NetBirdPin)
+			return false, errf(ExitDependency, "NETBIRD_VERSION", "%s; %s", netbirdVersionWords(path, out, nil), netbirdKeepWords)
 		}
 		return false, nil
 	}
-	if _, err := env.look("curl"); err != nil {
-		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "missing tool curl")
-	}
-	if _, err := env.look("gpg"); err != nil {
-		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "missing tool gpg")
+	if missing := missingTools(env, []string{"curl", "gpg"}); len(missing) > 0 {
+		them := "it"
+		if len(missing) > 1 {
+			them = "them"
+		}
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "%s; the installer uses %s to install netbird %s from pkgs.netbird.io", missingToolsWords(missing), them, NetBirdPin)
 	}
 	l := env.layout()
 	if err := j.MkdirAll(filepathDir(l.Keyring), 0o755); err != nil {
@@ -53,11 +54,12 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 	}
 	asc := l.Keyring + ".asc"
 	if err := env.run(ctx, "curl", "-fsSL", "-o", asc, netbirdKeyURL); err != nil {
-		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot fetch the NetBird repository key")
+		_ = os.Remove(asc)
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot fetch the NetBird repository key %s: %s; check that this host can reach pkgs.netbird.io over HTTPS", netbirdKeyURL, childWords("curl", "curl", err))
 	}
 	if err := env.run(ctx, "gpg", "--batch", "--yes", "--dearmor", "-o", l.Keyring, asc); err != nil {
 		_ = os.Remove(asc)
-		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot install the NetBird repository key")
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot write the NetBird repository key to %s: %s", l.Keyring, childWords("gpg --dearmor", "gpg", err))
 	}
 	_ = os.Remove(asc)
 	line := []byte(netbirdListLine(l.Keyring))
@@ -65,19 +67,49 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 		return false, err
 	}
 	if err := env.run(ctx, "apt-get", "update"); err != nil {
-		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "apt-get update failed")
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot read the package lists after adding the NetBird repository in %s: %s", l.AptList, childWords("apt-get update", "apt-get", err))
 	}
 	if err := j.Note("package", "netbird", "netbird", "installed "+NetBirdPin+" from pkgs.netbird.io"); err != nil {
 		return false, err
 	}
 	if err := env.run(ctx, "apt-get", "install", "-y", "--no-install-recommends", "netbird="+NetBirdPin); err != nil {
-		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "apt-get install netbird failed")
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot install netbird %s: %s", NetBirdPin, childWords("apt-get install netbird="+NetBirdPin, "apt-get", err))
 	}
 	out, err := env.output(ctx, "netbird", "version")
 	if err != nil || !netbirdVersionOK(string(out)) {
-		return false, errf(ExitDependency, "NETBIRD_VERSION", "installed netbird is not %s", NetBirdPin)
+		path, lookErr := env.look("netbird")
+		if lookErr != nil {
+			path = ""
+		}
+		return false, errf(ExitDependency, "NETBIRD_VERSION", "after installing netbird %s from pkgs.netbird.io, %s", NetBirdPin, netbirdVersionWords(path, out, err))
 	}
 	return true, nil
+}
+
+// netbirdKeepWords follows a refusal of a netbird the installer found
+// already installed: the installer installs netbird only on a host without
+// it and never replaces one, so a wrong version is the operator's to change.
+const netbirdKeepWords = "the installer installs netbird only on a host without it and does not replace one, so put netbird " + NetBirdPin + " in its place or use a host without netbird"
+
+// netbirdVersionWords says why the netbird at path ("" when the path is
+// not known) does not pass the pin: its version could not be read (err),
+// or it reports another version.
+func netbirdVersionWords(path string, out []byte, err error) string {
+	which := "netbird"
+	if path != "" {
+		which = "the netbird at " + path
+	}
+	if err != nil {
+		return fmt.Sprintf("cannot read the version of %s: %s, and this release needs netbird %s", which, childWords("netbird version", "", err), NetBirdPin)
+	}
+	reported := oneLine(string(out))
+	if len(reported) > 60 {
+		reported = reported[:60] + "..."
+	}
+	if reported == "" {
+		reported = "nothing"
+	}
+	return fmt.Sprintf("%s reports version %s, and this release needs %s", which, plainValue(reported), NetBirdPin)
 }
 
 func netbirdVersionOK(out string) bool {

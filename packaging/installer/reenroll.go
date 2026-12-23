@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
 	"github.com/google/uuid"
@@ -40,7 +43,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if env == nil {
 		env = &Env{}
 	}
-	if err := checkTokenFile(tokenFile); err != nil {
+	if err := checkTokenFile(tokenFile, "--token-file"); err != nil {
 		return nil, err
 	}
 	if err := requireSystemd(env); err != nil {
@@ -48,26 +51,27 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	}
 	l := env.layout()
 	if !identityPresent(l) {
-		return nil, errf(ExitFailed, "failed", "no enrolled identity to retire")
+		return nil, errf(ExitFailed, "failed", "there is no enrolled identity to retire: %s does not exist; install enrolls a node that has none", l.nodeFile())
 	}
 	recorded, err := readFirstboot(l)
 	if err != nil {
 		return nil, err
 	}
-	target := recorded.EnrollURL
+	target, from := recorded.EnrollURL, "the enroll_url recorded in "+l.firstbootFile()
 	if enrollURL != "" {
 		cfg, loadErr := updater.LoadConfig(l.updaterConfig())
 		target, err = enrollOrigin(enrollURL, loadErr == nil && cfg.AllowLoopback)
 		if err != nil {
 			return nil, err
 		}
+		from = "--enroll-url"
+	}
+	if err := reenrollReach(ctx, env, l, target, from); err != nil {
+		return nil, err
 	}
 	lk, err := tryLock(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
-		}
-		return nil, err
+		return nil, lockRefusal(l, err)
 	}
 	released := false
 	release := func() {
@@ -77,19 +81,24 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 		}
 	}
 	defer release()
-	for _, unit := range stopOrder {
-		_ = env.services().Stop(ctx, unit)
+	// A unit that is still running after its stop keeps using the identity,
+	// so reenroll stops there before it moves anything.
+	for i, unit := range stopOrder {
+		stopErr := env.services().Stop(ctx, unit)
+		if state, err := env.services().Active(ctx, unit); err == nil && unitRunning(state) {
+			return nil, reenrollStillRunning(unit, state, stopErr, stopOrder[:i], stopOrder[i+1:])
+		}
 	}
 	stamp := env.now().UTC().Format("20060102T150405Z")
 	dest := filepath.Join(l.RetiredDir, stamp)
 	if err := os.MkdirAll(dest, 0o700); err != nil {
-		return nil, err
+		return nil, retireRefusal(dest, err, nil)
 	}
 	if err := os.Chmod(dest, 0o700); err != nil {
-		return nil, err
+		return nil, retireRefusal(dest, err, nil)
 	}
 	if err := os.Chmod(l.RetiredDir, 0o700); err != nil && !os.IsNotExist(err) {
-		return nil, err
+		return nil, retireRefusal(dest, err, nil)
 	}
 	moved := [][2]string{}
 	move := func(src, dst string) error {
@@ -107,32 +116,27 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	}
 	for _, name := range identityNames {
 		if err := move(filepath.Join(l.IdentityDir, name), filepath.Join(dest, name)); err != nil {
-			restore(moved)
-			return nil, err
+			return nil, retireRefusal(dest, err, moved)
 		}
 	}
 	for _, name := range stateNamesBound {
 		if err := move(filepath.Join(l.StateDir, name), filepath.Join(dest, "state-"+name)); err != nil {
-			restore(moved)
-			return nil, err
+			return nil, retireRefusal(dest, err, moved)
 		}
 	}
 	if err := moveTree(l.NetbirdLib, filepath.Join(dest, "netbird-lib"), &moved); err != nil {
-		restore(moved)
-		return nil, err
+		return nil, retireRefusal(dest, err, moved)
 	}
 	if err := moveTree(l.NetbirdEtc, filepath.Join(dest, "netbird-etc"), &moved); err != nil {
-		restore(moved)
-		return nil, err
+		return nil, retireRefusal(dest, err, moved)
 	}
 	if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
-		restore(moved)
-		return nil, errf(ExitFailed, "failed", "enrollment failed")
+		return nil, errf(ExitFailed, "failed", "enrollment failed: %s; %s; the token file %s was kept", enrollWords(err), putBack(dest, moved), tokenFile)
 	}
 	_ = shredFile(tokenFile)
 	if enrollURL != "" {
 		if err := recordEnrollURL(l, target); err != nil {
-			return nil, err
+			return nil, identityRefusal("%s", AsError(err).Msg)
 		}
 	}
 	if err := refreshUpdaterIdentity(l); err != nil {
@@ -141,7 +145,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	release()
 	for _, unit := range startOrder {
 		if err := env.services().Start(ctx, unit); err != nil {
-			return nil, errf(ExitFailed, "failed", "starting %s failed", unit)
+			return nil, startRefusal(unit, "the node enrolled with its new identity", err)
 		}
 	}
 	baseline, err := seedBaseline(ctx, env)
@@ -158,10 +162,89 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	}, nil
 }
 
-func restore(moved [][2]string) {
+// restore moves the retired files back, newest first. It tries every file
+// and returns the first error, so the caller can say what was left behind.
+func restore(moved [][2]string) error {
+	var first error
 	for i := len(moved) - 1; i >= 0; i-- {
-		_ = os.Rename(moved[i][1], moved[i][0])
+		if err := os.Rename(moved[i][1], moved[i][0]); err != nil && first == nil {
+			first = err
+		}
 	}
+	return first
+}
+
+// putBack moves the retired files back and says whether the old identity is
+// in place after a reenroll stopped. The units were stopped first and stay
+// stopped.
+func putBack(dest string, moved [][2]string) string {
+	const stopped = "the node's services stay stopped until reenroll succeeds or they are started again"
+	if len(moved) == 0 {
+		return "nothing had been moved yet, and " + stopped
+	}
+	if restore(moved) != nil {
+		return "the old identity could not all be put back, and what was not is still under " + dest + "; " + stopped
+	}
+	return "the old identity was put back, and " + stopped
+}
+
+// reenrollStillRunning says which unit did not stop. reenroll stopped
+// before it moved anything, so the node keeps its old identity.
+func reenrollStillRunning(unit, state string, stopErr error, before, after []string) error {
+	why := ""
+	if stopErr != nil {
+		why = "the stop failed: " + unitWords(stopErr) + "; "
+	}
+	left := "did not move the identity, so the node keeps its old identity"
+	if len(after) > 0 {
+		left = "did not stop " + andList(after) + ", and " + left
+	}
+	stayed := ""
+	if len(before) > 0 {
+		stayed = "; " + andList(before) + " stay stopped until reenroll succeeds or they are started again"
+	}
+	return errf(ExitFailed, "failed", "%s is still %s after reenroll asked systemd to stop it; %sreenroll stopped there: it %s%s", unit, state, why, left, stayed)
+}
+
+// retireRefusal says why the identity could not be moved under dest,
+// naming the file or folder of the step that failed, and puts back what
+// was moved.
+func retireRefusal(dest string, err error, moved [][2]string) error {
+	step := ""
+	var le *os.LinkError
+	var pe *fs.PathError
+	switch {
+	case errors.As(err, &le) && le.Old != "":
+		step = le.Old + " could not be moved there: "
+	case errors.As(err, &pe) && pe.Path != "":
+		switch pe.Op {
+		case "mkdir":
+			step = "the folder " + pe.Path + " could not be created: "
+		case "chmod":
+			step = "the mode of " + pe.Path + " could not be set: "
+		case "open", "readdirent", "readdir":
+			step = "the folder " + pe.Path + " could not be read: "
+		default:
+			step = pe.Path + ": "
+		}
+	}
+	return errf(ExitFailed, "failed", "cannot retire the identity into %s: %s%s; %s", dest, step, moveWords(err), putBack(dest, moved))
+}
+
+// moveWords says in plain words why a file could not be moved or a
+// folder made for it.
+func moveWords(err error) string {
+	switch {
+	case errors.Is(err, syscall.EXDEV):
+		return "it is on another file system"
+	case errors.Is(err, syscall.ENOTEMPTY):
+		return "something else is already at that path"
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EROFS),
+		errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR), errors.Is(err, syscall.EEXIST),
+		errors.Is(err, fs.ErrNotExist):
+		return writeWords(err)
+	}
+	return "the move failed"
 }
 
 func moveTree(src, dst string, moved *[][2]string) error {
@@ -189,7 +272,11 @@ func moveTree(src, dst string, moved *[][2]string) error {
 func refreshUpdaterIdentity(l Layout) error {
 	_, err := updater.LoadConfig(l.updaterConfig())
 	if err != nil {
-		return errf(ExitFailed, "failed", "updater config cannot be read")
+		why := "it is not a valid updater configuration; " + l.updaterBin() + " status -config " + l.updaterConfig() + " says which setting is wrong"
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+			why = fileWords(err)
+		}
+		return identityRefusal("cannot read the updater configuration %s: %s", l.updaterConfig(), why)
 	}
 	node, err := readNode(l)
 	if err != nil {
@@ -197,21 +284,21 @@ func refreshUpdaterIdentity(l Layout) error {
 	}
 	id, err := uuid.Parse(node.NodeID)
 	if err != nil {
-		return errf(ExitFailed, "failed", "identity node_id is not a UUID")
+		return errf(ExitFailed, "failed", "the node identity file %s has a node_id that is not a UUID", l.nodeFile())
 	}
 	inc, err := uuid.Parse(node.NodeIncarnationID)
 	if err != nil {
-		return errf(ExitFailed, "failed", "identity incarnation is not a UUID")
+		return errf(ExitFailed, "failed", "the node identity file %s has a node_incarnation_id that is not a UUID", l.nodeFile())
 	}
 	// Preserve the configured fallback (including its absence). LoadConfig
 	// resolves the kernel boot id for runtime use, not for writing to disk.
 	original, err := os.ReadFile(l.updaterConfig())
 	if err != nil {
-		return err
+		return identityRefusal("cannot read the updater configuration %s: %s", l.updaterConfig(), fileWords(err))
 	}
 	var cfg map[string]json.RawMessage
-	if err := json.Unmarshal(original, &cfg); err != nil {
-		return err
+	if err := json.Unmarshal(original, &cfg); err != nil || cfg == nil {
+		return identityRefusal("the updater configuration %s is not a JSON object", l.updaterConfig())
 	}
 	cfg["node_id"], _ = json.Marshal(id)
 	cfg["incarnation_id"], _ = json.Marshal(inc)
@@ -219,5 +306,14 @@ func refreshUpdaterIdentity(l Layout) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(l.updaterConfig(), raw, 0o644)
+	if err := os.WriteFile(l.updaterConfig(), raw, 0o644); err != nil {
+		return identityRefusal("cannot write the updater configuration %s: %s", l.updaterConfig(), writeWords(err))
+	}
+	return nil
+}
+
+// identityRefusal stops after enrollment, before any service starts: the
+// agent holds its new identity and the updater settings do not name it yet.
+func identityRefusal(format string, args ...any) error {
+	return errf(ExitFailed, "failed", "%s; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started", fmt.Sprintf(format, args...))
 }

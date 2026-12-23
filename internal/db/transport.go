@@ -8,6 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// UnverifiedTransportWarning is what a central service says at start, and what
+// its connection check notes, when UnverifiedNetworkTransport reports true.
+const UnverifiedTransportWarning = "database connection can leave this host without verified TLS; for a database on another host use sslmode=verify-full with sslrootcert"
+
 // UnverifiedNetworkTransport reports whether a connection made from dsn can
 // leave this host without TLS that verifies the server's certificate and name.
 // A Unix socket or a loopback host never leaves the host. Any other host needs

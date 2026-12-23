@@ -32,6 +32,10 @@ var (
 	// RevokeOverride run after they commit. The override or its revocation and its
 	// audit event are already recorded; only the member's new evaluation is missing.
 	ErrRecomputeFailed = errors.New("fup: override change recorded, but recomputing the member's fair-use state failed")
+	// ErrNoActiveFairUsePolicy is returned by Compute when no fair_use policy
+	// definition has an active revision, so there are no tiers to place the
+	// member in. Compute has written nothing when it returns it.
+	ErrNoActiveFairUsePolicy = errors.New("fup: no fair_use policy revision is active")
 )
 
 // EnforcedState describes the internal state stored in `fup_member_states.enforced_state`.
@@ -858,6 +862,27 @@ func (e *Engine) GetMemberStatus(ctx context.Context, memberID uuid.UUID, period
 	return adminStatus.MemberStatus, nil
 }
 
+// MemberTierIndex returns the tier index that GetMemberStatus reports for
+// `(memberID, periodID)`, the summary's fair_use_tier_index (§18.1). It is nil
+// when the member has no evaluation for the period yet, and nil in shadow mode,
+// where no tier is applied. It reads only the stored state, without the node
+// acknowledgment query, so member lists can call it once per row.
+// An empty periodID means the current UTC month.
+func (e *Engine) MemberTierIndex(ctx context.Context, memberID uuid.UUID, periodID string) (*int, error) {
+	if periodID == "" {
+		periodID = CurrentUTCMonthPeriodID(time.Now().UTC())
+	}
+	st, _, err := e.loadPreviousState(ctx, memberID, periodID)
+	if err != nil {
+		return nil, err
+	}
+	if st == nil || st.Mode == api.FairUsePayloadModeShadow {
+		return nil, nil
+	}
+	idx := st.EnforcedTierIndex
+	return &idx, nil
+}
+
 // GetAdminMemberStatus returns the admin-visible fair-use status including shadow evaluation
 // details and per-node acknowledgment progress (`"pending on N nodes"` / `"applied on N nodes"`, §11.2, §11.6, FUP03).
 func (e *Engine) GetAdminMemberStatus(ctx context.Context, memberID uuid.UUID, periodID string) (AdminMemberFairUseStatus, error) {
@@ -1528,6 +1553,9 @@ func (r *pgMemberPolicyReader) GetMemberFairUsePolicy(ctx context.Context, membe
 		ORDER BY pd.updated_at DESC
 		LIMIT 1
 	`).Scan(&revID, &rawPayload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MemberPolicyContext{}, ErrNoActiveFairUsePolicy
+	}
 	if err != nil {
 		return MemberPolicyContext{}, fmt.Errorf("fup: query active fair_use policy revision: %w", err)
 	}

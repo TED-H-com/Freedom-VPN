@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodeSettingsDraftFrom, nodeSettingsPatch } from '../nodeSettings';
+import { nodeNamePatch, nodeSettingsDraftFrom, nodeSettingsPatch } from '../nodeSettings';
 
 const GROUP_A = '63575bae-2d23-45c0-ae11-ba6bb9ace34a';
 const GROUP_B = '73575bae-2d23-45c0-ae11-ba6bb9ace34b';
@@ -171,5 +171,83 @@ describe('src/lib/nodeSettings', () => {
         { field: '/notes', reason: 'too_long' },
       ],
     });
+  });
+
+  it('TestNODE01_NameDialogSendsOnlyANewNameOrRegion', () => {
+    const groups = [GROUP_A];
+    expect(
+      nodeNamePatch({ name: 'Exit A', region: 'TW', groupIds: groups }, SAVED),
+    ).toEqual({ patch: {}, problems: [] });
+    expect(
+      nodeNamePatch({ name: '  Exit B ', region: 'TW', groupIds: groups }, SAVED),
+    ).toEqual({ patch: { name: 'Exit B' }, problems: [] });
+    expect(
+      nodeNamePatch({ name: 'Exit A', region: 'JP', groupIds: groups }, SAVED),
+    ).toEqual({ patch: { region: 'JP' }, problems: [] });
+  });
+
+  it('TestNODE01_NameDialogNamesAnUnnamedNode', () => {
+    const unnamed = { name: null, region: null, member_group_ids: [] };
+    expect(nodeNamePatch({ name: '', region: '', groupIds: [] }, unnamed)).toEqual({
+      patch: {},
+      problems: [],
+    });
+    expect(
+      nodeNamePatch(
+        { name: 'Osaka 1', region: 'jp-osaka', groupIds: [GROUP_A] },
+        unnamed,
+      ),
+    ).toEqual({
+      patch: { name: 'Osaka 1', region: 'jp-osaka', member_group_ids: [GROUP_A] },
+      problems: [],
+    });
+  });
+
+  it('TestNODE01_NameDialogSendsTheGroupsOnlyWhenTheyChange', () => {
+    const two = { ...SAVED, member_group_ids: [GROUP_A, 'group-b'] };
+    // The same groups in another order are no change.
+    expect(
+      nodeNamePatch(
+        { name: 'Exit A', region: 'TW', groupIds: ['group-b', GROUP_A] },
+        two,
+      ),
+    ).toEqual({ patch: {}, problems: [] });
+    expect(
+      nodeNamePatch({ name: 'Exit A', region: 'TW', groupIds: [GROUP_A] }, two),
+    ).toEqual({ patch: { member_group_ids: [GROUP_A] }, problems: [] });
+    // Unticking every group is sent as an empty list, never left out.
+    expect(nodeNamePatch({ name: 'Exit A', region: 'TW', groupIds: [] }, SAVED)).toEqual({
+      patch: { member_group_ids: [] },
+      problems: [],
+    });
+  });
+
+  it('TestNODE01_NameDialogCannotClearOrOverfillANameOrRegion', () => {
+    const groups = [GROUP_A];
+    expect(nodeNamePatch({ name: ' ', region: '', groupIds: groups }, SAVED)).toEqual({
+      patch: {},
+      problems: [
+        { field: '/name', reason: 'required' },
+        { field: '/region', reason: 'required' },
+      ],
+    });
+    expect(
+      nodeNamePatch(
+        { name: 'n'.repeat(101), region: 'r'.repeat(65), groupIds: groups },
+        SAVED,
+      ),
+    ).toEqual({
+      patch: {},
+      problems: [
+        { field: '/name', reason: 'too_long' },
+        { field: '/region', reason: 'too_long' },
+      ],
+    });
+    expect(
+      nodeNamePatch(
+        { name: 'n'.repeat(100), region: 'r'.repeat(64), groupIds: groups },
+        SAVED,
+      ).problems,
+    ).toEqual([]);
   });
 });

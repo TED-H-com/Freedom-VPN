@@ -38,24 +38,46 @@ func NewHTTPSFetcher(v *Validator, timeout time.Duration) (*HTTPSFetcher, error)
 	if timeout <= 0 {
 		return nil, errors.New("artifact timeout must be configured")
 	}
+	tr := storageTransport(timeout, net.DefaultResolver.LookupNetIP)
+	return &HTTPSFetcher{validator: v, client: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("storage redirects are forbidden") }}}, nil
+}
+
+// storageLookupError is the storage dialer's refusal when the host name does
+// not resolve.
+type storageLookupError struct{ err error }
+
+func (e storageLookupError) Error() string { return "storage DNS lookup failed" }
+func (e storageLookupError) Unwrap() error { return e.err }
+
+// nonpublicError is the storage dialer's refusal when the host name resolves
+// to an address publicAddress refuses.
+type nonpublicError struct{ addr netip.Addr }
+
+func (e nonpublicError) Error() string { return "storage DNS resolved to a nonpublic address" }
+
+// storageTransport dials release storage the way every download of a
+// release file does: it resolves the host with lookup, refuses the dial
+// when any address is not public, and connects to the first, never through a
+// host proxy and with no connection kept for reuse.
+func storageTransport(timeout time.Duration, lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)) *http.Transport {
 	tr := &http.Transport{TLSHandshakeTimeout: timeout, ResponseHeaderTimeout: timeout, DisableKeepAlives: true}
 	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, e := net.SplitHostPort(address)
 		if e != nil {
 			return nil, e
 		}
-		ips, e := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		ips, e := lookup(ctx, "ip", host)
 		if e != nil || len(ips) == 0 {
-			return nil, errors.New("storage DNS lookup failed")
+			return nil, storageLookupError{err: e}
 		}
 		for _, ip := range ips {
 			if !publicAddress(ip) {
-				return nil, errors.New("storage DNS resolved to a nonpublic address")
+				return nil, nonpublicError{addr: ip}
 			}
 		}
 		return (&net.Dialer{Timeout: timeout}).DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
 	}
-	return &HTTPSFetcher{validator: v, client: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("storage redirects are forbidden") }}}, nil
+	return tr
 }
 func publicAddress(ip netip.Addr) bool {
 	ip = ip.Unmap()

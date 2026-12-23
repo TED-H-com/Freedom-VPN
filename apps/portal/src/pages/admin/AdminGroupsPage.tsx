@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ApiError, apiClient, createUuidV4, type MemberGroup } from '../../api';
+import { Link } from 'react-router-dom';
+import {
+  ApiError,
+  answerEndsAction,
+  apiClient,
+  createUuidV4,
+  type MemberGroup,
+} from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { PageNumber } from '../../components/common/PageNumber';
 import { useI18n } from '../../i18n';
 import { describeFieldError } from '../../lib/fieldErrors';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminGroupsPage(): React.ReactElement {
   const { t } = useI18n();
@@ -86,7 +95,11 @@ export function AdminGroupsPage(): React.ReactElement {
           }
         }
       }
-      setCreateActionId(`create-admin-group:${createUuidV4()}`);
+      // With no answer, or one that may be retried, the key stays so a second
+      // press replays the first request instead of creating the group twice.
+      if (err instanceof ApiError && answerEndsAction(err.status)) {
+        setCreateActionId(`create-admin-group:${createUuidV4()}`);
+      }
     }
   };
 
@@ -94,7 +107,7 @@ export function AdminGroupsPage(): React.ReactElement {
     <div data-testid="admin-groups-page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('admin.groups.title')}</h1>
+          <h1 className="page-title">{t('nav.admin.groups')}</h1>
           <p className="page-subtitle">{t('admin.groups.subtitle')}</p>
         </div>
       </div>
@@ -204,57 +217,68 @@ export function AdminGroupsPage(): React.ReactElement {
       </div>
 
       <div className="card">
-        <div className="table-wrap">
-          <table data-testid="groups-table">
-            <thead>
+        <TableRegion label={t('nav.admin.groups')} testId="groups-table">
+          <thead>
+            <tr>
+              <th>{t('admin.groups.col.code')}</th>
+              <th>{t('admin.groups.col.name')}</th>
+              <th>{t('admin.groups.col.groupId')}</th>
+              <th>{t('admin.groups.col.exitCount')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.length === 0 ? (
               <tr>
-                <th>{t('admin.groups.col.code')}</th>
-                <th>{t('admin.groups.col.name')}</th>
-                <th>{t('admin.groups.col.groupId')}</th>
-                <th>{t('admin.groups.col.exitCount')}</th>
+                <td colSpan={4} className="text-muted">
+                  {t('admin.groups.empty')}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {groups.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="text-muted">
-                    {t('admin.groups.empty')}
+            ) : (
+              groups.map((g) => (
+                <tr
+                  key={g.group_id}
+                  data-testid={`group-row-${g.code}`}
+                  data-group-id={g.group_id}
+                >
+                  <td className="mono" style={{ fontWeight: 700 }}>
+                    {g.code}
+                  </td>
+                  <td>{g.name}</td>
+                  <td className="mono" style={{ fontSize: '0.82rem' }}>
+                    {g.group_id}
+                  </td>
+                  <td>
+                    <span
+                      className="badge badge-info mono"
+                      data-testid={`group-exit-count-${g.code}`}
+                    >
+                      {g.exit_count}
+                    </span>
+                    {/* The node list filters by the groups a node is offered
+                        to, so a group with exits opens the nodes behind them. */}
+                    {g.exit_count > 0 && (
+                      <Link
+                        to={`/admin/nodes?group=${encodeURIComponent(g.group_id)}`}
+                        data-testid={`group-exit-nodes-${g.code}`}
+                        aria-label={t('admin.groups.showNodesFor', { name: g.name })}
+                        style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}
+                      >
+                        {t('admin.groups.showNodes')}
+                      </Link>
+                    )}
                   </td>
                 </tr>
-              ) : (
-                groups.map((g) => (
-                  <tr
-                    key={g.group_id}
-                    data-testid={`group-row-${g.code}`}
-                    data-group-id={g.group_id}
-                  >
-                    <td className="mono" style={{ fontWeight: 700 }}>
-                      {g.code}
-                    </td>
-                    <td>{g.name}</td>
-                    <td className="mono" style={{ fontSize: '0.82rem' }}>
-                      {g.group_id}
-                    </td>
-                    <td>
-                      <span
-                        className="badge badge-info mono"
-                        data-testid={`group-exit-count-${g.code}`}
-                      >
-                        {g.exit_count}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+              ))
+            )}
+          </tbody>
+        </TableRegion>
 
         {(cursorHistory.length > 0 || nextCursor) && (
           <div
             style={{
               display: 'flex',
               justifyContent: 'flex-end',
+              alignItems: 'center',
               gap: '0.5rem',
               marginTop: '1rem',
             }}
@@ -272,6 +296,7 @@ export function AdminGroupsPage(): React.ReactElement {
             >
               {t('common.pagination.prev')}
             </button>
+            <PageNumber pagesBack={cursorHistory.length} testId="groups-page-number" />
             <button
               type="button"
               className="btn btn-secondary"

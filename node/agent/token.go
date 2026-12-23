@@ -8,6 +8,13 @@ import (
 	"strings"
 )
 
+// ErrTokenEmpty is a token file or standard input that holds no token.
+var ErrTokenEmpty = errors.New("agent: enrollment token is empty")
+
+// ErrTokenLines is a token file or standard input with more than one line.
+// The token is one line; the text is never echoed.
+var ErrTokenLines = errors.New("agent: enrollment token holds more than one line")
+
 // ReadToken reads an enrollment token from a file, or from stdin when path
 // is "-". The token is never taken from argv or the environment (§6.1).
 func ReadToken(path string) (string, error) {
@@ -25,8 +32,11 @@ func ReadToken(path string) (string, error) {
 		return "", err
 	}
 	token := strings.TrimSpace(string(b))
-	if token == "" || strings.ContainsAny(token, "\r\n") {
-		return "", errors.New("agent: enrollment token is empty")
+	if token == "" {
+		return "", ErrTokenEmpty
+	}
+	if strings.ContainsAny(token, "\r\n") {
+		return "", ErrTokenLines
 	}
 	return token, nil
 }

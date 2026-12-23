@@ -112,7 +112,8 @@ func TestD089_CheckAfterJournaledSwitch(t *testing.T) {
 		t.Fatalf("current drift hidden: %+v", r)
 	}
 	before = upgradeTrees(t, env.Layout)
-	if _, err := Upgrade(ctx, env, next.Manifest, next.Artifact, next.Trust); err == nil || AsError(err).Code != "installed_state" || upgradeTrees(t, env.Layout) != before {
+	mismatch := "the current release link " + env.Layout.CurrentLink + " points to " + env.Layout.releaseDir(old.ReleaseID) + ", not to the directory of release " + next.ReleaseID
+	if _, err := Upgrade(ctx, env, next.Manifest, next.Artifact, next.Trust); err == nil || AsError(err).Code != "installed_state" || !strings.Contains(err.Error(), mismatch) || upgradeTrees(t, env.Layout) != before {
 		t.Fatalf("upgrade ignored live/journal pointer mismatch: %v", err)
 	}
 	// An unreadable journal must not fall back to the now-matching install record.
@@ -126,7 +127,8 @@ func TestD089_CheckAfterJournaledSwitch(t *testing.T) {
 	if err == nil || !strings.Contains(strings.Join(r.Drifts, ","), "updater_journal") {
 		t.Fatalf("journal drift hidden: %+v", r)
 	}
-	if _, err := Upgrade(ctx, env, next.Manifest, next.Artifact, next.Trust); err == nil || AsError(err).Code != "installed_state" || upgradeTrees(t, env.Layout) != before {
+	unreadable := "fvpn-updater status stopped with exit status "
+	if _, err := Upgrade(ctx, env, next.Manifest, next.Artifact, next.Trust); err == nil || AsError(err).Code != "installed_state" || !strings.Contains(err.Error(), unreadable) || !strings.Contains(err.Error(), " status --journal ") || upgradeTrees(t, env.Layout) != before {
 		t.Fatalf("upgrade ignored unreadable journal: %v", err)
 	}
 	t.Log("real offline seed and journaled switch; current reconciled with unchanged install record; stale pointer and unreadable journal refused")

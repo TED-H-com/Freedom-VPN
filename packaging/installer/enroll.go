@@ -13,11 +13,7 @@ import (
 // enrollOrigin normalizes an enrollment URL with the same rules as the
 // control URL and names the right flag when it is refused.
 func enrollOrigin(raw string, allowLoopback bool) (string, error) {
-	origin, err := controlOrigin(raw, allowLoopback)
-	if err != nil {
-		return "", errf(ExitUsage, "usage", "enroll URL must be an HTTPS origin without credentials, path, query or fragment; loopback requires TEST ONLY --allow-loopback")
-	}
-	return origin, nil
+	return originFlag("--enroll-url", raw, allowLoopback)
 }
 
 // enrollAgent runs fvpn-agent enroll (§6.1). Control serves enrollment on
@@ -32,20 +28,20 @@ func enrollAgent(ctx context.Context, env *Env, l Layout, tokenFile, enrollURL s
 	if enrollURL != "" {
 		raw, err := os.ReadFile(config)
 		if err != nil {
-			return err
+			return errf(ExitFailed, "failed", "cannot read the agent configuration %s: %s", config, fileWords(err))
 		}
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(raw, &fields) != nil || fields == nil {
-			return errf(ExitFailed, "failed", "agent config cannot be read")
+			return errf(ExitFailed, "failed", "the agent configuration %s is not a JSON object", config)
 		}
 		var current string
 		if json.Unmarshal(fields["control_url"], &current) != nil {
-			return errf(ExitFailed, "failed", "agent config has no control_url")
+			return errf(ExitFailed, "failed", "the agent configuration %s has no control_url", config)
 		}
 		if current != enrollURL {
 			dir, err := os.MkdirTemp("", "fvpn-enroll-")
 			if err != nil {
-				return err
+				return errf(ExitFailed, "failed", "cannot make a private temporary folder for the enrollment copy of %s: %s", config, fileWords(err))
 			}
 			defer os.RemoveAll(dir)
 			fields["control_url"], _ = json.Marshal(enrollURL)
@@ -53,10 +49,11 @@ func enrollAgent(ctx context.Context, env *Env, l Layout, tokenFile, enrollURL s
 			if err != nil {
 				return err
 			}
-			config = filepath.Join(dir, "agent-enroll.json")
-			if err := os.WriteFile(config, out, 0o600); err != nil {
-				return err
+			copyPath := filepath.Join(dir, "agent-enroll.json")
+			if err := os.WriteFile(copyPath, out, 0o600); err != nil {
+				return errf(ExitFailed, "failed", "cannot write the enrollment copy of %s: %s", config, fileWords(err))
 			}
+			config = copyPath
 		}
 	}
 	return env.run(ctx, l.agentBin(), "enroll", "-config", config, "-token-file", tokenFile)
@@ -72,19 +69,22 @@ func readFirstboot(l Layout) (firstbootConfig, error) {
 		return cfg, nil
 	}
 	if err != nil {
-		return cfg, err
+		return cfg, errf(ExitFailed, "failed", "cannot read the first-boot settings %s: %s", l.firstbootFile(), fileWords(err))
 	}
 	var got firstbootConfig
 	if json.Unmarshal(raw, &got) != nil {
-		return cfg, errf(ExitFailed, "failed", "first-boot config cannot be read")
+		return cfg, errf(ExitFailed, "failed", "the first-boot settings %s are not valid JSON", l.firstbootFile())
 	}
 	if got.TokenFile != "" {
 		cfg.TokenFile = got.TokenFile
 	}
 	if got.EnrollURL != "" {
+		if problem := originProblem(got.EnrollURL, true); problem != "" {
+			return cfg, errf(ExitFailed, "failed", "the first-boot settings %s have an enroll_url that %s", l.firstbootFile(), problem)
+		}
 		origin, err := controlOrigin(got.EnrollURL, true)
 		if err != nil {
-			return cfg, errf(ExitFailed, "failed", "first-boot config has an invalid enroll_url")
+			return cfg, err
 		}
 		cfg.EnrollURL = origin
 	}
@@ -107,7 +107,10 @@ func recordEnrollURL(l Layout, enrollURL string) error {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(l.firstbootFile()), 0o755); err != nil {
-		return err
+		return stepRefusal(err, "cannot create the directory %s", filepath.Dir(l.firstbootFile()))
 	}
-	return fsutil.WriteFileAtomic(l.firstbootFile(), raw, 0o644)
+	if err := fsutil.WriteFileAtomic(l.firstbootFile(), raw, 0o644); err != nil {
+		return stepRefusal(err, "cannot write the first-boot settings %s", l.firstbootFile())
+	}
+	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -315,5 +316,55 @@ func TestRunUsageAndErrors(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatal("NetBird read after a database error")
+	}
+}
+
+// TestRunHelp proves -h asks for the usage without opening the configuration
+// or writing anything; main prints the usage on stderr and exits 0.
+func TestRunHelp(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"-help"}, {"-config", "control.json", "-h"}} {
+		var out bytes.Buffer
+		opened := false
+		open := func(context.Context, string, bool) (source, func(), error) {
+			opened = true
+			return nil, nil, errors.New("TEST ONLY opened")
+		}
+		if err := run(context.Background(), args, &out, open); !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("args %v: err = %v, want flag.ErrHelp", args, err)
+		}
+		if opened || out.Len() != 0 {
+			t.Fatalf("args %v: opened %v, output %q", args, opened, out.String())
+		}
+	}
+}
+
+// TestRunSaysWhyNetBirdRefused proves the line main prints says in words what
+// NetBird answered after the step that asked, and keeps the exit statuses.
+func TestRunSaysWhyNetBirdRefused(t *testing.T) {
+	var out, stderr bytes.Buffer
+	err := run(context.Background(), []string{"-config", "control.json"}, &out, openFake(fakeSource{invErr: &netbird.Error{Kind: netbird.Unauthorized, Status: 401}}))
+	want := "fvpn-netbird-inventory: read NetBird peers and routes: NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)\n"
+	if code := finish(&stderr, err); code != 1 || stderr.String() != want {
+		t.Fatalf("exit %d, stderr %q, want 1 and %q", code, stderr.String(), want)
+	}
+	stderr.Reset()
+	err = run(context.Background(), []string{"-config", "control.json"}, &out, openFake(fakeSource{invErr: &netbird.Error{Kind: netbird.Upstream, Status: 503}}))
+	if code := finish(&stderr, err); code != 1 || !strings.HasSuffix(stderr.String(), "read NetBird peers and routes: the NetBird management server answered with an error of its own; its log says why (upstream, HTTP 503)\n") {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	for _, tc := range []struct {
+		err    error
+		code   int
+		stderr string
+	}{
+		{nil, 0, ""},
+		{flag.ErrHelp, 0, usage + "\n"},
+		{usageError{"-config is required"}, 2, "fvpn-netbird-inventory: -config is required\n" + usage + "\n"},
+		{errFindings, 3, "fvpn-netbird-inventory: at least one peer or route is marked withdraw\n"},
+	} {
+		stderr.Reset()
+		if code := finish(&stderr, tc.err); code != tc.code || stderr.String() != tc.stderr {
+			t.Fatalf("%v: exit %d, stderr %q, want %d and %q", tc.err, code, stderr.String(), tc.code, tc.stderr)
+		}
 	}
 }

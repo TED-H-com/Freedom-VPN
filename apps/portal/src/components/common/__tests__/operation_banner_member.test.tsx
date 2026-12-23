@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { OperationResource } from '../../../api';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '../../../i18n';
@@ -44,10 +44,14 @@ function memberRevoke(
   return op;
 }
 
-function renderBanner(op: OperationResource, scope: 'admin' | 'member') {
+function renderBanner(
+  op: OperationResource,
+  scope: 'admin' | 'member',
+  supportEmail?: string | null,
+) {
   return render(
     <I18nProvider>
-      <OperationBanner operation={op} scope={scope} />
+      <OperationBanner operation={op} scope={scope} supportEmail={supportEmail} />
     </I18nProvider>,
   );
 }
@@ -98,7 +102,7 @@ describe('TestMEM01_MemberProgressPanelUsesPlainWords', () => {
     ['superseded', 'A newer request replaced this one.'],
     [
       'failed',
-      'This change could not be completed. Try again, and if it still fails, contact support with the reference below.',
+      'This change could not be completed. Try again, and if it still fails, ask for help and give the reference below.',
     ],
   ] as const)('shows an English member headline for %s', (status, headline) => {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
@@ -122,7 +126,47 @@ describe('TestMEM01_MemberProgressPanelUsesPlainWords', () => {
     expect(screen.getByTestId('op-step-nodes')).toHaveTextContent(
       'NODE_NOT_SERVICEABLE: member_forwarding_unconfirmed (lease_unconfirmed)',
     );
-    expect(screen.getByTestId('op-step-nodes')).toHaveTextContent('failed');
+    expect(screen.getByTestId('op-step-nodes')).toHaveTextContent('未完成');
+    expect(screen.getByTestId('op-step-nodes')).toHaveTextContent('已更新出口節點');
     expect(screen.queryByTestId('operation-reference')).toBeNull();
+  });
+});
+
+describe('TestMEM01_AFailedMemberChangeSaysWhereToGetHelp', () => {
+  it('names the operator address as a mail link when the change failed', () => {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+    renderBanner(memberRevoke('failed', 'failed'), 'member', 'help@vpn.example.net');
+    const support = screen.getByTestId('operation-support');
+    expect(support.textContent).toBe('For help, write to help@vpn.example.net.');
+    expect(within(support).getByRole('link')).toHaveAttribute(
+      'href',
+      'mailto:help@vpn.example.net',
+    );
+  });
+
+  it('names the team that runs the service when there is no address', () => {
+    for (const supportEmail of [null, undefined]) {
+      renderBanner(memberRevoke('failed', 'failed'), 'member', supportEmail);
+      const support = screen.getByTestId('operation-support');
+      expect(support.textContent).toBe('如需協助，請洽詢營運此服務的團隊。');
+      expect(within(support).queryByRole('link')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it.each([
+    'pending',
+    'running',
+    'succeeded',
+    'partially_succeeded',
+    'superseded',
+  ] as const)('adds no help line while a member change is %s', (status) => {
+    renderBanner(memberRevoke(status, 'pending'), 'member', 'help@vpn.example.net');
+    expect(screen.queryByTestId('operation-support')).toBeNull();
+  });
+
+  it('adds no help line to the admin panel', () => {
+    renderBanner(memberRevoke('failed', 'failed'), 'admin', 'help@vpn.example.net');
+    expect(screen.queryByTestId('operation-support')).toBeNull();
   });
 });
