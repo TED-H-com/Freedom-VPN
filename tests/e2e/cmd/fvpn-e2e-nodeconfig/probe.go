@@ -66,6 +66,7 @@ func probeClient() error {
 
 type probeWindow struct {
 	Complete            bool    `json:"complete"`
+	GrantAtStop         bool    `json:"grant_at_stop"`
 	Samples             int     `json:"samples"`
 	GrantSamples        int     `json:"grant_samples"`
 	SourceElements      int     `json:"source_elements"`
@@ -175,6 +176,15 @@ func (w *probeWindow) observe(raw []byte, m enforce.Model) {
 	}
 }
 
+func (w *probeWindow) finish(raw []byte, model enforce.Model) {
+	samples := w.Samples
+	w.observe(raw, model)
+	w.Complete = w.Complete && !w.invalid && samples < w.Samples
+	// Only the stop-time listing can prove a surviving grant. A previous
+	// sample's retained element counts are insufficient if this read failed.
+	w.GrantAtStop = model.Probe != nil && enforce.VerifyBaseline(raw, model) == nil
+}
+
 func probeWatch() error {
 	model, err := probeWatchModel()
 	if err != nil {
@@ -185,13 +195,15 @@ func probeWatch() error {
 	for time.Now().Before(until) {
 		_, stopErr := os.Stat("/var/lib/vpn-node/e2e/probe-stop")
 		raw, err := exec.Command("nft", "-j", "list", "table", "inet", "fvpn").Output()
-		samples := out.Samples
+		if stopErr == nil {
+			if err != nil {
+				raw = nil
+			}
+			out.finish(raw, model)
+			return json.NewEncoder(os.Stdout).Encode(out)
+		}
 		if err == nil {
 			out.observe(raw, model)
-		}
-		if stopErr == nil {
-			out.Complete = out.Complete && !out.invalid && samples < out.Samples
-			return json.NewEncoder(os.Stdout).Encode(out)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

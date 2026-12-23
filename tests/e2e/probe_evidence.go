@@ -2,7 +2,8 @@ package e2e
 
 import "encoding/json"
 
-// Only a complete observation can contradict a successful journal entry.
+// A verified grant at stop contradicts success even without a complete
+// measurement window. Other contradictions require complete observations.
 // Required measurements are pointers so a missing field never becomes zero.
 func assessProbe(peer, window, receipt []byte, id, snat string) (key, reason string) {
 	var p struct {
@@ -10,24 +11,28 @@ func assessProbe(peer, window, receipt []byte, id, snat string) (key, reason str
 		Replies *uint64 `json:"authenticated_udp_replies"`
 	}
 	var w struct {
-		Complete bool     `json:"complete"`
-		Grant    int      `json:"grant_samples"`
-		Timeout  *float64 `json:"max_timeout_seconds"`
-		Up       *uint64  `json:"probe_up_bytes"`
-		Down     *uint64  `json:"probe_down_bytes"`
-		Before   *uint64  `json:"member_bytes_before"`
-		After    *uint64  `json:"member_bytes_after"`
-		Elements *uint64  `json:"elements_after"`
+		Complete    bool     `json:"complete"`
+		GrantAtStop bool     `json:"grant_at_stop"`
+		Grant       int      `json:"grant_samples"`
+		Timeout     *float64 `json:"max_timeout_seconds"`
+		Up          *uint64  `json:"probe_up_bytes"`
+		Down        *uint64  `json:"probe_down_bytes"`
+		Before      *uint64  `json:"member_bytes_before"`
+		After       *uint64  `json:"member_bytes_after"`
+		Elements    *uint64  `json:"elements_after"`
 	}
 	var a struct {
 		ID       string  `json:"probe_id"`
 		Requests *uint64 `json:"requests"`
 		Source   *string `json:"source_address"`
 	}
+	windowErr := json.Unmarshal(window, &w)
 	switch {
+	case windowErr == nil && w.GrantAtStop:
+		return "probe_contradiction", "Verified probe grant still present at stop"
 	case json.Unmarshal(peer, &p) != nil || p.Writes <= 0 || p.Replies == nil:
 		return "blocker", "No usable probe client write and reply measurements"
-	case json.Unmarshal(window, &w) != nil || !w.Complete || w.Grant <= 0 || w.Timeout == nil ||
+	case windowErr != nil || !w.Complete || w.Grant <= 0 || w.Timeout == nil ||
 		w.Up == nil || w.Down == nil || w.Before == nil || w.After == nil || w.Elements == nil:
 		return "blocker", "Incomplete nft observation before, during or after the probe grant"
 	case json.Unmarshal(receipt, &a) != nil || a.ID != id || a.Requests == nil || a.Source == nil || snat == "":

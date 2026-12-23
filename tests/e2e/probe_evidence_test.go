@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestAT25_LiveGrantAtStopContradictsSuccess(t *testing.T) {
+	for _, tc := range []struct{ window, want string }{
+		{`{"complete":false,"grant_at_stop":true,"grant_samples":1,"elements_after":2}`, "probe_contradiction"},
+		{`{"complete":false,"grant_at_stop":false,"grant_samples":1,"elements_after":2}`, "blocker"},
+		{`{"complete":false,"grant_samples":1,"elements_after":2}`, "blocker"},
+		{`{"complete":false,"grant_at_stop":true`, "blocker"},
+	} {
+		for _, peer := range []string{"", `{"successful_writes":1,"authenticated_udp_replies":1}`} {
+			got, why := assessProbe([]byte(peer), []byte(tc.window), nil, "", "")
+			if got != tc.want || why == "" {
+				t.Errorf("window %s peer %q: %q %q, want %q", tc.window, peer, got, why, tc.want)
+			}
+		}
+	}
+}
+
 func TestAT25_ProbeEvidenceDistinguishesZeroFromUnavailable(t *testing.T) {
 	const peer = `{"successful_writes":2623,"authenticated_udp_replies":26}`
 	const window = `{"complete":true,"grant_samples":3,"max_timeout_seconds":40,"probe_up_bytes":2002,"probe_down_bytes":2002,"member_bytes_before":43240,"member_bytes_after":43240,"elements_after":0}`

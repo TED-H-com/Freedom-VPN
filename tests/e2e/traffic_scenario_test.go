@@ -34,17 +34,15 @@ func (r *runner) readAdmission(ctx context.Context) (admission, bool) {
 	if err != nil {
 		return admission{}, false
 	}
-	return deviceAdmission(raw, beat, r.usageDevice, source, time.Now())
+	a, admitted := deviceAdmission(raw, beat, r.usageDevice, source, time.Now())
+	a.heartbeat = strings.TrimSpace(string(beat))
+	return a, admitted
 }
 
 func (r *runner) tracedFetch(ctx context.Context, note func(string, string), selectExit func(context.Context, func(string, string)) bool) flowOutcome {
 	r.trafficOwner = "w2-agent-core: no stable device admission with a current serving heartbeat"
 	ready, stopReady := context.WithTimeout(ctx, 90*time.Second)
 	defer stopReady()
-	defer func() {
-		heartbeat, _ := r.lab.dockerContext(ready, r.lab.node, "cat", "/run/vpn-node/heartbeat")
-		note("heartbeat", strings.TrimSpace(string(heartbeat)))
-	}()
 	pollStarted := time.Now()
 	note("admission_poll_started_at", pollStarted.UTC().Format(time.RFC3339Nano))
 	var selectOnce func() bool
@@ -52,9 +50,10 @@ func (r *runner) tracedFetch(ctx context.Context, note func(string, string), sel
 	if selectExit != nil {
 		selectOnce = func() bool { selectionFailed = !selectExit(ready, note); return !selectionFailed }
 	}
-	result := pollAdmission(ready, time.Second, r.readAdmission, selectOnce, func(a admission) preparedFlow {
+	result, heartbeat := pollAdmission(ready, time.Second, r.readAdmission, selectOnce, func(a admission) preparedFlow {
 		return r.prepareFetch(ready, note, a)
 	})
+	note("heartbeat", heartbeat)
 	if selectionFailed && result == flowFailed {
 		r.trafficOwner = "w3-devstack-e2e: native client exit selection failed under stable admission"
 		note("error", r.trafficOwner)

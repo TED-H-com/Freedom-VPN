@@ -660,7 +660,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 			return
 		}
 		stopProbeWatch = func(txn string) string {
-			writeErr := os.WriteFile(stopPath, []byte(txn+"\n"), 0o600)
+			writeErr := writeProbeStop(stopPath, txn)
 			watchErr := watch.Wait()
 			_ = os.Remove(stopPath)
 			value := strings.TrimSpace(issuedOut.String())
@@ -1053,6 +1053,10 @@ func recPathNote(rec *Record) func(string, string) {
 	return func(name, detail string) {
 		rec.Observations = append(rec.Observations, Observation{Name: name, Detail: detail})
 	}
+}
+
+func writeProbeStop(path, txn string) error {
+	return writeAtomic(path, []byte(txn+"\n"))
 }
 
 func writeAtomic(path string, b []byte) error {

@@ -110,6 +110,9 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 	}()
 	transitionRaw, _ := r.lab.docker(r.lab.node, "nft", "-j", "list", "table", "inet", "fvpn")
 	transitionState, _ := enforce.ParseState(transitionRaw)
+	// After the prerequisites, revocation and both subsequent flows are
+	// required results. Missing evidence can no longer block the row.
+	rec.Status = StatusFail
 	start := time.Now().UTC()
 	resp, err := s.Call(ctx, member, "DELETE", "/api/v1/member/devices/"+peer.DeviceID.String(), nil, map[string]string{"Idempotency-Key": uuid.NewString()})
 	note("delete", httpDetail(resp, err))
@@ -254,20 +257,13 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 	note("member_accept_after_replacement", itoa(r.lab.forwardChain().MemberAccept))
 	// Injected frames are the strict post-withdrawal proof. A missing inject
 	// or a counter/capture contradiction is a failure, not a blocked gap.
-	if !injectOK {
-		rec.Status = StatusFail
+	if !injectOK || !revokedProof || !admittedProof || !same {
 		return
 	}
-	if revokedProof && admittedProof && same && sibling != flowFailed && replacementFlow != flowFailed {
-		if sibling == admissionLost || replacementFlow == admissionLost {
-			rec.Status = StatusBlocked
-			note("blocker", "Device admission missing for sibling or replacement after revocation")
-			return
-		}
-		rec.Status = StatusPass
-		return
+	rec.Status = postRevocationFlows(sibling, replacementFlow)
+	if sibling == admissionLost || replacementFlow == admissionLost {
+		note("error", "Device admission missing for sibling or replacement after revocation")
 	}
-	rec.Status = StatusFail
 }
 
 func (r *runner) proveRevokedIngress(ctx context.Context, note func(string, string), revokedSource string, revokedDevice uuid.UUID) (revokedOK, admittedOK, ran bool) {

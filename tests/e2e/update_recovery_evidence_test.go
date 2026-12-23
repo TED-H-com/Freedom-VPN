@@ -95,6 +95,29 @@ func TestSEC02_RecoveryContextAllowlistAndHistoricalBinding(t *testing.T) {
 	}
 }
 
+func TestSEC02_RecoveryContextSkipsTestOnlyNotices(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	end := start.Add(time.Second)
+	for _, tc := range []struct {
+		line      string
+		malformed int
+	}{
+		{"TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.", 0},
+		{"TEST ONLY. another notice", 0},
+		{"unexpected TEST ONLY. text", 1},
+	} {
+		raw := recoveryServiceLog(t, "agent", start, "apply", slog.String("err", "TC_FOREIGN_FILTER"))
+		raw = append(raw, tc.line+"\n"...)
+		raw = append(raw, recoveryServiceLog(t, "agent", end, "baseline write", slog.String("writer", "agent"), slog.String("phase", "end"))...)
+		out := projectRecoveryContext(uuid.NewString(), recoveryTestCommit, start, end, true, true,
+			map[string]recoveryInput{"agent": {Data: raw, Available: true}})
+		s := out.Streams["agent"]
+		if s.Malformed != tc.malformed || len(s.Records) != 2 || s.Records[0]["event"] != "apply" || s.Records[1]["event"] != "baseline write" {
+			t.Errorf("line %q: %+v", tc.line, s)
+		}
+	}
+}
+
 func TestSEC02_RecoveryContextTextHandlerQuotedFields(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	boot := uuid.NewString()

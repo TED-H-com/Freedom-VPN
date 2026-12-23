@@ -125,6 +125,24 @@ func TestAT25_ProbeWindowBracketsOnlyWithdrawnMembers(t *testing.T) {
 		return []byte(strings.Replace(body, `"nftables":[`, fmt.Sprintf(`"nftables":[{"counter":{"table":"fvpn","name":"u_test","bytes":%d}},`, member), 1))
 	}
 	serving := `{"nftables":[{"set":{"table":"fvpn","name":"allowed_v4","flags":["timeout"]}},{"rule":{"table":"fvpn","chain":"forward","expr":[{"accept":null}]}}]}`
+	t.Run("final grant", func(t *testing.T) {
+		for _, tc := range []struct {
+			final []byte
+			live  bool
+		}{
+			{raw, true},
+			{nil, false},
+			{[]byte(strings.Replace(string(raw), `"tcp",80`, `"tcp",81`, 1)), false},
+		} {
+			var w probeWindow
+			w.observe([]byte(serving), model)
+			w.observe(raw, model)
+			w.finish(tc.final, model)
+			if w.Complete || w.GrantAtStop != tc.live {
+				t.Fatalf("final grant want %v, window %+v", tc.live, w)
+			}
+		}
+	})
 	for _, tc := range []struct {
 		name, grant, removed string
 		after                int
@@ -142,8 +160,8 @@ func TestAT25_ProbeWindowBracketsOnlyWithdrawnMembers(t *testing.T) {
 			w.observe(traffic(serving, 5), model)
 			w.observe(traffic(tc.grant, 55), model)
 			w.observe(traffic(tc.removed, tc.after), model)
-			w.observe(traffic(serving, 94), model)
-			if w.Complete != tc.complete || (tc.complete && (w.MemberBefore != 55 || w.MemberAfter != uint64(tc.after) || w.Up != 10 || w.Down != 20)) {
+			w.finish(traffic(serving, 94), model)
+			if w.GrantAtStop || w.Complete != tc.complete || (tc.complete && (w.MemberBefore != 55 || w.MemberAfter != uint64(tc.after) || w.Up != 10 || w.Down != 20)) {
 				t.Fatalf("window %+v", w)
 			}
 		})

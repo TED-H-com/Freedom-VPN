@@ -186,9 +186,17 @@ func (r *probeFixture) startProbeCapture(ctx context.Context, note func(string, 
 		origin, originErr := r.originProbe(ctx, "GET", id)
 		note("probe_origin_receipt", origin)
 		ok := false
-		if pe != nil || we != nil || originErr != nil {
-			note("blocker", "Probe client, nft observer or origin read failed")
+		if we != nil {
+			note("blocker", "Probe nft observer failed")
 		} else {
+			// A live grant at stop is conclusive even if the peer or origin
+			// failed. Never use partial output from either failed read.
+			if pe != nil {
+				peerOut.Reset()
+			}
+			if originErr != nil {
+				origin = ""
+			}
 			key, reason := assessProbe(peerOut.Bytes(), watchOut.Bytes(), []byte(origin), id, r.targetSNAT())
 			ok = key == ""
 			if !ok {

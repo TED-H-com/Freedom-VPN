@@ -15,6 +15,7 @@ import (
 )
 
 type admission struct {
+	heartbeat        string
 	source           netip.Addr
 	generation       uint64
 	upload, download uint64
@@ -157,6 +158,13 @@ func (outcome flowOutcome) status() Status {
 	}
 }
 
+func postRevocationFlows(sibling, replacement flowOutcome) Status {
+	if sibling == flowPassed && replacement == flowPassed {
+		return StatusPass
+	}
+	return StatusFail
+}
+
 type preparedFlow struct {
 	// A nil send means preparation failed. Recheck policy before deciding
 	// whether that failure was under stable admission.
@@ -189,24 +197,34 @@ func (f fetchEvidence) confirm(ctx context.Context, id string, before uint64, no
 }
 
 // Only a lost precondition can restart preparation. Never retry a sent request.
-func pollAdmission(ctx context.Context, interval time.Duration, read func(context.Context) (admission, bool), selectExit func() bool, prepare func(admission) preparedFlow) flowOutcome {
+func pollAdmission(ctx context.Context, interval time.Duration, read func(context.Context) (admission, bool), selectExit func() bool, prepare func(admission) preparedFlow) (flowOutcome, string) {
+	// A closed policy can still supply a heartbeat. Keep the last one
+	// even if the deadline interrupts a subsequent read.
+	var heartbeat string
+	sample := func() (admission, bool) {
+		a, ok := read(ctx)
+		if a.heartbeat != "" {
+			heartbeat = a.heartbeat
+		}
+		return a, ok
+	}
 	for ctx.Err() == nil {
-		if a, ok := read(ctx); ok && ctx.Err() == nil {
+		if a, ok := sample(); ok && ctx.Err() == nil {
 			var flow preparedFlow
 			// Paused clients already have their exit. Never try to select it.
 			if selectExit == nil || selectExit() {
 				selectExit = nil
 				flow = prepare(a)
 			}
-			current, ok := read(ctx)
+			current, ok := sample()
 			if ok && a.samePolicy(current) && ctx.Err() == nil {
 				if flow.finish != nil {
 					defer flow.finish(true)
 				}
 				if flow.send != nil && flow.send(current) {
-					return flowPassed
+					return flowPassed, heartbeat
 				}
-				return flowFailed
+				return flowFailed, heartbeat
 			}
 			if flow.finish != nil {
 				flow.finish(false)
@@ -214,11 +232,11 @@ func pollAdmission(ctx context.Context, interval time.Duration, read func(contex
 		}
 		select {
 		case <-ctx.Done():
-			return admissionLost
+			return admissionLost, heartbeat
 		case <-time.After(interval):
 		}
 	}
-	return admissionLost
+	return admissionLost, heartbeat
 }
 
 func readyForControlStop(first, last admission, tcpLive, udpLive bool) bool {

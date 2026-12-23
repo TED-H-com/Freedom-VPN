@@ -75,7 +75,7 @@ func TestAT29_ClosedRecoveryIsNotAdmission(t *testing.T) {
 		// The single request can run only on the second released snapshot.
 		polls, prepared, sent, faults := 0, 0, 0, 0
 		snapshots := [][]byte{closed, guarded, open, guarded, open, open}
-		got := pollAdmission(ctx, 0, func(context.Context) (admission, bool) {
+		got, _ := pollAdmission(ctx, 0, func(context.Context) (admission, bool) {
 			if polls == len(snapshots) {
 				cancel()
 				return admission{}, false
@@ -109,6 +109,53 @@ func TestAT29_ClosedRecoveryIsNotAdmission(t *testing.T) {
 	}
 }
 
+func TestAT02_RevocationRequiresBothPostFlows(t *testing.T) {
+	if admissionLost.status() != StatusBlocked {
+		t.Fatal("missing prerequisite before revocation must stay blocked")
+	}
+	for _, tc := range []struct {
+		sibling, replacement flowOutcome
+		want                 Status
+	}{
+		{flowPassed, flowPassed, StatusPass},
+		{admissionLost, flowPassed, StatusFail},
+		{flowPassed, admissionLost, StatusFail},
+		{admissionLost, admissionLost, StatusFail},
+		{flowFailed, flowPassed, StatusFail},
+		{flowPassed, flowFailed, StatusFail},
+	} {
+		if got := postRevocationFlows(tc.sibling, tc.replacement); got != tc.want {
+			t.Errorf("sibling=%v replacement=%v got %s want %s", tc.sibling, tc.replacement, got, tc.want)
+		}
+	}
+}
+
+func TestAT29_AdmissionTimeoutRetainsLatestHeartbeat(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reads := 0
+	result, beat := pollAdmission(ctx, 0, func(context.Context) (admission, bool) {
+		reads++
+		switch reads {
+		case 1:
+			return admission{heartbeat: "generation 102"}, false
+		case 2:
+			return admission{generation: 104, heartbeat: "generation 104"}, true
+		case 3:
+			// The final admission check reads a newer closed policy.
+			return admission{heartbeat: "generation 105"}, false
+		case 4:
+			cancel() // The last read failed at the polling deadline.
+		default:
+			t.Fatal("extra heartbeat read after cancellation")
+		}
+		return admission{}, false
+	}, nil, func(admission) preparedFlow { return preparedFlow{} })
+	if result != admissionLost || beat != "generation 105" || reads != 4 {
+		t.Fatalf("outcome %v heartbeat %q reads %d", result, beat, reads)
+	}
+}
+
 func TestAT29_FetchPreparationOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		name                                                           string
@@ -139,7 +186,7 @@ func TestAT29_FetchPreparationOutcomes(t *testing.T) {
 				}
 				return admission{generation: gen}, true
 			}
-			outcome := pollAdmission(t.Context(), 0, read, selectExit, func(admission) preparedFlow {
+			outcome, _ := pollAdmission(t.Context(), 0, read, selectExit, func(admission) preparedFlow {
 				prepared++
 				if tc.prepareFailure && prepared == 1 {
 					return preparedFlow{}
@@ -161,7 +208,7 @@ func TestAT29_FetchPreparationOutcomes(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if pollAdmission(ctx, 0, nil, nil, nil).status() != StatusBlocked {
+	if outcome, _ := pollAdmission(ctx, 0, nil, nil, nil); outcome.status() != StatusBlocked {
 		t.Fatal("missing admission became a failed request")
 	}
 }
@@ -186,7 +233,7 @@ func TestAT29_LateAdmissionCollectsEvidenceBeforeCaptures(t *testing.T) {
 			return "192.0.2.1"
 		},
 	}
-	got := pollAdmission(ctx, 0, read, nil, func(admission) preparedFlow {
+	got, _ := pollAdmission(ctx, 0, read, nil, func(admission) preparedFlow {
 		return preparedFlow{send: func(current admission) bool {
 			if current.upload != 2 || ctx.Err() != nil {
 				t.Fatal("missing final byte sample or expired evidence context")
