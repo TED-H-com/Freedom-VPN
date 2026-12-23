@@ -29,6 +29,9 @@ export type MockPersona =
 interface SessionContextValue {
   session: AuthSession | null;
   isLoading: boolean;
+  /** Why the sign-in check failed, when it got no usable answer. */
+  sessionError: unknown;
+  retrySession: () => void;
   sessionExpired: boolean;
   persona: MockPersona;
   switchPersona: (next: MockPersona) => Promise<void>;
@@ -64,6 +67,11 @@ export function SessionProvider({
     queryFn: () => apiClient.getSession(),
     retry: false,
   });
+
+  const refetchSession = sessionQuery.refetch;
+  const retrySession = useCallback(() => {
+    void refetchSession();
+  }, [refetchSession]);
 
   const switchPersona = useCallback(
     async (next: MockPersona) => {
@@ -124,6 +132,8 @@ export function SessionProvider({
       value={{
         session: sessionQuery.data ?? null,
         isLoading: sessionQuery.isLoading,
+        sessionError: sessionQuery.error,
+        retrySession,
         sessionExpired,
         persona,
         switchPersona,
@@ -137,6 +147,11 @@ export function SessionProvider({
       {children}
     </SessionContext.Provider>
   );
+}
+
+/** The session, or null outside a SessionProvider (a component rendered alone). */
+export function useOptionalSession(): SessionContextValue | null {
+  return useContext(SessionContext);
 }
 
 export function useSession(): SessionContextValue {

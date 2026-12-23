@@ -30,6 +30,17 @@ type Services struct {
 	// Connection is what GET /member/me reports as connection: the NetBird
 	// management address and the operator's member contact. Nil omits it.
 	Connection *api.MemberConnection
+	// FairUse reports the tier the fair-use policy applies to a member, which
+	// the admin member list and member page show as usage.fair_use_tier_index.
+	// Nil reports no tier for every member.
+	FairUse FairUseTiers
+}
+
+// FairUseTiers reads the fair-use tier applied to a member for a UTC month
+// (YYYY-MM): nil when none is applied, as in shadow mode or before the member's
+// first evaluation. *fup.Engine implements it.
+type FairUseTiers interface {
+	MemberTierIndex(ctx context.Context, memberID uuid.UUID, periodID string) (*int, error)
 }
 type contextKey struct{}
 type requestContext struct {

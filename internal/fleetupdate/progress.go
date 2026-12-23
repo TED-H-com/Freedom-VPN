@@ -123,7 +123,23 @@ func recomputeAll(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (s *Service) GetBatch(ctx context.Context, id uuid.UUID, cursor string, limit int) (api.UpdateBatch, error) {
+	return s.GetBatchInState(ctx, id, cursor, limit, "")
+}
+
+// GetBatchInState is GetBatch with the contract's target_state filter: a
+// non-empty state returns only the targets whose reported state is exactly
+// that state (the row's own state, not the folded count bucket). Paging still
+// follows target IDs, and the counts still describe the whole batch.
+func (s *Service) GetBatchInState(ctx context.Context, id uuid.UUID, cursor string, limit int, state api.UpdateJobState) (api.UpdateBatch, error) {
 	var b api.UpdateBatch
+	var stateFilter *string
+	if state != "" {
+		if !state.Valid() {
+			return b, apierr.New(apierr.ValidationFailed, "Unknown update target state")
+		}
+		filter := string(state)
+		stateFilter = &filter
+	}
 	after, e := releases.ParseCursor(cursor)
 	if e != nil {
 		return b, e
@@ -150,14 +166,15 @@ func (s *Service) GetBatch(ctx context.Context, id uuid.UUID, cursor string, lim
 		b.UpdatedAt = b.UpdatedAt.UTC()
 		b.TargetsUrl = "/api/v1/admin/update-batches/" + id.String()
 		rows, e := tx.Query(ctx, `SELECT t.id,t.node_id,x.display_name,t.incarnation_at_snapshot,t.execution_incarnation_id,t.target_generation::text,t.online_at_snapshot,n.current_release_id,s.last_observed_at,j.last_result_at,
- `+targetStateSQL+`,j.id,coalesce(j.attempt,0),coalesce(j.state,'waiting_online'),j.error_code,j.stage,j.started_at,j.completed_at,coalesce(j.recovery_required,false),`+needsAttentionSQL+`,`+unconfirmedSQL+`,r.policy_generation::text,r.policy_refs,current_result.payload
+ `+targetStateSQL+`,j.id,coalesce(j.attempt,0),coalesce(j.state,'waiting_online'),j.error_code,j.stage,j.started_at,j.completed_at,coalesce(j.recovery_required,false),`+needsAttentionSQL+`,`+unconfirmedSQL+`,r.policy_generation::text,r.policy_refs,current_result.payload,
+ t.target_state,n.lifecycle_state,s.current_job_id,n.current_incarnation_id,n.update_generation::text,j.execution_incarnation_id,coalesce(j.generation,0)::text
  FROM update_targets t JOIN nodes n ON n.id=t.node_id LEFT JOIN exits x ON x.node_id=n.id LEFT JOIN fleet_node_state s ON s.node_id=n.id LEFT JOIN LATERAL (SELECT * FROM update_jobs WHERE target_id=t.id ORDER BY attempt DESC LIMIT 1) j ON true LEFT JOIN update_results r ON r.result_id=(j.observed_evidence->>'result_id')::uuid
  LEFT JOIN LATERAL (
   SELECT payload FROM update_results WHERE job_id=j.id
    AND ack->>'accepted'='true' AND ack->>'accepted_as_history'='false'
   ORDER BY received_at DESC,result_id DESC LIMIT 1
  ) current_result ON true
- WHERE t.batch_id=$1 AND t.id>$2 ORDER BY t.id LIMIT $3`, id, after, limit+1)
+ WHERE t.batch_id=$1 AND t.id>$2 AND ($4::text IS NULL OR (`+targetStateSQL+`)=$4::text) ORDER BY t.id LIMIT $3`, id, after, limit+1, stateFilter)
 		if e != nil {
 			return e
 		}
@@ -175,7 +192,11 @@ func (s *Service) GetBatch(ctx context.Context, id uuid.UUID, cursor string, lim
 			var resultPayload []byte
 			var gen string
 			var nodeName *string
-			if e = rows.Scan(&t.TargetId, &t.NodeId, &nodeName, &incarnationAtSnapshot, &executionIncarnation, &gen, &t.OnlineAtSnapshot, &currentRelease, &lastObserved, &lastResult, &t.State, &jobID, &j.Attempt, &j.State, &errorCode, &stage, &startedAt, &finishedAt, &recoveryRequired, &t.NeedsAttention, &t.Unconfirmed, &policyGeneration, &policyRefs, &resultPayload); e != nil {
+			var current node
+			var latest job
+			var targetState string
+			if e = rows.Scan(&t.TargetId, &t.NodeId, &nodeName, &incarnationAtSnapshot, &executionIncarnation, &gen, &t.OnlineAtSnapshot, &currentRelease, &lastObserved, &lastResult, &t.State, &jobID, &j.Attempt, &j.State, &errorCode, &stage, &startedAt, &finishedAt, &recoveryRequired, &t.NeedsAttention, &t.Unconfirmed, &policyGeneration, &policyRefs, &resultPayload,
+				&targetState, &current.lifecycle, &current.job, &current.incarnation, &current.generation, &latest.incarnation, &latest.generation); e != nil {
 				return e
 			}
 			if len(b.Targets) == limit {
@@ -230,8 +251,9 @@ func (s *Service) GetBatch(ctx context.Context, id uuid.UUID, cursor string, lim
 			if jobID != nil {
 				j.JobId = *jobID
 				t.CurrentJob.Set(j)
+				latest.id, latest.state, latest.attempt = j.JobId, string(j.State), j.Attempt
+				t.Retryable = retryable(targetState, current, latest, errorCode)
 			}
-			t.Retryable = retryable(string(t.State), errorCode) && j.Attempt < 1000
 			b.Targets = append(b.Targets, t)
 		}
 		return rows.Err()
@@ -332,8 +354,13 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		return recomputeAll(ctx, tx)
 	})
 }
-func retryable(state string, code *api.ErrorCode) bool {
-	return state == "failed" && code != nil && apierr.Code(*code).DefaultRetryable()
+
+func retryable(targetState string, n node, j job, code *api.ErrorCode) bool {
+	return targetState == "active" && j.state == "failed" && code != nil &&
+		apierr.Code(*code).DefaultRetryable() && j.attempt < 1000 &&
+		n.lifecycle != "revoked" && n.lifecycle != "retired" &&
+		n.job != nil && *n.job == j.id && equalID(n.incarnation, j.incarnation) &&
+		n.generation == j.generation
 }
 
 func utcTime(t *time.Time) {

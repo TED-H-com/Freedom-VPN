@@ -5,8 +5,13 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
-import { formatLocaleWithUtc } from '../../lib/datetime';
-import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { formatLocaleWithUtc, formatUtcCalendarMonth } from '../../lib/datetime';
+import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
+import { loadRetry } from '../../lib/loadRetry';
+import { speedName, speedReasonKey } from '../../lib/speedWords';
+import { TableRegion } from '../../components/common/TableRegion';
+import type { UsageDay } from '../../api/types';
+import { usageChart, type UsageBar } from '../../lib/usageChart';
 
 const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', TranslationKey> =
   {
@@ -15,6 +20,64 @@ const QUALITY_LABEL: Record<'ok' | 'gap' | 'estimated' | 'reconciling', Translat
     estimated: 'member.usage.quality.estimated',
     reconciling: 'member.usage.quality.reconciling',
   };
+
+// A bar's height in percent with one decimal place. A day with any recorded
+// bytes keeps at least 1% so it stays visible; a day with none draws no bar.
+function barPercent(share: number): number {
+  return share > 0 ? Math.max(Math.round(share * 1000) / 10, 1) : 0;
+}
+
+// The daily chart draws one bar for each listed day, scaled to the busiest day,
+// so a member sees how the month went at a glance. A day whose data is not
+// final has a dashed outline and shows only what was recorded so far. The
+// table below holds the same figures for screen readers and exact values.
+function DailyUsageChart({ days }: { days: UsageDay[] }): React.ReactElement | null {
+  const { t } = useI18n();
+  const chart = usageChart(days);
+  const first = chart.bars[0];
+  const last = chart.bars[chart.bars.length - 1];
+  if (!first || !last) return null;
+  return (
+    <figure className="usage-chart" data-testid="usage-daily-chart">
+      <div className="usage-chart-bars" aria-hidden="true">
+        {chart.bars.map((bar: UsageBar) => (
+          <span
+            key={bar.date}
+            className={
+              bar.final ? 'usage-chart-bar' : 'usage-chart-bar usage-chart-bar-partial'
+            }
+            style={{ height: `${barPercent(bar.share)}%` }}
+            title={`${bar.date}: ${formatBytesDual(bar.totalBytes)}`}
+            data-testid={`usage-chart-bar-${bar.date}`}
+          />
+        ))}
+      </div>
+      <div className="usage-chart-axis" aria-hidden="true">
+        <span className="mono">{first.date}</span>
+        {last !== first && <span className="mono">{last.date}</span>}
+      </div>
+      <figcaption className="usage-chart-caption">
+        <span>{t('member.usage.chart.about')}</span>{' '}
+        <span data-testid="usage-chart-busiest">
+          {chart.busiest
+            ? t('member.usage.chart.busiest', {
+                date: chart.busiest.date,
+                amount: formatBytesDual(chart.busiest.totalBytes),
+              })
+            : t('member.usage.chart.nothingYet')}
+        </span>
+        {chart.anyNotFinal && (
+          <>
+            {' '}
+            <span data-testid="usage-chart-not-final">
+              {t('member.usage.chart.notFinal')}
+            </span>
+          </>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
 
 export function MemberUsagePage(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -30,7 +93,7 @@ export function MemberUsagePage(): React.ReactElement {
       <div data-testid="member-usage-page">
         <div className="page-header">
           <div>
-            <h1>{t('member.usage.title')}</h1>
+            <h1>{t('nav.member.usage')}</h1>
           </div>
         </div>
         <div
@@ -40,7 +103,11 @@ export function MemberUsagePage(): React.ReactElement {
         >
           {t('member.usage.honestyBanner')}
         </div>
-        <ApiErrorAlert error={usageQuery.error} testId="member-usage-error" />
+        <ApiErrorAlert
+          error={usageQuery.error}
+          testId="member-usage-error"
+          onRetry={loadRetry(usageQuery.error, usageQuery.refetch)}
+        />
       </div>
     );
   }
@@ -54,27 +121,32 @@ export function MemberUsagePage(): React.ReactElement {
   }
 
   const u = usageQuery.data;
+  const calendarMonth = formatUtcCalendarMonth(u.period_start, u.period_end, locale);
   const qualitySummary = deriveUsageQualitySummary(u, locale);
-  const tierLabel = u.fair_use.tier_name
-    ? (u.fair_use.tier_name[locale] ?? u.fair_use.tier_name['zh-TW'])
-    : t('member.service.normalSpeed');
+  const speed = speedName(u.fair_use, locale);
+  const tierLabel = 'name' in speed ? speed.name : t(speed.key);
+  const reasonKey = speedReasonKey(u.fair_use, speed);
+  const rate = u.fair_use.rate;
 
   return (
     <div data-testid="member-usage-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.usage.title')}</h1>
-          <p className="page-subtitle mono">
-            {t('member.usage.periodLabel', {
-              period: `${u.period_start} → ${u.period_end}`,
-            })}
+          <h1>{t('nav.member.usage')}</h1>
+          <p className="page-subtitle" data-testid="usage-period">
+            {calendarMonth
+              ? t('member.usage.periodLabel', { period: calendarMonth })
+              : t('member.usage.periodRangeLabel', {
+                  start: formatLocaleWithUtc(u.period_start, locale),
+                  end: formatLocaleWithUtc(u.period_end, locale),
+                })}
           </p>
         </div>
         <span className="badge badge-neutral mono" data-testid="usage-as-of-badge">
           {t('member.usage.asOfLabel', {
             asOf: u.aggregate_as_of
               ? formatLocaleWithUtc(u.aggregate_as_of, locale)
-              : '-',
+              : t('member.usage.notUpdatedYet'),
           })}
         </span>
       </div>
@@ -113,7 +185,9 @@ export function MemberUsagePage(): React.ReactElement {
             {formatBytesDual(u.totals.total_bytes)}
           </span>
           <span className="stat-subtext mono">
-            {t('member.usage.exactBytes', { bytes: String(u.totals.total_bytes) })}
+            {t('member.usage.exactBytes', {
+              bytes: groupDigits(String(u.totals.total_bytes)),
+            })}
           </span>
         </div>
 
@@ -123,7 +197,9 @@ export function MemberUsagePage(): React.ReactElement {
             {formatBytesDual(u.totals.upload_bytes)}
           </span>
           <span className="stat-subtext mono">
-            {t('member.usage.exactBytes', { bytes: String(u.totals.upload_bytes) })}
+            {t('member.usage.exactBytes', {
+              bytes: groupDigits(String(u.totals.upload_bytes)),
+            })}
           </span>
         </div>
 
@@ -133,7 +209,9 @@ export function MemberUsagePage(): React.ReactElement {
             {formatBytesDual(u.totals.download_bytes)}
           </span>
           <span className="stat-subtext mono">
-            {t('member.usage.exactBytes', { bytes: String(u.totals.download_bytes) })}
+            {t('member.usage.exactBytes', {
+              bytes: groupDigits(String(u.totals.download_bytes)),
+            })}
           </span>
         </div>
 
@@ -151,27 +229,20 @@ export function MemberUsagePage(): React.ReactElement {
           >
             {tierLabel}
           </span>
-          {u.fair_use.state === 'adjusted' && u.fair_use.reason !== 'fair_use_tier' && (
+          {reasonKey && (
             <>
               {' '}
-              <span className="badge badge-warning">
-                {t(
-                  u.fair_use.reason === 'admin_override'
-                    ? 'member.service.fupOverrideLabel'
-                    : 'member.service.fupAdjustedLabel',
-                )}
-              </span>{' '}
+              <span className="badge badge-warning">{t(reasonKey)}</span>{' '}
             </>
           )}
-          <span className="stat-subtext mono">
-            {t('member.usage.rateCapsLabel', {
-              down: u.fair_use.rate
-                ? formatBpsMbps(String(u.fair_use.rate.down_bps))
-                : t('common.none'),
-              up: u.fair_use.rate
-                ? formatBpsMbps(String(u.fair_use.rate.up_bps))
-                : t('common.none'),
-            })}
+          {/* No rate means no fair-use cap applies now, not a speed of none. */}
+          <span className={rate ? 'stat-subtext mono' : 'stat-subtext'}>
+            {rate
+              ? t('member.usage.rateCapsLabel', {
+                  down: formatBpsMbps(String(rate.down_bps)),
+                  up: formatBpsMbps(String(rate.up_bps)),
+                })
+              : t('member.usage.noRateCap')}
           </span>
           <span className="stat-subtext mono">
             {t('member.usage.nextResetLabel', {
@@ -185,47 +256,50 @@ export function MemberUsagePage(): React.ReactElement {
 
       <section className="card">
         <h2>{t('member.usage.daily.title', { count: u.days.length })}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="usage-daily-table">
-            <thead>
-              <tr>
-                <th>{t('member.usage.daily.date')}</th>
-                <th>{t('member.usage.daily.upload')}</th>
-                <th>{t('member.usage.daily.download')}</th>
-                <th>{t('member.usage.daily.total')}</th>
-                <th>{t('member.usage.daily.quality')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.days.map((d) => {
-                const dayQual = d.quality.gap
-                  ? 'gap'
-                  : d.quality.reconciliation_in_progress
-                    ? 'reconciling'
-                    : d.quality.estimated
-                      ? 'estimated'
-                      : 'ok';
-                return (
-                  <tr key={d.date}>
-                    <td className="mono">{d.date}</td>
-                    <td className="mono">{formatBytesDual(d.upload_bytes)}</td>
-                    <td className="mono">{formatBytesDual(d.download_bytes)}</td>
-                    <td className="mono">{formatBytesDual(d.total_bytes)}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          dayQual === 'ok' ? 'badge-success' : 'badge-warning'
-                        }`}
-                      >
-                        {t(QUALITY_LABEL[dayQual])}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DailyUsageChart days={u.days} />
+        <TableRegion
+          label={t('member.usage.daily.title', { count: u.days.length })}
+          testId="usage-daily-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('member.usage.daily.date')}</th>
+              <th>{t('member.usage.daily.upload')}</th>
+              <th>{t('member.usage.daily.download')}</th>
+              <th>{t('member.usage.daily.total')}</th>
+              <th>{t('member.usage.daily.quality')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {u.days.map((d) => {
+              const dayQual = d.quality.gap
+                ? 'gap'
+                : d.quality.reconciliation_in_progress
+                  ? 'reconciling'
+                  : d.quality.estimated
+                    ? 'estimated'
+                    : 'ok';
+              return (
+                <tr key={d.date}>
+                  <td className="mono">{d.date}</td>
+                  <td className="mono">{formatBytesDual(d.upload_bytes)}</td>
+                  <td className="mono">{formatBytesDual(d.download_bytes)}</td>
+                  <td className="mono">{formatBytesDual(d.total_bytes)}</td>
+                  <td>
+                    <span
+                      className={`badge ${
+                        dayQual === 'ok' ? 'badge-success' : 'badge-warning'
+                      }`}
+                    >
+                      {t(QUALITY_LABEL[dayQual])}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </TableRegion>
       </section>
     </div>
   );

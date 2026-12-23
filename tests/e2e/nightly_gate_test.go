@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func writeSummaryFixture(t *testing.T, dir string, rows []SummaryRow) string {
@@ -336,5 +337,193 @@ func TestD144_CurrentExpectedBlockedListAfterFollowup34(t *testing.T) {
 	}
 	if len(live.Entries) != 1 || live.Entries[0] != historical.Entries[0] || live.Entries[0].ID != "member-ipv6" {
 		t.Fatalf("current list must retain only the unchanged member-ipv6 entry: %+v", live)
+	}
+}
+
+// The summary lists only each scenario's status, so a failed or unexpectedly
+// blocked row takes its detail from the step the scenario's record names.
+func TestD144_FailedRowNamesTheStepFromItsRecord(t *testing.T) {
+	list, err := historicalNightlyExpectedBlockedList()
+	if err != nil {
+		t.Fatalf("DefaultNightlyExpectedBlockedList: %v", err)
+	}
+	runDir := t.TempDir()
+	summaryPath := writeSummaryFixture(t, runDir, []SummaryRow{
+		{ID: "backup", Status: StatusFail},
+		{ID: "metrics", Status: StatusBlocked},
+		{ID: "member-ipv6", Status: StatusBlocked},
+	})
+	records := []Record{
+		{ID: "backup", Title: "TEST ONLY backup", Status: StatusFail, Observations: []Observation{
+			{Name: "restored_readback_milliseconds", Detail: "41"},
+			{Name: "restored_readback_error", Detail: "psql: error: connection to server on socket\n  FATAL:  Peer authentication failed for user \"fvpn\""},
+		}},
+		{ID: "metrics", Title: "TEST ONLY metrics", Status: StatusBlocked, Observations: []Observation{
+			{Name: "owner", Detail: "apps/control"},
+			{Name: "probe_error", Detail: "connection refused"},
+		}},
+		{ID: "member-ipv6", Title: "TEST ONLY member IPv6", Status: StatusBlocked, Observations: []Observation{
+			{Name: "blocker", Detail: "no IPv6 underlay"},
+		}},
+	}
+	for _, rec := range records {
+		if err := Write(runDir, rec); err != nil {
+			t.Fatalf("Write %s: %v", rec.ID, err)
+		}
+	}
+
+	rep, err := EvaluateNightlyGate(summaryPath, list, NightlyGateOptions{})
+	if err == nil || rep.OK {
+		t.Fatalf("expected the fail row to fail the gate, got ok=%v err=%v", rep.OK, err)
+	}
+	want := `restored_readback_error: psql: error: connection to server on socket FATAL: Peer authentication failed for user "fvpn"`
+	if len(rep.Failed) != 1 || rep.Failed[0].Detail != want {
+		t.Fatalf("failed backup row detail = %+v, want %q", rep.Failed, want)
+	}
+	if len(rep.UnexpectedBlocked) != 1 || rep.UnexpectedBlocked[0].Detail != "probe_error: connection refused" {
+		t.Fatalf("unexpected blocked metrics row = %+v", rep.UnexpectedBlocked)
+	}
+	// A listed blocker remains expected and carries its measured cause.
+	if len(rep.ExpectedBlocked) != 1 || rep.ExpectedBlocked[0].Detail != "blocker: no IPv6 underlay" {
+		t.Fatalf("expected blocked member-ipv6 row = %+v", rep.ExpectedBlocked)
+	}
+	md := rep.Markdown()
+	for _, line := range []string{
+		"| `backup` | **fail** | " + want + " |",
+		"| `metrics` | **blocked** | probe_error: connection refused |",
+	} {
+		if !strings.Contains(md, line) {
+			t.Fatalf("gate report lacks %q:\n%s", line, md)
+		}
+	}
+}
+
+func TestD144_RecordDetailNeedsAReadableMatchingRecord(t *testing.T) {
+	list, err := historicalNightlyExpectedBlockedList()
+	if err != nil {
+		t.Fatalf("DefaultNightlyExpectedBlockedList: %v", err)
+	}
+	parent := t.TempDir()
+	runDir := filepath.Join(parent, "run")
+	summaryPath := writeSummaryFixture(t, runDir, []SummaryRow{
+		{ID: "admin-login", Status: StatusFail},
+		{ID: "update-bad", Status: StatusFail},
+		{ID: "forwarding", Status: StatusFail},
+		{ID: "publish", Status: StatusFail},
+		{ID: "usage", Status: StatusFail},
+	})
+	// admin-login has no record. update-bad's file holds another scenario's
+	// record, forwarding's is not JSON, publish's is a link, and usage names
+	// no failed step.
+	if err := os.WriteFile(filepath.Join(runDir, "update-bad.json"), []byte(`{"id":"update-good","observations":[{"name":"error","detail":"TEST ONLY"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runDir, "forwarding.json"), []byte(`{"id":"forwarding",`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(parent, Record{ID: "publish", Title: "TEST ONLY publish", Status: StatusFail, Observations: []Observation{{Name: "error", Detail: "TEST ONLY outside the run"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(parent, "publish.json"), filepath.Join(runDir, "publish.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(runDir, Record{ID: "usage", Title: "TEST ONLY usage", Status: StatusFail, Observations: []Observation{{Name: "usage_milliseconds", Detail: "12"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := EvaluateNightlyGate(summaryPath, list, NightlyGateOptions{})
+	if err == nil || rep.OK || len(rep.Failed) != 5 {
+		t.Fatalf("expected five failed rows, got ok=%v err=%v failed=%+v", rep.OK, err, rep.Failed)
+	}
+	for _, item := range rep.Failed {
+		if item.Detail != "" {
+			t.Errorf("row %s detail = %q, want none", item.ID, item.Detail)
+		}
+	}
+	// An ID that is not a plain scenario name never opens a file.
+	if got := nightlyRecordDetail(runDir, "../publish"); got != "" {
+		t.Fatalf("detail for ../publish = %q", got)
+	}
+	if got := nightlyRecordDetail(parent, "Publish"); got != "" {
+		t.Fatalf("detail for Publish = %q", got)
+	}
+}
+
+func TestD144_RecordDetailIsRedactedAndClipped(t *testing.T) {
+	runDir := t.TempDir()
+	// Written by hand, not with Write, so the gate's own redaction is what
+	// keeps the home path out.
+	homePath := "/" + "home/" + "example/fvpn.log"
+	raw := `{"id":"backup","observations":[{"name":"archive_check_error","detail":"open ` + homePath + ` denied"},{"name":"psql_errors","detail":"` + strings.Repeat("錯", 500) + `"}]}`
+	if err := os.WriteFile(filepath.Join(runDir, "backup.json"), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := nightlyRecordDetail(runDir, "backup")
+	if strings.Contains(got, "home/") || !strings.HasPrefix(got, "archive_check_error: open [redacted] denied; psql_errors: 錯") {
+		t.Fatalf("detail not redacted as expected: %.80q", got)
+	}
+	if !utf8.ValidString(got) || utf8.RuneCountInString(got) != nightlyRecordDetailRunes+len("...") || !strings.HasSuffix(got, "錯...") {
+		t.Fatalf("detail not clipped on a character: %d runes, valid=%v", utf8.RuneCountInString(got), utf8.ValidString(got))
+	}
+}
+
+func TestD144_BlockedRowShowsBlockerInsteadOfPlaceholder(t *testing.T) {
+	dir := t.TempDir()
+	rec := Record{ID: "update-good", Status: StatusBlocked, Observations: []Observation{
+		{Name: "before_node_nft", Detail: strings.Repeat("x", 550000)},
+		{Name: "after_node_nft", Detail: strings.Repeat("x", 550000)},
+		{Name: "result_last_error", Detail: " - "},
+		{Name: "owner", Detail: "updater"},
+		{Name: "probe_gate", Detail: "probe window unavailable"},
+	}}
+	recordBlocker(&rec)
+	if err := Write(dir, rec); err != nil {
+		t.Fatal(err)
+	}
+	summary := writeSummaryFixture(t, dir, []SummaryRow{{ID: rec.ID, Status: rec.Status}})
+	list, err := historicalNightlyExpectedBlockedList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := EvaluateNightlyGate(summary, list, NightlyGateOptions{})
+	if err == nil || rep.OK || len(rep.UnexpectedBlocked) != 1 || rep.UnexpectedBlocked[0].Detail != "blocker: probe window unavailable" ||
+		!strings.Contains(rep.Markdown(), "| `update-good` | **blocked** | blocker: probe window unavailable |") {
+		t.Fatalf("unexpected gate result %v %s", err, rep.Markdown())
+	}
+}
+
+func TestD144_ExpectedBlockerAndUpdaterFailures(t *testing.T) {
+	list, err := DefaultNightlyExpectedBlockedList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ id, name, why, want string }{
+		{"member-ipv6", "blocker", "Native IPv6 disabled", "blocker: Native IPv6 disabled"},
+		{"update-good", "updater_config", "write failed", "blocker: updater_config write failed"},
+		{"update-bad", "updater", "timed out", "blocker: updater timed out"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			dir := t.TempDir()
+			rec := Record{ID: tc.id, Status: StatusBlocked, Observations: []Observation{{Name: "owner", Detail: "generic owner"}}}
+			if tc.name == "blocker" {
+				rec.Observations = append(rec.Observations, Observation{Name: tc.name, Detail: tc.why})
+			} else {
+				updaterBlocker(&rec, tc.name, tc.why)
+			}
+			recordBlocker(&rec)
+			if err := Write(dir, rec); err != nil {
+				t.Fatal(err)
+			}
+			summary := writeSummaryFixture(t, dir, []SummaryRow{{ID: tc.id, Status: StatusBlocked}})
+			rep, err := EvaluateNightlyGate(summary, list, NightlyGateOptions{})
+			rows := rep.UnexpectedBlocked
+			listed := tc.id == "member-ipv6"
+			if listed {
+				rows = rep.ExpectedBlocked
+			}
+			if (err == nil) != listed || rep.OK != listed || len(rows) != 1 || rows[0].Detail != tc.want || !strings.Contains(rep.Markdown(), tc.want) {
+				t.Fatalf("gate error %v, rows %+v", err, rows)
+			}
+		})
 	}
 }

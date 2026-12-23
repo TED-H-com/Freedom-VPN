@@ -54,7 +54,10 @@ func (s *Stripe) ListSubscriptions(ctx context.Context) ([]ProviderSubscription,
 	}
 	out := make([]ProviderSubscription, 0, len(list))
 	for _, w := range list {
-		if w.Live != s.live || w.Status == "" {
+		if w.Live != s.live {
+			return nil, &ModeMismatch{Live: s.live}
+		}
+		if w.Status == "" {
 			return nil, ErrAnomaly
 		}
 		p := ProviderSubscription{ID: w.ID, CustomerID: w.Customer, Status: w.Status, CancelAtPeriodEnd: w.Cancel,

@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import {
   apiClient,
   buildOperationStepViewModel,
   getApiBaseUrl,
+  getUserErrorMessage,
   hasOfflineRouteWithdrawnWarning,
   isTerminalOperationStatus,
   type OperationResource,
   type OperationStep,
 } from '../../api';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { auditRequestPath } from '../../lib/auditWords';
+import { formatLocaleWithUtc } from '../../lib/datetime';
+import { MemberSupportContact } from './MemberSupportContact';
 
 interface OperationBannerProps {
   operation: OperationResource | null;
@@ -18,6 +23,8 @@ interface OperationBannerProps {
   receiptOnly?: boolean;
   onDismiss?: () => void;
   onTerminal?: (op: OperationResource) => void;
+  /** The operator's address for member help, named when a member's change fails. */
+  supportEmail?: string | null;
 }
 
 // Members see what each step means for them, never an internal step name.
@@ -40,10 +47,27 @@ const STEP_STATUS_KEYS: Record<OperationStep['status'], TranslationKey> = {
   cancelled: 'op.stepStatus.cancelled',
 };
 
+// Admins see each step in words. Every step name the server creates is listed
+// here; TestOperations_EveryCreatedStepHasAdminWords fails when one is not.
 const STEP_NAME_KEYS: Record<string, TranslationKey> = {
   agent_policy: 'op.step.agent_policy',
   netbird_route_readback: 'op.step.netbird_route_readback',
   data_path_probe: 'op.step.data_path_probe',
+  netbird_identity_cleanup: 'op.step.netbird_identity_cleanup',
+  netbird_setup: 'op.step.netbird_setup',
+  peer_readback: 'op.step.peer_readback',
+  node_policy: 'op.step.node_policy',
+  netbird: 'op.step.netbird',
+  nodes: 'op.step.nodes',
+  desired_state_compile: 'op.step.desired_state_compile',
+  dns_document: 'op.step.dns_document',
+  dns_feed_refresh: 'op.step.dns_feed_refresh',
+  snapshot: 'op.step.snapshot',
+  targets: 'op.step.targets',
+  attempts: 'op.step.attempts',
+  verify: 'op.step.verify',
+  fresh_observation: 'op.step.fresh_observation',
+  provider: 'op.step.provider',
   node_allowset_withdraw: 'op.step.node_allowset_withdraw',
   cert_and_peer_revoke: 'op.step.cert_and_peer_revoke',
   policy_outbox_sync: 'op.step.policy_outbox_sync',
@@ -71,8 +95,11 @@ export function OperationBanner({
   receiptOnly = false,
   onDismiss,
   onTerminal,
+  supportEmail = null,
 }: OperationBannerProps): React.ReactElement | null {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // The audit log is a portal page, so its link needs the portal's router.
+  const inRouter = useInRouterContext();
   const [polledOp, setPolledOp] = useState<OperationResource | null>(operation);
   const [pollAttempt, setPollAttempt] = useState(0);
 
@@ -129,6 +156,23 @@ export function OperationBanner({
   const isSucceeded = current.status === 'succeeded' && !isPolling;
 
   const isMember = scope === 'member';
+  // An admin reads what a finished change's failure means and what to do
+  // first; the error code, then the operation ID on the line below, are for
+  // looking it up.
+  const adminError =
+    !isMember &&
+    !receiptOnly &&
+    !isRunningOrPending &&
+    (isPartial || current.status === 'failed')
+      ? current.error
+      : null;
+  const isMemberFailure =
+    isMember &&
+    !receiptOnly &&
+    !isRunningOrPending &&
+    !isSucceeded &&
+    !isPartial &&
+    !isSuperseded;
   const memberHeadline = receiptOnly
     ? t('op.member.receipt')
     : isRunningOrPending
@@ -183,6 +227,30 @@ export function OperationBanner({
                         ? t('op.superseded')
                         : t('op.failed')}
           </strong>
+          {!isMember && !receiptOnly && isSucceeded && current.completed_at && (
+            // Admins keep the time the change was confirmed, the last success
+            // time, beside the applied state.
+            <p style={{ margin: '6px 0 0' }} data-testid="operation-confirmed-at">
+              {t('op.confirmedAt', {
+                time: formatLocaleWithUtc(current.completed_at, locale),
+              })}
+            </p>
+          )}
+          {adminError && (
+            <p style={{ margin: '6px 0 0' }} data-testid="operation-error">
+              <span data-testid="operation-error-words">
+                {getUserErrorMessage(adminError.code, locale)}
+              </span>{' '}
+              <span data-testid="operation-error-code">
+                {t('api.error.codeLabel', { code: adminError.code })}
+              </span>
+            </p>
+          )}
+          {isMemberFailure && (
+            <p style={{ margin: '6px 0 0' }} data-testid="operation-support">
+              <MemberSupportContact email={supportEmail} />
+            </p>
+          )}
           {hasOfflineRouteWithdrawnWarning(current) && (
             <p
               style={{ margin: '6px 0 0', fontWeight: 700 }}
@@ -213,11 +281,23 @@ export function OperationBanner({
               <span style={{ marginLeft: '12px' }}>
                 {t('op.requestIdLabel')}: <code>{current.request_id}</code>
               </span>
-              {current.desired_generation && (
+              {/* Control records the change in the audit log under the same
+                  request, so the request finds who made it and why. */}
+              {inRouter && (
                 <span style={{ marginLeft: '12px' }}>
+                  <Link
+                    to={auditRequestPath(current.request_id)}
+                    data-testid="operation-audit-link"
+                  >
+                    {t('op.findInAuditLog')}
+                  </Link>
+                </span>
+              )}
+              {current.desired_generation && (
+                <span style={{ marginLeft: '12px' }} data-testid="op-generations">
                   {t('op.generationsLabel', {
                     desired: current.desired_generation,
-                    observed: current.observed_generation ?? '—',
+                    observed: current.observed_generation ?? t('common.noneYet'),
                   })}
                 </span>
               )}
@@ -240,6 +320,7 @@ export function OperationBanner({
             ? (MEMBER_STEP_NAME_KEYS[step.name] ?? 'op.member.step.other')
             : STEP_NAME_KEYS[step.name];
           const stepTitle = labelKey ? t(labelKey) : step.name;
+          const statusKey = STEP_STATUS_KEYS[step.status];
           return (
             <li
               key={step.name}
@@ -248,7 +329,7 @@ export function OperationBanner({
               data-step-status={step.status}
             >
               <span className={stepBadgeClass(step.status)}>
-                {isMember ? t(STEP_STATUS_KEYS[step.status]) : step.status}
+                {statusKey ? t(statusKey) : step.status}
               </span>
               <span>{stepTitle}</span>
               {!isMember && step.diagnostic && (

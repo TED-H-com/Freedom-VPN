@@ -19,11 +19,38 @@ const DefaultPath = "/var/lib/vpn-node/state/agent.db"
 // already accepted (§13.4, §14.7). The stored envelope is left unchanged.
 var ErrStaleGeneration = errors.New("agentstore: stale desired-state generation")
 
+// SchemaNewerError is a database written by a newer agent. This build does
+// not open it, so it cannot misread or downgrade the newer schema.
+type SchemaNewerError struct {
+	Found, Supported int
+}
+
+func (e *SchemaNewerError) Error() string {
+	return fmt.Sprintf("agentstore: schema %d is newer than supported %d", e.Found, e.Supported)
+}
+
 // Store is one open agent database. It is safe for one process; the node
 // lock stops a second writer from migrating the schema.
 type Store struct {
 	db   *sql.DB
 	path string
+	// rd is set only inside View, where every read goes through one
+	// read transaction. Elsewhere reads use db.
+	rd queryer
+}
+
+// queryer is the read side that *sql.DB and *sql.Tx share.
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// q is where read methods send their queries.
+func (s *Store) q() queryer {
+	if s.rd != nil {
+		return s.rd
+	}
+	return s.db
 }
 
 // Open creates or opens the database at path. The parent directory is 0700
@@ -176,7 +203,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("agentstore: schema version: %w", err)
 	}
 	if v > schemaVersion {
-		return fmt.Errorf("agentstore: schema %d is newer than supported %d", v, schemaVersion)
+		return &SchemaNewerError{Found: v, Supported: schemaVersion}
 	}
 	if v == schemaVersion {
 		return nil

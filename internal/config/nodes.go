@@ -1,12 +1,10 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
+	"fmt"
 	"net/netip"
 	"net/url"
-	"os"
 
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 )
@@ -47,19 +45,11 @@ type Nodes struct {
 
 func LoadNodes(path string) (Nodes, error) {
 	c := Nodes{InstallerSeconds: 900, PreinstalledSeconds: 604800}
-	f, e := os.Open(path)
-	if e != nil {
-		return c, errors.New("node configuration required")
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 65537))
-	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil {
-		return c, errors.New("invalid node configuration")
-	}
-	var tail any
-	if d.Decode(&tail) != io.EOF {
-		return c, errors.New("invalid node configuration trailer")
+	if err := readJSON(path, &c, jsonFile{
+		kind: "node configuration", setting: "nodes_config_file", limit: nodeJSONLimit,
+		open: "node configuration required", invalid: "invalid node configuration", trailing: "invalid node configuration trailer",
+	}); err != nil {
+		return c, err
 	}
 	return c, c.Validate()
 }
@@ -71,16 +61,26 @@ func (c Nodes) Validate() error {
 		return errors.New("too many retired node CA certificates")
 	}
 	files := map[string]bool{c.CACertificateFile: true}
-	for _, f := range c.RetiredCACertificateFiles {
+	for i, f := range c.RetiredCACertificateFiles {
 		if f == "" {
-			return errors.New("empty retired node CA certificate file")
+			return &SettingError{Name: fmt.Sprintf("retired_ca_certificate_files[%d]", i), Err: errors.New("empty retired node CA certificate file")}
 		}
 		if files[f] {
-			return errors.New("retired node CA certificate file repeats a node CA file: " + f)
+			return &SettingError{Name: fmt.Sprintf("retired_ca_certificate_files[%d]", i), Err: errors.New("retired node CA certificate file repeats a node CA file")}
 		}
 		files[f] = true
 	}
-	for _, v := range []int{c.CertificateSeconds, c.BootstrapSeconds, c.InstallerSeconds, c.PreinstalledSeconds, c.AuthorizationSeconds, c.OnlineSeconds, c.StuckSeconds, c.ReconcileSeconds, c.FetchSeconds, c.DesiredStateSeconds} {
+	// Match enrollment.NewService before opening the signing vault. Check
+	// seconds directly, before any conversion to time.Duration.
+	for _, lifetime := range []struct {
+		name    string
+		seconds int
+	}{{"installer_seconds", c.InstallerSeconds}, {"preinstalled_seconds", c.PreinstalledSeconds}} {
+		if lifetime.seconds < 60 || lifetime.seconds > 30*24*60*60 {
+			return &SettingError{Name: lifetime.name, Err: errors.New("must be between 60 and 2592000 seconds")}
+		}
+	}
+	for _, v := range []int{c.CertificateSeconds, c.BootstrapSeconds, c.AuthorizationSeconds, c.OnlineSeconds, c.StuckSeconds, c.ReconcileSeconds, c.FetchSeconds, c.DesiredStateSeconds} {
 		if v <= 0 || v > 31536000 {
 			return errors.New("invalid node duration")
 		}

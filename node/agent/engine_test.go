@@ -108,6 +108,29 @@ type rig struct {
 	dir   string
 }
 
+func rigConfig(t *testing.T, dir, controlURL string) Config {
+	t.Helper()
+	cfg := Config{
+		StateDir: filepath.Join(dir, "state"), IdentityDir: filepath.Join(dir, "identity"),
+		JournalDir: filepath.Join(dir, "journal"), LockPath: filepath.Join(dir, "update.lock"),
+		UpdaterJournal:     filepath.Join(dir, "journal", "journal.db"),
+		CurrentReleasePath: filepath.Join(dir, "current"),
+		ControlURL:         controlURL, ServerCAFile: filepath.Join(dir, "ca.pem"), TrustBundle: filepath.Join(dir, "trust.json"),
+		DesiredStatePath: filepath.Join(dir, "state", "desired-state.json"),
+		HeartbeatPath:    filepath.Join(dir, "heartbeat"),
+		Datapath:         DatapathConfig{MemberIngress: "fv-fh", Uplink: "fv-ih", SNAT: "192.0.2.37"},
+		AgentRelease:     "0.0.0-test", ReleaseID: "019a0000-0000-7000-8000-0000000000c1",
+		RenewLeadSeconds: 120, HeartbeatSeconds: 10, WatchdogStaleSeconds: 30,
+		PollSeconds: 10, ObservationSeconds: 30, NetbirdBackend: "kernel",
+		HostReserveBPS: 1_000_000, BootIDFile: filepath.Join(dir, "boot_id"),
+	}
+	cfg.applyDefaults()
+	if err := cfg.validate(); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	srv, err := fakecontrol.Start()
@@ -128,24 +151,7 @@ func newRig(t *testing.T) *rig {
 	if err := os.WriteFile(filepath.Join(dir, "boot_id"), []byte(boot.String()+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{
-		StateDir: filepath.Join(dir, "state"), IdentityDir: filepath.Join(dir, "identity"),
-		JournalDir: filepath.Join(dir, "journal"), LockPath: filepath.Join(dir, "update.lock"),
-		UpdaterJournal:     filepath.Join(dir, "journal", "journal.db"),
-		CurrentReleasePath: filepath.Join(dir, "current"),
-		ControlURL:         srv.URL, ServerCAFile: filepath.Join(dir, "ca.pem"), TrustBundle: filepath.Join(dir, "trust.json"),
-		DesiredStatePath: filepath.Join(dir, "state", "desired-state.json"),
-		HeartbeatPath:    filepath.Join(dir, "heartbeat"),
-		Datapath:         DatapathConfig{MemberIngress: "fv-fh", Uplink: "fv-ih", SNAT: "192.0.2.37"},
-		AgentRelease:     "0.0.0-test", ReleaseID: "019a0000-0000-7000-8000-0000000000c1",
-		RenewLeadSeconds: 120, HeartbeatSeconds: 10, WatchdogStaleSeconds: 30,
-		PollSeconds: 10, ObservationSeconds: 30, NetbirdBackend: "kernel",
-		HostReserveBPS: 1_000_000, BootIDFile: filepath.Join(dir, "boot_id"),
-	}
-	cfg.applyDefaults()
-	if err := cfg.validate(); err != nil {
-		t.Fatal(err)
-	}
+	cfg := rigConfig(t, dir, srv.URL)
 	clock := timeanchor.NewManual(time.Now().UTC(), time.Hour)
 	plane := &memPlane{}
 	var buf bytes.Buffer

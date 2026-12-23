@@ -106,11 +106,11 @@ func (e *Engine) alreadyEnrolled(ctx context.Context) (bool, error) {
 	}
 	node, err := uuid.Parse(nf.NodeID)
 	if err != nil {
-		return false, err
+		return false, controlclient.ErrInvalidEnrollResponse
 	}
 	inc, err := uuid.Parse(nf.NodeIncarnationID)
 	if err != nil {
-		return false, err
+		return false, controlclient.ErrInvalidEnrollResponse
 	}
 	if inc != row.IncarnationID || node == uuid.Nil {
 		return false, errors.New("agent: enrollment files do not match the pending request")
@@ -121,7 +121,7 @@ func (e *Engine) alreadyEnrolled(ctx context.Context) (bool, error) {
 	}
 	cert, err := certFromPEM(certPEM)
 	if err != nil {
-		return false, err
+		return false, controlclient.ErrInvalidEnrollResponse
 	}
 	key, err := loadOrCreateKey(e.cfg.keyPath())
 	if err != nil {
@@ -235,7 +235,7 @@ func (e *Engine) finishEnroll(ctx context.Context, key *ecdsa.PrivateKey, row ag
 	}
 	cert, err := certFromPEM([]byte(resp.CertificatePem))
 	if err != nil {
-		return err
+		return controlclient.ErrInvalidEnrollResponse
 	}
 	if !keyMatches(cert, key) {
 		return errors.New("agent: certificate does not match the identity key")

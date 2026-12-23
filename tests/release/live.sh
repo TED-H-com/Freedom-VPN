@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Only for a locally built, reviewed candidate. No production database or services.
+# Only for a locally built, reviewed archive. No production database or services.
 set -euo pipefail
+echo 'TEST ONLY: testing the extracted archives with a disposable database and fake providers.' >&2
 : "${FVPN_TEST_DATABASE_URL:?set the test-only PostgreSQL administrator DSN}"
 [[ $(uname -sm) == "Linux x86_64" ]] || { echo 'Requires Linux amd64' >&2; exit 1; }
 export QEMU_AARCH64=${QEMU_AARCH64:-qemu-aarch64}

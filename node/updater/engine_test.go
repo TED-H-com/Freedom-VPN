@@ -652,16 +652,12 @@ func TestUPD_HostileArchive(t *testing.T) {
 			sum := sha256.Sum256(body)
 			work.Intent.ManifestSha256 = hexEncode(sum[:])
 			w.setWork(work)
-			if err := w.run(); err == nil {
-				t.Fatal("hostile archive installed")
-			}
+			requireInvalidArchive(t, w.run())
 			if _, statErr := os.Stat(escaped); !os.IsNotExist(statErr) {
 				t.Fatalf("archive escaped into %s: %v", escaped, statErr)
 			}
-			if link := filepath.Join(w.layout.releaseDir(next.id.String()), "escape"); kind == "symlink" {
-				if _, statErr := os.Lstat(link); !os.IsNotExist(statErr) {
-					t.Fatalf("symlink was left behind: %v", statErr)
-				}
+			if _, err := os.Lstat(w.layout.releaseDir(next.id.String())); !os.IsNotExist(err) {
+				t.Fatalf("invalid candidate left behind: %v", err)
 			}
 			assertSameBytes(t, idPath, beforeID)
 			assertSameBytes(t, usagePath, beforeUsage)

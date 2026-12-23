@@ -2,11 +2,13 @@
 
 [English](DELIVERY.en.md) · **繁體中文** · [專案簡介](../README.zh-TW.md)
 
-Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節點與日常維運管理。
-這次收尾保留已建立的會員、計量、限速與更新功能，集中完成整合、必要修正和文件整理。
+[v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)
+是首個正式版，GitHub 標示為 Latest。本次發布軟體與專案網站，未提供代管 VPN 服務，
+也沒有部署正式主機、註冊網域或申請帳號。營運者須自備主機及各項服務帳號，自行部署 Freedom VPN 與 NetBird。
 
-**目前仍是開發與驗證版本，尚未達到正式營運條件。** 已有實作、已取得的驗證與待完成的
-實機／部署條件分列如下；功能存在不代表所有平台及故障場景均已驗收。
+本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。請依[驗證指南](../packaging/distribution/VERIFY.md)
+核對 `SHA256SUMS` 與 GitHub Actions 建置紀錄。若工作流程提供建置來源證明，請一併驗證。
+出口節點另走簽章更新流程。開放會員使用前請先查看[驗證範圍與已知限制](#驗證範圍與已知限制)。
 
 ## 現有功能與操作入口
 
@@ -29,7 +31,22 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
    [會員指南](handover/member-guide.md)；備份與故障回復依 [還原演練](handover/restore-drill.md)。
 4. **維護程式：**先讀 [工程規範](../AGENTS.md)、[API 契約](contracts/README.md) 與相關元件文件。
 
+## 發行紀錄
+
+**2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
+新增後台裝置活動篩選，減少讀取 NetBird 裝置清單與查詢資料庫的次數，並提供 Linux 伺服器套件與 NetBird 桌面端官方安裝程式。
+[#726](https://github.com/TED-H-com/Freedom-VPN/pull/726) 讓管理員能搜尋稽核紀錄、繼續載入群組、節點與版本清單，以及重試單一節點的更新。
+會員能複製 NetBird 顯示的出口名稱、查看每日用量與續訂狀態。若只顯示部分出口，入口網站會提醒會員。
+節點與安裝程式會指出失敗的步驟。[中央服務建置指令碼](../deploy/central/build-dist.sh)
+會一併產生執行檔、systemd 單元與 `central.sha256`。Control 與 Worker 可用 `-version`
+顯示建置資訊、`-check-config` 檢查本機檔案、`-check-connections` 測試相依服務。
+若遠端資料庫未使用可驗證伺服器身分的 TLS，兩項檢查都會在連線前拒絕該設定。
+每次核發的隧道探測只能嘗試一次，必須量到雙向流量經由獲准端點通過節點，且會員計數器維持不變，探測才算通過。
+已由正式版取代的[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。
+
 ## 交接指南修訂
+
+[Follow-up 111](handover/follow-up-111.md) 記錄 `5ea308e6` 的 #714 至 #725。#715 發布 follow-up 110。管理介面以文字說明 DNS 設定、節點設定、稽核紀錄、存取權與更新結果。#725 分別顯示已確認的 NetBird 連線與計量流量，並封裝 Linux 伺服器與桌面端程式。#726 納入 v1.0.0 的指南修訂，涵蓋部署、註冊復原、出口清單、隧道探測及路由撤回。
 
 [Follow-up 110](handover/follow-up-110.md) 記錄 `52b95b21` 的 #700 至 #713。#700 新增合約修訂 17 並發布 follow-up 109。#702 修正付款模擬測試在兩次呼叫跨越秒數邊界時失敗的問題。其餘十二項讓管理表單從 control 回報的內容開始，只送出營運者輸入的值：DNS 頁面移除虛構的解析器與範例網域，威脅情資、版本支援、DNS 設定檔、方案、公平使用與會員設定表單從最新修訂或空白開始，DNS 規則集發布與回復選用真實的修訂，新增節點頁面從空白開始並提供營運者的群組，且所有 control 會記錄原因的寫入都會等營運者填寫自己的原因。`GET /auth/session` 現在會為管理員回傳 `admin_id`，公平使用頁面以它作為新例外設定的 `actor_id`（#705）。這些變更都沒有新增遷移或變更合約。
 
@@ -157,11 +174,16 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 110](handover/follow-up-110.md)
-保存 `52b95b21` 的 #700 至 #713 交付切點；較早的
-[follow-up 109](handover/follow-up-109.md) 保留 `7f656dad` 的 #699。後續成果以各項驗收紀錄為準。
-單元／整合測試、Linux 實驗環境、真實 App 裝置和正式部署各有不同的驗證範圍。
-本導覽不宣告正式發行，也不以文件整理替代尚未完成的驗收。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 111](handover/follow-up-111.md)
+保存 `5ea308e6` 的 #714 至 #725 交付切點。較早的
+[follow-up 110](handover/follow-up-110.md) 保留 `52b95b21` 的 #700 至 #713。後續成果以各項驗收紀錄為準。
+[裝置活動整合測試](../internal/members/httpadapter/activity_integration_test.go)檢查查閱權限與篩選結果。
+[Portal CI](../.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
+[Release dry run](../.github/workflows/release.yml)檢查封裝與 systemd 單元。
+在 `main` 手動執行時，還會排程[原生平台測試](../tests/release/native_smoke.py)，
+檢查 Linux 指令說明、桌面端 CLI 版本及介面程式檔是否存在。請查閱發行版本的工作流程紀錄確認通過的項目。
+
+[Installer 工作流程](../.github/workflows/installer.yml)會在相關檔案變更時執行程式碼檢查、程式庫測試及兩種架構的建置。手動啟動時，還會在代管的 `ubuntu-24.04` 執行器上執行需要特權的 systemd 測試。`lab` 作業執行 `make -f mk/installer.mk installer-test`，用實際的 systemd 測試安裝、重新註冊、移除、複製映像檔後首次開機及更新。開機復原測試涵蓋版本切換或回復中斷，以及計時器停止時由代理程式要求更新程式接手未完成的驗證。測試也會確認，重新安裝相同版本時若更新程式拒絕建立基準，已安裝的版本、更新程式記錄的基準與節點身分都維持不變，原安裝日誌以新檔名保留，重試後可成功建立基準。另一項測試會接續中斷的回復作業，並核對 systemd 的實際輸出，確認已取消停滯的 NetBird 啟動作業。
 
 節點保留的驗證結果 `serving_read` 已完成節點回報、中央儲存與投影、管理介面顯示及
 診斷匯出（[#492](https://github.com/TED-H-com/Freedom-VPN/pull/492)、
@@ -171,11 +193,17 @@ Freedom VPN 以自架 NetBird 和官方 App 為基礎，提供會員、出口節
 
 | 事項 | 目前界線與驗收入口 |
 |---|---|
-| 官方 App | [NetBird 版本表](netbird/VERSIONS.md) 列出固定元件及候選 App；Windows、macOS、iOS、Android 的真機驗收仍待執行。 |
-| 出口與會員隔離 | [D164 驗收](e2e/at/isolation/d164-acceptance.md) 記錄 2026-11-06 的完整實驗環境與組合驗證：27 項通過、2 項待驗，並關閉 F17-01 缺口。IPv6 平台與完整故障轉換矩陣仍待驗；[歷史隔離紀錄](e2e/at/isolation/summary.md) 保留原有失敗判定。 |
-| 會員連線 | [會員驗收](e2e/at/members/README.md) 記錄上游連線與網路條件限制；伺服器端隔離不提供會員裝置的 OS kill switch。 |
-| 更新與硬體 | [更新驗收](e2e/at/updates/summary.md) 和 [安全維運驗收](e2e/at/secops/summary.md) 記錄實體 arm64、候選硬體容量與獨立時鐘 guest 等實測缺口；交叉編譯不能替代硬體實測。 |
-| 正式營運 | 正式 IdP／MFA、付款供應商、網域／TLS、DNS 清單與營運參數仍需設定及驗證；測試預設不代表正式政策。 |
+| 官方 App | [NetBird 版本表](netbird/VERSIONS.md) 列出固定元件及候選 App。Windows、macOS、iOS、Android 的登入、選擇出口、流量轉送、睡眠喚醒、切換網路及 DNS 備援仍待真機實測（AT01、AT09、AT21）。 |
+| 出口與會員隔離 | [D164 驗收](e2e/at/isolation/d164-acceptance.md) 記錄 2026-11-06 的完整實驗環境與組合驗證：27 項通過、2 項待驗，並關閉 F17-01 缺口。各平台會員端 IPv6 處理（AT11），以及當機、NetBird 異常、重新開機與更新期間的連續故障切換（AT13）仍待驗。[歷史隔離紀錄](e2e/at/isolation/summary.md) 保留原有失敗判定。 |
+| 會員連線 | [會員驗收](e2e/at/members/README.md) 記錄上游連線與網路條件限制。請實測雙重 NAT、直連、中繼、MTU 及私人 DNS 或 DoH 繞過政策的情境。伺服器端隔離不提供裝置端斷線保護（kill switch），也不控制本機區域網路。路由中斷時流量可能改走原有連線。 |
+| 更新與硬體 | [更新驗收](e2e/at/updates/summary.md) 和 [安全維運驗收](e2e/at/secops/summary.md) 記錄實體 arm64、候選硬體容量與獨立時鐘 guest 等實測缺口。請以 Ubuntu 24.04 LTS 在 amd64 和 arm64 實體主機上測試（AT05、AT09、AT23）。資料面容量須依 CPU、核心、路徑、上下行及連線數實測，交叉編譯無法替代。 |
+| 隧道探測 | 合成探測證明可驗證節點經由獲准端點進行雙向轉送，但正式環境仍缺少與本次挑戰綁定且經過身分驗證的端點回執，無法確認遠端身分及其實際觀測到的公用出口 IP 位址。 |
+| PostgreSQL 檔案 | 設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 `sslmode=disable`，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。 |
+| 重新註冊 | 執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。 |
+| 安裝程式相容性 | 安裝、復原或移除期間，請您避免讓其他工作負載重用網路介面或網路命名空間的名稱，因為最後一次確認擁有權後，在標記或刪除物件前，該名稱仍可能改指其他物件。舊版安裝程式建立的虛擬網路介面（dummy）和網路命名空間沒有擁有權標記，如果這些物件仍存在，移除程序可能在刪除服務單元後停止。若舊版紀錄無法證明套件的擁有權，請先人工核對。安裝程式只能從格式版本為 1 或 2 的更新日誌讀取版本歷程。復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。若控制端傳回的註冊回應格式錯誤，安裝程式無法修正。 |
+| 開機復原 | 開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。若服務管理員拒絕代理程式提出的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。 |
+| 撤回出口路由 | 升級後，若無法確認原安裝身分，撤回作業會維持 `partially_succeeded`。請核對出口目前的設定，並查看對應的新作業。撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。 |
+| 正式營運 | 請先驗證金流沙盒（AT03、AT04）及取得商用授權的 DNS 威脅情資（AT22）。搭配自選身分提供者與 MFA、金流、網域與 TLS、威脅情資、DNS 清單及營運參數的正式環境仍待實測。[首次部署指南](handover/first-deployment.md#what-this-walkthrough-does-not-cover)採測試環境的金鑰保管方式，無法防止整個金鑰庫被回復至舊版。測試預設不代表正式政策。 |
 
 較早的收尾紀錄中，[隔離驗收修正](e2e/at/isolation/followup27-2026-11-05.md)
 保留失敗結果與證據；[網路實驗環境修正](poc/G2-followup37-2026-11-05.md)

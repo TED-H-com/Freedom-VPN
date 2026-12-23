@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -15,9 +15,13 @@ Installer 7 reporting inputs are required: a validated HTTPS control origin
 server trust, and `mtls_cert` / `mtls_key` use the enrolled node identity.
 `allowed_artifact_origins` contains exactly the control origin. Invalid inputs
 fail before host changes; a same-release rerun repairs reporting fields and
-server CA by rendering the generated configuration again. Durable state is preserved, but manual agent settings such as `dns` are removed; repeat the post-install configuration and read-back in §9.1.
-`install --allow-loopback` is **TEST ONLY**, for an isolated HTTPS lab; leave it
-disabled in production. Updates 11 (#346) closes the distinct artifact-origin
+server CA by rendering the generated configuration again. It preserves durable state and carries forward a valid `dns` object when `--dns-config` is omitted. Recheck the settings after a repair as described in §9.1.
+**TEST ONLY.** The disposable installer image sets `container=docker` and
+`FVPN_INSTALL_LAB=1` for `install --allow-loopback`, `--fault-after` and
+`FVPN_INSTALL_SERVICE_MANAGER=file`. Use these only in an isolated HTTPS lab.
+Never mount production state or keys.
+
+Updates 11 (#346) closes the distinct artifact-origin
 question by measurement: the list grants private / CGNAT exceptions only;
 the measured non-private origin needs none, and no rejection occurred.
 
@@ -95,6 +99,22 @@ By engineering contract (`D-026`, `D-039`, `D-045`), no production binary compil
 | `internal/dnspolicy/cmd/bootstrap/main.go` | AdGuard admin password | `"testonly-<hex>"` | A high-entropy username/password pair for each resolver target, under the [node credential rules](../node/README.md#configuration). A resolver that sets `credentials_file` uses that file's pair; a resolver that leaves it empty uses the shared pair in `dns.resolver_credentials_file`. Several resolvers may name one file. An agent built before #547 rejects `credentials_file`, so upgrade the agent before using it. |
 | `contracts/vectors/*.json` | Ed25519 seed vectors | `"TEST ONLY - NOT A SECRET"` | Explicit [staging initialization](../pki/initialize.md) via `fvpn-vault-init`; separate offline `fvpn-release keygen` ([release process](../updates/release-process.md)). Production custody and anti-rollback are not implemented by FileProvider. |
 
+With `test_mode` enabled, `fvpn-agent` prints this line once on standard error when `enroll`, `run` or `step` loads the configuration.
+
+`TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.`
+
+With `allow_loopback` enabled, `fvpn-updater` prints this line once on standard error when `run`, `recover`, `flush`, `apply` or `seed` loads the configuration. The `status` command prints no notice.
+
+`TEST ONLY. allow_loopback requires a separate lab journal, release tree and trust directory.`
+
+After parsing flags, each simulated service (origin, idp, payment and control) prints this line once on standard error.
+
+`TEST ONLY. This service uses simulated data and credentials from the isolated E2E stack.`
+
+Before removing or writing anything, `fvpn-e2e-prepare` checks that `-state` names `.agent/e2e-state-<prefix>` under the checkout root for this prefix. A symbolic link above the root is fine. If present, `.agent` and the state directory must be real directories. An unsafe path produces this refusal on standard error.
+
+`TEST ONLY. -state must be this prefix's isolated .agent/e2e-state directory without symlinks.`
+
 ---
 
 ## 3. PostgreSQL 17 Provisioning, Roles, and WAL Archiving (`§3.1`, `§15.4`, `§17.2`)
@@ -113,7 +133,11 @@ The fragment below does not provision the repository by itself. [Walkthrough Ste
 
 In `postgresql.conf` `[production only]`:
 
-For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples. Control and worker log a warning at startup when their DSN can leave the host without verified TLS (#572).
+For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples.
+
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
+
+若遠端資料庫主機未使用可驗證伺服器憑證與主機名稱的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。套件提供的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過檢查直接啟動，服務會記錄一次警告，再繼續連線至資料庫。操作指南中統計系統日誌內含「without verified TLS」行數的步驟仍然適用。
 
 ```ini
 ssl = on
@@ -212,6 +236,15 @@ current_database="fvpn"
 <last file> applied
 ```
 
+`fvpn-migrate -h` prints usage on stderr and exits 0. A connection failure
+gives the reason after `database connection failed`. If `up` fails on a
+migration, stderr identifies the file, the database refusal and SQLSTATE
+when available, the rollback and any earlier migrations that remain applied.
+A missing version below an applied one stops `up` before it changes anything.
+Investigate the history before proceeding. For a newer recorded version,
+`status` and `up` can still exit 0 with a `note:` on stderr naming both
+versions. Use the binaries from the release that migrated the database.
+
 After migrations complete, apply the runtime grants as the schema owner. Run this again after every later `fvpn-migrate up`, because a new table gives no runtime role any privilege until then:
 
 ```bash
@@ -219,21 +252,27 @@ FVPN_DATABASE_URL="postgres://fvpn_migrator:PASSWORD@198.51.100.10:5432/fvpn?ssl
   /usr/local/bin/fvpn-migrate grants
 ```
 
-Expected output (the table counts follow the grant set at #587):
+On a fresh PostgreSQL 17 database, `fvpn-migrate grants` after `fvpn-migrate up` reports these counts, including `device_peer_observations` for control and the worker. This example precedes the separate cluster grant for backups.
 
 ```text
 current_database="fvpn"
 runtime grants applied
-fvpn_control tables=86
-fvpn_worker tables=74
+fvpn_control tables=87
+fvpn_worker tables=75
 fvpn_recovery tables=27
 fvpn_retention tables=0
-fvpn_backup pg_read_all_data=true
+fvpn_backup pg_read_all_data=false
 ```
 
-The last line reads back the §3.2 grant with `pg_has_role(..., 'USAGE')`. It reads `false` when the grant is missing or was made `WITH INHERIT FALSE`; the command then prints a warning naming the statement to run as the cluster administrator, and still exits 0, so read the line (#604).
+After the one-time grant in §3.2, expect `true`. The last line checks that membership with `pg_has_role(..., 'USAGE')`. It reads `false` when the grant is missing or was made `WITH INHERIT FALSE`; the command then prints a warning naming the statement to run as the cluster administrator, and still exits 0, so read the line (#604).
 
-`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` reads through the `pg_read_all_data` membership from §3.2, which the file does not grant. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership, a role membership or `CREATE` on the schema, so the schema owner, which is not a superuser, can apply every statement; an integration test applies it that way (#604). A missing role, or any other error, rolls the whole file back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
+`fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. The command holds the migration advisory lock from the migration-state check through commit. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` reads through the `pg_read_all_data` membership from §3.2, which the file does not grant. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership, a role membership or `CREATE` on the schema, so the schema owner, which is not a superuser, can apply every statement; an integration test applies it that way (#604). A database refusal while applying the file rolls the transaction back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
+
+`grants` applies nothing with pending migrations or a newer database.
+For SQLSTATE `42704` create the runtime roles. For `42P01` or `42703` run
+`fvpn-migrate up` first. If the connection fails at commit, either all
+grants took effect or none did. Repeating `grants` is safe. A failed
+read-back after commit leaves the grants applied.
 
 ---
 
@@ -375,9 +414,19 @@ The initializer does not write the runtime JSON configurations or install servic
 
 ## 6. Central Configuration Files (`D-026`, `D-045`)
 
-With the §7.2 service configuration, both processes read `/etc/fvpn/control.json`. Control loads members, nodes, policies and usage; worker also loads DNS. Loaded domain configuration files reject unknown JSON fields, trailing data and missing files with a setting error; see [Central composition](../control/COMPOSITION.md).
+With the §7.2 service configuration, both processes read `/etc/fvpn/control.json`. Both units check the members, DNS, nodes, policies and usage files before startup. Control loads members, nodes, policies and usage at runtime. The worker also loads DNS. Loaded domain configuration files reject unknown JSON fields, trailing data and missing files with a setting error; see [Central composition](../control/COMPOSITION.md).
+
+Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The same limit applies to the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.
+
+請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。選用的 PostgreSQL 服務設定檔，以及 pgx 透過 `sslrootcert`、`sslcert` 或 `sslkey` 讀取的檔案（含預設路徑）也適用相同限制。若未提供密碼，即使使用 Unix 通訊端連線，預檢仍會檢查透過 `passfile`、`PGPASSFILE` 或預設路徑 `~/.pgpass` 選用的密碼檔。預檢只會拒絕具名管道（FIFO）及超過 1 MiB 的一般檔案。您仍可設定 `PGPASSFILE=/dev/null`。使用 TCP 連線時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA 憑證。此模式下會略過用戶端憑證與私密金鑰，但若設定 `sslrootcert=system`，則會強制使用 `verify-full`。請您在檢查與啟動期間保持 PostgreSQL 相關檔案不變。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。
+
+The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+
+設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。
 
 ### 6.1 `/etc/fvpn/control.json`
+
+The front check and `public_origin` require an ASCII host. An empty explicit port, as in `https://vpn.example.com:`, uses port 443.
 
 Carried gap: the Portal hosting procedure carried in §1 is needed for these endpoint settings to serve the complete browser flow. The installer takes the public listener as `--enroll-url` and the agent listener as `--control-url` (#565).
 
@@ -494,7 +543,7 @@ Carried gap: production payment-provider/webhook setup and provisioning of the A
 
 `full_refund_policy`, `grace_seconds`, `trial_max_seconds` and `billing_lease_seconds` in this example are owner decisions, not compiled defaults. [Prices, plans, and billing entitlements](calibration.md#11-prices-plans-and-billing-entitlements-51-9-21) names each one. `full_refund_policy` is `revoke_original_period` or `keep_original_period`; this example keeps `revoke_original_period`. Calibration's `test only` status means the repository example is not a silent default, and it leaves this choice in place. `grace_seconds` `259200` is Ted's `待決策` choice, the same duration as `72 * time.Hour` in `entitlement.TestConfig`; the accepted range is `0..31622400` seconds and `0` disables grace. `trial_max_seconds` `0` disables trials and is Ted's `待決策` choice for this production example. The [repository inventory](#2-repository-test-only-inventory-and-production-replacements-1-agentsmd-1-3-8) lists the TEST ONLY durations in `docs/members/config.example.json`, which are a different set from this choice. `billing_lease_seconds` `120` is the core team's choice within `1..600`. Calibration marks that setting `test only` because the repository fixture is a placeholder; this example's `120` is the chosen value.
 
-The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. With no `return_urls` the page shows neither billing button, and with no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price` (contract revision 16). Activating a plan does not compare it with the price the payment provider charges for that `provider_price_ref`, so after you activate or change a plan, and after you change a price at the payment provider, run the read-only check:
+The member billing page offers the plans `GET /member/me` lists in `checkout.plans`: every active plan for this provider whose `provider_price_ref` is in `price_ids` and whose stored price and device limit the page can show. It sends the chosen plan and a return address taken from `return_urls`: the first entry on the portal's own origin whose path is `/member/billing`, then any other entry on that origin, then the first entry. List the portal's billing page there, as this example does with `https://vpn.example.com/member/billing` for the `public_origin` `https://vpn.example.com`. If the response contains no return URLs the page hides both billing buttons. With no plan to offer it tells the member to contact support. The price the page shows is the plan payload's `price` (contract revision 16). Activating a plan does not compare it with the price the payment provider charges for that `provider_price_ref`, so after you activate or change a plan, and after you change a price at the payment provider, run the read-only check:
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -prices
@@ -599,19 +648,24 @@ Carried gap: this example uses the staging FileProvider for usage/recovery signi
 
 The database independently checks `retention_config` and refuses a cutoff newer than its minimum age (`raw_usage_days` 35 days, `rollup_months` 13 months, `audit_days` 180 days and `closed_member_days` 30 days by default). `fvpn-retention-purge` then reports that target with the setting to raise, still purges the others and exits 1, so keep each period at or above its database minimum. See [calibration §1.6](calibration.md#16-data-retention-periods-105-154-164-173-21) before changing these retention values.
 
+Each failed target reports why, what was purged or remains uncertain and
+what to do next. The last error counts failures across the four targets.
+For an unconfirmed commit check the target’s `retention.purge` audit row
+before interpreting the result. It is safe to run the purge again.
+
 ---
 
 ## 7. Deploying `fvpn-control`, `fvpn-worker`, and `apps/portal` (`§3.1`, `§14`, `§18`)
 
 ### 7.1 Building Central Binaries and Portal Assets
 
-Carried gap: these commands build central binaries into `dist/`; installing them at the units' `/usr/local/bin/` paths and serving Portal assets with SPA routing remain undocumented production steps. A successful build alone does not install or expose either service. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+From the repository root build the ten central programs for the host
+(use `-arch arm64` on arm64), the four systemd units and `central.sha256`.
+Follow [first deployment Step 2](first-deployment.md#step-2-build-the-binaries-and-install-them-where-the-units-run-them)
+for verification, installation in `/usr/local/bin/` and the separate PKI tools.
 
-`[Verified on dev/test stack]`
 ```bash
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-control ./apps/control/cmd/fvpn-control
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-worker  ./apps/worker/cmd/fvpn-worker
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-usage-admin ./internal/usage/cmd/fvpn-usage-admin
+deploy/central/build-dist.sh -arch amd64 -out dist
 
 (
   cd apps/portal
@@ -623,16 +677,25 @@ CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o di
 )
 ```
 
+Copy the contents of the `dist` directory built under `apps/portal` to
+the document root in [portal-site.conf](../../apps/portal/nginx/portal-site.conf).
+Include `favicon.svg`, `manifest.webmanifest` and the icons drawn at build
+time by `apps/portal/home-icons.mjs`. Serve them from the same origin as control.
+Install the site in `/etc/nginx/conf.d/` with the deployment’s hosts and
+certificate paths. Copy [portal-headers.conf](../../apps/portal/nginx/portal-headers.conf)
+to the path in the site’s three `include` lines. [First deployment Step 11](first-deployment.md#step-11-serve-the-portal-behind-the-https-front)
+gives both destinations and checks the headers, page fallback and missing assets.
+
 ### 7.2 Starting `fvpn-control` and `fvpn-worker` under systemd
 
 Carried gap: creation of the `fvpn` account/group and configuration/secret directories, with the access required below, remains deployment work. Binary installation from §7.1 must also be complete before the units can run. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
 
-For the FileProvider staging layout from §5.3, install the following units as the unprivileged `fvpn` service account. Complete initialization first: the vault directory and its `lock` file must already exist, and the service account must be able to traverse the parent and read the private files. systemd rejects a missing `ReadWritePaths` entry. Both processes open `vault/lock` read/write even for reads; worker needs only that writable file. Control also persists incarnation revocations through a temporary `.state-*` file and replacement of `state.json`, so it needs the vault directory writable. The generated CA, receipt and trust exports outside `vault/` need no runtime write allowance. This is the [staging authority layout](../pki/initialize.md#initialize-and-inspect); production custody remains unimplemented.
+The units below ship in `deploy/central/systemd/` and in the Step 2 bundle. Install them as root. Both run as the unprivileged `fvpn` service account with the FileProvider staging layout from §5.3. Complete initialization first: the vault directory and its `lock` file must already exist, and the service account must be able to traverse the parent and read the private files. systemd rejects a missing `ReadWritePaths` entry. Both processes open `vault/lock` read/write even for reads; worker needs only that writable file. Control also persists incarnation revocations through a temporary `.state-*` file and replacement of `state.json`, so it needs the vault directory writable. The generated CA, receipt and trust exports outside `vault/` need no runtime write allowance. This is the [staging authority layout](../pki/initialize.md#initialize-and-inspect); production custody remains unimplemented.
 `config.Load` reads JSON first, then applies `FVPN_<UPPERCASE_JSON_FIELD>`
 overrides (`internal/config/config.go`). Both units can therefore share
 `control.json` while explicitly selecting their own runtime DSN file:
 
-Carried gap: production startup also depends on the server TLS and OIDC/billing-secret provisioning carried in §§4.1 and 6.1–6.2, and on the database TLS that §3.1 describes for a database on its own host. The staging FileProvider and broad database grants do not implement production custody/anti-rollback or the intended least-privilege grant set. Satisfy those prerequisites before treating these units as a production deployment.
+Carried gap: production startup also depends on the server TLS and OIDC/billing-secret provisioning carried in §§4.1 and 6.1–6.2, and on the database TLS that §3.1 describes for a database on its own host. The staging FileProvider lacks production custody and anti-rollback. Apply the runtime grants in §3.3. Satisfy those prerequisites before treating these units as a production deployment.
 
 ```ini
 # /etc/systemd/system/fvpn-control.service
@@ -646,6 +709,8 @@ Type=simple
 User=fvpn
 Group=fvpn
 Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url
+WorkingDirectory=/etc/fvpn
+ExecStartPre=/usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-config
 ExecStart=/usr/local/bin/fvpn-control -config /etc/fvpn/control.json
 Restart=on-failure
 RestartSec=2s
@@ -672,6 +737,8 @@ User=fvpn
 Group=fvpn
 Environment=FVPN_METRICS_ADDRESS=127.0.0.1:9092
 Environment=FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url
+WorkingDirectory=/etc/fvpn
+ExecStartPre=/usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
 ExecStart=/usr/local/bin/fvpn-worker -config /etc/fvpn/control.json
 Restart=on-failure
 RestartSec=2s
@@ -685,7 +752,41 @@ ReadOnlyPaths=/etc/fvpn
 WantedBy=multi-user.target
 ```
 
-Carried gap: central daemon reload, unit enablement and startup are not supplied as a procedure here. Install the binaries and satisfy the account, directory, credential and routing prerequisites before starting services and attempting these readiness checks. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
+After writing the configuration, run the following as root from `/etc/fvpn`,
+with both services stopped. On upgrades check `fvpn-control -version` and
+`fvpn-worker -version` against the intended build before restart. Each
+prints its build line and exits 0 without loading settings.
+
+```sh
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-config
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-control -config /etc/fvpn/control.json -check-connections
+runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-connections
+```
+
+Both units repeat the offline settings and file check in `ExecStartPre`.
+Keep `netbird_token_file` private to `fvpn` (mode `0600`) in both domain
+configurations. Each check prints one line per item and exits 1 if any
+fail. The connection check repeats the offline checks and makes read-only
+requests. For an accepted database configuration, both binaries test the connection to PostgreSQL. Each also reads the configured Stripe prices.
+Control checks OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.
+
+The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes).
+
+背景工作服務會依 `netbird_url`、`netbird_deployment`、`netbird_token_file` 與實際逾時時間分組，每組只讀取一次 NetBird 群組清單。實際逾時時間取 `worker_job_seconds` 與介接程式逾時時間兩者中較短者（會員為 10 秒，節點為 `fetch_seconds`）。
+
+The worker also fetches active threat feeds without storing them and checks release origins.
+A provider failure can leave a service running with affected jobs or
+checkout unavailable. See [the check results](../control/COMPOSITION.md#lifecycle-and-responsibilities).
+
+Each binary opens its listeners together, then closes them. Control checks
+`public_address`, `agent_address` and `metrics_address`. The worker checks
+`metrics_address`. A running instance can occupy the ports. If startup logs
+`listening address unusable`, check the address in the named setting for a
+collision, an unavailable interface or an invalid or privileged port.
+Follow [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
+for installation, daemon reload, enablement and startup. Compare the
+`build` in each `effective configuration` log with the version read above.
 
 Verify readiness `[Verified on dev/test stack]`:
 ```bash
@@ -698,6 +799,11 @@ curl -fsS https://vpn.example.com:8443/readyz
 ## 8. Building & Registering the First Release and Seeding Initial Policies (`§13.3`, `§14.5`)
 
 Before enrolling any exit node, register the initial node software release (`amd64` + `arm64`) and activate the baseline policy revisions (`release_support`, `fair_use`, `domain_rule_set`, `dns_profile`, `plan`).
+
+Before registration check every `release storage` result in §7.2. The worker prints the host name only when it is safe to show. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host.
+The worker sends one `HEAD` per distinct `release_origins` root within
+`fetch_seconds` using the public-address-only download path. Verify the
+files too. A release that fails verification needs a new ID and signature.
 
 ### 8.1 Packaging and Signing the Initial Node Release
 
@@ -851,9 +957,16 @@ Carried gap: complete the authenticated server trust distribution carried in §6
 > - Use the final AdGuard admin origin in `dns.resolvers[].admin_url`: redirects, including HTTP→HTTPS, fail apply. See the [resolver troubleshooting guidance](operator-guide.md#51-how-threat-feeds-and-resolver-documents-are-published-and-delivered).
 > - Never set `test_mode: true` on production nodes.
 
+For `agent.json` the agent names the rejected setting and file. For
+`updater.json` the updater names all empty required settings together and
+identifies the setting and file for an unreadable trust bundle or CA.
+
 ### 9.2 Issuing a One-Time Enrollment Token (`POST /api/v1/admin/enrollments`)
 
-In the Admin Portal (`/admin/nodes`) or via API, issue an `installer` token (default TTL 15 minutes / `900s`):
+In **Add a Node** (`/admin/nodes/new`) or via API, issue an `installer` token
+(default TTL 15 minutes / `900s` when omitted). The allowed lifetime is
+1 minute to 720 hours (30 days), or `expires_in_seconds` from 60 to 2592000.
+Use the shortest time that allows delivery.
 
 `[Verified on dev/test stack]`
 ```bash
@@ -877,7 +990,25 @@ The response carries `Cache-Control: no-store` and returns the one-time `token` 
 
 Give the installer the public listener as `--enroll-url` and the agent listener as `--control-url`. Enrollment then runs at the public listener and every later agent route at the agent listener, and `reenroll` and first boot enroll at the recorded `enroll_url` ([authenticated updater reporting](../node/install.md#authenticated-updater-reporting-f10-02-136-13103), #565). The server CA must authenticate both listeners.
 
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
+
 For enrollment, use `fvpn-node-install` and its [token intake procedure](../node/install.md#token-intake-182-enr03): provide an existing regular mode-`0600` token file with `--token-file`, or use its interactive prompt. Follow [what install changes](../node/install.md#what-install-changes-63) for configuration and enrollment; the installer invokes `fvpn-agent enroll` with its generated agent configuration.
+
+Before prompting or changing the host, an install that enrolls checks TLS
+at `--enroll-url` (otherwise `--control-url`) using the server CA alone. It
+sends no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE` names the address,
+its source and the problem. Supply all missing options together, for
+example after `usage: --server-ca and --snat are not set`.
 
 What happens during `fvpn-agent enroll` (`§6.1`–`§6.3`, `ENR01`–`ENR04`, `D-055`, `docs/nodes/WIRING.md`):
 1. Generates an ECDSA P-256 private key inside `/var/lib/vpn-node/identity` (`0600`, never leaves the node) and submits a PKCS#10 CSR + `fvpn-enrollment-v1` proof to `POST /api/v1/agent/enroll`.
@@ -889,7 +1020,19 @@ What happens during `fvpn-agent enroll` (`§6.1`–`§6.3`, `ENR01`–`ENR04`, `
 
 For host provisioning and lifecycle commands, follow [`docs/node/install.md`](../node/install.md) (`#239`) and [operator guide §3.1](operator-guide.md#31-enrolling-a-new-node-or-reinstalling-an-existing-node-post-apiv1adminenrollments). That runbook covers verified install, `already_current` re-runs, `check`, staged `upgrade`, `remove`, `reenroll --token-file`, and `image-prepare` / `firstboot`. In particular, `/var/lib/vpn-node/update-staging/pending-release.json` is staging evidence, not confirmation that `current` moved; D-080 pending-file consumption is merged (#253), seed is merged (#269), and central installer-result acceptance is merged in fleet-update follow-up 10 (#273, D-089 / D-097), with keyed HTTP replay in #277. Installer mutations use journal-first rollback under `/var/lib/vpn-node/install/` and preserve `usage.db` on re-enrollment. AT07 still needs the assembled and hardware proofs listed in the operator guide.
 
+Finish an interrupted installation before starting a new `reenroll`. If the installer restores the previous identity after a refusal, check the token and correct `--enroll-url` before retrying. A pending request keeps its original enrollment address. If enrollment committed but cleanup failed, delete the consumed token or move any replacement aside and retry `reenroll` with the original `--token-file` path, with no file there.
+
+開始重新註冊前，請先完成中斷的安裝。若註冊遭拒且舊身分已還原，請核對權杖並修正 `--enroll-url` 後再試。若請求仍待處理，請沿用原註冊位址。若註冊已完成，但權杖檔案清理失敗，請刪除已使用的權杖檔案或移開替代檔案，再使用原本的 `--token-file` 路徑重試 `reenroll`，即使檔案已不存在也一樣。
+
 For unit installation and startup, use `fvpn-node-install` as described in [what install changes](../node/install.md#what-install-changes-63), including the pinned NetBird client, its connection unit and the updater timer; installable archives carry units under `lib/systemd`. Install turns on IPv4 forwarding as its last host change, and `remove` undoes only what it changed ([what install changes](../node/install.md#what-install-changes-63), #567).
+
+Run `fvpn-node-install check` without `--json` for a line explaining each
+drift. Rerun the same install with the same flags for directory, mode,
+unit file, forwarding and marker repairs only while the installer’s release
+is still current. After an updater switch, inspect
+`fvpn-updater status -config /etc/vpn-node/updater.json -text`. A failed unit step gives the
+`systemctl` command and result. Check the unit’s last log line for a start
+failure and `systemctl status` for a stop timeout.
 
 Carried gap: complete the real node network and resolver provisioning before enrollment/publication verification; the installer does not supply those production procedures. See the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps).
 

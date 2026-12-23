@@ -38,11 +38,14 @@ type Beat struct {
 	Evidence string
 }
 
-// ReadBootID reads /proc/sys/kernel/random/boot_id, or path when set.
+// KernelBootIDPath is where ReadBootID reads the boot id when no path is set.
+const KernelBootIDPath = "/proc/sys/kernel/random/boot_id"
+
+// ReadBootID reads KernelBootIDPath, or path when set.
 // A missing boot id is fail-closed: the caller must not forward.
 func ReadBootID(path string) (uuid.UUID, error) {
 	if path == "" {
-		path = "/proc/sys/kernel/random/boot_id"
+		path = KernelBootIDPath
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {

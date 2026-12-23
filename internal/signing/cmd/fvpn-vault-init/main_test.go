@@ -468,12 +468,43 @@ func TestSEC01_ExclusivePublication(t *testing.T) {
 		t.Fatal("temporary publication files remain")
 	}
 }
+
+// TestSEC01_InitCLIArguments proves an argument mistake, -h included, prints
+// only the usage line and exits 2 before the configuration is read or the
+// destination is touched, as fvpn-vault and fvpn-vault-keys do; exit 0 is
+// kept for a completed ceremony. An unreadable configuration is a failure
+// (exit 1), not a usage mistake.
 func TestSEC01_InitCLIArguments(t *testing.T) {
-	for _, args := range [][]string{nil, {"-config"}, {"-config", "absent", "-out", "target", "unexpected"}, {"-unknown", "value"}, {"-config", "absent", "-out", "target"}} {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(config, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "target")
+	for _, args := range [][]string{
+		nil, {"-h"}, {"-help"}, {"--help"}, {"-config"}, {"-config", config},
+		{"-out", target}, {"-config", config, "-out", target, "unexpected"},
+		{"-config", config, "-out", target, "-h"}, {"-unknown", "value"},
+		{"-config", "", "-out", target}, {"-config", config, "-out", ""},
+	} {
 		var stdout, stderr bytes.Buffer
-		if run(args, &stdout, &stderr) != 1 || stdout.Len() != 0 || stderr.Len() == 0 {
-			t.Fatal("bad arguments accepted")
+		if code := run(args, &stdout, &stderr); code != exitUsage {
+			t.Fatalf("%q: exit %d, want %d", args, code, exitUsage)
 		}
+		if stdout.Len() != 0 || stderr.String() != "fvpn-vault-init: "+usage+"\n" {
+			t.Fatalf("%q: stdout %q, stderr %q", args, stdout.String(), stderr.String())
+		}
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%q: destination touched", args)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	absent := filepath.Join(dir, "absent.json")
+	if code := run([]string{"-config", absent, "-out", target}, &stdout, &stderr); code != exitFail {
+		t.Fatalf("unreadable configuration: exit %d, want %d", code, exitFail)
+	}
+	if stdout.Len() != 0 || stderr.String() != "fvpn-vault-init: cannot read configuration\n" {
+		t.Fatalf("unreadable configuration: stdout %q, stderr %q", stdout.String(), stderr.String())
 	}
 }
 

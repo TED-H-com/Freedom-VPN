@@ -18,6 +18,7 @@ on:
       - "db/migrations/00182_dns_feed_review.sql"
       - "deploy/dev/adguard/**"
       - "docs/dns/**"
+      - "apps/portal/src/lib/threatFeedWords.ts"
       - "mk/dns.mk"
       - ".github/workflows/dns.yml"
       - "go.mod"
@@ -77,6 +78,7 @@ on:
       - "db/migrations/00182_dns_feed_review.sql"
       - "deploy/dev/adguard/**"
       - "docs/dns/**"
+      - "apps/portal/src/lib/threatFeedWords.ts"
       - "mk/dns.mk"
       - ".github/workflows/dns.yml"
       - "go.mod"
@@ -133,10 +135,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
 
@@ -164,10 +166,10 @@ jobs:
       FVPN_DNS_PREFIX: fvpn-ci-dns
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
 
@@ -201,10 +203,10 @@ jobs:
           --health-interval 2s --health-timeout 3s --health-retries 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
 
@@ -217,10 +219,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
 

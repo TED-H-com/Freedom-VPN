@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { AppRoutes } from '../../App';
 import { type MemberSelf } from '../../api';
@@ -48,6 +48,7 @@ function renderPage(
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
 });
 
@@ -70,7 +71,43 @@ describe('Member connection details (§7.3, §9.4)', () => {
     expect(await navigator.clipboard.readText()).toBe(
       'https://vpn-mgmt.example.net:8443',
     );
+    expect(screen.getByTestId('copy-mgmt-url-btn')).toHaveTextContent(
+      'Copied to clipboard',
+    );
+    expect(screen.queryByTestId('copy-mgmt-url-failed')).not.toBeInTheDocument();
   });
+
+  for (const [locale, copy, failed] of [
+    [
+      'en',
+      'Copy server address',
+      'Copying did not work in this browser. Select the address above and copy it yourself.',
+    ],
+    ['zh-TW', '複製伺服器網址', '這個瀏覽器無法自動複製。請選取上方的網址後自行複製。'],
+  ] as const) {
+    it(`TestMEM01_ARefusedCopySaysToCopyTheAddressByHand_${locale}`, async () => {
+      const user = userEvent.setup();
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(
+        new Error('denied by the browser'),
+      );
+      const { container } = renderPage(
+        '/member/getting-started',
+        locale,
+        withConnection({
+          management_url: 'https://vpn-mgmt.example.net:8443',
+          support_email: null,
+        }),
+      );
+      await screen.findByTestId('management-url-code');
+      await user.click(screen.getByTestId('copy-mgmt-url-btn'));
+      expect(await screen.findByTestId('copy-mgmt-url-failed')).toHaveTextContent(failed);
+      expect(screen.getByTestId('copy-mgmt-url-btn')).toHaveTextContent(copy);
+      expect(screen.getByTestId('management-url-code')).toHaveTextContent(
+        'https://vpn-mgmt.example.net:8443',
+      );
+      await assertAccessible(container);
+    }, 20000);
+  }
 
   for (const [locale, missing] of [
     [
@@ -101,13 +138,13 @@ describe('Member connection details (§7.3, §9.4)', () => {
   for (const [locale, withEmail, withoutEmail] of [
     [
       'en',
-      'to our operator team at help@vpn.example.net for allowlist review.',
-      'to the team that runs this service for allowlist review.',
+      'send only its site name to help@vpn.example.net so the team that runs this service can review it.',
+      'send only its site name to the team that runs this service so they can review it.',
     ],
     [
       'zh-TW',
-      '並聯繫管理團隊（help@vpn.example.net）進行允許清單審核。',
-      '並聯繫營運此服務的團隊進行允許清單審核。',
+      '請只把網站名稱寄到 help@vpn.example.net，讓營運此服務的團隊審核。',
+      '請只把網站名稱告訴營運此服務的團隊，讓他們審核。',
     ],
   ] as const) {
     it(`TestMEM01_WebProtectionNamesTheOperatorsContactAddress_${locale}`, async () => {

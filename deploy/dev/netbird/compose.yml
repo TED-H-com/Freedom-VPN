@@ -1,3 +1,4 @@
+# TEST ONLY. Use the local prefix and the credentials generated in .state.
 name: ${FVPN_NB_PREFIX:-fvpn-dev-netbird}
 services:
   server:

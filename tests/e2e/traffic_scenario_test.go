@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"database/sql"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -15,34 +16,62 @@ import (
 
 // countedFlow proves admission on this node, not merely an HTTP response on
 // another route. The member has no connection to the origin bridge.
-func (r *runner) countedFlow(ctx context.Context, note func(string, string)) bool {
-	r.trafficOwner = "w2-agent-core: device admission counters absent after bounded readiness poll; see accepted serving checks"
-	defer func() {
-		heartbeat, _ := r.lab.docker(r.lab.node, "cat", "/run/vpn-node/heartbeat")
-		note("heartbeat", strings.TrimSpace(string(heartbeat)))
-	}()
+func (r *runner) countedFlow(ctx context.Context, note func(string, string)) flowOutcome {
+	return r.tracedFetch(ctx, note, r.selectExit)
+}
+
+func (r *runner) readAdmission(ctx context.Context) (admission, bool) {
+	addr, err := r.lab.dockerContext(ctx, r.lab.member, "ip", "-o", "-4", "addr", "show", "fvnb0")
+	source, parseErr := netip.ParseAddr(overlayIPv4(addr))
+	if err != nil || parseErr != nil {
+		return admission{}, false
+	}
+	raw, err := r.lab.dockerContext(ctx, r.lab.node, "nft", "-j", "list", "table", "inet", "fvpn")
+	if err != nil {
+		return admission{}, false
+	}
+	beat, err := r.lab.dockerContext(ctx, r.lab.node, "cat", "/run/vpn-node/heartbeat")
+	if err != nil {
+		return admission{}, false
+	}
+	a, admitted := deviceAdmission(raw, beat, r.usageDevice, source, time.Now())
+	a.heartbeat = strings.TrimSpace(string(beat))
+	return a, admitted
+}
+
+func (r *runner) tracedFetch(ctx context.Context, note func(string, string), selectExit func(context.Context, func(string, string)) bool) flowOutcome {
+	r.trafficOwner = "w2-agent-core: no stable device admission with a current serving heartbeat"
+	ready, stopReady := context.WithTimeout(ctx, 90*time.Second)
+	defer stopReady()
 	pollStarted := time.Now()
 	note("admission_poll_started_at", pollStarted.UTC().Format(time.RFC3339Nano))
-	ready, stopReady := context.WithTimeout(ctx, 90*time.Second)
-	var ok bool
-	found := waitUntil(ready, time.Second, func() bool { _, ok = r.admissionBytes(); return ok && r.lab.forwardChain().Generation > 0 })
-	stopReady()
+	var selectOnce func() bool
+	selectionFailed := false
+	if selectExit != nil {
+		selectOnce = func() bool { selectionFailed = !selectExit(ready, note); return !selectionFailed }
+	}
+	result, heartbeat := pollAdmission(ready, time.Second, r.readAdmission, selectOnce, func(a admission) preparedFlow {
+		return r.prepareFetch(ready, note, a)
+	})
+	note("heartbeat", heartbeat)
+	if selectionFailed && result == flowFailed {
+		r.trafficOwner = "w3-devstack-e2e: native client exit selection failed under stable admission"
+		note("error", r.trafficOwner)
+	}
 	note("admission_poll_elapsed", time.Since(pollStarted).String())
-	note("admission_poll_found", boolText(found))
-	if !found {
-		note("admission_counter", "unavailable after 90 seconds")
-		return false
+	note("admission_poll_found", boolText(result != admissionLost))
+	if result == admissionLost {
+		note("blocker", r.trafficOwner)
 	}
-	if !r.selectExit(ctx, note) {
-		r.trafficOwner = "w3-devstack-e2e: native client exit selection; see route and NetBird network evidence"
-		note("owner", r.trafficOwner)
-		return false
-	}
-	return r.tracedFetch(ctx, note)
+	return result
 }
 
 func (r *runner) admissionBytes() (uint64, bool) {
-	raw, err := r.lab.docker(r.lab.node, "nft", "-j", "list", "table", "inet", "fvpn")
+	return r.admissionBytesContext(context.Background())
+}
+
+func (r *runner) admissionBytesContext(ctx context.Context) (uint64, bool) {
+	raw, err := r.lab.dockerContext(ctx, r.lab.node, "nft", "-j", "list", "table", "inet", "fvpn")
 	if err != nil {
 		return 0, false
 	}

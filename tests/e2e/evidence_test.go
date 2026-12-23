@@ -199,3 +199,20 @@ func emptyCaptureCertified(path string) bool {
 	}
 	return false
 }
+
+func TestAT09_SecondExitAppliedGeneration(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{`{"config_generation":{"desired":"34","applied":"9007199254740993"},"applied_config_generation":"42"}`, "9007199254740993"},
+		{`{"config_generation":{"desired":"34","applied":null}}`, ""},
+		{`{"config_generation":{"applied":34}}`, ""},
+		{`{"applied_config_generation":"42"}`, ""},
+	} {
+		var detail map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(tc.body), &detail); err != nil {
+			t.Fatal(err)
+		}
+		if got := appliedConfigGeneration(detail); got != tc.want {
+			t.Errorf("got %q want %q", got, tc.want)
+		}
+	}
+}

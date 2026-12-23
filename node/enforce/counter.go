@@ -26,6 +26,9 @@ const (
 	// Probe counters are diagnostic. They are not device usage (§13.9).
 	counterProbeUp   = "probe_up"
 	counterProbeDown = "probe_down"
+	// Resolver exchanges cannot supply either endpoint delta.
+	counterProbeDNSUp   = "probe_dns_up"
+	counterProbeDNSDown = "probe_dns_down"
 )
 
 func usageCounter(direction string, device uuid.UUID) string {
@@ -72,7 +75,7 @@ func diagnosticNamespace(name string) bool {
 	switch name {
 	case counterV6, counterUnknown, counterUnkDown, counterDenied, counterHost, counterDeniedDown,
 		counterBadDNS, counterInvalid, counterInput, counterBase, counterNoDown,
-		counterProbeUp, counterProbeDown:
+		counterProbeUp, counterProbeDown, counterProbeDNSUp, counterProbeDNSDown:
 		return true
 	default:
 		return false

@@ -7,6 +7,8 @@
  * - Reads `__Host-fvpn-csrf` from `document.cookie` at request time and attaches `X-CSRF-Token`
  *   on unsafe requests (`POST`, `PATCH`, `PUT`, `DELETE`), never on `GET`.
  * - Generates and reuses `Idempotency-Key` per logical user action across retries.
+ *   A mutation without an explicit action id keeps its key only until control
+ *   gives a definite answer, so the next click on the same route is a new action.
  * - Captures `ETag` headers and sends `If-Match` on versioned mutations (412 / 428).
  */
 
@@ -18,7 +20,7 @@ import {
   type AuthSession,
   type SessionRole,
 } from './auth';
-import { ApiError, parseApiError } from './errors';
+import { ApiError, NetworkError, parseApiError } from './errors';
 import type {
   AdminDeviceListResponse,
   AuditEventListResponse,
@@ -43,6 +45,7 @@ import type {
   MemberSelf,
   MemberUsageResponse,
   NodeDetail,
+  NodeIncarnationList,
   NodeListResponse,
   NodePatchRequest,
   OperationResource,
@@ -249,6 +252,49 @@ function appendQueryParams(
   return qs ? `${resolvedPath}?${qs}` : resolvedPath;
 }
 
+/**
+ * Control stores an idempotency key with its request for days and refuses the
+ * same key with a different body (409 `IDEMPOTENCY_CONFLICT`). An answer that
+ * may be retried, or none at all, keeps the key so a retry replays the first
+ * request; any other answer ends the action.
+ */
+export function answerEndsAction(status: number): boolean {
+  return status !== 408 && status !== 429 && status < 500;
+}
+
+function validCommandResult(status: number, body: unknown): boolean {
+  if (status === 204) return true;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  if (status !== 202) return true;
+
+  // A 202 must identify an operation the caller can follow. Batch creation
+  // returns a batch receipt in place of the usual operation and its steps.
+  const isId = (id: unknown) =>
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  const result = body as OperationResource | UpdateBatchAccepted;
+  if (!isId(result.operation_id)) return false;
+  if ('batch_id' in result) return isId(result.batch_id) && result.state === 'accepted';
+  return (
+    typeof result.status === 'string' &&
+    !!result.status &&
+    typeof result.kind === 'string' &&
+    isId(result.resource?.id) &&
+    Array.isArray(result.steps)
+  );
+}
+
+/**
+ * A request the caller cancelled rethrows as is; any other failure to get an
+ * answer becomes a NetworkError the screens can name in the chosen language.
+ */
+function noAnswerError(cause: unknown, signal: AbortSignal | undefined): unknown {
+  if (signal?.aborted || (cause instanceof Error && cause.name === 'AbortError')) {
+    return cause;
+  }
+  return new NetworkError(cause);
+}
+
 function deriveEtagFromData(data: unknown, headerEtag: string | null): string | null {
   if (headerEtag && headerEtag.trim().length > 0) {
     return headerEtag.trim();
@@ -295,8 +341,9 @@ export class FreedomVpnApiClient {
     const upperMethod = options.method.toUpperCase();
     const isMutating = UNSAFE_HTTP_METHODS.has(upperMethod);
 
+    // Without an explicit action id the key belongs to this request only.
+    const actionKey = options.actionId ?? `${upperMethod}:${options.path}`;
     if (isMutating) {
-      const actionKey = options.actionId ?? `${upperMethod}:${options.path}`;
       const idempotencyKey = this.idempotencyStore.getOrCreate(actionKey);
       headers.set('Idempotency-Key', idempotencyKey);
 
@@ -320,24 +367,37 @@ export class FreedomVpnApiClient {
     }
 
     const url = `${this.baseUrl}${options.path}`;
-    const response = await this.fetchImpl(url, {
-      method: upperMethod,
-      credentials: 'include',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
-    });
-
-    const rawHeaderEtag = response.headers.get('ETag') ?? response.headers.get('etag');
-
-    let parsedBody: unknown = null;
-    const text = await response.text();
-    if (text.trim().length > 0) {
+    let parsedBody: unknown;
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url, {
+        method: upperMethod,
+        credentials: 'include',
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: options.signal,
+      });
+      // Even a 202 can lose its body after control commits the command.
+      // Keep the key until the browser can actually follow the operation.
+      const text = await response.text();
       try {
         parsedBody = JSON.parse(text);
       } catch {
         parsedBody = null;
       }
+      if (response.ok && isMutating && !validCommandResult(response.status, parsedBody)) {
+        throw new Error('Invalid command response');
+      }
+    } catch (cause) {
+      throw noAnswerError(cause, options.signal);
+    }
+
+    if (
+      isMutating &&
+      options.actionId === undefined &&
+      answerEndsAction(response.status)
+    ) {
+      this.idempotencyStore.clear(actionKey);
     }
 
     if (!response.ok) {
@@ -352,7 +412,7 @@ export class FreedomVpnApiClient {
       throw apiErr;
     }
 
-    const etag = deriveEtagFromData(parsedBody, rawHeaderEtag);
+    const etag = deriveEtagFromData(parsedBody, response.headers.get('ETag'));
     if (etag) {
       this.etagStore.set(etagLookupKey, etag);
     }
@@ -424,6 +484,19 @@ export class FreedomVpnApiClient {
     });
   }
 
+  /** Every install the node has had, newest first, one cursor page at a time. */
+  listNodeIncarnations(
+    nodeId: string,
+    query?: operations['listNodeIncarnations']['parameters']['query'],
+  ): Promise<NodeIncarnationList> {
+    return this.callOperation({
+      method: 'get',
+      path: '/admin/nodes/{node_id}/incarnations',
+      pathParams: { node_id: nodeId },
+      query,
+    });
+  }
+
   async getNode(nodeId: string): Promise<WithEtag<NodeDetail>> {
     return this.callOperationWithEtag({
       method: 'get',
@@ -484,9 +557,9 @@ export class FreedomVpnApiClient {
 
   publishNode(
     nodeId: string,
+    reason: string,
     ifMatch?: string,
     actionId?: string,
-    reason = 'Publish node to member service',
     groupIds?: string[],
   ): Promise<OperationResource> {
     return this.setNodePublication(
@@ -503,9 +576,9 @@ export class FreedomVpnApiClient {
 
   disableNode(
     nodeId: string,
+    reason: string,
     ifMatch?: string,
     actionId?: string,
-    reason = 'Disable node from member service',
     groupIds?: string[],
   ): Promise<OperationResource> {
     return this.setNodePublication(
@@ -522,9 +595,9 @@ export class FreedomVpnApiClient {
 
   unpublishNode(
     nodeId: string,
+    reason: string,
     ifMatch?: string,
     actionId?: string,
-    reason = 'Unpublish node from member service',
     groupIds?: string[],
   ): Promise<OperationResource> {
     return this.setNodePublication(
@@ -599,7 +672,7 @@ export class FreedomVpnApiClient {
 
   revokeEnrollment(
     enrollmentId: string,
-    reason = 'Revoked by administrator',
+    reason: string,
     actionId?: string,
   ): Promise<EnrollmentRecord> {
     return this.callOperation({
@@ -749,6 +822,22 @@ export class FreedomVpnApiClient {
       path: '/admin/members/{member_id}/grants',
       pathParams: { member_id: memberId },
       body,
+      actionId,
+    });
+  }
+
+  /** Withdraws a current or later grant; control answers 409 for one withdrawn or ended. */
+  revokeMemberGrant(
+    memberId: string,
+    grantId: string,
+    reason: string,
+    actionId?: string,
+  ): Promise<OperationResource> {
+    return this.callOperation({
+      method: 'post',
+      path: '/admin/members/{member_id}/grants/{grant_id}/revoke',
+      pathParams: { member_id: memberId, grant_id: grantId },
+      body: { reason },
       actionId,
     });
   }

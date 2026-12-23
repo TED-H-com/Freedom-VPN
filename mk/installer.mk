@@ -7,8 +7,8 @@
 #   installer-unit    library tests (no Docker)
 #   installer-lint    gofmt, vet and staticcheck, including -tags installer
 #   installer-verify  lint, unit and build
-#   installer-test    privileged systemd containers; not part of TEST_TARGETS
-#                     or of the GitHub-hosted workflow
+#   installer-test    privileged systemd containers; not part of TEST_TARGETS.
+#                     The hosted workflow runs it only when started by hand
 
 INSTALLER_GO  ?= go
 INSTALLER_ENV := CGO_ENABLED=0 GOTOOLCHAIN=local
@@ -39,7 +39,7 @@ installer-lint:
 
 installer-verify: installer-lint installer-unit installer-build
 
-# Privileged systemd-as-PID-1 suite. Local only. Names stay under
-# $(INSTALLER_PREFIX). Not run on GitHub-hosted runners.
+# Privileged systemd-as-PID-1 suite. Names stay under $(INSTALLER_PREFIX).
+# The hosted workflow runs it only when started by hand.
 installer-test:
 	$(INSTALLER_ENV) $(INSTALLER_GO) test -v -tags installer -count=1 -timeout 40m -p 1 -parallel 1 ./tests/installer/

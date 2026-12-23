@@ -104,7 +104,15 @@ func TestPKG01_StopWaitsThroughUnitBudget(t *testing.T) {
 }
 
 func TestPKG01_AT25ReplaceStopFailureIsJournaled(t *testing.T) {
-	for _, failure := range []error{context.DeadlineExceeded, errors.New("systemctl stop failed")} {
+	// The refusal says in words how the stop ended (§6.3).
+	for _, tc := range []struct {
+		failure error
+		words   string
+	}{
+		{context.DeadlineExceeded, "systemctl stop " + UnitAgent + " did not finish in time"},
+		{errors.New("systemctl stop failed"), "systemctl stop failed"},
+	} {
+		failure := tc.failure
 		t.Run(failure.Error(), func(t *testing.T) {
 			dir := t.TempDir()
 			env := baseEnv(t, dir)
@@ -128,7 +136,7 @@ func TestPKG01_AT25ReplaceStopFailureIsJournaled(t *testing.T) {
 				return command(ctx, name, args...)
 			}
 			res, err := Install(context.Background(), env, mustReq(t, dir, next))
-			if res != nil || err == nil || AsError(err).Exit != ExitFailed || !strings.Contains(err.Error(), failure.Error()) {
+			if res != nil || err == nil || AsError(err).Exit != ExitFailed || !strings.Contains(err.Error(), tc.words) {
 				t.Fatalf("replacement stop: result=%+v err=%v", res, err)
 			}
 			if stops[len(stops)-1] != UnitAgent {
@@ -153,7 +161,7 @@ func TestPKG01_AT25ReplaceStopFailureIsJournaled(t *testing.T) {
 			}
 			found := false
 			for _, rec := range journal.Records {
-				if rec.Action == "stop-failed" && rec.Path == UnitAgent && strings.Contains(rec.Note, failure.Error()) {
+				if rec.Action == "stop-failed" && rec.Path == UnitAgent && strings.Contains(rec.Note, tc.words) {
 					found = true
 				}
 			}

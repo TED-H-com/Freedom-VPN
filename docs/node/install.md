@@ -44,26 +44,56 @@ The enrollment token is never a command-line argument. `--token` and `--token=..
 
 Pass `--token-file <path>` or omit it and type the token at the interactive prompt (the prompt reads `/dev/tty` and does not echo). The file must be a regular file, mode exactly `0600`, and not a symlink. After `fvpn-agent enroll` succeeds, the installer shreds the file (overwrite, sync, remove). A failed enrollment leaves the operator's file in place. `FVPN_ENROLLMENT_TOKEN` is stripped from child environments and is not read.
 
-On a re-run of a node that already has identity, a missing token file is ignored. The first successful install has already shredded it.
+On a rerun, `install` ignores a missing token file only after `node.json` and `agent.db` agree on a committed enrollment. Keep the identity directory and the database together if the request may have reached control. Retry with the original token file. A token typed at the prompt is not retained.
+
+After the WireGuard probe and before asking for a token, a fresh `install` without `node.json` opens a TLS connection to control's enrollment address, `--enroll-url` or else `--control-url`, the way `fvpn-agent enroll` will: directly, without a proxy, trusting only `--server-ca`, with TLS 1.2 or later and 5 seconds each to connect and to finish the handshake. It sends nothing on the connection and closes it. When the connection cannot be opened, `install` exits 5 with `DEPENDENCY_UNAVAILABLE`, names the address and the flag it came from, says why in words (the host name did not resolve, nothing accepts connections there, this host has no route to it, it did not answer in time, something answers there but does not speak TLS, its certificate is signed by an authority `--server-ca` does not name, does not name that host, is expired or not valid for a server or could not be verified, or the TLS handshake failed) and stops before installing files or services. Because the check sends no request, a `--control-url` that leads to the agent listener passes it, and enrollment then names that mistake. If `node.json` already exists, the installer skips the connection test. A pending local enrollment still goes back through the agent, which checks the key and certificate before completing the local transaction. The installer cannot repair a malformed response from control.
+
+When enrollment fails, `fvpn-agent enroll` prints `fvpn-agent: enrollment failed:` and the reason in words, and the installer exits 1. For a refusal, `fvpn-agent enroll` uses only recognized error codes and otherwise reports the HTTP status. For a malformed enrollment reply it reports `control returned an invalid enrollment response` without decoder details. Redirects, malformed status lines or trailers and malformed certificates get the same fixed diagnostic. A malformed reply followed by extra bytes also produces that diagnostic. Enrollment closes the connection after each exchange so trailing bytes stay out of the process log.
+
+控制服務拒絕註冊時，`fvpn-agent enroll` 只採用已知的錯誤碼，否則回報 HTTP 狀態。若註冊回應格式錯誤，只會顯示 `control returned an invalid enrollment response`，不會列出解碼細節。
+
+A recognized refusal explains why enrollment stopped. Control may not know the code, or the code may have expired, been revoked or been used by another install. The node may have been revoked or retired after its code was used, or its current install may still be active. A failure to reach control is named by its kind: the host name in `control_url` did not resolve, nothing accepts connections at the address, the address cannot be reached, control did not answer in time, the address answers without TLS, control's certificate is not signed by an authority in `server_ca_file`, does not name the host or is expired, or `control_url` leads to the agent listener, which asks for a node certificate the machine does not have yet; enroll at the public listener with `--enroll-url`. The reason never includes the enrollment code (`node/agent/enrollfailure.go`).
+
+Before anything reaches control, `fvpn-agent enroll`, `run`, `step` and `status` say in one line what stops them and name the file. An enrollment code that cannot be read names its file, or standard input, and says whether there is no file there, this user may not read it, it is empty or it holds more than one line; nothing was sent to control. A configuration the agent cannot use names `agent.json` and what is wrong: there is no file, it is not valid JSON (with the byte where it stops), a setting holds the wrong kind of value or is one the agent does not know, a required setting is not set, or a value is refused. A missing `host_reserve_bps` keeps its fixed line and exit `64`. A start failure names the boot id file, the node trust bundle, the agent database (including one written by a newer agent release), the server CA, `control_url`, or a running program that is not the release `current` and the updater's journal name as current; `fvpn-updater status -text` says which release the journal records. When enrollment succeeds but the enrollment code file cannot be overwritten and removed, `enroll` exits 1 and says to delete it. None of these lines includes the enrollment code or a library's error text (`node/agent/cmd/fvpn-agent/words.go`).
 
 ## What install changes (§6.3)
 
-`install` records each host change in `/var/lib/vpn-node/install/journal.json` before it makes the change. The record stores the action and the previous value. On failure it restores only that scope.
+During the installation transaction, `install` records each reversible change in `/var/lib/vpn-node/install/journal.json` before it makes the change. The record stores the action and the previous value. On failure it restores only that scope.
 
 Order:
 
 1. Identify Ubuntu 24.04 and amd64 or arm64.
-2. Require `nft`, `tc`, `conntrack`, `ip`, and `systemctl`. Probe WireGuard with `ip link add fvwprobe type wireguard` and delete that link. The kernel minimum is 待實測; the probe does not invent one and does not load a module.
+2. Require `nft`, `tc`, `conntrack`, `ip`, and `systemctl`. The WireGuard probe chooses a random interface name beginning with `fvw` and attempts deletion only after creation succeeds. If cleanup fails, verify ownership of the named interface and remove it before retrying. The kernel minimum is 待實測. The probe does not load a module.
+
+   WireGuard 探測會隨機產生以 `fvw` 開頭的介面名稱，只有在成功建立介面後才會嘗試刪除。若清理失敗，請您確認訊息中所列介面的歸屬，移除該介面後再試。
+
 3. Require systemd as PID 1 (`/run/systemd/system` or `/proc/1/comm`).
 4. Verify the signed manifest, the per-artifact SHA-256, and `release_id` through `packaging/release`.
-5. If `netbird` is absent, install `netbird=0.82.0` from `https://pkgs.netbird.io/debian` (`stable`, signed by that repository's public key) and record the package. If a different version is already installed, refuse with `NETBIRD_VERSION`. The upstream `install.sh` is not run.
-6. Take `/var/lib/vpn-node/update.lock` (LOCK_EX|LOCK_NB). A held lock exits 3 `busy` and changes nothing further (§13.5).
-7. Create the directories below, extract the archive to `/opt/vpn-node/releases/<release_id>`, point `current` at `releases/<release_id>`, install the units, and write config.
-8. Create `inet fvpn_install` with exactly one empty regular chain `owner` (comment `managed-by=fvpn-node-install`, no hook). The agent/watchdog alone render `inet fvpn`, including its fail-closed baseline (AT13). Create an empty netns named `fvpn`. Create dummy links `fvmb0` and `fvup0` only when those names are absent. No addresses and no routes are added.
-9. Run `fvpn-agent enroll` when `/var/lib/vpn-node/identity/node.json` is absent.
-10. Enable IPv4 forwarding last, as §6.3 asks: write `/etc/sysctl.d/60-fvpn-node.conf` (`net.ipv4.ip_forward = 1`) for later boots and set `/proc/sys/net/ipv4/ip_forward` to `1` now (`packaging/installer/forwarding.go:25`). Both changes are journaled first, so a failure before the units start restores the previous file and value. A value other than `0` or `1` stops the install. What crosses the node is still decided by the agent's `inet fvpn` forward rules and its fail-closed baseline.
-11. Release the lock, then start units in this order: `fvpn-updater-recover`, `fvpn-watchdog`, `fvpn-agent`, `fvpn-netbird`, `fvpn-node-netbird-up`, `fvpn-updater.timer`.
-12. Probe the installed release's `fvpn-updater seed --help` and record its exit code and stderr. When available, run `seed --config /etc/vpn-node/updater.json --manifest <retained envelope> --tree <current release tree>`; the updater re-verifies the baseline and records the verified current baseline itself; seed alone does not advance last-good or prove health.
+5. Take `/run/vpn-node/installer.lock` and then `/var/lib/vpn-node/update.lock` (`LOCK_EX|LOCK_NB`). A held lock exits 3 `busy`. Finish a pending first boot before installing. Both `install` and `upgrade` check for unfinished re-enrollment before rolling back an open installation journal.
+6. Recover unfinished installation changes, then check the version of any existing `netbird`. A mismatch stops installation with `NETBIRD_VERSION`. Recheck the installed identity, ownership and release.
+7. Open the installation journal, check for a forwarding drop-in conflict before changing any units, create the directories below and retain the signed manifest and a verified private copy of the archive. If `netbird` is absent, install `netbird=0.82.0` from `https://pkgs.netbird.io/debian` (`stable`, signed by that repository’s public key). Record the package installation intent after `apt-get update` and before `apt-get install`. Confirm ownership through `dpkg-query` before checking the executable’s version. The installer converts the repository key in a private directory and journals the replacement before publishing the keyring. The upstream `install.sh` is never run. Extract privately and verify the tree before publishing it at `/opt/vpn-node/releases/<release_id>` or reusing an exact match. Stop affected services before switching `current` to `releases/<release_id>`, installing the units and writing configuration. Require a definite `enabled` or `disabled` state before changing enablement and verify each newly enabled unit.
+
+   安裝程式會先取得安裝作業鎖及共用更新鎖。`install` 與 `upgrade` 在回復前都會先確認是否有尚未完成的重新註冊。安裝程式會先復原尚未完成的安裝變更，再檢查 NetBird。若需安裝套件，會在 `apt-get update` 之後、`apt-get install` 之前記錄安裝意圖，並在檢查執行檔版本前，透過 `dpkg-query` 確認套件歸屬。
+
+8. Create `inet fvpn_install` with exactly one empty regular chain `owner` (comment `managed-by=fvpn-node-install`, no hook). The agent and watchdog render `inet fvpn`, including its fail-closed baseline (AT13). Reserve the namespace `fvpn` and create dummy links only for missing names. No addresses or routes are added.
+9. Write `install/activation.pending`. Before sending a token, check that the running forwarding value is readable and can be changed if off, that the drop-in directory is writable and that any existing `updater.json`, `installed.json` and forwarding drop-in are readable regular files. If local enrollment has not committed, protect the pending identity and database from rollback and run `fvpn-agent enroll`. Write the updater settings and installation record.
+10. After writing the installation record, enable IPv4 forwarding (`/etc/sysctl.d/60-fvpn-node.conf` for later boots and `/proc/sys/net/ipv4/ip_forward` for this boot). Keep a matching `net.ipv4.ip_forward = 1` file. A changed file or a running value other than `0` or `1` stops installation. Journal changes before applying them. The agent’s `inet fvpn` forward rules still decide what crosses the node.
+11. Seal the installation, release the update lock and start units that are not already active in this order — `fvpn-updater-recover.service`, `fvpn-watchdog.service`, `fvpn-agent.service`, `fvpn-netbird.service`, `fvpn-node-netbird-up.service` and `fvpn-updater.timer`. Check activation before marking the installation journal complete. The installer lock spans startup and rollback.
+12. Probe the installed release's `fvpn-updater seed --help` and record its exit code and stderr. When available, run `seed --config /etc/vpn-node/updater.json --manifest <retained envelope> --tree <current release tree>`. The updater re-verifies the baseline and records the verified current baseline itself. Seed alone does not advance last-good or prove health. Clear `activation.pending` only after the baseline step succeeds.
+
+Before an update journal exists, `install` can replace an unseeded release with a higher-sequence release. A matching same-release `install` may resume unfinished activation or seeding. Once the updater journal manages the release, use `upgrade` to switch to a higher release sequence.
+
+尚未建立更新日誌時，您可以使用 `install`，以序號較高的版本取代尚未建立基準的版本。重新安裝相同版本且資訊相符的發行套件時，安裝程式可能會繼續尚未完成的服務啟用或基準建立作業。發行版本由更新程式的日誌管理後，請使用 `upgrade` 切換至發行序號較高的版本。
+
+The installer reads update journal schemas 1 and 2 directly before deciding which release is current. Use a matching installer for a newer schema. Preserve the journal if the active release, digest, symlink or transaction state cannot be confirmed. If the first seed failed before recording a current release, a matching `install` can resume with a valid journal that has no update history, even if an older installer already cleared `activation.pending`. An uninitialized journal (schema 0) must be empty, with `activation.pending` still present, no baseline receipt and `current` pointing at the recorded release.
+
+Installation and upgrade check the size and SHA-256 of the archive stream they actually unpack. The release directory, its parents `/opt/vpn-node` and `/opt/vpn-node/releases` and all files and directories under the release must belong to the effective user and allow no group or other writes. Only regular files and directories are accepted in the tree. The installer also checks that unit files and the keyring are regular files before reading them. Restore a verified tree if the installed files differ. Before running installed programs, `check`, `upgrade`, `reenroll`, `firstboot` and rollback restarts check the selected tree against the current journal hash or the matching retained installation archive.
+
+When `upgrade` or a rollback restart needs the retained manifest to verify the tree, it requires a regular file. The installation journal must also be a regular file for recovery and for both forms of `remove`. A named pipe at a required path is refused without waiting for a writer. Restore the original file before retrying.
+
+`upgrade` 或回復作業重新啟動服務時，若需讀取保留的資訊清單來驗證檔案，該清單須是一般檔案。復原作業、`remove` 及 `remove --purge` 讀取的安裝日誌也須是一般檔案。若路徑指向具名管道，安裝程式會直接拒絕，不會等待寫入。請還原原始檔案後再試。
+
+When steps 1 to 3 or the NetBird step stop the install, the last line says what this host is missing and how to get it: every host program that is not installed, with the Ubuntu packages that provide them (`nft` is in `nftables`, `tc` and `ip` are in `iproute2`); why the WireGuard probe failed; that systemd is not process 1; how this host differs from Ubuntu 24.04 on amd64 or arm64; or which NetBird step failed. `ip`, `curl`, `gpg` and `apt-get` print their own reason just above that line. A `netbird` that is already installed at another version is never replaced: put `netbird=0.82.0` in its place or use a host without it.
 
 `host_reserve_bps` is required and has no default (待實測, §8). `--snat` is a non-loopback IPv4 address. Member and uplink names must match `^fv[a-z0-9_-]{1,13}$` and must differ. Defaults are `fvmb0` and `fvup0`.
 
@@ -77,7 +107,25 @@ any host change and names the selected flag, including on reruns. Verification
 remains restricted by key purpose; lease and recovery keys in the bundle cannot
 authorize desired state.
 
-The empty netns `fvpn` is a name reservation. `node/enforce` programs table `inet fvpn` in the host network namespace, so the data-plane interfaces stay there.
+The namespace `fvpn` reserves the name. Only its loopback carries the installer’s mark. `node/enforce` programs table `inet fvpn` in the host network namespace, so the data-plane interfaces stay there.
+
+### Interface and namespace ownership
+
+The following commands describe the installer’s checks. Leave creation and marking to the installer. It skips existing names. Each new object starts as an unconfirmed journal entry.
+
+| Step | Dummy link (`NAME` defaults to `fvmb0` or `fvup0`) | Namespace |
+|---|---|---|
+| Check for an existing name | `ip -o link show` | `ip netns list` |
+| Record intent, then create | `ip link add NAME type dummy` | `ip netns add fvpn`, then open and retain the namespace handle |
+| Inspect before marking | `ip -j -d link show dev NAME` must show a positive index, dummy type and no alias. Repeat immediately before marking and require the same index, type and empty alias. | `ip -n fvpn -j -d link show dev lo` must show an unmarked loopback. Check that the name still refers to the open namespace. |
+| Mark | `ip link set dev NAME alias managed-by=fvpn-node-install` | `ip -n fvpn link set dev lo alias managed-by=fvpn-node-install` |
+| Confirm in the journal | Repeat `ip -j -d link show dev NAME` and verify the original index, dummy type and ownership alias. | Repeat `ip -n fvpn -j -d link show dev lo` and verify the alias and namespace binding again. |
+
+A failed check leaves creation unconfirmed. Rollback leaves that object in place. On Ubuntu 24.04 an alias supplied at creation can be missing even when creation succeeds.
+
+Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion.
+
+安裝、復原或移除期間，請您避免讓其他工作負載重用網路介面或網路命名空間的名稱，因為最後一次確認擁有權後，在標記或刪除物件前，該名稱仍可能改指其他物件。
 
 ### Node trust files
 
@@ -95,7 +143,7 @@ loading a release-only store does not authorize a desired-state signature.
 
 Replacing a file is not proof that its reader adopted it. The agent does not
 reload trust on SIGHUP: that signal reloads resolver credentials only. Restart
-`fvpn-agent.service` after replacing its trust file. The updater is a oneshot
+`fvpn-agent.service` after replacing its trust file. The regular updater is a oneshot
 started by `fvpn-updater.timer`; its next invocation reads both configured trust
 files. For prompt adoption, let an active invocation finish, then start
 `fvpn-updater.service` again. Restarting the timer is unnecessary, and replacing
@@ -162,9 +210,12 @@ must authenticate both listeners. Without `--enroll-url`, enrollment uses
 
 The installer records the enroll origin as `enroll_url` in
 `/etc/vpn-node/firstboot.json`, so `reenroll` and first boot enroll at the same
-place. A rerun records the `--enroll-url` it is given and clears the record
+place. An `install` rerun records the `--enroll-url` it is given and clears the record
 when the flag is absent, so pass the same value on every rerun. A damaged
-`firstboot.json` stops `reenroll` and first boot before they change anything.
+`firstboot.json` stops a new `reenroll` before retirement and first boot
+before enrollment. First boot can initialize the machine ID before reading
+that file. After enrollment commits, pending activation can resume without
+rereading the token settings.
 
 The generated `/etc/vpn-node/updater.json` contains:
 
@@ -174,7 +225,7 @@ The generated `/etc/vpn-node/updater.json` contains:
 | `mtls_ca` | `/etc/vpn-node/ca.pem`, copied from `--server-ca`, the same server trust as the agent. |
 | `mtls_cert`, `mtls_key` | Enrolled node files `/var/lib/vpn-node/identity/cert.pem` and `key.pem`; the key stays on the node. |
 | `allowed_artifact_origins` | Exactly the supplied control origin, including its port. The updater uses this existing field for both result delivery and artifacts. It permits private/CGNAT addresses only at this origin; it is not a subnet wildcard. |
-| `allow_loopback` | False by default. `install --allow-loopback` is **TEST ONLY** for an isolated HTTPS lab control. It uses the updater's existing test exception; do not enable it in production. |
+| `allow_loopback` | False by default. `install --allow-loopback` is **TEST ONLY** for an isolated HTTPS lab control. This flag, `--fault-after` and `FVPN_INSTALL_SERVICE_MANAGER=file` require the disposable installer image with `container=docker` and `FVPN_INSTALL_LAB=1`. Never mount production state or keys into this lab. |
 
 The enrollment response's `identity/ca.pem` is the **node certificate issuer**;
 it need not be the HTTPS server issuer and is not used as the result sink's
@@ -202,11 +253,15 @@ when reprovisioning with `install`. A second identical rerun leaves these public
 configuration files unchanged. [Follow-up 7](install-followup7-2026-10-31.md)
 records the actual generated-config mTLS delivery test and external acceptance.
 
+With `allow_loopback` enabled, `fvpn-updater` prints this line once on standard error when `run`, `recover`, `flush`, `apply` or `seed` loads the configuration. The `status` command prints no notice.
+
+`TEST ONLY. allow_loopback requires a separate lab journal, release tree and trust directory.`
+
 ### Re-run (§6.3, AT07)
 
-A second `install` of the same `release_id` and the same manifest digest, with matching units, directory modes, and `agent.json`, prints `already_current` and exits 0. It does not restart units or change identity or `usage.db`. It reconciles the hookless installer marker and removes the legacy empty `inet fvpn owner` chain, then repeats the baseline probe/seed; the updater must treat the same verified baseline as idempotent and refuse a journal with different content.
+A second `install` of the same `release_id` and the same manifest digest, with a committed identity, completed activation, matching tree, units, directory modes and `agent.json`, and intact forwarding settings, prints `already_current` and exits 0 if the baseline step succeeds. It does not restart units or change identity or `usage.db`. It reconciles the hookless installer marker and removes the legacy empty `inet fvpn owner` chain, then repeats the baseline probe/seed; the updater must treat the same verified baseline as idempotent and refuse a journal with different content.
 
-The same `release_id` with a different manifest digest is `IMMUTABLE` (exit 1). An equal or lower `release_sequence` with a different id is `DOWNGRADE` (exit 1). A higher sequence replaces binaries and units, moves `current`, and does not enroll again. A same-release run that finds a missing unit or a drifted directory mode prints `repaired`, restores those files and modes, and leaves identity bytes in place. Forwarding that reads `0`, or a missing or changed `60-fvpn-node.conf`, also prints `repaired`: the rerun rewrites the file and turns forwarding back on.
+The same `release_id` with a different manifest digest is `IMMUTABLE` (exit 1). An equal or lower `release_sequence` with a different id is `DOWNGRADE` (exit 1). When a direct replacement is allowed before the first update journal, the installer changes the binaries, units and `current` and keeps a committed identity. A same-release run that finds a missing unit or a drifted directory mode prints `repaired`, restores those files and modes, and leaves identity bytes in place. A rerun can repair forwarding that reads `0` or recreate a missing `60-fvpn-node.conf`. It refuses a conflicting file before enrollment.
 
 `--dns-config <file>` gives install the agent's `dns` object ([node DNS configuration](README.md#config-example)). The file must be a regular file of at most 64 KiB holding one JSON `dns` object, decoded strictly (`packaging/installer/agentdns.go:54`). Before any host change, install loads the rendered `agent.json` with the agent's own loader. A file the agent would refuse, such as an unknown field, a target that is not host-local, or a resolver without credentials, stops the run with exit 64 and leaves the host and `agent.json` as they were. A same-release rerun whose `--dns-config` changes the object prints `repaired`: it stops `fvpn-agent.service`, writes the new `agent.json` and starts the agent again. The same file again prints `already_current` and restarts nothing.
 
@@ -226,19 +281,23 @@ The marker is runtime ownership evidence, not a forwarding gate. Reboot clears k
 
 `check` is read-only. It does not take the lock. `--json` prints one JSON object; without it, the same fields are text. Exit 0 is `healthy`. Exit 2 is `drifted`, with a single line and no stack trace.
 
+Without `--json`, each drift on the `drifts:` line is followed by an indented line that says in words what it means. For a missing directory, a changed directory mode, changed unit files, the IPv4 forwarding drift and an old ownership marker, that line suggests running the same install command again with the installed release and the same flags. Review and move aside a changed forwarding drop-in first. It says so only while the release `check` expects is the one install recorded; once the updater has moved the node to another release, it points to `fvpn-updater status` instead. A service that is not running points to its `journalctl -u` log, and a failed update or a recovery-required journal points to `fvpn-updater status`. An `updater_journal` drift says why `check` could not read which release the updater serves: the selected tree cannot be verified, the journal is missing after the updater took its baseline, `fvpn-updater status` stopped, did not print JSON or named a current release that is not a release ID, or the journal records no current release. The `not_installed`, `current` and `pending_release` reasons say whether the install record, the current release link or the upgrade hand-off is missing, could not be read and why, or is not JSON, and for the link, where it leads instead. A `units` reason names the unit files that are missing, changed or unreadable in `/etc/systemd/system`, and a copy in the release that `check` could not read. A `directory` reason says whether the directory is missing, something else is at its path, or a file stands above it; an `identity` reason says when `check` could not look for `node.json`; an `ip_forward` reason says whether the running value is off or could not be read and whether the drop-in in `/etc/sysctl.d` is missing, changed or unreadable; and a `netbird` reason says whether no `netbird` command was found or `netbird version` failed or printed nothing. `--json` keeps the drift codes alone (`packaging/installer/checkwords.go`).
+
 It reports OS and arch, the current `release_id` and its manifest digest when available, unit states, directory modes, the lock holder when the recorded pid is alive, whether identity exists and which incarnation `node.json` carries, whether `usage.db` exists (never its contents), the NetBird client version and whether `netbird status` contains `Management: Connected`, the pending record (including `manifest_path` and `request_id`), the recorded baseline result and probe exit code/stderr, the marker table name/presence and legacy-owner presence (`installer_marker`), and the drift list. A legacy or malformed marker is drift. The baseline result records the last installer attempt, not a fresh journal health check.
 
-`installed.json` is the install-time record, exposed as `install_record`. When a journal exists, `check` invokes the installed updater's read-only `status --journal` snapshot and uses `current_release_id` to check the live symlink and unit templates (`release_source: updater_journal`). A successful updater switch does not rewrite installation history or cause a false `current` mismatch. `manifest_sha256` is omitted when status cannot supply the current digest; the old digest remains only in `install_record`. Missing or unreadable seeded journals, invalid current IDs, a recovery-required latch, and an actual pointer mismatch remain drift. A pre-seed legacy install falls back to `installed.json`. A check during an update may observe temporary drift; retry after the updater's terminal result.
+`installed.json` is the install-time record, exposed as `install_record`. When a journal exists, `check` verifies the selected tree and invokes the installed updater's read-only `status --journal` snapshot and uses `current_release_id` to check the live symlink and unit templates (`release_source: updater_journal`). A successful updater switch does not rewrite installation history or cause a false `current` mismatch. `manifest_sha256` is omitted when status cannot supply the current digest; the old digest remains only in `install_record`. Missing or unreadable seeded journals, invalid current IDs, a recovery-required latch, and an actual pointer mismatch remain drift. A pre-seed legacy install falls back to `installed.json`. A check during an update may observe temporary drift; retry after the updater's terminal result.
 
-`check` exposes the terminal `updater.state` and `recovery_required` in JSON and text. A sealed failed attempt can leave the current installation consistent, so layout `healthy` alone does not mean the update succeeded. Read `fvpn-updater status` for the terminal state/stage and health; `apply` stderr includes the failed outcome and error code.
+`check` exposes the terminal `updater.state` and `recovery_required` in JSON and text. A sealed failed attempt can leave the current installation consistent, so layout `healthy` alone does not mean the update succeeded. Read `fvpn-updater status` for the terminal state/stage and health; `apply` stderr includes the failed outcome and error code. `fvpn-updater status -text` says the same snapshot in words.
 
-IPv4 forwarding that reads `0`, or a missing or changed `/etc/sysctl.d/60-fvpn-node.conf`, is the drift `ip_forward`. A management disconnect is reported and is not, by itself, drift. The updater oneshot is inactive between timer fires; `failed` is drift. `fvpn-node-firstboot` is not required to be active after enrollment.
+IPv4 forwarding that reads `0`, or a missing or changed `/etc/sysctl.d/60-fvpn-node.conf`, is the drift `ip_forward`. A management disconnect is reported and is not, by itself, drift. The updater oneshot is normally `inactive` between timer fires. Both `failed` and `unknown` count as drift. Check `systemctl status fvpn-updater.service` before continuing. `fvpn-node-firstboot` is not required to be active after enrollment.
+
+`check` does not open `agent.db`. To see what the agent itself has recorded, run `/opt/vpn-node/current/fvpn-agent status -config /etc/vpn-node/agent.json`. It prints one labeled line per subject, in words: whether the node has enrolled (its node and install IDs) or an enrollment request still waits for control, the certificate serial and expiry, whether control revoked the node or its clone check froze the identity, the desired-state generation the agent holds and the one it last applied, the serving lease, what the newest observation report found (member forwarding on or off, why it is off, and which checks failed or did not run), and how many reports wait for control or were refused as conflicting. A recorded time already behind the host clock is marked as passed; the agent itself judges deadlines by its time anchor. The command opens the database read-only and never writes, migrates or creates it. While the agent runs, it reads the agent's last commit through the WAL; after a clean stop it creates no `-wal` or `-shm` file, so it also works on a full disk (§17.1). It exits 0, with one `database:` line saying the node has not enrolled, when there is no `agent.db`; 2 for a usage error; 64 when `host_reserve_bps` is missing; and 1 when the database cannot be read (`node/agent/cmd/fvpn-agent/status.go`).
 
 ## upgrade
 
-`upgrade` verifies the signed release and compares its sequence with the installed release under the shared lock, before extraction or staging. A lower sequence, or an equal sequence with a different release ID, returns `DOWNGRADE` / exit 1 without changing the release trees, staging files, pending record or marker. The same release ID with a different manifest returns `IMMUTABLE`. After an updater switch, the active release sequence comes from its digest-checked journal envelope; `installed.json` remains install history. Unreadable current-release evidence is refused.
+`upgrade` verifies the signed release, checks for unfinished re-enrollment, reconciles an open install journal and compares the release sequence with the current release under both locks, before extraction or staging. A lower sequence, or an equal sequence with a different release ID, returns `DOWNGRADE` / exit 1 without changing the release trees, staging files, pending record or marker. The same release ID with a different manifest returns `IMMUTABLE`. After an updater switch, the active release sequence comes from its digest-checked journal envelope; `installed.json` remains install history. Unreadable current-release evidence is refused.
 
-For an eligible release, `upgrade` stages the archive and extracted tree, and writes `/var/lib/vpn-node/update-staging/pending-release.json` (mode 0600). The existing fields remain: `release_id`, `manifest_sha256`, `artifact_path`, `tree_path`, `updater_command`. It adds `manifest_path`, pointing to the verified signed envelope retained as `<release_id>.manifest.json` beside the archive, and `request_id`, a fresh UUID for every invocation (D-080, D-089).
+For an eligible release, `upgrade` verifies the current tree, stages a private archive copy, extracts from that copy and writes `/var/lib/vpn-node/update-staging/pending-release.json` (mode 0600). The existing fields remain: `release_id`, `manifest_sha256`, `artifact_path`, `tree_path`, `updater_command`. It adds `manifest_path`, pointing to the verified signed envelope retained as `<release_id>.manifest.json` beside the archive, and `request_id`, a fresh UUID for every invocation (D-080, D-089).
 
 The installer does not move `current`. It releases the shared lock and starts `fvpn-updater.service`. The updater consumes the record on its next `run`, or explicitly with:
 
@@ -252,7 +311,9 @@ The updater re-verifies the envelope and its private snapshot of the archive, ex
 
 `staged` describes the installer hand-off, not completion. Inspect `fvpn-updater status` for the installer-sourced job and outcome; the automatic service run may already have consumed the pending file when `upgrade` returns. A held lock exits 3 `busy` before staging.
 
-The merged updater supports `seed`. Install and reenroll invoke the installed binary with the retained signed envelope and resolved current tree. `install/baseline.json` records the command exit and stderr; `fvpn-updater status` independently exposes `seeded_baseline`. Seeding authenticates the archive and compares the entire live tree; it does not claim dataplane health or authorize forwarding. A seed refusal returns `baseline_failed` after the installation has completed: it does not roll back the installed tree or rewrite existing updater evidence. `check` reports the failed baseline and any live/journal mismatch. Use journaled `upgrade` for an established baseline.
+The updater supports `seed`. `install` and `reenroll` invoke the installed binary with the retained signed envelope and resolved current tree. `install/baseline.json` records the command exit and stderr; `fvpn-updater status` independently exposes `seeded_baseline`. Seeding authenticates the archive and compares the entire live tree; it does not claim dataplane health or authorize forwarding. The seed diagnostic skips blank lines and `TEST ONLY.` notices to show the first reason. A seed refusal returns `baseline_failed` after the installation has completed. It does not roll back the installed tree or rewrite existing updater evidence. `check` reports the failed baseline and any live/journal mismatch. Use journaled `upgrade` for an established baseline.
+
+If seeding fails after activation, preserve `install/baseline.json` and the update journal. Correct the reported error and rerun `install` with the same signed release and archive. This also applies to a failed first seed. The installer checks the release ID, manifest digest and `current` link before resuming.
 
 Initial and same-release installs retain the verified archive before seed; see the updater's [Offline installation paragraph](../updates/node-updater.md#installer-hand-off-d-080-d-089-d-110) for retention, offline seed scope and missing/invalid-cache recovery. Cost: the compressed size of each distinct retained archive, plus a temporary copy while staging or repairing it; the updater also needs scratch space for its own archive snapshot and reference extraction. Keep the archive while offline reseeding is required.
 
@@ -272,15 +333,45 @@ Devstack 18's candidate run `8a1124a1` passed the switch/health stage but failed
 
 Initial `apply` and replay of an already sealed nondestructive final-sample failure exit 1 and print `outcome=failed` with the stored error code; `recover` of that blocked failure exits 2. Destructive recovery-required failures retain exit 2. Exit 2 is the forwarding-blocked sentinel (`ErrMembersBlocked`), not candidate success. Replay does not change the job or sealed receipt. A verified rollback has the distinct `rolled_back` outcome; it is not a successful candidate update.
 
-Both packaged updater oneshots accept exits 0 and 2 as systemd success (`SuccessExitStatus=0 2`); exit 1 fails the unit. The timer invokes the same updater service. Service-start acceptance therefore does not prove update success or permit forwarding. Inspect terminal journal state and health after the service finishes; `check` also treats a failed updater unit or recovery-required state as drift. The [merged updater contract](../updates/node-updater.md) defines these outcomes; [follow-up 4](install-followup4-2026-10-31.md) preserves the prior failures as history.
+Both packaged updater units accept exits 0 and 2 as systemd success (`SuccessExitStatus=0 2`); exit 1 fails the unit. The timer invokes the same updater service. Service-start acceptance therefore does not prove update success or permit forwarding. Inspect terminal journal state and health after the service finishes; `check` also treats a failed updater unit or recovery-required state as drift. The [merged updater contract](../updates/node-updater.md) defines these outcomes; [follow-up 4](install-followup4-2026-10-31.md) preserves the prior failures as history.
 
 ## remove
 
-`remove` stops and disables the units, deletes the unit files, removes the exact hookless `inet fvpn_install` marker after read-back validation, and deletes the netns and dummy links listed in `/var/lib/vpn-node/install/owned.json`. Both remove and purge leave `inet fvpn` to the agent; neither deletes its table or chains. Legacy `created_table` ownership records do not authorize deleting the agent's table. Unexpected contents in `fvpn_install` cause refusal instead of deletion.
+Both `remove` and `remove --purge` return success and report that nothing is installed on an empty host. After first-boot enrollment commits, ordinary removal clears the pending activation marker so `install` can restore the services without another enrollment.
+
+在從未安裝節點的主機上，`remove` 與 `remove --purge` 都會成功結束，並指出尚未安裝任何項目。首次開機註冊完成後，一般移除作業會清除尚未完成的啟用標記，讓您可以透過 `install` 還原服務，無須再次註冊。
+
+For an installed node, `remove` takes both locks. Both modes refuse an open or unreadable installation journal. Rerun the interrupted `install` to reconcile an open journal. For unfinished re-enrollment, follow the [retry or purge instructions](#reenroll-62-at07). Cleanup of units and network objects requires complete ownership evidence. After requesting a stop, the installer accepts `inactive` or `failed` from a successful state query as proof that the unit has stopped. A failed query, an empty answer or any other state (including `unknown`) stops the cleanup. Once the stop is confirmed, the installer disables the unit and deletes its file before moving to the next unit. If a check or deletion fails, it names the unit and the work left. A failed disable leaves the file in place for retry. A failed `systemctl daemon-reload` after deletion is reported but cleanup continues.
+
+If a unit file is missing and disable fails, removal needs systemd to confirm the unit is absent. If systemd still lists a unit as `failed` after `remove` deletes its file, you can run `install` again without `systemctl reset-failed`. An unknown updater state is drift, while `inactive` between timer runs is normal.
+
+安裝程式要求停止服務後，只有在成功查詢到服務狀態為 `inactive` 或 `failed` 時，才視為服務已停止。若查詢失敗、未回傳狀態或回傳其他狀態（包括 `unknown`），清理作業就會停止。確認停止後，安裝程式才會停用該服務單元並刪除其檔案，再處理下一個單元。若服務單元檔案遺失且停用失敗，移除程序須由 systemd 確認該單元不存在。若 `remove` 刪除單元檔案後，systemd 仍將該單元列為 `failed`，您可以直接再次執行 `install`，無須執行 `systemctl reset-failed`。若無法確認更新程式的狀態，檢查結果會顯示狀態偏差。兩次排程執行之間顯示 `inactive` 屬正常情形。
+
+After the units, removal checks the exact hookless `inet fvpn_install` marker and refuses unexpected contents. It processes only recorded claims in `/var/lib/vpn-node/install/owned.json`, checking dummy type and alias, interface index or namespace binding and subsequent absence. It saves the remaining claims as cleanup proceeds. Neither removal nor purge deletes the agent’s `inet fvpn` table or chains, even with legacy `created_table` evidence.
+
+Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present.
+
+舊版安裝程式建立的虛擬網路介面（dummy）和網路命名空間沒有擁有權標記，如果這些物件仍存在，移除程序可能在刪除服務單元後停止。
+
+Preserve `owned.json` and the installation journal. Verify live objects against the ownership record and workload inventory. Coordinate with their owners to move them aside, or remove only confirmed unused installer objects. Leave uncertain objects untouched. Retry the original removal command with the original purge choice.
+
+請您保留 `owned.json` 和安裝日誌，對照主機的工作負載清單，逐一核對現有介面與命名空間的擁有權。請與擁有者協調移開相關物件，或只刪除已確認由安裝程式建立且無人使用的物件。擁有權不明時請勿變更。完成核對後，請重試原本的移除指令，維持原先是否使用 `--purge` 的選擇。
 
 `remove` deletes `/etc/sysctl.d/60-fvpn-node.conf` only when the installer created it and the file still holds the installer's text, and sets IPv4 forwarding back to `0` only when the installer was the one that turned it on (`created_sysctl_file` and `enabled_ip_forward` in `owned.json`). A host that already forwarded before install keeps forwarding.
 
-Without `--purge`, identity, `usage.db`, and `/var/lib/vpn-node/update-journal` stay. The message says they were kept. `--purge` deletes those trees and says `purge:`. Retired identity under `identity.retired/` is removed only with `--purge`.
+Review and move aside a changed `60-fvpn-node.conf` before retrying installation. A missing file can be recreated. If cleanup was interrupted and forwarding is on again, check which workloads need it and restore 0 only when safe before retrying. Recover an open installation journal by rerunning `install`, and restore a lost or incomplete `owned.json` from this node's verified backup before removal.
+
+如果 `60-fvpn-node.conf` 已變更，請您先檢查並移開該檔案，再重試安裝。安裝程式可以重建遺失的檔案。若清理中斷後又啟用了封包轉送，請先確認哪些工作負載需要轉送，確定安全後才將設定還原為 0 並重試。若安裝日誌顯示作業尚未完成，請重新執行 `install`。若 `owned.json` 遺失或不完整，請先從此節點經驗證的備份還原，再執行移除。
+
+Without `--purge`, identity, `usage.db`, and `/var/lib/vpn-node/update-journal` stay. The message says they were kept. `--purge` deletes those trees and reports their removal. Retired identity under `identity.retired/` is removed only with `--purge`.
+
+Ordinary removal clears `/var/lib/vpn-node/firstboot.pending` after network cleanup only if the local database confirms enrollment. If enrollment itself is unfinished, complete `firstboot` before ordinary removal.
+
+一般移除作業會在清理網路設定後，確認本機資料庫已記錄註冊結果，才清除 `/var/lib/vpn-node/firstboot.pending`。若尚未完成註冊，請先完成 `firstboot` 再執行一般移除。
+
+Keep a verified backup of `owned.json` until cleanup finishes. After network cleanup, `remove --purge` releases the shared update lock and deletes the identity, retired identities, state, update journal, staging files, programs, settings and `reenroll.pending` in that order. It removes `install/journal.json` and syncs the directory before deleting the installation records, including `owned.json`, then deletes the update lock and checks the final removal of `/var/lib/vpn-node/`. Purge stops at the first deletion error and names the path. If interrupted, fix the reported problem and repeat `remove --purge`, even if re-enrollment was unfinished. For an older interrupted purge with a committed installation journal but no ownership record, it can finish local cleanup once the preceding paths and required unit files are all gone.
+
+`remove --purge` 完成網路清理後，會依序刪除身分、已停用的身分、狀態、更新日誌、暫存檔、程式、設定及 `reenroll.pending`。安裝程式會先刪除安裝日誌並同步目錄，再刪除含 `owned.json` 的安裝紀錄與更新鎖，最後確認已刪除 `/var/lib/vpn-node/`。若清理中斷，即使重新註冊尚未完成，也可以修正回報的問題後再次執行 `remove --purge`。
 
 ## reenroll (§6.2, AT07)
 
@@ -288,20 +379,78 @@ Without `--purge`, identity, `usage.db`, and `/var/lib/vpn-node/update-journal` 
 fvpn-node-install reenroll --json --token-file /run/fvpn-token
 ```
 
-`--token-file` is required. Enrollment goes to the `enroll_url` that install
-recorded, or to `agent.json`'s control URL when none is recorded.
-`--enroll-url <https-origin>` overrides it; it is checked before anything moves,
-and after a successful enrollment it replaces the recorded value. The command stops the units, moves the identity files and the agent store (`agent.db`, its WAL and SHM, and `desired-state.json`) to `/var/lib/vpn-node/identity.retired/<utc>/`, sets that directory to mode 0700, and does not delete it. `fvpn-agent enroll` is a no-op while `agent.db` still records an identity, so those files have to move with the certificate. `usage.db` is not moved.
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
 
-It then enrolls with the new token, shreds the token file, refreshes `updater.json` with the new node id and incarnation, starts the units again, and probes/seeds the current release baseline through its own updater binary.
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
 
-`usagestore.Open` returns `ErrIdentity` when the file's node or incarnation does not match the process (§10.6). `usageupload` resends the stored canonical bytes and has no re-home path. After reenroll the new agent logs `usage store` and does not upload the old incarnation's outbox. Those rows stay in `usage.db` until an operator or a later agent change deals with them. Central rejects the old certificate (ENR-02, §6.2). Follow-up 6 tests that rejection against fake control; the real central path remains attributed to [devstack 18's reenrollment evidence](../e2e/runs/2026-10-31/followup18/09cb1198-435f-4609-9d0b-d53e6c1ed441/installer-reenroll.md).
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+Finish an interrupted installation before starting a new re-enrollment. An open installation journal or an incomplete local enrollment stops a new `reenroll` before it retires any files.
+
+開始重新註冊前，請先完成中斷的安裝。若安裝日誌仍開啟，或本機尚未完成註冊，安裝程式會在移動身分檔案前拒絕新的 `reenroll`。
+
+`--token-file` is required. A new `reenroll` uses `--enroll-url <https-origin>` when supplied. Otherwise it uses the recorded `enroll_url` or, if that is empty, `control_url` from `agent.json`. It checks the address before stopping any unit, trusting the installed `/etc/vpn-node/ca.pem`. If it cannot connect, it exits 5 with `DEPENDENCY_UNAVAILABLE`, names the address, its source and the cause, and leaves the current identity and services in place. When `agent.json` names no control URL, enrollment itself reports that.
+
+For both new and resumed `reenroll` requests, the installer verifies the current tree and requests a stop for each unit. After each stop request, a successful state query must show `inactive` or `failed`. The installer then checks the required unit files. For a new request it moves the identity files (including `setup.key` and `setup.meta`), the NetBird state and the agent store (`agent.db`, its WAL and SHM, and `desired-state.json`) to `/var/lib/vpn-node/identity.retired/<utc>/`. It sets that directory to mode 0700 and keeps it after success. If the timestamp is already in use, it adds a unique suffix. `fvpn-agent enroll` is a no-op while `agent.db` still records an identity, so those files have to move with the certificate. `usage.db` stays in place.
+
+Before invoking the agent, the installer writes the enrollment origin and a hash of the absolute token file path to `/var/lib/vpn-node/reenroll.pending` (mode `0600`). A pending retry skips the connection check and identity retirement. It uses the recorded origin and refuses a different `--enroll-url`. The token path must match the recorded hash. Each refusal that reports unfinished re-enrollment gives both recovery options above. `firstboot` checks for the same condition.
+
+無論是首次執行或接續執行 `reenroll`，安裝程式都必須在要求停止服務後，成功查詢到每個單元的狀態為 `inactive` 或 `failed`，才會繼續。安裝程式會將註冊位址與權杖檔案絕對路徑的雜湊值寫入 `reenroll.pending`。接續重試時會沿用原位址，略過連線預檢，也不會再移動身分檔案。若指定其他 `--enroll-url`，或權杖檔案路徑與紀錄不符，安裝程式會拒絕重試。凡是指出重新註冊尚未完成的訊息，都會列出上述兩種處理方式。
+
+When `reenroll` stops, its last line says why and what is left. A new request on a node with no `node.json` is refused before anything stops, and the line names that path. A held lock exits 3 `busy` and names the lock file. A damaged `firstboot.json` is named before identity retirement. When a unit is still running after its stop on a new request, `reenroll` stops there, names the unit and its state, and does not move the identity, so the node keeps its old identity. A move into `identity.retired/<utc>/` that fails names the file or folder it could not move, create or read, says whether permission was denied, the disk was full or the folder is on another file system, and says what was put back.
+
+A new `reenroll` restores the old identity if the agent fails before creating `enrollment.json`, receives a definite refusal or detects an incompatible endpoint. Once the request exists, a final connection failure preserves the pending key and request because an earlier attempt may have succeeded. Restoration requires that neither a new `cert.pem` nor a new `node.json` has appeared and that the installer can discard the rejected state and clear the marker. Check the last line for any files it could not restore. The agent prints the reason for an enrollment failure. Services stay stopped after the failed attempt. Once the old identity is back, check the token and retry `reenroll` with a corrected `--enroll-url`.
+
+新一輪 `reenroll` 若在代理程式建立 `enrollment.json` 前失敗、收到明確拒絕，或確認端點不相容，就會還原舊身分。請求建立後，即使最後一次連線失敗，也會保留待處理的金鑰與請求，因為先前的嘗試可能已成功。只有在尚未寫入新的 `cert.pem` 或 `node.json`，且能清除遭拒的註冊資料與待處理標記時，安裝程式才會還原舊身分。請查看最後一行，確認是否有檔案未能還原。服務仍會保持停止。舊身分還原後，請核對權杖，修正 `--enroll-url` 後重試 `reenroll`。
+
+- A definite refusal includes an unknown, expired, revoked or already used code, a revoked or retired node or an active installation. A wrong route (HTTP 404 or 405) and generic HTTP 4xx refusals other than 408 also qualify. The agent listener, a certificate that fails TLS verification and an address that answers without TLS indicate an incompatible endpoint.
+- Once the request exists, keep the pending key, request and database together after a timeout, DNS failure, refused or unreachable connection, HTTP 408, HTTP 429 with `RATE_LIMITED`, a server error (HTTP 5xx) or an unreadable reply. The rate-limit diagnostic is distinct from a generic HTTP 429 refusal. Retry with the original token file and origin.
+
+明確拒絕包括啟用碼不明、過期、已撤銷或已使用，節點已撤銷或除役，或已有使用中的安裝。註冊路徑錯誤（HTTP 404 或 405）及一般 HTTP 4xx 拒絕回應（408 除外）也屬此類。若連到代理程式專用的監聽位址、TLS 憑證驗證失敗，或位址未使用 TLS 就回應，表示端點不相容。
+
+請求建立後，若發生逾時、名稱解析失敗、連線遭拒、位址無法連線、HTTP 408、帶有 `RATE_LIMITED` 的 HTTP 429、HTTP 5xx 或無法讀取回應，請一併保留待處理的金鑰、請求與資料庫，使用原來的權杖檔案及註冊位址重試。一般的 HTTP 429 拒絕回應與上述流量限制訊息不同。
+
+The installer judges a refusal by the last line the agent prints, and the agent may have sent the request more than once. If `reenroll` put the previous identity back but the admin portal shows a new installation for the node, an earlier attempt of that run was accepted and its answer was lost. Revoke the node, create a new enrollment code and run `reenroll` again.
+
+安裝程式依代理程式輸出的最後一行判斷註冊是否遭拒，而代理程式可能已多次送出同一個要求。若 `reenroll` 已還原原有身分，但管理後台顯示該節點有新的安裝，表示同一次執行中較早送出的要求其實已被接受，只是回應遺失。請撤銷該節點、建立新的啟用碼，再重新執行 `reenroll`。
+
+If enrollment committed but token cleanup failed, delete the consumed token file or move any replacement aside, then rerun `reenroll` with the original `--token-file` path even though the file is now absent. A retry after commit skips enrollment and requires the path to be clear. It never overwrites a replacement token.
+
+若註冊已完成，但權杖檔案清理失敗，請刪除已使用的權杖檔案，或將後來放入的替代檔案移至其他位置，再使用原本的 `--token-file` 路徑重新執行 `reenroll`，即使該檔案已不存在也一樣。重試時會略過已完成的註冊，並確認原路徑已清空，不會覆寫替代權杖。
+
+After token cleanup, the installer saves the enrollment address, refreshes the identity in `updater.json`, releases the shared update lock and starts the units. It checks activation and clears `reenroll.pending` before seeding. After a central update, `reenroll` can recover a missing signed manifest for the current release from the updater journal. It checks the envelope against the journal digest and restores the file for the updater to verify. If seeding fails, `baseline_failed` leaves enrollment complete. Correct the reported problem and rerun `install` with the same signed release and archive.
+
+服務啟用通過檢查後，安裝程式會先清除 `reenroll.pending`，再建立基準。中央更新完成後，重新註冊作業可從更新程式日誌取得目前版本的已簽署資訊清單。若後續建立基準失敗，註冊仍已完成，請修正所回報的問題，再使用相同的已簽署發行版本及封存檔重新執行 `install`。
+
+After re-enrollment on the same node (§10.6), the agent retries `ErrIdentity` under the node lock with `RetirePreviousAt`. The new incarnation adopts `usage.db` and retires the previous stream inside that file. The [usage uploader](usage-upload.md#re-enrollment-hand-off-d-105) can send pending events with the current certificate, preserving their original bytes and `origin_incarnation_id`. Compare the retained events after startup, since the file itself changes.
+
+A different `node_id` still returns `ErrIdentity` on retry. The agent logs `usage store`, cannot start the meter and returns from each step before requesting bootstrap. Forwarding stays off. The enrollment command saves the identity. Only the running agent can fetch the bootstrap credential and write `setup.key`.
+
+Central rejects the old certificate (ENR-02, §6.2). Follow-up 6 tests that rejection against fake control; the real central path remains attributed to [devstack 18's reenrollment evidence](../e2e/runs/2026-10-31/followup18/09cb1198-435f-4609-9d0b-d53e6c1ed441/installer-reenroll.md).
 
 ## image-prepare (§6.3, ENR03)
 
-`image-prepare` refuses while `node.json` or `key.pem` exists unless `--i-am-building-an-image` is set (`identity_present`, exit 1). With the flag it deletes generated secrets: agent key, certificate, CSR, CA, setup key, and `node.json`; `agent.db` and `desired-state.json`; `usage.db` and its WAL; NetBird state under `/var/lib/netbird` and `/etc/netbird`; SSH host keys `ssh_host_*`. It truncates `/etc/machine-id` (and `/var/lib/dbus/machine-id` when that path is a regular file) so the id is regenerated on first boot. It does not delete binaries, unit files, retained signed artifacts or the updater seed evidence. The journal is preserved; image preparation does not reset updater transactions or claim a new baseline.
+`image-prepare` refuses while `node.json` or `key.pem` exists unless `--i-am-building-an-image` is set (`identity_present`, exit 1). The flag permits stripping only the current identity. Preparation deletes the agent key, certificate, CSR, CA, setup key and metadata, `node.json`, `enrollment.json` and `renew.csr`. It removes `desired-state.json`, `agent.db` and `usage.db` with their WAL and SHM files, NetBird state under `/var/lib/netbird` and `/etc/netbird`, and SSH host keys `ssh_host_*`. It truncates `/etc/machine-id` (and `/var/lib/dbus/machine-id` when that path is a regular file) so the id is regenerated on first boot. If a file cannot be deleted or emptied, `image-prepare` stops there instead of going on, so do not clone the disk until preparation succeeds. It does not delete binaries, unit files, retained signed artifacts or the updater seed evidence. The journal is preserved; image preparation does not reset updater transactions or claim a new baseline.
 
-Member units are disabled so a clone does not start `fvpn-node-netbird-up` before a setup key exists. `fvpn-node-firstboot.service` stays enabled. It runs when `/var/lib/vpn-node/firstboot.token` exists and `node.json` does not. Place that token, mode 0600, before the first boot. The unit calls `fvpn-node-install firstboot`, which enrolls at the recorded `enroll_url` (or `agent.json`'s control URL when none is recorded), enables the member units, and starts them. `image-prepare` keeps the recorded `enroll_url`. The token is not stored in the image. Firstboot refreshes the updater identity while retaining the original verified baseline. Its systemd oneshot starts the member units synchronously after enrollment, so it has no `Before=fvpn-agent` ordering that could deadlock those start jobs. Clones must receive distinct enrollment credentials and obtain distinct incarnations; seed evidence is release evidence, not node identity.
+Restore missing required units before image preparation or reenrollment. Use an absolute `token_file` path and move staged tokens, retired identities and unfinished identity writes outside the image. A failed first-boot activation can resume from `firstboot.pending` without another token.
+
+準備映像檔或重新註冊前，請您先還原缺少的必要服務單元。`image-prepare` 要求停止服務後，必須成功查詢到每個單元的狀態為 `inactive` 或 `failed`，並確認必要的服務單元檔案齊全，才會刪除檔案。請將 `token_file` 設為絕對路徑，並將預先放置的權杖、已停用的身分資料和未寫入完成的身分暫存檔移至映像檔之外。首次開機啟動服務失敗時，可依 `firstboot.pending` 接續執行，無須另備權杖。
+
+`image-prepare` checks both the default and configured token paths, retired identities and temporary identity files before locking, under the lock and after stopping the units. After each stop request, a successful state query must show `inactive` or `failed`. All required unit files must be present before deletion. It disables the member units so a clone cannot start `fvpn-node-netbird-up.service` before enrollment. A failed disable stops preparation. It keeps `enroll_url`, resets the token path to `/var/lib/vpn-node/firstboot.token` and enables `fvpn-node-firstboot.service`. Supply the token separately on each clone.
+
+First boot runs when `firstboot.token` or `firstboot.pending` exists. Provide a unique token file with mode `0600` for each node's initial enrollment. After enrollment commits, rerun `fvpn-node-install firstboot` to complete pending activation without a new token.
+
+只要有 `firstboot.token` 或 `firstboot.pending`，系統就會執行首次開機程序。初次註冊時，請為每個節點提供專用的權杖檔，並將檔案權限設為 `0600`。註冊資料寫入資料庫後，您可以再次執行 `fvpn-node-install firstboot` 完成啟用，無須提供新權杖。
+
+The unit checks for either file under `/var/lib/vpn-node/`. It verifies the selected tree and records `firstboot.pending` before enrolling at the recorded `enroll_url` (or the control URL in `agent.json`). After the local commit it refreshes the updater identity atomically, releases the shared update lock, enables and starts the member units, checks activation and clears the marker. No ordering dependency holds those units behind first boot. Each clone needs a distinct incarnation. The original verified release baseline stays in place.
+
+When first boot stops, `journalctl -u fvpn-node-firstboot` shows the same kind of line. If enrollment is still pending, keep the original token file for the next boot or unit start. After the local commit no token is needed. A held lock exits 3 `busy` and names the lock file, and a damaged `firstboot.json` is named.
+
+## version
+
+`fvpn-node-install version`, `fvpn-agent version` and `fvpn-watchdog version` print one line naming the program and the build it was compiled from, read from the Go build information in the binary: the module version Go stamped from the source tree (a tag such as `v1.4.0`, a pseudo-version for an untagged commit, or `(devel)` when no version control information was available) and, when the build recorded it, the first twelve characters of the source commit, marked `modified` when the tree had uncommitted changes. For example `fvpn-agent v1.4.0 (commit 0123456789ab)`. The release a node runs is still `agent_release` in `agent.json`, which the node reports to control. `fvpn-node-install -h` prints its usage line.
 
 ## Directories
 
@@ -325,48 +474,106 @@ Member units are disabled so a clone does not start `fvpn-node-netbird-up` befor
 
 ## Units
 
-Templates are `deploy/node/systemd/`. They are ordered after `network-online.target`. Long-running units use `Restart=on-failure`, `RestartSec=2s`, `RestartMaxDelaySec=30s`, `RestartSteps=5`, and start-limit `120s` / burst 5 in the `[Unit]` section. Hardening is `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `UMask=0077`.
+When upgrading a pre-release node, install the matching agent and updater, replace `fvpn-agent.service`, `fvpn-updater-recover.service` and `fvpn-updater.service` with the packaged units, then run `systemctl daemon-reload` before rebooting.
+
+若您從預發行版升級節點，請安裝相符版本的代理程式與更新程式，以隨附的新版單元取代已安裝的 `fvpn-agent.service`、`fvpn-updater-recover.service` 及 `fvpn-updater.service`，再執行 `systemctl daemon-reload` 重新載入服務管理員設定，然後重新開機。
+
+After local filesystems are ready, `fvpn-updater recover -boot` reconciles the journal and blocks member forwarding for any open transaction before sending `READY=1`, without starting NetBird or waiting for it.
+
+本機檔案系統就緒後，`fvpn-updater recover -boot` 會核對更新日誌，若有尚未完成的交易，會先封鎖會員流量轉送，再送出 `READY=1`，過程中不會啟動或等候 NetBird。
+
+The units in `deploy/node/systemd/` have no ordering cycle. None sets `BindsTo` or `PartOf`.
+
+- The watchdog and agent wait for recovery readiness and the `network-online.target` job. The watchdog starts first. The agent has `After` without `Requires` on recovery, so it can still start if recovery fails. Its journal check and forwarding latch keep members blocked when required.
+- NetBird and first boot each want and follow `network-online.target` independently. NetBird-up requires NetBird and follows both NetBird and the agent.
+- `fvpn-updater.timer` activates the regular updater. It follows the network target, NetBird and recovery readiness. Its pre-start lock on `/run/vpn-node/boot-recovery.lock` keeps `run` waiting until recovery exits.
+
+The updater’s blocking `systemctl start` waits for the queued startup jobs. With `Type=simple`, process creation completes startup. `Wants` allows startup even if the target job failed. Completion of that job does not guarantee connectivity. Verify health before forwarding. A failed start leads to rollback or blocked recovery.
+
+At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed.
+
+開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。
+
+If the service manager refuses the agent's request, member forwarding remains blocked until an independent updater completes recovery.
+
+若服務管理員拒絕代理程式的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。
+
+Long-running units use `Restart=on-failure`, `RestartSec=2s`, `RestartMaxDelaySec=30s`, `RestartSteps=5`, and start-limit `120s` / burst 5 in the `[Unit]` section. Hardening is `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `UMask=0077`.
 
 The agent has `TimeoutStopSec=15s`: its cooperative shutdown budget is at most 10 s for the remaining Step plus 3 s for Close, with 2 s margin before systemd's forced-stop backstop. Binary replacement allows 20 s per installer `systemctl stop` call; it records and reports a failed or timed-out stop and aborts before changing binaries or units. In a joint stop, the watchdog stays up until the agent has stopped (`Before=fvpn-agent.service` gives reverse stop ordering); stopping the agent alone leaves the watchdog running. See the [dated stop-path audit and measurements](install-followup9-2026-11-01.md).
 
 | Unit | Capabilities | Why |
 |---|---|---|
-| `fvpn-agent.service` | `CAP_NET_ADMIN`, `CAP_NET_RAW` (ambient too) | nftables, tc, ip, and raw sockets / conntrack. After NetBird and update recovery. Not `Requires=` on recovery. |
+| `fvpn-agent.service` | `CAP_NET_ADMIN`, `CAP_NET_RAW` (ambient too) | nftables, tc, ip, and raw sockets / conntrack. Follows the watchdog independently of NetBird. |
 | `fvpn-watchdog.service` | `CAP_NET_ADMIN` only | nftables and tc baseline. No `PartOf`, `BindsTo`, or `Requires` on the agent (§17.1, "Agent 卡住或退出"). |
 | `fvpn-updater.service` | none | Writes files and calls `systemctl`. `Type=oneshot`, `SuccessExitStatus=0 2`. Reads the kernel boot id. |
 | `fvpn-updater.timer` | none | `OnBootSec=2min`, `OnUnitActiveSec=5min`. The interval is 待實測 (§13.6). |
-| `fvpn-updater-recover.service` | none | `fvpn-updater recover` before member services. Exit 2 means members stay blocked and is success (§13.5). |
+| `fvpn-updater-recover.service` | none | `Type=notify`. `fvpn-updater recover -boot` has `TimeoutStartSec=90s` to signal readiness. Exit 2 means members stay blocked and is success (§13.5). |
 | `fvpn-netbird.service` | `CAP_NET_ADMIN`, `CAP_NET_RAW` | WireGuard device. `PrivateDevices=no` so `/dev/net/tun` stays visible. No setup key in the unit. |
 | `fvpn-node-netbird-up.service` | `CAP_NET_ADMIN`, `CAP_NET_RAW` | `netbird up --setup-key-file` plus `--disable-firewall`. The key is a path, never an argument value. |
-| `fvpn-node-firstboot.service` | none | One-shot enroll on a prepared image. |
+| `fvpn-node-firstboot.service` | none | Enroll on a prepared image or resume pending activation. |
 
 The updater uses `/proc/sys/kernel/random/boot_id` first; optional `boot_id` in `updater.json` is only a fallback if the kernel value is unavailable or invalid. New installer configurations omit it. Neither updater unit rewrites configuration or grants write access to `/etc/vpn-node`. The obsolete `refresh-boot-id` subcommand was removed; `check` does not need it.
 
-ENR-06: NetBird serves `unix:///run/fvpn-netbird/netbird.sock`, inside its own `RuntimeDirectory=fvpn-netbird` with mode 0700. The daemon working directory is its already writable `/var/lib/netbird`, so relative update-result cleanup does not target `/`. Only `fvpn-netbird.service` creates/removes that directory; a stop or restart removes the old socket and the next start creates it again. This grants write access to one daemon-owned directory instead of broadening `/run` access. Installer `netbird-up` and `check` pass `--daemon-addr`; the agent unit sets `NB_DAEMON_ADDR` for its live `netbird status --json` probe. Follow-up 4 confirmed that this #279 layout covers the exact F9-01 read-only socket failure in the privileged container suite; see the [dated confirmation](install-followup4-2026-10-31.md#f9-01-confirmation). Manual diagnostics use:
+ENR-06: NetBird serves `unix:///run/fvpn-netbird/netbird.sock`, inside its own `RuntimeDirectory=fvpn-netbird` with mode 0700. The daemon working directory is its already writable `/var/lib/netbird`, so relative update-result cleanup does not target `/`. Only `fvpn-netbird.service` creates/removes that directory; a stop or restart removes the old socket and the next start creates it again. This grants write access to one daemon-owned directory instead of broadening `/run` access. Installer `netbird-up` and `check` pass `--daemon-addr`; the agent unit sets `NB_DAEMON_ADDR` for its live `netbird status --json` probe. Follow-up 4 confirmed that this #279 layout covers the exact F9-01 read-only socket failure in the privileged container suite; see the [dated confirmation](install-followup4-2026-10-31.md#f9-01-confirmation).
+
+`fvpn-node-netbird-up.service` runs `fvpn-node-install netbird-up`. It waits up to 60 seconds for `setup.key` from the running agent, then allows `netbird up` another 60 seconds. The installer releases the shared update lock before starting services and retains its operation lock throughout activation.
+
+`fvpn-node-netbird-up.service` 執行 `fvpn-node-install netbird-up`，最多等待代理程式寫入 `setup.key` 60 秒，接著最多等待 `netbird up` 執行 60 秒。安裝程式會在啟動服務前釋放共用更新鎖，並在啟用服務期間持續持有安裝作業鎖。
+
+If `fvpn-node-netbird-up.service` fails to start or exceeds 120 seconds, the installer reads systemd’s result and the unit’s last log line before requesting a stop, allowing five seconds per query, then reports the available diagnostics, whether the stop was confirmed and what to do next. The 120-second limit applies to the synchronous `systemctl start` even with older unit files. The installer allows 20 seconds for the stop that replaces the start job, then 5 seconds for an independent state check. systemd can report `failed` for a cancelled oneshot or a service that crashed or reached its start limit. The installer confirms cancellation only if the stop command succeeds and the state query returns `inactive` or `failed`. If cancellation is confirmed, check the setup key and NetBird connection, then retry the same command. If the cancellation cannot be confirmed, run `systemctl stop fvpn-node-netbird-up.service` and check that `systemctl is-active fvpn-node-netbird-up.service` prints `inactive` or `failed` before retrying.
+
+若 `fvpn-node-netbird-up.service` 啟動失敗或超過 120 秒仍未完成，安裝程式會先讀取 systemd 的執行結果及該服務的最後一行日誌，每次查詢最多等待 5 秒，再要求停止服務，並告知您取得的診斷資訊、是否已確認停止，以及下一步該怎麼做。即使沿用舊版服務單元檔案，同步執行的 `systemctl start` 仍有 120 秒的限制。取代啟動作業的停止要求最多等待 20 秒，接著獨立查詢服務狀態，最多等待 5 秒。一次性服務的啟動作業遭取消、服務異常終止或達到啟動次數上限時，systemd 都可能顯示 `failed`。只有在停止指令執行成功且查詢到的狀態為 `inactive` 或 `failed` 時，安裝程式才會確認已取消啟動作業。若已確認取消，請檢查設定金鑰與 NetBird 連線，再重試原指令。若無法確認已取消，請執行 `systemctl stop fvpn-node-netbird-up.service`，並確認 `systemctl is-active fvpn-node-netbird-up.service` 顯示 `inactive` 或 `failed` 後再重試。
+
+The installer allows 5 seconds per `ip`, `nft`, `dpkg-query`, `journalctl` or `systemctl` query (`is-active`, `is-enabled`, `show`) and 20 seconds per `systemctl stop`, `disable`, `enable` or `daemon-reload`. A custom `ServiceManager` must implement `Enabled` so rollback can restore the previous enablement state.
+
+To check the NetBird daemon manually, run
 
 ```sh
 netbird status --daemon-addr unix:///run/fvpn-netbird/netbird.sock
 ```
 
-Every consumer declaring `RuntimeDirectory=vpn-node` sets `RuntimeDirectoryPreserve=yes` and mode 0755. Each may create the shared directory if absent, but none removes it on stop/restart, including the updater's oneshots. This keeps the agent's writable mount and heartbeat path valid while the independent watchdog is running. Reboot clears `/run`; the first starting consumer recreates it. Do not run `systemctl clean` on these runtime directories while consumers are active. These lifecycle semantics come from [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectoryPreserve=); the socket flag and environment override are provided by the [pinned NetBird CLI](https://github.com/netbirdio/netbird/blob/v0.82.0/client/cmd/root.go).
+Every consumer declaring `RuntimeDirectory=vpn-node` sets `RuntimeDirectoryPreserve=yes` and mode 0755. Each may create the shared directory if absent, but none removes it on stop/restart, including both updater units. This keeps the agent's writable mount and heartbeat path valid while the independent watchdog is running. Reboot clears `/run`; the first starting consumer recreates it. Do not run `systemctl clean` on these runtime directories while consumers are active. These lifecycle semantics come from [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#RuntimeDirectoryPreserve=); the socket flag and environment override are provided by the [pinned NetBird CLI](https://github.com/netbirdio/netbird/blob/v0.82.0/client/cmd/root.go).
 
 The generated updater start command uses a fixed shell command for the two service names. The updater adapter's appended release directory is an unused positional argument, not an additional systemd unit name. The journal owns the current-link switch.
 
 The watchdog is a separate service. Stopping or crashing the agent does not stop the watchdog.
+
+`fvpn-watchdog check -config /etc/vpn-node/agent.json` says what the watchdog would decide now and changes nothing. It takes no lock and reads only the agent heartbeat, this machine's monotonic clock and whether `table inet fvpn` exists. It prints a `heartbeat:` line (how long ago the agent wrote it, its generation, whether it serves members, whether it confirmed the fail-closed baseline and its policy deadline) and a `decision:` line (leave the rules as they are, or install the fail-closed baseline and why). `fvpn-watchdog once` does one pass and says in a sentence what it did: left the rules as they are, skipped the pass because another program holds the node lock, or installed the fail-closed baseline and why. Both exit `0` when they did their job, `1` when they could not, and `2` on a usage error. A configuration or boot id the watchdog cannot use, a lock it cannot take and a baseline write that failed each get a message that names the file or the step and what is wrong, without the underlying error text. `fvpn-watchdog run` logs a failed pass once as `watchdog pass failed` with its `step` and `kind` (`missing`, `permission_denied` or `failed`), and logs `watchdog pass recovered` when passes succeed again; it keeps trying on every pass either way.
 
 ## Exit codes
 
 | Exit | Name | When |
 |---|---|---|
 | 0 | ok | `installed`, `already_current`, `repaired`, `healthy`, `staged` when the updater service start was accepted, `removed`, `reenrolled`, `prepared`, `enrolled` |
-| 1 | failed | rollback, enrollment failure, `DOWNGRADE`, `IMMUTABLE`, `identity_present`, `updater_failed` |
+| 1 | failed | rollback, enrollment failure, `DOWNGRADE`, `IMMUTABLE`, `identity_present`, `updater_failed`, `baseline_failed` |
 | 2 | drifted | `check` found drift |
-| 3 | busy | `/var/lib/vpn-node/update.lock` is held |
+| 3 | busy | `/run/vpn-node/installer.lock` or `/var/lib/vpn-node/update.lock` is held |
 | 4 | platform | `UNSUPPORTED_PLATFORM` |
 | 5 | dependency | `DEPENDENCY_UNAVAILABLE` or `NETBIRD_VERSION` |
 | 64 | usage | flags, a token on argv, a token file that is not mode 0600 |
 
 `upgrade` can print status `staged` and still exit 1 when `fvpn-updater run` fails. The JSON status is the staging result. The exit status reflects service-start acceptance, including the unit’s accepted exit 2; inspect the journal for the sealed apply result.
+
+### What a refusal says
+
+A refusal is one line on stderr, `<code>: <words>`, and the exit status above. It names the flag and, for a file, the path behind it, so the operator can fix the command without reading code.
+
+- `install` names every required flag that is missing in one line, for example `usage: --server-ca and --snat are not set`. `--host-reserve-bps` has no default and must be greater than zero.
+- `install`, `upgrade` and `verify-archive` name each of `--manifest`, `--artifact` and `--trust` that is missing. `upgrade` and `verify-archive` exit `1` for it.
+- A refused `--control-url` or `--enroll-url` says what is wrong: not https, a user name or password, a path, query or fragment, a port outside 1 to 65535, a cloud metadata host, a loopback address without TEST ONLY `--allow-loopback`, or a link-local, multicast or unspecified address. It never repeats the URL, which could carry a password.
+- `--netbird-management-url` must be an `https://` address with a host. `--datapath-member` and `--datapath-uplink` refusals name the flag and the name given, and say when the two are the same. `--snat` refusals say whether the value is not IPv4, loopback or unspecified.
+- `--server-ca`, the token file, `--manifest`, `--trust` and `--artifact` refusals give the path, the flag and why: no such file, permission denied, a directory, a symlink, not a regular file, no PEM certificate, or the token file's mode. A token file prepared for first boot is named `(first boot)`. The token is never read into a message.
+- A manifest refusal says whether no key in `--trust` trusts its signer now, its signature does not verify, it is not a signed release manifest, its `release_id` is not a UUID or a component version is not a pin. An archive refusal says whether the manifest lists no Ubuntu 24.04 archive for the host's architecture or the archive's size or SHA-256 differs from the manifest.
+- With no `--token-file` and no terminal, `install` says that `--token-file` is not set and there is no terminal to type the enrollment token into.
+- An `upgrade` refused as `DOWNGRADE` names both releases and their sequences and says whether the new sequence is lower or the same. `IMMUTABLE` names the release and both manifest SHA-256 digests. `installed_state` says which record could not be read or which records disagree (`installed.json`, the `current` link or the update journal) and that nothing was staged. When `fvpn-updater status` fails, the line gives the command to run to see why.
+- An `upgrade` that cannot stage says which directory or file it could not create or write and why, for example a full disk or a read-only file system. One that stages but cannot start the updater says that the release is staged and that `fvpn-updater status` says what the updater did with it.
+- When the release is already installed, `install` still brings the updater's reporting settings up to date. If it cannot read the updater settings or `--server-ca`, it names the file and why and says that it changed nothing. If a write fails, it names the file, for example one that is a symbolic link, and says whether the install journal put back every file it had changed. When `reenroll` or first boot has enrolled the new identity but cannot write it into the updater settings, it says so and that the node's services were not started; an updater configuration that does not load points to `fvpn-updater status -config` for the setting that is wrong.
+- When a fresh `install` or a new release stops part way, the line names the step and the path, for example `cannot write /etc/vpn-node/ca.pem: the disk is full`, a symbolic link where a file goes, or a file where a directory goes, which install never replaces. A unit that cannot be stopped, enabled or started is named with what systemd said, on one line. The line ends with what happened to the run's changes: install undid them, or undoing them also failed and the install journal lists each change. A failed undo names the change it could not put back and why, for example `cannot put back the earlier /etc/vpn-node/agent.json: its copy ... could not be read`, or a change that rollback left alone because it is outside the installer's paths. A unit that does not start leaves the release installed. The installer tries to stop the services it had started while keeping a watchdog for an agent already running. `journalctl -u <unit>` says why the unit did not start. A release archive that does not unpack says why, for example that the disk does not have room for the unpacked release or that the archive has no `fvpn-watchdog` program.
+- When a run cannot read, undo or move aside the install journal of an earlier run that stopped part way, the line names the journal and why, and says whether that run's changes were undone first. When it cannot keep an enrollment token typed at the prompt in a private file, it names the folder, never the token. When a rerun of the installed release cannot record the enrollment address in the first-boot settings, or cannot put the updater's copy of the release archive or the release manifest in place, it names the file and why, for example that something else is already at that path. When `reenroll` cannot record the enrollment address, it also says that the agent has enrolled and that the node's services were not started.
+- An `NFT_MARKER` refusal says what in the nftables ruleset is in the way, for example `chain owner in table inet fvpn_install has hook set`, a rule in that chain or another object in the marker table, and `check` gives the same reason under `installer_marker`. When an `nft` command itself stops, the line names the command. A forwarding refusal names `/proc/sys/net/ipv4/ip_forward` and says why it could not be read or what value it holds other than `0` or `1`, which the installer leaves alone. A `baseline_failed` refusal says whether the `seed --help` probe or `seed` itself stopped, with its exit status and the first diagnostic after any test notices, or that the current release link does not point into `/opt/vpn-node/releases`. It can also report a failed manifest recovery or an unwritable baseline receipt. The installed release stays in place.
+- A unit step that fails says what systemd did: the `systemctl` command and how it ended, for example `systemctl start fvpn-agent.service stopped with exit status 1`, and for a unit that does not start, what systemd recorded and the last line the unit logged, for example `systemd says the unit's program exited with an error`. A unit that failed to start too many times in a row says that `systemctl reset-failed <unit>` lets it try again. A stop that does not finish in time says so, and `systemctl status <unit>` shows what systemd is still doing. When `reenroll` or first boot cannot start a unit, the line says that the node enrolled and names the units after it that were not started; when first boot cannot enable a unit, it says that first boot stopped before starting the services; when `image-prepare` cannot enable the first-boot unit, it says that a clone of the disk does not enroll at its first boot until that unit is enabled.
+- When `image-prepare` cannot delete a generated file (an identity or state file, the usage store, NetBird state or an SSH host key), empty a machine ID file or write the first-boot settings, it names the file and why, and says the disk is not ready to clone until `image-prepare --i-am-building-an-image` runs again and finishes. When first boot cannot read or write the machine ID, it says that it stopped before enrolling and kept the token file, so it tries again at the next boot. When `remove` cannot delete the installer's marker table, it says that it did not undo the network namespace, dummy links or IPv4 forwarding the installer set up (or purge, with `--purge`) and to run the same command again; if a purge stops, fix the reported problem and repeat `remove --purge`. If a unit is still running after a stop during `remove`, a new `reenroll` or `image-prepare`, the line names the unit, its state and how the stop ended. A pending `reenroll` that cannot confirm a stop names the service to stop before retrying. If removal or image preparation cannot disable a unit, it reports how `systemctl disable` ended and what it kept.
 
 ## Host-safety checks (§6.3)
 
@@ -377,8 +584,8 @@ These sentences are what a test or an operator can check.
 - It never deletes an nft table it did not create. A foreign table survives install, rollback, and remove.
 - It never adds or replaces the host default route.
 - It never writes `/etc/resolv.conf` and never restarts systemd-resolved.
-- Rollback removes directories and files this attempt created, and restores files it replaced, and leaves every other path alone. `/var/lib/vpn-node` and `/var/lib/vpn-node/install/` stay so the journal remains.
-- A WireGuard probe link named `fvwprobe` does not remain after a successful probe or a failed install.
+- Before the seal, rollback removes confirmed creations and restores replaced files and the recorded unit state. It preserves pending enrollment evidence. `/var/lib/vpn-node` and `/var/lib/vpn-node/install/` stay so the journal remains. A directory the attempt created outside the installer's own paths, such as a missing `/usr/share/keyrings` or `/etc/apt/sources.list.d`, also stays.
+- The WireGuard probe attempts deletion only after successful creation. A cleanup failure reports the random `fvw` name.
 - Dummy links it creates have no addresses and no routes.
 - The enrollment token is not accepted on the command line.
 - `--token-file` must be mode 0600, and it is shredded only after enrollment succeeds.
@@ -386,15 +593,37 @@ These sentences are what a test or an operator can check.
 - `reenroll` moves identity aside and does not delete it.
 - `image-prepare` does not strip an enrolled identity unless `--i-am-building-an-image` is present.
 
-`apt-get update` metadata is not rolled back if a later step fails after the NetBird repository was added. The package, the list file, and the keyring are. That gap is recorded in the journal as the package action only when install of the package was reached.
+Rollback restores the repository list and the previous keyring bytes and mode. It removes the NetBird package only with confirmed ownership and checks removal through `dpkg-query`. `apt-get update` metadata remains. An unconfirmed package record is cleared when dpkg confirms absence. If NetBird remains installed, check APT history and remove it only if the interrupted installation added it, then retry `install`.
+
+若 dpkg 確認套件不存在，安裝程式會清除尚未確認的套件紀錄。若 NetBird 仍已安裝，請查閱 APT 紀錄，確認該套件確實由中斷的安裝作業新增後才移除，再重新執行 `install`。
+
+Rollback processes unsealed changes in reverse order and continues with independent changes after a failure. It saves each confirmed disable before unlinking the unit file. On replay it recognizes an already removed unit file only when the journal shows that this attempt created it. It restores enablement, reloads the restored units and saves progress before restarting services. New stop records include the previous state, so rollback skips services recorded as `inactive` or `failed`. It releases the update lock for those restarts and retains the installer lock. It verifies the restored tree, settings and unit state before restarting. An incomplete rollback leaves the journal open. Keep its backups and rerun `install` after correcting the reported problem. After the seal, a startup failure attempts to undo recorded starts and keeps the installed release and enrollment. A watchdog protecting an agent that was already running stays up.
+
+回復作業會先記錄已確認停用的服務，再刪除服務單元檔案。接續回復時，只有日誌能證明該檔案由本次安裝建立，才會視為已刪除。新版會記錄停止前的狀態，回復時會略過原本處於 `inactive` 或 `failed` 狀態的服務。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
 
 ## Lock (§13.5)
 
 The lock file is `/var/lib/vpn-node/update.lock`. The installer, the agent, and the updater use `LOCK_EX|LOCK_NB` on that file. The holder record is JSON `{pid, boot_id, start_time}` written only after the flock succeeds. The file is not unlinked when the lock is busy. `start_time` is field 22 of `/proc/<pid>/stat`.
 
-`packaging/installer` uses the exported `node/nodelock` package. Lock holders use the kernel boot id first and configured `boot_id` only as fallback. The agent takes the lock inside `node/agent/engine.go` while it applies a serving dataplane, and releases it at the end of that apply. The updater takes it for `run`, `apply`, `recover`, `flush` and retention. The watchdog does not take it. The installer holds it across filesystem and nft changes and releases it before starting `fvpn-updater`.
+The separate `/run/vpn-node/installer.lock` serializes installer operations while the shared lock is released for service starts. After rollback restarts a unit, a continuing install or upgrade reacquires the shared lock and reads the release evidence again.
+
+A busy lock is named. Retry after its holder finishes. For a lock file or directory error, the installer names the path and cause. Restore access to the runtime directory or write access to the update lock and its directory, then retry the same command.
+
+若鎖已被占用，請等持有該鎖的作業結束後再試。若鎖定檔或目錄發生錯誤，安裝程式會指出路徑與原因。請恢復執行階段目錄的存取權，或更新鎖定檔及其目錄的寫入權限，再重試原指令。
+
+`packaging/installer` uses the exported `node/nodelock` package. Lock holders use the kernel boot id first and configured `boot_id` only as fallback. The agent takes the lock inside `node/agent/engine.go` while it applies a serving dataplane, and releases it at the end of that apply. The updater takes it for `run`, `apply`, `recover`, `seed`, `flush` and retention. The watchdog tries it before each pass and skips that pass while another program holds it; `fvpn-watchdog check` does not take it. The installer holds it across filesystem and nft changes and releases it before starting `fvpn-updater`.
 
 ## Lab wrappers
+
+On matching pushes and pull requests, the Installer workflow runs lint, library tests and builds for linux/amd64 and linux/arm64. Starting the workflow by hand also runs the `lab` job on a hosted `ubuntu-24.04` runner. It runs `make -f mk/installer.mk installer-test` with systemd as PID 1 in privileged containers.
+
+The suite checks bootstrap, dependency and token refusals, install and repair, rollback, re-enrollment on the same node with retained usage, removal with and without purge, and first boot on two clones. It compares WireGuard probe interface names and indexes before and after installation attempts. Upgrade cases cover seed, downgrade refusal, journaled apply, result reporting and a stopped probe. When the updater refuses to seed the same release, the suite checks that the installed release, the updater’s recorded baseline and the node identity are unchanged, the previous install journal is kept under a new name and seeding succeeds on retry. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
+
+The [boot tests](../../tests/installer/boot_test.go) queue the packaged units under real systemd with delayed network and agent startup. They interrupt `switched` and `rolling_back`, then check the journal, running binaries, health evidence and forwarding block. With the timer stopped, a separate test interrupts `checking` and checks that the agent requests an independent updater run.
 
 `RerunInstaller` is:
 
@@ -407,7 +636,7 @@ fvpn-node-install install --json \
   --token-file <path-mode-0600>
 ```
 
-Omit `--token-file` on a re-run when identity already exists. Hash, before and after, with the agent stopped if the hash must be byte-stable: `identity/key.pem`, `identity/cert.pem`, `identity/node.json`, `state/usage.db` (and `usage.db-wal` when present), `/etc/machine-id`, and `readlink /opt/vpn-node/current`. `already_current` keeps those hashes. Use `upgrade` for the journaled apply path to a newer release.
+Omit `--token-file` on a rerun after local enrollment commits. Hash, before and after, with the agent stopped if the hash must be byte-stable: `identity/key.pem`, `identity/cert.pem`, `identity/node.json`, `state/usage.db` (and `usage.db-wal` when present), `/etc/machine-id`, and `readlink /opt/vpn-node/current`. `already_current` keeps those hashes. Use `upgrade` for the journaled apply path to a newer release.
 
 `ControlledReinstall` is:
 

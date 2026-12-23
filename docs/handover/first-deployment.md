@@ -24,11 +24,11 @@ The operator decides everything below that spends money, creates provider accoun
 - **Payment provider.** A Stripe account with test mode available. Live mode is a later, separate decision (Step 9).
 - **Release signing key.** Generate the key with `fvpn-release keygen` on the offline workstation, as in [the key ceremony](deploy.md#52-offline-release-signing-key-ceremony-fvpn-release-keygen). Only the public trust file leaves that workstation.
 - **Server CA for control.** An operator-held CA that issues the certificate control serves on both listeners (Step 7). Nodes pin this CA.
-- **A checkout of this repository** at the release commit, on the build workstation. Commands below run from the repository root unless they say otherwise.
+- **A checkout of this repository** at the release commit for source builds, backup automation and exit node packaging. Commands below run from the repository root unless they say otherwise. For the central services alone, follow `server/START.txt` in the verified Linux archive. It includes the binaries, vault tools, units, portal and configuration examples used below.
 
 ## Step 1. Create the service account and directories
 
-This step creates the `fvpn` account that both central units run as (`User=fvpn` in [the units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd)), and the directories they read. Configuration files are owned by root and readable by the `fvpn` group, so the services can read them but cannot change them. Secret files that a service reads are owned by `fvpn` with mode `0600`, because the NetBird token reader refuses a file that has any group or other permission (`internal/netbird/client.go:61`). `config.ReadSecret`, which reads the other secrets, checks neither owner nor mode (`internal/config/config.go:234`), so for those files these modes are the operator's protection. The vault parent is owned by `fvpn`, because the vault is created as that account ([vault initialization](../pki/initialize.md#prepare-the-inputs)).
+This step creates the `fvpn` account that both central units run as (`User=fvpn` in [the units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd)), and the directories they read. Configuration files are owned by root and readable by the `fvpn` group, so the services can read them but cannot change them. Secret files that a service reads are owned by `fvpn` with mode `0600`, because the NetBird token reader refuses a file that has any group or other permission (`internal/netbird/words.go:26`). `config.ReadSecret`, which reads the other secrets, checks neither owner nor mode (`internal/config/config.go:265`), so for those files these modes are the operator's protection. The vault parent is owned by `fvpn`, because the vault is created as that account ([vault initialization](../pki/initialize.md#prepare-the-inputs)).
 
 ```sh
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin fvpn
@@ -74,19 +74,13 @@ It prints `MaxRetentionSec=7day` and `MaxFileSec=1day`. journald starts a new jo
 
 ## Step 2. Build the binaries and install them where the units run them
 
-This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation, build the central binaries as in [building central binaries](deploy.md#71-building-central-binaries-and-portal-assets). Also build the migrator, the NetBird bootstrap tool that Steps 12 and 16 run, the NetBird peer and Stripe subscription inventories for use after a restore, the fair-use override and account close commands that the [operator guide](operator-guide.md#75-closing-a-member-account-fvpn-member-admin-92) describes, and the retention purge that Step 12 schedules, and copy its units:
+This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation run the [central bundle builder](../../deploy/central/build-dist.sh) from the repository root. Choose `-arch arm64` for an arm64 host.
 
 ```sh
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-migrate ./internal/db/cmd/fvpn-migrate
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-bootstrap ./internal/netbird/cmd/fvpn-netbird-bootstrap
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-netbird-inventory ./internal/netbird/cmd/fvpn-netbird-inventory
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-billing-inventory ./internal/billing/cmd/fvpn-billing-inventory
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-fup-admin ./internal/fup/cmd/fvpn-fup-admin
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-member-admin ./internal/members/cmd/fvpn-member-admin
-CGO_ENABLED=0 GOTOOLCHAIN=local GOOS=linux GOARCH=amd64 go build -trimpath -o dist/fvpn-retention-purge ./internal/db/cmd/fvpn-retention-purge
-cp deploy/central/systemd/fvpn-retention-purge.service deploy/central/systemd/fvpn-retention-purge.timer dist/
-(cd dist && sha256sum fvpn-control fvpn-worker fvpn-usage-admin fvpn-migrate fvpn-netbird-bootstrap fvpn-netbird-inventory fvpn-billing-inventory fvpn-fup-admin fvpn-member-admin fvpn-retention-purge fvpn-retention-purge.service fvpn-retention-purge.timer > central.sha256)
+deploy/central/build-dist.sh -arch amd64 -out dist
 ```
+
+This builds the ten programs below, including the bootstrap command for Steps 12 and 16, the restore inventories and the [operator commands](operator-guide.md#75-closing-a-member-account-fvpn-member-admin-92). It copies the control, worker and retention services and the retention timer from `deploy/central/systemd/` and lists all fourteen files in `central.sha256`.
 
 Copy `dist/` to the central host over an authenticated channel, then install the binaries there:
 
@@ -104,7 +98,7 @@ Read-back:
 sha256sum /usr/local/bin/fvpn-control /usr/local/bin/fvpn-worker /usr/local/bin/fvpn-usage-admin /usr/local/bin/fvpn-migrate /usr/local/bin/fvpn-netbird-bootstrap /usr/local/bin/fvpn-netbird-inventory /usr/local/bin/fvpn-billing-inventory /usr/local/bin/fvpn-fup-admin /usr/local/bin/fvpn-member-admin /usr/local/bin/fvpn-retention-purge
 ```
 
-Each hash must equal its line in `central.sha256`. Keep the copied directory until Step 12, which installs the two retention units from it.
+Each hash must equal its line in `central.sha256`. Keep the copied directory until Step 12, which installs all four units from it.
 
 ## Step 3. Generate random keys and write secret files
 
@@ -135,7 +129,7 @@ stty -echo; IFS= read -r VALUE; stty echo
 printf '%s\n' "$VALUE" > /etc/fvpn/secrets/<name>; unset VALUE
 ```
 
-**Service read access.** Hand each file that `fvpn-control` or `fvpn-worker` reads to the `fvpn` account. Keep the mode at `0600`: the NetBird token file is refused if it has any group or other permission (`internal/netbird/client.go:61`).
+**Service read access.** Hand each file that `fvpn-control` or `fvpn-worker` reads to the `fvpn` account. Keep the mode at `0600`: both services refuse a `netbird_token_file` in the nodes or members configuration with any group or other permission (`internal/netbird/words.go`). A bootstrap or inventory error starting `NetBird did not accept the token in netbird_token_file` with HTTP 401 calls for checking and replacing the service-user token.
 
 ```sh
 chown fvpn:fvpn /etc/fvpn/secrets/<name>
@@ -192,7 +186,9 @@ Then apply the least-privilege runtime grants, which give each role only what it
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate grants
 ```
 
-`fvpn-migrate` takes `up`, `status` or `grants`, and it reads `FVPN_DATABASE_URL` (`internal/db/cmd/fvpn-migrate/main.go:23`, `:27`). `grants` runs `db/grants/runtime.sql` in one transaction and prints the number of tables each runtime role can reach; a missing role rolls it back and is named in the error (`internal/db/cmd/fvpn-migrate/main.go:73`). Its last line, `fvpn_backup pg_read_all_data=true`, confirms the runbook's one-time `GRANT pg_read_all_data TO fvpn_backup`, which the cluster administrator runs with the roles because the schema owner cannot grant a predefined role; `false` comes with a warning naming that statement (#604).
+`fvpn-migrate` takes `up`, `status` or `grants`, and it reads `FVPN_DATABASE_URL`. `grants` runs `db/grants/runtime.sql` in one transaction and prints the number of tables each runtime role can reach; a missing role rolls it back and is named in the error. On fresh PostgreSQL 17 after `fvpn-migrate up`, before the separate cluster grant, the last line reads `fvpn_backup pg_read_all_data=false`. A value of `true` confirms the runbook's one-time `GRANT pg_read_all_data TO fvpn_backup`, which the cluster administrator runs with the roles because the schema owner cannot grant a predefined role; `false` comes with a warning naming that statement (#604).
+
+`fvpn-migrate -h` prints usage and exits 0. Apply all migrations. Check that `00203_reinstall_applied_generation.sql` is included so a reinstall can clear the previous installation’s applied generation. On failure, `up` identifies the migration, the database refusal and SQLSTATE, what rolled back and which earlier migrations remain applied. A gap below an applied version stops `up`. If `up` or `status` exits 0 with a `note:` about a newer migration, use that release’s binaries. Pending or newer migrations prevent `grants` from changing anything. The command holds the migration advisory lock from the migration-state check through commit. Check roles for `42704` and run `up` for `42P01` or `42703`. A lost connection at commit is safe to retry. A failed read-back leaves the grants in place. See [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate).
 
 **Connection budget.** The worker's pool holds up to 5 × `worker_concurrency` + 5 connections: 25 at the default of 4, and 60 at 11, the largest value the worker accepts (`apps/worker/pool_budget.go:100`, [control.json](deploy.md#61-etcfvpncontroljson)). Control opens up to `control_db_max_connections`, 10 unless [control.json](deploy.md#61-etcfvpncontroljson) sets it and at most 60 (#666). `fvpn-usage-admin`, `fvpn-db-sweep` and `fvpn-migrate` each open up to 10, the pool default (`internal/db/db.go:31`), and `fvpn-retention-purge` opens 1. At the default concurrency that is about 66 connections when all of them run at once, before `psql` sessions and the backup tools. PostgreSQL's default `max_connections` of 100 covers this. A host where it was lowered needs it raised, and a PostgreSQL restart, before the services start. Each step up in `worker_concurrency` adds 5, so 10 comes to about 96 and 11 to about 101, one over the default: a `worker_concurrency` of 11 needs `max_connections` raised. Each connection added to `control_db_max_connections` adds one more: at 60, with the default `worker_concurrency`, the budget comes to about 116, which also needs `max_connections` raised. Once they run, control and each worker report the size their pool took as `fvpn_control_db_pool_max_connections` and `fvpn_worker_db_pool_max_connections` (Step 12).
 
@@ -207,7 +203,11 @@ runuser -u postgres -- psql -Atc "select current_setting('max_connections')::int
 
 Every migration is `applied`, the second command prints `fvpn_control`, the third prints `fvpn_retention|t` once the runtime grants have run, and the fourth prints `t`.
 
-**Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. The product passes the DSN to `pgx` unchanged (`internal/db/db.go:27`). Control and the worker log a warning at startup when their DSN could leave the host without that check: a host other than a Unix socket or loopback, with any `sslmode` below `verify-full` (`internal/db/transport.go:18`, `apps/control/cmd/fvpn-control/main.go:51`, `apps/worker/cmd/fvpn-worker/main.go:50`).
+**Operator procedure: a database on its own host.** Use this instead of the socket procedure when PostgreSQL runs on another machine, such as the runbook's `db.internal.example.com`. Every service connection then crosses the network, so each one uses a password and TLS that checks the database host's name. Use `sslmode=verify-full` for every host in the DSN, including fallback hosts. Unix sockets and loopback addresses stay local.
+
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
+
+若遠端資料庫主機未使用可驗證伺服器憑證與主機名稱的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。套件提供的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過檢查直接啟動，服務會記錄一次警告，再繼續連線至資料庫。操作指南中統計系統日誌內含「without verified TLS」行數的步驟仍然適用。
 
 On the database host:
 
@@ -292,7 +292,7 @@ FVPN_DATABASE_URL="$(cat /etc/fvpn/secrets/database-migrator.url)" /usr/local/bi
 FVPN_DATABASE_URL="$(sed 's/sslmode=verify-full/sslmode=disable/' /etc/fvpn/secrets/database-migrator.url)" /usr/local/bin/fvpn-migrate status; echo "exit=$?"
 ```
 
-Every migration is `applied`. The second command must fail with `database connection failed` and a non-zero exit, because `pg_hba.conf` refuses the central host without TLS. After Step 12, check the running services from the database host, and check that neither unit logged the warning:
+Every migration is `applied`. The second command must fail with `database connection failed` followed by the reason and a non-zero exit, because `pg_hba.conf` refuses the central host without TLS. After Step 12, check the running services with the first command on the database host. Run the second on the central host to check that neither unit logged the warning.
 
 ```sh
 runuser -u postgres -- psql -d fvpn -Atc "select a.usename, s.ssl, s.version from pg_stat_activity a join pg_stat_ssl s using (pid) where a.usename in ('fvpn_control','fvpn_worker') group by 1, 2, 3"
@@ -417,7 +417,7 @@ It prints six lines, none of them `0`. `date -u -d @<value>` of each line matche
 
 ## Step 7. Issue TLS certificates and plan their renewal
 
-Control uses one certificate for both listeners. It loads the pair at startup (`apps/control/server.go:140`) and rereads both files every minute, so a renewed pair reaches new connections without a restart (`apps/control/certreload.go`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:215`). The agent listener on `:9443` serves it too, and it requires a client certificate from a CA in `agent_ca_file` (`apps/control/server.go:382`). Control rereads that bundle every minute as well, so a node CA can be added or dropped without a restart (`apps/control/agenttrust.go`). The listener defaults come from `internal/config/config.go:99`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
+Control uses one certificate for both listeners. It loads the pair at startup (`apps/control/server.go:146`) and rereads both files every minute, so a renewed pair reaches new connections without a restart (`apps/control/certreload.go`). The public listener on `:8443` serves it with TLS 1.3 (`apps/control/server.go:221`). The agent listener on `:9443` serves it too, and it requires a client certificate from a CA in `agent_ca_file` (`apps/control/server.go:401`). Control rereads that bundle every minute as well, so a node CA can be added or dropped without a restart (`apps/control/agenttrust.go`). The listener defaults come from `internal/config/config.go:99`. Browsers never see this certificate, because the HTTPS front terminates their connections. That is why it can come from the operator's server CA instead of a public CA. This walkthrough uses three certificates:
 
 | Certificate | Covers | Issued by | Renewal |
 |---|---|---|---|
@@ -451,7 +451,7 @@ curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_control_tls_certificate_not_
 
 Both lines are present. `date -u -d @<value>` of the `server` line matches the `-enddate` above. After a renewal, wait a minute and run both read-backs again: the `server` line and `-enddate` show the new expiry, and `journalctl -u fvpn-control.service --since -10min | grep 'TLS certificate reload'` shows `control TLS certificate reloaded`. After changing `agent_ca_file`, wait a minute: the `agent_ca` line shows the earliest expiry in the new bundle, and `journalctl -u fvpn-control.service --since -10min | grep 'agent CA reload'` shows `control agent CA reloaded`. When the `agent_ca` value is the one close to expiry, the node CA is rolled over rather than renewed in place: follow the [node CA rollover](../pki/rotation.md#node-ca-rollover) (#624, #625).
 
-Control can also check the certificate that members see. With `public_origin_tls_check_seconds` set in `control.json` (Step 10), control connects to the `public_origin` host at startup and then on that interval. It makes a TLS handshake the way a browser does, sends no request, and verifies the served chain against the central host's system trust store for that host name (`apps/control/frontcheck.go`). `fvpn_control_public_origin_tls_not_after_seconds{host="vpn.example.com"}` is the earliest expiry in the chain the front presented: the verified chain without its trust anchor, or every certificate served when verification fails, so an expired certificate still shows its date. It keeps its value from the last check that received a chain. `fvpn_control_public_origin_tls_check_success{host="vpn.example.com"}` is `1` when the last handshake verified, and `0` when it failed or could not connect. Each failure is logged as `public origin TLS check failed` with a fixed `reason` (`connect`, `timeout`, `expired`, `hostname`, `unknown_authority`, `verification` or `handshake`), never the TLS error text, and a failed check never stops control. Control reads the system trust store once, at startup, so restart it after changing that store. Members' NetBird apps connect to the host of `netbird_url` in `members.json` (`netbird.example.com`), so with the same setting control checks that host the same way, on the same interval, and exports `fvpn_control_netbird_tls_not_after_seconds{host="netbird.example.com"}` and `fvpn_control_netbird_tls_check_success{host="netbird.example.com"}`. Its failures are logged as `NetBird management TLS check failed` with the same reasons. When `netbird_url` names the same host and port as `public_origin`, the front check already covers it and no second check runs (#616). Members sign in at the host of `oidc_issuer` (`id.example.com`), so control checks that host the same way too and exports `fvpn_control_oidc_issuer_tls_not_after_seconds{host="id.example.com"}` and `fvpn_control_oidc_issuer_tls_check_success{host="id.example.com"}`. Its failures are logged as `identity provider TLS check failed` with the same reasons. When `oidc_issuer` names the same host and port as `public_origin` or `netbird_url`, as with an issuer NetBird embeds, that check already covers it, no third check runs and these two gauges are not exported (#631). Alert on all six:
+Control can also check the certificate that members see. With `public_origin_tls_check_seconds` set in `control.json` (Step 10), control connects to the `public_origin` host at startup and then on that interval. It makes a TLS handshake the way a browser does, sends no request, and verifies the served chain against the central host's system trust store for that host name (`apps/control/frontcheck.go`). `fvpn_control_public_origin_tls_not_after_seconds{host="vpn.example.com"}` is the earliest expiry in the chain the front presented: the verified chain without its trust anchor, or every certificate served when verification fails, so an expired certificate still shows its date. It keeps its value from the last check that received a chain. `fvpn_control_public_origin_tls_check_success{host="vpn.example.com"}` is `1` when the last handshake verified, and `0` when it failed or could not connect. Each failure is logged as `public origin TLS check failed` with a fixed `reason` (`connect`, `timeout`, `expired`, `hostname`, `unknown_authority`, `verification` or `handshake`), never the TLS error text, and a failed check never stops control. Control reads the system trust store once, at startup, so restart it after changing that store. Members' NetBird apps connect to the host of `netbird_url` in `members.json` (`netbird.example.com`), so with the same setting control checks that host the same way, on the same interval, and exports `fvpn_control_netbird_tls_not_after_seconds{host="netbird.example.com"}` and `fvpn_control_netbird_tls_check_success{host="netbird.example.com"}`. Its failures are logged as `NetBird management TLS check failed` with the same reasons. When `netbird_url` names the same host and port as `public_origin`, the front check already covers it and no second check runs (#616). Members sign in at the host of `oidc_issuer` (`id.example.com`), so control checks that host the same way too and exports `fvpn_control_oidc_issuer_tls_not_after_seconds{host="id.example.com"}` and `fvpn_control_oidc_issuer_tls_check_success{host="id.example.com"}`. Its failures are logged as `identity provider TLS check failed` with the same reasons. When `oidc_issuer` names the same host and port as `public_origin` or `netbird_url`, as with an issuer NetBird embeds, that check already covers it, no third check runs and these two gauges are not exported (#631). The front check and `public_origin` require an ASCII host. An empty explicit port, as in `https://vpn.example.com:`, uses port 443. Alert on all six gauges.
 
 ```text
 fvpn_control_public_origin_tls_not_after_seconds - time() < 21 * 86400
@@ -484,20 +484,24 @@ NetBird starts with a built-in `Default` policy that lets every peer reach every
 
 ## Step 9. Set up the payment provider in test mode
 
-This step connects billing to Stripe in **test mode**. The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:65`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:186`). Start with `live_mode: false`.
+Use `live_mode: false` only in an isolated test deployment with its own database, provider accounts, vault, state and keys. Live Stripe payments and real provider sign-in with MFA still need field testing.
+
+The runtime accepts only `provider: "stripe"` and an explicit `live_mode` (`internal/config/members.go:65`). It drops any event whose `livemode` differs from `live_mode` (`internal/billing/stripe.go:197`).
 
 1. In the Stripe dashboard, in test mode, create the product and recurring price that the plan sells. The price id goes into `price_ids`, and the plan you activate in Step 13 names it as `provider_price_ref` with the same amount, currency and interval.
-2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:240`, `:286`, `:311`, `:405`, `:428`, `:462`). `fvpn-billing-inventory` uses the same key and also reads Events and Prices (`internal/billing/events.go:62`, `internal/billing/prices.go:58`). Give a restricted key exactly those permissions; Events and Prices need read access only.
-3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:196`). Subscribe to:
+2. Create a test-mode API key, and store it as `/etc/fvpn/secrets/stripe.key` (Step 3). The runtime calls Checkout Sessions, Billing Portal Sessions, Subscriptions, Invoices, Invoice Payments and Refunds (`internal/billing/stripe.go:251`, `:297`, `:322`, `:416`, `:439`, `:473`). `fvpn-billing-inventory` uses the same key and also reads Events and Prices (`internal/billing/events.go:62`, `internal/billing/prices.go:58`). Give a restricted key exactly those permissions; Events and Prices need read access only.
+3. Create a test-mode webhook endpoint at `https://vpn.example.com/api/v1/webhooks/stripe`. This is the contract path `/webhooks/{provider}` under the server base `/api/v1` (`contracts/openapi.yaml`). Set its API version to `2026-09-30.endive`. Relevant events with any other version are rejected (`internal/billing/stripe.go:23`, `:207`). Subscribe to:
    - the `customer.subscription.*` events;
    - the `invoice.*` events;
    - `checkout.session.completed`;
    - `charge.refunded`.
    
-   These are the events the runtime acts on (`internal/billing/stripe.go:191`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:160`). Keep the central clock synchronized.
-4. Set `return_urls` to `["https://vpn.example.com/member/billing"]`. That is the portal's billing route (`apps/portal/src/App.tsx:216`).
+   These are the events the runtime acts on (`internal/billing/stripe.go:202`). Store the signing secret as `/etc/fvpn/secrets/stripe-webhook-current.secret`. Signatures older or newer than five minutes fail (`internal/billing/stripe.go:171`). Keep the central clock synchronized.
+4. Set `return_urls` to `["https://vpn.example.com/member/billing"]`. Use 1–16 URLs beginning with lowercase `https://`, each at most 2,048 bytes. This example uses the portal's billing route (`apps/portal/src/App.tsx:68`).
 
-Moving to live mode is the operator's decision, made after the test-mode read-back passes. It uses a live key, a live webhook endpoint with its own secret, live price ids and `live_mode: true`, followed by a restart of both services. For later key and secret rotation, see [rotating webhook secrets and vault keys](operator-guide.md#83-rotating-stripe-webhook-secrets-and-billing-vault-keys-membersjson).
+In Step 10 both services read each `price_ids` entry with the key in `api_key_file`. Check for a refused or wrong-mode key, an unreachable provider, a missing or archived price, or a one-time or metered price. The checks identify affected plans without printing the key. `fvpn-billing-inventory` checks the key and webhook secret files first and describes failed Stripe requests with their HTTP status when available.
+
+After testing the complete payment flow in isolation, the operator can provision a separate live deployment with fresh production storage and credentials. Start it with `live_mode: true`, its own price IDs and a live webhook endpoint with its own signing secret. For later key and secret rotation, see [rotating webhook secrets and vault keys](operator-guide.md#83-rotating-stripe-webhook-secrets-and-billing-vault-keys-membersjson).
 
 Read-back, after Step 12:
 
@@ -505,6 +509,8 @@ Read-back, after Step 12:
 - A member checkout with a Stripe test card returns to `/member/billing`.
 
 ## Step 10. Write the central configuration files
+
+From a verified Linux server archive, install the six JSON files in `server/examples/` under `/etc/fvpn/`. The [control](../control/config.example.json), [member](../members/config.example.json), [DNS](../dns/config.example.json) and [usage](../usage/usage-config.example.json) examples need your own paths and values. The other two files reproduce deployment §§6.3 and 6.5. Use absolute paths inside the JSON so the operator tools also work outside the units’ working directory.
 
 Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`, `/etc/fvpn/dns.json`, the policies file and `/etc/fvpn/usage.json` from [central configuration](deploy.md#6-central-configuration-files-d-026-d-045). Own them `root:fvpn` with mode `0640`. For this topology:
 
@@ -517,30 +523,53 @@ Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`
   - `public_origin_tls_check_seconds` is `3600`, so control checks the certificates of the front, the NetBird management host and the identity provider every hour (Step 7). It accepts 300 to 86400; leaving it out turns the check off (`internal/config/config.go:209`).
   - Leave `migrate_on_start` false.
 - **The policies file.** Launch with `"fup_mode": "shadow"`, so fair use is measured but no fair-use cap reaches members until the thresholds are calibrated ([calibration](calibration.md#22-calibrating-fair-use-thresholds-from-shadow-mode-114-fup04)).
-- **`members.json`.** Use `live_mode: false`, the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key. Set `support_email` to the address members write to for help; the member web protection page names it, and the member Getting Started page shows the host of `netbird_url` as the server address members enter in the NetBird app.
+- **`members.json`.** Keep `live_mode: false` and all test credentials in the separate test deployment from Step 9. Use the test price id, the Step 9 files and `vault_key_files` pointing at the Step 3 vault key. Set `support_email` to the address members write to for help; the member web protection page names it, and the member Getting Started page shows the scheme and host of `netbird_url`, including the port if set, as the server address members enter in the NetBird app (`internal/config/members.go:101`).
 - **`nodes.json`.**
+  - Keep the file within 65,537 bytes including whitespace. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000. See [file limits for the other settings and PostgreSQL](../control/COMPOSITION.md#lifecycle-and-responsibilities).
   - `release_origins` is `["https://releases.example.com"]`.
   - `dns_resolver_ipv4` is `["<central-overlay-ip>"]`, the central host's NetBird address from Step 16. At least one resolver address is required (`internal/config/nodes.go:74`). If it is not known yet, finish Step 16's NetBird peer part first.
 
-Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. Starting control in Step 12 is the full validation, because control refuses an invalid file.
+Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. With both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, tests the database connection if the settings pass and reads Stripe prices. Control also reads OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.
+
+The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes). The worker also checks each active threat feed without saving it and sends one `HEAD` to the root of each distinct release origin within `fetch_seconds`. Check that each host resolves to public addresses, answers and serves a certificate the worker trusts. Check each `release storage` result before Step 13. The worker omits unsafe host names. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host. A failed verification requires signing again under a new release ID.
+
+Each service then opens its listening addresses together and closes them. A failed check exits 1. Read the count even when the service can start. Provider failures can prevent checkout, billing, NetBird changes or feed refreshes. Check actual client reachability, NetBird writes and individual release files separately.
 
 ## Step 11. Serve the portal behind the HTTPS front
 
-Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:170`, `:169`, `internal/httpapi/middleware.go:148`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:67`). So one HTTPS front must serve both the static files and the API on the same origin.
+Control does not serve portal files. Its public listener answers only `/healthz`, `/readyz`, `/api/v1/*` and the `/auth/*` browser routes, and every response carries `Cache-Control: no-store` (`apps/control/server.go:177`, `internal/httpapi/middleware.go:184`). The portal calls the API at the relative base `/api/v1` (`apps/portal/src/api/client.ts:70`). So one HTTPS front must serve both the static files and the API on the same origin.
 
-**Operator procedure: front and SPA fallback.** Build the portal on the build workstation as in [building portal assets](deploy.md#71-building-central-binaries-and-portal-assets). `apps/portal/vite.config.ts` sets no output directory, so Vite writes to its default, `apps/portal/dist`. Copy that directory's contents to `/srv/fvpn-portal`. This nginx server block follows the lab front in `deploy/devstack/nginx.conf`. It proxies the control routes, gives every other path `index.html`, and logs no query strings:
+**Operator procedure: front and SPA fallback.** Build the portal on the build workstation as in [building portal assets](deploy.md#71-building-central-binaries-and-portal-assets). `apps/portal/vite.config.ts` sets no output directory, so Vite writes to its default, `apps/portal/dist`. Copy that directory's contents to `/srv/fvpn-portal`. Include the manifest, favicon and generated home-screen icons. Copy [portal-headers.conf](../../apps/portal/nginx/portal-headers.conf) to `/etc/nginx/snippets/fvpn-portal-headers.conf` and [portal-site.conf](../../apps/portal/nginx/portal-site.conf) to `/etc/nginx/conf.d/portal-site.conf`. Replace the example hosts and certificate paths and load the site on the HTTPS front.
+
+For the release archive, copy the contents of `server/portal/` and use both nginx files in `server/examples/` at the same paths. The site file is reproduced here for comparison.
 
 ```nginx
-log_format fvpn_safe '$server_name $request_method $status';
+# The HTTPS front for the portal and control's public routes, for
+# /etc/nginx/conf.d/. Replace vpn.example.com, control.example.com and the
+# certificate paths with the deployment's own, copy the built portal (the
+# contents of apps/portal/dist) to /srv/fvpn-portal, and copy
+# portal-headers.conf to /etc/nginx/snippets/fvpn-portal-headers.conf.
+#
+# Control does not serve portal files and sends its own headers on its routes,
+# so only the locations that serve portal files include the portal headers.
+# Logs carry no addresses and no query strings.
+log_format fvpn_safe '$server_name $request_method $status $upstream_status';
 server {
     listen 443 ssl;
     server_name vpn.example.com;
     ssl_certificate     /etc/fvpn/front/vpn.example.com.fullchain.pem;
     ssl_certificate_key /etc/fvpn/front/vpn.example.com.key.pem;
+    # Upstream errors can include the client address and the entire request
+    # line, including sign-in codes. Discard this server's error diagnostics.
+    # You lose connection and TLS failure details. Monitor the sanitized access
+    # log below for the response status and upstream status (for example, 502).
+    error_log /dev/null;
     access_log /var/log/nginx/fvpn-portal.log fvpn_safe;
     root /srv/fvpn-portal;
     index index.html;
+    # At or above max_webhook_bytes in members.json: Stripe webhooks arrive here.
     client_max_body_size 4m;
+
     location ~ ^/(api/|auth/|readyz$|healthz$) {
         proxy_pass https://127.0.0.1:8443;
         proxy_ssl_trusted_certificate /etc/fvpn/certs/server-ca.pem;
@@ -551,10 +580,36 @@ server {
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
-    location = /index.html { try_files /index.html =404; }
-    location / { try_files $uri $uri/ /index.html; }
+
+    # Each release names its built files anew, so a browser asks for the page
+    # again every time and gets the current release's file names.
+    location = /index.html {
+        include /etc/nginx/snippets/fvpn-portal-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files /index.html =404;
+    }
+
+    # A named built file never changes, so a browser may keep it. A file that
+    # is not there is an error, never the page: an open page from an older
+    # release then fails plainly instead of running HTML as a script. The
+    # keep line has no `always`, so nginx adds it only to a file it served
+    # and never to that error.
+    location /assets/ {
+        include /etc/nginx/snippets/fvpn-portal-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # Every other path is a portal page; the router in index.html draws it.
+    location / {
+        include /etc/nginx/snippets/fvpn-portal-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
 }
 ```
+
+Keep `include /etc/nginx/snippets/fvpn-portal-headers.conf;` inside each of `location = /index.html`, `location /assets/` and `location /`. The page and fallback use `no-cache`. Built assets that exist get `public, max-age=31536000, immutable`. Each location sets its own cache headers, so moving the include to server level loses the browser protections. Control sends its own headers on proxied routes. The front logs no query strings. The lab front in `deploy/devstack/nginx.conf` does not supply these portal headers.
 
 Keep `client_max_body_size` at or above `max_webhook_bytes` in `members.json`. The Stripe webhook arrives through this front. Port `8443` must be reachable from the front and, while a node enrolls in Step 15, from the exit host's public address.
 
@@ -564,9 +619,12 @@ Read-back, after Step 12:
 curl -fsS https://vpn.example.com/healthz
 curl -fsS https://vpn.example.com/member/billing | grep -c 'id="root"'
 curl -sS -o /dev/null -w '%{http_code}\n' https://vpn.example.com/api/v1/not-a-route
+curl -sI https://vpn.example.com/member/billing | grep -ci "frame-ancestors 'none'"
+curl -sI https://vpn.example.com/member/billing | grep -i '^cache-control'
+curl -s -o /dev/null -w '%{http_code}\n' https://vpn.example.com/assets/not-there.js
 ```
 
-Expect `ok`, then `1` (the SPA fallback served `index.html`), then `404` from control and not from the SPA fallback.
+Expect `ok`, then `1` (the SPA fallback served `index.html`), then `404` from control. The last three checks should give `1`, a `Cache-Control` header with `no-cache` and `404`. A missing built asset must never return the application page.
 
 ## Step 12. Enable, start and read back the central units
 
@@ -578,22 +636,29 @@ runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/contr
 
 It prints `{"status":"done","step":"remove-default-policy"}`, and a rerun prints the same. It refuses, and deletes nothing, when a policy other than `Default` uses the `All` group (`internal/netbird/operations.go:478`). Afterwards the NetBird policy list has no policy whose source or destination is `All`.
 
-Install the two units exactly as in [starting under systemd](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd). Then start control first, check it, and only then start the worker:
+A settings failure names the flag or setting and the reason without disclosing the configured path or value. A database failure as `fvpn_control` gives the reason without the database address. For `remove-default-policy` it leaves NetBird unchanged and the same command can run again.
+
+Install the two [service units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) from Step 2’s verified directory. Check the builds, start control first, check it, and only then start the worker.
 
 ```sh
+install -o root -g root -m 0644 fvpn-control.service fvpn-worker.service /etc/systemd/system/
+/usr/local/bin/fvpn-control -version
+/usr/local/bin/fvpn-worker -version
 systemctl daemon-reload
 systemctl enable --now fvpn-control.service
 systemctl is-active fvpn-control.service
 journalctl -u fvpn-control.service -n 50 --no-pager
 curl -fsS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:8443/readyz
-systemctl enable --now fvpn-worker.service
+systemctl enable --now fvpn-control.service fvpn-worker.service
 systemctl is-active fvpn-worker.service
 curl -fsS http://127.0.0.1:9092/readyz
 curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override.* 1$'
 curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_fup_mode_override.* 1$'
 ```
 
-`/readyz` on control pings the database (`apps/control/server.go:179`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:404`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
+Match the `build` field in each `effective configuration` record to its version line. If `listening address unusable` appears, check the address and port in the named setting, including whether another service holds the port. The worker opens its metrics listener before starting jobs.
+
+`/readyz` on control pings the database (`apps/control/server.go:192`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:1107`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
 
 ```sh
 curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443/healthz; echo "exit=$?"
@@ -601,20 +666,20 @@ curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443
 
 Expect a TLS handshake failure and a non-zero exit. Both units show `active`, and readiness through the front works as in Step 11.
 
-**Worker hold.** To keep the worker from processing queued work while you check the system, hold it before `systemctl enable --now fvpn-worker.service` above. The hold lives in the database, so a worker that starts or restarts while it is set claims nothing until you release it ([worker hold](../usage/WIRING.md#worker-hold)). Set it first:
+**Worker hold.** To keep the worker from processing queued work while you check the system, hold it before the combined enable command above. The hold lives in the database, so a worker that starts or restarts while it is set claims nothing until you release it ([worker hold](../usage/WIRING.md#worker-hold)). Set it first:
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason "first start, checking read-backs"
 ```
 
-Once the worker runs, `curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 1$'` prints the line, and the worker journal shows `worker held` once. When the read-backs pass, release it:
+Once the worker runs, `curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 1$'` prints the line, and the worker journal shows `worker held` once. When the read-backs pass, [verify the owner and time of the hold](../usage/WIRING.md#worker-hold). Leave a newer hold in place. Once the owner confirms release, run
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json release-worker --actor <admin-uuid> --reason "read-backs passed"
 curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 0$'
 ```
 
-Each command prints the hold as JSON and writes an audit event. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
+Each command prints the hold as JSON. Setting or clearing a hold writes an audit event. Releasing an already cleared hold writes none. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
 
 **Outbox backlog.** Changes reach NetBird, the nodes and billing as outbox events that the worker delivers. The worker reads how many undelivered events are due now and how long the oldest of them has been due, at most every 15 seconds, or every `worker_poll_seconds` when that is longer (#636):
 
@@ -672,7 +737,9 @@ systemctl enable --now fvpn-retention-purge.timer
 systemctl list-timers fvpn-retention-purge.timer --no-pager
 ```
 
-The service runs as `fvpn` with the `fvpn_retention` DSN, and `systemctl start` returns once the purge has finished. The journal shows three lines with `deleted_rows`, a `closed_members` line with `cleared_members`, and no `error`; each count is `0` on a new database. When `usage.json` asks for less than the database keeps, that target's line has an `error` naming the setting to raise, the other targets still run, and the unit fails, so `systemctl --failed` lists it. The timer starts the purge at 04:30 UTC with up to 15 minutes' delay, after the nightly backup and its verification, and catches up on a missed run after boot. On the database host, read back the audit trail:
+The service runs as `fvpn` with the `fvpn_retention` DSN, and `systemctl start` returns once the purge has finished. The journal shows three lines with `deleted_rows`, a `closed_members` line with `cleared_members`, and no `error`; each count is `0` on a new database. When `usage.json` asks for less than the database keeps, that target's line has an `error` naming the setting to raise, the other targets still run, and the unit fails, so `systemctl --failed` lists it. The timer starts the purge at 04:30 UTC with up to 15 minutes' delay, after the nightly backup and its verification, and catches up on a missed run after boot.
+
+Each failed target says why, what was purged and what to check. The final error counts failed targets out of four. For an unconfirmed commit look up that target’s `retention.purge` audit row. A repeat run is safe. On the database host, read back the audit trail:
 
 ```sh
 runuser -u postgres -- psql -d fvpn -Atc "select after_diff->>'table', after_diff->>'deleted_rows' from audit_events where action='retention.purge' order by occurred_at desc limit 4"
@@ -717,7 +784,7 @@ The first alert clears a day after the last such change; the operator guide's da
 curl -s http://127.0.0.1:9092/metrics | grep -E '^fvpn_worker_(dns_profiles|threat_feed_valid_until_seconds)[{]'
 ```
 
-It prints `fvpn_worker_dns_profiles` for `served` and `unserved`, both `0` until a DNS profile is activated, and one `fvpn_worker_threat_feed_valid_until_seconds` line for each threat feed code with an active revision, none before the first. A profile is unserved while the document lookup refuses its resolver document: from its activation until the worker publishes it, after its head is withdrawn, and once a threat feed approval it pins ends or is replaced. Every feed approval has a `valid_until`, the time in that line; from then the worker does not fetch the feed and the profiles that pin it are unserved. The values are the same on every worker. Alert when a profile stays unserved, when a feed approval ends within two weeks, and when no worker exports the gauges, which also happens while the read fails:
+It prints `fvpn_worker_dns_profiles` for `served` and `unserved`, both `0` until a DNS profile is activated, and one `fvpn_worker_threat_feed_valid_until_seconds` line for each threat feed code with an active revision, none before the first. A profile is unserved while the document lookup refuses its resolver document: from its activation until the worker publishes it, after its head is withdrawn, and once a threat feed approval it pins ends or is replaced. Test your own feed before approval. Release tests used sample lists. Every feed approval has a `valid_until`, the time in that line; from then the worker does not fetch the feed and the profiles that pin it are unserved. The values are the same on every worker. Alert when a profile stays unserved, when a feed approval ends within two weeks, and when no worker exports the gauges, which also happens while the read fails:
 
 ```text
 max(fvpn_worker_dns_profiles{state="unserved"}) > 0
@@ -861,7 +928,9 @@ Read-back:
 
 The exit agent forwards member traffic from the member interface to the uplink interface. It applies source NAT to the uplink address. Both interface names must match `^fv[a-z0-9_-]{1,13}$` and must differ (`node/agent/config.go:21`, `packaging/installer/config.go:24`). The defaults are `fvmb0` for members and `fvup0` for the uplink.
 
-The installer creates a **dummy** link for either name only when no link of that name exists. It records the links it created in its ownership file, so `remove` deletes them later (`packaging/installer/isolation.go:22`, `:158`). A dummy uplink forwards nothing. So the real uplink must already be named `fvup0` before Step 15.
+A refused interface name identifies its flag. The installer lists missing host commands together with their Ubuntu packages. For example, when `nft`, `tc` and `conntrack` are missing it recommends `apt-get install nftables iproute2 conntrack`. Install the named packages and check the WireGuard probe and systemd before retrying. An installed NetBird version other than the pin is left in place.
+
+The installer creates a **dummy** link for either name only when no link of that name exists. It checks each new link twice, applies the alias `managed-by=fvpn-node-install` and verifies it before confirming creation (`packaging/installer/isolation.go`). Removal verifies ownership again. A dummy uplink forwards nothing. So the real uplink must already be named `fvup0` before Step 15.
 
 Install the host packages and directories from [node host prerequisites](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo).
 
@@ -883,7 +952,7 @@ network:
 
 Apply it and reboot. Because `fvup0` exists before the installer runs, the installer creates no dummy for it and never lists the real card as its own. The `--snat` value in Step 15 is the uplink's IPv4 address, here `203.0.113.10`. It must not be loopback (`packaging/installer/config.go:193`).
 
-The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:175`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
+The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
 
 The installer turns on IPv4 forwarding in Step 15. It writes `/etc/sysctl.d/60-fvpn-node.conf` and sets the running value (`packaging/installer/forwarding.go:25`), and `remove` undoes only what it changed ([what install changes](../node/install.md#what-install-changes-63)). Nothing is needed here.
 
@@ -907,7 +976,19 @@ ip route show default
 
 Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). So the installer takes both: `--enroll-url` is the public listener and `--control-url` is the agent listener. It enrolls once at the enroll URL with a temporary copy of the agent config, then writes only the agent listener into `agent.json` and `updater.json` (`packaging/installer/enroll.go:30`, [install docs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). It records the enroll URL so that `reenroll` and first boot use it too. The lab uses the same split (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
 
-1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`. The installer reads it from a file only, and shreds it after enrollment succeeds.
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
+
+1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`. This example uses `--token-file`. Without it, interactive install prompts for the code. The agent shreds the file after successful enrollment.
 2. Install, following [verified download](../node/install.md#verified-download-182-pkg01) and [what install changes](../node/install.md#what-install-changes-63). `--server-ca` is the Step 7 server CA, and it must authenticate both listeners. `--trust-bundle` is the Step 6 trust bundle. `--host-reserve-bps` is required and has no default; it is a business decision.
 
    ```sh
@@ -921,7 +1002,9 @@ Each listener refuses the other's routes with `Use the authenticated listener.` 
      --netbird-management-url https://netbird.example.com --json
    ```
 
-3. Remove `/root/fvpn-stage`, and close port `8443` to the exit host again. Open it again only while a node runs `reenroll` or a prepared image's first boot.
+   Before prompting or changing the host, install checks TLS at `--enroll-url` (otherwise `--control-url`) using only the server CA and sends no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE` names the address, its source and why the check failed. Correct that first.
+
+3. After success remove `/root/fvpn-stage`, and close port `8443` to the exit host again. Open it again only while a node runs `reenroll` or a prepared image's first boot.
 
 Read-back:
 
@@ -936,9 +1019,9 @@ ip -d link show fvmb0
 
 - `agent.json` and `updater.json` both name `https://control.example.com:9443`.
 - `firstboot.json` names `https://control.example.com:8443`.
-- `check` reports the release, the units and no drift.
+- `check` reports the release, the units and no drift. Omit `--json` for a description of each drift and the repair it permits.
 - `setup.key` exists, which proves the bootstrap succeeded over mTLS.
-- `ip -d link show fvmb0` reports a `wireguard` link and not `dummy`. If it reports `dummy`, stop `fvpn-node-netbird-up.service` and `fvpn-netbird.service`, delete the link, and start both again. That is an operator procedure. Note that the installer's ownership file lists `fvmb0`, so `fvpn-node-install remove` deletes whatever link then has that name.
+- `ip -d link show fvmb0` should report a `wireguard` link. If it still reports `dummy`, keep the exit unpublished. Check the alias, `/var/lib/vpn-node/install/owned.json` and the workload inventory before moving or deleting anything. Coordinate with the owner and remove only a confirmed unused installer dummy. Verify the NetBird interface again. A replacement link with that name can stop [removal](../node/install.md#remove) because it no longer matches the installer’s mark or type.
 
 The node also appears in the admin node list.
 
@@ -1008,6 +1091,8 @@ runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/contr
 ```
 
 It uses the paid groups that the worker created in Step 13 (`internal/netbird/paidgroups.go`). It refuses when none exist yet, and when the peer's NetBird address is not `<central-overlay-ip>`. It prints the number of paid groups it used. Run it again whenever a new plan adds a paid group; a rerun with nothing new changes nothing.
+
+A failed first database read as `fvpn_control` changes nothing. The command explains the failure without the database address. Once `access` begins making changes, they survive a later database error, interruption or timeout. Repeat the same arguments to apply only what is still missing.
 
 **Operator procedure: the exit's host-local target.** The product supplies no relay from the exit to an off-host resolver. The exit cannot reach `<central-overlay-ip>`, because of fact 3. A relay the operator chooses must meet all of these:
 
@@ -1081,7 +1166,7 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
 
 - **Real-device acceptance.** This walkthrough does not certify member devices or the acceptance runs. The read-backs above show that each component started. They are not acceptance evidence.
 - **Production key custody and anti-rollback.** The vault in Step 6 is staging FileProvider custody. The product cannot detect a rollback of the whole directory, and it has no production custody ([key rotation and restore](../pki/rotation.md#key-rotation-and-restore-runbook), and the [carried list](follow-up-51.md#existing-procedures-linked-and-carried-gaps)).
-- **Live payments and real users.** Switching to `live_mode: true`, publishing real DNS records and opening the service to members are operator decisions. This walkthrough does not make them.
+- **Live payments and real users.** Provisioning a separate deployment with `live_mode: true`, publishing real DNS records and opening the service to members are operator decisions. This walkthrough does not make them.
 - **Restore and monitoring.** See [point-in-time restore](../ops/backups.md#6-point-in-time-restore-pitr-procedure-deploybackuprestore-pitrsh), the [post-restore protocol](../ops/backups.md#7-ordered-post-restore-reconciliation-protocol-173-174-at30) and [monitoring signals](../ops/backups.md#5-monitoring--alerting-signals-165-172). After a restore, and before the worker starts, `fvpn-netbird-inventory` lists the NetBird peers and routes that the restored records do not explain, such as a device enrolled after the restore point. It changes nothing; exit status 3 means at least one line says `withdraw` ([the inventory](../netbird/ADAPTER.md#operations-and-api-calls)):
 
   ```sh
@@ -1096,6 +1181,8 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
   ```
 
   `fvpn-billing-inventory` does the same for payments: it lists every Stripe subscription that the restored database does not hold, such as one started after the restore point. Rerun it with `-replay` to queue a billing event that binds each `replay` line once the worker runs; a `manual` line needs an operator decision; exit status 3 means at least one of either ([the subscription inventory](../billing/README.md#subscription-inventory-after-a-restore)):
+
+  A database error omits the address. If `-replay` stops partway, it counts work already queued. Repeat the command safely. NetBird inventory can also be repeated after a failed initial read. After a withdrawal, read back without the change flags. Earlier successful changes stand, and an audit failure identifies a missing or uncertain audit event for a change already made.
 
   ```sh
   runuser -u fvpn -- /usr/local/bin/fvpn-billing-inventory -config /etc/fvpn/control.json -restore-point 2027-01-15T03:00:00Z

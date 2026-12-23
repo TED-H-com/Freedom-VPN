@@ -19,6 +19,14 @@ migration/development database; `FVPN_TEST_DATABASE_URL` is an admin connection
 used only to create isolated `fvpn_t<unix-seconds hex>_<random>` databases.
 Neither tool prints a DSN.
 
+**Before running `fvpn-migrate up`**, check whether an unpublished development
+snapshot used version `00200` for the OIDC `return_to` column. Recreate any
+such development database, since no published version used that numbering.
+
+On a populated database, writes to `usage_samples` wait while migration
+`00200` builds the device traffic index and can time out. Schedule the upgrade
+when nodes can retry unacknowledged usage uploads.
+
 ```sh
 make go-verify
 make db-test
@@ -29,6 +37,32 @@ make -f mk/db.mk db-test
 go run ./internal/db/cmd/fvpn-migrate up
 go run ./internal/db/cmd/fvpn-migrate status
 ```
+
+The PostgreSQL file pre-check follows the driver’s host list. An empty
+host uses the driver default. A URI naming only a port keeps the service
+or environment host. A socket-only connection skips TLS files.
+Use regular files of at most 1 MiB each for the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup.
+
+The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+See [central startup checks](../control/COMPOSITION.md#lifecycle-and-responsibilities)
+for remote TLS and pool requirements.
+
+Operator commands use `db.OpenWithReason` to describe failures without
+disclosing the connection string. `fvpn-migrate -h` prints usage on stderr and exits 0. A connection failure
+gives the reason after `database connection failed`. If `up` fails on a
+migration, stderr identifies the file, the database refusal and SQLSTATE
+when available, the rollback and any earlier migrations that remain applied.
+A missing version below an applied one stops `up` before it changes anything.
+Investigate the history before proceeding. For a newer recorded version,
+`status` and `up` can still exit 0 with a `note:` on stderr naming both
+versions. Use the binaries from the release that migrated the database.
+
+`grants` holds the migration advisory lock from its migration-state check
+through commit. It applies nothing with pending migrations or a newer database.
+For SQLSTATE `42704` create the runtime roles. For `42P01` or `42703` run
+`fvpn-migrate up` first. If the connection fails at commit, either all
+grants took effect or none did. Repeating `grants` is safe. A failed
+read-back after commit leaves the grants applied.
 
 `dbtest.New(t)` creates, migrates and cleans up a database in `t.Cleanup`, even
 when a test fails. `dbtest.NewUnmigrated(t)` provides the same lifecycle for
@@ -58,6 +92,9 @@ database that still has a connection is skipped. Idle legacy names
 never drops the admin database, template databases, or any name outside those
 two patterns. Run it by hand with `make -f mk/db.mk db-test-sweep` (one-hour
 threshold; the legacy switch stays off unless you export it).
+
+If another process already dropped a listed database, the sweep counts it in
+`already_gone` and continues. Only its own drops count toward `dropped`.
 
 With the test variable unset, tagged tests skip with
 a clear prerequisite message; ordinary `go test ./...` never opens a database.
@@ -102,9 +139,9 @@ section numbers remain authoritative if that document is reformatted.
 | External identity scope | Provider, deployment and OIDC client scope are explicit text columns; email is neither unique nor a join key. | §15.1 L1596; §15.2 L1615–1616 |
 | Central and device time | All stored timestamps, including goose's `tstamp`, are TIMESTAMPTZ. Pools use UTC. `received_at` defaults to database time and is separate from `observed_at`. `updated_at` triggers use database time. | §15.1 L1598 |
 | Exact integers | Every unsigned byte/count/sequence/generation/revision/resource-version field uses NUMERIC(20,0), explicit 0..18446744073709551615 checks. Event sequences additionally start at 1. Go helpers use decimal strings. | §10.5; §15.1 L1600 |
-| Aggregates and corrections | Rollup directions are nonnegative NUMERIC(40,0), total is generated NUMERIC(41,0). Adjustments are signed NUMERIC(40,0), never negative original samples. | §10.7; §15.1 L1600; §15.4 L1657 |
+| Aggregates and corrections | Rollup directions are nonnegative NUMERIC(40,0), total is generated NUMERIC(41,0). Adjustments are signed NUMERIC(40,0), never negative original samples. The service accepts each new byte delta only within ±9007199254740991 and leaves historical rows unchanged. | §10.7; §15.1 L1600; §15.4 L1657 |
 | Money | Nonnegative amount_minor BIGINT (0..9223372036854775807), uppercase three-letter currency. Type identifies refunds/corrections; amounts are not floating-point or signed deltas. | §15.1 L1600 |
-| Versions | Conditional UPDATE increments resource_version, conflicting/missing row returns ErrVersionConflict; triggers require resource_version to strictly increase on every UPDATE, and reject regressions in node/fleet generations and entitlement/NetBird binding revisions. | §14.5; §15.1 L1602 |
+| Versions | Conditional UPDATE increments resource_version, conflicting/missing row returns ErrVersionConflict; triggers require resource_version to strictly increase on every UPDATE, and reject regressions in node/fleet generations and entitlement/NetBird binding revisions except for the applied generation reset under `00203` below. | §14.5; §15.1 L1602 |
 | Typed JSON | JSONB has an explicit positive schema_version (manifest_schema_version for releases); object shape is checked. Identity, status, expiry and uniqueness fields are relational. Callers validate the actual versioned schema before insertion. | §15.1 L1604 |
 | Time intervals | Service, grace, grants, entitlement, binding, assignment, sample and rollup intervals check start < end. Finite expiries reject infinity/-infinity and are NOT NULL where required. No invented maximum grant/certificate business lifetime. | §15.1 L1606 |
 | Historical references | No FK uses ON DELETE CASCADE. Members, nodes and devices reject DELETE/TRUNCATE even without dependents. Close/revoke/retire and later anonymize identifying fields. | §5.2; §15.1 L1608; §16.4 |
@@ -143,7 +180,7 @@ numeric/hash/JSON checks.
 | device_bindings | `device_bindings_revision_key`: U(device_id,binding_revision); device/member composite FK; host-address masks only; valid interval; `device_bindings_no_overlap` GiST exclusion on scope, inet IP and `[valid_from,valid_until)`; historical identity immutable; valid_until may close a mapping only without excluding committed usage. Samples lock the binding against concurrent shortening. | §2; §15.2 L1623 |
 | member_groups | U(code), U(name). | §15.2 L1624 |
 | assignments | Exactly one of member_id/plan_revision_id; group FK; valid interval; separate partial exclusion constraints prevent overlapping member/group and plan-revision/group assignments. Adjacent intervals are allowed. | §15.2 L1624 |
-| nodes | Lifecycle/provisioning allowlists; current incarnation composite FK ensures same node; separate desired/applied config and current/desired/last_good release references; monotonic generations/version; immutable ID; no deletion. | §5; §15.3 L1634 |
+| nodes | Lifecycle/provisioning allowlists; current incarnation composite FK ensures same node; separate desired/applied config and current/desired/last_good release references; monotonic desired and update generations and resource version. Migration `00203` allows the applied generation to reset to zero only when a freshly consumed enrollment replaces a revoked installation. Immutable ID and no deletion. | §5; §15.3 L1634 |
 | node_incarnations | `node_incarnations_active_key`: partial U(node_id) WHERE revoked_at IS NULL; U(public_key_fingerprint), `node_incarnations_peer_key`: U(deployment_id,peer_id); peer fields both absent/present; architecture allowlist; immutable node/key identity; deployment/peer pair binds once from NULL, then cannot change or clear; revocation stays irreversible. | §15.3 L1635 |
 | node_enrollments | U(token_hash); finite created_at..expiry; state allowlist; consumed requires key and timestamp. Token/node/expiry identity cannot change; non-null public key, consumption and revocation timestamps cannot be rewritten. Request ID is a tracing reference. | §15.3 L1636; §15.5.1 |
 | node_certificates | `node_certificates_serial_key`: U(issuer,serial); incarnation FK; finite not_before..not_after; only public certificate bytes and metadata, never a private key. Controlled overlapping renewals are allowed. | §15.3 L1637 |

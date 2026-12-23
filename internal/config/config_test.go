@@ -324,3 +324,32 @@ func TestAT28_SecretFileBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestSEC02_EffectiveRedactsUnsafePublicOrigin(t *testing.T) {
+	c := Defaults()
+	for _, v := range []string{"https://MARK-user@example.invalid", "https://example.invalid&signature=MARK-secret", "https://example.invalid/?token=MARK-secret", "https://MARK-name.example.invalid:65536", "https://[fe80::1%25MARK-zone]", "https://example.invalid/;MARK-path"} {
+		c.PublicOrigin = v
+		if c.Effective()["public_origin"] != "[REDACTED]" {
+			t.Error("unsafe public origin displayed")
+		}
+	}
+	for _, v := range []string{"https://example.invalid", "https://[2001:db8::1]:443", "https://192.0.2.10:8443"} {
+		c.PublicOrigin = v
+		if c.Effective()["public_origin"] != v {
+			t.Error("valid origin suppressed")
+		}
+	}
+}
+
+func TestSEC02_TrustedProxyDiagnosticsOmitInvalidAddress(t *testing.T) {
+	c := Defaults()
+	c.DatabaseURLFile = "database"
+	c.TrustedProxies = []string{"192.0.2.1/32", "https://example.invalid/?signature=MARK-signed"}
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "trusted_proxies") || strings.Contains(err.Error(), "MARK-") {
+		t.Error("invalid proxy was echoed in the diagnostic")
+	}
+	b, err := json.Marshal(c.Effective())
+	if err != nil || strings.Contains(string(b), "MARK-") {
+		t.Error("invalid proxy was echoed in the effective configuration")
+	}
+}

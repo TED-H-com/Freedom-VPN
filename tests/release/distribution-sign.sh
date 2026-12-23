@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# TEST ONLY. Exercise the offline signature path with disposable keys and six real candidates.
+# TEST ONLY. Exercise the offline signature path with disposable keys and six release archives.
 set -euo pipefail
+echo 'TEST ONLY: signing scratch copies with disposable keys.' >&2
 mkdir -p .agent/tmp
 work=$(mktemp -d "$PWD/.agent/tmp/dist-sign.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 rev=${1:-$(git rev-parse HEAD)}
+[[ $rev =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a source revision' >&2; exit 1; }
 dir="$work/$rev"
 mkdir "$dir"
 cp --reflink=auto "dist/distribution/$rev/"* "$dir/"
@@ -37,4 +39,4 @@ reject verify "modified checksum list"
 cp "$work/original" "$dir/SHA256SUMS"
 printf 'changed' >>"$dir/freedom-vpn-client-windows-arm64.zip"
 reject verify "modified client"
-echo 'Distribution signature and rejection cases passed'
+echo 'TEST ONLY signature and rejection cases passed. The original archives and signatures are unchanged.'

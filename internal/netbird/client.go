@@ -15,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 )
 
 type ErrorKind string
@@ -53,13 +51,8 @@ func (p TokenFile) Token(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	b, err := secretfile.Read(string(p), 8192, 0077)
+	token, err := p.read()
 	if err != nil {
-		return "", failure(Unauthorized)
-	}
-	defer clear(b)
-	token := strings.TrimSpace(string(b))
-	if token == "" || strings.ContainsAny(token, "\r\n") {
 		return "", failure(Unauthorized)
 	}
 	return token, nil

@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
       - name: lint and compose config
@@ -36,13 +36,13 @@ jobs:
       # Records land in docs/e2e/runs/<UTC date>/nightly, apart from history.
       FVPN_E2E_RUN_LABEL: nightly
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
       # The Portal build and the billing-return browser probe run on the same
       # Node major as the Portal workflow.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
       # A fresh runner has no Playwright browser. Install the headless shell
@@ -73,7 +73,7 @@ jobs:
       # state, secrets and cookies live in .agent/ and are never uploaded.
       - name: upload scenario records
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: e2e-stack-records-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

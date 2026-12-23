@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/installerjob"
@@ -28,13 +29,14 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/node/internal/fakecontrol"
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 )
 
 // TEST ONLY central for the generated-config delivery boundary. The node issuer
 // and server trust are deliberately different. Enrollment and signed state use
 // the unchanged shared fixture. This is not the production fleet-update store.
-func reportingControl(dir string, control *fakecontrol.Server) (string, []byte, func(), error) {
+func reportingControl(dir string, control *fakecontrol.Server, extraFile string) (string, []byte, func(), error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return "", nil, nil, err
@@ -64,9 +66,48 @@ func reportingControl(dir string, control *fakecontrol.Server) (string, []byte, 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/agent/update-results", receipts.accept)
 	mux.Handle("/", control)
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Handler: withReenrollment(mux, control, extraFile), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = server.Serve(ln) }()
 	return "https://" + ln.Addr().String(), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), func() { _ = server.Close() }, nil
+}
+
+// TEST ONLY. Server.Revoke blocks the entire node, including its successor.
+// Revoke just the presenting incarnation here, before issuing the replacement
+// token. On enrollment the shared fixture also retires the old incarnation.
+func withReenrollment(next http.Handler, control *fakecontrol.Server, extraFile string) http.Handler {
+	var revoked atomic.Pointer[pki.NodeIdentity]
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		revoke := r.Method == http.MethodPost && r.URL.Path == "/revoke"
+		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
+			if revoke {
+				http.Error(w, "client certificate required", http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		id, err := pki.Identity(r.TLS.PeerCertificates[0])
+		if err != nil {
+			http.Error(w, "identity", http.StatusUnauthorized)
+			return
+		}
+		if old := revoked.Load(); old != nil && *old == id {
+			apierr.Write(w, r, apierr.New(apierr.IdentityRevoked, "Identity is revoked."))
+			return
+		}
+		if revoke {
+			token, err := readTokenFile(extraFile)
+			if err != nil || !revoked.CompareAndSwap(nil, &id) {
+				http.Error(w, "cannot re-enroll", http.StatusConflict)
+				return
+			}
+			control.AddReenrollmentToken(token, id.NodeID)
+			control.SetBootstrap("ready")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type resultReceiver struct {

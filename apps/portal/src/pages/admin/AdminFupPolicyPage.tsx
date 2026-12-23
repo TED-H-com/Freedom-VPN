@@ -16,9 +16,12 @@ import {
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { OperationBanner } from '../../components/common/OperationBanner';
 import { PolicyActivationCard } from '../../components/common/PolicyActivationCard';
+import { LocalTimeHint } from '../../components/common/LocalTimeHint';
 import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useSession } from '../../context/SessionContext';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
+import { formatLocaleWithUtc } from '../../lib/datetime';
 import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
 import {
   describeFieldError,
@@ -26,7 +29,7 @@ import {
   type FieldErrorLike,
 } from '../../lib/fieldErrors';
 import { validateFupPolicyDraft, type FupValidationError } from '../../lib/fup';
-import { fupOverrideProblems } from '../../lib/fupOverride';
+import { fupOverrideHasEnded, fupOverrideProblems } from '../../lib/fupOverride';
 import {
   planDraftFrom,
   planDraftProblems,
@@ -34,6 +37,9 @@ import {
   toggleExitGroup,
   type PlanDraft,
 } from '../../lib/planDraft';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
+import { TableRegion } from '../../components/common/TableRegion';
 
 type FairUseOverride = components['schemas']['FairUseOverride'];
 
@@ -69,19 +75,19 @@ function oneWeekFromToday(): string {
 }
 
 export function AdminFupPolicyPage(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const { session } = useSession();
   const adminId = session?.admin_id ?? null;
 
   const fupQuery = useQuery({
     queryKey: ['admin', 'policies'],
-    queryFn: () => apiClient.listPolicies(),
+    queryFn: () => readAllPages((cursor) => apiClient.listPolicies(pageQuery(cursor))),
   });
 
   const groupsQuery = useQuery({
     queryKey: ['admin', 'groups'],
-    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
 
   // The thresholds and speeds are the operator's business decision: with no
@@ -120,6 +126,9 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const [apiError, setApiError] = useState<unknown>(null);
 
   const fupVm = fupQuery.data ? buildFupPolicyViewModel(fupQuery.data) : null;
+  // Overrides whose end time has passed: shown as ended, left out of the next revision.
+  const renderNow = Date.now();
+  const anyOverrideEnded = overrides.some((o) => fupOverrideHasEnded(o, renderNow));
   const fupDef = fupQuery.data?.items.find((d) => d.type === 'fair_use') ?? null;
   const planDef = fupQuery.data?.items.find((d) => d.type === 'plan') ?? null;
   const dnsProfileDef =
@@ -141,7 +150,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
   if (fupQuery.error) {
     return (
       <div data-testid="admin-fup-policy-page">
-        <ApiErrorAlert error={fupQuery.error} testId="admin-fup-error" />
+        <PageLoadFailed
+          title={t('nav.admin.fup')}
+          error={fupQuery.error}
+          testId="admin-fup-error"
+          onRetry={loadRetry(fupQuery.error, fupQuery.refetch)}
+        />
       </div>
     );
   }
@@ -207,12 +221,15 @@ export function AdminFupPolicyPage(): React.ReactElement {
   const handleAddOverride = () => {
     // Record who added the override, why, and the speeds the operator chose;
     // never invent any of them.
-    const problems = fupOverrideProblems({
-      memberId: newOverrideMemberId,
-      downBps: newOverrideDownBps,
-      upBps: newOverrideUpBps,
-      validUntil: newOverrideValidUntil,
-    });
+    const problems = fupOverrideProblems(
+      {
+        memberId: newOverrideMemberId,
+        downBps: newOverrideDownBps,
+        upBps: newOverrideUpBps,
+        validUntil: newOverrideValidUntil,
+      },
+      Date.now(),
+    );
     const overrideReason = newOverrideReason.trim();
     setOverrideProblems(problems);
     setOverrideNeedsAdmin(!adminId);
@@ -271,6 +288,12 @@ export function AdminFupPolicyPage(): React.ReactElement {
     setValidationPassed(true);
 
     try {
+      // An override that has ended changes no speed, and control refuses a
+      // revision that still holds one, so the next revision leaves it out.
+      const submitNow = Date.now();
+      const runningOverrides = overrides.filter(
+        (o) => !fupOverrideHasEnded(o, submitNow),
+      );
       const createPayload: PolicyRevisionCreate = fupDef
         ? buildFairUseRevisionCreate(fupDef, {
             mode,
@@ -307,11 +330,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
                 down_bps: Number.parseInt(minimumRateBps, 10),
                 up_bps: Number.parseInt(minimumRateBps, 10),
               },
-              overrides,
+              overrides: runningOverrides,
             },
           };
       if (createPayload.type === 'fair_use') {
-        createPayload.payload.overrides = overrides;
+        createPayload.payload.overrides = runningOverrides;
       }
 
       const createdRev = await apiClient.createPolicyRevision(createPayload);
@@ -371,7 +394,7 @@ export function AdminFupPolicyPage(): React.ReactElement {
     <div data-testid="admin-fup-policy-page">
       <div className="page-header">
         <div>
-          <h1>{t('admin.fup.title')}</h1>
+          <h1>{t('nav.admin.fup')}</h1>
           <p className="page-subtitle mono">
             {t('admin.fup.activeRevision', {
               revision: String(fupVm?.revision ?? '0'),
@@ -474,9 +497,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
               id="fup-effective-at"
               data-testid="fup-effective-at-input"
               className="mono"
+              aria-describedby="fup-effective-at-local"
               value={effectiveAt}
               onChange={(e) => setEffectiveAt(e.target.value)}
             />
+            <LocalTimeHint value={effectiveAt} id="fup-effective-at-local" />
           </div>
 
           <div className="form-group">
@@ -524,137 +549,133 @@ export function AdminFupPolicyPage(): React.ReactElement {
           </button>
         </div>
 
-        <div className="table-wrapper">
-          <table className="data-table" data-testid="fup-tiers-table">
-            <thead>
-              <tr>
-                <th>{t('admin.fup.col.tier')}</th>
-                <th>{t('admin.fup.col.name')}</th>
-                <th>{t('admin.fup.col.threshold')}</th>
-                <th>{t('admin.fup.col.down')}</th>
-                <th>{t('admin.fup.col.up')}</th>
-                <th>{t('admin.fup.col.priority')}</th>
-                <th>{t('admin.fup.col.action')}</th>
+        <TableRegion label={t('admin.fup.tiersTitle')} testId="fup-tiers-table">
+          <thead>
+            <tr>
+              <th>{t('admin.fup.col.tier')}</th>
+              <th>{t('admin.fup.col.name')}</th>
+              <th>{t('admin.fup.col.threshold')}</th>
+              <th>{t('admin.fup.col.down')}</th>
+              <th>{t('admin.fup.col.up')}</th>
+              <th>{t('admin.fup.col.priority')}</th>
+              <th>{t('admin.fup.col.action')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tiers.map((tier, idx) => (
+              <tr key={idx} data-testid={`fup-tier-row-${idx}`}>
+                <td className="mono">#{idx}</td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.nameZh'),
+                    })}
+                    value={tier.name_zh}
+                    onChange={(e) => updateTier(idx, { name_zh: e.target.value })}
+                    style={{ marginBottom: '0.25rem' }}
+                  />
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.nameEn'),
+                    })}
+                    value={tier.name_en}
+                    onChange={(e) => updateTier(idx, { name_en: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('fieldError.field.threshold'),
+                    })}
+                    data-testid={`fup-tier-threshold-${idx}`}
+                    className="mono"
+                    value={tier.threshold_bytes}
+                    onChange={(e) => updateTier(idx, { threshold_bytes: e.target.value })}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                    {(() => {
+                      if (tier.threshold_bytes.trim() === '') return null;
+                      try {
+                        return formatBytesDual(tier.threshold_bytes);
+                      } catch {
+                        return t('fieldError.reason.invalid');
+                      }
+                    })()}
+                  </div>
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.down'),
+                    })}
+                    data-testid={`fup-tier-down-${idx}`}
+                    className="mono"
+                    value={tier.down_bps}
+                    onChange={(e) => updateTier(idx, { down_bps: e.target.value })}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                    {(() => {
+                      if (tier.down_bps.trim() === '') return null;
+                      try {
+                        return formatBpsMbps(tier.down_bps);
+                      } catch {
+                        return t('fieldError.reason.invalid');
+                      }
+                    })()}
+                  </div>
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('admin.fup.tierField.up'),
+                    })}
+                    data-testid={`fup-tier-up-${idx}`}
+                    className="mono"
+                    value={tier.up_bps}
+                    onChange={(e) => updateTier(idx, { up_bps: e.target.value })}
+                  />
+                </td>
+                <td>
+                  <input
+                    aria-label={t('admin.fup.tierFieldAria', {
+                      index: idx,
+                      field: t('fieldError.field.priority'),
+                    })}
+                    type="number"
+                    min={0}
+                    max={7}
+                    value={tier.priority}
+                    onChange={(e) =>
+                      updateTier(idx, { priority: Number(e.target.value) })
+                    }
+                    style={{ width: '70px' }}
+                  />
+                </td>
+                <td>
+                  {idx > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => handleRemoveTier(idx)}
+                    >
+                      {t('admin.fup.removeTierBtn')}
+                    </button>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {tiers.map((tier, idx) => (
-                <tr key={idx} data-testid={`fup-tier-row-${idx}`}>
-                  <td className="mono">#{idx}</td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.nameZh'),
-                      })}
-                      value={tier.name_zh}
-                      onChange={(e) => updateTier(idx, { name_zh: e.target.value })}
-                      style={{ marginBottom: '0.25rem' }}
-                    />
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.nameEn'),
-                      })}
-                      value={tier.name_en}
-                      onChange={(e) => updateTier(idx, { name_en: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('fieldError.field.threshold'),
-                      })}
-                      data-testid={`fup-tier-threshold-${idx}`}
-                      className="mono"
-                      value={tier.threshold_bytes}
-                      onChange={(e) =>
-                        updateTier(idx, { threshold_bytes: e.target.value })
-                      }
-                    />
-                    <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
-                      {(() => {
-                        if (tier.threshold_bytes.trim() === '') return null;
-                        try {
-                          return formatBytesDual(tier.threshold_bytes);
-                        } catch {
-                          return t('fieldError.reason.invalid');
-                        }
-                      })()}
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.down'),
-                      })}
-                      data-testid={`fup-tier-down-${idx}`}
-                      className="mono"
-                      value={tier.down_bps}
-                      onChange={(e) => updateTier(idx, { down_bps: e.target.value })}
-                    />
-                    <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
-                      {(() => {
-                        if (tier.down_bps.trim() === '') return null;
-                        try {
-                          return formatBpsMbps(tier.down_bps);
-                        } catch {
-                          return t('fieldError.reason.invalid');
-                        }
-                      })()}
-                    </div>
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('admin.fup.tierField.up'),
-                      })}
-                      data-testid={`fup-tier-up-${idx}`}
-                      className="mono"
-                      value={tier.up_bps}
-                      onChange={(e) => updateTier(idx, { up_bps: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      aria-label={t('admin.fup.tierFieldAria', {
-                        index: idx,
-                        field: t('fieldError.field.priority'),
-                      })}
-                      type="number"
-                      min={0}
-                      max={7}
-                      value={tier.priority}
-                      onChange={(e) =>
-                        updateTier(idx, { priority: Number(e.target.value) })
-                      }
-                      style={{ width: '70px' }}
-                    />
-                  </td>
-                  <td>
-                    {idx > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => handleRemoveTier(idx)}
-                      >
-                        {t('admin.fup.removeTierBtn')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {tiers.length === 0 && (
-                <tr data-testid="fup-no-tiers">
-                  <td colSpan={7}>{t('admin.fup.noTiers')}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            ))}
+            {tiers.length === 0 && (
+              <tr data-testid="fup-no-tiers">
+                <td colSpan={7}>{t('admin.fup.noTiers')}</td>
+              </tr>
+            )}
+          </tbody>
+        </TableRegion>
 
         {/* Per-member Fair-Use Overrides (§11.1) */}
         <div style={{ marginTop: '1.25rem' }}>
@@ -702,8 +723,13 @@ export function AdminFupPolicyPage(): React.ReactElement {
               <input
                 id="fup-override-until"
                 className="mono"
+                aria-describedby="fup-override-until-local"
                 value={newOverrideValidUntil}
                 onChange={(e) => setNewOverrideValidUntil(e.target.value)}
+              />
+              <LocalTimeHint
+                value={newOverrideValidUntil}
+                id="fup-override-until-local"
               />
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
@@ -759,34 +785,62 @@ export function AdminFupPolicyPage(): React.ReactElement {
             </div>
           )}
 
+          {anyOverrideEnded && (
+            <p
+              className="text-muted"
+              style={{ fontSize: '0.85rem', marginTop: '0.75rem' }}
+              data-testid="fup-overrides-ended-note"
+            >
+              {t('admin.fup.overridesEndedNote')}
+            </p>
+          )}
           {overrides.length > 0 && (
-            <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-              <table className="data-table" data-testid="fup-overrides-table">
-                <thead>
-                  <tr>
-                    <th>{t('admin.fup.overrideCol.member')}</th>
-                    <th>{t('admin.fup.overrideCol.rates')}</th>
-                    <th>{t('admin.fup.overrideCol.validUntil')}</th>
-                    <th>{t('admin.policies.reasonLabel')}</th>
-                    <th>{t('admin.fup.col.action')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {overrides.map((ov) => (
+            <TableRegion
+              label={t('admin.fup.overridesTitle')}
+              testId="fup-overrides-table"
+              style={{ marginTop: '0.75rem' }}
+            >
+              <thead>
+                <tr>
+                  <th>{t('admin.fup.overrideCol.member')}</th>
+                  <th>{t('admin.fup.overrideCol.rates')}</th>
+                  <th>{t('admin.fup.overrideCol.validUntil')}</th>
+                  <th>{t('admin.policies.reasonLabel')}</th>
+                  <th>{t('admin.fup.col.action')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overrides.map((ov) => {
+                  const ended = fupOverrideHasEnded(ov, renderNow);
+                  return (
                     <tr
                       key={ov.member_id}
                       data-testid={`fup-override-row-${ov.member_id}`}
+                      data-ended={String(ended)}
                     >
-                      <td className="mono">{ov.member_id}</td>
                       <td className="mono">
-                        {ov.down_bps} / {ov.up_bps}
+                        <Link to={`/admin/members/${ov.member_id}`}>{ov.member_id}</Link>
                       </td>
-                      <td className="mono">{ov.valid_until}</td>
+                      <td data-testid={`fup-override-rates-${ov.member_id}`}>
+                        {formatBpsMbps(String(ov.down_bps))} /{' '}
+                        {formatBpsMbps(String(ov.up_bps))}
+                      </td>
+                      <td data-testid={`fup-override-until-${ov.member_id}`}>
+                        {ended
+                          ? t('admin.fup.overrideEnded', {
+                              time: formatLocaleWithUtc(ov.valid_until, locale),
+                            })
+                          : formatLocaleWithUtc(ov.valid_until, locale)}
+                      </td>
                       <td>{ov.reason}</td>
                       <td>
                         <button
                           type="button"
                           className="btn btn-danger"
+                          data-testid="fup-override-remove-btn"
+                          aria-label={t('admin.fup.removeOverrideFor', {
+                            member: ov.member_id,
+                          })}
                           onClick={() =>
                             setOverrides((prev) =>
                               prev.filter((x) => x.member_id !== ov.member_id),
@@ -797,10 +851,10 @@ export function AdminFupPolicyPage(): React.ReactElement {
                         </button>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </TableRegion>
           )}
         </div>
 
@@ -961,7 +1015,11 @@ export function AdminFupPolicyPage(): React.ReactElement {
               data-testid="plan-exit-groups"
             >
               <legend>{t('admin.fup.planExitGroupsLabel')}</legend>
-              <ApiErrorAlert error={groupsQuery.error} testId="plan-exit-groups-error" />
+              <ApiErrorAlert
+                error={groupsQuery.error}
+                testId="plan-exit-groups-error"
+                onRetry={loadRetry(groupsQuery.error, groupsQuery.refetch)}
+              />
               {groupsQuery.isLoading && (
                 <div role="status">{t('admin.fup.planGroupsLoading')}</div>
               )}

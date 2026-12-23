@@ -107,20 +107,56 @@ alone, and a step whose runs all ended in a dead letter gets a fresh run.
 
 `fvpn-usage-admin hold-worker` sets the one row in `worker_hold` (migration
 `00197_worker_hold.sql`, #581). While it is set, both claim queries skip every
-outbox row in any ledger mode, so no event is leased, gains an attempt or reaches
-a handler, until `release-worker` clears it. The hold lives in the database, so a
+outbox row in any ledger mode. No new event is leased or charged an attempt
+until `release-worker` clears the hold. Work already claimed can finish. The hold lives in the database, so a
 worker that starts or restarts while it is set stays idle; control keeps serving
 requests and the schedules keep queuing their coalesced rows. On an idle poll, and
 on its first claim after it saw the hold, the dispatcher reads the row, exports
-`fvpn_worker_held` (1 while held) and logs each hold and release once. Both
-commands append `worker.hold` or `worker.release` audit events. `fvpn-usage-admin
+`fvpn_worker_held` (1 while held) and logs each hold and release once. Setting or
+clearing a hold writes `worker.hold` or `worker.release`. Releasing an already
+cleared hold writes no event. Even after a lock refusal, verify the owner
+and time against the audit history before retrying either command. `fvpn-usage-admin
 freeze`, and a `begin-recovery` run straight from `normal`, set the hold in the
 same transaction unless it is already set (#598), so a worker started on a
 restored database stays idle without a separate step. The restore procedures
-release it once the recorded withdrawals are re-applied; the [usage wiring guide](../usage/WIRING.md#worker-hold)
+require ownership confirmation and reapplication of recorded withdrawals before release. The [usage wiring guide](../usage/WIRING.md#worker-hold)
 gives the commands and read-backs.
 
 `fvpn-worker -config control.json` uses the same secret-file/configuration loader.
+The `effective configuration` log includes `build` from `pkg/buildinfo`.
+`fvpn-worker -version` prints that line and exits 0 without reading
+configuration. Run `fvpn-worker -config control.json -check-config` as the
+service user to check settings and files offline. In both the nodes and members files,
+`netbird_token_file` must point to a file with no group or other permissions.
+
+With the worker stopped, use `-check-connections` to repeat those checks,
+test the database connection and run the following checks without changing data.
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
+The worker revalidates the database URL before opening the feed inventory
+pool. A failed revalidation fails the check.
+Each mode prints one line per check and exits 1 on any failure, 0 otherwise.
+The count explains which jobs can fail even when the worker starts.
+
+- Read NetBird groups with the credentials from `members_config_file` and
+  `nodes_config_file`. The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes). Failed reads can delay devices, access and publication.
+- Read each Stripe price in `price_ids` using `api_key_file`. A bad key or
+  mode affects billing jobs. Check individual prices for checkout eligibility.
+- Fetch each active threat feed once using `feed_max_removal_percent` from
+  `dns_config_file`. Read pages in definition ID order and report by feed
+  code, then revision ID. The line names the feed code and result, never the source
+  URL. Nothing is stored. Failed refreshes keep the last good list. Without
+  one, profiles using that feed cannot be published.
+- Send one `HEAD` to the root of each distinct origin in `release_origins`
+  within `fetch_seconds`. Only public addresses qualify. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host. Check name resolution,
+  certificate trust and reachability before registering a release. A failed
+  verification requires signing again under a new release ID.
+- Open and close `metrics_address`. At startup the worker opens it before
+  dispatch or jobs. `listening address unusable` names the setting and
+  reason, including a port already in use. Unsafe addresses are omitted.
+
+NetBird writes and the presence of each release’s files remain unchecked.
+See [connection checks](COMPOSITION.md#lifecycle-and-responsibilities).
+
 Its separate metrics/health listener defaults to loopback; keep it private.
 Prometheus exports `fvpn_worker_events_total{result}`, `fvpn_worker_active`,
 `fvpn_worker_job_seconds`, the persisted `fvpn_worker_dead_letters` count and

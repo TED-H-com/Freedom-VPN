@@ -79,6 +79,11 @@ func TestD063_IssuedProbeRoundTripAndBinding(t *testing.T) {
 	}
 	_, at, now, _ := validPair(t)
 	at.Nonce = ch.Nonce
+	if reason := Validate(ch, at, now, versions); reason != ReasonTraversalMissing {
+		t.Fatal("legacy answer accepted", reason)
+	}
+	at.Checks.TunnelProbe.Reason = ProbeBidirectional
+	at.Traversal = &Traversal{UploadBytes: 77, DownloadBytes: 77, MemberCountersUnchanged: true}
 	if reason := Validate(ch, at, now, versions); reason != "" {
 		t.Fatal("matching passed attestation refused", reason)
 	}

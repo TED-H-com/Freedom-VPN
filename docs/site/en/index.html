@@ -3,21 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Freedom VPN — A self-hosted member VPN platform</title>
+    <title>Freedom VPN v1.0.0 — Self-hosted member VPN platform</title>
     <meta
       name="description"
-      content="Freedom VPN is an open-source, self-hosted member VPN platform for subscriptions, devices, usage, policies and Ubuntu exit nodes, with member connections through the official NetBird apps."
+      content="Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
     />
     <meta name="theme-color" content="#f8fafc" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Freedom VPN" />
     <meta
       property="og:title"
-      content="Freedom VPN — A self-hosted member VPN platform"
+      content="Freedom VPN v1.0.0 — Self-hosted member VPN platform"
     />
     <meta
       property="og:description"
-      content="Freedom VPN is an open-source, self-hosted member VPN platform for subscriptions, devices, usage, policies and Ubuntu exit nodes, with member connections through the official NetBird apps."
+      content="Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
     />
     <meta
       property="og:url"
@@ -28,11 +28,11 @@
     <meta name="twitter:card" content="summary" />
     <meta
       name="twitter:title"
-      content="Freedom VPN — A self-hosted member VPN platform"
+      content="Freedom VPN v1.0.0 — Self-hosted member VPN platform"
     />
     <meta
       name="twitter:description"
-      content="Freedom VPN is an open-source, self-hosted member VPN platform for subscriptions, devices, usage, policies and Ubuntu exit nodes, with member connections through the official NetBird apps."
+      content="Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
     />
     <link rel="canonical" href="https://ted-h-com.github.io/Freedom-VPN/en/" />
     <link
@@ -62,9 +62,9 @@
           VPN</a
         >
         <nav class="main-nav" aria-label="Main navigation">
-          <a href="#overview">Overview</a
-          ><a href="#capabilities">Capabilities</a
-          ><a href="#clients">Apps & platforms</a><a href="#docs">Docs</a>
+          <a href="#overview">About</a
+          ><a href="#capabilities">Features</a
+          ><a href="#clients">Apps</a><a href="#download">Download</a><a href="#docs">Docs</a>
         </nav>
         <nav class="language-nav" aria-label="Language">
           <a href="../" lang="zh-TW" hreflang="zh-TW">繁中</a
@@ -79,22 +79,23 @@
         aria-labelledby="hero-title"
       >
         <div class="hero-copy">
-          <p class="eyebrow">Open-source member VPN platform</p>
-          <h1 id="hero-title">
-            Your nodes.<br /><span>Your VPN service.</span>
-          </h1>
+          <p class="eyebrow">First formal release · <span>v1.0.0</span></p>
+          <h1 id="hero-title">Self-hosted VPN<br /><span>for your members</span></h1>
           <p class="hero-intro">
-            See who connected to your VPN and which exit reported traffic.
-            Manage subscriptions on Linux and give members the official
-            NetBird app for Windows or macOS.
+            Run the open-source platform on your Linux hosts. Manage
+            subscriptions, devices and Ubuntu exits in one portal. Members
+            use the official NetBird app to select an exit.
+          </p>
+          <p class="release-note">
+            The project publishes the software and this site. There is no
+            hosted Freedom VPN service. You supply the hosts, domain and
+            provider accounts.
           </p>
           <div class="actions">
-            <a
-              class="button primary"
-              href="https://github.com/TED-H-com/Freedom-VPN"
-              >View source on GitHub<span aria-hidden="true"> ↗</span></a
-            ><a class="text-link" href="#clients"
-              >Explore the connection flow<span aria-hidden="true"> →</span></a
+            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0"
+              >Download v1.0.0<span aria-hidden="true"> ↗</span></a
+            ><a class="text-link" href="#download"
+              >Verify the download<span aria-hidden="true"> ↓</span></a
             >
           </div>
         </div>
@@ -112,7 +113,7 @@
             Manage centrally. Route traffic through exit nodes.
           </p>
           <div class="control-plane">
-            <span class="diagram-label">Member & node control</span
+            <span class="diagram-label">Member &amp; node control</span
             ><strong>Freedom VPN</strong>
             <p>Membership · Usage · Policy · Updates</p>
             <small
@@ -126,12 +127,12 @@
             <div>
               <span class="diagram-label">Connection coordination</span
               ><strong>NetBird CE</strong
-              ><small>Identity, peers & exit routes</small>
+              ><small>Identity, peers &amp; exit routes</small>
             </div>
             <div>
               <span class="diagram-label">Node execution</span
               ><strong>Agent + Updater</strong
-              ><small>Isolation, metering, shaping & updates</small>
+              ><small>Isolation, metering, shaping &amp; updates</small>
             </div>
           </div>
           <div class="traffic-layer">
@@ -141,7 +142,7 @@
               ><strong>Ubuntu exit</strong><span aria-hidden="true">→</span
               ><strong>Internet</strong>
             </div>
-            <small>WireGuard tunnel; self-hosted Relay when needed</small>
+            <small>WireGuard tunnel with a self-hosted relay when needed</small>
           </div>
           <figcaption>
             The worker checks NetBird connections. Exits report metered
@@ -158,22 +159,22 @@
           <div class="use">
             <h3>Members</h3>
             <p>
-              Review subscriptions, manage devices and track usage in the member
-              portal. Connect to an exit through the official app.
+              Follow setup steps for your system, copy the exit name used by
+              NetBird and check daily usage and renewal status.
             </p>
           </div>
           <div class="use">
             <h3>Administrators</h3>
             <p>
-              Manage membership and nodes across locations. Choose which exits
-              to publish and follow authorization and publication results.
+              Find the exit that reported traffic, search the audit log by
+              request ID and retry a failed update for one node.
             </p>
           </div>
           <div class="use">
             <h3>Operators</h3>
             <p>
-              Maintain nodes through a shared deployment and update workflow,
-              with guides for backup, recovery and troubleshooting.
+              Check the build, settings and connections before starting the
+              central services. See which step failed during node installation.
             </p>
           </div>
         </div>
@@ -187,11 +188,11 @@
           <div>
             <p class="eyebrow">Everyday service management</p>
             <h2 id="cap-title">
-              From joining the service<br />to maintaining every exit.
+              Member access and exit operations
             </h2>
           </div>
           <p>
-            For 32 known devices belonging to one member, a local PostgreSQL 17
+            In the #725 test with 32 known devices for one member, a local PostgreSQL 17
             trace counted 12 calls per poll, down from 136. Fetching the peer
             inventory now takes one NetBird request instead of five.
           </p>
@@ -200,7 +201,7 @@
           <article class="feature">
             <span class="index" aria-hidden="true">01</span>
             <div>
-              <h3>Membership, subscriptions & devices</h3>
+              <h3>Membership, subscriptions &amp; devices</h3>
               <p>
                 In Admin → Devices, filter by observed connections or recorded
                 traffic. Select both to see the member and reporting exit.
@@ -231,7 +232,7 @@
           <article class="feature">
             <span class="index" aria-hidden="true">03</span>
             <div>
-              <h3>Usage & fair use</h3>
+              <h3>Usage &amp; fair use</h3>
               <p>
                 View a member’s usage across devices and exits, apply speed
                 adjustments through fair-use policies, and make the current
@@ -240,14 +241,14 @@
               <a
                 class="text-link"
                 href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/usage/README.md"
-                >Usage & policies<span aria-hidden="true"> ↗</span></a
+                >Usage &amp; policies<span aria-hidden="true"> ↗</span></a
               >
             </div>
           </article>
           <article class="feature">
             <span class="index" aria-hidden="true">04</span>
             <div>
-              <h3>Exit traffic & isolation</h3>
+              <h3>Exit traffic &amp; isolation</h3>
               <p>
                 Apply an Internet-only network model at the exit node. Node-side
                 forwarding rules separate member Internet traffic from the host,
@@ -256,7 +257,7 @@
               <a
                 class="text-link"
                 href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/spec/PROJECT_SPEC.zh-TW.md"
-                >Network & isolation specification<span aria-hidden="true">
+                >Network &amp; isolation specification<span aria-hidden="true">
                   ↗</span
                 ></a
               >
@@ -265,7 +266,7 @@
           <article class="feature">
             <span class="index" aria-hidden="true">05</span>
             <div>
-              <h3>DNS & domain policies</h3>
+              <h3>DNS &amp; domain policies</h3>
               <p>
                 Maintain domain block and allow lists alongside malicious-domain
                 protection, and apply DNS policies through the service’s
@@ -274,23 +275,23 @@
               <a
                 class="text-link"
                 href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/dns/DESIGN.md"
-                >DNS & domain management<span aria-hidden="true"> ↗</span></a
+                >DNS &amp; domain management<span aria-hidden="true"> ↗</span></a
               >
             </div>
           </article>
           <article class="feature">
             <span class="index" aria-hidden="true">06</span>
             <div>
-              <h3>Node updates & recovery</h3>
+              <h3>Node updates &amp; recovery</h3>
               <p>
                 Assign target releases and follow update results, with signed
-                packages, health checks and recovery from update failures.
+                node updates, health checks and recovery from update failures.
                 Runbooks cover backup and restore.
               </p>
               <a
                 class="text-link"
                 href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/restore-drill.md"
-                >Backup & restore<span aria-hidden="true"> ↗</span></a
+                >Backup &amp; restore<span aria-hidden="true"> ↗</span></a
               >
             </div>
           </article>
@@ -304,12 +305,11 @@
         <div class="container client-grid">
           <div>
             <p class="eyebrow">The member connection path</p>
-            <h2 id="client-title">Official apps. Your own service.</h2>
+            <h2 id="client-title">Connect through NetBird</h2>
             <p class="section-intro">
-              The Freedom VPN member portal handles subscriptions and devices.
-              Official NetBird apps handle VPN connections and manual exit
-              selection, connecting existing clients to your own management
-              environment.
+              Use the portal and management address supplied by your operator.
+              These steps describe the intended setup. Real-device sign-in
+              and traffic are not yet measured.
             </p>
             <ol class="steps">
               <li>
@@ -322,7 +322,7 @@
               <li>
                 <h3>Set up the official app</h3>
                 <p>
-                  Install NetBird from the desktop ZIP. Copy the Management
+                  Install NetBird from the verified desktop ZIP. Copy the Management
                   URL from Getting Started in the portal and sign in with
                   the same identity.
                 </p>
@@ -331,7 +331,9 @@
                 <h3>Choose an exit</h3>
                 <p>
                   Once the device is authorized, manually select an exit in the
-                  app. Return to the member portal to review usage and fair-use
+                  app. When the list is incomplete, Available Exits shows
+                “Only part of the exit list is shown.” Return to the member
+                portal to review usage and fair-use
                   status.
                 </p>
               </li>
@@ -343,7 +345,7 @@
             >
           </div>
           <div class="platforms">
-            <h3>Connection tools & node environment</h3>
+            <h3>Connection tools &amp; node environment</h3>
             <table>
               <thead>
                 <tr>
@@ -357,11 +359,11 @@
                   <td>Browser access to subscriptions, devices and usage</td>
                 </tr>
                 <tr>
-                  <th scope="row">Server candidate</th>
+                  <th scope="row">Server archive</th>
                   <td>Linux amd64 / arm64 · API, worker and portal</td>
                 </tr>
                 <tr>
-                  <th scope="row">Desktop candidates</th>
+                  <th scope="row">Desktop archives</th>
                   <td>NetBird 0.82.0 for Windows and macOS, amd64 / arm64</td>
                 </tr>
                 <tr>
@@ -371,31 +373,62 @@
               </tbody>
             </table>
             <p>
-              Build all six candidates with <code>make release-bundles</code>.
+              Build all six release archives with <code>make release-bundles</code>.
               Run <code>make release-e2e</code> on a Linux amd64 test host to
               check the extracted portal and services. Exit nodes have a
               separate signed release.
             </p>
+            <p>
+              In v1.0.0 the initial member script is 429,530 bytes (132,625 compressed).
+              The <code>AdminRoutes</code> script is 467,992 bytes (110,229 compressed) and loads only after administrator authorization.
+            </p>
             <a
               class="text-link"
               href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/netbird/VERSIONS.md"
-              >App & component versions<span aria-hidden="true"> ↗</span></a
+              >App &amp; component versions<span aria-hidden="true"> ↗</span></a
             >
           </div>
+        </div>
+      </section>
+      <section class="section container release-grid" id="download" aria-labelledby="download-title">
+        <div>
+          <p class="eyebrow">GitHub Releases · Latest</p>
+          <h2 id="download-title">Download v1.0.0</h2>
+          <p>
+            Pick the Linux server archive or a Windows or macOS ZIP for
+            your processor. Download <code>SHA256SUMS</code> from the same
+            release. The superseded preview remains available.
+          </p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0"
+              >View all six archives<span aria-hidden="true"> ↗</span></a
+            ><a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6"
+              >Superseded preview<span aria-hidden="true"> ↗</span></a
+            >
+          </div>
+        </div>
+        <div>
+          <h3>Verify before installing</h3>
+          <p>
+            This release has no operator signing key or operator signature.
+            Check the GitHub Actions run against the release commit and match
+            your file’s SHA-256 to the list. Use the GitHub CLI to verify the
+            build provenance attestation recorded for each archive in <code>SHA256SUMS</code>.
+          </p>
+          <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
+            >Verification and optional offline signing<span aria-hidden="true"> ↗</span></a
+          >
         </div>
       </section>
       <section class="section container" id="docs" aria-labelledby="docs-title">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">Get started</p>
-            <h2 id="docs-title">
-              From your first node<br />to everyday operations.
-            </h2>
+            <p class="eyebrow">Guides</p>
+            <h2 id="docs-title">Deployment and operations</h2>
           </div>
           <p>
-            Start with the project guide, then follow the development,
-            deployment and operating guides. Find the setup steps for identity,
-            payment integration and nodes in one place.
+            Start with the checks for your deployment. Follow the guides for
+            sign-in, billing, the central services and the first exit.
           </p>
         </div>
         <ol class="doc-list">
@@ -469,7 +502,7 @@
           ><a
             class=""
             href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/restore-drill.md"
-            >Backup & restore<span aria-hidden="true"> ↗</span></a
+            >Backup &amp; restore<span aria-hidden="true"> ↗</span></a
           ><a
             class=""
             href="https://github.com/TED-H-com/Freedom-VPN/blob/main/README.md"
@@ -477,46 +510,113 @@
           >
         </div>
       </section>
-      <section
-        class="start-section"
-        id="get-started"
-        aria-labelledby="start-title"
-      >
+      <section class="start-section" id="get-started" aria-labelledby="start-title">
         <div class="container">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">Build your member VPN</p>
-              <h2 id="start-title">
-                Connect your nodes.<br />Manage your service.
-              </h2>
+              <p class="eyebrow">Release status</p>
+              <h2 id="start-title">What the tests cover</h2>
             </div>
             <p>
-              After signing in with the desktop app, open
-              <code>/admin/<wbr />devices?<wbr />connections_only=true</code> as an
-              administrator. Select an exit and send test traffic. Use the
-              traffic filter to find the latest interval and reporting node.
+              The device activity integration test checks admin filters.
+              The D164 Linux isolation lab recorded 27 passes and 2 blocked
+              cases. On v1.0.0, 1,701 portal tests passed across 157 test files.
+              On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (<code>member-ipv6</code>) and 0 failed.
+              Portal CI runs browser tests. Release dry run checks
+              packaging and units. Its manual native checks cover command
+              help, CLI versions and UI files.
+              Starting the Installer workflow by hand also runs the privileged systemd suite on a hosted <code>ubuntu-24.04</code> runner.
+              The <code>lab</code> job runs <code>make -f mk/installer.mk installer-test</code>. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped. When the updater refuses to seed the same release, the suite checks that the installed release, the updater’s recorded baseline and the node identity are unchanged, the previous install journal is kept under a new name and seeding succeeds on retry. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
             </p>
           </div>
+          <h3>Not yet measured for your deployment</h3>
+          <div class="use-grid">
+            <div class="use">
+              <h3>Member devices</h3>
+              <p>
+                Test Windows, macOS, iOS and Android sign-in, exit traffic,
+                network changes and DNS failover (AT01, AT09, AT21). Member
+                IPv6 and full fault transitions remain open (AT11, AT13).
+                Exit isolation offers no device kill switch or LAN control.
+                If the route drops, ordinary Internet access may resume.
+                Private DNS and DoH can bypass resolver policy. There is no
+                TLS interception.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Hosts and networks</h3>
+              <p>
+                Measure Ubuntu 24.04 LTS on physical amd64 and arm64 hosts,
+                including double NAT, direct and relay paths, MTU and capacity
+                under load (AT05, AT09, AT23). Clock rollback needs a guest
+                with an independent clock (AT29).
+              </p>
+            </div>
+            <div class="use">
+              <h3>Operator accounts</h3>
+              <p>
+                The project deployed no production service and opened no
+                accounts. Validate your identity provider and MFA, payment
+                sandbox (AT03, AT04), commercially licensed DNS threat feed (AT22),
+                domain, TLS, DNS lists and operating settings. Test your
+                providers together before accepting live payments.
+              </p>
+            </div>
+          </div>
+          <h3>Known limits</h3>
+          <div class="use-grid">
+            <div class="use">
+              <h3>Tunnel probe</h3>
+              <p>
+                Synthetic probe attestation verifies local bidirectional forwarding through the permitted sockets, but production still lacks an authenticated, challenge-bound endpoint receipt confirming remote identity and the observed public egress address.
+              </p>
+            </div>
+            <div class="use">
+              <h3>PostgreSQL files</h3>
+              <p>
+                The PostgreSQL file pre-check skips <code>SSL_CERT_FILE</code> when <code>sslrootcert=system</code> and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with <code>sslmode=disable</code> on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Re-enrollment</h3>
+              <p>
+                Use a token for the same node record with <code>reenroll</code>. With another node’s token, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for it. <code>reenroll</code> reports the failed unit and both recovery options. Unfinished re-enrollment blocks <code>remove</code>, <code>install</code>, <code>upgrade</code> and <code>image-prepare</code>. Retry <code>reenroll</code> with the original token file path and enrollment address, or run <code>remove --purge</code> to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run <code>install</code>.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Installer compatibility</h3>
+              <p>
+                Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Boot recovery</h3>
+              <p>
+                At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Route withdrawal</h3>
+              <p>
+                After an upgrade, a withdrawal stays <code>partially_succeeded</code> if the original installation cannot be verified. Check the exit’s current intent and the new operation for it. Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+              </p>
+            </div>
+          </div>
+          <p class="development-note">
+            For a desktop test, sign in as a member, select an exit and
+            send controlled traffic. As an administrator, open
+            <code>/admin/<wbr />devices?<wbr />connections_only=true</code>
+            and use the traffic filter to check the interval and reporting exit.
+          </p>
           <div class="actions">
-            <a
-              class="button primary"
-              href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/deploy.md"
-              >Read the deployment guide<span aria-hidden="true"> ↗</span></a
-            ><a
-              class="text-link"
-              href="https://github.com/TED-H-com/Freedom-VPN"
+            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/first-deployment.md"
+              >First deployment<span aria-hidden="true"> ↗</span></a
+            ><a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/DELIVERY.en.md#verification-scope-and-known-limits"
+              >Test records and limits<span aria-hidden="true"> ↗</span></a
+            ><a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN"
               >View source on GitHub<span aria-hidden="true"> ↗</span></a
             >
           </div>
-          <p class="development-note">
-            In local tests the member entry script dropped from 645,503 to
-            452,323 bytes. Formatting 100 timestamps fell from 2.43 to
-            0.089 ms (21-run median, Node.js 24). Checking the same 325 MiB of
-            archives took 1.44 seconds, down from 2.58 (three paired runs).
-            <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/packaging/distribution/VERIFY.md"
-              >Check signatures and installed desktop clients</a
-            >
-          </p>
         </div>
       </section>
     </main>
@@ -547,14 +647,14 @@
           ><a
             class=""
             href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/contracts/README.md"
-            >Engineering & API docs<span aria-hidden="true"> ↗</span></a
+            >Engineering &amp; API docs<span aria-hidden="true"> ↗</span></a
           >
         </nav>
         <p>
           <a
             class=""
             href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/netbird/VERSIONS.md"
-            >Third-party components retain their own licenses; see the version
+            >Third-party components retain their own licenses. See the version
             matrix.<span aria-hidden="true"> ↗</span></a
           >
         </p>

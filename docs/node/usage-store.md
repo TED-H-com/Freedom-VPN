@@ -4,6 +4,12 @@
 
 One database belongs to one node, with one current incarnation and retained retired streams. Opening it as another node always returns `ErrIdentity`. An incarnation change also returns `ErrIdentity` unless the caller explicitly supplies `Options.RetirePreviousAt` after verified re-enrollment (D-105). The file is retained.
 
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
 ## Transaction
 
 `Commit` writes the delta event, its `event_seq`, and the counter checkpoint in one transaction (§10.5). A crash before `COMMIT` leaves neither the event nor the checkpoint. A crash after `COMMIT` leaves both. The checkpoint never moves ahead of the event: a byte increase without an event returns `ErrCheckpointWithoutEvent`.
@@ -76,7 +82,7 @@ Inside the current ledger epoch the ACK never falls. A lower watermark is accept
 
 `fvpn-agent usage snapshot` prints the ledger without writing it. It is safe while `fvpn-agent run` is serving. It does not take the node update lock (`/var/lib/vpn-node/update.lock`). It opens `state_dir/usage.db` with SQLite `mode=ro` and `query_only`, waits at most one second (`usagestore.SnapshotBusyTimeout`) if the file is busy, and reads the schema version, the cursor, the meter epochs and every unacknowledged payload in one deferred read transaction. It does not create the file, migrate it, checkpoint it, or call the upload or ACK paths.
 
-The ledger stores member and device UUIDs, period ids, decimal byte counters and the canonical event. It does not store tokens, private keys, or raw member browsing data (no DNS names, URLs or packet contents). The command does not print those either, and a failure is one fixed sentence with no stack trace and no file path.
+The ledger stores member and device UUIDs, period ids, decimal byte counters and the canonical event. It does not store tokens, private keys, or raw member browsing data (no DNS names, URLs or packet contents). The command does not print those either. A failure is one line with no stack trace and no SQLite text: it opens with the sentence in the table below, then names the file and says why in plain words, such as `cannot read /var/lib/vpn-node/state/usage.db: it is not a SQLite database. Nothing was changed.`
 
 ```text
 fvpn-agent usage snapshot -config /etc/vpn-node/agent-run.json
@@ -112,11 +118,11 @@ An installer re-run that keeps this file and incarnation should show the same ha
 | Exit | Meaning | Stderr |
 |---|---|---|
 | 0 | Snapshot on stdout | empty |
-| 1 | The snapshot was read but stdout could not be written | `fvpn-agent: usage snapshot failed` |
-| 2 | Bad invocation, or the config file is not usable | `usage: ...` or `fvpn-agent: configuration error` |
-| 3 | The usage database file is not there. Nothing is created | `fvpn-agent: usage store is absent` |
-| 4 | SQLite stayed busy for the whole one-second wait | `fvpn-agent: usage store is locked` |
-| 5 | The file is unreadable, not this schema, or fails the hash check | `fvpn-agent: usage store is corrupt` |
+| 1 | The snapshot was read but stdout could not be written | `fvpn-agent: usage snapshot failed`, then why the write failed |
+| 2 | Bad invocation, or the config file is not usable | `usage: ...` or `fvpn-agent: configuration error`, then the config path and what is wrong with it |
+| 3 | The usage database file is not there. Nothing is created | `fvpn-agent: usage store is absent`, then the path it looked at |
+| 4 | SQLite stayed busy for the whole one-second wait | `fvpn-agent: usage store is locked`, then the path and that a second run may succeed |
+| 5 | The file is unreadable, not this schema, or fails the hash check | `fvpn-agent: usage store is corrupt`, then the path and which check it failed |
 | 64 | `host_reserve_bps` is missing or zero, the same rule as `run` | the configuration sentence used by `run` |
 
 ### Lab contract

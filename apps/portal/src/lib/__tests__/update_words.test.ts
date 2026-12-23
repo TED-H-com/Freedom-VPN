@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   HealthCheckStatus,
+  Release,
   UpdateBatchState,
   UpdateHealth,
   UpdateJobState,
@@ -8,6 +9,8 @@ import type {
 } from '../../api';
 import { en, type TranslationKey, zhTW } from '../../i18n';
 import {
+  releaseSupportLabel,
+  releaseVerificationLabel,
   updateBatchStateLabel,
   updateHealthCheckLabel,
   updateHealthResultLabel,
@@ -70,6 +73,18 @@ const HEALTH_RESULTS: Record<HealthCheckStatus, true> = {
   not_run: true,
 };
 
+const RELEASE_VERIFICATION_STATES: Record<Release['verification_state'], true> = {
+  verifying: true,
+  verified: true,
+  rejected: true,
+};
+
+const RELEASE_SUPPORT_STATES: Record<Release['support_state'], true> = {
+  approved: true,
+  not_approved: true,
+  revoked: true,
+};
+
 type Words = (code: string) => TranslationKey | null;
 
 const GROUPS: Array<[string, Record<string, true>, Words]> = [
@@ -78,6 +93,8 @@ const GROUPS: Array<[string, Record<string, true>, Words]> = [
   ['batch state', BATCH_STATES, updateBatchStateLabel],
   ['health check', HEALTH_CHECKS, updateHealthCheckLabel],
   ['health result', HEALTH_RESULTS, updateHealthResultLabel],
+  ['release signature check', RELEASE_VERIFICATION_STATES, releaseVerificationLabel],
+  ['release approval', RELEASE_SUPPORT_STATES, releaseSupportLabel],
 ];
 
 describe('src/lib/updateWords', () => {
@@ -117,5 +134,8 @@ describe('src/lib/updateWords', () => {
     expect(updateHealthCheckLabel('disk_space')).toBeNull();
     expect(updateHealthResultLabel('skipped')).toBeNull();
     expect(updateStateLabel('constructor')).toBeNull();
+    expect(releaseVerificationLabel('pending')).toBeNull();
+    expect(releaseSupportLabel('serving')).toBeNull();
+    expect(releaseSupportLabel('toString')).toBeNull();
   });
 });

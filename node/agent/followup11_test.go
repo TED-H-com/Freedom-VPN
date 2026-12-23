@@ -145,8 +145,18 @@ func TestUPD05_ProbeIssuanceSurvivesRestart(t *testing.T) {
 			if err != nil || !ok || json.Unmarshal([]byte(raw), &saved) != nil || (saved.Nonce != ch.Nonce || saved.Hash == "" || strings.Contains(raw, ch.Probe.SourceV4) || strings.Contains(raw, ch.Probe.Destinations[0].AddrV4)) {
 				t.Fatalf("issuance not durable: ok=%v err=%v", ok, err)
 			}
+			if !saved.Spent || first == 0 || first > uint64((saved.Deadline-r.clock.Mono())/time.Second) {
+				t.Fatal("installation was not spent and bounded by the durable deadline")
+			}
 			if cleared {
 				clear()
+			} else {
+				// Older agents could die with only the initial, unspent
+				// record even after the exception was installed.
+				saved.Spent = false
+				if !r.eng.saveProbeIssuance(t.Context(), saved) {
+					t.Fatal("could not reproduce the older issuance record")
+				}
 			}
 			// A newly observed anchor can move trusted time slightly backward.
 			// Its expiry calculation must not extend the stored original cap.
@@ -160,22 +170,13 @@ func TestUPD05_ProbeIssuanceSurvivesRestart(t *testing.T) {
 			}
 			r.clock.Advance(80 * time.Second)
 			// A replacement process reads the durable nonce, not the old pointer.
-			// Boot may answer the challenge and clear a re-capped exception.
+			// Neither a cleared nor an uncertain installation may reopen.
 			before := len(r.plane.calls)
 			restartProbeRig(t, r)
-			count := 0
 			for _, call := range r.plane.calls[before:] {
-				if call.model.Probe == nil {
-					continue
+				if call.model.Probe != nil {
+					t.Fatalf("restart reopened issuance: cleared=%v", cleared)
 				}
-				count++
-				cap := call.model.Probe.TimeoutCeilSeconds
-				if cleared || call.kind != "baseline_model" || len(call.model.Bindings) != 0 || cap > first-80 || cap > uint64(ch.ExpiresAt.Sub(call.model.Now)/time.Second) {
-					t.Fatalf("restart extended/reopened issuance: cleared=%v original=%d current=%d", cleared, first, cap)
-				}
-			}
-			if !cleared && count != 1 {
-				t.Fatalf("restart did not recap surviving issuance: installs=%d", count)
 			}
 			if r.plane.last.Probe != nil {
 				t.Fatal("restart answer left an exception")

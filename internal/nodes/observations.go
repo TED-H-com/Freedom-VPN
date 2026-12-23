@@ -660,6 +660,27 @@ func advanceNodeOperationsOnObservation(
 	desiredNodeGen, _ := strconv.ParseUint(desiredNodeGenStr, 10, 64)
 
 	for _, op := range ops {
+		var steps map[string]StoredStep
+		if err := json.Unmarshal(op.stepsBytes, &steps); err != nil || len(steps) == 0 {
+			continue
+		}
+		// A report cannot complete another installation's withdrawal or
+		// combine its probe with the previous peer's route read-back.
+		policy, ok := steps[StepAgentPolicy]
+		if !ok {
+			continue
+		}
+		if policy.IncarnationID == nil {
+			bound, _, err := RecoverOperationBindingTx(ctx, tx, nodeID, op.id, now)
+			if err != nil {
+				return err
+			}
+			policy.IncarnationID = bound
+			steps[StepAgentPolicy] = policy
+		}
+		if policy.IncarnationID == nil || *policy.IncarnationID != report.NodeIncarnationId {
+			continue
+		}
 		var desiredGen uint64
 		if op.desiredGen != nil {
 			desiredGen, _ = strconv.ParseUint(*op.desiredGen, 10, 64)
@@ -672,10 +693,6 @@ func advanceNodeOperationsOnObservation(
 			continue
 		}
 
-		var steps map[string]StoredStep
-		if err := json.Unmarshal(op.stepsBytes, &steps); err != nil || len(steps) == 0 {
-			continue
-		}
 		var refs map[string]string
 		if len(op.refsBytes) > 0 {
 			_ = json.Unmarshal(op.refsBytes, &refs)

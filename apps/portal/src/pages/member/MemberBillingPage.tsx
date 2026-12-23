@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,10 +10,23 @@ import {
   subscriptionIsOpen,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
+import { MemberSupportContact } from '../../components/common/MemberSupportContact';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
 import { formatOfferedPrice, pickReturnUrl } from '../../lib/checkout';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
+import {
+  memberPaymentStatusLabel,
+  memberRenewalLabel,
+  planName,
+} from '../../lib/memberWords';
+import {
+  PAYMENT_WAIT_LIMIT_MS,
+  paymentWaitInterval,
+  waitsForPaymentConfirmation,
+} from '../../lib/paymentWait';
 
 // Each logical checkout gets its own action id, and so its own idempotency key.
 function nextCheckoutActionId(): string {
@@ -32,34 +45,49 @@ export function MemberBillingPage(): React.ReactElement {
   const [checkoutRefused, setCheckoutRefused] = useState(false);
   const [checkoutActionId, setCheckoutActionId] = useState<string>(nextCheckoutActionId);
   const [chosenPlanId, setChosenPlanId] = useState<string | null>(null);
+  // BILL03: while a payment waits for the provider's confirmation the page
+  // rereads the member, quickly at first and then more slowly, and stops by
+  // itself after a while; "Check again" starts the wait over.
+  const [waitStartedAt, setWaitStartedAt] = useState(() => Date.now());
+  const [waitStopped, setWaitStopped] = useState(false);
 
   const isCheckoutReturnParam = searchParams.get('checkout') === 'return';
 
   const selfQuery = useQuery({
     queryKey: ['member', 'me', persona],
     queryFn: () => apiClient.getMemberSelf(),
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      const state = data?.entitlement.state;
-      const waitingConfirm =
-        isCheckoutReturnParam ||
-        Boolean(data?.next_actions.includes('wait_for_payment_confirmation'));
-      if (
-        waitingConfirm &&
-        state &&
-        state !== 'active' &&
-        state !== 'cancel_at_period_end'
-      ) {
-        return 1000;
-      }
-      return false;
-    },
+    refetchInterval: (query) =>
+      !waitStopped && waitsForPaymentConfirmation(query.state.data, isCheckoutReturnParam)
+        ? paymentWaitInterval(Date.now() - waitStartedAt)
+        : false,
   });
+  const showPendingConfirm = waitsForPaymentConfirmation(
+    selfQuery.data,
+    isCheckoutReturnParam,
+  );
+
+  useEffect(() => {
+    if (!showPendingConfirm || waitStopped) return undefined;
+    const left = PAYMENT_WAIT_LIMIT_MS - (Date.now() - waitStartedAt);
+    const timer = window.setTimeout(() => setWaitStopped(true), Math.max(0, left));
+    return () => window.clearTimeout(timer);
+  }, [showPendingConfirm, waitStopped, waitStartedAt]);
+
+  const checkAgain = () => {
+    setWaitStartedAt(Date.now());
+    setWaitStopped(false);
+    void selfQuery.refetch();
+  };
 
   if (selfQuery.error) {
     return (
       <div data-testid="member-billing-page">
-        <ApiErrorAlert error={selfQuery.error} testId="member-billing-error" />
+        <PageLoadFailed
+          title={t('nav.member.billing')}
+          error={selfQuery.error}
+          testId="member-billing-error"
+          onRetry={loadRetry(selfQuery.error, selfQuery.refetch)}
+        />
       </div>
     );
   }
@@ -75,10 +103,10 @@ export function MemberBillingPage(): React.ReactElement {
   const me = selfQuery.data;
   const ent = me.entitlement;
   const stateView = deriveMemberServiceState(me);
-  const isCheckoutReturn =
-    isCheckoutReturnParam || me.next_actions.includes('wait_for_payment_confirmation');
-  const showPendingConfirm =
-    isCheckoutReturn && ent.state !== 'active' && ent.state !== 'cancel_at_period_end';
+  // MEM01, BILL02: the plan, how the member's payments stand with the provider,
+  // and whether the subscription renews or ends with the paid period.
+  const planText = planName(ent.plan, locale) ?? t('common.none');
+  const renewalLabel = memberRenewalLabel(me.subscription);
   // BILL01: a new checkout is offered only while there is no usable service and
   // paying could restore it; suspended, closed and unknown states go to support.
   // While the subscription is still open with the provider the API refuses a new
@@ -99,6 +127,8 @@ export function MemberBillingPage(): React.ReactElement {
   const showCheckoutButton =
     canCheckout && chosenPlan !== undefined && returnUrl !== null;
   const showNoPlans = canCheckout && !showCheckoutButton;
+  // Where the page offers nothing to pay, it says where the member gets help.
+  const showSupport = showNoPlans || stateView.fallbackAction === 'contact_support';
   const showPortalButton = canOpenPortal && returnUrl !== null;
   const showRefused = checkoutRefused && showPortalButton;
   const showSettleHint =
@@ -147,7 +177,7 @@ export function MemberBillingPage(): React.ReactElement {
     <div data-testid="member-billing-page">
       <div className="page-header">
         <div>
-          <h1>{t('member.billing.title')}</h1>
+          <h1>{t('nav.member.billing')}</h1>
         </div>
         <div className="btn-row">
           <span
@@ -200,6 +230,28 @@ export function MemberBillingPage(): React.ReactElement {
           <div style={{ marginTop: '0.25rem' }}>
             {t('member.billing.returnPendingBody')}
           </div>
+          {waitStopped && (
+            <div
+              data-testid="checkout-return-wait-stopped"
+              style={{ marginTop: '0.5rem' }}
+            >
+              <p style={{ margin: 0 }}>{t('member.billing.returnPendingStopped')}</p>
+              {showCheckoutButton && (
+                <p style={{ margin: '0.25rem 0 0' }}>
+                  {t('member.billing.returnPendingPayAgain')}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                data-testid="checkout-return-check-again-btn"
+                style={{ marginTop: '0.5rem' }}
+                onClick={checkAgain}
+              >
+                {t('member.billing.checkAgainBtn')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -229,6 +281,25 @@ export function MemberBillingPage(): React.ReactElement {
               {t(stateView.label)}
             </dd>
           </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('member.service.planLabel')}</dt>
+            <dd data-testid="billing-current-plan">{planText}</dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('member.billing.paymentStatusLabel')}</dt>
+            <dd
+              data-testid="billing-payment-status"
+              data-status={me.subscription?.provider_status ?? 'none'}
+            >
+              {t(memberPaymentStatusLabel(me.subscription))}
+            </dd>
+          </div>
+          {renewalLabel !== null && (
+            <div>
+              <dt style={{ fontWeight: 600 }}>{t('member.billing.renewalLabel')}</dt>
+              <dd data-testid="billing-renewal">{t(renewalLabel)}</dd>
+            </div>
+          )}
           <div>
             <dt style={{ fontWeight: 600 }}>{t('member.service.paidThroughLabel')}</dt>
             <dd className="mono">
@@ -327,6 +398,12 @@ export function MemberBillingPage(): React.ReactElement {
         {showNoPlans && (
           <p data-testid="billing-no-plans" style={{ marginTop: 0 }}>
             {t('member.billing.noPlans')}
+          </p>
+        )}
+
+        {showSupport && (
+          <p data-testid="billing-support" style={{ marginTop: 0 }}>
+            <MemberSupportContact email={me.connection?.support_email ?? null} />
           </p>
         )}
 

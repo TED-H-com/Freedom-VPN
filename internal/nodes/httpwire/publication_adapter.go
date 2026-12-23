@@ -142,11 +142,9 @@ func (a *PublicationAdapter) ReadExitPage(ctx context.Context, deployment string
 	return out, nil
 }
 
-// matchObservedExit applies one exit to an already-read NetBird snapshot.
-// A database error is returned as-is. No rows, or a different peer, is
-// route_peer_mismatch. A missing group binding, or a paid: key that is not a
-// UUID, is group_evidence_unavailable.
-func matchObservedExit(ctx context.Context, pool *pgxpool.Pool, deployment string, exitID uuid.UUID, externalID string, observed netbird.ObservedState) (out exits.ObservedExitState, err error) {
+// observedRoute also serves revocation, where the route can still belong
+// to a previous peer. Identify it before checking current publication policy.
+func observedRoute(exitID uuid.UUID, externalID string, observed netbird.ObservedState) (*netbird.Route, error) {
 	// Match the adapter's stable name even after withdrawal deletes its binding.
 	// This is the reserved naming format in netbird.stableName, verified in the
 	// integration test against a real Client. The input is a UUID, not JSON.
@@ -156,11 +154,23 @@ func matchObservedExit(ctx context.Context, pool *pgxpool.Pool, deployment strin
 	for _, candidate := range observed.Routes {
 		if candidate.NetworkID == name || externalID != "" && candidate.ID == externalID {
 			if route != nil || candidate.NetworkID != name {
-				return out, exits.PublicationEvidenceError("route_ambiguous")
+				return nil, exits.PublicationEvidenceError("route_ambiguous")
 			}
 			copy := candidate
 			route = &copy
 		}
+	}
+	return route, nil
+}
+
+// matchObservedExit applies one exit to an already-read NetBird snapshot.
+// A database error is returned as-is. No rows, or a different peer, is
+// route_peer_mismatch. A missing group binding, or a paid: key that is not a
+// UUID, is group_evidence_unavailable.
+func matchObservedExit(ctx context.Context, pool *pgxpool.Pool, deployment string, exitID uuid.UUID, externalID string, observed netbird.ObservedState) (out exits.ObservedExitState, err error) {
+	route, err := observedRoute(exitID, externalID, observed)
+	if err != nil {
+		return out, err
 	}
 	if route == nil {
 		return exits.ObservedExitState{Exists: false, ExternalID: externalID, ObservedRef: "netbird:exit:" + exitID.String() + ":absent"}, nil

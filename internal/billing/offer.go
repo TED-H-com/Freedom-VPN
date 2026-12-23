@@ -125,12 +125,7 @@ func (s *Service) Offer(ctx context.Context) (api.MemberCheckoutOptions, error) 
 		}
 		return strings.Compare(a.Code, b.Code)
 	})
-	for _, u := range s.Config.ReturnURLs {
-		if len(out.ReturnUrls) == MaxOfferedReturnURLs {
-			break
-		}
-		out.ReturnUrls = append(out.ReturnUrls, u)
-	}
+	out.ReturnUrls = slices.Clone(s.Config.ReturnURLs)
 	return out, nil
 }
 

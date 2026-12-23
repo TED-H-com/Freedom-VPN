@@ -184,7 +184,8 @@ func TestAT06_ObservationBaselineReadinessWithoutManagementPeer(t *testing.T) {
 				wantState = api.ProvisioningStateReady
 			}
 			applied, err := detail.ConfigGeneration.Applied.Get()
-			if err != nil || detail.ProvisioningState != wantState || !detail.NetbirdPeerId.IsNull() || detail.PublicationIntent != api.PublicationIntentUnpublished {
+			wantNull := name == "behind_generation" || name == "missing_generation"
+			if detail.ConfigGeneration.Applied.IsNull() != wantNull || (!wantNull && err != nil) || detail.ProvisioningState != wantState || !detail.NetbirdPeerId.IsNull() || detail.PublicationIntent != api.PublicationIntentUnpublished {
 				t.Fatal("baseline/binding projection", detail, err)
 			}
 			readiness := nodes.ServingReadiness{LifecycleState: detail.LifecycleState, ProvisioningState: detail.ProvisioningState, PublicationIntent: detail.PublicationIntent, ControlStatus: detail.ControlStatus, SafetyStatus: detail.SafetyStatus, DataHealth: detail.DataHealth, DesiredConfigGeneration: uint64(detail.ConfigGeneration.Desired), AppliedConfigGeneration: uint64(applied)}

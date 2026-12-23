@@ -41,12 +41,20 @@ Every node maintains strictly separate **desired** and **observed** fields. A `2
 | `lifecycle_state` | `enrolling`, `registered`, `revoked`, `retired` | `nodes.lifecycle_state` | `retired` is a terminal tombstone (`DELETE` on `nodes` is forbidden by DB trigger). |
 | `provisioning_state` | `pending`, `applying`, `ready`, `failed` | `nodes.provisioning_state` | Local node configuration readiness. |
 | `publication_intent` | `unpublished`, `published`, `disabled` | `exits.publication_intent` | Authoritative copy lives **only** on `exits` (§15.3) and is joined into node views. |
-| `publication_observed` | `absent`, `applying`, `active`, `withdrawn`, `error` | `exits.publication_observed` | Updated only after NetBird read-back and node observation evidence. |
+| `publication_observed` | `absent`, `applying`, `active`, `withdrawn`, `error` | `exits.publication_observed` | Activation requires NetBird read-back and node observation evidence. Reinstall resets an `active` or `applying` observation to `error`. |
 | `control_status` | `online`, `stale`, `offline` | `nodes.control_status` | Derived from central `last_seen_at` (accepted receipt time), not node `observed_at` or the local watchdog. The worker uses stale age `min(90s, online_seconds)` and offline age `online_seconds`; with `online_seconds = 180` these are 90s and 180s. Scheduled processing may occur later. |
 | `safety_status` | `unknown`, `passed`, `failed`, `expired` | `nodes.safety_status` | Fail-closed: requires `internet_only=passed`, `meter_path=passed`, and `netbird.backend=kernel`. |
 | `data_health` | `unknown`, `healthy`, `degraded`, `failed` | `nodes.data_health` | Data-plane probe health. |
-| `config_generation` | `desired` vs `applied` (`decstr.U64`) | `nodes.desired_config_generation`, `nodes.applied_config_generation` | Monotonic per `(node_id, incarnation_id)`. |
+| `config_generation` | `desired` vs `applied` (`decstr.U64`) | `nodes.desired_config_generation`, `nodes.applied_config_generation` | Desired generation stays with the node. Applied generation is monotonic per installation. A stored zero reads as `null` in both list and detail. |
 | `releases` | `desired_release_id`, `current_release_id`, `last_good_release_id` | `nodes.*_release_id` | Desired release is separate from observed running release. |
+
+When a fresh enrollment replaces a revoked installation (§5.1, AT07), the
+same transaction resets the applied generation, heartbeat, health, forwarding
+and exit observations, current and last good releases, and current fleet job
+and target references. Wait for evidence from the new installation. The node
+keeps its desired state, generation counters for desired configuration and
+updates, and history. Migration `00203_reinstall_applied_generation.sql`
+allows this reset and leaves evidence from earlier reinstalls unchanged.
 
 ### Allowed Lifecycle Transitions (`internal/nodes/transitions.go`)
 
@@ -123,7 +131,7 @@ sequenceDiagram
 
 ### 2.2 Unpublish / Disable (`publication_intent=unpublished | disabled`, §5.2 step 4, AT13)
 
-Unpublish and disable withdraw member forwarding on the node first (via a new desired-state generation), then withdraw the NetBird route. If the node is offline or unresponsive, the NetBird route and peer permissions are **still withdrawn centrally**, and the operation records `partially_succeeded` so operators see the unconfirmed node step (`§18.3`).
+Unpublish and disable withdraw member forwarding on the node first (via a new desired-state generation), then remove the NetBird route and access policy. If the node is offline or unresponsive, the NetBird route and peer permissions are **still withdrawn centrally**, and the operation records `partially_succeeded` so operators see the unconfirmed node step (`§18.3`). Only the original installation can acknowledge that step. A replacement’s observation cannot complete it or validate an earlier route check. See [operation binding and recovery](WIRING.md#publication-transaction-and-remaining-boundaries).
 
 ```mermaid
 sequenceDiagram
@@ -455,6 +463,7 @@ where the recommended default `max_offline_lease` is `86400` seconds (24 hours, 
 ### 10.2 `token_sha256` on Enrollment Responses and Audit Events (ENR-02)
 
 - `internal/enrollment` populates `api.Enrollment.TokenSha256` (`*string`, 64 lowercase hex characters of `node_enrollments.token_hash`) on `createEnrollment` (both initial creation and idempotent replay), `getEnrollment`, and `revokeEnrollment`, and `internal/nodes/httpwire` passes the domain `api.Enrollment` through unchanged while never exposing the plaintext token after initial creation.
+- `revokeEnrollment` on an already revoked enrollment returns it unchanged with HTTP 200 and appends no second `enrollment.revoked` audit row. A consumed enrollment returns 409 `STATE_CONFLICT`. Revoke the node in that case (see `TestENR02_RevokingARevokedEnrollmentReturnsItUnchanged`).
 - `enrollment.created` audit events record `changes.after.token_sha256` without redaction (via the `_sha256` suffix exemption in `internal/audit`).
 
 ### 10.3 `awaiting_member_grants` in the Nodes Read Model (D-067, D-071, Revision 10–12)
@@ -493,6 +502,9 @@ where the recommended default `max_offline_lease` is `86400` seconds (24 hours, 
    - **Agent visibility (D-088 part (ii), follow-up 28):** `POST /api/v1/agent/observations` returns `identity_frozen: true` when the reporting current incarnation has `node_identity_endpoints.mapping_frozen = true`, including on the report that detects the conflict. The flag is read in the transaction that stores or replays the report. Both report-ID and HTTP `Idempotency-Key` replay preserve `report_id`, `accepted`, and `received_at` while adding the live freeze flag, even if the original receipt preceded the freeze. An unfrozen incarnation omits the key entirely; the server never emits `false`. Retired or revoked incarnations retain the existing rejection behavior, and a replacement incarnation does not inherit the historical flag.
    - **Two notification paths:** the observation response is the immediate signal: on `identity_frozen: true`, the agent must drop every member grant and renew at once (agent-core follow-up 22 implements the reaction). A fresh renewal is the second path and returns the grant-less envelope described above. Stored lease replay still preserves its original signed envelope, so the flag is essential for an agent already holding grants. Server HTTP/database evidence alone does not measure a packet-stop deadline or prove the separate agent consumer. Revoke and re-enroll remain the recovery workflow.
    - Operators reconcile a frozen node via `revokeNode` followed by re-enrollment (`createEnrollment` + `enrollNode`), which creates a new incarnation with no `node_identity_endpoints` row (unfrozen) while keeping the historical `node_identity_conflicts` rows attached to the retired incarnation.
+   - Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+   - Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again. Withdrawing the revoked installation’s route needs no peer, nameserver or policy list. Unpublishing or disabling an exit still removes both the route and the access policy.
+   - When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
 
 5. **`NodeDetail.identity_conflict` Projection and Operator Note (D-072, Revision 11, Follow-up 22)**:
    - `GET /api/v1/admin/nodes/{node_id}` (`getNode`) projects `identity_conflict` in the single node-detail query via a `LEFT JOIN` to `node_identity_endpoints` (`ie.incarnation_id = n.current_incarnation_id`) and a `LEFT JOIN LATERAL` aggregation over `node_identity_conflicts` (`ic.incarnation_id = n.current_incarnation_id`):

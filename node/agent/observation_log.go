@@ -80,7 +80,7 @@ func (e *Engine) logObservationSubmission(id uuid.UUID, attempt uint64, started 
 		if errors.As(err, &se) {
 			outcome, status, retryAfter = "rejected", se.Status, se.RetryAfter
 			code = se.Code
-			if code != "" && !api.ErrorCode(code).Valid() {
+			if se.UnknownCode || (code != "" && !api.ErrorCode(code).Valid()) {
 				code = "unknown"
 			}
 		} else {

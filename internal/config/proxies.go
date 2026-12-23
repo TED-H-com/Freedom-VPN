@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 )
@@ -28,11 +29,11 @@ func ParseTrustedProxies(cidrs []string) ([]*net.IPNet, error) {
 func parseTrustedProxy(raw string) (*net.IPNet, error) {
 	ip, network, err := net.ParseCIDR(raw)
 	if err != nil || ip == nil || network == nil {
-		return nil, fmt.Errorf("trusted_proxies: %q is not a CIDR", raw)
+		return nil, errors.New("trusted_proxies: expected a CIDR")
 	}
 	ones, bits := network.Mask.Size()
 	if ones < 0 {
-		return nil, fmt.Errorf("trusted_proxies: %q is not a CIDR", raw)
+		return nil, errors.New("trusted_proxies: expected a CIDR")
 	}
 	if ip.To4() != nil && bits == 128 {
 		return nil, fmt.Errorf("trusted_proxies: %q is an IPv4-mapped CIDR; write it as an IPv4 CIDR", raw)
@@ -44,7 +45,7 @@ func parseTrustedProxy(raw string) (*net.IPNet, error) {
 	if bits == 32 {
 		v4 := ip.To4()
 		if v4 == nil {
-			return nil, fmt.Errorf("trusted_proxies: %q is not a CIDR", raw)
+			return nil, errors.New("trusted_proxies: expected a CIDR")
 		}
 		mask := net.CIDRMask(ones, 32)
 		network.IP = v4.Mask(mask)

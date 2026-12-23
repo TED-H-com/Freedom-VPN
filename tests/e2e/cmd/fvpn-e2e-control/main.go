@@ -36,6 +36,7 @@ func run(log *slog.Logger) error {
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
 	command := flag.String("fixture-command", "", "TEST ONLY: false, true, evidence")
 	flag.Parse()
+	noticeLabService()
 	if *command != "" {
 		return granttrace.Command(*command, os.Stdout)
 	}

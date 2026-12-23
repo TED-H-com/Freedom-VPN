@@ -17,11 +17,11 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/node/internal/usagestore"
 )
 
-// TestMain sends a re-exec of this test binary (`usage snapshot …`) into
-// main. The test harness is the process entry, so that is the path that
-// reaches the dispatch switch. A normal `go test` run does not take it.
+// TestMain sends a re-exec of this test binary (`usage snapshot …` or
+// `status …`) into main. The test harness is the process entry, so that is the
+// path that reaches the dispatch switch. A normal `go test` run does not take it.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == "usage" {
+	if len(os.Args) > 1 && (os.Args[1] == "usage" || os.Args[1] == "status") {
 		main()
 		return
 	}
@@ -49,11 +49,11 @@ func TestUsageSnapshotCommand(t *testing.T) {
 	if code != agent.ExitSnapshotAbsent || stdout.Len() != 0 {
 		t.Fatalf("absent code %d out %q err %s", code, stdout.String(), stderr.String())
 	}
-	if stderr.String() != "fvpn-agent: usage store is absent\n" {
-		t.Fatalf("stderr %q", stderr.String())
+	db := filepath.Join(dir, "state", "usage.db")
+	if want := "fvpn-agent: usage store is absent: there is no file at " + db + ", and none was created. fvpn-agent run creates the ledger there once the node is enrolled; if it has, check state_dir in the configuration.\n"; stderr.String() != want {
+		t.Fatalf("stderr %q\nwant   %q", stderr.String(), want)
 	}
 
-	db := filepath.Join(dir, "state", "usage.db")
 	if err := os.MkdirAll(filepath.Dir(db), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +63,8 @@ func TestUsageSnapshotCommand(t *testing.T) {
 	stderr.Reset()
 	stdout.Reset()
 	code = usageSnapshotTo([]string{"-config", cfgPath}, &stdout, &stderr)
-	if code != agent.ExitSnapshotCorrupt || stderr.String() != "fvpn-agent: usage store is corrupt\n" {
-		t.Fatalf("corrupt code %d %q", code, stderr.String())
+	if want := "fvpn-agent: usage store is corrupt: cannot read " + db + ": it is not a SQLite database. Nothing was changed.\n"; code != agent.ExitSnapshotCorrupt || stdout.Len() != 0 || stderr.String() != want {
+		t.Fatalf("corrupt code %d %q\nwant %q", code, stderr.String(), want)
 	}
 
 	if err := os.Remove(db); err != nil {

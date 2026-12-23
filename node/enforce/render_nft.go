@@ -67,6 +67,10 @@ func Render(m Model, state State, tcState TCState) (RenderPlan, error) {
 	if m.Probe != nil {
 		wantCounters[counterProbeUp] = true
 		wantCounters[counterProbeDown] = true
+		if m.Probe.ResolverDNS {
+			wantCounters[counterProbeDNSUp] = true
+			wantCounters[counterProbeDNSDown] = true
+		}
 	}
 	names := sortedKeys(wantCounters)
 	for _, name := range names {
@@ -219,7 +223,7 @@ func Render(m Model, state State, tcState TCState) (RenderPlan, error) {
 		}
 	}
 	writeDownloadDenials(&b, in, up, true)
-	if m.Probe != nil {
+	if m.Probe != nil && len(m.Probe.Destinations) > 0 {
 		writeProbeDown(&b, in, up)
 	}
 	for _, d := range devices {
@@ -296,7 +300,7 @@ func RenderBaseline(m Model, state State) (string, error) {
 	if m.Probe != nil {
 		names = append(names, counterInvalid, counterDenied, counterHost, counterDeniedDown, counterProbeUp, counterProbeDown)
 		if m.Probe.ResolverDNS {
-			names = append(names, counterBadDNS)
+			names = append(names, counterBadDNS, counterProbeDNSUp, counterProbeDNSDown)
 		}
 	}
 	for _, name := range names {
@@ -383,7 +387,9 @@ func RenderBaseline(m Model, state State) (string, error) {
 			writeProbeDNSDown(&b, in, up)
 		}
 		writeDownloadDenials(&b, in, up, m.Probe.ResolverDNS)
-		writeProbeDown(&b, in, up)
+		if len(m.Probe.Destinations) > 0 {
+			writeProbeDown(&b, in, up)
+		}
 	}
 	rule(&b, "forward", fmt.Sprintf("iifname %q counter name %q drop", in, counterBase))
 	rule(&b, "forward", fmt.Sprintf("oifname %q counter name %q drop", in, counterBase))
@@ -449,8 +455,8 @@ func probeSeconds(m Model, state State) (sec uint32, hold bool, err error) {
 }
 
 func writeProbeDNS(b *strings.Builder, in, up string) {
-	rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip saddr @%s ip daddr @resolver_v4 tcp dport 53 counter name %q accept", in, up, setProbeV4, counterProbeUp))
-	rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip saddr @%s ip daddr @resolver_v4 udp dport 53 counter name %q accept", in, up, setProbeV4, counterProbeUp))
+	rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip saddr @%s ip daddr @resolver_v4 tcp dport 53 counter name %q accept", in, up, setProbeV4, counterProbeDNSUp))
+	rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip saddr @%s ip daddr @resolver_v4 udp dport 53 counter name %q accept", in, up, setProbeV4, counterProbeDNSUp))
 }
 
 func writeProbeTuple(b *strings.Builder, in, up string) {
@@ -461,7 +467,7 @@ func writeProbeTuple(b *strings.Builder, in, up string) {
 // The explicit conntrack check also protects the baseline probe path.
 func writeProbeDNSDown(b *strings.Builder, in, up string) {
 	for _, proto := range []string{"tcp", "udp"} {
-		rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip saddr @resolver_v4 ip daddr @%s %s sport 53 ct state established,related counter name %q accept", up, in, setProbeV4, proto, counterProbeDown))
+		rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip saddr @resolver_v4 ip daddr @%s %s sport 53 ct state established,related counter name %q accept", up, in, setProbeV4, proto, counterProbeDNSDown))
 	}
 }
 
@@ -477,7 +483,7 @@ func writeDownloadDenials(b *strings.Builder, in, up string, resolver bool) {
 }
 
 func writeProbeDown(b *strings.Builder, in, up string) {
-	rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip daddr @%s ct state established,related counter name %q accept", up, in, setProbeV4, counterProbeDown))
+	rule(b, "forward", fmt.Sprintf("iifname %q oifname %q ip daddr @%s ip saddr . meta l4proto . th sport @%s ct state established counter name %q accept", up, in, setProbeV4, setProbeDstV4, counterProbeDown))
 }
 
 func writeProbeSNAT(b *strings.Builder, up, snat string) {

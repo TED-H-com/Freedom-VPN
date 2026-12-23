@@ -3,10 +3,15 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
@@ -18,9 +23,11 @@ import (
 // before the first record, because the record has to land somewhere, and
 // rollback never removes it.
 type Journal struct {
-	env  *Env
-	path string
-	file journalFile
+	env           *Env
+	path          string
+	file          journalFile
+	beforeRestart func() error
+	keptWatchdog  bool
 }
 
 type journalFile struct {
@@ -32,15 +39,18 @@ type journalFile struct {
 
 // Record is one intended host change and the previous value.
 type Record struct {
-	Action   string `json:"action"`
-	Path     string `json:"path"`
-	Prev     string `json:"prev,omitempty"`
-	PrevMode string `json:"prev_mode,omitempty"`
-	Mode     string `json:"mode,omitempty"`
-	Backup   string `json:"backup,omitempty"`
-	Data     string `json:"data,omitempty"`
-	Sticky   bool   `json:"sticky,omitempty"`
-	Note     string `json:"note,omitempty"`
+	ForwardingCleanupPending bool   `json:"forwarding_cleanup_pending,omitempty"`
+	Action                   string `json:"action"`
+	Path                     string `json:"path"`
+	Prev                     string `json:"prev,omitempty"`
+	PrevMode                 string `json:"prev_mode,omitempty"`
+	Mode                     string `json:"mode,omitempty"`
+	Backup                   string `json:"backup,omitempty"`
+	Data                     string `json:"data,omitempty"`
+	Sticky                   bool   `json:"sticky,omitempty"`
+	Confirmed                bool   `json:"confirmed,omitempty"`
+	Undone                   bool   `json:"undone,omitempty"`
+	Note                     string `json:"note,omitempty"`
 }
 
 func (j *Journal) flush() error {
@@ -52,35 +62,73 @@ func (j *Journal) flush() error {
 	return fsutil.WriteFileAtomic(j.path, raw, 0o600)
 }
 
+// Installation and removal must agree on which changes still need undo.
+func readInstallJournal(l Layout) (journalFile, error) {
+	var f journalFile
+	path := l.journalFile()
+	raw, err := readRegular(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		why := fileWords(err)
+		if errors.Is(err, os.ErrInvalid) {
+			why = "it is not a regular file"
+		}
+		return f, errf(ExitFailed, "failed", "cannot read the install journal %s: %s. Restore the original regular file and retry the same command", path, why)
+	}
+	if json.Unmarshal(raw, &f) != nil || !f.validPhase() {
+		return f, errf(ExitFailed, "failed", "the install journal %s is damaged. Restore the last intact journal and rerun install before removing the node", path)
+	}
+	return f, nil
+}
+
+func (f journalFile) validPhase() bool {
+	if f.Commit < 0 || f.Commit > len(f.Records) {
+		return false
+	}
+	switch f.Phase {
+	case "open":
+		return !f.Undone
+	case "committed":
+		return !f.Undone && f.Commit == len(f.Records)
+	case "rolled_back":
+		return f.Undone
+	default:
+		return false
+	}
+}
+
 // prepareJournal rolls back an open attempt and rotates the file so the
 // next attempt starts clean. A committed or already-rolled-back file is
 // rotated and left as evidence.
 func prepareJournal(env *Env) error {
+	return prepareJournalForRestart(context.Background(), env, nil)
+}
+
+func prepareJournalForRestart(ctx context.Context, env *Env, before func() error) error {
 	l := env.layout()
 	path := l.journalFile()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
+	f, err := readInstallJournal(l)
+	if err != nil || f.Phase != "open" {
 		return err
 	}
-	var f journalFile
-	if json.Unmarshal(raw, &f) != nil || f.Phase != "open" || f.Undone {
-		return nil
+	j := &Journal{env: env, path: path, file: f, beforeRestart: before}
+	if err := j.Rollback(ctx); err != nil {
+		return errf(ExitFailed, "failed", "an earlier run stopped part way, and undoing its changes failed: %s; the install journal %s lists each change", undoCause(err), path)
 	}
-	j := &Journal{env: env, path: path, file: f}
-	if err := j.Rollback(context.Background()); err != nil {
-		return err
+	if err := rotateJournal(env, path); err != nil {
+		e := AsError(err)
+		return errf(e.Exit, e.Code, "%s; the changes of the earlier run that stopped part way were undone first", e.Msg)
 	}
-	return rotateJournal(env, path)
+	return nil
 }
 
 func rotateJournal(env *Env, path string) error {
 	stamp := env.now().UTC().Format("20060102T150405.000000000Z")
 	dest := filepath.Join(env.layout().InstallDir, "journal-"+stamp+".json")
 	if err := os.Rename(path, dest); err != nil && !os.IsNotExist(err) {
-		return err
+		return stepRefusal(err, "cannot move the install journal %s to %s", path, dest)
 	}
 	return nil
 }
@@ -113,7 +161,26 @@ func openJournal(env *Env) (*Journal, error) {
 
 func (j *Journal) record(rec Record) error {
 	j.file.Records = append(j.file.Records, rec)
-	return j.flush()
+	if err := j.flush(); err != nil {
+		return errf(ExitFailed, "failed", "cannot write the install journal %s: %s", j.path, writeWords(err))
+	}
+	return nil
+}
+
+// The agent persists its key and CSR in identity and the pending request
+// in state before contacting control. Even an error can mean control has
+// committed (§6.2). Persist just these exceptions before invoking the agent.
+func (j *Journal) protectEnrollment(l Layout) error {
+	for i := range j.file.Records {
+		r := &j.file.Records[i]
+		if (r.Action == "mkdir" || r.Action == "chmod") && (r.Path == l.IdentityDir || r.Path == l.StateDir) {
+			r.Sticky = true
+		}
+	}
+	if err := j.flush(); err != nil {
+		return stepRefusal(err, "cannot preserve enrollment state in the install journal %s", j.path)
+	}
+	return nil
 }
 
 // Seal keeps every record so far across a later rollback (§6.2).
@@ -131,24 +198,121 @@ func (j *Journal) Finish() error {
 	return j.flush()
 }
 
+// isDirOrLinkToDir reports whether an existing path can hold a directory:
+// a directory, or a symbolic link to one, such as /var on another disk.
+func isDirOrLinkToDir(st os.FileInfo, path string) bool {
+	if st.IsDir() {
+		return true
+	}
+	if st.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	target, err := os.Stat(path)
+	return err == nil && target.IsDir()
+}
+
 // Rollback undoes records after Commit, once. Missing files are ignored.
 // Paths outside the installer layout are never removed (§6.3).
 func (j *Journal) Rollback(ctx context.Context) error {
 	if j.file.Undone {
 		return nil
 	}
+	// Keep dependencies in reverse order, but a failed operation must not
+	// strand unrelated host changes (e.g. the repository key or sysctl file).
 	var first error
+	var restart []*Record
+	var blocked []string
+	var servicesBlocked, networkBlocked, reloadBlocked bool
 	for i := len(j.file.Records) - 1; i >= j.file.Commit; i-- {
-		if err := j.undo(ctx, j.file.Records[i]); err != nil && first == nil {
-			first = err
+		r := &j.file.Records[i]
+		if r.Undone {
+			continue
 		}
+		if r.Action == "stop" {
+			if r.Prev == "inactive" || r.Prev == "failed" {
+				r.Undone = true
+			} else {
+				restart = append(restart, r)
+			}
+			continue
+		}
+		if r.Action == "start" && servicesBlocked || (r.Action == "netns" || r.Action == "link") && networkBlocked || r.Action == "reload" && reloadBlocked {
+			continue
+		}
+		if r.Path != "" && slices.ContainsFunc(blocked, func(path string) bool {
+			return path == r.Path || strings.HasPrefix(path, r.Path+string(os.PathSeparator))
+		}) {
+			continue
+		}
+		if err := j.rollbackRecord(ctx, r); err != nil {
+			if first == nil {
+				first = err
+			}
+			switch r.Action {
+			case "start":
+				servicesBlocked = true
+			case "link", "netns":
+				networkBlocked = true
+			case "enable":
+				blocked = append(blocked, filepath.Join(j.env.layout().SystemdDir, r.Data))
+				reloadBlocked = true
+			case "write", "mkdir", "chmod", "symlink":
+				blocked = append(blocked, r.Path)
+				if filepath.Dir(r.Path) == j.env.layout().SystemdDir {
+					reloadBlocked = true
+				}
+			}
+			continue
+		}
+		r.Undone = true
+		// Persist a confirmed disable before deleting its unit file. After
+		// removal is-enabled may no longer have an answer.
+		if r.Action == "enable" {
+			if err := j.flush(); err != nil {
+				return stepRefusal(err, "cannot save unit rollback progress in %s, restore write access and retry install", j.path)
+			}
+		}
+	}
+	// Restart only when the prior tree, settings and unit state are intact.
+	// Persist progress before releasing the shared lock for the first start.
+	if first == nil && len(restart) > 0 {
+		first = j.flush()
+		for _, r := range restart {
+			if first != nil {
+				break
+			}
+			first = j.rollbackRecord(ctx, r)
+			if first == nil {
+				r.Undone = true
+			}
+		}
+	}
+	if first != nil {
+		j.file.Phase = "open"
+		if saveErr := j.flush(); saveErr != nil {
+			return errf(ExitFailed, "failed", "%s; cannot save rollback progress in %s: %s. Restore write access and retry install", undoCause(first), j.path, writeWords(saveErr))
+		}
+		return first
 	}
 	j.file.Undone = true
 	j.file.Phase = "rolled_back"
-	if err := j.flush(); err != nil && first == nil {
-		first = err
+	return j.flush()
+}
+
+func (j *Journal) rollbackRecord(ctx context.Context, rec *Record) error {
+	if rec.Action != "sysctl" {
+		return j.undo(ctx, *rec)
 	}
-	return first
+	if rec.Path != j.env.layout().ProcIPForward || rec.Prev != "0" {
+		return errf(ExitFailed, "failed", "rollback refused to change %s: it is not the IPv4 forwarding setting %s that install turns on", rec.Path, j.env.layout().ProcIPForward)
+	}
+	return restoreIPForward(j.env.layout(), rec.ForwardingCleanupPending, func() error {
+		rec.ForwardingCleanupPending = true
+		if err := j.flush(); err != nil {
+			return stepRefusal(err, "cannot record forwarding cleanup in %s, restore write access and retry", j.path)
+		}
+		return nil
+	})
 }
 
 func (j *Journal) undo(ctx context.Context, rec Record) error {
@@ -158,44 +322,61 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			return nil
 		}
 		if !j.env.layout().owns(rec.Path) {
-			return errf(ExitFailed, "failed", "rollback refused a path outside the installer layout")
+			return outsideRefusal("remove the directory", rec.Path)
 		}
 		if err := os.RemoveAll(rec.Path); err != nil && !os.IsNotExist(err) {
-			return err
+			return stepRefusal(err, "cannot remove the directory %s, which this run created", rec.Path)
 		}
 		return nil
 	case "chmod":
+		if rec.Sticky {
+			return nil
+		}
 		mode, err := parseMode(rec.PrevMode)
 		if err != nil {
-			return err
+			return errf(ExitFailed, "failed", "cannot put back the mode of %s: the install journal records no earlier mode it can read", rec.Path)
 		}
 		if err := os.Chmod(rec.Path, mode); err != nil && !os.IsNotExist(err) {
-			return err
+			return stepRefusal(err, "cannot put back the mode of %s to %04o", rec.Path, mode.Perm())
 		}
 		return nil
 	case "write":
+		if l := j.env.layout(); rec.Path == l.sysctlFile() {
+			present, matches, err := forwardingDropIn(l)
+			if err != nil {
+				return readRefusal(err, "check the forwarding file %s before retrying rollback", rec.Path)
+			}
+			if present && !matches {
+				return nil
+			}
+		}
 		if !j.env.layout().owns(rec.Path) {
-			return errf(ExitFailed, "failed", "rollback refused a path outside the installer layout")
+			return outsideRefusal("remove or restore", rec.Path)
 		}
 		if rec.Prev == "absent" {
 			if err := os.Remove(rec.Path); err != nil && !os.IsNotExist(err) {
-				return err
+				return stepRefusal(err, "cannot remove %s, which this run wrote", rec.Path)
 			}
 			return nil
 		}
 		if rec.Backup == "" {
 			return nil
 		}
-		return copyFile(rec.Backup, rec.Path, parseModeOr(rec.PrevMode, 0o600))
+		if err := copyFile(rec.Backup, rec.Path, parseModeOr(rec.PrevMode, 0o600)); err != nil {
+			return restoreRefusal(err, rec.Path, rec.Backup)
+		}
+		return nil
 	case "symlink":
 		if !j.env.layout().owns(rec.Path) {
-			return errf(ExitFailed, "failed", "rollback refused a path outside the installer layout")
+			return outsideRefusal("change the link", rec.Path)
 		}
 		if err := os.Remove(rec.Path); err != nil && !os.IsNotExist(err) {
-			return err
+			return stepRefusal(err, "cannot remove the link %s, which this run changed", rec.Path)
 		}
 		if rec.Prev != "" && rec.Prev != "absent" {
-			return os.Symlink(rec.Prev, rec.Path)
+			if err := os.Symlink(rec.Prev, rec.Path); err != nil {
+				return stepRefusal(err, "cannot point %s back to %s", rec.Path, rec.Prev)
+			}
 		}
 		return nil
 	case "nft-table":
@@ -203,34 +384,119 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		return nil
 	case "nft-marker-table":
 		if rec.Data != j.env.layout().markerTable() {
-			return errf(ExitFailed, "failed", "rollback refused an unknown nft table")
+			return errf(ExitFailed, "failed", "rollback refused to delete the nft table %s: it is not the installer's marker table %s", plainValue(rec.Data), j.env.layout().markerTable())
 		}
 		return removeMarker(ctx, j.env)
-	case "netns":
-		_ = j.env.run(ctx, "ip", "netns", "delete", rec.Data)
-		return nil
-	case "sysctl":
-		if rec.Path != j.env.layout().ProcIPForward || rec.Prev != "0" {
-			return errf(ExitFailed, "failed", "rollback refused an unknown kernel parameter")
+	case "netns", "link":
+		if rec.Action == "netns" && rec.Data != j.env.layout().NetnsName || rec.Action == "link" && !ifNameRE.MatchString(rec.Data) {
+			return errf(ExitFailed, "failed", "invalid network object in the install journal. Restore the correct journal before retrying install")
 		}
-		return os.WriteFile(rec.Path, []byte(rec.Prev+"\n"), 0o644)
-	case "link":
-		_ = j.env.run(ctx, "ip", "link", "delete", rec.Data)
-		return nil
-	case "start":
-		_ = j.env.services().Stop(ctx, rec.Data)
-		return nil
-	case "stop":
-		_ = j.env.services().Start(ctx, rec.Data)
-		return nil
-	case "package":
-		if rec.Data == "" {
+		if !rec.Confirmed {
+			if present, err := ipObjectPresent(ctx, j.env, rec.Action, rec.Data); err != nil || !present {
+				return err
+			}
+			return errf(ExitFailed, "failed", "creation of %s %s was not confirmed. Check its owner and move it aside before retrying install", rec.Action, rec.Data)
+		}
+		return removeIPObject(ctx, j.env, rec.Action, rec.Data)
+	case "enable":
+		if !slices.Contains(requiredUnits, rec.Data) {
+			return errf(ExitFailed, "failed", "unknown enabled unit. Restore the install journal before retrying")
+		}
+		// Legacy rollback saved progress only after removing the files.
+		// Require evidence this attempt created the unit and that it is
+		// gone. Never interpret an is-enabled error as "disabled".
+		path := filepath.Join(j.env.layout().SystemdDir, rec.Data)
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) && slices.ContainsFunc(j.file.Records[j.file.Commit:], func(r Record) bool {
+			return r.Action == "write" && r.Path == path && r.Prev == "absent"
+		}) {
 			return nil
 		}
-		return j.env.run(ctx, "apt-get", "remove", "-y", rec.Data)
+		services := j.env.services()
+		if err := services.Disable(ctx, rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot disable %s: %s. Restore systemd access and retry install", rec.Data, unitWords(err))
+		}
+		if enabled, err := services.Enabled(ctx, rec.Data); err != nil || enabled {
+			return errf(ExitFailed, "failed", "cannot confirm that %s is disabled. Check systemd and retry install", rec.Data)
+		}
+		return nil
+	case "reload":
+		if err := j.env.services().DaemonReload(ctx); err != nil {
+			return errf(ExitFailed, "failed", "cannot reload the restored units: %s. Restore systemd access and retry install", unitWords(err))
+		}
+		return nil
+	case "start":
+		services := j.env.services()
+		if rec.Data == UnitWatchdog {
+			// A repair can add protection to an already running agent. There
+			// is no agent start to undo in that case, even on a crash retry.
+			startedAgent := slices.ContainsFunc(j.file.Records[j.file.Commit:], func(r Record) bool { return r.Action == "start" && r.Data == UnitAgent })
+			if !startedAgent {
+				if state, err := services.Active(ctx, UnitAgent); err == nil && state == "active" {
+					j.keptWatchdog = true
+					return nil
+				}
+			}
+			if err := confirmAgentStopped(ctx, services); err != nil {
+				return err
+			}
+		}
+		if err := services.Stop(ctx, rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot stop %s: %s", rec.Data, unitWords(err))
+		}
+		if rec.Data == UnitAgent {
+			return confirmAgentStopped(ctx, services)
+		}
+		return nil
+	case "stop":
+		if !slices.Contains(requiredUnits, rec.Data) {
+			return errf(ExitFailed, "failed", "unknown stopped unit. Restore the install journal before retrying")
+		}
+		if err := verifyCurrentTree(ctx, j.env.layout()); err != nil {
+			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, err)
+		}
+		if j.beforeRestart != nil {
+			if err := j.beforeRestart(); err != nil {
+				return errf(ExitFailed, "failed", "cannot release the update lock before restarting %s. Check the lock and retry install", rec.Data)
+			}
+			j.beforeRestart = nil
+		}
+		if err := j.env.services().Start(ctx, rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, unitWords(err))
+		}
+		return nil
+	case "package":
+		if rec.Data != "netbird" {
+			return errf(ExitFailed, "failed", "cannot confirm package ownership. Check package history and reconcile the install journal before retrying")
+		}
+		if !rec.Confirmed {
+			present, err := netbirdPackage(ctx, j.env)
+			if err != nil || !present {
+				return err
+			}
+			return errf(ExitFailed, "failed", "netbird is installed but ownership was not confirmed. Check APT history, run apt-get remove netbird only if this install added it, then retry install")
+		}
+		if err := j.env.run(ctx, "apt-get", "remove", "-y", rec.Data); err != nil {
+			return errf(ExitFailed, "failed", "cannot remove the package %s that this run installed: %s", plainValue(rec.Data), childWords("apt-get remove "+rec.Data, "apt-get", err))
+		}
+		present, err := netbirdPackage(ctx, j.env)
+		if err != nil {
+			return err
+		}
+		if present {
+			return errf(ExitFailed, "failed", "netbird is still installed. Check apt-get remove netbird and retry install")
+		}
+		return nil
 	default:
 		return nil
 	}
+}
+
+func confirmAgentStopped(ctx context.Context, services ServiceManager) error {
+	state, err := services.Active(ctx, UnitAgent)
+	if err != nil || (state != "inactive" && state != "failed") {
+		return errf(ExitFailed, "failed", "kept %s running because %s could not be confirmed stopped", UnitWatchdog, UnitAgent)
+	}
+	return nil
 }
 
 // Chmod records the previous mode and sets mode. A matching mode is a no-op,
@@ -238,7 +504,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 func (j *Journal) Chmod(path string, mode os.FileMode) error {
 	st, err := os.Stat(path)
 	if err != nil {
-		return err
+		return readRefusal(err, "cannot read the mode of %s", path)
 	}
 	if st.Mode().Perm() == mode.Perm() {
 		return nil
@@ -250,21 +516,29 @@ func (j *Journal) Chmod(path string, mode os.FileMode) error {
 	}); err != nil {
 		return err
 	}
-	return os.Chmod(path, mode)
+	if err := os.Chmod(path, mode); err != nil {
+		return stepRefusal(err, "cannot set the mode of %s to %04o", path, mode.Perm())
+	}
+	return nil
 }
 
-// MkdirAll records every missing path, then creates it. sticky is set only
-// on VarDir and InstallDir, which rollback keeps as the evidence of the attempt.
+// MkdirAll records every missing path, then creates it. sticky is set on
+// VarDir and InstallDir, which rollback keeps as the evidence of the attempt,
+// and on a directory outside the installer layout, such as the apt sources
+// directory, which rollback never removes (§6.3).
 func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 	path = filepath.Clean(path)
 	var missing []string
 	for cur := path; ; {
-		_, err := os.Lstat(cur)
+		st, err := os.Lstat(cur)
 		if err == nil {
+			if !isDirOrLinkToDir(st, cur) {
+				return errf(ExitFailed, "failed", "cannot create the directory %s: %s is not a directory, and the installer does not replace it", path, cur)
+			}
 			break
 		}
 		if !os.IsNotExist(err) {
-			return err
+			return readRefusal(err, "cannot look at %s", cur)
 		}
 		missing = append(missing, cur)
 		parent := filepath.Dir(cur)
@@ -276,7 +550,7 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 	l := j.env.layout()
 	for i := len(missing) - 1; i >= 0; i-- {
 		p := missing[i]
-		sticky := p == l.VarDir || p == l.InstallDir
+		sticky := p == l.VarDir || p == l.InstallDir || !l.owns(p)
 		if err := j.record(Record{
 			Action: "mkdir", Path: p, Prev: "absent",
 			Mode: fmt.Sprintf("%04o", mode.Perm()), Sticky: sticky,
@@ -284,10 +558,10 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 			return err
 		}
 		if err := os.Mkdir(p, mode); err != nil && !os.IsExist(err) {
-			return err
+			return stepRefusal(err, "cannot create the directory %s", p)
 		}
 		if err := os.Chmod(p, mode); err != nil {
-			return err
+			return stepRefusal(err, "cannot set the mode of %s to %04o", p, mode.Perm())
 		}
 	}
 	return nil
@@ -304,16 +578,19 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 	backup := ""
 	if st, err := os.Lstat(path); err == nil {
 		if st.Mode()&os.ModeSymlink != 0 {
-			return errf(ExitFailed, "failed", "refusing to replace a symlink")
+			return errf(ExitFailed, "failed", "%s is a symbolic link, and the installer replaces only regular files", path)
+		}
+		if !st.Mode().IsRegular() {
+			return errf(ExitFailed, "failed", "%s is not a regular file. Move it aside before retrying install", path)
 		}
 		prev = "present"
 		prevMode = fmt.Sprintf("%04o", st.Mode().Perm())
 		backup = filepath.Join(j.env.layout().blobDir(), fmt.Sprintf("%d-%s", len(j.file.Records), filepath.Base(path)))
 		if err := copyFile(path, backup, 0o600); err != nil {
-			return err
+			return stepRefusal(err, "cannot keep a copy of %s in %s before replacing it", path, backup)
 		}
 	} else if !os.IsNotExist(err) {
-		return err
+		return readRefusal(err, "cannot look at %s", path)
 	}
 	if err := j.record(Record{
 		Action: "write", Path: path, Prev: prev, PrevMode: prevMode,
@@ -322,12 +599,15 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return stepRefusal(err, "cannot create the directory %s", filepath.Dir(path))
 	}
 	if err := write(); err != nil {
-		return err
+		return stepRefusal(err, "cannot write %s", path)
 	}
-	return os.Chmod(path, mode)
+	if err := os.Chmod(path, mode); err != nil {
+		return stepRefusal(err, "cannot set the mode of %s to %04o", path, mode.Perm())
+	}
+	return nil
 }
 
 // Symlink records the previous target, then points link at target.
@@ -337,12 +617,15 @@ func (j *Journal) Symlink(link, target string) error {
 	if t, err := os.Readlink(link); err == nil {
 		prev = t
 	} else if !os.IsNotExist(err) {
-		return err
+		return readRefusal(err, "cannot read the link %s", link)
 	}
 	if err := j.record(Record{Action: "symlink", Path: link, Prev: prev, Data: target}); err != nil {
 		return err
 	}
-	return fsutil.SwitchSymlink(link, target)
+	if err := fsutil.SwitchSymlink(link, target); err != nil {
+		return stepRefusal(err, "cannot point %s to %s", link, target)
+	}
+	return nil
 }
 
 func (j *Journal) Note(action, path, data, note string) error {
@@ -350,7 +633,7 @@ func (j *Journal) Note(action, path, data, note string) error {
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {
-	in, err := os.Open(src)
+	in, err := openRegular(src)
 	if err != nil {
 		return err
 	}
@@ -358,7 +641,10 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	if st, err := os.Lstat(dst); err == nil && !st.Mode().IsRegular() {
+		return os.ErrInvalid
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, mode)
 	if err != nil {
 		return err
 	}
@@ -387,4 +673,33 @@ func parseModeOr(s string, def os.FileMode) os.FileMode {
 		return def
 	}
 	return m
+}
+
+// outsideRefusal says that rollback left path alone because it lies outside
+// the installer's own paths, which rollback never changes (§6.3).
+func outsideRefusal(what, path string) error {
+	return errf(ExitFailed, "failed", "rollback refused to %s %s: it is outside the installer layout", what, path)
+}
+
+// restoreRefusal says why rollback could not put back the earlier file at
+// path from the copy it kept: the copy could not be read, or the file could
+// not be written.
+func restoreRefusal(err error, path, backup string) error {
+	var pe *fs.PathError
+	// The regular-file check can fail before the backup is opened.
+	if errors.As(err, &pe) && pe.Path == backup {
+		return errf(ExitFailed, "failed", "cannot put back the earlier %s: its copy %s could not be read: %s", path, backup, fileWords(err))
+	}
+	return stepRefusal(err, "cannot put back the earlier %s from its copy %s", path, backup)
+}
+
+// A recorded intent is not proof of creation. Persist confirmation only
+// after verifying the created object or installed package.
+func (j *Journal) confirmCreation() error {
+	rec := &j.file.Records[len(j.file.Records)-1]
+	rec.Confirmed = true
+	if err := j.flush(); err != nil {
+		return stepRefusal(err, "cannot record creation of %s %s, check the journal before retrying install", rec.Action, rec.Data)
+	}
+	return nil
 }

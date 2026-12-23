@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"os/exec"
 	"os/signal"
 	"sync"
 	"sync/atomic"
@@ -190,8 +191,11 @@ type Engine struct {
 	recovered            bool
 	recoverMu            sync.Mutex // serializes child start with Close
 	recoverJob           *recoveryJob
+	runRecovery          func(context.Context, *exec.Cmd) error // nil uses cmd.Run
 	recoverClosed        bool
 	recoverRetryAt       time.Duration
+	recoverRequestAt     time.Duration
+	recoverRequestLogged bool
 	latchBlocked         bool
 	outboxFull           bool
 	meterFailed          bool
@@ -236,6 +240,7 @@ type Engine struct {
 	healthSig   string
 	// probeChallenge records the issuance already installed by this process.
 	probeChallenge  *healthattest.Challenge
+	candidateProbe  *candidateProbe
 	probeCleanup    *probeCleanup
 	probedChallenge *healthattest.Challenge
 	// desiredSynced is set when a verified document was loaded, or when this
@@ -280,17 +285,21 @@ func Start(opt Options) (*Engine, error) {
 	}
 	boot, err := watchdog.ReadBootID(opt.Config.BootIDFile)
 	if err != nil {
-		return nil, err
+		path := opt.Config.BootIDFile
+		if path == "" {
+			path = watchdog.KernelBootIDPath
+		}
+		return nil, startFailed(StartBootID, path, err)
 	}
 	trust := opt.Trust
 	if trust == nil {
 		raw, err := os.ReadFile(opt.Config.TrustBundle)
 		if err != nil {
-			return nil, err
+			return nil, startFailed(StartTrustBundle, opt.Config.TrustBundle, err)
 		}
 		trust, err = envelope.ParseNodeTrustStoreJSON(raw)
 		if err != nil {
-			return nil, err
+			return nil, startFailed(StartTrustBundle, opt.Config.TrustBundle, err)
 		}
 	}
 	ownStore := false
@@ -298,7 +307,7 @@ func Start(opt Options) (*Engine, error) {
 	if store == nil {
 		store, err = agentstore.Open(opt.Config.DBPath())
 		if err != nil {
-			return nil, err
+			return nil, startFailed(StartDatabase, opt.Config.DBPath(), err)
 		}
 		ownStore = true
 	}
@@ -313,11 +322,11 @@ func Start(opt Options) (*Engine, error) {
 		pem, err := os.ReadFile(opt.Config.ServerCAFile)
 		if err != nil {
 			_ = e.Close()
-			return nil, err
+			return nil, startFailed(StartServerCA, opt.Config.ServerCAFile, err)
 		}
 		if !pool.AppendCertsFromPEM(pem) {
 			_ = e.Close()
-			return nil, errors.New("agent: server CA is empty")
+			return nil, startFailed(StartServerCA, opt.Config.ServerCAFile, ErrServerCAEmpty)
 		}
 		client, err := controlclient.New(controlclient.Config{
 			BaseURL:              opt.Config.ControlURL,
@@ -326,13 +335,13 @@ func Start(opt Options) (*Engine, error) {
 		})
 		if err != nil {
 			_ = e.Close()
-			return nil, err
+			return nil, startFailed(StartControlURL, "", err)
 		}
 		e.client = client
 	}
 	if err := e.loadIdentity(context.Background()); err != nil {
 		_ = e.Close()
-		return nil, err
+		return nil, startFailed(StartIdentity, opt.Config.DBPath(), err)
 	}
 	executable, err := os.Executable()
 	if err == nil {
@@ -340,7 +349,7 @@ func Start(opt Options) (*Engine, error) {
 	}
 	if err != nil {
 		_ = e.Close()
-		return nil, errActiveRelease
+		return nil, startFailed(StartRelease, opt.Config.CurrentReleasePath, errActiveRelease)
 	}
 	if !e.dnsPinned {
 		e.reloadResolvers()
@@ -1003,7 +1012,7 @@ func (e *Engine) input() Input {
 
 func (e *Engine) refreshProbe(ctx context.Context) {
 	e.prepareProbe(ctx)
-	e.withProbeException(ctx, func() {
+	e.withProbeException(ctx, func(probeCtx context.Context) {
 		p := e.prober
 		if p == nil {
 			nb := newNetbirdProber(e.cfg)
@@ -1012,7 +1021,7 @@ func (e *Engine) refreshProbe(ctx context.Context) {
 		published := e.desired != nil && e.desired.PublicationIntent == api.PublicationIntentPublished
 		targets, timeout, source, bad := egressTargets(e.desired, e.desiredOK, e.cfg.EgressProbeTarget)
 		e.probeSource = probeSourceDetail(source, bad)
-		e.lastProbe = p.Probe(localWorkContext(ctx), ProbeRequest{
+		e.lastProbe = p.Probe(probeCtx, ProbeRequest{
 			Published: published,
 			Targets:   targets,
 			Timeout:   timeout,

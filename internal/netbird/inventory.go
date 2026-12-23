@@ -50,6 +50,24 @@ type Inventory struct {
 	Routes     []InventoryRoute
 }
 
+// ReadRoutes reads only the account's routes. A null response or a route
+// without an ID cannot confirm absence during revocation.
+func (c *Client) ReadRoutes(ctx context.Context) ([]InventoryRoute, error) {
+	var routes []InventoryRoute
+	if err := c.call(ctx, http.MethodGet, endpoint("routes", ""), nil, &routes); err != nil {
+		return nil, err
+	}
+	if routes == nil {
+		return nil, failure(Unconfirmed)
+	}
+	for _, route := range routes {
+		if !valid(route.ID) {
+			return nil, failure(Unconfirmed)
+		}
+	}
+	return routes, nil
+}
+
 // ReadInventory lists the account's peers, with their groups and times, and its
 // routes. It only reads: it takes no adapter lock and touches no binding.
 func (c *Client) ReadInventory(ctx context.Context) (Inventory, error) {

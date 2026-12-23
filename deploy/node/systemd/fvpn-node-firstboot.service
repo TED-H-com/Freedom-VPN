@@ -2,8 +2,9 @@
 Description=Freedom VPN first-boot enrollment
 # A prepared image has no identity (§6.3, ENR03). The token file is placed
 # by the operator at first boot and is not in the image.
-ConditionPathExists=/var/lib/vpn-node/firstboot.token
-ConditionPathExists=!/var/lib/vpn-node/identity/node.json
+# After enrollment consumes the token, retry until the services are active.
+ConditionPathExists=|/var/lib/vpn-node/firstboot.token
+ConditionPathExists=|/var/lib/vpn-node/firstboot.pending
 After=network-online.target
 # Firstboot starts the member units synchronously after enrollment.
 # Do not order this oneshot before those jobs: that would deadlock its start.

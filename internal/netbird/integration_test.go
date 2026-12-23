@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -32,13 +33,98 @@ func (l *loseWrite) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	return resp, e
 }
+
+func checkLabTarget(state, api, token string) error {
+	port := os.Getenv("FVPN_NB_API_PORT")
+	if port == "" {
+		port = "18080"
+	}
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 || api != "http://127.0.0.1:"+port+"/api" {
+		return errors.New("TEST ONLY: FVPN_NETBIRD_API_URL must use the lab loopback address and FVPN_NB_API_PORT")
+	}
+	path, err := filepath.Abs(token)
+	if err != nil || path != filepath.Join(state, "adapter-token") {
+		return errors.New("TEST ONLY: FVPN_NETBIRD_TOKEN_FILE must be the dev stack's .state/adapter-token")
+	}
+	// The recording pass writes under this tree as well.
+	if real, err := filepath.EvalSymlinks(state); err != nil || real != state {
+		return errors.New("TEST ONLY: FVPN_NETBIRD_TOKEN_FILE requires prepared local NetBird state")
+	}
+	if err := filepath.WalkDir(state, func(_ string, entry os.DirEntry, err error) error {
+		if err != nil || entry.Type()&os.ModeSymlink != 0 {
+			return errors.New("TEST ONLY: FVPN_NETBIRD_TOKEN_FILE requires NetBird state without symlinks")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	prefix, err := os.ReadFile(filepath.Join(state, "prefix"))
+	if err != nil || !strings.HasPrefix(string(prefix), "fvpn-") || strings.TrimSpace(string(prefix)) != os.Getenv("FVPN_NB_PREFIX") {
+		return errors.New("TEST ONLY: FVPN_NB_PREFIX must match the prepared stack")
+	}
+	var config struct {
+		Server struct{ ExposedAddress string }
+	}
+	raw, err := os.ReadFile(filepath.Join(state, "config.yaml"))
+	if err != nil || json.Unmarshal(raw, &config) != nil || config.Server.ExposedAddress != "http://netbird.example.invalid:"+port {
+		return errors.New("TEST ONLY: FVPN_NB_API_PORT must match the prepared stack")
+	}
+	return nil
+}
+
+func TestAT08_LabTargetRejectsForeignCredentials(t *testing.T) {
+	t.Setenv("FVPN_NB_API_PORT", "18080")
+	t.Setenv("FVPN_NB_PREFIX", "fvpn-lab")
+	dir := t.TempDir()
+	token := filepath.Join(dir, "adapter-token")
+	api := "http://127.0.0.1:18080/api"
+	for name, data := range map[string]string{"prefix": "fvpn-lab", "adapter-token": "", "config.yaml": `{"server":{"exposedAddress":"http://netbird.example.invalid:18080"}}`} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := checkLabTarget(dir, api, token); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ url, file, setting string }{
+		{"https://example.invalid/api", token, "FVPN_NETBIRD_API_URL"},
+		{api, filepath.Join(dir, "other"), "FVPN_NETBIRD_TOKEN_FILE"},
+	} {
+		if err := checkLabTarget(dir, tc.url, tc.file); err == nil || !strings.Contains(err.Error(), tc.setting) {
+			t.Fatalf("expected %s refusal, got %v", tc.setting, err)
+		}
+	}
+	link := filepath.Join(dir, "recordings")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLabTarget(dir, api, token); err == nil {
+		t.Fatal("accepted redirected recordings")
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FVPN_NB_PREFIX", "fvpn-other")
+	if err := checkLabTarget(dir, api, token); err == nil || !strings.Contains(err.Error(), "FVPN_NB_PREFIX") {
+		t.Fatalf("wrong stack: %v", err)
+	}
+}
+
 func liveClient(t *testing.T, transport http.RoundTripper) *Client {
 	t.Helper()
 	u, token := os.Getenv("FVPN_NETBIRD_API_URL"), os.Getenv("FVPN_NETBIRD_TOKEN_FILE")
 	if u == "" || token == "" {
 		t.Skip("netbird_integration requires FVPN_NETBIRD_API_URL and FVPN_NETBIRD_TOKEN_FILE")
 	}
-	c, e := New(Config{BaseURL: u, DeploymentID: "TEST-ONLY-dev", Token: TokenFile(token), Bindings: NewMemoryBindingStore(), HTTPClient: &http.Client{Transport: transport}, ReadRetries: 2, AllowInsecureHTTP: true})
+	state, err := filepath.Abs("../../deploy/dev/netbird/.state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLabTarget(state, u, token); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("TEST ONLY: using the prepared local NetBird stack")
+	c, e := New(Config{BaseURL: u, DeploymentID: "TEST-ONLY-dev", Token: TokenFile(filepath.Join(state, "adapter-token")), Bindings: NewMemoryBindingStore(), HTTPClient: &http.Client{Transport: transport}, ReadRetries: 2, AllowInsecureHTTP: true})
 	if e != nil {
 		t.Fatal(e)
 	}

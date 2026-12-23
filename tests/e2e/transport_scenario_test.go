@@ -97,7 +97,8 @@ func (r *runner) forcedRelay(ctx context.Context) {
 		note("blocker", "counted member admission is the prerequisite")
 		return
 	}
-	if !r.countedFlow(ctx, note) {
+	if outcome := r.countedFlow(ctx, note); outcome != flowPassed {
+		rec.Status = outcome.status()
 		note("owner", "member forwarding before relay fault")
 		return
 	}
@@ -160,7 +161,8 @@ func (r *runner) exitDNS(ctx context.Context) {
 		return
 	}
 	s := &Stack{lab: r.lab}
-	if !r.countedFlow(ctx, note) {
+	if outcome := r.countedFlow(ctx, note); outcome != flowPassed {
+		rec.Status = outcome.status()
 		note("owner", "member forwarding before DNS query")
 		return
 	}

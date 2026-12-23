@@ -34,6 +34,7 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/node/internal/fakecontrol"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 	"github.com/TED-H-com/Freedom-VPN/pkg/envelope"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
@@ -45,7 +46,15 @@ func main() {
 	extra := flag.String("extra-token-file", "", "file containing a second enrollment token")
 	health := flag.Bool("upgrade-health", false, "TEST ONLY signed unpublished health fixture with a real TCP listener")
 	receipt := flag.String("upgrade-receipt", "", "TEST ONLY read a job's sealed receipt without changing the journal")
+	stream := flag.String("usage-stream", "", "TEST ONLY fingerprint the active or retired usage stream for an incarnation")
 	flag.Parse()
+	if *stream != "" {
+		if err := readUsageStream(*stream); err != nil {
+			fmt.Fprintln(os.Stderr, "fvpn-w5-control: usage stream read failed")
+			os.Exit(1)
+		}
+		return
+	}
 	if *receipt != "" {
 		if err := readUpgradeReceipt(*receipt); err != nil {
 			fmt.Fprintln(os.Stderr, "fvpn-w5-control: receipt read failed")
@@ -62,6 +71,63 @@ func main() {
 	}
 	fmt.Fprintln(os.Stderr, "fvpn-w5-control: failed")
 	os.Exit(1)
+}
+
+// D-105. Adoption moves the original events and watermarks into retired
+// tables in the same WAL database. Return per-sequence fingerprints and
+// the ACK from one snapshot so an upload can advance it between reads.
+func readUsageStream(origin string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	db, err := sql.Open("sqlite", "file:/var/lib/vpn-node/state/usage.db?mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(50)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var node, current string
+	if err := tx.QueryRowContext(ctx, "SELECT node_id, incarnation_id FROM meta WHERE id=1").Scan(&node, &current); err != nil {
+		return err
+	}
+	head := "SELECT incarnation_id, next_seq-1, acked_through FROM meta WHERE incarnation_id=?"
+	events := "SELECT seq, payload_sha256, payload FROM events ORDER BY seq"
+	var args []any
+	if current != origin {
+		head = "SELECT incarnation_id, last_seq, acked_through FROM retired_streams WHERE incarnation_id=?"
+		events = "SELECT seq, payload_sha256, payload FROM retired_events WHERE incarnation_id=? ORDER BY seq"
+		args = []any{origin}
+	}
+	var recorded string
+	var last, ack decstr.U64
+	if err := tx.QueryRowContext(ctx, head, origin).Scan(&recorded, &last, &ack); err != nil {
+		return err
+	}
+	fingerprints := make(map[decstr.U64]string)
+	rows, err := tx.QueryContext(ctx, events, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var seq decstr.U64
+		var hash string
+		var payload []byte
+		if err := rows.Scan(&seq, &hash, &payload); err != nil {
+			return err
+		}
+		fingerprints[seq] = fmt.Sprintf("%s:%x", hash, sha256.Sum256(payload))
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{
+		"node": node, "current": current, "origin": recorded,
+		"last": last, "ack": ack, "events": fingerprints,
+	})
 }
 
 // Read the live WAL through SQLite, never an incoherent copy or a writable
@@ -94,25 +160,16 @@ func serveUpgrade(dir, tokenFile, extraFile string) error {
 		return err
 	}
 	defer srv.Close()
-	resultURL, serverCA, closeReporting, err := reportingControl(dir, srv)
+	token, err := readTokenFile(tokenFile)
+	if err != nil {
+		return err
+	}
+	srv.AddToken(token)
+	resultURL, serverCA, closeReporting, err := reportingControl(dir, srv, extraFile)
 	if err != nil {
 		return err
 	}
 	defer closeReporting()
-	for _, path := range []string{tokenFile, extraFile} {
-		if path == "" {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		token := strings.TrimSpace(string(raw))
-		if token == "" || strings.ContainsAny(token, "\r\n") {
-			return fmt.Errorf("token file is empty")
-		}
-		srv.AddToken(token)
-	}
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -136,13 +193,6 @@ func serveUpgrade(dir, tokenFile, extraFile string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /stop-probe", func(w http.ResponseWriter, _ *http.Request) {
 		_ = probe.Close()
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("POST /revoke", func(w http.ResponseWriter, _ *http.Request) {
-		srv.Revoke()
-		// The shared fixture has a single bootstrap-consumption slot. Supply
-		// the next identity's TEST ONLY credential for controlled reenrollment.
-		srv.SetBootstrap("ready")
 		w.WriteHeader(http.StatusNoContent)
 	})
 	admin, err := net.Listen("tcp", "127.0.0.1:0")
@@ -174,6 +224,7 @@ type issued struct {
 
 type server struct {
 	mu     sync.Mutex
+	nodeID uuid.UUID // Both tokens belong to one node, each with its own incarnation.
 	caPEM  []byte
 	caCert *x509.Certificate
 	caKey  *ecdsa.PrivateKey
@@ -258,7 +309,7 @@ func serve(dir, tokenFile, extraFile string) error {
 	if err != nil {
 		return err
 	}
-	s := &server{caPEM: caPEM, caCert: caCert, caKey: caKey, serial: 10, tokens: tokens}
+	s := &server{nodeID: uuid.Must(uuid.NewV7()), caPEM: caPEM, caCert: caCert, caKey: caKey, serial: 10, tokens: tokens}
 	httpSrv := &http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = httpSrv.Serve(ln) }()
 	url := "https://" + ln.Addr().String()
@@ -278,14 +329,22 @@ func serve(dir, tokenFile, extraFile string) error {
 	select {}
 }
 
-func addTokenFile(dst map[string]*issued, path string) error {
+func readTokenFile(path string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	token := strings.TrimSpace(string(raw))
 	if token == "" || strings.ContainsAny(token, "\r\n") {
-		return fmt.Errorf("token file is empty")
+		return "", fmt.Errorf("invalid token file")
+	}
+	return token, nil
+}
+
+func addTokenFile(dst map[string]*issued, path string) error {
+	token, err := readTokenFile(path)
+	if err != nil {
+		return err
 	}
 	sum := sha256.Sum256([]byte(token))
 	dst[hex.EncodeToString(sum[:])] = nil
@@ -407,7 +466,6 @@ func (s *server) bootstrap(w http.ResponseWriter, r *http.Request) {
 func (s *server) issue(pub *ecdsa.PublicKey, inc uuid.UUID) (api.EnrollResponse, error) {
 	s.serial++
 	serial := big.NewInt(s.serial)
-	node := uuid.Must(uuid.NewV7())
 	nb := time.Now().Add(-time.Minute)
 	na := time.Now().Add(24 * time.Hour)
 	tmpl := &x509.Certificate{
@@ -429,7 +487,7 @@ func (s *server) issue(pub *ecdsa.PublicKey, inc uuid.UUID) (api.EnrollResponse,
 		CertificateSerial:   hex.EncodeToString(serial.Bytes()),
 		LifecycleState:      api.LifecycleStateRegistered,
 		Next:                api.EnrollResponseNextApiv1agentdesiredState,
-		NodeId:              node,
+		NodeId:              s.nodeID,
 		NodeIncarnationId:   inc,
 		PublicationIntent:   api.PublicationIntentPublished,
 	}, nil

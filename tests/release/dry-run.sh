@@ -7,6 +7,7 @@
 #
 # Run from a clean checkout: make release-dryrun
 set -euo pipefail
+echo 'TEST ONLY release dry run. All signing keys and artifacts are temporary.' >&2
 
 GO=${GO:-go}
 export CGO_ENABLED=0 GOTOOLCHAIN=local GOWORK=off GOFLAGS=
@@ -18,7 +19,8 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/fvpn-release-dryrun.XXXXXX")
+mkdir -p .agent/tmp
+work=$(mktemp -d "$PWD/.agent/tmp/fvpn-release-dryrun.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 rev=$(git rev-parse HEAD)
@@ -116,4 +118,4 @@ JSON
 "$release" verify -envelope "$work/manifest.envelope.json" -trust "$work/release-trust.json" -at "$created" \
   -artifact amd64="$work/node-ubuntu2404-amd64.tar.zst" \
   -artifact arm64="$work/node-ubuntu2404-arm64.tar.zst"
-echo "release dry run passed for $rev"
+echo "TEST ONLY release dry run passed for $rev. Nothing was published or changed in production."

@@ -31,14 +31,13 @@ import type {
   PolicyMode,
   PolicyRevisionCreate,
   SubscriptionSummary,
-  ThreatFeedPayload,
   UpdateBatchDetail,
   UpdateHealth,
   UpdateResult,
   UpdateTarget,
 } from './types';
-import { en } from '../i18n/en';
-import { zhTW, type TranslationKey } from '../i18n/zh-TW';
+import shared from 'virtual:portal-shared';
+import type { TranslationKey } from '../i18n/zh-TW';
 import { formatLocaleWithUtc } from '../lib/datetime';
 
 export function buildOperationStepViewModel(step: OperationStep): OperationStep & {
@@ -207,6 +206,30 @@ export function deriveNodeSummaryPhrase(
   return 'online_published_not_serviceable';
 }
 
+/** Kinds of nodes the overview counts as needing attention. */
+export const NODE_ATTENTIONS = ['safety', 'setup'] as const;
+export type NodeAttention = (typeof NODE_ATTENTIONS)[number];
+
+/**
+ * Whether a node needs the given kind of attention. The overview counts nodes
+ * with this test and its cards open the node list filtered by the same test,
+ * so a card's count and the list it opens always agree.
+ */
+export function nodeNeedsAttention(
+  node: NodeListResponse['items'][number],
+  attention: NodeAttention,
+): boolean {
+  if (attention === 'safety') {
+    return node.safety_status === 'failed' || node.safety_status === 'expired';
+  }
+  return (
+    node.lifecycle_state === 'enrolling' ||
+    node.provisioning_state === 'pending' ||
+    node.provisioning_state === 'applying' ||
+    node.provisioning_state === 'failed'
+  );
+}
+
 export interface AdminOverviewViewModel {
   as_of: string | null;
   available_exits_count: number;
@@ -247,8 +270,12 @@ export function buildAdminOverviewViewModel(
     ? latestBatch.counts.failed +
       latestBatch.counts.rolled_back +
       latestBatch.counts.waiting_online
-    : nodeItems.filter(
+    : // Without a batch, count the nodes an update reaches that are not on
+      // their desired release; a revoked or retired node gets no update.
+      nodeItems.filter(
         (n) =>
+          n.lifecycle_state !== 'revoked' &&
+          n.lifecycle_state !== 'retired' &&
           Boolean(n.releases.desired_release_id) &&
           n.releases.current_release_id !== n.releases.desired_release_id,
       ).length;
@@ -260,16 +287,9 @@ export function buildAdminOverviewViewModel(
     control_online_count: nodeItems.filter((n) => n.control_status === 'online').length,
     control_stale_count: nodeItems.filter((n) => n.control_status === 'stale').length,
     control_offline_count: nodeItems.filter((n) => n.control_status === 'offline').length,
-    safety_failed_nodes: nodeItems.filter(
-      (n) => n.safety_status === 'failed' || n.safety_status === 'expired',
-    ).length,
-    enrollments_pending_or_failed: nodeItems.filter(
-      (n) =>
-        n.lifecycle_state === 'enrolling' ||
-        n.provisioning_state === 'pending' ||
-        n.provisioning_state === 'applying' ||
-        n.provisioning_state === 'failed',
-    ).length,
+    safety_failed_nodes: nodeItems.filter((n) => nodeNeedsAttention(n, 'safety')).length,
+    enrollments_pending_or_failed: nodeItems.filter((n) => nodeNeedsAttention(n, 'setup'))
+      .length,
     update_attention_nodes: batchAttention,
     active_members_count: memberItems.filter(
       (m) =>
@@ -402,15 +422,6 @@ export function buildFairUseRevisionCreate(
   };
 }
 
-export interface DnsThreatFeedViewModel {
-  feed_id: string;
-  name: string;
-  category: string;
-  license_summary: string;
-  enabled: boolean;
-  last_updated_at: string;
-}
-
 /** One revision of the rule set that the page can make active. */
 export interface DnsRuleSetTarget {
   revision_id: string;
@@ -429,13 +440,13 @@ export interface DnsPolicyViewModel {
   rollback_target: DnsRuleSetTarget | null;
   // The number of the rule set's newest revision, or null when it has none.
   desired_revision: string | null;
-  // The rules of the active revision: what the resolvers use now.
+  // Editable rule set's active revision. The profile may pin another revision.
   rules: DomainRule[];
   // The rules of the newest revision when it is waiting to be published, or
   // null. A new rule goes on top of these, so rules added one after another
   // all stay in the next revision.
   pending_rules: DomainRule[] | null;
-  threat_feeds: DnsThreatFeedViewModel[];
+  threat_feeds: PolicyDefinition[];
   // The DNS profile the page's rules target: the profile's own code, or null
   // when there is no profile yet, so a new rule applies to every profile.
   profile_code: string | null;
@@ -481,29 +492,13 @@ export function buildDnsPolicyViewModel(
   policies: PolicyDefinitionListResponse,
 ): DnsPolicyViewModel {
   const ruleSetDef = policies.items.find((d) => d.type === 'domain_rule_set');
-  const activeRuleRev = ruleSetDef?.active_revision ?? ruleSetDef?.latest_revision;
+  const activeRuleRev = ruleSetDef?.active_revision;
   const rules: DomainRule[] =
     activeRuleRev && activeRuleRev.type === 'domain_rule_set'
       ? (activeRuleRev.payload as DomainRuleSetPayload).rules
       : [];
 
   const feedDefs = policies.items.filter((d) => d.type === 'threat_feed');
-  const threatFeeds: DnsThreatFeedViewModel[] = feedDefs.flatMap((fd) => {
-    const rev = fd.active_revision ?? fd.latest_revision;
-    if (!rev || rev.type !== 'threat_feed') return [];
-    const payload = rev.payload as ThreatFeedPayload;
-    return [
-      {
-        feed_id: fd.definition_id,
-        name: `${payload.provider} (${payload.feed_code})`,
-        category: payload.categories.join(', '),
-        license_summary: `${payload.license_name} — ${payload.commercial_use_basis}`,
-        enabled: Boolean(fd.active_revision_id),
-        last_updated_at: fd.updated_at,
-      },
-    ];
-  });
-
   const dnsProfileDef = policies.items.find((d) => d.type === 'dns_profile');
   const dnsProfileRev = dnsProfileDef?.active_revision ?? dnsProfileDef?.latest_revision;
   const { publish, rollback } = ruleSetDef
@@ -530,7 +525,7 @@ export function buildDnsPolicyViewModel(
       ruleSetDef?.latest_revision?.revision ?? activeRuleRev?.revision ?? null,
     rules,
     pending_rules: pendingRules,
-    threat_feeds: threatFeeds,
+    threat_feeds: feedDefs,
     profile_code: profileCode,
   };
 }
@@ -658,7 +653,7 @@ export function deriveMemberServiceReason(
   self: MemberSelf,
   locale: 'zh-TW' | 'en',
 ): string {
-  const dict = locale === 'zh-TW' ? zhTW : en;
+  const dict = shared[locale];
   const view = deriveMemberServiceState(self);
   // §9.2: billing facts can survive a full refund with no effective service end.
   // Every date named by a sentence must be supplied; never borrow another field.
@@ -667,7 +662,7 @@ export function deriveMemberServiceReason(
   )
     ? view.datedReason.key
     : view.reason;
-  return dict[reason]
+  return (dict[reason] ?? reason)
     .replaceAll(
       '{end}',
       formatLocaleWithUtc(self.entitlement.effective_service_end, locale),
@@ -782,43 +777,4 @@ export function getNodeUsageOutboxState(node: NodeDetail): NodeUsageOutboxViewSt
     return { state: 'null' };
   }
   return { state: 'object', usageOutbox: node.usage_outbox };
-}
-
-/**
- * Computes a relative age string for `oldest_unacked_at` measured against `observed_at`
- * (D-077, SECOPS-19). Returns `'—'` when `oldest_unacked_at` is null/absent or timestamps are invalid.
- */
-export function formatRelativeAgeFromObservedAt(
-  oldestUnackedAt: string | null | undefined,
-  observedAt: string | null | undefined,
-  locale: 'zh-TW' | 'en',
-): string {
-  if (!oldestUnackedAt || !observedAt) {
-    return '—';
-  }
-  const oldestMs = Date.parse(oldestUnackedAt);
-  const observedMs = Date.parse(observedAt);
-  if (Number.isNaN(oldestMs) || Number.isNaN(observedMs)) {
-    return '—';
-  }
-  const totalSeconds = Math.max(0, Math.floor((observedMs - oldestMs) / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (locale === 'zh-TW') {
-    if (hours > 0) {
-      return `${hours} 小時 ${minutes} 分 ${seconds} 秒`;
-    }
-    if (minutes > 0) {
-      return `${minutes} 分 ${seconds} 秒`;
-    }
-    return `${seconds} 秒`;
-  }
-  if (hours > 0) {
-    return `${hours}h ${minutes}m ${seconds}s`;
-  }
-  if (minutes > 0) {
-    return `${minutes}m ${seconds}s`;
-  }
-  return `${seconds}s`;
 }

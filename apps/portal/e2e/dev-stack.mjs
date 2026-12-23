@@ -35,6 +35,7 @@ import {
 import { createServingLeaseSession, observationDue } from './serving-lease.mjs';
 import { createAppliedStateFixture } from './applied-state.mjs';
 import { publicationGateDiagnostics as pendingPublicationGates } from './publication-diagnostics.mjs';
+import { readFrontSite, resolveFront } from './front-site.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,6 +44,19 @@ const REPO_ROOT = path.resolve(PORTAL_DIR, '../..');
 
 const PORTAL_PORT = Number(process.env.PORTAL_DEV_PORT || 4173);
 const ADMIN_DSN = process.env.FVPN_TEST_DATABASE_URL;
+
+console.error('TEST ONLY: local portal with simulated sign-in and payments.');
+// config.Load applies FVPN_* overrides after reading our disposable files.
+// Refuse inherited paths before connecting, even for the offline checks.
+for (const name of Object.keys(process.env)) {
+  if (/^FVPN_.*_FILE$/.test(name) || name === 'FVPN_DATABASE_URL') {
+    console.error(`TEST ONLY: unset ${name} before starting the portal dev stack.`);
+    process.exit(1);
+  }
+}
+const serviceEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('FVPN_')),
+);
 
 if (!ADMIN_DSN) {
   console.error('ERROR: FVPN_TEST_DATABASE_URL must be set to an admin PostgreSQL DSN.');
@@ -144,7 +158,13 @@ function getFreePort() {
 }
 
 function replaceDbName(dsn, newDbName) {
+  if (!URL.canParse(dsn) || !/^postgres(ql)?:\/\//.test(dsn)) {
+    throw new Error('FVPN_TEST_DATABASE_URL must be a PostgreSQL URL');
+  }
   const u = new URL(dsn);
+  if (u.searchParams.has('dbname') || u.searchParams.has('database')) {
+    throw new Error('FVPN_TEST_DATABASE_URL must not override the disposable database');
+  }
   u.pathname = `/${newDbName}`;
   return u.toString();
 }
@@ -2886,9 +2906,13 @@ const MIME_TYPES = {
 };
 
 async function main() {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fvpn-w3-portal-live-'));
   const dbName = `fvpn_w3_portal_live_${process.pid}_${crypto.randomBytes(4).toString('hex')}`;
   const testDbDsn = replaceDbName(ADMIN_DSN, dbName);
+  const notice = fs.readFileSync(
+    path.join(REPO_ROOT, 'deploy/devstack/portal-notice.html'),
+    'utf8',
+  );
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fvpn-w3-portal-live-'));
 
   let controlProc = null;
   let workerProc = null;
@@ -3232,6 +3256,7 @@ async function main() {
         }
         for (const [command, ...args] of commands) {
           const check = execFileSync(command, args, {
+            env: serviceEnv,
             encoding: 'utf8',
             timeout: 10000,
           });
@@ -3248,7 +3273,7 @@ async function main() {
     });
 
     const childEnv = {
-      ...process.env,
+      ...serviceEnv,
       SSL_CERT_FILE: certs.caCertPath,
       HTTPS_PROXY: `http://127.0.0.1:${proxyPort}`,
       NO_PROXY: '127.0.0.1,localhost',
@@ -3523,6 +3548,7 @@ async function main() {
     let currentInteractiveRole = 'member';
     let memberSelectionGeneration = 0;
 
+    const frontSite = readFrontSite();
     const portalServer = http.createServer(async (req, res) => {
       try {
         const reqUrl = new URL(req.url || '/', portalBaseUrl);
@@ -4115,20 +4141,43 @@ async function main() {
           currentInteractiveRole = 'member';
         }
 
-        let filePath = path.join(
-          distDir,
-          reqUrl.pathname === '/' ? 'index.html' : reqUrl.pathname,
-        );
-        if (
-          !filePath.startsWith(distDir) ||
-          !fs.existsSync(filePath) ||
-          fs.statSync(filePath).isDirectory()
-        ) {
-          filePath = path.join(distDir, 'index.html');
+        // Portal paths are answered the way the production front's server
+        // block answers them: the same file or fallback, the same status and
+        // the same headers, so the live suite runs under production rules.
+        const answer = resolveFront(frontSite, reqUrl.pathname, (uri) => {
+          const filePath = path.join(distDir, uri);
+          if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
+            return { file: false, dir: false };
+          }
+          const stat = fs.statSync(filePath, { throwIfNoEntry: false });
+          return { file: Boolean(stat?.isFile()), dir: Boolean(stat?.isDirectory()) };
+        });
+        if (answer.proxied) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not found');
+          return;
         }
-        const ext = path.extname(filePath);
-        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-        res.writeHead(200, { 'Content-Type': contentType });
+        if (answer.file === undefined) {
+          res.writeHead(answer.status, {
+            ...Object.fromEntries(answer.headers),
+            'Content-Type': 'text/plain',
+          });
+          res.end('Not found');
+          return;
+        }
+        const filePath = path.join(distDir, answer.file);
+        const contentType =
+          MIME_TYPES[path.extname(filePath)] || 'application/octet-stream';
+        res.writeHead(answer.status, {
+          ...Object.fromEntries(answer.headers),
+          'Content-Type': contentType,
+        });
+        if (path.basename(filePath) === 'index.html') {
+          // Label the lab response only. Never edit the release archive.
+          const html = fs.readFileSync(filePath, 'utf8');
+          res.end(html.replace('<body>', '<body>' + notice));
+          return;
+        }
         fs.createReadStream(filePath).pipe(res);
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });

@@ -86,7 +86,8 @@ func nodeJobs(r *httpwire.Runtime, nb *netbird.Client, fetch releases.Fetcher, a
 	})
 	jobs.Register(desiredstate.EventNodePublicationChanged, 3, func(ctx context.Context, event db.ClaimedEvent) (string, error) {
 		var payload struct {
-			OperationID uuid.UUID `json:"operation_id"`
+			IncarnationID uuid.UUID `json:"incarnation_id"`
+			OperationID   uuid.UUID `json:"operation_id"`
 		}
 		if err := json.Unmarshal(event.Payload, &payload); err != nil {
 			return "", err
@@ -107,14 +108,22 @@ func nodeJobs(r *httpwire.Runtime, nb *netbird.Client, fetch releases.Fetcher, a
 			return "", errors.New("publication operation does not match event")
 		}
 		switch op.Status {
-		case api.OperationStatusSucceeded, api.OperationStatusSuperseded, api.OperationStatusPartiallySucceeded:
+		case api.OperationStatusSucceeded, api.OperationStatusSuperseded:
 			return op.OperationId.String(), nil
+		case api.OperationStatusPartiallySucceeded:
+			// A redelivery can repair a legacy binding, but must never
+			// repeat the central withdrawal or supply the missing node ACK.
+			err := commandtx.InTx(ctx, r.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+				_, _, err := nodelib.RecoverOperationBindingTx(ctx, tx, event.AggregateID, op.OperationId, time.Now().UTC())
+				return err
+			})
+			return op.OperationId.String(), err
 		}
 		executor := pub
 		if revoking {
 			// Cleanup runs inside the withdrawal adapter before the executor can
 			// finalize this operation, retaining the same claim and retry budget.
-			executor = exits.NewService(r.Pool, compiler, httpwire.NewRevocationAdapter(r, nb, publication, op))
+			executor = exits.NewService(r.Pool, compiler, httpwire.NewRevocationAdapter(r, nb, publication, op, payload.IncarnationID))
 		}
 		op, err = executor.ExecuteOperation(ctx, payload.OperationID)
 		if err != nil {
@@ -300,7 +309,20 @@ func nodeJobs(r *httpwire.Runtime, nb *netbird.Client, fetch releases.Fetcher, a
 		if e := r.Enrollment.ExpireBootstrap(ctx); e != nil {
 			return "", e
 		}
-		e := commandtx.InTx(ctx, r.Pool, db.TxOptions{}, func(tx pgx.Tx) error { return scheduleNodeReconcile(ctx, tx, event, r.Config.ReconcileSeconds) })
+		e := commandtx.InTx(ctx, r.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+			if event.EventType == nodelib.EventNodeUpdated {
+				var payload struct {
+					OperationID uuid.UUID `json:"operation_id"`
+				}
+				if err := json.Unmarshal(event.Payload, &payload); err != nil {
+					return err
+				}
+				if _, _, err := nodelib.RecoverOperationBindingTx(ctx, tx, event.AggregateID, payload.OperationID, time.Now().UTC()); err != nil {
+					return err
+				}
+			}
+			return scheduleNodeReconcile(ctx, tx, event, r.Config.ReconcileSeconds)
+		})
 		return "reconciliation:" + event.ID.String(), e
 	}
 	for _, name := range []string{"node.reconcile", "fleet.update_created", "fleet.first_sync_created", "fleet.update_retry", "fleet.release_support_changed", "node.updated"} {

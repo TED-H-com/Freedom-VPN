@@ -36,6 +36,33 @@ type CheckReport struct {
 	Netbird        NetbirdStatus     `json:"netbird"`
 	Marker         MarkerStatus      `json:"installer_marker"`
 	Drifts         []string          `json:"drifts"`
+
+	// reasons says each drift in words for the text form. JSON keeps the
+	// drift codes alone.
+	reasons []string
+	// markerProblem says why the ownership marker could not be confirmed,
+	// for the installer_marker reason. It is empty when it could.
+	markerProblem string
+	// updaterProblem says why check could not read which release the
+	// updater serves, for the updater_journal reason.
+	updaterProblem string
+	// installedProblem, currentProblem and pendingProblem say why the
+	// install record, the current release link and the upgrade hand-off
+	// could not be used, for the not_installed, current and
+	// pending_release reasons.
+	installedProblem string
+	currentProblem   string
+	pendingProblem   string
+	// dirProblems, identityProblem and forwardingProblem say what check
+	// found at a directory that is not one, at the node identity it could
+	// not find, and in the IPv4 forwarding that is off, for the directory,
+	// identity and ip_forward reasons.
+	dirProblems       map[string]string
+	identityProblem   string
+	forwardingProblem string
+	// unitsProblem names the unit files that differ from the release's,
+	// for the units reason.
+	unitsProblem string
 }
 
 // UpdaterStatus is the read-only journal snapshot's relevant subset. A failed
@@ -78,6 +105,9 @@ type IdentityStatus struct {
 type NetbirdStatus struct {
 	Version string `json:"version,omitempty"`
 	Daemon  string `json:"daemon"`
+	// versionProblem says why `netbird version` gave no version, for the
+	// netbird reason. JSON leaves it out.
+	versionProblem string
 }
 
 // Check reads the host and returns exit 0 when healthy and ExitDrifted
@@ -103,6 +133,9 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 	if err != nil || rep.Marker.LegacyOwner {
 		rep.Drifts = append(rep.Drifts, "installer_marker")
 	}
+	if err != nil {
+		rep.markerProblem = AsError(err).Msg
+	}
 	rep.Baseline = readBaseline(l)
 	if has {
 		rep.InstallRecord = &inst
@@ -111,9 +144,12 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		rep.ManifestSHA256 = inst.ManifestSHA256
 	} else {
 		rep.Drifts = append(rep.Drifts, "not_installed")
+		rep.installedProblem = installedWords(l)
 	}
+	journal := filepath.Join(l.UpdateJournal, "journal.db")
 	if st, err := readUpdaterStatus(ctx, env, rep.Baseline.Status == "seeded"); err != nil {
 		rep.Drifts = append(rep.Drifts, "updater_journal")
+		rep.updaterProblem = updaterStatusWords(l, journal, err)
 	} else if st != nil {
 		rep.Updater = st
 		if st.RecoveryRequired {
@@ -132,6 +168,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 			}
 		} else if rep.Baseline.Status == "seeded" {
 			rep.Drifts = append(rep.Drifts, "updater_journal")
+			rep.updaterProblem = "the update journal " + journal + " records no current release, although the last install or reenroll handed the updater its release"
 		}
 	}
 	for _, d := range dirModes(l) {
@@ -140,6 +177,10 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		if sterr != nil || !st.IsDir() {
 			ds.OK = false
 			rep.Drifts = append(rep.Drifts, "directory "+d.path)
+			if rep.dirProblems == nil {
+				rep.dirProblems = map[string]string{}
+			}
+			rep.dirProblems[d.path] = dirWords(sterr)
 		} else {
 			ds.Mode = formatMode(st.Mode().Perm())
 			ds.OK = st.Mode().Perm() == d.mode
@@ -152,10 +193,12 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 	if has {
 		if !unitsMatch(l, rep.ReleaseID) {
 			rep.Drifts = append(rep.Drifts, "units")
+			rep.unitsProblem = unitsWords(l, rep.ReleaseID)
 		}
 		target, err := filepath.EvalSymlinks(l.CurrentLink)
 		if err != nil || target != l.releaseDir(rep.ReleaseID) {
 			rep.Drifts = append(rep.Drifts, "current")
+			rep.currentProblem = currentWords(l, rep.ReleaseID, target, err)
 		}
 		for _, unit := range expectActive {
 			state, _ := env.services().Active(ctx, unit)
@@ -164,16 +207,27 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 				rep.Drifts = append(rep.Drifts, "unit "+unit+" "+state)
 			}
 		}
-		up, _ := env.services().Active(ctx, UnitUpdater)
-		rep.Units[UnitUpdater] = up
-		if up == "failed" {
-			rep.Drifts = append(rep.Drifts, "unit "+UnitUpdater+" failed")
+		up, queryErr := env.services().Active(ctx, UnitUpdater)
+		if queryErr != nil {
+			up = "unknown"
 		}
+		switch up {
+		case "inactive", "active", "activating", "deactivating", "reloading", "refreshing":
+		// The updater is a oneshot, normally inactive between timer fires.
+		case "failed":
+			rep.Drifts = append(rep.Drifts, "unit "+UnitUpdater+" failed")
+		default:
+			up = "unknown"
+			rep.Drifts = append(rep.Drifts, "unit "+UnitUpdater+" unknown")
+		}
+		rep.Units[UnitUpdater] = up
 		if !identityPresent(l) {
 			rep.Drifts = append(rep.Drifts, "identity")
+			rep.identityProblem = identityWords(l)
 		}
 		if !forwardingOn(l) {
 			rep.Drifts = append(rep.Drifts, "ip_forward")
+			rep.forwardingProblem = forwardingWords(l)
 		}
 	}
 	if rep.Baseline.Status == "failed" || rep.Baseline.Status == "unreadable" {
@@ -183,11 +237,13 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		var pending pendingRelease
 		if json.Unmarshal(raw, &pending) != nil {
 			rep.Drifts = append(rep.Drifts, "pending_release")
+			rep.pendingProblem = "is not JSON"
 		} else {
 			rep.PendingRelease = &pending
 		}
 	} else if !os.IsNotExist(err) {
 		rep.Drifts = append(rep.Drifts, "pending_release")
+		rep.pendingProblem = "could not be read: " + fileWords(err)
 	}
 	rep.Lock = readLock(l)
 	if n, nerr := readNode(l); nerr == nil && n.NodeIncarnationID != "" {
@@ -211,6 +267,7 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		rep.Status = statusHealthy
 		return rep, nil
 	}
+	rep.reasons = driftReasons(rep, l)
 	return rep, errf(ExitDrifted, "drifted", "%s", strings.Join(rep.Drifts, ", "))
 }
 
@@ -224,6 +281,9 @@ func readUpdaterStatus(ctx context.Context, env *Env, seeded bool) (*UpdaterStat
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if err := verifyCurrentTree(ctx, env.layout()); err != nil {
+		return nil, err
+	}
 	raw, err := env.output(ctx, env.layout().updaterBin(), "status", "--journal", path)
 	if err != nil {
 		return nil, err
@@ -235,7 +295,7 @@ func readUpdaterStatus(ctx context.Context, env *Env, seeded bool) (*UpdaterStat
 	if st.CurrentReleaseID != "" {
 		id, err := uuid.Parse(st.CurrentReleaseID)
 		if err != nil || id == uuid.Nil || id.String() != st.CurrentReleaseID {
-			return nil, fmt.Errorf("invalid current release in updater status")
+			return nil, errStatusRelease
 		}
 	}
 	return &st, nil
@@ -272,7 +332,12 @@ func readNetbird(ctx context.Context, env *Env) NetbirdStatus {
 	}
 	out, err := env.output(ctx, "netbird", "version")
 	st := NetbirdStatus{Daemon: "unknown"}
-	if err == nil {
+	switch {
+	case err != nil:
+		st.versionProblem = childWords("`netbird version`", "", err)
+	case strings.TrimSpace(string(out)) == "":
+		st.versionProblem = "`netbird version` printed nothing"
+	default:
 		st.Version = strings.TrimSpace(string(out))
 	}
 	status, serr := env.output(ctx, "netbird", "status", "--daemon-addr", env.layout().netbirdAddr())
@@ -338,6 +403,9 @@ func (r *CheckReport) Text() string {
 		b.WriteString("drifts: none\n")
 	} else {
 		fmt.Fprintf(&b, "drifts: %s\n", strings.Join(r.Drifts, ", "))
+		for _, reason := range r.reasons {
+			fmt.Fprintf(&b, "  %s\n", reason)
+		}
 	}
 	return b.String()
 }

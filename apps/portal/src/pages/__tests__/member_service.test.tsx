@@ -173,7 +173,10 @@ const steps = {
     page: 'member-devices-page',
   },
   free_device_slot: {
-    text: ['前往我的裝置頁面釋出裝置名額。', 'Go to My Devices to free a device slot.'],
+    text: [
+      '您的裝置名額已全部使用。若要新增裝置，請前往我的裝置頁面撤銷不再使用的裝置。',
+      'All your device places are in use. To add another device, go to My Devices and revoke one you no longer use.',
+    ],
     to: '/member/devices',
     page: 'member-devices-page',
   },
@@ -185,10 +188,16 @@ const steps = {
     to: '/member/billing',
     page: 'member-billing-page',
   },
-  contact_support: { text: ['請聯絡客服。', 'Contact support.'] },
+  contact_support: {
+    text: [
+      '如需協助，請寄電子郵件至 support@example.com。',
+      'For help, write to support@example.com.',
+    ],
+    mailto: 'mailto:support@example.com',
+  },
 } satisfies Record<
   MemberSelf['next_actions'][number],
-  { text: [string, string]; to?: string; page?: string }
+  { text: [string, string]; to?: string; page?: string; mailto?: string }
 >;
 
 function assertStep(action: keyof typeof steps, locale: Locale) {
@@ -199,6 +208,8 @@ function assertStep(action: keyof typeof steps, locale: Locale) {
   expect(element).not.toHaveTextContent(step.text[1 - index]!);
   if ('to' in step)
     expect(within(element).getByRole('link')).toHaveAttribute('href', step.to);
+  else if ('mailto' in step)
+    expect(within(element).getByRole('link')).toHaveAttribute('href', step.mailto);
   else expect(within(element).queryByRole('link')).not.toBeInTheDocument();
   return element;
 }
@@ -253,7 +264,7 @@ function renderMember(
 async function renderedReason(path: string, locale: Locale): Promise<HTMLElement> {
   if (path === '/member/service') return screen.findByTestId('member-state-reason');
   const label = await screen.findByText(
-    locale === 'zh-TW' ? '狀態說明與原因' : 'Status Reason & Details',
+    locale === 'zh-TW' ? '狀態說明' : 'About this status',
     { selector: 'dt' },
   );
   const reason = label.nextElementSibling;
@@ -313,10 +324,13 @@ for (const locale of locales) {
         expect(screen.getByTestId('member-device-quota').textContent).toBe(
           locale === 'zh-TW'
             ? '已授權裝置名額使用量：2 / 3 台'
-            : 'Authorized Device Quota: 2 / 3 devices',
+            : 'Authorized device quota: 2 / 3 devices',
         );
-        expect(screen.getByTestId('member-service-speed').textContent).toBe(
-          locale === 'zh-TW' ? '正常速度' : 'Normal speed',
+        // The speed line waits for usage; it never assumes a normal speed first.
+        await waitFor(() =>
+          expect(screen.getByTestId('member-service-speed').textContent).toBe(
+            locale === 'zh-TW' ? '正常速度' : 'Normal speed',
+          ),
         );
         expect(screen.getByTestId('member-service-speed')).not.toHaveTextContent(
           locale === 'zh-TW' ? 'Normal speed' : '正常速度',
@@ -358,7 +372,10 @@ for (const locale of locales) {
                   '前往付款與訂閱頁面續訂服務。',
                   'Go to Billing & Subscription to renew service.',
                 ]
-              : (['請聯絡客服。', 'Contact support.'] as const);
+              : ([
+                  '如需協助，請寄電子郵件至 support@example.com。',
+                  'For help, write to support@example.com.',
+                ] as const);
           expect(next.textContent).toBe(nextText[i]);
           expect(next).not.toHaveTextContent(nextText[j]!);
           if (row.state === 'expired') {
@@ -436,17 +453,25 @@ for (const locale of locales) {
         );
         const unavailable = await screen.findByTestId('member-next-unavailable');
         const texts = [
-          '目前無法顯示下一步，請重新載入頁面或聯絡客服。',
-          'The next step cannot be shown. Reload the page or contact support.',
+          '目前無法顯示下一步，請重新載入頁面。',
+          'The next step cannot be shown. Reload the page.',
         ];
         expect(unavailable.textContent).toBe(texts[i]);
         expect(unavailable).not.toHaveTextContent(texts[j]!);
+        const support = [
+          '如需協助，請寄電子郵件至 support@example.com。',
+          'For help, write to support@example.com.',
+        ];
+        expect(screen.getByTestId('member-next-support').textContent).toBe(support[i]);
         expect(
           screen.queryByTestId('member-next-renew_subscription'),
         ).not.toBeInTheDocument();
+        // The only link is the operator's mail address; no page is invented.
         expect(
-          within(screen.getByTestId('member-service-next-steps')).queryByRole('link'),
-        ).not.toBeInTheDocument();
+          within(screen.getByTestId('member-service-next-steps'))
+            .getAllByRole('link')
+            .map((link) => link.getAttribute('href')),
+        ).toEqual(['mailto:support@example.com']);
         if (unknown === 'future_action') await assertAccessible(container);
       });
     }
@@ -572,7 +597,7 @@ for (const locale of locales) {
       const banner = await screen.findByTestId('member-fup-throttled-banner');
       const texts = [
         '本期大量使用，速度已依公平使用政策調整。',
-        'High usage this period: speed has been adjusted under the Fair Use Policy.',
+        'High usage this period: speed has been adjusted under the fair use policy.',
       ];
       expect(banner.textContent).toBe(texts[i]);
       expect(banner).not.toHaveTextContent(texts[j]!);
@@ -616,7 +641,7 @@ for (const locale of locales) {
       expect(screen.getByTestId('member-device-quota').textContent).toBe(
         locale === 'zh-TW'
           ? '已授權裝置名額使用量：3 / 3 台'
-          : 'Authorized Device Quota: 3 / 3 devices',
+          : 'Authorized device quota: 3 / 3 devices',
       );
     });
 
@@ -710,8 +735,8 @@ for (const locale of locales) {
       );
       expect(screen.getByTestId('member-state-reason').textContent).toBe(
         i === 0
-          ? '目前無法確認服務資格，請重新載入或聯絡客服。'
-          : 'We could not confirm your service status. Reload or contact support.',
+          ? '目前無法確認服務資格，請重新載入頁面。'
+          : 'We could not confirm your service status. Reload the page.',
       );
     });
   });
@@ -755,13 +780,13 @@ const subscriptionKinds = [
 const settleText = {
   'zh-TW':
     '您在支付供應商那邊的訂閱還沒有結束，只是這期款項還沒付清。請按「前往支付供應商管理帳單」補繳款項或更新付款方式，付款確認後服務就會恢復，不需要重新訂閱。',
-  en: "Your subscription is still open with the payment provider, but this period's payment hasn't gone through. Choose Manage Billing with the Payment Provider to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.",
+  en: 'Your subscription is still open with the payment provider, but this period\'s payment hasn\'t gone through. Choose "Manage billing with the payment provider" to pay it or update your payment method. Service comes back once the payment is confirmed, with no need to subscribe again.',
 } as const;
 
 const refusedText = {
   'zh-TW':
     '這次沒有建立新的付款：您在支付供應商那邊的訂閱還沒有結束。頁面已更新為最新狀態，請按「前往支付供應商管理帳單」管理訂閱或補繳款項。',
-  en: 'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose Manage Billing with the Payment Provider to manage the subscription or pay what is due.',
+  en: 'No new payment was started because your subscription is still open with the payment provider. The page now shows the latest status; choose "Manage billing with the payment provider" to manage the subscription or pay what is due.',
 } as const;
 
 describe('TestBILL01_BillingPageOffersOnlyFittingActions', () => {
@@ -904,14 +929,14 @@ const planText = {
   'zh-TW': {
     standard: ['標準方案', '每月 $150.00', '可加入的裝置：3 台'],
     yearly: ['標準方案（年繳）', '每年 $1,500.00', '可加入的裝置：3 台'],
-    noPlans: '目前沒有可以購買的方案，請聯絡客服。',
+    noPlans: '目前沒有可以購買的方案。',
     legend: '選擇方案',
   },
   en: {
     standard: ['Standard', 'NT$150.00 per month', 'Devices you can add: 3'],
     yearly: ['Standard, yearly', 'NT$1,500.00 per year', 'Devices you can add: 3'],
-    noPlans: 'There is no plan to buy right now. Please contact support.',
-    legend: 'Choose a Plan',
+    noPlans: 'There is no plan to buy right now.',
+    legend: 'Choose a plan',
   },
 } as const;
 

@@ -4,9 +4,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 )
@@ -58,19 +56,11 @@ func LoadUsage(path string) (UsageConfig, error) {
 	if strings.TrimSpace(path) == "" {
 		return UsageConfig{}, &SettingError{Name: "usage_config_file", Err: errors.New("usage configuration file required")}
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return UsageConfig{}, &SettingError{Name: "usage_config_file", Err: errors.New("cannot open usage configuration")}
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 1<<20))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&c); err != nil {
-		return UsageConfig{}, &SettingError{Name: "usage_config_file", Err: errors.New("invalid usage configuration file")}
-	}
-	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return UsageConfig{}, &SettingError{Name: "usage_config_file", Err: errors.New("trailing usage configuration data")}
+	if err := readJSON(path, &c, jsonFile{
+		kind: "usage configuration", setting: "usage_config_file", limit: jsonLimit,
+		open: "cannot open usage configuration", invalid: "invalid usage configuration file", trailing: "trailing usage configuration data",
+	}); err != nil {
+		return UsageConfig{}, &SettingError{Name: "usage_config_file", Err: err}
 	}
 	if c.SamplingIntervalBoundSeconds == nil {
 		return UsageConfig{}, &SettingError{Name: "sampling_interval_bound_seconds", Err: errors.New("sampling interval bound must not be null")}

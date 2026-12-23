@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/node/internal/controlclient"
 	"github.com/google/uuid"
 )
 
@@ -90,7 +91,7 @@ func loadNodeFile(path string) (nodeFile, error) {
 	}
 	var n nodeFile
 	if err := json.Unmarshal(b, &n); err != nil {
-		return nodeFile{}, err
+		return nodeFile{}, controlclient.ErrInvalidEnrollResponse
 	}
 	return n, nil
 }
@@ -112,5 +113,12 @@ func keyMatches(cert *x509.Certificate, key *ecdsa.PrivateKey) bool {
 }
 
 func tlsPair(certPEM, keyPEM []byte) (tls.Certificate, error) {
-	return tls.X509KeyPair(certPEM, keyPEM)
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		// Keep local key errors distinct from parser errors quoting a remote SAN.
+		if _, certErr := certFromPEM(certPEM); certErr != nil {
+			return tls.Certificate{}, controlclient.ErrInvalidEnrollResponse
+		}
+	}
+	return pair, err
 }

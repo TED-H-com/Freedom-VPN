@@ -283,6 +283,9 @@ func TestAT04_SuspensionGrantGraceAndHTTPPreconditions(t *testing.T) {
 	path := "/api/v1/admin/members/" + member.id.String()
 	w := f.call(admin, "GET", path, "", nil)
 	requireStatus(t, w, 200)
+	if tier := decode[api.MemberDetail](t, w).Usage.FairUseTierIndex; !tier.IsNull() {
+		t.Fatalf("a member the fair-use sweep never evaluated reports no tier, got %+v", tier)
+	}
 	etag := w.Header().Get("ETag")
 	body := `{"admin_suspended":true,"suspension_reason":"TEST ONLY suspension"}`
 	requireStatus(t, f.call(admin, "PATCH", path, body, map[string]string{"If-Match": etag, "X-CSRF-Token": "bad"}), 403)

@@ -66,6 +66,11 @@ export type NodeSummary = components['schemas']['NodeSummary'];
 export type NodeSummaryItem = components['schemas']['NodeSummary'];
 export type NodeDetail = components['schemas']['NodeDetail'];
 export type NodeIdentityConflict = components['schemas']['NodeIdentityConflict'];
+export type NodeIncarnation = components['schemas']['NodeIncarnation'];
+export type NodeIncarnationList = components['schemas']['NodeIncarnationList'];
+export type NodeIncarnationState = components['schemas']['NodeIncarnationState'];
+export type NodeIncarnationRetireReason =
+  components['schemas']['NodeIncarnationRetireReason'];
 export type NodeUsageOutbox = components['schemas']['NodeUsageOutbox'];
 export type UsageOutboxStatus = components['schemas']['UsageOutboxStatus'];
 export type ForwardingBlockReason = components['schemas']['ForwardingBlockReason'];

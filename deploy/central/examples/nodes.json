@@ -1,0 +1,30 @@
+{
+  "provider_directory": "/var/lib/fvpn/staging-authority/vault",
+  "ca_certificate_file": "/etc/fvpn/secrets/agent-ca.pem",
+  "ca_key_id": "0196ed00-0000-7000-8000-000000000010",
+  "certificate_seconds": 604800,
+  "renewal_overlap_seconds": 86400,
+  "bootstrap_seconds": 600,
+  "installer_seconds": 900,
+  "preinstalled_seconds": 604800,
+  "authorization_seconds": 3600,
+  "online_seconds": 180,
+  "stuck_seconds": 900,
+  "reconcile_seconds": 60,
+  "fetch_seconds": 30,
+  "desired_state_seconds": 600,
+  "netbird_url": "https://netbird.example.com/api",
+  "netbird_deployment": "prod-main",
+  "netbird_token_file": "/etc/fvpn/secrets/netbird.token",
+  "dns_resolver_ipv4": [
+    "100.64.0.53",
+    "100.64.0.54"
+  ],
+  "dns_resolver_ipv6": [
+    "2001:db8::53",
+    "2001:db8::54"
+  ],
+  "release_origins": [
+    "https://releases.example.com"
+  ]
+}

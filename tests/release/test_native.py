@@ -9,9 +9,44 @@ import unittest
 import zipfile
 
 import native_smoke
+from test_central import REVISION, server_files, write_server
 
 
 class NativeSmoke(unittest.TestCase):
+    @patch('platform.machine', return_value='x86_64')
+    @patch('platform.system', return_value='Linux')
+    @patch.dict('os.environ', GITHUB_SHA=REVISION)
+    def test_linux_validates_kit_before_running_programs(self, *_):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'bundles'
+            root.mkdir()
+            archive = root / 'freedom-vpn-server-linux-amd64.tar.gz'
+
+            def check(files):
+                write_server(archive, files)
+                digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                (root / 'SHA256SUMS').write_text(digest + '  ' + archive.name)
+                native_smoke.check_native(root, 'linux', 'amd64')
+
+            with patch.object(native_smoke, 'run') as run, patch.object(native_smoke, 'check_settings') as settings:
+                run.return_value = subprocess.CompletedProcess([], 0, b'-config -check-config', b'')
+                for path, data in [('server/examples/nodes.json', None),
+                                   ('server/examples/control.json', b'{"password":"TEST ONLY"}'),
+                                   ('server/portal/favicon.svg', None),
+                                   ('server/portal/mockServiceWorker.js', b'TEST ONLY')]:
+                    files = server_files()
+                    if data is None:
+                        del files[path]
+                    else:
+                        files[path] = data
+                    with self.subTest(path=path), self.assertRaises(ValueError):
+                        check(files)
+                run.assert_not_called()
+                settings.assert_not_called()
+                check(server_files())
+                self.assertEqual(run.call_count, 2)
+                settings.assert_called_once()
+
     @patch('platform.machine', return_value='arm64')
     @patch('platform.system', return_value='Linux')
     def test_detects_runner_mismatch_before_opening_a_candidate(self, *_):
@@ -19,7 +54,7 @@ class NativeSmoke(unittest.TestCase):
             native_smoke.check_native(Path('missing'), 'linux', 'amd64')
 
     def test_mac_and_windows_check_pin_and_version(self):
-        with tempfile.TemporaryDirectory(dir='.') as tmp:
+        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             for system in ('darwin', 'windows'):
                 name = ('netbird_1.2.3_darwin_arm64.pkg' if system == 'darwin'

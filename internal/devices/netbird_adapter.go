@@ -2,6 +2,7 @@ package devices
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/netip"
 	"strings"
@@ -234,7 +235,8 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 	if e != nil {
 		return e
 	}
-	var candidates, keys []string
+	candidates := peers[:0]
+	var ids, unmapped []string
 	for _, p := range peers {
 		if p.UserID == "" || p.Ephemeral {
 			continue
@@ -244,44 +246,68 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			a.Identity.record(ctx, identityUnmapped)
 		}
 		if !verified {
-			c := entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system"}}
-			if e = s.recordDiscoveryDenial(ctx, c, Peer{DeploymentID: a.DeploymentID, ID: p.ID}, uuid.Nil, ErrUnmapped); e != nil {
-				return e
-			}
+			unmapped = append(unmapped, p.ID)
 			continue
 		}
-		candidates = append(candidates, p.ID)
-		keys = append(keys, "peer:"+p.ID)
+		candidates = append(candidates, p)
+		ids = append(ids, p.ID)
 	}
-	if len(candidates) == 0 {
-		return nil
+
+	// The observation join verifies ownership and only records already
+	// authorized devices. Commit positives before waiting on any peer lock.
+	if e = a.recordConnections(ctx, candidates, eligible, observed); e != nil {
+		return e
 	}
 
 	// A known device, including a revoked tombstone, must never be re-admitted
 	// by discovery. Keep the read and denial reset in one retryable transaction.
 	var known map[string]bool
-	if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
-		if err := relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...); err != nil {
-			return err
-		}
-		rows, err := tx.Query(ctx, `SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])`, a.DeploymentID, candidates)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		known = make(map[string]bool, len(candidates))
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
+	if len(candidates) > 0 {
+		if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+			// Only visible, outstanding denials need a reset. An absent or
+			// already admitted decision should not contend with another poll.
+			admitted := sha256.Sum256([]byte(discoveryAdmitted))
+			rows, err := tx.Query(ctx, `SELECT d.peer_id, EXISTS (
+ SELECT FROM external_bindings b WHERE b.provider='netbird' AND b.deployment_id=d.deployment_id
+ AND b.external_id='discovery_decision:peer:' || d.peer_id AND b.desired_hash<>$3)
+ FROM member_devices d WHERE d.deployment_id=$1 AND d.peer_id=ANY($2::text[])`, a.DeploymentID, ids, admitted[:])
+			if err != nil {
 				return err
 			}
-			known[id] = true
+			defer rows.Close()
+			known = make(map[string]bool, len(candidates))
+			var keys []string
+			for rows.Next() {
+				var id string
+				var denied bool
+				if err := rows.Scan(&id, &denied); err != nil {
+					return err
+				}
+				known[id] = true
+				if denied {
+					keys = append(keys, "peer:"+id)
+				}
+			}
+			if err := rows.Err(); err != nil || len(keys) == 0 {
+				return err
+			}
+			if err := lockDiscoveryDecisions(ctx, tx, a.DeploymentID, keys...); err != nil {
+				return err
+			}
+			return relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...)
+		}); e != nil {
+			return e
 		}
-		return rows.Err()
-	}); e != nil {
-		return e
 	}
-	for _, peerID := range candidates {
+	system := uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	for _, id := range unmapped {
+		cmd := entitlement.Command{Actor: entitlement.Actor{ID: system, Role: "system"}}
+		if e = s.recordDiscoveryDenial(ctx, cmd, Peer{DeploymentID: a.DeploymentID, ID: id}, uuid.Nil, ErrUnmapped); e != nil {
+			return e
+		}
+	}
+	for _, peer := range candidates {
+		peerID := peer.ID
 		if known[peerID] {
 			continue
 		}
@@ -294,7 +320,8 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		if e != nil {
 			return e
 		}
-		_, e = s.ObserveAndAuthorize(ctx, entitlement.Command{Actor: entitlement.Actor{ID: uuid.MustParse("00000000-0000-0000-0000-000000000003"), Role: "system", RequestID: request}, Key: key}, a.DeploymentID, peerID)
+		cmd := entitlement.Command{Actor: entitlement.Actor{ID: system, Role: "system", RequestID: request}, Key: key}
+		_, e = s.observeAndAuthorize(ctx, cmd, a.DeploymentID, peerID, true)
 		if errors.Is(e, ErrUnmapped) {
 			a.Identity.record(ctx, identityUnmapped)
 		}
@@ -304,8 +331,11 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		if e != nil {
 			return e
 		}
+		if e = a.recordConnections(ctx, []netbird.Peer{peer}, eligible, observed); e != nil {
+			return e
+		}
 	}
-	return a.recordConnections(ctx, peers, eligible, observed)
+	return nil
 }
 
 // Discovery may overlap a later worker poll. A negative or late result never

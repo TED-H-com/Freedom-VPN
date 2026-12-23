@@ -89,8 +89,12 @@ func QueuePublicationGateTx(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, no
 	if _, err := tx.Exec(ctx, `UPDATE operations SET status='superseded',completed_at=$3,resource_version=coalesce(resource_version,0)+1 WHERE resource_type='node' AND resource_id=$1 AND principal=$2 AND status IN ('pending','running') AND desired_generation<$4::numeric`, nodeID, PublicationGatePrincipal, now, generation.String()); err != nil {
 		return err
 	}
+	return enqueuePublicationTx(ctx, tx, nodeID, OpKindPublish, PublicationGatePrincipal, generation, now)
+}
+
+func enqueuePublicationTx(ctx context.Context, tx pgx.Tx, nodeID uuid.UUID, kind, principal string, generation decstr.U64, now time.Time) error {
 	gen := uint64(generation)
-	op, err := CreateOperation(ctx, tx, CreateOperationParams{Kind: OpKindPublish, Principal: PublicationGatePrincipal, ResourceID: nodeID, DesiredGeneration: &gen, Now: now})
+	op, err := CreateOperation(ctx, tx, CreateOperationParams{Kind: kind, Principal: principal, ResourceID: nodeID, DesiredGeneration: &gen, Now: now})
 	if err != nil {
 		return err
 	}

@@ -223,7 +223,7 @@ func (s *Service) lockPublication(ctx context.Context, nodeID uuid.UUID) (func()
 	if err != nil {
 		return nil, err
 	}
-	key := "fvpn:publication:" + nodeID.String()
+	key := nodes.PublicationLockKey(nodeID)
 	var locked bool
 	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1,0))`, key).Scan(&locked); err != nil || !locked {
 		conn.Release()

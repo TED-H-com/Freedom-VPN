@@ -486,3 +486,30 @@ func TestSEC02_FrontCheckLogsAReasonNotTheTLSError(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestSEC02_TLSMetricAndLogHostsRejectMalformedAuthority(t *testing.T) {
+	for _, raw := range []string{"https://example.invalid&signature=MARK-host/api", "https://MARK-host.example.invalid:99999/realm", "https://[MARK-host.example.invalid]"} {
+		if host, addr, err := checkAddress(raw); err == nil || host != "" || addr != "" {
+			t.Error("unsafe host accepted for TLS metrics and logs")
+		}
+	}
+}
+
+func TestSEC02_FrontCheckHTTPSPorts(t *testing.T) {
+	for _, tc := range []struct{ authority, host, address string }{
+		{"vpn.example.com:", "vpn.example.com", "vpn.example.com:443"},
+		{"[2001:db8::1]:", "2001:db8::1", "[2001:db8::1]:443"},
+		{"vpn.example.com:1", "vpn.example.com", "vpn.example.com:1"},
+		{"vpn.example.com:65535", "vpn.example.com", "vpn.example.com:65535"},
+	} {
+		host, addr, err := checkAddress("https://" + tc.authority)
+		if err != nil || host != tc.host || addr != tc.address {
+			t.Errorf("%s: got %q, %q, %v", tc.authority, host, addr, err)
+		}
+	}
+	for _, port := range []string{"0", "-1", "65536", "https"} {
+		if _, _, err := checkAddress("https://vpn.example.com:" + port); err == nil {
+			t.Errorf("accepted invalid port %q", port)
+		}
+	}
+}

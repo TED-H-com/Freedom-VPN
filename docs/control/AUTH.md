@@ -4,8 +4,8 @@ These browser routes live outside the `/api/v1` contract:
 
 | Route | Behavior |
 |---|---|
-| `GET /auth/login` | Creates a short-lived, browser-bound PostgreSQL flow (recording the requested `role=member\|admin`, default `member`); redirects to the configured issuer using Authorization Code, S256 PKCE, state, nonce and `max_age=0`. |
-| `GET /auth/callback` | Consumes the matching one-use state/browser binding, exchanges the code, verifies ID-token signature/issuer/audience/`azp`/expiry/nonce, enforces the per-subject login completion limit, resolves identity for the flow's requested role and rotates the session. Redirects to `/`. |
+| `GET /auth/login` | Creates a short-lived, browser-bound PostgreSQL flow (recording the requested `role=member\|admin`, when specified or inferred); redirects to the configured issuer using Authorization Code, S256 PKCE, state, nonce and `max_age=0`. |
+| `GET /auth/callback` | Consumes the matching one-use state/browser binding, exchanges the code, verifies ID-token signature/issuer/audience/`azp`/expiry/nonce, enforces the per-subject login completion limit, resolves identity for the flow's requested role and rotates the session. Redirects to the checked return path or `/`. |
 | `POST /auth/logout` | Requires the current session, exact Origin and `X-CSRF-Token`; deletes the server session and expires its cookie. Returns 204. |
 | `GET /auth/session` | Returns 200 with `{"authenticated":false}` for absent/expired sessions. Otherwise returns authenticated, role, display_label, mfa_verified, and either member_id for members or admin_id for admins. Returns the CSRF token in `X-CSRF-Token`. |
 
@@ -27,7 +27,7 @@ select the browser role explicitly when both cookies are present. With zero or
 one cookie the selector is ignored (revision 3); a sole cookie is selected
 automatically. Two cookies without a valid selector return 400. The selected
 session supplies the CSRF token. Logout deletes and expires only that session.
-OIDC callback chooses the role from verified IdP claims and rotates only its role's
+OIDC callback checks the role against verified IdP claims and rotates only its role's
 cookie. The old `__Host-fvpn-session` cookie is no longer accepted; sign in again.
 There remains one short-lived login flow cookie per browser.
 
@@ -50,7 +50,8 @@ duplicate members across schema versions. Administrators use `admin_identities` 
 under the same rule; admin logins never insert `members` or `identity_bindings`.
 Admin and member identities remain distinct even for the same `(issuer, subject)`.
 `GET /auth/login` accepts an optional `?role=member|admin` query parameter (or
-infers `admin` from `return_to=/admin...`, defaulting to `member`) and binds the
+infers `admin` for `/admin` and `/admin/` descendants, `member` for other nonempty
+`return_to` values, ignoring the query and fragment for this choice) and binds the
 requested role in `oidc_login_flows.role` (migration `00185_oidc_login_flows_role.sql`;
 `ConsumeFlow` continues to accept the legacy `role:verifier` prefix for one release)
 so a dual-role account can sign in as a member
@@ -64,6 +65,28 @@ contains more than one audience, `azp` must equal `oidc_client_id`; otherwise th
 callback returns 401 `UNAUTHENTICATED` and records a token-free `session.login`
 denial audit (`reason: "azp_mismatch"`). Closed accounts cannot log in or use
 existing member sessions. Further account linking is out of scope.
+
+With neither a role nor a return path, only an admin claim without a member
+claim selects `admin`. The portal checks the session at `/` before opening
+`/admin` for an admin session or `/member` otherwise. With both cookies the
+start address selects the member session. Open `/admin` for admin sign-in.
+A failed session read offers a retry when the server fails to answer.
+
+Login stores a valid `return_to` in `oidc_login_flows.return_to` (migration
+`00202_oidc_login_flows_return_to.sql`). Control accepts a same-origin path
+of at most 2048 UTF-8 bytes with one leading slash, no backslash and no
+ASCII control characters. The query and fragment can travel with it.
+Callback checks the stored path again before the 303 redirect.
+
+For a sign-in refusal at `/auth/login` or `/auth/callback`, a navigation
+explicitly accepting `text/html` with positive quality (default 1) gets a
+short HTML page. It preserves the error status, `X-Request-ID` and any
+`Retry-After`, creates no session cookie and sends the browser to
+`/sign-in-problem?reason=R&request=ID`. The portal explains `not_finished`,
+`not_admin`, `admin_mfa`, `too_many`, `closed` or `unavailable`. Other clients,
+including those sending only `*/*`, get the error envelope. Malformed
+`role` parameters still get a request error. Callback expires the temporary
+`__Host-fvpn-login` cookie even on refusal.
 
 Every successful `PostgresStore.Login` (session creation or rotation) appends
 `session.login` in the same transaction. When a login on a shared browser
@@ -279,35 +302,61 @@ addresses on one session to distinguish the session rejection from ingress.
 These tests exercise HTTP middleware and generated pagination binding with
 fixture handlers; live AT06 harness verification remains separate.
 
-Portal mount fan-out (`apps/portal/src`) is one GET per call. Node detail
-mounts `getNode` and `listAdminGroups` (2), and `getUpdateBatch` when
-`node.update.batch_id` is set (3). That page does not call
-`listNodeIncarnations`; the route is one GET per cursor. Audit mounts one
-`listAuditEvents`. Each next page, previous page, or resource-type change is
-one more GET. The search box filters the page already loaded. Member detail
-mounts `getMember` and `listAdminGroups` (2). Fleet updates mounts three at once (releases,
-release-support policies, and the node list). When that list names a batch,
-one `getUpdateBatch` follows and the node-list query stops, so the screen
-issues four GETs in sequence and three at once. Overview mounts two, plus
-the batch when a node carries `batch_id`. Fair-use mounts
-`listPolicies` and `listAdminGroups` (2), and add node mounts
-`listAdminGroups` (1). Settings, DNS, enrollment detail, and groups each
-mount one; DNS adds `listReleases` when release support is picked in its
-policy revision form. The node list and the member
-list are class `read`. `GET /admin/devices` is class `read`.
+Portal mount fan-out (`apps/portal/src`) depends on the page, cached
+queries and list sizes. Count one GET per page. `readAllPages` requests
+`limit=100`, then follows `next_cursor` in sequence, stopping at the end,
+a repeated cursor or 20 pages per list. A remaining cursor means the list
+is incomplete. This applies to group, policy and release pickers as well as
+the full lists below. On a cold load with one page per list:
+
+- Overview reads nodes and members together. Fleet updates reads releases
+  and one node list together. It uses the complete list both to count
+  nodes and to find the current batch. With one batch named, its detail
+  follows (three GETs in all before any failure search). A batch in the
+  address skips discovery. Neither page reads release-support policies.
+  Add node can request more groups. Fleet updates can request more nodes
+  and releases. A repeated cursor offers a restart from the first page.
+- Both pages ignore revoked and retired nodes for discovery. For several
+  distinct batch IDs they read each in parallel with `limit=1` to find the
+  newest by `created_at`. Fleet updates pages the selected batch and, for
+  failures, separately searches `target_state=failed` for a retryable node.
+- Node detail starts `getNode`, `listAdminGroups` and `listReleases` together.
+  It then reads `listNodeIncarnations` (one GET per cursor) and, for
+  `node.update.batch_id`, searches `getUpdateBatch` pages for this node.
+  Both target searches use the same 100-item and 20-page bounds.
+- The node list reads the displayed page, all nodes for regions, groups
+  and releases. Name, group and attention filters also need every matching
+  node, sharing the region read when unfiltered. Add node reads groups
+  and revoked nodes. A linked reinstall target missing from a partial
+  list adds a direct `getNode` read. Enrollment detail reads the
+  enrollment and groups. Settings reads the fleet configuration.
+- Members reads a page, adding the full filtered list for search. Member
+  detail reads `getMember` and groups. A partial list allows a separate
+  group lookup by exact code. Both grant forms read plan revisions if
+  the member has no plan. Devices reads a page and can add `getMember`
+  for a member filter or for each distinct owner whose
+  `member_display_name` field was omitted. An empty name needs no read. Finding
+  a member by name or email reads the member list.
+- Groups pages `listAdminGroups` at 50. Fair-use reads policies and groups.
+  DNS reads policies and adds releases for a `release_support` revision.
+  Audit reads `listAuditEvents` per cursor or server filter change. Text
+  search filters the loaded page. Opening progress reads the operation.
+
+The node, incarnation, audit, member and device list routes above use
+`read_rate`. Group, policy, release, batch and individual record reads
+use `browser_rate`.
 `POST /admin/members/{member_id}/devices/{device_id}/authorize` stays class
 `browser`: an admin session, with CSRF and `Idempotency-Key` on the command.
 `GET /auth/session` uses the session login bucket, outside both classes.
 An in-flight operation polls `getAdminOperation` at 60 ms, then 120 ms,
-240 ms, and doubles up to 2 s, on `browser_rate`. A node-detail write, its
-two invalidations, and those polls stay under ten browser requests in the
-first second.
+240 ms, and doubles up to 2 s, on `browser_rate`. A node-detail save can
+also refresh node, incarnation and group reads. Include later pages and
+member lookups when budgeting requests.
 
-Burst 30 on `browser_rate` admits the heaviest browser mount (3) ten times
-over. An empty browser burst returns to full in 3 seconds (`30/10`).
-Sustained detail and write traffic is one request per click against a 10/s
-refill. List paging uses `read_rate` (30/s, burst 60) and does not draw on
-that browser burst. An empty read burst returns to full in 2 seconds
+Burst 30 on `browser_rate` admits ten sets of three browser GETs before
+refill. An empty browser burst returns to full in 3 seconds (`30/10`).
+List routes on `read_rate` (30/s, burst 60) draw on a separate budget.
+An empty read burst returns to full in 2 seconds
 (`60/30`). Ingress tables are `browser`, `read`, `agent`, `heartbeat`,
 `lease`, `usage`, and `anonymous`. The per-node agent ingress key and the
 mTLS order are unchanged. The anonymous `/48` cap is

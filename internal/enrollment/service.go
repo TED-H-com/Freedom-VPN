@@ -22,6 +22,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
 	"github.com/TED-H-com/Freedom-VPN/internal/auth"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
+	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/commandtx"
 	"github.com/TED-H-com/Freedom-VPN/internal/operations"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki"
@@ -397,7 +398,18 @@ func (s *Service) RevokeEnrollment(ctx context.Context, cmd Command, id uuid.UUI
 		if e = tx.QueryRow(ctx, `SELECT state FROM node_enrollments WHERE id=$1 FOR UPDATE`, id).Scan(&state); e != nil {
 			return e
 		}
-		if state != "pending" {
+		switch state {
+		case "pending":
+		case "revoked":
+			// Revoking an already revoked enrollment returns it unchanged. Nothing
+			// changes, so no audit row is written; the command record answers a
+			// replay of this key with the same enrollment.
+			if e = complete(ctx, tx, record, api.ResourceTypeEnrollment, id, 200, nil); e != nil {
+				return e
+			}
+			out, e = get(ctx, tx, id)
+			return e
+		default:
 			return apierr.New(apierr.StateConflict, "Only an unused enrollment can be revoked; revoke the node after consumption.")
 		}
 		if _, e = tx.Exec(ctx, `UPDATE node_enrollments SET state='revoked',revoked_at=clock_timestamp() WHERE id=$1`, id); e != nil {
@@ -489,11 +501,18 @@ func (s *Service) Enroll(ctx context.Context, token string, r api.EnrollRequest)
 			return out, safe(err)
 		}
 	}
-	err = commandtx.InTx(ctx, s.pool, db.TxOptions{}, func(tx pgx.Tx) error {
+	// First consumption and publication workers both lock publication
+	// before fleet_config. A replay never changes the installation.
+	var lockKey string
+	if initialState == "pending" {
+		lockKey = nodes.PublicationLockKey(nodeID)
+	}
+	err = commandtx.InTxWithAdvisoryLock(ctx, s.pool, db.TxOptions{}, lockKey, func(tx pgx.Tx) error {
 		out = EnrollResult{}
 		// All identity mutations lock node first, then enrollment/certificate.
 		var lifecycle string
-		if e := tx.QueryRow(ctx, `SELECT lifecycle_state FROM nodes WHERE id=$1 FOR UPDATE`, nodeID).Scan(&lifecycle); e != nil {
+		var previous *uuid.UUID
+		if e := tx.QueryRow(ctx, `SELECT lifecycle_state,current_incarnation_id FROM nodes WHERE id=$1 FOR UPDATE`, nodeID).Scan(&lifecycle, &previous); e != nil {
 			return e
 		}
 		if e := s.auth.CheckFence(ctx, id); e != nil {
@@ -570,8 +589,59 @@ func (s *Service) Enroll(ctx context.Context, token string, r api.EnrollRequest)
 			}
 			// 00111's pki_guard_terminal requires the consumed enrollment and
 			// fresh certificate/incarnation above before allowing AT07 reentry.
-			if _, e = tx.Exec(ctx, `UPDATE nodes SET current_incarnation_id=$2,lifecycle_state='registered',provisioning_state='applying',resource_version=resource_version+1 WHERE id=$1`, nodeID, r.NodeIncarnationId); e != nil {
+			// §5.1: the stable node keeps its intent and counters. No report
+			// from the previous installation can attest the new one's state.
+			if _, e = tx.Exec(ctx, `UPDATE nodes SET current_incarnation_id=$2,lifecycle_state='registered',provisioning_state='applying',
+				applied_config_generation=DEFAULT,current_release_id=NULL,last_good_release_id=NULL,
+				control_status=DEFAULT,data_health=DEFAULT,safety_status=DEFAULT,member_forwarding_observed=NULL,
+				last_seen_at=NULL,last_observed_at=NULL,observed_exit_ipv4=NULL,observed_exit_ipv6=NULL,
+				latest_checks=DEFAULT,recent_errors=DEFAULT,drift=DEFAULT,serving_read=DEFAULT,serving_read_incarnation_id=NULL,
+				resource_version=resource_version+1 WHERE id=$1`, nodeID, r.NodeIncarnationId); e != nil {
 				return e
+			}
+			if previous == nil {
+				// Capacity and group edits on a reserved node apply to its first installation.
+				if _, e = tx.Exec(ctx, `UPDATE operations SET steps=jsonb_set(steps,'{agent_policy,incarnation_id}',to_jsonb($2::uuid)),
+					resource_version=coalesce(resource_version,0)+1 WHERE resource_type='node' AND resource_id=$1
+					AND kind='node.update' AND status IN ('pending','running') AND steps ? 'agent_policy'
+					AND steps #>> '{agent_policy,incarnation_id}' IS NULL
+					AND NOT EXISTS(SELECT 1 FROM node_incarnations WHERE node_id=$1 AND id<>$2)`, nodeID, r.NodeIncarnationId); e != nil {
+					return e
+				}
+			} else {
+				// An old route read-back is never a basis for the replacement.
+				// Keep partial withdrawals and identity cleanup for their own
+				// installation. Failed jobs must pass through running (§15.4).
+				if _, e = tx.Exec(ctx, `UPDATE operations SET status='running',resource_version=coalesce(resource_version,0)+1
+					WHERE resource_type='node' AND resource_id=$1 AND status='failed' AND steps ? 'agent_policy'
+					AND kind IN ('node.publish','node.disable','node.unpublish','node.update')`, nodeID); e != nil {
+					return e
+				}
+				var unboundPublication bool
+				if e = tx.QueryRow(ctx, `WITH obsolete AS (
+					UPDATE operations SET status='superseded',completed_at=greatest(created_at,clock_timestamp()),resource_version=coalesce(resource_version,0)+1
+					WHERE resource_type='node' AND resource_id=$1 AND status IN ('pending','running') AND steps ? 'agent_policy'
+					AND kind IN ('node.publish','node.disable','node.unpublish','node.update') RETURNING kind,steps)
+					SELECT EXISTS(SELECT 1 FROM obsolete WHERE kind<>'node.update' AND steps #>> '{agent_policy,incarnation_id}' IS NULL)`, nodeID).Scan(&unboundPublication); e != nil {
+					return e
+				}
+				if unboundPublication {
+					if e = nodes.QueueCurrentPublicationTx(ctx, tx, nodeID, time.Now().UTC()); e != nil {
+						return e
+					}
+				}
+				// Leave sealed jobs and receipts intact. A first enrollment may
+				// have an unbound target waiting for its first incarnation.
+				if _, e = tx.Exec(ctx, `UPDATE fleet_node_state SET current_target_id=NULL,current_job_id=NULL,
+					observation_incarnation_id=NULL,observation_seq=DEFAULT,observed_update_generation=DEFAULT,
+					last_observed_at=NULL,received_at=NULL,recovery_required=DEFAULT WHERE node_id=$1`, nodeID); e != nil {
+					return e
+				}
+				// Withdrawal still requires independent read-back.
+				if _, e = tx.Exec(ctx, `UPDATE exits SET publication_observed='error',resource_version=resource_version+1
+					WHERE node_id=$1 AND publication_observed IN ('active','applying')`, nodeID); e != nil {
+					return e
+				}
 			}
 			payload, e := canonjson.Marshal(ProvisionEvent{1, nodeID, r.NodeIncarnationId, out.OperationID, true, 1, false, 86400, "staging"})
 			if e != nil {

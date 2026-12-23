@@ -274,7 +274,7 @@ as for the other subcommands.
 
 | Exit | Fixed stderr message after `fvpn-vault-keys: ` | Next action |
 |---|---|---|
-| `2` | The usage line containing the four command syntaxes above, separated by ` \| `. | Correct arguments; the vault was not opened. |
+| `2` | The usage line containing the four command syntaxes above, separated by ` \| `. | Also printed for `-h` because exit 0 always carries an outcome. The vault was not opened. Correct the arguments for a command. |
 | `3` | `vault unavailable` | Inspect storage/permissions and current authority. Nothing is created or repaired. |
 | `4` | `vault lock deadline exceeded` | Resolve contention and inspect before deciding whether to retry. This invocation changed nothing. |
 | `9` | `result output failed: OUTCOME; run fvpn-vault inspect; do not repeat blindly` | Run `fvpn-vault inspect` next. The change is not undone. |

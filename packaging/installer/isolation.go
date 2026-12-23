@@ -3,8 +3,13 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
+	"syscall"
+
+	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
 
 // initIsolation creates the installer marker and an empty netns when they are
@@ -45,26 +50,87 @@ type ownedState struct {
 	InstalledNetbird   bool     `json:"installed_netbird"`
 	// CreatedSysctlFile is set when the installer wrote a new forwarding
 	// drop-in; EnabledIPForward when it turned forwarding on from 0.
-	CreatedSysctlFile bool `json:"created_sysctl_file,omitempty"`
-	EnabledIPForward  bool `json:"enabled_ip_forward,omitempty"`
+	CreatedSysctlFile        bool `json:"created_sysctl_file,omitempty"`
+	EnabledIPForward         bool `json:"enabled_ip_forward,omitempty"`
+	ForwardingCleanupPending bool `json:"forwarding_cleanup_pending,omitempty"`
 }
 
-func readOwned(l Layout) ownedState {
-	raw, err := os.ReadFile(l.ownedFile())
+func loadOwned(l Layout) (ownedState, error) {
+	return readOwnership(l, false)
+}
+
+func readOwnership(l Layout, installing bool) (ownedState, error) {
+	path := l.ownedFile()
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		journal, err := readInstallJournal(l)
+		if err != nil {
+			return ownedState{}, err
+		}
+		_, installedErr := os.Lstat(l.installedFile())
+		_, currentErr := os.Lstat(l.CurrentLink)
+		// On a fresh host, let makeDirs diagnose a blocked configuration
+		// directory. Removal must still refuse an inaccessible installation.
+		noRecord := errors.Is(installedErr, os.ErrNotExist) || installing && errors.Is(installedErr, syscall.ENOTDIR)
+		// The first install publishes current while its journal is open,
+		// before writing either the ownership or installation record.
+		noRelease := errors.Is(currentErr, os.ErrNotExist) || installing && journal.Phase == "open"
+		if noRecord && noRelease && journal.Phase != "committed" {
+			return ownedState{}, nil
+		}
+		return ownedState{}, errf(ExitFailed, "failed", "the ownership record %s is missing. Restore this node's last intact record and verify network ownership before retrying", path)
+	}
 	if err != nil {
-		return ownedState{}
+		return ownedState{}, readRefusal(err, "cannot check the ownership record %s, restore access and retry", path)
 	}
-	var st ownedState
-	if json.Unmarshal(raw, &st) != nil {
-		return ownedState{}
+	if !info.Mode().IsRegular() {
+		return ownedState{}, errf(ExitFailed, "failed", "the ownership record %s is not a regular file. Restore the last intact record for this node before retrying", path)
 	}
-	return st
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ownedState{}, readRefusal(err, "cannot read the ownership record %s, restore access and retry", path)
+	}
+	var st *ownedState
+	if json.Unmarshal(raw, &st) != nil || st == nil || !completeOwnership(raw) || st.ForwardingCleanupPending && !st.EnabledIPForward {
+		return ownedState{}, errf(ExitFailed, "failed", "the ownership record %s is incomplete or damaged. Restore the last intact record for this node before retrying", path)
+	}
+	for _, name := range st.CreatedLinks {
+		if !ifNameRE.MatchString(name) {
+			return ownedState{}, errf(ExitFailed, "failed", "the ownership record %s names an invalid link. Verify link ownership and restore the record before retrying", path)
+		}
+	}
+	return *st, nil
+}
+
+// The legacy marker-only record and its later namespace/links pair
+// predate created_marker_table. Neither grants ownership of inet fvpn.
+// A nil slice is encoded as null, but a missing created_links is different.
+func completeOwnership(raw []byte) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return false
+	}
+	for name, value := range fields {
+		if name != "created_links" && string(value) != "true" && string(value) != "false" {
+			return false
+		}
+	}
+	has := func(name string) bool { return fields[name] != nil }
+	if has("created_table") {
+		return !has("created_marker_table") && has("created_netns") == has("created_links")
+	}
+	return has("created_marker_table") && has("created_netns") && has("created_links") && has("installed_netbird")
 }
 
 func writeOwned(env *Env, j *Journal) error {
-	prev := readOwned(env.layout())
-	st := prev
+	st, err := readOwnership(env.layout(), true)
+	if err != nil {
+		return err
+	}
 	for _, rec := range j.file.Records {
+		if rec.Undone || ((rec.Action == "netns" || rec.Action == "link") && !rec.Confirmed) {
+			continue
+		}
 		switch rec.Action {
 		case "nft-marker-table":
 			st.CreatedMarkerTable = true
@@ -88,11 +154,10 @@ func writeOwned(env *Env, j *Journal) error {
 			}
 		}
 	}
-	raw, err := json.MarshalIndent(st, "", "  ")
+	raw, err := marshalIndent(st)
 	if err != nil {
 		return err
 	}
-	raw = append(raw, '\n')
 	return j.WriteFile(env.layout().ownedFile(), raw, 0o600)
 }
 
@@ -121,7 +186,7 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 		// Send two commands in the same nft transaction instead.
 		if err := env.run(ctx, "nft", "create", "table", "inet", table, ";",
 			"add", "chain", "inet", table, "owner", `{ comment "managed-by=fvpn-node-install"; }`); err != nil {
-			return false, err
+			return false, errf(ExitFailed, "failed", "cannot create the installer's marker table inet %s: %s", table, childWords("nft create table inet "+table, "nft", err))
 		}
 	}
 	if st.LegacyOwner {
@@ -131,7 +196,7 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 			return false, err
 		}
 		if err := env.run(ctx, "nft", "delete", "chain", "inet", env.layout().NFTTable, "owner"); err != nil {
-			return false, err
+			return false, errf(ExitFailed, "failed", "cannot remove the empty chain owner an older installer left in table inet %s: %s", env.layout().NFTTable, childWords("nft delete chain inet "+env.layout().NFTTable+" owner", "nft", err))
 		}
 	}
 	if !st.Present || st.LegacyOwner {
@@ -139,8 +204,11 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if !after.Present || after.LegacyOwner {
-			return false, errf(ExitFailed, "NFT_MARKER", "installer marker read-back mismatch")
+		if !after.Present {
+			return false, errf(ExitFailed, "NFT_MARKER", "nft create table inet %s finished, but nft -j list ruleset does not list the table", table)
+		}
+		if after.LegacyOwner {
+			return false, errf(ExitFailed, "NFT_MARKER", "nft delete chain inet %s owner finished, but nft -j list ruleset still lists the chain", env.layout().NFTTable)
 		}
 	}
 	return !st.Present || st.LegacyOwner, nil
@@ -148,14 +216,38 @@ func ensureTable(ctx context.Context, env *Env, j *Journal) (bool, error) {
 
 func ensureNetns(ctx context.Context, env *Env, j *Journal) error {
 	name := env.layout().NetnsName
-	out, err := env.output(ctx, "ip", "netns", "list")
-	if err == nil && netnsPresent(string(out), name) {
-		return nil
+	if present, err := ipObjectPresent(ctx, env, "netns", name); err != nil || present {
+		return err
 	}
 	if err := j.Note("netns", name, name, "created netns"); err != nil {
 		return err
 	}
-	return env.run(ctx, "ip", "netns", "add", name)
+	if err := env.run(ctx, "ip", "netns", "add", name); err != nil {
+		return errf(ExitFailed, "failed", "cannot create namespace %s. Check its owner and the ip command before retrying install", name)
+	}
+	// Keep the namespace open while inspecting its loopback. Refuse an
+	// existing mark or a visible change of binding around the name-based set.
+	binding, err := openNamespace(env.layout(), name)
+	if err != nil {
+		return err
+	}
+	defer binding.Close()
+	if _, err := inspectIPObject(ctx, env, "netns", name, ""); err != nil {
+		return err
+	}
+	if !sameNamespace(binding) {
+		return bindingChanged("netns", name)
+	}
+	if err := env.run(ctx, "ip", "-n", name, "link", "set", "dev", "lo", "alias", ownerComment); err != nil {
+		return errf(ExitFailed, "failed", "cannot mark namespace %s. Check its owner and move it aside before retrying install", name)
+	}
+	if _, err := inspectIPObject(ctx, env, "netns", name, ownerComment); err != nil {
+		return err
+	}
+	if !sameNamespace(binding) {
+		return bindingChanged("netns", name)
+	}
+	return j.confirmCreation()
 }
 
 func netnsPresent(list, name string) bool {
@@ -169,28 +261,205 @@ func netnsPresent(list, name string) bool {
 }
 
 func ensureLink(ctx context.Context, env *Env, j *Journal, name string) error {
-	if _, err := env.output(ctx, "ip", "link", "show", name); err == nil {
-		return nil
+	if present, err := linkPresent(ctx, env, name, false); err != nil || present {
+		return err
 	}
 	if err := j.Note("link", name, name, "created dummy"); err != nil {
 		return err
 	}
-	// Dummy only. No address and no route (§6.3).
-	return env.run(ctx, "ip", "link", "add", name, "type", "dummy")
-}
-
-// removeOwnedNetwork deletes only the objects owned.json lists.
-func removeOwnedNetwork(ctx context.Context, env *Env) error {
-	st := readOwned(env.layout())
-	if err := removeMarker(ctx, env); err != nil {
+	// Ubuntu 24.04 accepts an alias on add but leaves the dummy unmarked.
+	if err := env.run(ctx, "ip", "link", "add", name, "type", "dummy"); err != nil {
+		return errf(ExitFailed, "failed", "cannot create dummy link %s. Check its owner and the ip command before retrying install", name)
+	}
+	index, err := inspectIPObject(ctx, env, "link", name, "")
+	if err != nil {
 		return err
 	}
+	// ip sets the alias by name. Recheck the unmarked dummy's index as
+	// late as possible so a visible replacement is never marked.
+	current, err := inspectIPObject(ctx, env, "link", name, "")
+	if err != nil {
+		return err
+	}
+	if current != index {
+		return bindingChanged("link", name)
+	}
+	if err := env.run(ctx, "ip", "link", "set", "dev", name, "alias", ownerComment); err != nil {
+		return errf(ExitFailed, "failed", "cannot mark dummy link %s. Check its owner and move it aside before retrying install", name)
+	}
+	marked, err := inspectIPObject(ctx, env, "link", name, ownerComment)
+	if err != nil {
+		return err
+	}
+	if marked != index {
+		return bindingChanged("link", name)
+	}
+	return j.confirmCreation()
+}
+
+// Save each completed step before touching the next object. A retry must
+// not act on a name or a forwarding setting another workload has reused.
+func (st ownedState) saveRemaining(l Layout) error {
+	raw, err := marshalIndent(st)
+	if err != nil {
+		return err
+	}
+	if err := fsutil.WriteFileAtomic(l.ownedFile(), raw, 0o600); err != nil {
+		return stepRefusal(err, "cannot update the ownership record %s", l.ownedFile())
+	}
+	return nil
+}
+
+func removeOwnedNetwork(ctx context.Context, env *Env) error {
+	l := env.layout()
+	st, err := loadOwned(l)
+	if err != nil {
+		return err
+	}
+	if st.CreatedMarkerTable {
+		if err := removeMarker(ctx, env); err != nil {
+			return err
+		}
+		st.CreatedMarkerTable = false
+		if err := st.saveRemaining(l); err != nil {
+			return err
+		}
+	}
 	for i := len(st.CreatedLinks) - 1; i >= 0; i-- {
-		_ = env.run(ctx, "ip", "link", "delete", st.CreatedLinks[i])
+		if err := removeIPObject(ctx, env, "link", st.CreatedLinks[i]); err != nil {
+			return err
+		}
+		st.CreatedLinks = st.CreatedLinks[:i]
+		if err := st.saveRemaining(l); err != nil {
+			return err
+		}
 	}
 	if st.CreatedNetns {
-		_ = env.run(ctx, "ip", "netns", "delete", env.layout().NetnsName)
+		if err := removeIPObject(ctx, env, "netns", l.NetnsName); err != nil {
+			return err
+		}
+		st.CreatedNetns = false
+		if err := st.saveRemaining(l); err != nil {
+			return err
+		}
 	}
-	removeForwarding(env.layout(), st)
-	return nil
+	return removeForwarding(l, st)
+}
+
+// A failed lookup of one name does not prove absence. Use a successful
+// listing before deletion and again afterwards, even on command failure.
+func ipObjectPresent(ctx context.Context, env *Env, kind, name string) (bool, error) {
+	if kind == "netns" {
+		out, err := env.output(ctx, "ip", "netns", "list")
+		if err != nil {
+			return false, errf(ExitFailed, "failed", "cannot list network namespaces, check ip and retry: %s", childWords("ip netns list", "", err))
+		}
+		return netnsPresent(string(out), name), nil
+	}
+	return linkPresent(ctx, env, name, true)
+}
+
+func linkPresent(ctx context.Context, env *Env, name string, dummyOnly bool) (bool, error) {
+	args := []string{"-o", "link", "show"}
+	if dummyOnly {
+		args = append(args, "type", "dummy")
+	}
+	out, err := env.output(ctx, "ip", args...)
+	if err != nil {
+		return false, errf(ExitFailed, "failed", "cannot list links, check ip and retry: %s", childWords("ip "+strings.Join(args, " "), "", err))
+	}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) < 2 || !strings.HasSuffix(fields[1], ":") {
+			return false, errf(ExitFailed, "failed", "cannot read the list of links from ip, check the listing and retry")
+		}
+		link, _, _ := strings.Cut(strings.TrimSuffix(fields[1], ":"), "@")
+		if link == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func bindingChanged(kind, name string) error {
+	return errf(ExitFailed, "failed", "the binding of %s %s changed. Check its owner and move the replacement aside before retrying", kind, name)
+}
+
+func openNamespace(l Layout, name string) (*os.File, error) {
+	f, err := os.Open(filepath.Join(filepath.Dir(l.RunDir), "netns", name))
+	if err != nil {
+		return nil, bindingChanged("netns", name)
+	}
+	return f, nil
+}
+
+func sameNamespace(f *os.File) bool {
+	pinned, err := f.Stat()
+	current, statErr := os.Stat(f.Name())
+	return err == nil && statErr == nil && os.SameFile(pinned, current)
+}
+
+func inspectIPObject(ctx context.Context, env *Env, kind, name, alias string) (int, error) {
+	dev := name
+	var args []string
+	if kind == "netns" {
+		args = []string{"-n", name}
+		dev = "lo"
+	}
+	args = append(args, "-j", "-d", "link", "show", "dev", dev)
+	out, err := env.output(ctx, "ip", args...)
+	if err != nil {
+		return 0, errf(ExitFailed, "failed", "cannot check who owns %s %s, check ip and retry: %s", kind, name, childWords("ip "+strings.Join(args, " "), "", err))
+	}
+	var links []struct {
+		Index int    `json:"ifindex"`
+		Name  string `json:"ifname"`
+		Alias string `json:"ifalias"`
+		Info  struct {
+			Kind string `json:"info_kind"`
+		} `json:"linkinfo"`
+	}
+	if json.Unmarshal(out, &links) != nil || len(links) != 1 || links[0].Name != dev ||
+		links[0].Index <= 0 || links[0].Alias != alias || kind == "link" && links[0].Info.Kind != "dummy" {
+		return 0, errf(ExitFailed, "failed", "cannot confirm that the installer owns %s %s; check its owner and move it out of the way before retrying", kind, name)
+	}
+	return links[0].Index, nil
+}
+
+func removeIPObject(ctx context.Context, env *Env, kind, name string) error {
+	if present, err := ipObjectPresent(ctx, env, kind, name); err != nil || !present {
+		return err
+	}
+	var binding *os.File
+	if kind == "netns" {
+		f, err := openNamespace(env.layout(), name)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		binding = f
+	}
+	index, err := inspectIPObject(ctx, env, kind, name, ownerComment)
+	if err != nil {
+		return err
+	}
+	// ip deletes by name. Check the binding again as late as possible.
+	current, err := inspectIPObject(ctx, env, kind, name, ownerComment)
+	if err != nil {
+		return err
+	}
+	if current != index || binding != nil && !sameNamespace(binding) {
+		return bindingChanged(kind, name)
+	}
+	deleteErr := env.run(ctx, "ip", kind, "delete", name)
+	if present, err := ipObjectPresent(ctx, env, kind, name); err != nil || !present {
+		return err
+	}
+	if deleteErr != nil {
+		return errf(ExitFailed, "failed", "cannot delete %s %s, check the network object and retry: %s", kind, name, childWords("ip "+kind+" delete "+name, "ip", deleteErr))
+	}
+	return errf(ExitFailed, "failed", "ip still lists %s %s after deletion, check the network object and retry", kind, name)
 }

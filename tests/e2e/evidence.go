@@ -112,3 +112,20 @@ func Write(dir string, rec Record) error {
 	}
 	return os.WriteFile(base+".md", []byte(strings.TrimRight(strings.Join(lines, "\n"), "\n")+"\n"), 0o644)
 }
+
+// Report the failing step before general ownership hints are attached.
+func updaterBlocker(rec *Record, step, detail string) {
+	rec.Observations = append(rec.Observations, Observation{Name: step, Detail: detail}, Observation{Name: "blocker", Detail: step + " " + detail})
+}
+
+// Read the applied decimal string separately from the desired generation.
+// Missing, null and numeric values give no applied-generation evidence.
+func appliedConfigGeneration(detail map[string]json.RawMessage) string {
+	var generation struct {
+		Applied string `json:"applied"`
+	}
+	if json.Unmarshal(detail["config_generation"], &generation) != nil {
+		return ""
+	}
+	return generation.Applied
+}

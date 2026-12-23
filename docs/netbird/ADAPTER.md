@@ -19,7 +19,9 @@ stable managed name. Duplicate matches or a renamed bound resource fail with
 | `EnsureMemberDevice(MemberDevice)` | `GET /peers/{id}`, `GET /users`; require the expected external user, non-service/non-blocked user, no user auto-groups and non-ephemeral peer. Record verified member/user and device/peer bindings. Does not grant access. |
 | `EnsurePaidGroup(groupID)` | `GET /groups`, `GET /groups/{id}`, then `POST /groups` if absent or `PUT /groups/{id}` for drift, then GET. First creation is empty. Existing peer memberships are preserved. |
 | `PublishExit(Exit)` | Verify node and paid groups. Reconcile a one-node destination group and minimal ICMP policy with `/groups` and `/policies`; then `GET /routes`, `POST /routes` or `PUT /routes/{id}`, and `GET /routes/{id}`. Fixed single-peer IPv4 default route, enabled, metric 9999, no masquerade, no automatic application. |
-| `WithdrawExit(exitID)` | Locate and `DELETE /routes/{id}`, confirm GET 404; then delete/read back the exit-specific policy. Keep the empty/reusable destination group. Retry is safe, including a previously lost DELETE response. |
+| `ReadRoutes()` | One `GET /routes` per observation. The worker uses this read before withdrawal for a revoked node and again to confirm absence. Neither read requires the peer, nameserver or policy list. |
+| `WithdrawRevokedRoute(exitID, routeID, peerID)` | Under the deployment lock, check the binding, stable name, route ID and owning peer again. Refuse conflicts and a route that appeared after an observed absence. For the matching route, `DELETE /routes/{id}` and confirm GET 404. A route already absent needs no deletion. |
+| `WithdrawExit(exitID)` | For unpublish or disable, locate and `DELETE /routes/{id}`, confirm GET 404; then delete/read back the exit-specific policy. Keep the empty/reusable destination group. Retry is safe, including a previously lost DELETE response. |
 | `ApplyDeviceAuthorization(device, paidGroupIDs)` | Reverify member identity for grants; revocation of a known immutable device binding remains possible even if its upstream user was blocked/deleted. Read all groups; replace only this peer's memberships in the reserved `fvpn-paid-*` namespace, using `PUT /groups/{id}` and GET. Remove obsolete memberships before adding new ones. Preserve all other peers. Empty desired set revokes paid exit and DNS distribution. |
 | `WithdrawPaidGroups(peerID)` | Post-restore withdrawal. Under the deployment lock, `GET /groups`; record the `fvpn-paid-*` groups that hold the peer, then remove it from each with the same `PUT /groups/{id}` and GET as a revocation, refreshing the group's binding when it has one. Never adds a membership, touches no other group and keeps the peer. A peer in no paid group writes nothing. |
 | `DisableRoute(routeID)` | Post-restore withdrawal. Under the deployment lock, `GET /routes/{id}`; if enabled, `PUT /routes/{id}` with every request field unchanged except `enabled=false` (an empty `peer`, `network`, `peer_groups` or `domains` is left out), then GET and compare. Never deletes the route and keeps its binding, so `PublishExit` turns a republished exit back on. An already disabled route writes nothing. |
@@ -42,12 +44,35 @@ not a substitute for the G2 forwarding boundary (§8.2).
 Operators run `RemoveDefaultPolicy` and `BootstrapAccess` with
 `fvpn-netbird-bootstrap` (`internal/netbird/cmd/fvpn-netbird-bootstrap`). It
 reads Control's configuration for the NetBird token and the central database,
-and prints one JSON status line. The `access` step takes each resolver as
+and prints one JSON status line. When a NetBird call fails, `netbird.Words`
+makes its last line say what NetBird answered and which setting to look at,
+then the category and HTTP status in brackets, for example
+`fvpn-netbird-bootstrap: NetBird did not accept the token in netbird_token_file; it may have expired or been deleted, so create a new access token for the service user and write it to that file (unauthorized, HTTP 401)`.
+`fvpn-netbird-inventory` does the same, and so does
+`fvpn-worker -check-connections`, which reads the group list once with the
+adapter's `CheckAccess` and changes nothing. The `access` step takes each
+resolver as
 `PEER_ID=OVERLAY_IP` and the ops ports explicitly, and fills the paid groups
 from `KnownPaidGroups`: the `paid:` group bindings this deployment has already
 confirmed by read-back. It refuses to run before the worker has created any
 paid group, so the DNS rules never start out empty. The walkthrough runs it in
 Steps 12 and 16 (`docs/handover/first-deployment.md`).
+
+When a database statement fails, `fvpn-netbird-bootstrap` says why in words in
+the same way as `fvpn-netbird-inventory` below, without the database's address,
+role or database name; it runs as `fvpn_control`. `remove-default-policy` takes
+the adapter lock before any change, and the lock is its only statement, so a
+lost connection or a lock that another session held past `lock_timeout` adds
+that nothing was changed and the command can be run again. Reading the paid
+groups for `access` changes nothing either. Once `access` is making changes, a
+failed statement adds that any change made before it stays in NetBird and that
+the command makes only the changes still missing, so it can be run again with
+the same arguments. A run whose time ran out, or that was stopped, before
+NetBird or the database answered says so and is never taken for a database
+statement; it adds that the command makes only the changes still missing, so
+it can be run again with the same arguments, and for `access` that any change
+made before it stays in NetBird. Each change looks for its object by its
+stable name before it creates one, so a second run never makes it twice.
 
 After a database restore, `fvpn-netbird-inventory`
 (`internal/netbird/cmd/fvpn-netbird-inventory`) lists every NetBird peer and
@@ -77,8 +102,8 @@ each one:
 
 `-restore-point RFC3339` adds `created_after_restore_point` to each peer whose
 NetBird creation time is known. Exit status 3 means at least one `withdraw`
-line, 2 a usage error and 1 any other failure. Without the flags below the
-command only reports.
+line, 2 a usage error and 1 any other failure; `-h` prints the usage on
+stderr and exits 0. Without the flags below the command only reports.
 
 The operator withdraws what a fresh run marks `withdraw` by naming it:
 `-withdraw-peer PEER_ID` removes that peer from every paid group
@@ -101,6 +126,24 @@ reads NetBird and the database again and prints the report as they now stand.
 A withdrawal run uses two database connections: the adapter lock holds one
 while the bindings use the other. It never deletes a peer or a route; deleting
 one stays an operator decision taken in NetBird or through the admin API.
+
+When a database statement fails, the command's last line says why in words in
+place of the driver's text, without the database's address, role or database
+name: for example a lock that another session held past `lock_timeout`, a role
+that lacks the privilege (the command runs as `fvpn_control`), or a server that
+takes no changes. A NetBird call that ran out of the command's time, or was
+stopped, says so and is never taken for a database statement; for a change,
+which also waits on the database for the adapter lock and the bindings, it
+names both. Before the first change the line adds that nothing was changed, so
+the command can be run again. Once a change is made, it says that the changes
+printed above it are done and audited, and to run the command without
+`-withdraw-peer` and `-disable-route` to see where each peer and route now
+stands. A change whose audit write failed is done in NetBird; the line says its
+audit event was not written, or may or may not have been when the connection
+was lost, the server ended the session or the command's time ran out while the
+database answered. A run with the same flags is refused
+whole once any peer it names has left every paid group or any route it names is
+off, so it never repeats a finished change.
 
 ## Identity and persistence boundaries
 
@@ -147,6 +190,10 @@ Names use `fvpn-<kind>-` plus 24 hex characters of SHA-256 of the internal ID.
 They remain stable across retries and display-name changes. NetBird network IDs
 are stable machine labels; the route description carries the friendly name.
 Native app display of that friendly name remains a manual acceptance item.
+Until it passes, the portal shows each exit's network ID beside its display
+name on the member exits page and the admin node page.
+`apps/portal/src/lib/appExitName.ts` computes it with the same rule, and the
+`TestEXIT02_` tests in `internal/netbird` and in the portal pin one example.
 A stable-name match is a recovery mechanism, never member identity proof.
 
 ## Retry, hashes and completion
@@ -192,6 +239,11 @@ forwarding, leases and existing-flow revocation remain G2/Agent work.
 
 `Config.Token` accepts a `SecretSource`; `TokenFile` checks regular-file mode
 (no group/other permissions), caps size and rereads on each call for rotation.
+`TokenFile.Problem` applies the same rules in the same order and says which one
+a file fails, without its path or contents. Control's and the worker's start
+checks use it for both `netbird_token_file` settings, so a file the adapter
+would refuse on every call stops the start, for example
+`netbird_token_file: cannot read NetBird token: its group or other users have access (mode 0644); give it mode 0600, so only its owner can read it`.
 Production URLs require HTTPS. `AllowInsecureHTTP` is an explicit dev-only
 opt-in. The package has no logger, and error strings contain only a category
 and HTTP status, never URLs, bodies, headers, token-source errors or certificates.
@@ -237,8 +289,17 @@ policy/route/nameserver references return `Conflict` with a fixed safe reason. C
 records terminal operation/audit evidence without inventing a peer binding.
 The per-attempt group is `fvpn-enroll-peer-` plus the stable hash; the shared
 `fvpn-unpublished-nodes` group and its peer membership survive discovery cleanup.
-Revocation deletes the enrolled peer when that attempt proves its identity;
-management removes a deleted peer from shared memberships too. Binding and a separate durable withdrawal receipt
+
+[Node revocation](../nodes/WIRING.md#worker-jobs-and-read-back) withdraws the
+revoked installation’s route and preserves a replacement’s route. It revokes
+the setup key and deletes the enrolled peer when the enrollment attempt proves
+its identity. Management removes a deleted peer from shared memberships too.
+The exit’s access policy and group remain. They grant nothing without the
+peer and publication reuses them. If the temporary enrollment group still
+exists, identity cleanup checks policies, routes and nameservers for
+references to that group before removing it.
+
+Binding and a separate durable withdrawal receipt
 precede group cleanup so a crash cannot lose the deletion target; revoked keys always reject
 discovery. A consumed one-off key may be `overused` or expired with exactly one
 use. Neither discovery nor cleanup publishes a node or admits a member.

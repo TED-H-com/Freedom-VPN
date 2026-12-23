@@ -151,3 +151,37 @@ export function nodeSettingsPatch(
 
   return { patch, problems };
 }
+
+/** What the node list's name, region and groups dialog edits. */
+export interface NodeNameDraft {
+  name: string;
+  region: string;
+  groupIds: readonly string[];
+}
+
+/**
+ * Builds the patch for the node list's name, region and groups dialog. It
+ * sends only what changed and never the capacity. A new name or region alone
+ * is stored at once; a change of groups also makes control recompute the
+ * node's policy. A name or region the node has cannot be cleared, as on the
+ * node page; the groups may be left empty, as there.
+ */
+export function nodeNamePatch(
+  draft: NodeNameDraft,
+  node: Pick<NodeDetail, 'name' | 'region' | 'member_group_ids'>,
+): { patch: NodePatchRequest; problems: FieldErrorLike[] } {
+  const problems: FieldErrorLike[] = [];
+  const patch: NodePatchRequest = {};
+  const name = textChange(draft.name, node.name, '/name', NAME_MAX, problems);
+  if (name !== undefined) {
+    patch.name = name;
+  }
+  const region = textChange(draft.region, node.region, '/region', REGION_MAX, problems);
+  if (region !== undefined) {
+    patch.region = region;
+  }
+  if (!sameGroups(draft.groupIds, node.member_group_ids)) {
+    patch.member_group_ids = [...draft.groupIds];
+  }
+  return { patch, problems };
+}

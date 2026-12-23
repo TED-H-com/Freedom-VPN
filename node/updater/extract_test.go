@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/packaging/release"
+	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -59,30 +60,69 @@ func packTar(t *testing.T, members []tarMember) *bytes.Reader {
 	return bytes.NewReader(buf.Bytes())
 }
 
+func requireInvalidArchive(t *testing.T, err error) {
+	t.Helper()
+	if op := asOp(err); op == nil || op.Code != apierr.ValidationFailed || op.Retry {
+		t.Fatalf("want permanent VALIDATION_FAILED, got %v", err)
+	}
+}
+
 func TestUPD_ExtractRejectsHostilePaths(t *testing.T) {
-	dest := t.TempDir()
-	outside := filepath.Join(filepath.Dir(dest), "outside-secret")
+	absolute := filepath.Join(t.TempDir(), "x")
 	cases := []struct {
 		name string
 		mem  tarMember
 	}{
-		{"absolute", tarMember{name: "/tmp/evil", body: "x"}},
-		{"dotdot", tarMember{name: "../outside-secret", body: "x"}},
-		{"nested dotdot", tarMember{name: "foo/../../outside-secret", body: "x"}},
-		{"symlink escape", tarMember{name: "escape", typ: tar.TypeSymlink, link: "../outside-secret"}},
-		{"absolute symlink", tarMember{name: "abs", typ: tar.TypeSymlink, link: "/tmp/evil"}},
+		{"empty", tarMember{name: "", body: "x"}},
+		{"absolute", tarMember{name: "/abs/x", body: "x"}},
+		{"absolute writable", tarMember{name: absolute, body: "x"}},
+		{"dotdot", tarMember{name: "../x", body: "x"}},
+		{"nested dotdot", tarMember{name: "a/../../x", body: "x"}},
+		{"backslash", tarMember{name: `a\x`, body: "x"}},
+		{"directory escape", tarMember{name: "../x", typ: tar.TypeDir}},
+		{"symlink escape", tarMember{name: "escape", typ: tar.TypeSymlink, link: "../x"}},
+		{"absolute symlink", tarMember{name: "abs", typ: tar.TypeSymlink, link: absolute}},
+		{"hardlink escape", tarMember{name: "escape", typ: tar.TypeLink, link: "../x"}},
+		{"link on regular file", tarMember{name: "file", link: "../x", body: "x"}},
 		{"device", tarMember{name: "dev", typ: tar.TypeChar, mode: 0o644}},
 		{"setuid", tarMember{name: "su", body: "x", mode: 0o4755}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			sub := filepath.Join(dest, tc.name)
-			err := ExtractArchive(packTar(t, []tarMember{tc.mem}), sub, ExtractOptions{MaxBytes: 1 << 20})
-			if err == nil {
-				t.Fatal("extract succeeded")
+			parent := t.TempDir()
+			dest := filepath.Join(parent, "out")
+			requireInvalidArchive(t, ExtractArchive(packTar(t, []tarMember{tc.mem}), dest, ExtractOptions{}))
+			for _, outside := range []string{filepath.Join(parent, "x"), absolute} {
+				if _, err := os.Lstat(outside); !os.IsNotExist(err) {
+					t.Fatalf("hostile member escaped to %q: %v", outside, err)
+				}
 			}
-			if _, statErr := os.Stat(outside); !os.IsNotExist(statErr) {
-				t.Fatalf("hostile member escaped: %v", statErr)
+			if entries, err := os.ReadDir(dest); err != nil || len(entries) != 0 {
+				t.Fatalf("unexpected extraction contents: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestAT25_ExtractRejectsWriteThroughSymlink(t *testing.T) {
+	for _, source := range []string{"archive", "existing"} {
+		t.Run(source, func(t *testing.T) {
+			parent := t.TempDir()
+			dest := filepath.Join(parent, "out")
+			members := []tarMember{{name: "link/x", body: "x"}}
+			if source == "archive" {
+				members = append([]tarMember{{name: "link", typ: tar.TypeSymlink, link: ".."}}, members...)
+			} else {
+				if err := os.Mkdir(dest, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("..", filepath.Join(dest, "link")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			requireInvalidArchive(t, ExtractArchive(packTar(t, members), dest, ExtractOptions{}))
+			if _, err := os.Lstat(filepath.Join(parent, "x")); !os.IsNotExist(err) {
+				t.Fatalf("write through symlink: %v", err)
 			}
 		})
 	}
@@ -143,18 +183,14 @@ func TestUPD_ExtractRejectsInternalDotDot(t *testing.T) {
 	err := ExtractArchive(packTar(t, []tarMember{
 		{name: "bin/sub/../fvpn-agent", body: "agent", mode: 0o755},
 	}), dest, ExtractOptions{MaxBytes: 1024})
-	if err == nil {
-		t.Fatal("internal .. was extracted")
-	}
+	requireInvalidArchive(t, err)
 	if _, statErr := os.Stat(filepath.Join(dest, "bin", "fvpn-agent")); !os.IsNotExist(statErr) {
 		t.Fatalf("cleaned member exists: %v", statErr)
 	}
 	err = ExtractArchive(packTar(t, []tarMember{
 		{name: "bin/./x", body: "x"},
 	}), dest, ExtractOptions{MaxBytes: 1024})
-	if err == nil {
-		t.Fatal("internal . was extracted")
-	}
+	requireInvalidArchive(t, err)
 }
 
 func TestUPD_ExtractAcceptsDotSlashFile(t *testing.T) {

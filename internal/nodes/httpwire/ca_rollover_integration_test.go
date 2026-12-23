@@ -116,7 +116,7 @@ func TestNodeCARollover_OpenRefusesBadRetiredCAFiles(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for name, tc := range map[string]struct{ path, want string }{
-		"missing":          {filepath.Join(dir, "missing.pem"), "no such file"},
+		"missing":          {filepath.Join(dir, "missing.pem"), "cannot read"},
 		"not PEM":          {writeFixture(t, dir, "not.pem", []byte("TEST ONLY not a certificate")), "invalid retired node CA PEM"},
 		"two blocks":       {writeFixture(t, dir, "two.pem", append(append([]byte{}, active...), active...)), "invalid retired node CA PEM"},
 		"copy of active":   {writeFixture(t, dir, "copy.pem", active), "listed twice"},
@@ -126,8 +126,8 @@ func TestNodeCARollover_OpenRefusesBadRetiredCAFiles(t *testing.T) {
 			c := n
 			c.RetiredCACertificateFiles = []string{tc.path}
 			_, e := httpwire.Open(ctx, pool, c, nil)
-			if e == nil || !strings.Contains(e.Error(), tc.want) || !strings.Contains(e.Error(), tc.path) {
-				t.Fatalf("want an error naming %s with %q, got %v", tc.path, tc.want, e)
+			if e == nil || !strings.Contains(e.Error(), tc.want) || strings.Contains(e.Error(), tc.path) || !strings.Contains(e.Error(), "retired_ca_certificate_files[0]") {
+				t.Fatalf("want a path-free indexed error with %q", tc.want)
 			}
 		})
 	}
@@ -149,12 +149,12 @@ func TestNodeCARollover_OpenWarnsAboutExpiredRetiredCA(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	n.RetiredCACertificateFiles = []string{writeFixture(t, t.TempDir(), "expired.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
+	n.RetiredCACertificateFiles = []string{writeFixture(t, t.TempDir(), "MARK-expired.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
 	logs := new(bytes.Buffer)
 	if _, e = httpwire.Open(ctx, pool, n, slog.New(slog.NewTextHandler(logs, nil))); e != nil {
 		t.Fatal(e)
 	}
-	if strings.Count(logs.String(), "retired node CA certificate is not valid now") != 1 {
+	if strings.Count(logs.String(), "retired node CA certificate is not valid now") != 1 || strings.Contains(logs.String(), "MARK-") || !strings.Contains(logs.String(), "retired_ca_certificate_files[0]") {
 		t.Fatalf("expired retired CA not reported: %s", logs.String())
 	}
 }

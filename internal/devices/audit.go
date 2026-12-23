@@ -37,40 +37,75 @@ func (s *Service) recordDiscoveryDenial(ctx context.Context, c entitlement.Comma
 	return s.writeDenial(ctx, c, p, member, cause, true)
 }
 
-func (s *Service) writeDenial(ctx context.Context, c entitlement.Command, p Peer, member uuid.UUID, cause error, once bool) error {
-	reason := ""
+func denialReason(cause error) string {
 	switch {
 	case errors.Is(cause, ErrLimit):
-		reason = "device_limit_reached"
+		return "device_limit_reached"
 	case errors.Is(cause, ErrEntitlement):
-		reason = "entitlement_inactive"
+		return "entitlement_inactive"
 	case errors.Is(cause, ErrUnmapped):
-		reason = "identity_unmapped"
+		return "identity_unmapped"
 	default:
-		return nil
+		return ""
 	}
-	if c.Actor.ID == uuid.Nil || (c.Actor.Role != "admin" && c.Actor.Role != "system") {
+}
+
+// Discovery takes at most eight advisory locks per transaction, independent
+// of inventory size. The two-int namespace separates these from worker locks.
+const discoveryLockGroups = 8
+const discoveryLockNamespace = 0x46564450 // FVDP
+
+func lockDiscoveryDecisions(ctx context.Context, tx pgx.Tx, deployment string, keys ...string) error {
+	var needed [discoveryLockGroups]bool
+	for _, key := range keys {
+		// PostgreSQL text cannot contain the separator.
+		hash := sha256.Sum256([]byte(deployment + "\x00" + key))
+		needed[hash[0]%discoveryLockGroups] = true
+	}
+	// Deduplicate and acquire in ascending order for every poll.
+	var groups []int32
+	for group, take := range needed {
+		if take {
+			groups = append(groups, int32(group))
+		}
+	}
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int, g) FROM unnest($2::int[]) AS groups(g) ORDER BY g`, discoveryLockNamespace, groups)
+	return err
+}
+
+func (s *Service) writeDenial(ctx context.Context, c entitlement.Command, p Peer, member uuid.UUID, cause error, once bool) error {
+	reason := denialReason(cause)
+	if reason == "" || c.Actor.ID == uuid.Nil || (c.Actor.Role != "admin" && c.Actor.Role != "system") {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return db.InTx(ctx, s.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
 		if once {
-			changed, err := noteDiscoveryDecision(ctx, tx, p.DeploymentID, "peer:"+p.ID, reason)
-			if err != nil || !changed {
+			if err := lockDiscoveryDecisions(ctx, tx, p.DeploymentID, "peer:"+p.ID); err != nil {
 				return err
 			}
 		}
-		resource, id := decisionResource(member)
-		var existing uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT id FROM member_devices WHERE deployment_id=$1 AND peer_id=$2`, p.DeploymentID, p.ID).Scan(&existing)
-		if err == nil {
-			resource, id = api.ResourceTypeMemberDevice, existing
-		} else if !errors.Is(err, pgx.ErrNoRows) {
+		return recordDenialTx(ctx, tx, c, p, member, reason, once)
+	})
+}
+
+func recordDenialTx(ctx context.Context, tx pgx.Tx, c entitlement.Command, p Peer, member uuid.UUID, reason string, once bool) error {
+	if once {
+		changed, err := noteDiscoveryDecision(ctx, tx, p.DeploymentID, "peer:"+p.ID, reason)
+		if err != nil || !changed {
 			return err
 		}
-		return entitlement.AuditResult(ctx, tx, c.Actor, "device.authorize", resource, id, api.AuditEventResultDenied, nil, map[string]any{"reason": reason})
-	})
+	}
+	resource, id := decisionResource(member)
+	var existing uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT id FROM member_devices WHERE deployment_id=$1 AND peer_id=$2`, p.DeploymentID, p.ID).Scan(&existing)
+	if err == nil {
+		resource, id = api.ResourceTypeMemberDevice, existing
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return entitlement.AuditResult(ctx, tx, c.Actor, "device.authorize", resource, id, api.AuditEventResultDenied, nil, map[string]any{"reason": reason})
 }
 
 // discoveryAdmitted replaces a stored denial once the peer or user is no longer

@@ -13,7 +13,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
+	"github.com/TED-H-com/Freedom-VPN/db/migrations"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
@@ -23,16 +26,193 @@ import (
 // whose database_url_file holds its DSN.
 func migratedWithConfig(t *testing.T, rawDays, rollupMonths, auditDays int) (*pgxpool.Pool, string) {
 	t.Helper()
+	pool, control, _ := migratedWithDSN(t, rawDays, rollupMonths, auditDays)
+	return pool, control
+}
+
+// migratedWithDSN is migratedWithConfig that also returns the DSN.
+func migratedWithDSN(t *testing.T, rawDays, rollupMonths, auditDays int) (*pgxpool.Pool, string, string) {
+	t.Helper()
 	pool, dsn := dbtest.NewUnmigratedWithDSN(t)
 	if err := db.Migrate(t.Context(), pool); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	return pool, configFor(t, dsn, rawDays, rollupMonths, auditDays), dsn
+}
+
+// configFor writes a control.json whose database_url_file holds dsn.
+func configFor(t *testing.T, dsn string, rawDays, rollupMonths, auditDays int) string {
+	t.Helper()
 	control := writeConfigs(t, rawDays, rollupMonths, auditDays)
 	dir := filepath.Dir(control)
 	if err := os.WriteFile(filepath.Join(dir, "database-control.url"), []byte(dsn+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return pool, control
+	return control
+}
+
+// holdRetentionConfig locks the retention_config row until the test ends, so
+// purge_retained waits for it.
+func holdRetentionConfig(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM retention_config FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// openWith returns an opener for a pool with these statement and lock limits.
+func openWith(t *testing.T, dsn string, statement, lock time.Duration) opener {
+	t.Helper()
+	pool, err := db.OpenWithReason(t.Context(), dsn, db.OpenOptions{MaxConns: 1, StatementTimeout: statement, LockTimeout: lock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return func(context.Context, config.Config) (purger, func(), error) { return poolPurger{pool}, func() {}, nil }
+}
+
+// runFailing runs the purge, expects every target to fail and returns the lines.
+func runFailing(t *testing.T, ctx context.Context, control string, open opener) []result {
+	t.Helper()
+	var out bytes.Buffer
+	err := run(ctx, []string{"-config", control}, &out, time.Now(), open)
+	if !errors.Is(err, errFailed) || err.Error() != "all 4 targets failed; each line's error says why and what to do" {
+		t.Fatalf("err = %v\n%s", err, out.String())
+	}
+	rs := decode(t, &out)
+	if len(rs) != 4 {
+		t.Fatalf("output %s", out.String())
+	}
+	for _, r := range rs {
+		if r.DeletedRows != nil || r.ClearedMembers != nil {
+			t.Fatalf("line %+v", r)
+		}
+	}
+	return rs
+}
+
+// nothingPurged checks that the old audit row is still there and that no
+// retention.purge row was written.
+func nothingPurged(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if old, purges := countAudit(t, pool, "test.old"), countAudit(t, pool, "retention.purge"); old != 1 || purges != 0 {
+		t.Fatalf("old audit rows %d, retention.purge rows %d", old, purges)
+	}
+}
+
+// The pool the command opens sets the statement and lock limits that its
+// messages name.
+func TestOpenPoolSetsTheLimitsTheMessagesName(t *testing.T) {
+	_, dsn := dbtest.NewUnmigratedWithDSN(t)
+	p, closeFn, err := openPool(t.Context(), config.Config{DatabaseURLFile: dbURLFile(t, dsn)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFn()
+	var statement, lock string
+	if err := p.(poolPurger).pool.QueryRow(t.Context(), `SELECT current_setting('statement_timeout'), current_setting('lock_timeout')`).Scan(&statement, &lock); err != nil {
+		t.Fatal(err)
+	}
+	if statement != "30min" || lock != "30s" {
+		t.Fatalf("statement_timeout %s, lock_timeout %s", statement, lock)
+	}
+}
+
+func dbURLFile(t *testing.T, dsn string) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "database.url")
+	if err := os.WriteFile(f, []byte(dsn+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestPurgeSaysItWaitedTooLongForALock(t *testing.T) {
+	pool, control, dsn := migratedWithDSN(t, 90, 24, 365)
+	insertAudit(t, pool, "test.old", time.Now().AddDate(0, 0, -400))
+	holdRetentionConfig(t, pool)
+	rs := runFailing(t, t.Context(), control, openWith(t, dsn, 30*time.Second, 200*time.Millisecond))
+	for _, r := range rs {
+		if !strings.HasPrefix(r.Error, "the database stopped purge_retained: ") || !strings.HasSuffix(r.Error, " (SQLSTATE 55P03), so nothing was purged for this target; it waited 30 seconds for a lock that another session holds; the next run tries again") {
+			t.Fatalf("line %+v", r)
+		}
+	}
+	nothingPurged(t, pool)
+}
+
+func TestPurgeSaysAStatementRanPastItsLimit(t *testing.T) {
+	pool, control, dsn := migratedWithDSN(t, 90, 24, 365)
+	insertAudit(t, pool, "test.old", time.Now().AddDate(0, 0, -400))
+	holdRetentionConfig(t, pool)
+	rs := runFailing(t, t.Context(), control, openWith(t, dsn, 300*time.Millisecond, 30*time.Second))
+	for _, r := range rs {
+		if r.Error != "the database stopped purge_retained: canceling statement due to statement timeout (SQLSTATE 57014), so nothing was purged for this target; fvpn-retention-purge stops a statement that runs longer than 30 minutes; the next run tries again" {
+			t.Fatalf("line %+v", r)
+		}
+	}
+	nothingPurged(t, pool)
+}
+
+func TestPurgeStoppedByTheRunLimitSaysSoForEveryTarget(t *testing.T) {
+	pool, control, dsn := migratedWithDSN(t, 90, 24, 365)
+	insertAudit(t, pool, "test.old", time.Now().AddDate(0, 0, -400))
+	holdRetentionConfig(t, pool)
+	open := openWith(t, dsn, 30*time.Second, 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	rs := runFailing(t, ctx, control, open)
+	if rs[0].Error != "the run reached its limit of one hour before this target finished, so nothing was purged for it; the next run tries again" {
+		t.Fatalf("first line %+v", rs[0])
+	}
+	for _, r := range rs[1:] {
+		if r.Error != "the run reached its limit of one hour before this target started, so nothing was purged for it; the next run tries again" {
+			t.Fatalf("line %+v", r)
+		}
+	}
+	nothingPurged(t, pool)
+}
+
+func TestPurgeOnADatabaseWithoutTheSchema(t *testing.T) {
+	_, dsn := dbtest.NewUnmigratedWithDSN(t)
+	rs := runFailing(t, t.Context(), configFor(t, dsn, 90, 24, 365), openPool)
+	for _, r := range rs {
+		if r.Error != "the database stopped purge_retained: function purge_retained(text, timestamp with time zone, text) does not exist (SQLSTATE 42883), so nothing was purged for this target; this database has no purge_retained function; check that the database URL names the Freedom VPN database, then run fvpn-migrate up from this release" {
+			t.Fatalf("line %+v", r)
+		}
+	}
+}
+
+func TestPurgeOnASchemaWithoutTheClosedMemberTarget(t *testing.T) {
+	// 00198 adds the closed_members target. A database one migration behind
+	// still purges the other three.
+	pool, dsn := dbtest.NewUnmigratedWithDSN(t)
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), 197); err != nil {
+		t.Fatalf("UpTo(197): %v", err)
+	}
+	var out bytes.Buffer
+	err = run(t.Context(), []string{"-config", configFor(t, dsn, 90, 24, 365)}, &out, time.Now(), openPool)
+	if !errors.Is(err, errFailed) || err.Error() != "1 of 4 targets failed; the others ran, and each failed line's error says why and what to do" {
+		t.Fatalf("err = %v\n%s", err, out.String())
+	}
+	rs := decode(t, &out)
+	if len(rs) != 4 || rs[0].Error != "" || rs[1].Error != "" || rs[2].Error != "" || rs[3].ClearedMembers != nil ||
+		rs[3].Error != "this database's purge_retained does not accept the closed_members target, so nothing was purged for it; its schema is older than this command, so run fvpn-migrate up from this release" {
+		t.Fatalf("output %s", out.String())
+	}
+	if n := countAudit(t, pool, "retention.purge"); n != 3 {
+		t.Fatalf("retention.purge rows = %d, want 3", n)
+	}
 }
 
 func insertAudit(t *testing.T, pool *pgxpool.Pool, action string, at time.Time) {

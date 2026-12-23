@@ -6,6 +6,8 @@ import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
 import { useI18n } from '../../i18n';
 import { formatLocaleWithUtc } from '../../lib/datetime';
+import { formatDurationWords } from '../../lib/duration';
+import { loadRetry } from '../../lib/loadRetry';
 
 const SUB_900_WARNING_THRESHOLD_SECONDS = 900;
 
@@ -53,7 +55,7 @@ export const AdminSettingsPage: React.FC = () => {
   const [readEtag, setReadEtag] = useState<string | null>(null);
   const [initializedFromServer, setInitializedFromServer] = useState(false);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
-  const [apiError, setApiError] = useState<ApiError | null>(null);
+  const [apiError, setApiError] = useState<unknown>(null);
   const [savedConfig, setSavedConfig] = useState<FleetConfig | null>(null);
 
   const fleetConfigQuery = useQuery({
@@ -90,16 +92,16 @@ export const AdminSettingsPage: React.FC = () => {
       reason: string;
       ifMatch?: string;
     }) => {
-      const freshSubmissionActionId = `fleet-config:update:${Date.now()}-${Math.random()
-        .toString(36)
-        .slice(2, 10)}`;
+      const body = {
+        max_offline_lease_seconds: params.maxOfflineLeaseSeconds,
+        reason: params.reason,
+      };
+      // The key follows the version and what is sent, so a retry after no
+      // answer replays the same request and a different change is a new one.
       return apiClient.updateFleetConfig(
-        {
-          max_offline_lease_seconds: params.maxOfflineLeaseSeconds,
-          reason: params.reason,
-        },
+        body,
         params.ifMatch,
-        freshSubmissionActionId,
+        `fleet-config:update:${params.ifMatch ?? 'none'}:${JSON.stringify(body)}`,
       );
     },
     onSuccess: (res) => {
@@ -114,14 +116,16 @@ export const AdminSettingsPage: React.FC = () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'auditEvents'] });
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        if (err.status === 412 || err.code === 'RESOURCE_VERSION_CONFLICT') {
-          setConflictError(err);
-          setApiError(null);
-          return;
-        }
-        setApiError(err);
+      if (
+        err instanceof ApiError &&
+        (err.status === 412 || err.code === 'RESOURCE_VERSION_CONFLICT')
+      ) {
+        setConflictError(err);
+        setApiError(null);
+        return;
       }
+      // Every other failure, no answer included, shows; the save did not finish.
+      setApiError(err);
     },
   });
 
@@ -154,12 +158,20 @@ export const AdminSettingsPage: React.FC = () => {
   };
 
   if (fleetConfigQuery.isLoading) {
-    return null;
+    return (
+      <div className="card" role="status" data-testid="fleet-config-loading">
+        {t('admin.settings.loading')}
+      </div>
+    );
   }
 
-  if (fleetConfigQuery.error instanceof ApiError && !config) {
+  if (fleetConfigQuery.error && !config) {
     return (
-      <ApiErrorAlert error={fleetConfigQuery.error} testId="fleet-config-load-error" />
+      <ApiErrorAlert
+        error={fleetConfigQuery.error}
+        testId="fleet-config-load-error"
+        onRetry={loadRetry(fleetConfigQuery.error, fleetConfigQuery.refetch)}
+      />
     );
   }
 
@@ -168,7 +180,8 @@ export const AdminSettingsPage: React.FC = () => {
   }
 
   const validationField =
-    apiError && (apiError.status === 422 || apiError.code === 'VALIDATION_FAILED')
+    apiError instanceof ApiError &&
+    (apiError.status === 422 || apiError.code === 'VALIDATION_FAILED')
       ? extractValidationField(apiError)
       : null;
 
@@ -176,7 +189,7 @@ export const AdminSettingsPage: React.FC = () => {
     <div data-testid="admin-settings-page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">{t('admin.settings.title')}</h1>
+          <h1 className="page-title">{t('nav.admin.settings')}</h1>
           <p className="page-subtitle">{t('admin.settings.subtitle')}</p>
         </div>
         <span className="badge badge-neutral" data-testid="fleet-config-etag">
@@ -221,7 +234,9 @@ export const AdminSettingsPage: React.FC = () => {
         onReload={() => void handleReloadAfterConflict()}
       />
 
-      {apiError && <ApiErrorAlert error={apiError} testId="fleet-config-api-error" />}
+      {apiError != null && (
+        <ApiErrorAlert error={apiError} testId="fleet-config-api-error" />
+      )}
 
       {savedConfig && (
         <div
@@ -261,7 +276,10 @@ export const AdminSettingsPage: React.FC = () => {
               style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.2rem' }}
               data-testid="fleet-config-current-seconds"
             >
-              {config.max_offline_lease_seconds} s
+              {t('admin.settings.secondsInWords', {
+                seconds: config.max_offline_lease_seconds,
+                words: formatDurationWords(config.max_offline_lease_seconds, locale, t),
+              })}
             </div>
           </div>
 
@@ -273,7 +291,14 @@ export const AdminSettingsPage: React.FC = () => {
               style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '0.2rem' }}
               data-testid="fleet-config-default-seconds"
             >
-              {config.default_max_offline_lease_seconds} s
+              {t('admin.settings.secondsInWords', {
+                seconds: config.default_max_offline_lease_seconds,
+                words: formatDurationWords(
+                  config.default_max_offline_lease_seconds,
+                  locale,
+                  t,
+                ),
+              })}
             </div>
           </div>
 

@@ -1,8 +1,24 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import type { SessionRole } from '../../api';
+import { ApiError, type SessionRole } from '../../api';
+import { ApiErrorAlert } from '../common/ApiErrorAlert';
 import { useSession } from '../../context/SessionContext';
 import { useI18n } from '../../i18n';
+
+/** Shown while the portal checks whether the browser is signed in. */
+export function SessionCheckInProgress(): React.ReactElement {
+  const { t } = useI18n();
+  return (
+    <div
+      className="card"
+      role="status"
+      aria-live="polite"
+      data-testid="session-check-in-progress"
+    >
+      {t('auth.loadingSession')}
+    </div>
+  );
+}
 
 interface RoleGuardProps {
   requiredRole: SessionRole;
@@ -13,20 +29,43 @@ export function RoleGuard({
   requiredRole,
   children,
 }: RoleGuardProps): React.ReactElement {
-  const { session, isLoading, loginUrlForPath } = useSession();
+  const { session, isLoading, sessionError, retrySession, loginUrlForPath } =
+    useSession();
   const { t } = useI18n();
   const location = useLocation();
   const currentRelativePath = `${location.pathname}${location.search}${location.hash}`;
 
   if (isLoading) {
+    return <SessionCheckInProgress />;
+  }
+
+  // Only a refused sign-in means the browser is signed out; no answer, or a
+  // server failure, says nothing either way, so the page does not ask for one.
+  const signInRefused = sessionError instanceof ApiError && sessionError.status === 401;
+  if (!session && sessionError && !signInRefused) {
     return (
-      <div className="card" role="status" aria-live="polite">
-        {t('auth.loadingSession')}
-      </div>
+      <section
+        className="card"
+        aria-labelledby="session-check-failed-heading"
+        data-testid="auth-session-check-failed"
+      >
+        <h1 id="session-check-failed-heading">{t('auth.sessionCheckFailed.title')}</h1>
+        <p style={{ marginTop: '0.5rem', marginBottom: '1rem' }}>
+          {t('auth.sessionCheckFailed.description')}
+        </p>
+        <ApiErrorAlert
+          error={sessionError}
+          testId="auth-session-check-error"
+          onRetry={retrySession}
+        />
+      </section>
     );
   }
 
-  if (!session || !session.authenticated) {
+  if (
+    !session?.authenticated ||
+    (requiredRole === 'member' && session.role !== 'member')
+  ) {
     const loginHref = loginUrlForPath(currentRelativePath);
     return (
       <section
@@ -46,6 +85,10 @@ export function RoleGuard({
   }
 
   if (requiredRole === 'admin' && session.role !== 'admin') {
+    // The browser is signed in as a member. The account may also be an
+    // administrator, so the page offers the administrator sign-in for this same
+    // page; control refuses it, and says why, when the account is not one.
+    const adminHref = loginUrlForPath(currentRelativePath, 'admin');
     return (
       <section
         className="card"
@@ -59,9 +102,23 @@ export function RoleGuard({
         <p style={{ marginTop: '0.5rem', marginBottom: '1rem' }}>
           {t('auth.forbidden.description')}
         </p>
-        <Link to="/member" className="btn btn-primary">
-          {t('auth.forbidden.backToMember')}
-        </Link>
+        <div className="btn-row">
+          <a
+            href={adminHref}
+            className="btn btn-primary"
+            data-testid="role-guard-admin-sign-in"
+          >
+            {t('auth.forbidden.signInAsAdmin')}
+          </a>
+          <Link
+            reloadDocument
+            to="/member"
+            className="btn btn-secondary"
+            data-testid="role-guard-member-pages"
+          >
+            {t('auth.forbidden.backToMember')}
+          </Link>
+        </div>
       </section>
     );
   }

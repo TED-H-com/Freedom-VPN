@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"reflect"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
 	"github.com/TED-H-com/Freedom-VPN/internal/auth"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 	"github.com/TED-H-com/Freedom-VPN/internal/httpapi"
 	"github.com/TED-H-com/Freedom-VPN/internal/httpapi/gen"
 	"github.com/TED-H-com/Freedom-VPN/internal/operations"
@@ -107,9 +107,8 @@ func Servers(ctx context.Context, d Dependencies, domains ...Domain) (*Applicati
 	if d.Pool == nil || d.Browser == nil || c.ShutdownSeconds < 1 {
 		return nil, errors.New("control database, browser and shutdown_seconds required")
 	}
-	metricsAddress, e := netip.ParseAddrPort(c.MetricsAddress)
-	if e != nil || !metricsAddress.Addr().IsLoopback() {
-		return nil, errors.New("metrics_address must be a loopback IP address and port")
+	if e := checkMetricsAddress(c.MetricsAddress); e != nil {
+		return nil, e
 	}
 	requests := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "fvpn_control_http_requests_total", Help: "Control API responses by normalized route and HTTP status."}, []string{"route", "status"})
 	if e := d.Metrics.Register(requests); e != nil {
@@ -248,6 +247,7 @@ func Run(ctx context.Context, app *Application) error {
 	defer stop()
 	servers := []*http.Server{app.Public, app.Agent, app.Metrics}
 	names := []string{"public", "agent", "metrics"}
+	addresses := listeningAddresses(app.Public.Addr, app.Agent.Addr, app.Metrics.Addr)
 	listeners := make([]net.Listener, 0, len(servers))
 	defer func() {
 		for _, listener := range listeners {
@@ -255,9 +255,12 @@ func Run(ctx context.Context, app *Application) error {
 		}
 	}()
 	// Bind every socket before starting runners. A bind failure closes sockets
-	// already opened; Shutdown cannot race a later ListenAndServe startup.
-	for _, s := range servers {
-		listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", s.Addr)
+	// already opened; Shutdown cannot race a later ListenAndServe startup. The
+	// failure is a *startcheck.ListenError naming the setting, the address and
+	// why, which fvpn-control logs.
+	var opened []startcheck.Address
+	for _, address := range addresses {
+		listener, err := startcheck.Open(ctx, "fvpn-control", address, opened)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -265,6 +268,7 @@ func Run(ctx context.Context, app *Application) error {
 			return err
 		}
 		listeners = append(listeners, listener)
+		opened = append(opened, address)
 	}
 	results := make(chan error, len(servers)+len(app.runners))
 	launch := func(run func(context.Context) error) { go func() { results <- run(ctx) }() }

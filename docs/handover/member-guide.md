@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
 
 **2026-10-31 服務通知（#351 截止）：** DNS 的 TTL 是快取最長有效時間，
 不保證期間內每次查詢答案相同；較早送出的上游請求若較晚完成，可能覆蓋較新的
@@ -56,7 +56,7 @@ This document provides the complete Member Guide in Traditional Chinese (`zh-TW`
 
 Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會員入口網站（Member Portal）**（`https://vpn.example.com/member`）。
 
-> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下表所列之四大原生平台版本目前均為 **候選版本（Candidate Versions — 待實測 / Needs Operator Run）**。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。
+> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下列候選版本指尚待實機驗證的 NetBird 客戶端。Freedom VPN v1.0.0 已正式發行。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。
 
 | 平台 | 候選客戶端版本 (`docs/netbird/VERSIONS.md`) | 目標作業系統基準 | 實機驗收狀態 (`AT01`, `AT09`, `AT21`) |
 |---|---|---|---|
@@ -71,45 +71,59 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 ### 2.1 第一步：登入會員入口網站並確認有效方案 (`/member`, `/member/billing`)
 
-1. 開啟瀏覽器前往 `https://vpn.example.com/member`，點擊 **登入（Sign In）** 並透過您的 OIDC 帳號完成驗證（`§9.1`、`§16.1`、`ID01`）。
-2. 若尚未啟用訂閱，請至 **付款與訂閱** 頁面，在 **選擇方案** 下確認方案，再點擊 **前往支付供應商頁面付款**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。每個方案都會列出名稱、價格與可加入的裝置數；有多個方案時請先選一個，換選方案會重新開始一筆結帳。付款完成後，支付供應商會帶您回到這個 **付款與訂閱** 頁面。若頁面顯示 **目前沒有可以購買的方案，請聯絡客服。**，表示目前沒有開放購買的方案，請聯絡客服（第 7 節）。**前往支付供應商頁面付款** 只在您目前無法使用服務、付款可以恢復服務（待付款、付款逾期或到期），且您在支付供應商那邊沒有仍未結束的訂閱時出現。有訂閱後，請用 **前往支付供應商管理帳單** 管理；訂閱仍未結束但這期款項未付清時，該按鈕會成為主要按鈕，付款確認後服務就會恢復，不需要重新訂閱。若付款時頁面說明這次沒有建立新的付款，表示訂閱仍未結束，請改用該按鈕（#677、#679、#692）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。
+1. 開啟瀏覽器前往 `https://vpn.example.com/member`，點擊 **登入（Sign in）** 並透過您的 OIDC 帳號完成驗證（`§9.1`、`§16.1`、`ID01`）。
+2. 若尚未啟用訂閱，請至 **付款與訂閱** 頁面，在 **選擇方案** 下確認方案，再點擊 **前往支付供應商頁面付款**（`POST /api/v1/member/checkout-sessions`，回傳 `201 Created` 結帳網址）。待付款供應商 webhook 對帳完成後，入口網站服務資格狀態會顯示為 **`Active`（有效）**（`§9.2`、`§9.3`、`BILL01`、`BILL03`；前端結帳回跳頁本身不直接代表已開通，`AT03`）。每個方案都會列出名稱、價格與可加入的裝置數；有多個方案時請先選一個，換選方案會重新開始一筆結帳。付款完成後，支付供應商會帶您回到這個 **付款與訂閱** 頁面。若頁面顯示 **目前沒有可以購買的方案。**，表示目前沒有開放購買的方案，請聯絡客服（第 7 節）。**前往支付供應商頁面付款** 只在您目前無法使用服務、付款可以恢復服務（待付款、付款逾期或到期），且您在支付供應商那邊沒有仍未結束的訂閱時出現。有訂閱後，請用 **前往支付供應商管理帳單** 管理；訂閱仍未結束但這期款項未付清時，該按鈕會成為主要按鈕，付款確認後服務就會恢復，不需要重新訂閱。若付款時頁面說明這次沒有建立新的付款，表示訂閱仍未結束，請改用該按鈕（#677、#679、#692）。訂閱生效後，您先前開啟的其他結帳連結都會失效（#682）。帳號遭停權或已關閉時兩個按鈕都不會出現，請聯絡客服（第 7 節）。
+
+也可以直接開啟 `https://vpn.example.com/`。入口網站會先檢查登入狀態。若無法完成檢查，請重試。需要管理權限時，請前往 `/admin`。若目前以會員身分登入，請選擇 **以管理員身分登入**，完成驗證後回到原本的管理頁面。
+
+在管理後台與會員入口之間切換時，瀏覽器會重新載入頁面並確認該身分的登入狀態。若您只以管理員身分登入，開啟會員頁面時，請再以會員身分登入。
 
 ### 2.2 第二步：設定 NetBird 管理網址、登入 OIDC 並由中央自動授權裝置 (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
-會員入口網站的 **開始使用** 頁面會在 **伺服器網址 (Management URL)** 下顯示本服務的伺服器網址，並提供 **複製伺服器網址** 按鈕。以下步驟以 `https://netbird.example.com` 為例，請改填該頁面顯示的網址。若頁面顯示 **目前尚無法取得伺服器網址，請向營運此服務的團隊索取。**，請聯絡客服（第 7 節）。
+會員入口網站的 **開始使用** 頁面會在 **伺服器網址（Management URL）** 下顯示本服務的伺服器網址，並提供 **複製伺服器網址** 按鈕。以下步驟以 `https://netbird.example.com` 為例，請改填該頁面顯示的網址。若頁面顯示 **目前尚無法取得伺服器網址，請向營運此服務的團隊索取。**，請聯絡客服（第 7 節）。
 
-> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 `pending`（等待授權）自動變為 **`authorized`（已授權）**。
+**開始使用** 會依瀏覽器所在的系統顯示安裝連結與步驟。若未選取系統，或您要設定另一台裝置，請自行選取。自動複製失敗時，請選取網址後自行複製。
+
+若 **可用出口** 表格上方顯示「目前只顯示部分出口。」，表示清單尚未讀完。入口網站每頁最多讀取 100 筆，讀滿 20 頁或收到重複的分頁游標就會停止。
+
+入口網站會將已讀取的出口依地區、顯示名稱、出口 ID 排序，未填地區的出口列在最後。若升級後無法接續讀取清單，請重新整理頁面。
+
+請在 NetBird 內選擇 **可用出口** 頁面 **應用程式中的名稱** 欄所列的 `fvpn-exit-` 名稱。若要停止使用出口，在 Windows、macOS 或 Linux 桌面版開啟 **Exit Nodes** 並取消選取。iOS 請在 **Connection**，Android 請在 **Home**，將 **Exit node** 改為 **None**。
+
+Linux 未安裝桌面版時，請執行 **開始使用** 提供的 `netbird up --management-url https://netbird.example.com`（請使用頁面上的實際網址），在瀏覽器登入後執行 `netbird networks list`。使用 `netbird networks select <fvpn-exit-…>` 選擇出口，停止使用時執行 `netbird networks deselect <fvpn-exit-…>`，兩者都要填入同一個應用程式中的名稱。
+
+> **中央自動授權機制與 `D-052` 單一 Issuer 公開 Subject 驗證（`§2 [S36]`、`§7.3`、`§9.4`、`§15.2`、`MEM01`、`MEM02`）**：會員入口網站 `/member/devices` **沒有**手動授權按鈕，API 亦無會員手動新增裝置端點。當您在官方 NetBird 客戶端將 **Management URL（管理伺服器網址）** 指向 `https://netbird.example.com` 並使用與會員入口網站 **相同之 OIDC 簽發者（Issuer）與帳號** 完成 SSO 登入後，中央 `fvpn-worker` 的 `devices.discover` 作業會比對 NetBird 使用者 ID 與中央 `identity_bindings.subject`（寫入 `netbird_user_bindings`，證明格式 `mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`，排除服務帳號與停用帳號，且絕不以 Email 或顯示名稱猜測配對；若為 pairwise 或未知 subject 則以 `identity_unmapped` 失敗關閉並排除於清單外）。驗證通過後，中央在資料庫交易鎖定下檢查您的有效資格與裝置名額上限（`device_limit`），並透過背景作業（`member.device_authorize`）自動配發出口群組與 DNS 權限。您只需在 `/member/devices`（`GET /api/v1/member/devices`）檢視裝置狀態由 **等待授權** 自動變為 **已授權**。
 
 會員身分由相同的標準化 Issuer 與 Subject 決定（`internal/members/issuer/issuer.go` 的 `issuer.Canonical` 僅移除未編碼路徑尾端的字面值 `/`，保留 `%2F` / `%2f`，`docs/members/README.md`）；管理員更換入口網站的 OIDC Client ID 時會沿用原會員，不會建立新會員。若身分比對遭拒，請聯絡支援人員，勿改用相同 Email 的另一帳號嘗試合併（[身分規則](../control/AUTH.md)）。
 
 #### A. Windows（候選版本 `v0.82.0`，待實測 `AT01`）
 1. 安裝官方候選版 `v0.82.0` Windows 安裝程式。
-2. 點擊系統列（System Tray）的 NetBird 圖示 -> **Settings（設定）** -> **Advanced（進階）**。
-3. 在 **Management URL** 輸入 `https://netbird.example.com` 並儲存（或於 PowerShell 執行 `netbird up --management-url https://netbird.example.com`）。
+2. 第一次開啟 NetBird 時選擇 **Self-hosted**。若曾使用 NetBird，請先到 **Settings → Profiles** 新增並選取設定檔。
+3. 輸入 `https://netbird.example.com` 並選擇 **Connect**（或於 PowerShell 執行 `netbird up --management-url https://netbird.example.com`）。
 4. 系統會開啟瀏覽器，請使用您的 Freedom VPN OIDC 帳號完成 SSO 登入。
-5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 `pending`（等待授權）轉為 **`authorized`（已授權）**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。
-6. 在系統列 NetBird 圖示點擊 **Connect**，並於 **Exit Node / Networks** 選單手動勾選欲使用的出口節點（例如 `tw-tpe-01`，或於 CLI 執行 `netbird networks select <fvpn-exit-…>`；所有獨立出口預設關閉自動套用 `skip_auto_apply = true`，**裝置僅在手動選取出口後才會透過該出口轉發流量**——在 NetBird `0.82.0` 上 `netbird networks select all` 不會自動選取出口，`§7.2`、`§18.4`、`EXIT02`、[`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace"）。
+5. 開啟會員入口網站 `https://vpn.example.com/member/devices` 檢視裝置列表，確認剛登入的 Windows 裝置已自動出現，且狀態由 **等待授權** 轉為 **已授權**（若名額已滿，請先於該頁面撤銷不再使用的舊裝置，`AT02`）。
+6. 在通知區域的 NetBird 選單開啟 **Exit Nodes**，選取出口在應用程式中的名稱（或於 CLI 執行 `netbird networks select <fvpn-exit-…>`；所有獨立出口預設關閉自動套用 `skip_auto_apply = true`，**裝置僅在手動選取出口後才會透過該出口轉發流量**——在 NetBird `0.82.0` 上 `netbird networks select all` 不會自動選取出口，`§7.2`、`§18.4`、`EXIT02`、[`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace"）。
 
 #### B. macOS（候選版本 `v0.82.0`，待實測 `AT01`）
 1. 安裝官方候選版 `v0.82.0` macOS 套件並啟動應用程式（首次啟動時請允許 macOS 新增 VPN 設定檔與系統網路延伸模組）。
-2. 點擊頂部選單列（Menu Bar）的 NetBird 圖示 -> **Preferences / Settings** -> **Advanced**。
+2. 第一次開啟 NetBird 時選擇 **Self-hosted**。若曾使用 NetBird，請先到 **Settings → Profiles** 新增並選取設定檔。
 3. 將 **Management URL** 設為 `https://netbird.example.com` 並儲存，接著點擊 **Connect** 完成瀏覽器 OIDC 登入。
-4. 前往會員入口網站 `https://vpn.example.com/member/devices` 確認該 macOS 裝置已被中央自動納管且狀態顯示為 **`authorized`（已授權）**。
-5. 於選單列 NetBird 圖示手動選擇出口節點（Exit Node，或於終端機執行 `netbird networks select <fvpn-exit-…>`；裝置僅在選取出口後才會透過出口轉發流量）。
+4. 前往會員入口網站 `https://vpn.example.com/member/devices` 確認該 macOS 裝置已被中央自動納管且狀態顯示為 **已授權**。
+5. 於選單列 NetBird 圖示開啟 **Exit Nodes**，手動選擇出口節點（或於終端機執行 `netbird networks select <fvpn-exit-…>`；裝置僅在選取出口後才會透過出口轉發流量）。
 
 #### C. iOS / iPadOS（候選版本 `v0.4.1 build 2` TestFlight，待實測 `AT01`）
 1. 安裝候選版 **NetBird** iOS App（`v0.4.1, build 2`；注意：上游將 `build 2` 標示為 **TestFlight** 版本，尚未斷言 App Store 正式上架狀態，正式發布前須完成 `AT01` 實機確認，`docs/netbird/VERSIONS.md`）。
-2. 開啟 App，前往 **Settings -> Change Server / Server**，輸入 `https://netbird.example.com`（不輸入 setup key）並儲存。
+2. 開啟 **Settings → Change Server**。確認後會清除先前的 NetBird 設定。在 **Server** 輸入 `https://netbird.example.com`，不填 setup key，點選 **Change**。
 3. 點擊連線按鈕，於系統彈窗點擊 **Allow（允許新增 VPN 設定）**，並在彈出的瀏覽器視窗完成 OIDC SSO 登入。
-4. 開啟 `https://vpn.example.com/member/devices` 確認您的 iPhone / iPad 已自動列於清單且狀態轉為 **`authorized`（已授權）**。
+4. 開啟 `https://vpn.example.com/member/devices` 確認您的 iPhone / iPad 已自動列於清單且狀態轉為 **已授權**。
 5. 回到 NetBird App 的 **Connection -> Exit node** 手動選擇已授權的出口節點（裝置僅在選取出口後才會透過出口轉發流量）。
 
 #### D. Android（候選版本 `v0.6.2`，待實測 `AT01`、`AT21`）
 1. 安裝候選版 **NetBird** Android App（`v0.6.2`）。
-2. 開啟 App，前往 **Settings -> Profiles -> Add**，將 **Management Server** 設為自架網址 `https://netbird.example.com`（不輸入 setup key）並儲存。
+2. 開啟 **Settings → Profiles** 並新增設定檔。在 **Management Server** 選擇 **Self-hosted**，輸入 `https://netbird.example.com`，儲存並切換至該設定檔。請勿勾選 **Add this device with a setup key**。
 3. 點擊連線按鈕，核准 Android VPN 連線權限並於瀏覽器完成 OIDC SSO 登入。
-4. 前往 `https://vpn.example.com/member/devices` 確認您的 Android 裝置已由中央自動授權且狀態顯示為 **`authorized`（已授權）**，再於 App 內手動選擇出口節點（裝置僅在選取出口後才會透過出口轉發流量）。
-5. **重要 DNS 設定（`§12.6`、`AT21`）**：Android 的系統「私人 DNS（Private DNS）」預設或開啟時會繞過 VPN 指派的 DNS 解析器。使用本服務之網域防護時，請至 Android **設定 -> 網路和網際網路 -> 私人 DNS（Private DNS）**（實際路徑依手機廠牌與系統版本而異），將其設為 **「關閉（Off）」**（詳見第 6 節說明）。
+4. 前往 `https://vpn.example.com/member/devices` 確認您的 Android 裝置已由中央自動授權且狀態顯示為 **已授權**，再於 App 內手動選擇出口節點（裝置僅在選取出口後才會透過出口轉發流量）。
+5. **重要 DNS 設定（`§12.6`、`AT21`）**：Android 的系統「私人 DNS（Private DNS）」開啟時可能繞過 VPN 指派的 DNS 解析器。使用本服務之網域防護時，請至 Android **設定 -> 網路和網際網路 -> 私人 DNS（Private DNS）**（實際路徑依手機廠牌與系統版本而異），將其設為 **「關閉（Off）」**（詳見第 6 節說明）。
 
 ---
 
@@ -199,20 +213,22 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 ## 4. 裝置數量上限與自助撤銷 (`/member/devices`, `§7.3`, `§9.4`, `MEM01`–`MEM03`, `ENT02`, `AT02`, `AT04`)
 
+裝置遺失或更換時，從 **開始使用** 的 **裝置遺失或更換** 前往 **我的裝置**。
+
 1. **預設裝置上限（`§9.4`、`§21`、`MEM02`）**：每位會員建議預設最多可同時擁有 **3 台已授權裝置**（`device_limit = 3`，實際上限依您的訂閱方案或管理員設定顯示於 `/member/devices` 的已用/上限配額）。
 2. **達到上限時的行為（`409 DEVICE_LIMIT_REACHED`，`AT02`）**：當您在新裝置登入 NetBird 而已授權裝置數已達上限時，中央自動授權交易會在資料庫列鎖定下拒絕授予新裝置出口權限（紀錄 `DEVICE_LIMIT_REACHED`），該新裝置將停留在未授權狀態而無法使用 VPN 出口轉發（`§7.3`、`§9.4`、`AT02`）。
 3. **自助撤銷舊裝置與生效時效（`§9.4`、`§16.3`、`§16.5`、`AT02`、`AT04`、`AT29`）**：
-   - 前往 `https://vpn.example.com/member/devices`，找到不再使用的舊裝置，點擊 **撤銷此裝置**（呼叫 `DELETE /api/v1/member/devices/{device_id}`，建立非同步 `member.device_revoke` 操作）。
+   - 前往 `https://vpn.example.com/member/devices`，找到不再使用的舊裝置，點擊 **撤銷此裝置**，核對名稱後按 **撤銷裝置** 確認，或按 **保留裝置** 取消。已撤銷的裝置無法重新授權。確認後，系統會呼叫 `DELETE /api/v1/member/devices/{device_id}`，建立非同步 `member.device_revoke` 操作。
    - **撤銷生效時間說明**：點擊撤銷**並非瞬間在全球所有節點同步斷線**。在中央與出口節點皆在線的正常路徑下，系統會非同步撤除 NetBird 權限並下發新政策版本以終止既有與新連線（規格在線撤權目標以 **60 秒**為起點，`§16.5`；實際端到端切斷時間 **尚未實測 / not yet measured**，待執行 `AT02`、`AT04`、`AT29`）。若某台出口節點當時與控制面失聯，該節點上的轉發最長受既有核心租約/服務截止期限（`min(effective_service_end, node_lease_end, signed_server_time + max_offline_seconds)`，預設最長 `86,400` 秒，`§16.3`、`AT29`）約束。
    - 頁面上的處理進度會先顯示 **已收到您的要求，正在處理中。**，完成後顯示 **已完成，變更已生效。**；此時配額已釋出，即可讓新裝置取得授權。若處理進度說明有一台出口伺服器尚未確認，該伺服器最遲會在目前授權到期時停止為此裝置提供服務（#685）。
 
-方案降低裝置名額時，中央保留最早授權的裝置，超額裝置轉為 `pending` 並撤除權限；資格恢復後，只會在現有名額內重新授權先前已授權且未撤銷、身分證明有效的裝置。在服務備份還原後，若某台裝置的授權狀態尚待營運人員確認，該裝置亦可能暫時顯示為 `pending`，直到營運人員完成確認為止，會員端的任何操作均不會改變此狀態。`D-077`（`#238`、`#244`；2026-10-30 EDT）新增 `authorization_unconfirmed` 標記，表示「需營運人員重新授權」。合約中此欄位為選填；省略表示伺服器尚未投影此資訊，不代表已確認。當日 `main` 的 `GET /api/v1/member/devices` 每筆都回傳此布林值：受還原圍欄保護者為 `pending` + `authorization_unconfirmed: true`，其他裝置為 `false`。會員無法自行重新授權；可聯絡營運人員或撤銷裝置（`D-076`、`#227`）。請在 `/member/devices` 確認目前狀態；詳見[會員與裝置規則](../members/README.md#quota-withdrawals-and-finite-binding-history)。
+方案降低裝置名額時，中央保留最早授權的裝置，超額裝置轉為 `pending` 並撤除權限；資格恢復後，只會在現有名額內重新授權先前已授權且未撤銷、身分證明有效的裝置。入口網站將 `pending` 顯示為 **等待授權**。在服務備份還原後，若某台裝置的授權狀態尚待營運人員確認，該裝置亦可能暫時顯示為 `pending`，直到營運人員完成確認為止，會員端的任何操作均不會改變此狀態。`D-077`（`#238`、`#244`；2026-10-30 EDT）新增 `authorization_unconfirmed` 標記，表示「需營運人員重新授權」。合約中此欄位為選填；省略表示伺服器尚未投影此資訊，不代表已確認。當日 `main` 的 `GET /api/v1/member/devices` 每筆都回傳此布林值：受還原圍欄保護者為 `pending` + `authorization_unconfirmed: true`，其他裝置為 `false`。會員無法自行重新授權；可聯絡營運人員或撤銷裝置（`D-076`、`#227`）。請在 `/member/devices` 確認目前狀態；詳見[會員與裝置規則](../members/README.md#quota-withdrawals-and-finite-binding-history)。
 
 ---
 
 ## 5. 用量統計與公平使用政策（FUP）顯示說明 (`/member/usage`, `§8.3`, `§10`, `§11`, `MTR01`–`MTR05`, `FUP01`–`FUP04`, `AT14`, `AT17`–`AT19`)
 
-在會員入口網站 **用量與速度（Usage）** 分頁（`/member/usage`）中，您可以查看當月與每日的上傳、下載及總流量：
+在會員入口網站 **用量與速度（Usage & Speed）** 分頁（`/member/usage`）中，您可以查看當月與每日的上傳、下載及總流量：
 
 ### 5.1 計量口徑（`forward_admission_v1`）與 v1 IPv6 封鎖模式 (`§8.3`, `§10.1`, `MTR01`, `AT11`, `AT14`)
 - **正式計量位置（`§10.1`）**：`forward_admission_v1` 僅計算解開隧道後通過出口節點授權與隔離檢查、獲准進入轉發路徑（`inet fvpn` forward chain）之內層封包位元組（包含內層 IP 與傳輸層標頭，上行與下行各計一次）。在計量點之前被防火牆拒絕的封包、外層 WireGuard 封裝或節點控制通道流量，均不會計入會員用量；而在通過 admission hook 之後才因佇列（qdisc）或下游網路丟棄的封包則可能已計入，因此此數值為「已記錄的 VPN 轉送入場用量」，不等同應用程式最終下載完成的檔案大小（`§10.1`）。
@@ -236,10 +252,12 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
     4. 出口節點正處於程式更新的切換與健康檢查窗口（`applying` / `checking`，`§13.2`、`§13.6`）。
 - **觀測模式（`shadow` mode，`§11.1`、`§11.2`、`AT19`）**：若系統處於 `shadow` 模式，會員用量回應的 `FairUseStatus` 為 `state: normal`，級距、速率與原因皆為 `null`；入口網站不顯示預估調速級距，僅在 `state: adjusted` 時顯示調速提示。詳見 [API 契約](../../contracts/openapi.yaml) 與 [入口網站文件](../portal/README.md)。
 
+在此模式下，**用量與速度** 顯示 **目前沒有公平使用速率上限**。用量讀取中或失敗時，速率欄不會顯示正常。精確位元組數以逗號每三位分隔。
+
 ### 5.4 資料品質標記說明 (`§10.6`–`§10.9`, `§18.4`, `AT16`, `AT17`, `AT30`)
-- **`統計截至 (Aggregate as of)`**：中央帳本已完成投影彙總的資料時間點（`§10.6`）。
-- **`對帳中 (Reconciliation in progress)`**：中央資料庫於備份還原後正在執行節點事件重播與對帳，數據將於對帳完成後定案（`§10.8`、`§17.3`、`AT30`）。
-- **`含缺口 (Gap)` / `邊界估算 (Boundary Estimated)`**：`gap` 代表部分區間因節點異常斷電、重啟或超過保存窗口而存在無法重建之未取樣缺口；`boundary_estimated` 代表跨 UTC 月界區間依重疊時間比例整數分攤。系統**絕不會憑空捏造或虛構未知的流量位元組**（`§10.7`–`§10.9`）。
+- **資料更新時間**：中央帳本已完成投影彙總的資料時間點（`§10.6`）。
+- **核對中**：中央資料庫於備份還原後正在執行節點事件重播與對帳，數據將於對帳完成後定案（`§10.8`、`§17.3`、`AT30`）。
+- **不完整**／**含估算**：`gap` 代表部分區間因節點異常斷電、重啟或超過保存窗口而存在無法重建之未取樣缺口；`boundary_estimated` 代表跨 UTC 月界區間依重疊時間比例整數分攤。系統**絕不會憑空捏造或虛構未知的流量位元組**（`§10.7`–`§10.9`）。
 
 ---
 
@@ -268,7 +286,7 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
    - **DNS-over-TLS（DoT，使用 `TCP/853`）與 DNS-over-QUIC（DoQ，使用 `UDP/853`）**：例如 Android 系統的「私人 DNS（Private DNS）」或特定系統加密 DNS 設定，走專用連接埠 `853`。
    - **DNS-over-HTTPS（DoH，使用一般 HTTPS `TCP/443` 或 `UDP/443`）**：例如瀏覽器（Chrome、Edge、Firefox、Brave）內建的「安全 DNS（Use Secure DNS）」或應用程式自建的 DoH 查詢，會將 DNS 查詢封裝在一般 HTTPS（`443` 埠）流量中，且常與一般網站共用 CDN 或 IP。
    - **實際影響與限制（`§12.6`、`AT21`）**：外部 Port-53 DNS、DoT/DoQ（`853` 埠）及已知加密 DNS 端點雖可依部署所選政策加以限制，但對於未受管（unmanaged）會員裝置上的瀏覽器 DoH（`443` 埠）或開啟中的 Android 私人 DNS，本服務**無法保證全面辨識或攔截**。當這類設定開啟時，查詢可能繞過 VPN 指派的受控解析器（導致惡意網域過濾不生效）或因政策阻擋而解析失敗（各平台實際行為 **尚未實測 / not yet measured**，待執行 `AT21`）。
-   - **建議設定**：使用本服務之網域防護時，請將 Android「私人 DNS」設為 **「關閉（Off）」**，並將瀏覽器自訂「安全 DNS / DoH」關閉（改用系統預設解析器），再依 3.3 節確認解析路徑。
+   - **建議設定**：使用本服務之網域防護時，請將 Android「私人 DNS」設為 **「關閉（Off）」**，關閉 Chrome、Edge 的「使用安全 DNS」及 Firefox 的「DNS over HTTPS」。其他 App 也請改用系統預設解析器。重新啟動瀏覽器或 App 後，再依 3.3 節確認解析路徑。
 2. **不進行 TLS 中間人解密（No MITM）與網址路徑檢查（`§1.1`、`§12.1`）**：
    - Freedom VPN **絕不攔截或解密您的 HTTPS / TLS 流量**，因此僅能比對「網域名稱（Domain）」，無法檢查或過濾同一網域下的特定網頁路徑（`/path`）、查詢參數或下載檔案內容。
 3. **不攔截純 IP 直連與本機區域網路（`§1`、`§12.1`、`§12.6`）**：
@@ -278,12 +296,14 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 ## 7. 客服支援與誤擋回報流程 (`§12.5`, `§12.6`, `§18.3`, `§18.4`, `AT20`, `AT22`)
 
+需要協助時，會員頁面會顯示客服信箱連結。若未列出信箱，請向營運此服務的團隊求助。
+
 當您遇到連線異常、帳單問題或認為某個正常網站被誤攔截時：
 1. **收集診斷識別碼（請勿提供密碼或私鑰，`§16.2`、`§18.3`）**：
-   - 在會員入口網站（`/member`）發生錯誤時，請複製錯誤訊息中的 **追蹤編號**（或 `/member/devices` 處理進度中的 **參考編號**）與發生時間（UTC）；錯誤代碼在 **技術細節（提供給支援人員）** 內（#683、#685、#691）。
-   - **安全警告**：支援人員**永遠不會**向您索取 OIDC 密碼、工作階段 Cookie（`__Host-fvpn_session`）或任何私鑰檔案。
+   - 在會員入口網站（`/member`）發生錯誤時，請複製錯誤訊息中的 **參考編號**（或 `/member/devices` 處理進度中的 **參考編號**）與發生時間（UTC）；錯誤代碼在 **技術細節（提供給支援人員）** 內（#683、#685、#691）。
+   - **安全警告**：支援人員**永遠不會**向您索取 OIDC 密碼、工作階段 Cookie（`__Host-fvpn-member`）或任何私鑰檔案。
 2. **回報誤攔截網域（False Positive）與生效時間說明（`§12.5`、`§12.6`、`D-054`、`D-056`、`AT20`、`AT22`）**：
-   - 營運者有設定客服信箱時，會員入口網站的 **網站防護說明** 頁面會在 **誤擋回報與協助** 下列出這個信箱。請提供完整網域名稱（例如 `sub.example.com`）與發生時間（UTC）。管理員確認後可於 `domain_rule_set` 政策新增白名單覆寫（`action: "allow"`，可覆蓋一般威脅清單誤擋，但不會解除強制 deny 或內網 IP 隔離，`§12.4`）。
+   - 營運者有設定客服信箱時，會員入口網站的 **網站防護說明** 頁面會在 **正常網站被誤擋時** 下列出這個信箱。請只提供網站的網域名稱（例如 `sub.example.com`），不要附上完整網址、路徑或查詢參數。管理員確認後可於 `domain_rule_set` 政策新增白名單覆寫（`action: "allow"`，可覆蓋一般威脅清單誤擋，但不會解除強制 deny 或內網 IP 隔離，`§12.4`）。
    - **解除封鎖之實際生效時間（不作全域 60 秒保證，`§12.5`、`docs/dns/PUBLISH.md`、`node/agent/resolver.go`）**：白名單發布後的端到端生效時間取決於三個獨立環節：
      1. **政策發布與節點套用延遲（`D-056`）**：中央背景作業會將可用的解析器文件參照加入簽署狀態，無須另行發布出口；節點驗證大小與摘要後套用，並回報 `dns_policy_evidence`。只有套用目前有效政策所指定的文件後，`dns_policy` 檢查才能通過。支援人員可在管理員節點詳細頁確認結果；排程間隔不是端到端生效保證，實際延遲仍待量測（[節點接線](../nodes/WIRING.md)、[節點執行行為](../node/README.md)）；
      2. **受控解析器之封鎖回應快取 TTL（`blocked_ttl_seconds`）**：`dns_profile` 中的 `blocked_ttl_seconds` 為可調整設定（schema 必填且範圍為 `0..86400` 秒、沒有 schema 預設值；編譯器先套用正值的 `CompileOptions.BlockedTTLSeconds` 覆寫，結果仍為零時使用 `DefaultBlockedTTLSeconds`（60 秒）），僅控制封鎖回應的 DNS TTL 標頭，並非端到端生效 SLA；
@@ -312,43 +332,57 @@ Freedom VPN v1 is designed to use the official **NetBird Client** paired with th
 
 ### 2.1 Step 1: Sign In to the Member Portal and Confirm an Active Entitlement (`/member`, `/member/billing`)
 
-1. Open `https://vpn.example.com/member` in your browser, click **Sign In**, and authenticate with your OIDC account (`§9.1`, `§16.1`, `ID01`).
-2. On **Billing & Subscription**, check the plan under **Choose a Plan**, then click **Continue to Secure Checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). Each plan shows its name, its price and how many devices you can add; when there is more than one, pick one first, and choosing another plan starts a new checkout. After paying, the payment provider brings you back to this **Billing & Subscription** page. If the page says **There is no plan to buy right now. Please contact support.**, no plan is open for purchase; ask support (section 7). **Continue to Secure Checkout** appears only while you have no usable service, paying can restore it (awaiting payment, payment overdue or expired) and you have no subscription that is still open with the payment provider. Once you have a subscription, manage it with **Manage Billing with the Payment Provider**; while the subscription is open but this period's payment has not gone through, that button is the main one, and service comes back once the payment is confirmed, with no need to subscribe again. If the page says no new payment was started, your subscription is still open, so use that button instead (#677, #679, #692). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).
+1. Open `https://vpn.example.com/member` in your browser, click **Sign in**, and authenticate with your OIDC account (`§9.1`, `§16.1`, `ID01`).
+2. On **Billing & Subscription**, check the plan under **Choose a plan**, then click **Continue to secure checkout** (`POST /api/v1/member/checkout-sessions`, which returns `201 Created` with `checkout_url`). Once the payment provider webhook is verified and reconciled, your entitlement status transitions to **`Active`** (`§9.2`, `§9.3`, `BILL01`, `BILL03`; the browser return page alone never activates access, `AT03`). Each plan shows its name, its price and how many devices you can add; when there is more than one, pick one first, and choosing another plan starts a new checkout. After paying, the payment provider brings you back to this **Billing & Subscription** page. If the page says **There is no plan to buy right now.**, no plan is open for purchase; ask support (section 7). **Continue to secure checkout** appears only while you have no usable service, paying can restore it (awaiting payment, payment overdue or expired) and you have no subscription that is still open with the payment provider. Once you have a subscription, manage it with **Manage billing with the payment provider**; while the subscription is open but this period's payment has not gone through, that button is the main one, and service comes back once the payment is confirmed, with no need to subscribe again. If the page says no new payment was started, your subscription is still open, so use that button instead (#677, #679, #692). Once a subscription is active, any other checkout link you opened earlier stops working (#682). A suspended or closed account sees neither button; ask support (section 7).
+
+You can also open `https://vpn.example.com/`. The portal checks your session first. Retry if that check fails. For administrator access, open `/admin`. If you are signed in as a member, choose **Sign in as an administrator** to return to the same admin page after verification.
+
+When you switch between the administrator and member areas, the browser reloads the page and checks the sign-in for that role. If you are signed in only as an administrator, sign in as a member when prompted.
 
 ### 2.2 Step 2: Point NetBird to the Management URL, Sign In via SSO, and Verify Automatic Central Authorization (`§7.3`, `§9.4`, `D-052`, `docs/members/README.md`)
 
-The Member Portal's **Getting Started** page shows this service's server address under **Server Address (Management URL)**, with a **Copy Server Address** button. The steps below use `https://netbird.example.com` as an example; enter the address that page shows instead. If the page says **The server address is not available yet. Please ask the team that runs this service for it.**, contact support (section 7).
+The Member Portal's **Getting Started** page shows this service's server address under **Server address (management URL)**, with a **Copy server address** button. The steps below use `https://netbird.example.com` as an example; enter the address that page shows instead. If the page says **The server address is not available yet. Please ask the team that runs this service for it.**, contact support (section 7).
 
-> **How Device Authorization and `D-052` Shared-Issuer Public-Subject Discovery Actually Work (`§2 [S36]`, `§7.3`, `§9.4`, `§15.2`, `MEM01`, `MEM02`)**: There is **no** manual authorization button on `/member/devices` and no member device-creation API endpoint in the 50-operation OpenAPI `1.14.0` contract (contract revision 18). Once the server projects the mark, a device fenced after a ledger restore reads `status: pending` with `authorization_unconfirmed: true`; until then the field is absent. You cannot clear that flag, and there is still no member authorize button. When you point the official NetBird client's **Management URL** to `https://netbird.example.com` and sign in with the **same OIDC issuer and public subject** used in the Member Portal, `fvpn-worker`'s `devices.discover` handler matches the NetBird user ID to `identity_bindings.subject` under `oidc_issuer` and writes `netbird_user_bindings` (`mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`, excluding service/blocked accounts and failing closed as `identity_unmapped` on pairwise or unknown subjects—never matching by email or display name). Central then checks your active entitlement and `device_limit` quota under a database transaction lock, and dispatches the asynchronous `member.device_authorize` synchronization job to grant exit and DNS permissions. You simply check `https://vpn.example.com/member/devices` (`GET /api/v1/member/devices`) to see your device appear and transition from `pending` to **`authorized`**.
+**Getting Started** offers installation links and steps for the system your browser detects. Select the system yourself if none is selected or you are setting up another device. If copying fails, select the address and copy it manually.
+
+If you see “Only part of the exit list is shown.” above the **Available Exits** table, more exits may be available. The portal reads up to 100 exits per page and stops after 20 pages or when a page cursor repeats.
+
+The portal sorts the exits it has loaded by region, then display name, then exit ID. Exits without a region come last. If the list stops loading after an upgrade, refresh the page.
+
+In NetBird look for the `fvpn-exit-` name shown under **Name in the app** on **Available Exits**. To stop using an exit on Windows, macOS or the Linux desktop, open **Exit Nodes** and deselect it. On iOS use **Connection**, or on Android use **Home**, and set **Exit node** to **None**.
+
+On Linux without the desktop app, run the command from **Getting Started**, for example `netbird up --management-url https://netbird.example.com` with your actual server address. Sign in through the browser and run `netbird networks list`. Use `netbird networks select <fvpn-exit-…>` to choose an exit and `netbird networks deselect <fvpn-exit-…>` to stop using it. Substitute the same name from the app in both commands.
+
+> **How Device Authorization and `D-052` Shared-Issuer Public-Subject Discovery Actually Work (`§2 [S36]`, `§7.3`, `§9.4`, `§15.2`, `MEM01`, `MEM02`)**: There is **no** manual authorization button on `/member/devices` and no member device-creation API endpoint in the 50-operation OpenAPI `1.14.0` contract (contract revision 18). Once the server projects the mark, a device fenced after a ledger restore reads `status: pending` with `authorization_unconfirmed: true`; until then the field is absent. You cannot clear that flag, and there is still no member authorize button. When you point the official NetBird client's **Management URL** to `https://netbird.example.com` and sign in with the **same OIDC issuer and public subject** used in the Member Portal, `fvpn-worker`'s `devices.discover` handler matches the NetBird user ID to `identity_bindings.subject` under `oidc_issuer` and writes `netbird_user_bindings` (`mapping_proof = "shared_issuer_public_subject:" + oidc_issuer`, excluding service/blocked accounts and failing closed as `identity_unmapped` on pairwise or unknown subjects—never matching by email or display name). Central then checks your active entitlement and `device_limit` quota under a database transaction lock, and dispatches the asynchronous `member.device_authorize` synchronization job to grant exit and DNS permissions. You simply check `https://vpn.example.com/member/devices` (`GET /api/v1/member/devices`) to see your device appear and transition from **Pending** to **Authorized**.
 
 Your member identity is the same canonical issuer and subject across a portal OIDC client-ID rotation (`issuer.Canonical` in `internal/members/issuer/issuer.go` trims only literal trailing `/` characters from the escaped URL path and preserves `%2F` / `%2f`, `docs/members/README.md`); the existing member is reused. If identity matching is refused, contact support instead of trying to link a different account by matching its email ([identity rules](../control/AUTH.md)).
 
 #### A. Windows (Candidate `v0.82.0`, needs operator run `AT01`)
 1. Install the candidate `v0.82.0` Windows installer.
-2. Right-click the NetBird tray icon -> **Settings** -> **Advanced**, set **Management URL** to `https://netbird.example.com`, and save (or run `netbird up --management-url https://netbird.example.com` in PowerShell).
+2. Choose **Self-hosted** when NetBird first opens. If you have used it before, first add and select a profile under **Settings → Profiles**. Enter `https://netbird.example.com` and choose **Connect** (or run `netbird up --management-url https://netbird.example.com` in PowerShell).
 3. Complete the browser OIDC SSO sign-in when prompted.
-4. Open `https://vpn.example.com/member/devices` and confirm your Windows device appears automatically and transitions from `pending` to **`authorized`** (if your device quota is full, revoke an older device on `/member/devices` first, `AT02`).
-5. Click **Connect** in the NetBird tray menu and manually select your desired **Exit Node** (e.g., `tw-tpe-01`, or run `netbird networks select <fvpn-exit-…>` on the CLI; independent exits have `skip_auto_apply = true`, so **a device forwards traffic through an exit only after selecting it**—`netbird networks select all` does not select an exit on NetBird `0.82.0`, `§7.2`, `§18.4`, `EXIT02`, [`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace").
+4. Open `https://vpn.example.com/member/devices` and confirm your Windows device appears automatically and transitions from **Pending** to **Authorized** (if your device quota is full, revoke an older device on `/member/devices` first, `AT02`).
+5. Choose the exit by its app name under **Exit Nodes** in the NetBird tray menu (or run `netbird networks select <fvpn-exit-…>` on the CLI; independent exits have `skip_auto_apply = true`, so **a device forwards traffic through an exit only after selecting it**—`netbird networks select all` does not select an exit on NetBird `0.82.0`, `§7.2`, `§18.4`, `EXIT02`, [`docs/e2e/RUN.md`](../e2e/RUN.md) § "Native exit selection and traffic trace").
 
 #### B. macOS (Candidate `v0.82.0`, needs operator run `AT01`)
 1. Install the candidate `v0.82.0` macOS package, launch NetBird, and approve the macOS VPN configuration and system extension prompts.
-2. Click the NetBird menu bar icon -> **Preferences / Settings** -> **Advanced**, set **Management URL** to `https://netbird.example.com`, and click **Connect** to complete OIDC SSO sign-in.
-3. Open `https://vpn.example.com/member/devices` and verify that central device synchronization has transitioned your Mac from `pending` to **`authorized`**.
-4. Manually select an authorized exit node from the NetBird menu bar icon (or run `netbird networks select <fvpn-exit-…>`; a device forwards through the exit only after selecting it).
+2. Choose **Self-hosted** when NetBird first opens. If you have used it before, first add and select a profile under **Settings → Profiles**. Enter `https://netbird.example.com` and choose **Connect** to sign in through the browser.
+3. Open `https://vpn.example.com/member/devices` and verify that central device synchronization has transitioned your Mac from **Pending** to **Authorized**.
+4. Manually select an authorized exit node under **Exit Nodes** from the NetBird menu bar icon (or run `netbird networks select <fvpn-exit-…>`; a device forwards through the exit only after selecting it).
 
 #### C. iOS / iPadOS (Candidate `v0.4.1 build 2` TestFlight, needs operator run `AT01`)
 1. Install the candidate **NetBird** iOS client (`v0.4.1, build 2`; note: upstream labels `build 2` as a **TestFlight** release and does not assert App Store availability — verify the exact distribution channel and build during the `AT01` operator run, `docs/netbird/VERSIONS.md`).
-2. Open the app, tap **Settings -> Change Server / Server**, enter `https://netbird.example.com` (do not enter a setup key), and tap **Save**.
+2. Open **Settings → Change Server**. Confirming clears the app’s previous NetBird settings. Enter `https://netbird.example.com` under **Server**, leave the setup key empty and tap **Change**.
 3. Tap the connect button, approve the iOS VPN configuration prompt, and sign in with your OIDC account in the browser sheet.
-4. Open `https://vpn.example.com/member/devices` and confirm your iPhone/iPad is listed and automatically transitions from `pending` to **`authorized`**.
+4. Open `https://vpn.example.com/member/devices` and confirm your iPhone/iPad is listed and automatically transitions from **Pending** to **Authorized**.
 5. In the NetBird app (`Connection -> Exit node`), manually select an authorized exit node (a device forwards through the exit only after selecting it).
 
 #### D. Android (Candidate `v0.6.2`, needs operator run `AT01`, `AT21`)
 1. Install the candidate **NetBird** Android app (`v0.6.2`).
-2. Open **Settings -> Profiles -> Add**, set **Management Server** to Self-hosted `https://netbird.example.com` (no setup key), and save.
+2. Add a profile under **Settings → Profiles**. Under **Management Server** choose **Self-hosted**, enter `https://netbird.example.com`, save and switch to that profile. Leave **Add this device with a setup key** unticked.
 3. Tap Connect, accept the Android VPN permission prompt, and complete OIDC SSO sign-in.
-4. Check `https://vpn.example.com/member/devices` to confirm your Android device is automatically **`authorized`**, then manually select an exit node in the app (a device forwards through the exit only after selecting it).
-5. **Important DNS Step (`§12.6`, `AT21`)**: Android's system "Private DNS" bypasses VPN-assigned DNS resolvers when enabled. To use Freedom VPN's domain filtering, open Android **Settings -> Network & internet -> Private DNS** (exact menu path varies by OEM) and set it to **Off** (see Section 6 below).
+4. Check `https://vpn.example.com/member/devices` to confirm your Android device is automatically marked **Authorized**, then manually select an exit node in the app (a device forwards through the exit only after selecting it).
+5. **Important DNS Step (`§12.6`, `AT21`)**: Android's system "Private DNS" can bypass VPN-assigned DNS resolvers when enabled. To use Freedom VPN's domain filtering, open Android **Settings -> Network & internet -> Private DNS** (exact menu path varies by OEM) and set it to **Off** (see Section 6 below).
 
 ---
 
@@ -438,14 +472,16 @@ Your member identity is the same canonical issuer and subject across a portal OI
 
 ## 4. Device Limits and Self-Service Revocation (`/member/devices`, `§7.3`, `§9.4`, `MEM01`–`MEM03`, `ENT02`, `AT02`, `AT04`)
 
+On **Getting Started**, follow the link under **A lost or replaced device** to **My Devices**.
+
 1. **Default Device Limit (`§9.4`, `§21`, `MEM02`)**: By recommended default, each member can have up to **3 authorized devices** (`device_limit = 3`, configurable per plan and shown as `used / limit` on `/member/devices`).
 2. **Limit Reached (`409 DEVICE_LIMIT_REACHED`, `AT02`)**: If you sign into NetBird on a new device when all of your device slots are already occupied, central automatic device authorization rejects the new peer under a row lock (`DEVICE_LIMIT_REACHED`, `AT02`) and does not grant it exit forwarding permissions (`§7.3`, `§9.4`).
 3. **Self-Service Revocation and Cutoff Timing (`§9.4`, `§16.3`, `§16.5`, `AT02`, `AT04`, `AT29`)**:
-   - Visit `https://vpn.example.com/member/devices` and click **Revoke This Device** next to the device you want to remove (`DELETE /api/v1/member/devices/{device_id}`, which creates an asynchronous `member.device_revoke` operation).
+   - Visit `https://vpn.example.com/member/devices` and choose **Revoke this device**. Check the name carefully. A revoked device cannot be authorized again. Choose **Keep the device** to cancel or **Revoke device** to confirm (`DELETE /api/v1/member/devices/{device_id}`, which creates an asynchronous `member.device_revoke` operation).
    - **Propagation Timing (Not Instantaneous)**: Revoking a device is an asynchronous control-plane and node-policy operation, **not** an instantaneous global disconnect. When the control plane and exit nodes are online, the spec design target for revoking existing and new flows starts at **60 seconds** (`§16.5`; actual end-to-end cutoff timing is **not yet measured**, pending `AT02`, `AT04`, `AT29`). If an exit node is unreachable from the control plane, forwarding on that node remains bounded by the earliest kernel lease/service deadline (`min(effective_service_end, node_lease_end, signed_server_time + max_offline_seconds)`, default `86,400s`, `§16.3`, `AT29`).
    - The progress panel first shows **We received your request and are working on it.** and then **Done. The change is in effect.**; the device slot is then released for a new device. If the panel says an exit server has not confirmed yet, that server stops serving the device by the time its current authorization expires (#685).
 
-When a plan reduces your device allowance, central keeps the oldest authorizations and moves excess devices to `pending` while withdrawing access. Restored entitlement readmits previously authorized, non-revoked devices with valid identity proof within the current quota. After a service restore, a device may show as `pending` until an operator confirms it, and nothing you do on the member side changes that. Under `D-077` (`#238`, `#244`; 2026-10-30 EDT), `authorization_unconfirmed: true` is the “needs operator re-authorization” mark on a `pending` device. The field is optional in the contract: absent means the server does not project it yet, not that authorization is confirmed. On that day, `main` always emits the boolean on `GET /api/v1/member/devices`, including `false` for devices without a fence. Members cannot re-authorize themselves; contact an operator or revoke the device (`D-076`, `#227`). Check `/member/devices` for current status; see [member and device rules](../members/README.md#quota-withdrawals-and-finite-binding-history).
+When a plan reduces your device allowance, central keeps the oldest authorizations and moves excess devices to `pending` while withdrawing access. Restored entitlement readmits previously authorized, non-revoked devices with valid identity proof within the current quota. The portal displays `pending` as **Pending**. After a service restore, a device may show as `pending` until an operator confirms it, and nothing you do on the member side changes that. Under `D-077` (`#238`, `#244`; 2026-10-30 EDT), `authorization_unconfirmed: true` is the “needs operator re-authorization” mark on a `pending` device. The field is optional in the contract: absent means the server does not project it yet, not that authorization is confirmed. On that day, `main` always emits the boolean on `GET /api/v1/member/devices`, including `false` for devices without a fence. Members cannot re-authorize themselves; contact an operator or revoke the device (`D-076`, `#227`). Check `/member/devices` for current status; see [member and device rules](../members/README.md#quota-withdrawals-and-finite-binding-history).
 
 ---
 
@@ -473,10 +509,12 @@ When a plan reduces your device allowance, central keeps the oldest authorizatio
     4. The node enters the disruptive switch/check window of a software update (`applying` / `checking`, `§13.2`, `§13.6`).
 - **Shadow Mode (`§11.1`, `§11.2`, `AT19`)**: In `shadow` mode, the member usage response's `FairUseStatus` returns `state: normal` with null tier, rate and reason. The Portal shows no estimated adjustment tier and displays an adjustment notice only for `state: adjusted`. See the [API contract](../../contracts/openapi.yaml) and [portal documentation](../portal/README.md).
 
+In this mode **Usage & Speed** says **No fair-use speed cap applies right now**. The speed line does not report normal service while usage is loading or unavailable. Exact byte counts group digits in threes with commas.
+
 ### 5.4 Quality Badges (`§10.6`–`§10.9`, `§18.4`, `AT16`, `AT17`, `AT30`)
-- **`Aggregate as of`**: UTC timestamp of the latest usage projection watermark committed in the central ledger (`§10.6`).
-- **`Reconciliation in progress`**: Shown while nodes verify signed checkpoints and replay retained events after a central database restore (`§10.8`, `§17.3`, `AT30`).
-- **`Gap` / `Boundary Estimated`**: `gap` indicates that an exit node experienced an unscheduled power loss, reboot, or retention expiry leaving unrecorded intervals; `boundary_estimated` indicates an interval spanning a UTC month boundary that was split proportionally by elapsed time. Freedom VPN **never fabricates or guesses missing byte counts** (`§10.7`–`§10.9`).
+- **Updated**: UTC timestamp of the latest usage projection watermark committed in the central ledger (`§10.6`).
+- **Being checked**: Shown while nodes verify signed checkpoints and replay retained events after a central database restore (`§10.8`, `§17.3`, `AT30`).
+- **Incomplete** / **Estimated**: `gap` indicates that an exit node experienced an unscheduled power loss, reboot, or retention expiry leaving unrecorded intervals; `boundary_estimated` indicates an interval spanning a UTC month boundary that was split proportionally by elapsed time. Freedom VPN **never fabricates or guesses missing byte counts** (`§10.7`–`§10.9`).
 
 ---
 
@@ -494,7 +532,7 @@ The Member Portal's `/member/dns-protection` page explains filtering scope, limi
   - AdGuard Home query logs and statistics are disabled in the candidate configuration (`querylog.enabled: false`, `querylog.file_enabled: false`, `statistics.enabled: false`). Service logs, metrics, and the central database never record full queried domain names (qnames), full URLs, or packet payloads (`§12.7`).
   - **Honest Scope (`§16.4`)**: Freedom VPN **does not claim to be a complete no-log service**—the platform retains necessary entitlement records, device authorization state, anonymized usage accounting (`usage_events` / `usage_rollups`), and administrative/security audit trails (`audit_events`).
 - **Closing Your Account and What Is Kept (`§9.2`, `§16.4`)**:
-  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Manage Billing with the Payment Provider**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.
+  - The Member Portal has no button to close an account; ask support (section 7) to close it. Cancel your subscription first under `/member/billing` with **Manage billing with the payment provider**, or ask support to cancel it. Support can close the account only once the payment provider reports the subscription canceled; if your cancellation takes effect at the end of the billing period, that is after that date, unless support cancels it immediately.
   - Closing withdraws every device, so exits stop forwarding your traffic as they do for a suspension, and you can no longer sign in or start a checkout. Closing cannot be undone.
   - Once the account has been closed for the deployment's closed-member period (30 days by default, never fewer), the daily retention purge clears your email address, display name, the notes support kept on the account, any suspension reason, your device names and your browser sessions.
   - Kept: the account identifier, your sign-in provider identity and NetBird user link, your device records without their names, and the per-device usage records and the history of your devices' VPN addresses, which no retention period removes. Raw usage reports, usage totals and audit records follow the retention periods the service operator sets (the specification calls for 35 days, 13 months and 180 days). Billing records, including encrypted copies of the payment provider's notifications, which can hold your email address and name, and the provider's customer and subscription identifiers have no retention period yet and stay until the payment-record retention period is decided. Closing takes your devices' NetBird entries out of the access groups but does not delete them or your NetBird user. Database backups keep earlier copies until they expire.
@@ -504,7 +542,7 @@ The Member Portal's `/member/dns-protection` page explains filtering scope, limi
    - **DNS-over-TLS (DoT, `TCP/853`) and DNS-over-QUIC (DoQ, `UDP/853`)**: Used by features such as Android "Private DNS" or dedicated encrypted-DNS profiles over port `853`.
    - **DNS-over-HTTPS (DoH, `TCP/443` and `UDP/443`)**: Used by browser "Use Secure DNS" settings (Chrome, Firefox, Edge, Brave) or application-level DoH resolvers over standard HTTPS port `443`, often sharing IP addresses and CDNs with ordinary websites.
    - **Behavior and Limitations (`§12.6`, `AT21`)**: While external port-53 DNS, DoT/DoQ (`853`), and known encrypted-DNS endpoints may be restricted according to the deployment's selected policy (`§12.6`), an unmanaged client device or browser using DoH over port `443` (or Android Private DNS when enabled) cannot be guaranteed to be intercepted and may either bypass VPN-assigned DNS filtering or fail to resolve depending on the active policy and OS/browser behavior (**not yet measured across all four native platforms; tracked under `AT21`**).
-   - **Recommended Configuration**: Turn **Off** Android "Private DNS" and disable custom browser "Secure DNS / DoH" (use the system default resolver), then verify your resolution path using Section 3.3.
+   - **Recommended Configuration**: Turn **Off** Android "Private DNS" and turn off secure DNS in Chrome and Edge and DNS over HTTPS in Firefox. Set other apps to use the system resolver. Restart each browser or app to clear old answers and verify your resolution path using Section 3.3.
 2. **No TLS Interception (No MITM) and No URL-Path Filtering (`§1.1`, `§12.1`)**:
    - Freedom VPN never intercepts TLS certificates or decrypts HTTPS traffic. Filtering operates strictly on **domain names**, not on `/path` segments, query strings, or downloaded file contents.
 3. **No Direct-IP Blocking via DNS and Local LAN Boundary (`§1`, `§12.1`, `§12.6`)**:
@@ -514,11 +552,13 @@ The Member Portal's `/member/dns-protection` page explains filtering scope, limi
 
 ## 7. Support Contact Flow and False-Positive Unblocking (`§12.5`, `§12.6`, `§18.3`, `§18.4`, `AT20`, `AT22`)
 
+When you need help, use the support email link on the member page. If no address is listed, ask the team that runs the service.
+
 1. **Include Diagnostic IDs (Never Share Secrets, `§16.2`, `§18.3`)**:
    - When contacting support about an error in the Member Portal, include the **Reference** shown in the error banner (or the **Reference** in the progress panel on `/member/devices`) along with the approximate UTC timestamp; the error code is under **Technical details (for support)** (#683, #685, #691).
-   - **Never** send your OIDC password, session cookies (`__Host-fvpn_session`), or private keys to support.
+   - **Never** send your OIDC password, session cookies (`__Host-fvpn-member`), or private keys to support.
 2. **Reporting False Positives and Unblock Propagation Timing (`§12.5`, `§12.6`, `D-054`, `D-056`, `AT20`, `AT22`)**:
-   - When the operator has set a support email, the Member Portal's **Web Protection Info** page lists it under **Reporting False Positives**. Send the exact domain name (e.g., `app.example.com`) and UTC timestamp to support. Once approved, an administrator activates a new `domain_rule_set` policy revision with an `allow` rule (which overrides general threat-feed false positives, but never overrides an explicit admin `block` rule or IP-layer private-network isolation, `§12.4`).
+   - When the operator has set a support email, the Member Portal's **Web Protection Info** page lists it under **If a safe site is blocked**. Send only the site name (for example `app.example.com`). Omit the rest of the URL, including paths and query parameters. Once approved, an administrator activates a new `domain_rule_set` policy revision with an `allow` rule (which overrides general threat-feed false positives, but never overrides an explicit admin `block` rule or IP-layer private-network isolation, `§12.4`).
    - **How Unblock Propagation Timing Works (No Universal 60-Second Guarantee, `§12.5`, `docs/dns/PUBLISH.md`, `node/agent/resolver.go`)**: End-to-end propagation of an `allow` override depends on three separate factors:
      1. **Publication and node apply delay (`D-056`)**: Central background reconciliation adds an eligible resolver-document reference to signed state without another exit-publication command. The node verifies size/digest, applies the document and reports `dns_policy_evidence`; `dns_policy` passes only after the exact document named by the in-force policy is applied. Support can inspect this on admin node detail. Scheduling cadence is not an end-to-end apply guarantee; actual delay still needs measurement ([node wiring](../nodes/WIRING.md), [node runtime](../node/README.md));
      2. **Configured Blocked-Response TTL (`blocked_ttl_seconds`)**: The `dns_profile` setting `blocked_ttl_seconds` (required schema input in `0..86400` seconds with no schema default; the compiler first applies a positive `CompileOptions.BlockedTTLSeconds` override, then substitutes `DefaultBlockedTTLSeconds` (60 seconds) if the result is zero) governs only the DNS TTL header on blocked responses, not end-to-end propagation time;

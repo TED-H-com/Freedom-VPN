@@ -11,17 +11,29 @@ PREFIX=fvpn-$SHORT
 STATE=${FVPN_E2E_STATE:-$ROOT/.agent/e2e-state-$SHORT}
 export FVPN_E2E_PREFIX=$SHORT
 export FVPN_E2E_STATE=$STATE
-mkdir -p "$STATE"
 # shellcheck disable=SC1091
 . "$ROOT/deploy/devstack/prefix.sh"
+echo "TEST ONLY: removing the isolated dev stack" >&2
+prefix_valid "$SHORT" || { echo "invalid FVPN_E2E_PREFIX" >&2; exit 2; }
+if [ "$STATE" != "$ROOT/.agent/e2e-state-$SHORT" ] ||
+    [ "$(realpath -m "$STATE/render/compose.env")" != "$STATE/render/compose.env" ]; then
+    echo "FVPN_E2E_STATE must name this prefix's dedicated .agent/e2e-state directory without symlinks" >&2
+    exit 2
+fi
+mkdir -p "$STATE"
 
 # Load the slot this state was prepared with, when it exists, so compose
 # names the same networks it created. Defaults cover a stack that never started.
 if [ -f "$STATE/render/compose.env" ]; then
-    set -a
-    # shellcheck disable=SC1091
-    . "$STATE/render/compose.env"
-    set +a
+    # Treat the rendered slot as data. It cannot set storage paths or run commands.
+    while IFS= read -r setting; do
+        if ! printf '%s\n' "$setting" | grep -Eq '^(FVPN_E2E_PREFIX=[a-z][a-z0-9-]*|FVPN_E2E_PORT_[A-Z]+=[0-9]+|FVPN_E2E_(LAB|ORIGIN)_PREFIX=[0-9.]+)$'; then
+            echo "FVPN_E2E_STATE contains an unexpected compose.env setting" >&2
+            exit 2
+        fi
+        export "$setting"
+    done < "$STATE/render/compose.env"
+    [ "$FVPN_E2E_PREFIX" = "$SHORT" ] || { echo "wrong FVPN_E2E_PREFIX in compose.env" >&2; exit 2; }
 fi
 
 docker compose -p "$PREFIX" -f "$ROOT/deploy/devstack/compose.yaml" down -v --remove-orphans --timeout 20 || true

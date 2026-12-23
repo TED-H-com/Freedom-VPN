@@ -27,7 +27,18 @@ func Transaction(ctx context.Context) (pgx.Tx, bool) {
 	return tx, e == nil
 }
 func InTx(ctx context.Context, pool *pgxpool.Pool, opts db.TxOptions, fn func(pgx.Tx) error) error {
+	return InTxWithAdvisoryLock(ctx, pool, opts, "", fn)
+}
+
+// InTxWithAdvisoryLock serializes a command with external work before
+// taking the fleet row. An empty key needs no advisory lock.
+func InTxWithAdvisoryLock(ctx context.Context, pool *pgxpool.Pool, opts db.TxOptions, key string, fn func(pgx.Tx) error) error {
 	run := func(tx pgx.Tx) error {
+		if key != "" {
+			if _, e := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, key); e != nil {
+				return e
+			}
+		}
 		if e := checkClaim(ctx, tx); e != nil {
 			return e
 		}

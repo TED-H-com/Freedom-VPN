@@ -1,12 +1,9 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -50,19 +47,11 @@ func (c *DNS) Validate() error {
 // LoadDNS reads one strict JSON file. The path itself is not included in errors.
 func LoadDNS(path string) (DNS, error) {
 	var c DNS
-	f, err := os.Open(path)
-	if err != nil {
-		return c, errors.New("cannot open dns configuration")
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 1<<20))
-	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil {
-		return c, errors.New("invalid dns configuration")
-	}
-	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return c, errors.New("trailing dns configuration")
+	if err := readJSON(path, &c, jsonFile{
+		kind: "DNS configuration", setting: "dns_config_file", limit: jsonLimit,
+		open: "cannot open dns configuration", invalid: "invalid dns configuration", trailing: "trailing dns configuration",
+	}); err != nil {
+		return c, err
 	}
 	return c, c.Validate()
 }

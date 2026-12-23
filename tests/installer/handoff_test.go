@@ -25,7 +25,7 @@ func TestD089_MergedUpdaterSeedProbe(t *testing.T) {
 func assertBaseline(t *testing.T, baseline *installer.BaselineResult, log string) {
 	t.Helper()
 	if baseline == nil || !strings.Contains(log, "baseline: "+baseline.Status) {
-		t.Fatalf("baseline absent from result/log: %+v\n%s", baseline, log)
+		t.Fatalf("baseline absent from result/log: %+v\n%s", baseline, installerDiagnostic(log))
 	}
 	switch baseline.Status {
 	case "seeded":
@@ -48,7 +48,7 @@ func TestD089_RealSeedThenJournaledUpgrade(t *testing.T) {
 	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
 	r, out, code := doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token", "--desired-trust", bundle)
 	if code != 0 {
-		t.Fatalf("install: %d %s", code, out)
+		t.Fatalf("install: %d %s", code, installerDiagnostic(out))
 	}
 	assertBaseline(t, r.Baseline, out)
 	assertSeedUmasks(t, c)
@@ -128,7 +128,7 @@ func testPendingHandoff(t *testing.T, c string, baseline *installer.BaselineResu
 			"--trust", rel.Trust)
 		var res installer.Result
 		if err := decodeJSON(out, &res); err != nil || code != 0 || res.Status != "staged" {
-			t.Fatalf("upgrade %d %+v %v\n%s", code, res, err, out)
+			t.Fatalf("upgrade %d %v\n%s", code, err, installerDiagnostic(out))
 		}
 		raw := mustExec(t, c, "cat", pendingPath)
 		var record map[string]string
@@ -159,7 +159,8 @@ func testPendingHandoff(t *testing.T, c string, baseline *installer.BaselineResu
 		if err := json.Unmarshal([]byte(raw), &view); err != nil {
 			t.Fatal(err)
 		}
-		if view["source"] != "installer" || view["requested_release_id"] != releaseID || view["job_id"] == "" {
+		job, _ := view["job_id"].(string)
+		if view["source"] != "installer" || view["requested_release_id"] != releaseID || job == "" {
 			t.Fatalf("installer status: %s", raw)
 		}
 		t.Logf("updater status: %s", raw)
@@ -179,7 +180,6 @@ func testPendingHandoff(t *testing.T, c string, baseline *installer.BaselineResu
 	}
 	if code != 0 || view["state"] != "succeeded" || view["current_release_id"] != rel2.ReleaseID {
 		_, checkpointCode := dexec(t, c, "test", "-f", "/var/lib/vpn-node/state/meter.checkpoint")
-		t.Log(mustExec(t, c, "journalctl", "-u", "fvpn-agent", "--no-pager", "-n", "30"))
 		t.Fatalf("verified baseline must apply: exit=%d state=%v stage=%v current=%v meter_checkpoint_present=%t\n%s", code, view["state"], view["stage"], view["current_release_id"], checkpointCode == 0, applyOut)
 	}
 	health, ok := view["health"].(map[string]any)
@@ -197,7 +197,7 @@ func testPendingHandoff(t *testing.T, c string, baseline *installer.BaselineResu
 	assertCorrelatedReceipt(t, c, view["job_id"].(string))
 	assertGeneratedReporting(t, c, view["job_id"].(string))
 	checked := mustCheck(t, c, 0)
-	if checked.ReleaseID != rel2.ReleaseID || checked.ReleaseSource != "updater_journal" || checked.InstallRecord.ReleaseID != rel1.ReleaseID {
+	if checked.ReleaseID != rel2.ReleaseID || checked.ReleaseSource != "updater_journal" || checked.InstallRecord == nil || checked.InstallRecord.ReleaseID != rel1.ReleaseID {
 		t.Fatalf("post-switch check did not reconcile install record: %+v", checked)
 	}
 	t.Log("real seeded upgrade: verify/switch/restart/health succeeded; post-switch check healthy; install-time record retained")
@@ -259,7 +259,7 @@ func TestUPD05_StoppedProbeFailsRealHealth(t *testing.T) {
 	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
 	_, out, code := doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token", "--desired-trust", bundle)
 	if code != 0 {
-		t.Fatalf("install: %d %s", code, out)
+		t.Fatalf("install: %d %s", code, installerDiagnostic(out))
 	}
 	enableUpgradeProbe(t, c)
 	admin := strings.TrimSpace(mustExec(t, c, "cat", "/run/w5-control/admin"))

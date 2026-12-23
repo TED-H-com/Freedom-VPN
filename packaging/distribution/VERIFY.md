@@ -1,83 +1,119 @@
-# Verify a Freedom VPN distribution
+# Verify Freedom VPN v1.0.0 / 驗證下載檔
 
-The Linux server and the four official desktop packages share a checksum list.
-Exit nodes use the separate signed update protocol described in the
-[deployment guide](../../docs/handover/deploy.md).
+## GitHub Release
 
-## Build and rehearse
+Download the archive for your OS and CPU and `SHA256SUMS` from the
+[v1.0.0 release](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0).
+The two Linux server archives and four desktop ZIPs share this list.
+**There is no operator signing key or operator signature for this release.**
+A checksum detects a difference from the list. It cannot identify the publisher.
 
-Use a clean checkout on Linux with Go, Node, Python 3.11+, OpenSSH, systemd
-tools, zip, tar and curl. Run these commands from the repository root.
+從 [v1.0.0 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)
+下載符合系統與處理器的檔案，以及六個檔案共用的 `SHA256SUMS`。
+**本次發行沒有營運者簽章金鑰，檔案未經營運者簽署。** 核對雜湊值只能確認檔案與清單相符，無法證明發布者身分。
+
+1. Check the GitHub Actions run linked from the release. Match its repository
+   and source commit to the release tag. Check the results for the files you
+   downloaded. Only the run record can tell you which jobs actually ran.
+2. In the download directory, run the command below with GNU coreutils. Require
+   `OK` **for each file you chose**. With all six archives, omit `--ignore-missing`.
+   On other systems, compare your SHA-256 tool's full digest to the line for
+   the exact filename.
+3. Replace `<file>` with each downloaded archive name and run the second command.
+   The workflow records a GitHub build provenance attestation for every archive
+   in `SHA256SUMS`. Match the workflow and revision in this build record to
+   the release. It carries no operator signature.
+   Stop on a failed check. Read `server/START.txt` or `START.txt` after verification.
+
+從發行頁開啟 GitHub Actions 建置紀錄，核對儲存庫、標籤對應的提交版本及實際執行結果。
+在下載目錄執行第一行，逐一確認下載的檔名旁出現 `OK`。六個檔案都下載時可移除
+`--ignore-missing`。沒有 GNU 工具時，請逐字比對完整的 SHA-256 值與清單中同名檔案的紀錄。
+工作流程會為 `SHA256SUMS` 中的每個壓縮檔記錄 GitHub 建置來源證明。將 `<file>` 換成檔名後執行第二行，
+核對這份建置紀錄的工作流程與提交版本。紀錄未經營運者簽署。任一檢查失敗就停止安裝。通過後再讀取
+`server/START.txt` 或 `START.txt`。
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify <file> --repo TED-H-com/Freedom-VPN
+```
+
+For the server, also run `sha256sum -c central.sha256` inside `server/`
+to check binaries, systemd units, examples and portal files. Exit nodes use their own
+[signed update process](../../docs/updates/release-process.md).
+
+解開伺服器套件後，請在 `server/` 執行 `sha256sum -c central.sha256`，另行核對執行檔與
+systemd 單元、範例與入口網站檔案。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。
+
+## Optional offline signing by an operator / 營運者自行離線簽署
+
+For your own distribution, take the reviewed checkout and approved files to
+an offline workstation. Use the full source commit as `<revision>`. Put all
+six archives and `SHA256SUMS` in `dist/distribution/<revision>/`. From the root
+of that checkout, substitute your OpenSSH file paths and sign the checksum list.
+
+若要自行分發，請將審查過的原始碼與檔案移至離線工作站。以完整的提交雜湊值取代
+`<revision>`，將六個壓縮檔與 `SHA256SUMS` 放在 `dist/distribution/<revision>/`。
+在同一版本的專案根目錄，換成自己的 OpenSSH 檔案路徑，執行下列指令簽署清單。
+
+```sh
+FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers FVPN_DISTRIBUTION_SIGNING_KEY=/etc/fvpn/offline/distribution make release-sign
+```
+
+Ship `dist/distribution/<revision>.sig` beside that directory. Signing refuses
+to overwrite it. Keep the private key offline. Give recipients the expected
+revision and your **allowed-signers file out of band**. Its entry starts with
+`freedom-vpn-release`, a space and your public key. Recipients use the same
+checkout and directory layout, with only the public file for verification.
+
+將 `dist/distribution/<revision>.sig` 放在版本目錄旁一起分發。簽署指令不會覆寫既有簽章。
+私鑰留在離線環境。請另透過可信管道交付預期的提交版本及營運者的 allowed-signers 檔，
+每筆以 `freedom-vpn-release`、一個空格及公鑰組成。接收者依上述版本和目錄配置備妥檔案，
+只需指定公鑰清單即可驗證。
+
+```sh
+FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers make release-verify
+```
+
+## Build and rehearse / 建置與演練
+
+Use a clean Linux checkout with the [build tools](../../README.md#build-from-source),
+OpenSSH and systemd tools. The first line runs unit checks, builds six archives,
+tests rejection of modified archives and removes disposable test signatures.
+The second needs 7z and qemu-aarch64 on Linux amd64. The manual
+[Release dry run](../../.github/workflows/release.yml) accepts `main`, a
+`release/*` branch or a version tag. It stages the six unsigned release archives
+and checks native binaries on matching runners, including offline Linux
+configuration checks, desktop CLI versions and UI files. If you redistribute
+the archives, sign the checksum list with your own distribution key.
+
+請在乾淨的 Linux 工作目錄準備[建置工具](../../README.zh-TW.md#從原始碼建置)、OpenSSH
+及 systemd 工具。第一行執行單元檢查、建置六個檔案、測試能否拒絕遭修改的檔案，
+並移除一次性測試簽章。第二行需在 Linux amd64 安裝 7z 與 qemu-aarch64。
+從 `main`、`release/*` 分支或版本標籤手動執行 Release dry run，會備妥六個未經營運者簽署的發行套件，
+並在對應平台執行原生程式，檢查 Linux 離線設定、桌面端 CLI 版本及介面程式檔。自行發行時，請用自己的發行金鑰簽署。
 
 ```sh
 make release-checks release-sign-test
 make release-platforms
 ```
 
-The first command runs unit checks, packages the six archives, rejects
-changed archives and verifies signatures with disposable test keys. It
-deletes the test signatures. The second also needs 7z and qemu-aarch64 on
-Linux amd64. The manual Release dry run workflow on main stages the same
-candidate set and checks native binaries on matching runners. Opening a
-client application, signing in and selecting an exit still need a desktop
-and an authorized account.
+## Installed desktop check / 檢查已安裝的桌面端
 
-## Sign the approved files offline
+After installing the official client and signing in, use Python 3.11+ in
+the reviewed checkout. Replace the CLI path and HTTPS origin with your own.
 
-Copy the approved revision directory and the matching reviewed checkout to
-the signing workstation. Verify the revision and each build record first.
-Use a dedicated OpenSSH signing key. Distribute the public key independently
-to recipients in an OpenSSH allowed signers file whose entry starts with
-`freedom-vpn-release` followed by a space and the public key.
-
-```sh
-export FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers
-export FVPN_DISTRIBUTION_SIGNING_KEY=/etc/fvpn/offline/distribution
-make release-sign
-unset FVPN_DISTRIBUTION_SIGNING_KEY
-make release-verify
-```
-
-Keep the six archives and `SHA256SUMS` together under
-`dist/distribution/<revision>/`. Supply `dist/distribution/<revision>.sig`
-alongside that directory. Signing refuses to overwrite an existing signature.
-
-## Check a download
-
-Obtain the expected revision and trusted public key from your release
-administrator. In the reviewed checkout at that revision, put the files
-in the layout above, set only `FVPN_DISTRIBUTION_SIGNERS` and run
-`make release-verify`. Stop on any error. After verification, read
-`START.txt` in the archive for your platform. Keep production credentials
-outside all release directories.
-
-## 繁體中文
-
-在乾淨的 Linux 工作目錄執行 `make release-checks release-sign-test`，
-可建置六個候選包並用一次性金鑰演練。正式簽章請在離線環境設定上方的
-可信簽署者清單及專用金鑰，執行 `make release-sign`。出口節點另走簽章更新流程。
-
-接收端應透過獨立管道取得可信公鑰和版本，將六個檔案及 `SHA256SUMS` 放進
-`dist/distribution/<revision>/`，把 `<revision>.sig` 放在上一層。在相同版本
-的原始碼目錄設定 `FVPN_DISTRIBUTION_SIGNERS` 並執行 `make release-verify`。
-驗證失敗請停止安裝。驗證成功後依壓縮檔的 `START.txt` 操作。桌面端還需
-用授權帳號實際登入、選取出口並確認流量。
-
-## Installed desktop check
-
-After installing the official client and signing in, run the following from
-the reviewed checkout with Python 3.11 or later. Replace the CLI path and
-the HTTPS origin with the values for your installation.
+安裝官方 App 並登入後，在相同版本的專案目錄使用 Python 3.11 以上版本執行。
+請換成實際的 CLI 路徑及會員入口提供的管理網址。
 
 ```sh
 python -B tests/release/installed.py --cli /path/to/netbird --management https://netbird.example.com
 ```
 
-The check reads the local CLI and daemon versions and compares the connected
-management service with the portal address. It prints only platform, architecture
-and version on success. To verify the data path, select an authorized exit,
-generate test traffic and check the device and reporting exit in the admin portal.
+This checks the CLI and daemon versions and the management connection only.
+Real-device sign-in and traffic are **not yet measured**. Select an authorized
+exit, send controlled traffic and check the device and reporting exit in the
+admin portal. Follow the [member guide](../../docs/handover/member-guide.md).
 
-在安裝官方客戶端並登入後，於專案目錄執行上方指令。請使用實際安裝的 CLI
-路徑與會員入口提供的管理網址。檢查通過表示管理連線成立。另請選取出口並
-產生測試流量，在後台確認對應的裝置與出口。
+此指令只核對 CLI、背景服務版本及管理連線。真機登入與流量轉送仍待實測。
+請依[會員指南](../../docs/handover/member-guide.md)選取獲授權的出口，產生受控測試流量，
+並在後台核對裝置與回報的出口。

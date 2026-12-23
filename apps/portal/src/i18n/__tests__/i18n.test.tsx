@@ -2,6 +2,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import admin from 'virtual:portal-admin';
+import shared from 'virtual:portal-shared';
 import { en, I18nProvider, LOCALE_STORAGE_KEY, useI18n, zhTW } from '../index';
 import { MemberFairUseNotice } from '../../components/common/MemberFairUseNotice';
 import { formatLocaleWithUtc } from '../../lib/datetime';
@@ -49,6 +51,26 @@ const MEMBER_TEXT_INTERNAL = new RegExp(
 );
 
 describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
+  it('TestLocaleParity_RouteChunksContainEachTranslationExactlyOnce', () => {
+    for (const locale of ['en', 'zh-TW'] as const) {
+      const all = locale === 'en' ? en : zhTW;
+      expect({ ...shared[locale], ...admin[locale] }).toEqual(all);
+      expect(Object.keys(admin[locale]).filter((key) => key in shared[locale])).toEqual(
+        [],
+      );
+      expect(Object.keys(admin[locale]).some((key) => key.startsWith('member.'))).toBe(
+        false,
+      );
+      expect(admin[locale]['admin.devices.connectionHint']).toBe(
+        all['admin.devices.connectionHint'],
+      );
+      expect(shared[locale]['admin.loading']).toBe(all['admin.loading']);
+      expect(shared[locale]['admin.enrollment.detail.title']).toBe(
+        all['admin.enrollment.detail.title'],
+      );
+    }
+  });
+
   it('TestLocaleParity_ZhTWAndEnHaveIdenticalKeysAndSpecPhrases', () => {
     const zhKeys = Object.keys(zhTW).sort();
     const enKeys = Object.keys(en).sort();
@@ -93,6 +115,8 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
       'auth.sessionExpired.',
       'auth.forbidden.',
       'auth.loadingSession',
+      'auth.sessionCheckFailed.',
+      'app.logoutFailed',
       'api.error.',
       'common.retry',
       'op.member.',
@@ -128,6 +152,21 @@ describe('src/i18n (§18 Locale Parity & Spec Phrases)', () => {
       }
     }
     expect(checked).toBe(Object.keys(zhTW).length * 2);
+  });
+
+  it('TestLocaleParity_ChineseTextAddressesTheReaderOneWay', () => {
+    // The Traditional Chinese screens address the reader with the polite 您.
+    // A screen that switches to 你 reads as if another product wrote it.
+    const texts: [string, string][] = Object.entries(zhTW);
+    for (const code of KNOWN_API_ERROR_CODES) {
+      texts.push([code, getUserErrorMessage(code, 'zh-TW')]);
+    }
+    let polite = 0;
+    for (const [key, text] of texts) {
+      expect(text, key).not.toContain('你');
+      if (text.includes('您')) polite += 1;
+    }
+    expect(polite).toBeGreaterThan(40);
   });
 
   it('TestMEM01_ErrorsAMemberCanMeetUsePlainWords', () => {

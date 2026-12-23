@@ -155,7 +155,7 @@ func (e *Engine) applyPendingBody(ctx context.Context, path string) (string, err
 		return "", permanent(apierr.ValidationFailed, "pending release record")
 	}
 	if e.Node.BootID == uuid.Nil {
-		return "", errors.New("updater: boot_id is required when the kernel boot id is unreadable")
+		return "", ErrBootIDRequired
 	}
 	c, err := e.installerClaim(ctx, path, releaseID, rec.ManifestSHA256)
 	if err != nil {

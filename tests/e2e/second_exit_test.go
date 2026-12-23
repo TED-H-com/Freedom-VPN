@@ -238,14 +238,16 @@ func (r *runner) secondExit(ctx context.Context) {
 	var detail map[string]json.RawMessage
 	ready := waitUntil(wait, time.Second, func() bool {
 		res, e := s.Call(wait, BrowserSession{Client: admin.http, CSRF: admin.csrf}, "GET", "/api/v1/admin/nodes/"+node.NodeID.String(), nil, nil)
+		detail = nil // A later response may omit config_generation.
 		if e != nil || res.Status != 200 || json.Unmarshal(res.Body, &detail) != nil {
 			return false
 		}
 		return string(detail["provisioning_state"]) == `"ready"`
 	})
-	for _, key := range []string{"provisioning_state", "safety_status", "data_health", "applied_config_generation"} {
+	for _, key := range []string{"provisioning_state", "safety_status", "data_health"} {
 		note(key, string(detail[key]))
 	}
+	note("applied_config_generation", emptyDash(appliedConfigGeneration(detail)))
 	raw, e := r.lab.docker(r.lab.prefix+"-node2", "nft", "-j", "list", "table", "inet", "fvpn")
 	note("independent_nft_table", boolText(e == nil && len(raw) > 0))
 	note("scope", "real second node hook; publication and simultaneous two-exit traffic remain harness scenarios, physical topology and boot flavours need operator runs")

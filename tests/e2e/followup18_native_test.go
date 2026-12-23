@@ -122,9 +122,9 @@ func TestE2E_Followup18Native(t *testing.T) {
 	r.publish(ctx, admin, second.NodeID)
 	r.dir = originalDir
 	pre := Record{ID: "second-exit-counted", Title: "Serving second exit before namespace fault", Spec: []string{"AT09", "F8-01"}, Status: StatusFail}
-	if r.selectCurrentExit18(ctx, recPathNote(&pre)) && r.tracedFetch(ctx, recPathNote(&pre)) {
-		pre.Status = StatusPass
-	}
+	pre.Status = r.tracedFetch(ctx, recPathNote(&pre), func(ready context.Context, note func(string, string)) bool {
+		return r.selectCurrentExit18(ready, note)
+	}).status()
 	r.record(pre)
 	rec := Record{ID: "namespace-restart-90", Title: "F8-01 unchanged-generation namespace restart, full first 90 seconds", Spec: []string{"AT08", "AT09", "F8-01"}, Status: StatusFail}
 	got, err := s.RestartNodeNamespace90(ctx, "node2", r.nodeID)
@@ -292,10 +292,10 @@ func (r *runner) selectCurrentExit18(ctx context.Context, note func(string, stri
 		if f.netbirdAPI(wait, "GET", "/routes", nil, &routes) != nil {
 			return false
 		}
-		advertised, _ := r.lab.docker(r.lab.member, "netbird", "routes", "list")
+		advertised, _ := r.lab.dockerContext(wait, r.lab.member, "netbird", "routes", "list")
 		for _, route := range routes {
 			if route.Peer == peer && route.Network == "0.0.0.0/0" && route.Enabled && strings.Contains(string(advertised), route.NetworkID) {
-				out, e := r.lab.docker(r.lab.member, "netbird", "routes", "select", route.NetworkID)
+				out, e := r.lab.dockerContext(wait, r.lab.member, "netbird", "routes", "select", route.NetworkID)
 				note("selected_exit", strings.TrimSpace(string(out)))
 				return e == nil
 			}
@@ -306,8 +306,12 @@ func (r *runner) selectCurrentExit18(ctx context.Context, note func(string, stri
 	if len(settle) > 0 {
 		delay = settle[0]
 	}
-	time.Sleep(delay)
-	return ok
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(delay):
+		return ok
+	}
 }
 
 func (r *runner) nativeMTU18(ctx context.Context, s *Stack) {

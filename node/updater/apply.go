@@ -49,6 +49,15 @@ func (e *Engine) perform(ctx context.Context, txn updatejournal.Txn) (updatejour
 		}
 		return e.beginRollback(ctx, txn, apierr.IncarnationMismatch, api.UpdateStageClaim, nil)
 	}
+	// The old agent must be eligible to answer a live meter barrier. Never
+	// recreate a withdrawn latch or renew the checkpoint deadline on boot.
+	if e.boot != nil && (txn.Stage == updatejournal.StageBlocked || txn.Stage == updatejournal.StageFinalSampled) {
+		if g, ok := e.fileGate(); ok && g.Blocked() {
+			if err := e.allowAgentStart(); err != nil {
+				return txn, err
+			}
+		}
+	}
 	switch txn.Stage {
 	case updatejournal.StagePrepared:
 		return e.stepBlock(ctx, txn)
@@ -197,6 +206,9 @@ func (e *Engine) stepStart(ctx context.Context, txn updatejournal.Txn) (updatejo
 	if err := e.snapshotPointers(ctx); err != nil {
 		return e.beginRollback(ctx, txn, apierr.CheckpointFailed, api.UpdateStageStart, nil)
 	}
+	if err := e.allowAgentStart(); err != nil {
+		return txn, err
+	}
 	if err := e.Services.Start(ctx, e.Layout.releaseDir(txn.ReleaseID)); err != nil {
 		return e.beginRollback(ctx, txn, apierr.StartFailed, api.UpdateStageStart, nil)
 	}
@@ -218,17 +230,38 @@ func (e *Engine) stepStart(ctx context.Context, txn updatejournal.Txn) (updatejo
 	return e.advance(ctx, txn, updatejournal.StageChecking, updatejournal.StageUpdate{Checkpoint: cp})
 }
 
+// Count a crash anywhere in the attempt, including a rollback pointer switch.
+// Only an explicit refusal to release startup refunds the reserved attempt.
+// The updater still owns the lock and has not issued a challenge.
+func (e *Engine) allowBootCheck(counter string, n int) error {
+	if err := e.allowAgentStart(); err != nil {
+		return errors.Join(err, fsutil.WriteFileAtomic(counter, []byte(itoa(n-1)), 0o600))
+	}
+	return nil
+}
+
 func (e *Engine) stepCheck(ctx context.Context, txn updatejournal.Txn) (updatejournal.Txn, error) {
-	n, err := bumpCounter(filepath.Join(e.Layout.Journal, "checks-"+txn.TxnID))
+	counter := filepath.Join(e.Layout.Journal, "checks-"+txn.TxnID)
+	n, err := bumpCounter(counter)
 	if err != nil {
 		return txn, err
 	}
 	if n > maxCheckAttempts {
 		return e.beginRollback(ctx, txn, apierr.HealthCheckFailed, api.UpdateStageCheck, nil)
 	}
-	// The challenge is written before Start so the candidate agent can answer
-	// it. stepStart may already have started that agent; Start is idempotent
-	// and is the signal that the challenge is live (D-053).
+	// A reboot in checking skipped stepStart on this boot. Finish the
+	// queued start before spending any of the challenge lifetime.
+	if e.boot != nil && e.boot.notify != nil {
+		if err := e.allowBootCheck(counter, n); err != nil {
+			return txn, err
+		}
+		if e.Services != nil {
+			if err := e.Services.Start(ctx, e.Layout.releaseDir(txn.ReleaseID)); err != nil {
+				return e.beginRollback(ctx, txn, apierr.StartFailed, api.UpdateStageStart, nil)
+			}
+		}
+	}
+	// The idempotent Start after issuance signals a live challenge (D-053).
 	if err := e.issueChallenge(ctx, txn, txn.ReleaseID, "candidate"); err != nil {
 		h := e.blankHealth(ctx, txn.ReleaseID)
 		e.recordHealth(ctx, txn.TxnID, h)
@@ -263,7 +296,8 @@ func (e *Engine) stepRollback(ctx context.Context, txn updatejournal.Txn, c clai
 		// even a revoked baseline must not be restarted by a failed wait.
 		return e.advance(ctx, txn, updatejournal.StageRolledBack, updatejournal.StageUpdate{})
 	}
-	n, err := bumpCounter(filepath.Join(e.Layout.Journal, "rollback-"+txn.TxnID))
+	counter := filepath.Join(e.Layout.Journal, "rollback-"+txn.TxnID)
+	n, err := bumpCounter(counter)
 	if err != nil {
 		return txn, err
 	}
@@ -307,8 +341,18 @@ func (e *Engine) stepRollback(ctx context.Context, txn updatejournal.Txn, c clai
 		if e.Services != nil {
 			_ = e.Services.Stop(ctx)
 		}
-		// Stop the candidate before publishing the rollback challenge, so the
-		// restored agent is the one that answers it (D-053).
+		// Wait for the restored release even if READY already let the
+		// candidate start. A fresh startup can outlast a challenge (D-053).
+		if e.boot != nil {
+			if err := e.allowBootCheck(counter, n); err != nil {
+				return txn, err
+			}
+			if e.Services != nil {
+				if err := e.Services.Start(ctx, e.Layout.releaseDir(target)); err != nil {
+					return e.toRecovery(ctx, txn, apierr.StartFailed, api.UpdateStageRollback, nil)
+				}
+			}
+		}
 		if err := e.issueChallenge(ctx, txn, target, "rollback"); err != nil {
 			h := e.blankHealth(ctx, target)
 			e.recordHealth(ctx, txn.TxnID, h)

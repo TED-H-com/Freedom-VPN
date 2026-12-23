@@ -14,13 +14,34 @@ export FVPN_E2E_PORT_BASE=$PORT_BASE
 export FVPN_E2E_STATE=$STATE
 RESET=${E2E_RESET:-0}
 
-case $SHORT in
-    [a-z]*[a-z0-9]) ;;
-    *)
-        echo "FVPN_E2E_PREFIX must be a short lowercase name" >&2
-        exit 2
-        ;;
+echo "TEST ONLY: isolated dev stack with simulated identity and payment services" >&2
+case "$SHORT" in
+    ''|*[!a-z0-9-]*|[!a-z]*|*-) echo "FVPN_E2E_PREFIX must be a short lowercase name" >&2; exit 2 ;;
 esac
+if [ "${#SHORT}" -gt 21 ]; then
+    echo "FVPN_E2E_PREFIX must be a short lowercase name" >&2
+    exit 2
+fi
+# Reset may recursively delete only this prefix's dedicated scratch tree.
+# A pre-rendered local fixture may be reused in place, never reset.
+if [ "$STATE" != "$ROOT/.agent/e2e-state-$SHORT" ]; then
+    if [ "$RESET" != 0 ] || [ "$(dirname "$STATE")" != "$ROOT" ] ||
+        [ "$(realpath -m "$STATE")" != "$STATE" ] || [ -L "$STATE/ready" ] ||
+        [ ! -f "$STATE/ready" ] || [ "$(cat "$STATE/ready")" != ready ]; then
+        echo "FVPN_E2E_STATE must name this prefix's dedicated .agent/e2e-state directory" >&2
+        exit 2
+    fi
+fi
+for subpath in ready render/compose.env render/postgres.image render/nginx.conf \
+    render/coredns/Corefile render/coredns/example.invalid.zone secrets vault config \
+    certs ca.pem releases netbird/config.yaml portal adguard/conf adguard/work \
+    node/etc/ca.pem node/var/e2e member/var/e2e; do
+    path="$STATE/$subpath"
+    if [ "$(realpath -m "$path")" != "$path" ]; then
+        echo "FVPN_E2E_STATE must not redirect lab storage through symlinks" >&2
+        exit 2
+    fi
+done
 case $PORT_BASE in
     ''|*[!0-9]*)
         echo "FVPN_E2E_PORT_BASE must be an integer" >&2
@@ -48,10 +69,14 @@ if [ ! -f "$STATE/render/compose.env" ]; then
     echo "compose env is missing; set E2E_RESET=1" >&2
     exit 1
 fi
-set -a
-# shellcheck disable=SC1091
-. "$STATE/render/compose.env"
-set +a
+# Treat the rendered slot as data. It cannot set storage paths or run commands.
+while IFS= read -r setting; do
+    if ! printf '%s\n' "$setting" | grep -Eq '^(FVPN_E2E_PREFIX=[a-z][a-z0-9-]*|FVPN_E2E_PORT_[A-Z]+=[0-9]+|FVPN_E2E_(LAB|ORIGIN)_PREFIX=[0-9.]+)$'; then
+        echo "FVPN_E2E_STATE contains an unexpected compose.env setting" >&2
+        exit 2
+    fi
+    export "$setting"
+done < "$STATE/render/compose.env"
 if [ "$FVPN_E2E_PREFIX" != "$SHORT" ] || [ "$FVPN_E2E_PORT_BASE" != "$PORT_BASE" ]; then
     echo "state was prepared for a different prefix or port base; set E2E_RESET=1" >&2
     exit 1
@@ -149,8 +174,15 @@ else
     portal_dist=$ROOT/apps/portal/dist
 fi
 test -f "$portal_dist/index.html"
+if [ -L "$portal_dist" ] || [ -n "$(find "$portal_dist" -type l -print -quit)" ] || [ -e "$portal_dist/mockServiceWorker.js" ]; then
+    echo "TEST ONLY: FVPN_E2E_PORTAL_DIST must contain built assets without a mock worker or symlinks" >&2
+    exit 2
+fi
 mkdir -p "$STATE/portal"
 cp -R "$portal_dist/." "$STATE/portal/"
+# Mark only the disposable copy. Leave the original release build untouched.
+sed -i '/<body>/r deploy/devstack/portal-notice.html' "$STATE/portal/index.html"
+grep -q 'TEST ONLY' "$STATE/portal/index.html"
 # Only public static assets are readable by the unprivileged nginx worker.
 find "$STATE/portal" -type d -exec chmod 755 {} +
 find "$STATE/portal" -type f -exec chmod 644 {} +

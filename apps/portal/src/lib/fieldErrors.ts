@@ -116,6 +116,7 @@ const REASON_TEXT: Readonly<Record<string, TranslationKey>> = {
   plan_rate_limit_invalid: 'fieldError.reason.outOfRange',
   plan_missing_fair_use_revision: 'fieldError.reason.publishFirst',
   plan_missing_dns_profile_revision: 'fieldError.reason.publishFirst',
+  fair_use_expired_override: 'fieldError.reason.future',
 };
 
 /**

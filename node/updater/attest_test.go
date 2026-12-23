@@ -57,7 +57,7 @@ func goodAttest(ch healthattest.Challenge, published api.PublicationIntent) heal
 	if published == "" {
 		published = api.PublicationIntentUnpublished
 	}
-	return healthattest.Attestation{
+	at := healthattest.Attestation{
 		TxnID: ch.TxnID, Nonce: ch.Nonce, ReleaseID: ch.ReleaseID, NodeID: ch.NodeID,
 		AgentVersion: ch.Components.NodeAgent, NetbirdVersion: ch.Components.Netbird,
 		BootID: ch.BootID, IncarnationID: ch.IncarnationID,
@@ -65,9 +65,14 @@ func goodAttest(ch healthattest.Challenge, published api.PublicationIntent) heal
 		Checks: healthattest.Checks{
 			InternetOnly: healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "baseline held"},
 			DNSPolicy:    healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "policy loaded"},
-			TunnelProbe:  healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "probe reached the lab endpoint"},
+			TunnelProbe:  healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "overlay_up"},
 		},
 	}
+	if ch.Probe != nil {
+		at.Checks.TunnelProbe.Reason = healthattest.ProbeBidirectional
+		at.Traversal = &healthattest.Traversal{UploadBytes: 77, DownloadBytes: 77, MemberCountersUnchanged: true}
+	}
+	return at
 }
 
 func useAttest(w *world, answer func(healthattest.Challenge) (healthattest.Attestation, bool)) {
@@ -462,4 +467,91 @@ func detailsContain(t *testing.T, txnID string, w *world, needle string) bool {
 		}
 	}
 	return false
+}
+
+func TestAT25_RequiredTraversalDecision(t *testing.T) {
+	w := newWorld(t)
+	nc := NodeChecks{Journal: w.layout.Journal, Node: w.node, Now: w.eng.now}
+	ch, err := healthattest.Issue(healthattest.Input{
+		TxnID: uuid.NewString(), ReleaseID: uuid.NewString(), NodeID: w.node.ID.String(), IncarnationID: w.node.Incarnation.String(), BootID: w.node.BootID.String(),
+		Now: w.now.Add(-time.Second), TTL: HealthChallengeTTL, Probe: probeFixture(),
+		Components: healthattest.Components{NodeAgent: "1.2.0", Netbird: "0.76.2", NodeUpdater: "1.2.0", Enforcement: "1.2.0"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := healthattest.WriteChallenge(nc.Journal, ch); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*healthattest.Attestation)
+	}{
+		{"legacy", func(at *healthattest.Attestation) { at.Traversal = nil; at.Checks.TunnelProbe.Reason = "overlay_up" }},
+		{"overlay", func(at *healthattest.Attestation) { at.Checks.TunnelProbe.Reason = healthattest.OverlayOnly }},
+		{"reason only", func(at *healthattest.Attestation) { at.Traversal = nil }},
+		{"zero upload", func(at *healthattest.Attestation) { at.Traversal.UploadBytes = 0 }},
+		{"zero download", func(at *healthattest.Attestation) { at.Traversal.DownloadBytes = 0 }},
+		{"member changed", func(at *healthattest.Attestation) { at.Traversal.MemberCountersUnchanged = false }},
+		{"valid", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			at := goodAttest(ch, api.PublicationIntentDisabled)
+			if tc.edit != nil {
+				tc.edit(&at)
+			}
+			if err := healthattest.WriteAttestation(nc.Journal, at); err != nil {
+				t.Fatal(err)
+			}
+			reason, got := nc.readOnce(ch, healthattest.Observed{})
+			snap := nc.decide(ReleaseView{}, ch, &at, "", "candidate")
+			if tc.edit == nil {
+				if reason != "" || got == nil || snap.health.TunnelProbe != api.HealthCheckStatusPassed {
+					t.Fatalf("valid traversal refused: %s %+v", reason, snap.detail)
+				}
+				dnsOnly := ch
+				probe := *ch.Probe
+				probe.Destinations = nil
+				probe.ResolverDNS = true
+				dnsOnly.Probe = &probe
+				if got := nc.decide(ReleaseView{}, dnsOnly, &at, "", "candidate"); got.detail.Reason != string(healthattest.ReasonTraversalMissing) {
+					t.Fatal("accepted endpoint counters for a resolver-only challenge")
+				}
+			} else if reason != healthattest.ReasonTraversalMissing || got != nil || snap.detail.Reason != string(reason) || snap.health.TunnelProbe != api.HealthCheckStatusFailed {
+				t.Fatalf("missing proof accepted: %s %+v", reason, snap.detail)
+			}
+		})
+	}
+}
+
+func TestAT25_LegacyCandidateCannotReachLocalSuccess(t *testing.T) {
+	cfg := probeConfigFixture(t)
+	cfg.ProbePeer = probeFixture()
+	configured, err := cfg.Engine()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer configured.Close()
+	w := newWorld(t)
+	w.eng.ProbePeer, w.eng.probeEnv = configured.ProbePeer, configured.probeEnv
+	next := w.makeRelease("legacy", 1, []int{1})
+	touchPersistent(t, w.layout)
+	useAttest(w, func(ch healthattest.Challenge) (healthattest.Attestation, bool) {
+		if ch.Probe == nil {
+			t.Fatal("probe was not issued")
+		}
+		at := goodAttest(ch, api.PublicationIntentUnpublished)
+		at.Traversal = nil
+		at.Checks.TunnelProbe.Reason = "overlay_up"
+		return at, true
+	})
+	w.setWork(w.work(next, "1", api.PublicationIntentUnpublished))
+	if err := w.run(); !errors.Is(err, ErrMembersBlocked) {
+		t.Fatalf("legacy install: %v", err)
+	}
+	txn := expectRecovery(t, w)
+	p, err := w.eng.Journal.Pointers(t.Context())
+	if err != nil || p.LastGood != "" || !allProbesFailed(string(txn.Health)) || !detailsContain(t, txn.TxnID, w, string(healthattest.ReasonTraversalMissing)) {
+		t.Fatalf("health %s last_good=%s err=%v", txn.Health, p.LastGood, err)
+	}
 }

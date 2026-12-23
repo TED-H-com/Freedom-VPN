@@ -34,7 +34,7 @@ func (s *Store) PutResolverCache(ctx context.Context, id, hash string, body []by
 func (s *Store) ResolverCache(ctx context.Context, id string) ([]byte, bool, error) {
 	var hash string
 	var body []byte
-	err := s.db.QueryRowContext(ctx, `SELECT content_sha256, body FROM resolver_cache WHERE document_id = ?`, id).Scan(&hash, &body)
+	err := s.q().QueryRowContext(ctx, `SELECT content_sha256, body FROM resolver_cache WHERE document_id = ?`, id).Scan(&hash, &body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}

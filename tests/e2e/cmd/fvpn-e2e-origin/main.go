@@ -4,18 +4,21 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
 	"flag"
 	"fmt"
-	"github.com/TED-H-com/Freedom-VPN/tests/e2e/internal/dnsrelay"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/tests/e2e/internal/dnsrelay"
 )
 
 func main() {
@@ -30,6 +33,7 @@ func main() {
 	dir := flag.String("dir", "/var/lib/releases", "artifact root")
 	secretFile := flag.String("secret-file", "", "upload secret")
 	flag.Parse()
+	noticeLabService()
 	if *dnsUpstream != "" {
 		var err error
 		if *dnsTraceRole != "" {
@@ -64,15 +68,16 @@ func main() {
 		os.Exit(1)
 	}
 	token := strings.TrimSpace(string(secret))
-	root, err := filepath.Abs(*dir)
+	if err := os.MkdirAll(*dir, 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "fvpn-e2e-origin: directory")
+		os.Exit(1)
+	}
+	root, err := os.OpenRoot(*dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fvpn-e2e-origin: directory")
 		os.Exit(1)
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, "fvpn-e2e-origin: directory")
-		os.Exit(1)
-	}
+	defer root.Close()
 	mux := http.NewServeMux()
 	probe := &trafficProbe{}
 	probe.register(mux, token)
@@ -111,38 +116,7 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok\n"))
 	})
-	mux.HandleFunc("PUT /e2e/object", func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-E2E-Secret")), []byte(token)) != 1 {
-			http.Error(w, "unauthorized\n", http.StatusUnauthorized)
-			return
-		}
-		name := r.URL.Query().Get("name")
-		path, ok := safePath(root, name)
-		if !ok {
-			http.Error(w, "bad path\n", http.StatusBadRequest)
-			return
-		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20+1))
-		if err != nil || len(body) == 0 || len(body) > 64<<20 {
-			http.Error(w, "bad body\n", http.StatusBadRequest)
-			return
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			http.Error(w, "unavailable\n", http.StatusInternalServerError)
-			return
-		}
-		tmp := path + ".tmp"
-		if err := os.WriteFile(tmp, body, 0o644); err != nil {
-			http.Error(w, "unavailable\n", http.StatusInternalServerError)
-			return
-		}
-		if err := os.Rename(tmp, path); err != nil {
-			http.Error(w, "unavailable\n", http.StatusInternalServerError)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.Handle("GET /", http.FileServer(noListing{http.Dir(root)}))
+	registerObjects(mux, root, token)
 	srv := &http.Server{
 		Addr: *addr, Handler: mux,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
@@ -154,37 +128,63 @@ func main() {
 	}
 }
 
-type noListing struct{ http.FileSystem }
-
-func (n noListing) Open(name string) (http.File, error) {
-	f, err := n.FileSystem.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	stat, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	if stat.IsDir() {
-		f.Close()
-		return nil, os.ErrNotExist
-	}
-	return f, nil
-}
-
-func safePath(root, name string) (string, bool) {
-	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
-		return "", false
-	}
-	clean := filepath.Clean(name)
-	if clean == "." || strings.HasPrefix(clean, "..") {
-		return "", false
-	}
-	full := filepath.Join(root, clean)
-	rel, err := filepath.Rel(root, full)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", false
-	}
-	return full, true
+func registerObjects(mux *http.ServeMux, root *os.Root, token string) {
+	// Release and feed directories are identifiers. Only the final file
+	// may have extensions (including .tar.zst). Never normalize bad input.
+	objectName := regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9_-]*/)*[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$`)
+	mux.HandleFunc("PUT /e2e/object", func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-E2E-Secret")), []byte(token)) != 1 {
+			http.Error(w, "unauthorized\n", http.StatusUnauthorized)
+			return
+		}
+		name := r.URL.Query().Get("name")
+		if !objectName.MatchString(name) || !filepath.IsLocal(name) {
+			http.Error(w, "bad path\n", http.StatusBadRequest)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20+1))
+		if err != nil || len(body) == 0 || len(body) > 64<<20 {
+			http.Error(w, "bad body\n", http.StatusBadRequest)
+			return
+		}
+		if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			http.Error(w, "unavailable\n", http.StatusInternalServerError)
+			return
+		}
+		// Stage under an exclusive, non-public name, even for concurrent
+		// replacements of the same object.
+		tmp := ".upload-" + rand.Text()
+		f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			http.Error(w, "unavailable\n", http.StatusInternalServerError)
+			return
+		}
+		_, writeErr := f.Write(body)
+		closeErr := f.Close()
+		if writeErr != nil || closeErr != nil || root.Rename(tmp, name) != nil {
+			_ = root.Remove(tmp)
+			http.Error(w, "unavailable\n", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if !objectName.MatchString(name) || !filepath.IsLocal(name) {
+			http.NotFound(w, r)
+			return
+		}
+		f, err := root.Open(name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, name, info.ModTime(), f)
+	})
 }

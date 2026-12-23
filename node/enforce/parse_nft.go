@@ -114,6 +114,9 @@ type RuleView struct {
 	SaddrSets        []string
 	DaddrSets        []string
 	ConcatSets       []string
+	probeSocket      string // "saddr" or "daddr" for an exact address, protocol, port tuple
+	badProbeCounter  bool   // checked only when endpoint counters are evidence
+	establishedOnly  bool
 	Dports           []uint16
 	Sports           []uint16
 	Saddrs           []netip.Prefix
@@ -781,7 +784,7 @@ func noteStatements(v any, rv *RuleView) {
 		return
 	}
 	stmtVerdicts := 0
-	for _, item := range arr {
+	for i, item := range arr {
 		obj, ok := item.(map[string]any)
 		if !ok || len(obj) != 1 {
 			rv.Tainted = true
@@ -794,6 +797,11 @@ func noteStatements(v any, rv *RuleView) {
 		switch key {
 		case "accept", "drop":
 			stmtVerdicts++
+		case "counter":
+			// A counter before the last match can count rejected packets.
+			if (rv.Counter == counterProbeUp || rv.Counter == counterProbeDown) && i != len(arr)-2 {
+				rv.badProbeCounter = true
+			}
 		case "flow", "xt":
 			rv.Offload = true
 			rv.Tainted = true
@@ -825,6 +833,10 @@ func walkExpr(v any, rv *RuleView) {
 			rv.DNAT = true
 		}
 		if c, ok := t["counter"]; ok {
+			if rv.Counter == counterProbeUp || rv.Counter == counterProbeDown {
+				// Do not let a later counter hide endpoint accounting.
+				rv.badProbeCounter = true
+			}
 			switch cv := c.(type) {
 			case map[string]any:
 				if name, ok := cv["name"].(string); ok {
@@ -951,7 +963,10 @@ func noteMatch(v any, rv *RuleView) {
 	if _, ok := left["concat"]; ok {
 		if !opIsEq(op) {
 			rv.Tainted = true
-		} else if name, ok := matchSet(right); ok {
+		} else if name, ok := namedSetRef(right); ok {
+			if name == setProbeDstV4 {
+				rv.probeSocket = probeSocketField(left["concat"])
+			}
 			rv.ConcatSets = append(rv.ConcatSets, name)
 		} else {
 			rv.Tainted = true
@@ -987,6 +1002,7 @@ func noteMatch(v any, rv *RuleView) {
 			rv.CTNotEstablished = true
 		} else {
 			rv.CTEstablished = true
+			rv.establishedOnly = (opIsEq(op) || op == "in") && onlyEstablished(right)
 		}
 	}
 }
@@ -1124,30 +1140,50 @@ func parseSetFlags(raw json.RawMessage) ([]string, error) {
 	return many, nil
 }
 
-func matchSet(right any) (string, bool) {
-	switch t := right.(type) {
-	case string:
-		if strings.HasPrefix(t, "@") && len(t) > 1 {
-			return t[1:], true
+// A reference to the permitted set alone does not establish which packet
+// fields the kernel looked up. Accept only the upload or reply socket.
+func probeSocketField(v any) string {
+	parts, ok := v.([]any)
+	if !ok || len(parts) != 3 {
+		return ""
+	}
+	field := func(i int, key string) map[string]any {
+		obj, _ := parts[i].(map[string]any)
+		value, _ := obj[key].(map[string]any)
+		return value
+	}
+	ip, meta, th := field(0, "payload"), field(1, "meta"), field(2, "payload")
+	if ip["protocol"] != "ip" || meta["key"] != "l4proto" {
+		return ""
+	}
+	for _, dir := range []struct {
+		addr, port string
+		offset     uint64
+	}{{"daddr", "dport", 16}, {"saddr", "sport", 0}} {
+		if ip["field"] != dir.addr {
+			continue
 		}
-	case map[string]any:
-		switch set := t["set"].(type) {
-		case string:
-			if set != "" {
-				return strings.TrimPrefix(set, "@"), true
-			}
-		case []any:
-			for _, item := range set {
-				if name, ok := matchSet(item); ok {
-					return name, true
-				}
-				if s, ok := item.(string); ok && s != "" && !strings.Contains(s, ".") {
-					return strings.TrimPrefix(s, "@"), true
-				}
-			}
+		if th["protocol"] == "th" && th["field"] == dir.port {
+			return dir.addr
+		}
+		// nft can list a transport-header load as a raw bit slice.
+		offset, ok := asUint(th["offset"])
+		length, _ := asUint(th["len"])
+		if th["base"] == "th" && ok && offset == dir.offset && length == 16 {
+			return dir.addr
 		}
 	}
-	return "", false
+	return ""
+}
+
+func onlyEstablished(v any) bool {
+	if obj, ok := v.(map[string]any); ok {
+		v = obj["set"]
+	}
+	if states, ok := v.([]any); ok {
+		return len(states) == 1 && states[0] == "established"
+	}
+	return v == "established"
 }
 
 func mentionsEstablished(v any) bool {

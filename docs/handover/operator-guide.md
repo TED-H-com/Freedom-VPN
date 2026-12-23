@@ -12,8 +12,8 @@ The admin view's “Retained verification result” is `NodeDetail.serving_read`
 
 欄位語意 / Field semantics: [API contract](../contracts/README.md#revision-15)。已記錄的隔離驗證與剩餘限制 / Recorded isolation evidence and remaining limits: [D164 acceptance](../e2e/at/isolation/d164-acceptance.md)。
 
-**Archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 109](follow-up-109.md), #699 at `7f656dad`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
+**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
 
 <a id="observation-records"></a>
 
@@ -119,9 +119,12 @@ the owner's decision. A cache setting is not a fix for this ordering behavior.
 and envelope (#351's corrected guide). Seed verifies a private copy and the
 whole installed tree without fetching the artifact while that archive exists.
 Only an absent archive chooses the guarded signed-URL download. A corrupt or
-unreadable archive fails closed; restore the signed package and rerun the
-same-release installer. This is seed's offline capability, not offline
-enrollment. [Installer hand-off](../updates/node-updater.md#installer-hand-off-d-080-d-089-d-110).
+unreadable archive stops seeding. Preserve the journal and `install/baseline.json`.
+Correct the reported problem and rerun `install` with the same signed release
+and archive. This can finish a first seed even when the journal has no current
+release, provided the journal has no update history and the release matches
+the installation record and `current`. Enrollment still needs control.
+[Installer hand-off](../updates/node-updater.md#installer-hand-off-d-080-d-089-d-110).
 
 **Dependabot #22:** remains open for owner disposition (#349). All minimatch
 paths are development tooling; no production-bundle path was found.
@@ -144,6 +147,10 @@ an explicit **TEST ONLY** opt-in for an isolated HTTPS lab, false in production.
 Updates 11 (#346) closes the artifact-origin question by measurement, with no
 rejection: this list grants private / CGNAT exceptions, not an exclusive host
 allowlist. The measured non-private artifact origin needs no exception. See [installer configuration](../node/install.md#authenticated-updater-reporting-f10-02-136-13103).
+
+With `allow_loopback` enabled, `fvpn-updater` prints this line once on standard error when `run`, `recover`, `flush`, `apply` or `seed` loads the configuration. The `status` command prints no notice.
+
+`TEST ONLY. allow_loopback requires a separate lab journal, release tree and trust directory.`
 
 If sealing logs `result_url_missing`, the receipt remains **pending**, with its
 original bytes and no ACK. Explicit `Engine.Flush` without a sink returns
@@ -186,10 +193,55 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
 
 ## 1. Daily and Weekly Operational Checklists (`§17.1`, `§18.1`)
 
+Open `/admin`. A signed-in member can choose **Sign in as an administrator**
+to sign in for that page. **Overview** links to filtered node, member and update lists. When no node is published
+it shows the steps to the first exit. Confirm actual forwarding separately.
+
+**Before starting the services.** Follow §7.2 of the [deployment runbook](deploy.md)
+as `fvpn` with each unit’s environment. Check `fvpn-control -version` and
+`fvpn-worker -version` against the intended build. Neither reads configuration.
+Run `-check-config` on each binary with `-config /etc/fvpn/control.json`
+after editing settings or if startup logs only a setting name. Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”. Keep `netbird_token_file` at `0600`.
+
+Run `-check-connections` while stopped. It repeats the local checks, tests
+the database connection if the configuration passes, reads each Stripe
+price and tests local listeners.
+Control reads OIDC discovery and opens `public_address`, `agent_address`
+and `metrics_address` together. The worker reads NetBird groups with its
+member and node credentials, rechecks the database URL before opening
+the feed inventory pool, checks active feeds and release storage, and
+opens `metrics_address`. Each closes its listeners. A failed check exits 1.
+Read the count for failures that allow startup but delay access changes,
+checkout, billing, feed refreshes or release verification. NetBird writes,
+individual release files and client reachability need separate checks.
+At startup compare `build` in `effective configuration` with the version
+line. For `listening address unusable` check the address in the named setting, local
+interface and port, including whether another process holds it.
+
+The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes).
+
+On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.
+
+**Operator commands.** `-h` prints usage on stderr and exits 0 for
+`fvpn-fup-admin`, `fvpn-member-admin`, `fvpn-usage-admin`,
+`fvpn-retention-purge`, `fvpn-billing-inventory`, `fvpn-netbird-inventory`
+and `fvpn-netbird-bootstrap`. A settings error identifies the flag or
+setting and why the file cannot be read or parsed, without printing its
+path or value. Check the file’s permissions, size, JSON and setting names.
+
+For `fvpn-netbird-bootstrap` use the `fvpn_control` role as in
+[Steps 12 and 16](first-deployment.md#step-12-enable-start-and-read-back-the-central-units).
+A database failure explains why without printing the address.
+`remove-default-policy` and the first paid-group read in `access` can be
+retried unchanged. Once `access` starts writing, earlier changes survive
+a database failure, interruption or timeout. Run it again with the same
+arguments to make only the missing changes.
+
 ### 1.1 Daily Operator Tasks
 
 1. **Review Admin Overview (`/admin`)**:
-   - The Admin Portal overview aggregates `GET /api/v1/admin/nodes`, `GET /api/v1/admin/members`, `GET /api/v1/admin/policies`, `GET /api/v1/admin/releases`, and `GET /api/v1/admin/audit-events`. Check online vs. stale/offline exit nodes (`control_status`), active member count, policy and threat-feed status (`threat_feed_status`), and usage ledger mode (`normal`, `frozen`, or `reconciling` in `usage_ledger_state`).
+   - The overview reads `GET /api/v1/admin/nodes` and `GET /api/v1/admin/members` and checks the update batch when a node identifies one. If it flags an incomplete list, treat the counts as partial. Check online, stale and offline nodes (`control_status`) and member status.
+   - Review policies and threat feeds (`threat_feed_status`), releases and the audit log separately with `GET /api/v1/admin/policies`, `GET /api/v1/admin/releases` and `GET /api/v1/admin/audit-events`. Check the ledger mode in `usage_ledger_state` (`normal`, `frozen` or `reconciling`).
 
    - The [portal’s 13-rule node summary](../portal/README.md#10-node-summary-181) describes only the listed node fields. Only `online_serving` gets the green success badge. The overview chooses the latest readable `last_seen_at` by parsed instant, displays the original API string, and uses the no-report label when none is readable.
 2. **Inspect Failed or Stuck Asynchronous Operations (`GET /api/v1/admin/operations/{operation_id}`)**:
@@ -272,7 +324,8 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
      ORDER BY r.last_attempt_at DESC NULLS LAST;
      ```
 3. **Check the Scheduled Retention Purge (`purge_retained`, `§15.4`, `§16.4`, `F-03`)**:
-   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. It also clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (default 30; `retention_config.closed_member_days` enforces `>= 30` days), deletes their browser sessions and keeps their id, status and billing records (#600). Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, or `cleared_members` for `closed_members`, and a line with `error` names the setting to raise. Each worker also exports `fvpn_worker_retention_purge_last_timestamp_seconds`, when the newest successful purge of each target started, from the same `retention.purge` audit rows (#646). A target whose value is `0`, or more than 26 hours old, has not purged since the last daily run: read its line in the journal, and see the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) alert.
+   - `fvpn-retention-purge.timer` runs `fvpn-retention-purge` daily at 04:30 UTC as `fvpn_retention` (#577, [walkthrough Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units)). It purges raw usage payloads older than `raw_usage_retention_days`, usage rollups older than `rollup_retention_months` and audit events older than `audit_retention_days` from `usage.json`; `retention_config.raw_usage_days` enforces `>= 35` days and keeps payloads in months with `gap = TRUE`, and `retention_config.audit_days` enforces `>= 180` days. It also clears the email, display name, admin notes, suspension reason and device names of members closed longer ago than `closed_member_retention_days` (default 30; `retention_config.closed_member_days` enforces `>= 30` days), deletes their browser sessions and keeps their id, status and billing records (#600). Read the week's runs with `journalctl -u fvpn-retention-purge.service --since -7d --no-pager`: each run prints one JSON line per target with `deleted_rows`, or `cleared_members` for `closed_members`, and an `error` line gives the cause, the effect on that target and what to do next. Each worker also exports `fvpn_worker_retention_purge_last_timestamp_seconds`, when the newest successful purge of each target started, from the same `retention.purge` audit rows (#646). A target whose value is `0`, or more than 26 hours old, has not purged since the last daily run: read its line in the journal, and see the [walkthrough's Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-central-units) alert.
+   - On `cutoff violates retention policy` raise the named usage setting to the indicated `retention_config` minimum. For an unknown target run this release’s `fvpn-migrate up`. For missing privileges check the named database URL file and `fvpn_retention`. The next run retries a 30-second lock wait, a 30-minute statement timeout or repeated collisions. An interruption or the one-hour limit identifies targets left unstarted. Check connectivity after a lost connection. For an unconfirmed commit look for that target’s `retention.purge` audit row. Rerunning is safe. The last error counts failures across all four targets and the command exits 1.
    - Service logs are not a `purge_retained` target. The journald drop-in from [walkthrough Step 1](first-deployment.md#step-1-create-the-service-account-and-directories) removes them after 7 days on each host (#578).
    - To purge outside the schedule, run `systemctl start fvpn-retention-purge.service`, or connect as `fvpn_retention` and call the function directly `[production only]`:
      ```sql
@@ -282,6 +335,7 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
      ```
 4. **Check Certificate & Signing Key Expiry Windows (`§6.4`, `§16.2`)**:
    - Run `fvpn-vault inspect -vault EXISTING_VAULT` against the service's vault and review each key's `state`, `not_before`, `not_after` and `window_status` for active keys within 14 days of `not_after`; follow [metadata inspection](../pki/inspect.md#metadata-inspection). Metadata inspection does not check private-key usability; use the documented `-check-keys` option when that check is needed. Node trust adoption is a separate check in [Node trust files](../node/install.md#node-trust-files). Between these checks, control's `fvpn_control_signing_key_not_after_seconds{purpose}` shows the `not_after` of the key it uses for each purpose except `release`, or `0` when it has none, so the [walkthrough's Step 6](first-deployment.md#step-6-initialize-the-central-signing-vault) alert fires two weeks before a key expires (#648).
+   - The front check and `public_origin` require an ASCII host. An empty explicit port, as in `https://vpn.example.com:`, uses port 443.
    - Read the TLS expiry gauges on control's metrics listener with `curl -s http://127.0.0.1:9091/metrics | grep -E '^fvpn_control_(tls_certificate|public_origin_tls|netbird_tls|oidc_issuer_tls)_'`. `fvpn_control_tls_certificate_not_after_seconds` is the earliest expiry, in Unix seconds, of the chain control serves and of `agent_ca_file` (#570); the `server` value follows the pair control rereads every minute (#618), and the `agent_ca` value follows the `agent_ca_file` bundle control rereads on the same interval (#620). With `public_origin_tls_check_seconds` set, `fvpn_control_public_origin_tls_not_after_seconds` is the earliest expiry of the chain the HTTPS front serves at `public_origin`, and `fvpn_control_public_origin_tls_check_success` is `0` when the last check failed or could not connect; control then logs `public origin TLS check failed` with a `reason` (#602). The same setting checks the NetBird management host from `netbird_url`, where members' NetBird apps connect, as `fvpn_control_netbird_tls_not_after_seconds` and `fvpn_control_netbird_tls_check_success`, and logs `NetBird management TLS check failed` (#616). It also checks the identity provider host from `oidc_issuer`, where members sign in, as `fvpn_control_oidc_issuer_tls_not_after_seconds` and `fvpn_control_oidc_issuer_tls_check_success`, and logs `identity provider TLS check failed` (#631). Renew any certificate within 21 days of expiry by [walkthrough Step 7](first-deployment.md#step-7-issue-tls-certificates-and-plan-their-renewal); when the `agent_ca` value is the near one, roll the node CA over by [§8.4](#84-rolling-over-the-node-client-ca-node-ca). Control rereads its own pair every minute and serves a renewed pair to new connections without a restart; a pair it refuses leaves the working pair in place and is logged once as `control TLS certificate reload failed` with a `reason` (#618). Control rereads `agent_ca_file` the same way, and a bundle it refuses leaves the working bundle in place and is logged once as `control agent CA reload failed` with a `reason` (#620). The front check reads the front again on its next interval.
 
 ---
@@ -289,6 +343,11 @@ All administrative browser sessions require OIDC authentication with MFA (`amr: 
 ## 2. How to Read Operations, Audit Events, and OpenAPI Contract Status (`§14.4`, `§14.5`, `§15.3`, `D-029`, `D-056`, `D-057`, `D-059`, `D-070`, `D-071`, `D-072`)
 
 ### 2.1 Asynchronous Operations (`GET /api/v1/admin/operations/{operation_id}`, `GET /api/v1/member/operations/{operation_id}`)
+
+The progress panel names the steps and their states. For a failed or
+partly completed change, give support the explanation, error code and
+operation ID. **Find this change in the audit log** opens the request at
+`/admin/audit?request_id=…`.
 
 Side-effecting commands that touch external systems (NetBird, AdGuard Home, node desired-state rollout) never block HTTP transactions on external I/O (`AGENTS.md §2, §4`). Instead, they commit desired state in PostgreSQL, enqueue an `outbox_events` row, and return `202 Accepted` with an `Operation` resource.
 
@@ -306,6 +365,10 @@ Side-effecting commands that touch external systems (NetBird, AdGuard Home, node
 
 The admin operation view exposes only bounded step failure causes, including `member_forwarding_unconfirmed`, the `data_path_probe` reason vocabulary (`forwarding_disabled`, `stale_generation`, `tunnel_not_passed`, `check_failed`, `serving_checks_unconfirmed`, `isolation_unconfirmed`, `readiness_unconfirmed`, `lease_unconfirmed`), `desired_state_unavailable`, the publication/read-back vocabulary, and `publish_rejected:<400..599>`. Other stored messages, and every member operation view, use `Step failed; quote the operation ID.`; a generic message is not evidence that no internal cause was recorded. See [control operations](../control/OPERATIONS.md), [node wiring](../nodes/WIRING.md), and `internal/operations/operations.go` for the allowlist.
 
+After an upgrade, an operation marked `superseded` cannot confirm withdrawal. Check the new operation for the exit’s current intent. A `partially_succeeded` withdrawal confirms the central action only. The original installation has yet to acknowledge it.
+
+升級後，狀態為 `superseded` 的作業無法證明路由已撤回。請查看依出口目前設定建立的新作業。撤回作業若顯示 `partially_succeeded`，表示僅確認中央端已處理，尚未收到原安裝身分的節點回報。
+
 Inspecting an operation via API `[Verified on dev/test stack]`:
 ```bash
 curl -fsS "https://vpn.example.com:8443/api/v1/admin/operations/${OPERATION_ID}" \
@@ -313,6 +376,19 @@ curl -fsS "https://vpn.example.com:8443/api/v1/admin/operations/${OPERATION_ID}"
 ```
 
 ### 2.2 Audit Events (`GET /api/v1/admin/audit-events`)
+
+In **Operations & Audit**, filter the full log by **Request ID**, **Actor ID**
+or dates. Text search covers only the current page. Each action has a name
+and its stored code. Changes appear one field per line with hidden values
+identified. Follow a node, enrollment, member or update batch link to its
+record, or a node actor link to the reporting node. For an operation choose
+**Show progress** to inspect NetBird and exit steps.
+
+Use **Audit history of this node** or **Audit history of this member** on
+the corresponding page to limit the log to that record. **Show events for
+all records** removes the restriction. To recover an enrollment status
+page, filter for enrollments and choose **Open enrollment page**, or follow
+the enrollment link under **Installs of this node**. Neither reveals the code.
 
 Every administrative, member, agent, or system mutation appends an immutable row to `audit_events` in the same transaction (`§15.3`, `F-02`).
 
@@ -337,6 +413,10 @@ end of its metering interval. A device can be authorized without a sample.
 A sample does not tell you if the device is still online. For automation,
 use `GET /api/v1/admin/devices?traffic_only=true`, follow `next_cursor` with
 the same filters, and group by `member_id` even when display names match.
+
+Use `connections_only=true` for devices with a positive NetBird observation.
+`last_peer_connected_at` records that observation independently of traffic
+and authorization. Neither timestamp proves a current connection.
 
 `contracts/openapi.yaml` (OpenAPI `1.14.0`, revision 18) defines **50 HTTP operations** across `/api/v1`. All 50 are wired in `apps/control` on `main` (wire-nodes follow-up 17 `#179` wired `getFleetConfig` and `updateFleetConfig` at `GET`/`PUT /api/v1/admin/fleet-config` in `internal/nodes/httpwire/fleet_config.go`, `D-065`; wire-nodes follow-up 19 `#200` wired `listNodeIncarnations` at `GET /api/v1/admin/nodes/{node_id}/incarnations` in `internal/nodes/httpwire/handlers.go` and `internal/nodes/incarnations.go`, `ENR-03`; and wire-members follow-up 10 `#244` wired `listAdminDevices` at `GET /api/v1/admin/devices` and `authorizeMemberDevice` at `POST /api/v1/admin/members/{member_id}/devices/{device_id}/authorize` in `internal/members/httpadapter/reads.go` and `internal/members/httpadapter/commands.go`, `D-077`, `D-081`; see §3.1, §3.5, §3.6, §6.1, and §7.1 below):
 
@@ -379,11 +459,48 @@ Publication-gate cause stays in `Operation.steps[].message`, including
 
 ## 3. Enrolling, Classifying, Publishing, Revoking, Retiring Nodes, and Fleet Lease Config (`§6`, `§7`, `§14.5`, `§16.3`, `D-055`–`D-058`, `D-061`, `D-065`, `D-067`, `D-070`–`D-072`)
 
+**Nodes** lists **Allowed member groups**, release versions and the latest
+update state. Filter by **Region** or **Allowed member group** (including
+**No groups attached**). The address keeps `region` and `group`. A name,
+region or node ID search reads across matching pages. For **No name given**
+or **No region given**, use **Name, region and groups** on the row.
+Check the saved settings against the confirmed settings on the node.
+In **Add a Node**, choose **Load more groups** if the group is missing
+from a partial list. When you change a node’s groups, the portal keeps
+the selected group IDs even if another group uses one as its code.
+After a settings save returns `202`, publication waits for the refreshed
+node and its `ETag`.
+
+**Node status** shows the control connection, member traffic path, settings,
+system, observed exit addresses and added and retired times. Read each
+difference from the target and the recent errors. **No differences recorded.**
+describes the recorded comparison only. Check the lease and forwarding too.
+
 Portal pointers: `/admin/groups` lists and creates member groups; `/admin/nodes/{node_id}` shows attached groups and submits replacement attachments with publication under `If-Match`. Its checks table shows sanitized `NodeCheck.detail`. `/admin/policies/dns` shows threat-feed refresh status and the revision cadence. [Portal README](../portal/README.md) and [portal operations](../portal/OPERATIONS.md) remain authoritative for portal behavior; group IDs/codes are admin-only.
 
 ### 3.1 Enrolling a New Node or Reinstalling an Existing Node (`POST /api/v1/admin/enrollments`)
 
 2026-11-01 — Installer follow-up 9 ([#378 roadmap row](../ROADMAP.md), [dated hand-off](../node/install-followup9-2026-11-01.md)): `fvpn-agent.service` sets `TimeoutStopSec=15s`; watchdog `Before=fvpn-agent.service` keeps it alive through a joint agent stop. Binary replacement waits up to 20 s per unit; a stop error or timeout journals `stop-failed` and rolls back before touching the candidate, `current` or units.
+
+In **Add a Node**, choose the delivery and node. **Code valid for (hours)**
+takes hours, including fractions. The portal rounds to the nearest second.
+Use at least 1 minute and at most 720 hours (30 days). Leave the field
+empty for the delivery default. The API takes `expires_in_seconds` from
+60 to 2592000. Choose **Create one-time enrollment token**. Check the expiry
+and use **Copy the code** before **Hide the code and show its status**.
+The code is shown once and omitted from print. Keep it out of configuration.
+
+- For a new installation enter it at the hidden prompt or use a regular
+  mode-`0600` file with `--token-file`. For an existing installation use
+  `reenroll` as below.
+- For a pre-installed box supply `/var/lib/vpn-node/firstboot.token` with
+  mode `0600` separately before first boot. Provide an address, DNS, an
+  accurate clock and outbound access to control without a captive portal.
+- **Enrollment status record** shows delivery, planned groups, notes,
+  creation time and a link to the node. If an unused code is lost, choose
+  **Revoke unused enrollment token**, enter the reason and confirm with
+  **Revoke enrollment**. Issue a replacement. Revoking an already revoked
+  enrollment returns it unchanged. After consumption revoke the node.
 
 - **New Node**: Omit `node_id`. Set `delivery: "installer"` (default 15-minute TTL / `900s`) or `"preinstalled"` (default 7-day TTL / `604800s`), plus optional `name`, `region`, `notes`, and `member_group_ids`.
 - **Enrollment Token Digest & Audit Trail (`Enrollment.token_sha256`, `ENR-02`, `#191`, `#195`, `#200`, `#210`, `internal/enrollment`, `internal/audit`)**:
@@ -393,23 +510,52 @@ Portal pointers: `/admin/groups` lists and creates member groups; `/admin/nodes/
 - **Discovery conflicts, cloned-identity conflicts (`D-072`), and withdrawal**: `correlation_unavailable_revoke_and_re_enroll` means the attempt has lost safe correlation; revoke that attempt and re-enroll. Never infer a peer from its hostname or IP. Revocation reads back deletion of the uniquely correlated peer even before discovery records `peer_id`; ambiguous membership (`D-055`) or a cloned/duplicated node certificate active from two incompatible compatibility domains inside the `120 s` active window (`D-072`, `#211`, `#213`; see §3.5 below) sets `node_incarnations.mapping_frozen = true` (irreversible DB trigger `pki_mapping_frozen`), fails closed (`provisioning_state = 'failed'`, `safety_status = 'failed'`, `member_forwarding_observed = false`), and requires `revokeNode` followed by a fresh enrollment (there is no unfreeze). See [node wiring](../nodes/WIRING.md#d-055-adversarial-read-back-and-withdrawal) and [PKI enrollment](../pki/enrollment.md).
 - **Reinstalling an Existing Node & Incarnation History (`§6.2`, `00111_pki_reinstall.sql`, `AT07`, `ENR-03`, `#191`, `#200`, `#210`, `GET /api/v1/admin/nodes/{node_id}/incarnations`)**:
   1. First **revoke** the node's current incarnation (`POST /api/v1/admin/nodes/{node_id}/revoke`) so no active incarnation remains (`409 NODE_INCARNATION_ACTIVE` is returned if an incarnation is still active; `409 NODE_RETIRED` if the node was permanently retired).
-  2. Call `POST /api/v1/admin/enrollments` with `"node_id": "<existing_node_uuid>"` and `"delivery": "installer"`.
-  3. Run `fvpn-agent enroll -config /etc/vpn-node/agent.json -token-file <operator-token-file>` on the node, using the operator-supplied token file. The installer accepts `--token-file` or, when prompting, creates a mode-`0600` `.enroll-token-*` file in the system temporary directory; it provisions no fixed token path. See [token intake](../node/install.md#token-intake-182-enr03). A new `incarnation_id` and mTLS certificate are issued under the same `node_id` (starting unfrozen with `mapping_frozen = false`).
+  2. Choose **Make a reinstall code** on the revoked node’s row or page, or select the node by name under **Reinstall a revoked node** on **Add a Node**. The node keeps its name, region, groups and history. It stays disabled until published. For the API call `POST /api/v1/admin/enrollments` with `"node_id": "<existing_node_uuid>"` and `"delivery": "installer"`.
+  3. On a host with the earlier installation run `fvpn-node-install reenroll --token-file <operator-token-file>` with a regular mode-`0600` file. It moves the old identity and agent store before invoking `fvpn-agent enroll`. Running the agent’s enrollment command alone while it still has an identity does nothing. On a replacement host follow [token intake](../node/install.md#token-intake-182-enr03). A new `incarnation_id` and mTLS certificate are issued under the same `node_id` (starting unfrozen with `mapping_frozen = false`).
   4. Inspect incarnation history via `GET /api/v1/admin/nodes/{node_id}/incarnations` (`listNodeIncarnations`, `internal/nodes/incarnations.go`): incarnations are ordered newest first (`created_at DESC, id DESC`). Once the reinstalled incarnation is enrolled, the prior incarnation shows `state: "retired"`, `current: false`, and `retire_reason: "reinstall"` (whereas a revoked or retired node with no later incarnation shows `retire_reason: "revocation"`, and a retired incarnation on a still-registered node with no later row shows `retire_reason: "supersession"`). Each incarnation retains its own `usage` (`upload_bytes`, `download_bytes`, `through`) summed per `(node_id, incarnation_id)`; usage from a retired incarnation never transfers to the new incarnation.
 - **Read-Only Local Usage Ledger Snapshot & Pure-Read / `ledger_epoch` Rules (`fvpn-agent usage snapshot`, `#225`, `#232`, `ENR-05`, [`docs/node/usage-store.md`](../node/usage-store.md), [`docs/node/usage-upload.md`](../node/usage-upload.md), `node/agent/cmd/fvpn-agent/usage_snapshot.go`, `node/internal/usagestore/store.go`)**:
-  Run `/opt/vpn-node/current/fvpn-agent usage snapshot -config /etc/vpn-node/agent-run.json [-json]` (or `-config /etc/vpn-node/agent.json [-json]`) on the node **before and after an installer re-run or controlled reinstall**, or whenever central shows a node's usage behind. It opens `state_dir/usage.db` strictly read-only (`mode=ro`, `PRAGMA query_only = ON`, `1 s` `SnapshotBusyTimeout`, one deferred SQLite read transaction, without taking `/var/lib/vpn-node/update.lock` or touching `agent.db`, nftables, or the network) and prints `UsageLedgerSnapshot` to stdout: `schema_version`, `node_id`, `node_incarnation_id`, `ledger_epoch` (`null` / `none` until a verified checkpoint is applied), `meter_epochs` (`{meter_epoch_id, state}` in `opened_order`, with `closed` and `current`), `last_event_seq`, `acked_through` (`central_acked_through`), `unacked_count`, `unacked_payload_bytes`, and `unacked_events` (`{event_seq, period_ids, records, payload_sha256}` in `event_seq` order, where each record has `member_id`, `device_id`, `binding_revision`, `period_id`, `upload_bytes`, and `download_bytes`, and `payload_sha256` is the stored lowercase 64-hex SHA-256 of the canonical event JSON). Exit codes are `0` (snapshot written), `1` (I/O or internal error), `2` (usage or config error), `3` (`usage store is absent`), `4` (`usage store is locked`), `5` (`usage store is corrupt`), and `64` (`host_reserve_bps` missing or zero). Under **usage-agent follow-up 2 (`#232`, [`docs/node/usage-store.md`](../node/usage-store.md), [`docs/node/usage-upload.md`](../node/usage-upload.md))**:
+  Run `/opt/vpn-node/current/fvpn-agent usage snapshot -config /etc/vpn-node/agent-run.json [-json]` (or `-config /etc/vpn-node/agent.json [-json]`) on the node **before and after an installer re-run or controlled reinstall**, or whenever central shows a node's usage behind. It opens `state_dir/usage.db` strictly read-only (`mode=ro`, `PRAGMA query_only = ON`, `1 s` `SnapshotBusyTimeout`, one deferred SQLite read transaction, without taking `/var/lib/vpn-node/update.lock` or touching `agent.db`, nftables, or the network) and prints `UsageLedgerSnapshot` to stdout: `schema_version`, `node_id`, `node_incarnation_id`, `ledger_epoch` (`null` / `none` until a verified checkpoint is applied), `meter_epochs` (`{meter_epoch_id, state}` in `opened_order`, with `closed` and `current`), `last_event_seq`, `acked_through` (`central_acked_through`), `unacked_count`, `unacked_payload_bytes`, and `unacked_events` (`{event_seq, period_ids, records, payload_sha256}` in `event_seq` order, where each record has `member_id`, `device_id`, `binding_revision`, `period_id`, `upload_bytes`, and `download_bytes`, and `payload_sha256` is the stored lowercase 64-hex SHA-256 of the canonical event JSON). Exit codes are `0` (snapshot written), `1` (I/O or internal error), `2` (usage or config error), `3` (`usage store is absent`), `4` (`usage store is locked`), `5` (`usage store is corrupt`), and `64` (`host_reserve_bps` missing or zero). Failures name the file and explain the cause. An absent store is left absent until `fvpn-agent run` creates it after enrollment. Retry after a one-second lock wait. For corruption, check the reported file type, schema, ledger, counters or failing event hash, length or record. Configuration errors name the file and problem. A failed stdout write changes nothing. Under **usage-agent follow-up 2 (`#232`, [`docs/node/usage-store.md`](../node/usage-store.md), [`docs/node/usage-upload.md`](../node/usage-upload.md))**:
   1. **`OutboxStatus` and `fvpn-agent usage snapshot` are pure reads:** The forwarding gate (`gate_stopped`) is evaluated and persisted **only** by `meter.Health` -> `EvaluateGate` on the agent run loop, never by `(*usagestore.Store).OutboxStatus` (used by `ObservationReport.usage` and `usageupload` threshold checks) or `fvpn-agent usage snapshot`. Two reads with no commit and no ACK between them leave `usage.db`, its WAL, and its SHM byte-identical.
   2. **`ledger_epoch` stays `null` (`none`) until a verified recovery checkpoint is accepted:** On `UsageOutboxStatus`, `fvpn-agent usage snapshot`, and `UsageBatchRequest`, `ledger_epoch` remains `null` (text `none`) until a signed recovery checkpoint (`ApplyCheckpoint`, `recovery` purpose) has been verified and applied—even when `central_acked_through > 0` (a normal `SubmitUsageBatch` ACK advances `central_acked_through` and never sets `ledger_epoch`).
   Because `ApplyACK` archives outbox rows through the new watermark and updates `central_acked_through` (`acked_through`) in one SQLite write transaction, a concurrent `usage snapshot` observes either the pre-ACK `(acked_through, unacked_events)` pair or the post-ACK pair—**never a torn state**—and two snapshots with no commit or ACK between them are byte-identical (`TestSnapshotNotTornDuringACK` and `TestSnapshotFieldSetAndIdentical` in `node/internal/usagestore/snapshot_test.go`). Across an installer re-run that keeps `usage.db` on the same `(node_id, node_incarnation_id)` (`AT06`, `ENR-05`), the pre- and post-re-run snapshots must preserve the identical `node_id`, `node_incarnation_id`, `ledger_epoch`, `meter_epochs` IDs (`meter_epoch_id`), `last_event_seq`, `acked_through` watermark, and unacknowledged `unacked_events` (`event_seq`, `payload_sha256` hashes, and per-record byte totals).
 - **Node host installer (`#239`, `AT07`)**: Follow [`docs/node/install.md`](../node/install.md) for `fvpn-node-install`, the verified-download bootstrap `deploy/node/install.sh`, and `deploy/node/systemd/` units. Ubuntu 24.04 LTS on amd64/arm64 and pinned NetBird `0.82.0` are the supported baseline; the kernel minimum remains 待實測.
-  - `install` verifies the release and enrolls when identity is absent. With `--enroll-url` it enrolls at the public listener and runs at the `--control-url` agent listener (#565). It turns on IPv4 forwarding as its last host change (#567). A matching re-run returns `already_current` without restarting units or changing identity, `usage.db`, update journal, or last-good state; unit/mode drift, or IPv4 forwarding that was turned off, can return `repaired`. `--dns-config <file>` writes `agent.json`'s `dns` object once the agent's own loader accepts it, and a same-release re-run that changes it returns `repaired` and restarts the agent (#574). Re-runs without the flag keep the installed `dns` object (#566).
+  - `install` verifies the archive and release tree, then enrolls or resumes a pending enrollment until the local database confirms the identity. With `--enroll-url` it enrolls at the public listener and runs at the `--control-url` agent listener (#565). It checks the forwarding drop-in before changing units and enables IPv4 forwarding before activation (#567). A matching re-run can resume unfinished activation or seeding. With activation already complete and the files and settings intact, it repeats the baseline check. On success it returns `already_current` without restarting units or changing identity, `usage.db` or last-good state. Unit or directory mode drift, or IPv4 forwarding that was turned off, can return `repaired`. `--dns-config <file>` writes `agent.json`'s `dns` object once the agent's own loader accepts it, and a same-release re-run that changes it returns `repaired` and restarts the agent (#574). Re-runs without the flag keep the installed `dns` object (#566).
   - `check --json` is read-only: exit `0` means healthy, `2` means drifted.
-  - `upgrade` stages the verified archive and `/var/lib/vpn-node/update-staging/pending-release.json`, then starts the updater service. It does not move `current`. The updater consumes it on its next `run` or `fvpn-updater apply --pending` (#253); staging is not a completed upgrade. See §4.3 for seed evidence and the still-pending central acceptance.
-  - `remove` deletes only installer-recorded owned resources. Identity, `usage.db`, and update journal survive unless `--purge` is supplied. It never runs `nft flush ruleset`. It deletes the forwarding drop-in only if the installer created it, and sets IPv4 forwarding back to `0` only if the installer turned it on.
-  - `reenroll --token-file <path>` retires identity and agent state under `/var/lib/vpn-node/identity.retired/<utc>/`, keeps `usage.db`, and enrolls a new incarnation. The old outbox retains its old incarnation; it is not automatically re-homed or uploaded by the new identity.
-  - `image-prepare --i-am-building-an-image` removes generated identity and usage state for image creation; `firstboot` consumes a separate `0600` `/var/lib/vpn-node/firstboot.token`. Never put that token in the image. This enables distinct incarnations on clones.
-  - Tokens use a `0600` regular `--token-file` (or the interactive prompt); `--token` on argv is refused with exit `64`. `latest` is refused. Mutations use journal-first rollback under `/var/lib/vpn-node/install/`. Exit codes are `0` success, `1` failed, `2` drifted, `3` busy, `4` unsupported platform, `5` dependency, `64` usage.
+  - `upgrade` stages the verified archive and `/var/lib/vpn-node/update-staging/pending-release.json`, then starts the updater service. It does not move `current`. The updater consumes it on its next `run` or `fvpn-updater apply --pending` (#253); staging is not a completed upgrade. Use `upgrade` once the update journal manages the release. Check the local seed and central result separately.
+  - `remove` deletes the unit files and checks ownership before deleting network objects. Identity, `usage.db`, and update journal survive unless `--purge` is supplied. It never runs `nft flush ruleset`. It deletes the forwarding drop-in only if the installer created it and the text still matches, and sets IPv4 forwarding back to `0` only if the installer turned it on. After a committed first-boot enrollment, ordinary removal clears `firstboot.pending` so `install` can restore services without another enrollment. Both removal modes succeed on an empty host.
+  - `reenroll --token-file <path>` retires identity and agent state under `/var/lib/vpn-node/identity.retired/<utc>/`, keeps `usage.db`, and enrolls a new incarnation. Under the node lock the new incarnation retires the old stream in place. It can upload pending events using the new certificate and the original `origin_incarnation_id`.
+
+    Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+    執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+  - `image-prepare --i-am-building-an-image` removes generated identity and usage state for image creation; `firstboot` consumes a separate `0600` `/var/lib/vpn-node/firstboot.token`. Never put that token in the image. Move retired identities, temporary identity writes and staged tokens outside the image. Each clone needs its own token. Once enrollment commits, `fvpn-node-install firstboot` can resume `firstboot.pending` without another token.
+  - Tokens use a `0600` regular `--token-file` (or the interactive prompt); `--token` on argv is refused with exit `64`. `latest` is refused. `install` uses journal-first rollback under `/var/lib/vpn-node/install/`. Exit codes are `0` success, `1` failed, `2` drifted, `3` busy, `4` unsupported platform, `5` dependency, `64` usage.
+  - Without `--json`, `fvpn-node-install check` explains each drift. Repeat the same install for directory, mode, unit file, forwarding or marker repairs only while its release is current. Review and move aside a changed forwarding drop-in first. After an updater switch inspect the journal (§4.5). `fvpn-agent status -config /etc/vpn-node/agent.json` reads enrollment, certificate, lease, held and applied generations, forwarding and queued reports even on a full disk. `fvpn-watchdog check -config /etc/vpn-node/agent.json` reads the heartbeat and explains its decision without taking a lock or making changes.
   - Installer/container proofs enable the AT07 re-run (identity and `usage.db` preserved), controlled reinstall (`usage.db` retained), and image-clone preconditions. Assembled acceptance still owes ENR-02 central rejection of the retired certificate, retained historical node/ledger verification, and hardware clone boot. See [`docs/node/install.md`](../node/install.md) and the dated enrollment evidence below.
+**What a refusal says.** See [installer diagnostics](../node/install.md#what-a-refusal-says) before retrying.
+
+- Supply all missing flags together (for example `usage: --server-ca and --snat are not set`). Check the named file, mode or invalid origin. For a refused manifest check the signer, signature, release ID and component pins. For an archive check the architecture, size and SHA-256. Install the Ubuntu packages listed for missing commands. For example, `DEPENDENCY_UNAVAILABLE: the host programs nft, tc and conntrack are not installed; on Ubuntu 24.04 install them with apt-get install nftables iproute2 conntrack`. Check the WireGuard probe and systemd. An existing NetBird at another version is left untouched.
+- Before prompting for a fresh enrollment, install checks TLS at `--enroll-url` or `--control-url`. Before stopping units for a new request, reenroll checks `--enroll-url`, recorded `enroll_url` or `agent.json`’s `control_url` in that order. Both use only the server CA and send no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE` names the address, source and reason. The current identity and services remain in place.
+- Exit 3 `busy` names the lock. A missing `node.json`, damaged settings file or unit still running after a stop prevents identity retirement. A failed move lists what was restored. For a missing configuration, `fvpn-agent status -config missing.json` prints `fvpn-agent: cannot use the configuration at missing.json: there is no file there.` After an enrollment failure `fvpn-agent: enrollment failed:` explains the refusal or connection problem without disclosing the code. Finish an interrupted `install` before a new `reenroll`. After a definite refusal or an incompatible endpoint, check that the installer restored the previous identity. You can then correct `--enroll-url` and retry. If the request is still pending, keep the key, request and database together even after a connection failure. Services stay stopped after an enrollment failure. If enrollment committed but token cleanup failed, delete only the consumed token or move a replacement aside. Retry `reenroll` with the original `--token-file` path even though the file is now absent. If updating `updater.json` failed after enrollment, fix the named settings before starting services. For first boot inspect the unit’s log with the [first-boot journal command](../node/install.md#image-prepare-63-enr03). A failed enrollment keeps the token for another attempt at the next boot.
+- `DOWNGRADE` compares both sequences and releases, `IMMUTABLE` compares manifest digests and `installed_state` names inconsistent records before staging. A write failure names its path. If the updater did not start after staging, inspect `fvpn-updater status -config /etc/vpn-node/updater.json`. A same-release reporting repair can stop unchanged on an unreadable `updater.json` or server CA.
+- A partial install names the file, unit or unpack step, what was undone and the install journal if undo failed. Rollback leaves directories outside installer ownership alone and removes partial NetBird key downloads. A failed service start keeps the release and attempts to undo new starts. A running agent keeps its watchdog. For an open journal, correct the problem and repeat `install`. Read the reported systemd result and last log line, then inspect `journalctl -u <unit>`. For a stop timeout use `systemctl status <unit>`. Check which later units were never started.
+- When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+  復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
+
+- `fvpn-node-netbird-up.service` waits up to 60 seconds for `setup.key` and gives `netbird up` 60 seconds. The installer waits up to 120 seconds for the start, including on older unit files. On failure it checks systemd’s result and the last unit log line before stopping the job (5 seconds per query, 20 seconds to stop and 5 seconds for a separate state check). If cancellation is confirmed, check the setup key and NetBird connection, then retry the same command. If the cancellation cannot be confirmed, run `systemctl stop fvpn-node-netbird-up.service` and check that `systemctl is-active fvpn-node-netbird-up.service` prints `inactive` or `failed` before retrying.
+
+  若已確認取消，請檢查設定金鑰與 NetBird 連線，再重試原指令。若無法確認已取消，請執行 `systemctl stop fvpn-node-netbird-up.service`，並確認 `systemctl is-active fvpn-node-netbird-up.service` 顯示 `inactive` 或 `failed` 後再重試。
+
+- `NFT_MARKER` describes the conflicting contents of `inet fvpn_install` or failed command. A forwarding refusal names `/proc/sys/net/ipv4/ip_forward` and the value or read failure. `baseline_failed` identifies the current link or failing updater probe or seed. The installed release stays in place. After a central update `reenroll` can recover a missing signed manifest from the updater journal. If seeding fails, enrollment remains complete. Correct the problem and rerun `install` with the same signed release and archive.
+
+  中央更新完成後，重新註冊作業可從更新程式日誌取得目前版本的已簽署資訊清單。若後續建立基準失敗，註冊仍已完成，請修正所回報的問題，再使用相同的已簽署發行版本及封存檔重新執行 `install`。
+
+- Do not clone a disk after any `image-prepare` failure. Resolve the named file, running unit or disable failure and repeat `image-prepare --i-am-building-an-image` to completion. For first-boot machine ID failure check the named file before retrying. Both `remove` and `remove --purge` check each unit before disabling it. After requesting a stop, the installer accepts `inactive` or `failed` from a successful state query as proof that the unit has stopped. A failed query, an empty answer or any other state (including `unknown`) stops the cleanup. If disable fails with a missing file, systemd must also confirm absence. Preserve `owned.json` and the journal if an unmarked object blocks cleanup. Check ownership before retrying with the original purge choice. A failed daemon reload can leave removed units listed. A marker refusal lists work left undone and `remove --purge` names the first failed deletion in its [ordered list](../node/install.md#remove). Purge removes the installation journal and syncs its directory before deleting the ownership record. It checks the final directory deletion. After an interruption, fix the reported problem and repeat `remove --purge`.
+
+  `remove` 與 `remove --purge` 都會在停用前逐一檢查服務單元。安裝程式要求停止服務後，只有在成功查詢到服務狀態為 `inactive` 或 `failed` 時，才視為服務已停止。若查詢失敗、未回傳狀態或回傳其他狀態（包括 `unknown`），清理作業就會停止。
+
 - **Enrollment Acceptance Harness (`#173`, `#182`, `#187`, `#195`, `#200`, `#210`, `#229`, `#233`, `#239`, `#240`, `D-078`, [`docs/e2e/at/enrollment/RUN.md`](../e2e/at/enrollment/RUN.md), [`docs/e2e/at/enrollment/summary.md`](../e2e/at/enrollment/summary.md), [`docs/e2e/at/enrollment/requests.md`](../e2e/at/enrollment/requests.md), [`docs/e2e/at/enrollment/AT06.md`](../e2e/at/enrollment/AT06.md), [`docs/e2e/at/enrollment/AT07.md`](../e2e/at/enrollment/AT07.md), [`docs/e2e/RUN.md`](../e2e/RUN.md))**:
   The records-first enrollment acceptance driver (`tests/e2e/at/enrollment/run.py` and `tests/e2e/at/enrollment/live_test.go`, `#173`, `#187`, `#210`, `#229`) drives `AT06` (token delivery modes, expiry, single-use, correlation-group peer discovery, raw-token log/response redaction, and `ENR-02` `Enrollment.token_sha256` on `createEnrollment` initial `201` + replay, `getEnrollment`, `revokeEnrollment`, and unredacted `enrollment.created` `changes.after.token_sha256`) and `AT07` (CSR key-usage/SAN discipline, mTLS enforcement, revocation fence, reinstall under the same `node_id` with a new `incarnation_id`, retirement `409 NODE_RETIRED`, and `ENR-03` `GET /api/v1/admin/nodes/{node_id}/incarnations` before and after reinstall with `retire_reason: "reinstall"`, `bound_public_key_sha256`, and per-incarnation retained usage). Initially recorded as `blocked` on `ENR-01` because the orchestrator's assigned `66000` was never a legal port base, it runs on stack `w4-enroll` / port base `12000` after devstack follow-up 11 (`#182`) added slots `12000` and `6000` to the 10-slot port base table (`6000 + 6000*n`, `n = 0..9`), passing `95/95` subchecks in enrollment follow-up 1 (`#187`) and `105/105` executed subchecks (`46/46` in `AT06`, `59/59` in `AT07`, run `20261030T203711Z`) in enrollment follow-up 2 (`#210`). The linked living enrollment pages now hold enrollment follow-up 9 (`AT06` `662 pass / 0 blocked / 0 failed`, `AT07` `48 pass / 0 blocked / 0 failed`); the follow-up 1 to 3 results in this paragraph are historical, and `docs/e2e/RUN.md` is the shared lab hooks page. In **enrollment follow-up 3 (`#229`, run `60a7102e-b824-4927-a576-62033f458157` / `60a7102e`, [archived record](../e2e/at/enrollment/history/follow-up-3/summary.md))**, `ENR-08` is closed as a product gap (`ObserveEndpointTx` runs on production lease renewal and observation submit in `#211`, and `GET /api/v1/admin/nodes/{node_id}` projects `identity_conflict` in `#217`), **`AT06` is `blocked` (`254 pass / 1 blocked / 0 fail` — subset passed, case blocked)**, and **`AT07` is `blocked` (`15 pass / 7 blocked / 0 fail` — subset passed, case blocked)**. The single blocked item in `AT06` is `rate_limit_review`: two HTTP `429 RATE_LIMITED` responses on limiter class `browser` (`BrowserRate` `10/s`, burst `30` on `GET /api/v1/admin/audit-events` and `GET /api/v1/admin/nodes/{id}/incarnations`), where `audit_read`, `issue_reinstall`, and `incarnation_history` passed after honouring `Retry-After`. Under **`D-078` (`#229`)**, a `429` that carries `Retry-After` and whose retry succeeds is the limiter working as specified; harnesses report the counts as evidence, and calibration stays with `control` (control follow-up 21 `#233` reviewed `browser_rate` and confirmed `10/s` burst `30`; see §7.4 and [`calibration.md` §1.8](calibration.md)). `AT07` remains **subset passed, case blocked** in `#229` on `ENR-07` (`StartClonedIdentityFixture` in `#229` attached `node-clone` to the same IPv4 `/24` lab networks `172.28.38.0/24` and `192.0.11.0/24`, so `Observe` recorded one endpoint row, zero conflicts, and `identity_conflict: {mapping_frozen: false, conflict_count: 0, last_conflict_at: null}`; devstack follow-up 14 `#240` exported the second `/24` network `172.29.<slot>.0/24` and `RerunInstaller` / `ControlledReinstall` for `ENR-05` / `ENR-06` alongside `fvpn-node-install` `#239`).
 
@@ -506,6 +652,8 @@ curl -fsS -X PATCH "https://vpn.example.com:8443/api/v1/admin/nodes/${NODE_ID}" 
 *(To clear an explicit capacity ceiling and revert to policy defaults, send `"clear_capacity": true` and omit `"capacity"`. Updating `member_group_ids` or `capacity` increments `desired_config_generation` and returns `202 Accepted` with a `node.update` operation; metadata-only changes to `name` or `notes` return `200 OK`. In the Admin Portal (`#235`, `apps/portal/src/pages/admin/AdminNodeDetailPage.tsx`), `/admin/nodes/{id}` caches the `ETag` from `202 Accepted` responses and shows the saved banner only after the post-save refetch settles.)*
 
 ### 3.3 Publishing, Disabling, and Unpublishing Exits (`PUT /api/v1/admin/nodes/{node_id}/publication`)
+
+From a **Nodes** row choose **Publish exit**, **Unpublish** or **Stop exit forwarding** and give an audit reason. Unpublishing withdraws the offer. Stopping forwarding asks the node to stop before withdrawing routes. An offline node can continue until its lease expires. Follow the operation and read back the result.
 
 Exit publication controls whether member devices route traffic through the node (`§5.2`, `§7.3`, `D-057`, `docs/nodes/WIRING.md`):
 - `"published"`: Creates/enables the NetBird exit route (`0.0.0.0/0`) and `member-to-exit` policy for the exit's attached `exit_groups` (`group_ids` / `member_group_ids`), and sets `publication_intent: "published"` in the node's signed desired state. Requires the node to have a valid incarnation, `provisioning_state = "ready"`, an approved serving release (`409 MINIMUM_VERSION_VIOLATION` or `409 STATE_CONFLICT` otherwise), and non-empty `exit_groups` so `netbird_route_readback` can complete.
@@ -613,7 +761,10 @@ failures and promises no resolution date.
 ### 3.5 Revoking (`POST .../revoke`), Retiring (`DELETE /api/v1/admin/nodes/{node_id}`), Incarnation History (`GET /api/v1/admin/nodes/{node_id}/incarnations`), and Cloned-Identity Conflict Runbook (`D-072`, `#211`, `#213`, `#217`, `#223`)
 
 - **Revoke (`POST /api/v1/admin/nodes/{node_id}/revoke`)**:
-  Immediately revokes the node's current mTLS client certificate (`node_certificates`), revokes its serving lease, unpublishes its NetBird exit route, and deletes its NetBird peer (`AT07`, `AT13`, `internal/nodes/httpwire/revocation_adapter.go`). The `node_id` remains in `revoked` state and can be reinstalled with a new incarnation (`§6.2`).
+  Choose **Revoke** on the row and supply a reason. This revokes the node’s current mTLS client certificate (`node_certificates`) and serving lease centrally. Track the operation through route withdrawal and identity cleanup. Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again. Withdrawing the revoked installation’s route needs no peer, nameserver or policy list. Unpublishing or disabling an exit still removes both the route and the access policy. The worker checks the route’s binding, stable name, ID and owning peer under the deployment lock and confirms withdrawal from the route list. It leaves a replacement’s route alone. If the temporary enrollment group remains, identity cleanup still checks policies, routes and nameservers for references to that group. An offline machine can still use the lease it holds until its deadline (`AT07`, `AT13`, `internal/nodes/httpwire/revocation_adapter.go`). The `node_id` remains in `revoked` state and can be reinstalled with a new incarnation (`§6.2`).
+
+  撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。撤回該節點的路由時，無須讀取對等端、名稱伺服器或政策清單。取消發布或停用出口時，仍會移除路由及存取政策。若註冊用的暫時群組仍存在，後續清理身分時仍須確認政策、路由及名稱伺服器是否引用該群組。
+
 - **Retire (`DELETE /api/v1/admin/nodes/{node_id}`)**:
   Permanently decommissions the node (`lifecycle_state = 'retired'`). A retired node can never be re-enrolled (`409 NODE_RETIRED`), while historical usage events and audit logs remain intact (`§7.1`).
 - **Incarnation History & Per-Incarnation Retained Usage (`GET /api/v1/admin/nodes/{node_id}/incarnations`, `listNodeIncarnations`, `ENR-03`, `#191`, `#200`, `#210`, `internal/nodes/incarnations.go`)**:
@@ -693,6 +844,19 @@ curl -fsS -X POST "https://vpn.example.com:8443/api/v1/admin/nodes/${NODE_ID}/re
 
 ### 4.1 Registering a Release and Updating `release_support` (`§13.3`, `§13.4`)
 
+Before registration check the worker’s `release storage` result for
+each distinct origin in `release_origins`. Only safe host names appear. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host. One `HEAD` of the root within
+`fetch_seconds` checks public address resolution, TLS and reachability.
+Check the individual files separately. If verification fails, sign again
+under a new release ID.
+
+In **Releases & Updates**, inspect **Registered releases** for version,
+sequence, fleet default, supported architectures, signature, approval,
+continued use, compatibility and registration time before updating.
+Choose **Load more releases** if the list is incomplete. A `202` accepts
+the request for verification. Wait for the portal to report the outcome
+and check the refreshed list before using the release.
+
 1. Build and sign the release (`amd64` + `arm64`) using `fvpn-release` and upload artifacts to `https://releases.example.com/<release_id>/` (see [`deploy.md` §8](deploy.md)).
 2. Register the signed manifest envelope via `POST /api/v1/admin/releases` (`ReleaseRegisterRequest`):
    `[Verified on dev/test stack]`
@@ -713,6 +877,16 @@ curl -fsS -X POST "https://vpn.example.com:8443/api/v1/admin/nodes/${NODE_ID}/re
 ### 4.2 Creating an `all_nodes` Update Batch (`POST /api/v1/admin/update-batches`)
 
 In v1, fleet updates use `scope: "all_nodes"` and `set_fleet_default: true` (`§13.4`, `§13.10.1`), guarded by `expected_generation` (the current `fleet_config.generation` decimal string; mismatch returns `409 STATE_CONFLICT`).
+
+The portal supplies `expected_generation` from the fleet it read. If the
+list is incomplete, choose **Load more nodes** before relying on the
+count or concluding that no update is running. Review the node count
+and enter **Reason for this update**. Offline, unpublished
+and enrolling nodes are included. Revoked and retired nodes are excluded.
+The update preserves identity, publication settings and member usage.
+If the reply is lost, retry on the same page with the same release and
+reason to reuse the original generation and request key. Changing either
+the release or the reason starts a new command.
 
 `[Verified on dev/test stack]`
 ```bash
@@ -752,6 +926,8 @@ work. See the [cut's evidence](follow-up-45.md).
 **Devstack 36 (#476), run c17589fa:** `update-good` exits 0 after a **446 ms** wait; its entire output is the single record quoted from the [dated run analysis](../e2e/runs/2026-11-04/followup36/analysis.md): `{"time":"2026-11-04T14:45:49.495505375Z","level":"INFO","msg":"update lock wait","command":"run","waited_ms":446,"acquired":true,"budget_ms":10000}`. Lock samples show the running agent holding `update.lock` within this wait. This is the first devstack run to record D-158's wait. **Stale-then-live contention is unobserved.** `update-bad` exits 1 with `HASH_MISMATCH: artifact` and no wait record; `lease-expiry` passes. This first run with agent-core 51, updater 26 and D-162 together credits no change to any one of them; F30-01 stays closed.
 
 **Updater exit statuses (D-034g, D-155):** `0` means the command completed without an operation error; it does not authorize member forwarding. `1` means another failure, including stale-holder details `lock boot id`, `lock pid`, `lock process` and `lock start time`. `2` means only `ErrMembersBlocked`, and takes precedence if an error also matches busy. `3` (`ExitBusy`) means `UPDATE_BUSY` with detail exactly `lock`: recovery has not completed and can be retried after the live holder releases the lock. `64` means usage or flag error. `run`, `recover`, `apply`, `seed` and configured `flush` can return `3`; read-only `status` takes no update lock and returns `0` on a successful read or `1` on failure. Live busy stderr remains `fvpn-updater: updater: UPDATE_BUSY: lock`.
+
+For `recover -agent`, exit `4` (`ExitAgentPending`) means the lock was acquired and an open transaction needs an independent updater. On 3 or 4 the agent blocks forwarding, supplies meter and health evidence and retries. On 4 it also requests a nonblocking start of `fvpn-updater.service` at most once a minute. If systemd refuses, forwarding stays blocked until independent recovery finishes. If an older updater rejects `-agent` with 64, the agent uses its built-in locked check.
 
 Under D-158, `fvpn-updater run`, `seed`, `apply` and standalone `flush` poll every 20 ms, return exit 1 with the final stale-holder detail after five consecutive stale answers, reset that count on every live answer (including empty or unreadable metadata), and return exit 3 on the first live answer at or past the 10-second budget measured from the first attempt, never before that budget; stale answers can extend the wait nominally about 100 ms past it, filesystem work and scheduling can add elapsed time, and `recover` and standalone `Retain` keep their prompt five-attempt window.
 
@@ -813,17 +989,27 @@ When `fvpn-updater` executes a signed `UpdateIntent`:
    - If no valid rollback target exists or rollback health attestation fails, `fvpn-updater` writes `/var/lib/vpn-node/update-journal/forwarding.blocked`, forces the fail-closed `inet fvpn` baseline (blocking all member forwarding while keeping control/SSH up), and records `status: "failed"`, `recovery_required: true`, `error_code: "ROLLBACK_FAILED"` (exit code `2`).
 
 **Bounded synthetic probes (`§13.9`, `D-063`, `D-064`, `#142`, `#144`, `#150`, `#154`, `#156`, `#162`, `#168`, `#170`, `#171`, `#192`, `docs/updates/node-updater.md`, `docs/updates/node-health-attestation.md`, `node/updater/probe.go`, `node/updater/probe_addresses.go`, `node/updater/retain.go`, `docs/node/README.md`, `docs/poc/G2-netlab.md`):**
+- **Reading the result.** For an issued probe, the dedicated peer must send traffic through the live exception in both directions. Both `probe_up` and `probe_down` must increase while member counters stay unchanged. The updater checks the measured deltas again at its final decision. A claimed pass without that evidence can leave `probe_traversal_missing` in `txn_events`. Only the allowed TCP or UDP sockets and their established replies count. Resolver DNS and related ICMP cannot satisfy this check. Without a configured probe, `overlay_up` or `overlay_partial` confirms only overlay liveness and the answer omits `traversal`. Check [version compatibility and rollback diagnostics](../updates/node-health-attestation.md#what-traversal-proves) before updating.
+- If the read budget expires between samples, the agent rechecks the caller, issuance deadline, challenge, quarantine state and update lock. If all still permit the probe, it keeps the last completed comparison’s reason, `probe_no_traffic` or `probe_one_way`. A read that runs over budget, caller cancellation, an expired issuance or challenge, or a budget that ends before the first comparison gives `probe_timeout`. The candidate fails in all these cases.
 - **Updater `probe_peer` configuration, per-issuance address validation, and `probe_omitted` evidence (`#142`, `#154`, `#156`, `#168`, `#171`, `#192`, `node/updater/probe.go`, `node/updater/probe_addresses.go`, `node/updater/host.go`, `node/updater/retain.go`, `node/enforce/prefixes.go`, `docs/updates/node-health-attestation.md`):** `/etc/vpn-node/updater.json` accepts an optional `probe_peer` object (`peer_id` nonblank up to 128 bytes with no ASCII control characters, `source_v4` one IPv4 `/32` prefix, `destinations` `1..4` public IPv4 `/32` destination objects with `addr_v4`, `proto` `"tcp"` or `"udp"`, and `port` `1..65535`, and optional `resolver_dns`) plus optional `agent_config` (default `/etc/vpn-node/agent.json`, regular file `<= 1 MiB` verified via `os.Lstat`, `O_NOFOLLOW|O_NONBLOCK`, `fstat` regular check, and `os.SameFile` so symlinks, FIFOs, and replaced files fail closed as `agent_config_unavailable`; resolver credentials never opened). `probe_peer` is validated at `LoadConfig`, `Config.Engine()`, and every `issueChallenge` (`Engine.challengeProbe`) against:
   1. `enforce.SpecDeniedV4()` (`#156`): every IANA IPv4 Special-Purpose Address Registry block with `Globally Reachable != True` plus multicast `224.0.0.0/4` (`0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16` and `169.254.169.254/32`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24` RFC 7526 6to4 relay anycast, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `255.255.255.255/32`; globally reachable `192.31.196.0/24`, `192.52.193.0/24`, and `192.175.48.0/24` are allowed);
   2. the host's live IPv4 global-unicast interface addresses (`net.InterfaceAddrs`, refusing an empty filtered global-unicast IPv4 list with `node_addresses_unavailable` in `#168`, and refusing any matching host IPv4 address as `source_v4` or destination; other private/CGNAT `/32` overlay addresses remain valid as `source_v4`); and
   3. the resolved/literal addresses of `control_url` (from `agent_config`) and updater `result_url` (when set), plus `dns.resolvers[].dns_addr` and `dns.resolvers[].admin_url` hosts (refused as destinations regardless of `resolver_dns` or port), sharing a `2s` DNS lookup deadline.
   Config load and `Config.Engine()` fail closed with `updater: invalid probe_peer` (and malformed JSON fails with `updater: invalid config JSON` without echoing values, `SEC02`). If an input becomes unavailable or forbidden at challenge issuance (`#168`, `#171`, `#192`), `Engine.issueChallenge` logs `"health challenge probe omitted"` once per fixed `probeRefusal` class per `Engine` (`malformed`, `denied_destination`, `node_source`, `node_destination`, `control_destination`, `resolver_destination`, `agent_config_unavailable`, `node_addresses_unavailable`, `control_addresses_unavailable`, or `resolver_addresses_unavailable`), writes `probe_omitted {peer_id, reason}` into `health-challenge.json` (mutually exclusive with `probe`, included in `Same`), commits `probe_omission/<txn_id>/<nonce>` in SQLite `meta` and `txn_events.detail` (`Journal.ProbeOmissions`) before publishing the challenge (under `#192`, `probe_omission/<txn_id>/<nonce>` rows in `meta` are pruned with their transaction via `cleanTxnNotes` on seal and `Retain` for terminal `txns`, while the append-only `txn_events` `probe_omitted` event stays), and includes `probe_omitted` in local `health_attest` diagnostics (`fvpn-updater status`). On the agent (`#171`), a live matching challenge carrying `probe_omitted` sets `ObservationReport.checks[name=tunnel_probe].detail` to `"probe_omitted: <reason>"` (without peer ID or address, retained across sidecar removal/consumption until a later probe or omission challenge), leaves `tunnel_probe` `not_run` and `data_health` `unknown` with forwarding closed, and answers `health-attest.json` with the existing accepted reason token `"probe refused"`. **One-time compatibility boundary (`#168`):** because `healthattest.ReadChallenge` uses `DisallowUnknownFields`, agent binaries built before `#168` reject an omission-bearing challenge and fail closed; release notes and update rollout plans must account for this boundary when updating across `#168`. With `probe_peer` absent, none of these inputs is read (in `deploy/devstack` `#170`, `FVPN_E2E_PROBE=1` provisions a dedicated `probe-client` peer and read-only `probe-watch` observer on UDP `:4443`, passing `update-good` with `probe_omission_count = 0` and `probe_traversal_verified = true`).
-- **Agent amended `D-064` probe exception and durable issuance (`#150`, `#162`, `docs/node/README.md`, `node/agent/probeexc.go`, `node/agent/plane.go`, `node/agent/attest.go`):** Under amended `D-064` (`#162`), the `§13.9` probe exception is installed **only** while another process holds `/var/lib/vpn-node/update.lock` (`nodelock.TryAcquire` returns `nodelock.ErrBusy`; `updateLockHeld` never waits for or keeps the lock) and a live `health-challenge.json` names this process and matches `Same`. Both installation and removal use `ApplyBaselineModel` (`BaselineModel`): a serving node withdraws member forwarding (`e.withdraw`) before installing the probe exception on the baseline model (zero member bindings), and cleanup re-applies the bare baseline (`bare.Probe = nil`). Both `installProbeException` and `answerHealth` validate the challenge window (`issued_at < now < expires_at`, `>= 1s` left, window `<= 300s`) using `trustedNow`. Any node-local destination (`datapath.snat` or any discovered `host_v4` address) on any port and every `enforce.SpecDeniedV4()` destination (including `192.88.99.0/24`) are refused by `challengeProbe` before dry-render, along with member peer IDs, non-`/32` sources, and current member binding collisions. Before touching the kernel, `installProbeException` records durable `probe_issuance` (`{nonce, hash, issued_at, deadline_ns, cleared}`, where `hash` is the canonical JSON challenge SHA-256 digest without storing the destination list, `SEC02`) in `agentstore` (`Meta` / `SetMeta`); a cleared issuance is never reinstalled across restarts, and an incomplete issuance on the same boot is capped to `min(old.Deadline - mono, expires_at - trustedNow)`. Cleanup failure clears `baselineOK` and `serving` and records the probe as `probe_clear_failed` (never attested as `passed`). `probe_up` and `probe_down` counters are excluded from member usage, and `fvpn-watchdog` never installs a probe exception.
+- **Agent amended `D-064` probe exception and durable issuance (`#150`, `#162`, `docs/node/README.md`, `node/agent/probeexc.go`, `node/agent/plane.go`, `node/agent/attest.go`):** Under amended `D-064` (`#162`), the `§13.9` probe exception is installed **only** while another process holds `/var/lib/vpn-node/update.lock` (`nodelock.TryAcquire` returns `nodelock.ErrBusy`; `updateLockHeld` never waits for or keeps the lock) and a live `health-challenge.json` names this process and matches `Same`. Both installation and removal use `ApplyBaselineModel` (`BaselineModel`): a serving node withdraws member forwarding (`e.withdraw`) before installing the probe exception on the baseline model (zero member bindings), and cleanup re-applies the bare baseline (`bare.Probe = nil`). Both `installProbeException` and `answerHealth` validate the challenge window (`issued_at < now < expires_at`, `>= 1s` left, window `<= 300s`) using `trustedNow`. Any node-local destination (`datapath.snat` or any discovered `host_v4` address) on any port and every `enforce.SpecDeniedV4()` destination (including `192.88.99.0/24`) are refused by `challengeProbe` before dry-render, along with member peer IDs, non-`/32` sources, and current member binding collisions. Before touching the kernel, `installProbeException` records durable `probe_issuance` (`{nonce, hash, issued_at, deadline_ns, spent, cleared}`, where `hash` is the canonical JSON challenge SHA-256 digest without storing the destination list, `SEC02`) in `agentstore` (`Meta` / `SetMeta`). That first write spends the attempt. Even an interrupted issuance cannot resume after a restart. Installation and measurement reserve time for removal within the original deadline. Only a newer challenge with a different nonce can run. A failed baseline restore clears `baselineOK`. A failed write of the cleared state clears `storageOK`. Either failure leaves forwarding off and the probe result is `probe_clear_failed`. `probe_up` and `probe_down` counters are excluded from member usage, and `fvpn-watchdog` never installs a probe exception.
 - **Troubleshooting `PROBE_UNBOUNDED` and probe DNS carve-out (`#144`, `#156`, `docs/poc/G2-netlab.md`, `node/enforce/verify.go`):** In `node/enforce`, the `@probe_v4` and `@probe_dst_v4` sets fail closed (`PROBE_UNBOUNDED` / `ReasonProbeUnbounded`) on prefixes wider than `/32`, `nft -j` prefix or port-range objects, over-long lifetimes (`max(timeout, expires) > 300s` or `expires` exceeding the model's remaining window plus `1s` slack), `> 4` destinations (`ProbeMaxDestinations = 4`), or any overlap with a member binding's `AllowedV4`. When `ResolverDNS` is enabled on the probe (`#156`, `verifyProbe`, `verifyResolverSet`), `VerifyBaseline` and `VerifyServing` require the probe DNS carve-out to be at most one TCP and one UDP accept rule from `saddr @probe_v4` to `daddr @resolver_v4` port 53 (`iif` member ingress, `oif` uplink) with `@resolver_v4` matching the exact configured resolver IPv4 addresses; any wider probe rule fails closed with `ISOLATION_POLICY_INVALID`. Inspect `/etc/vpn-node/updater.json:probe_peer`, `/etc/vpn-node/updater.json:agent_config`, the active `health-challenge.json`, and the `inet fvpn` `probe_v4` / `probe_dst_v4` sets; see [`docs/poc/G2-netlab.md`](../poc/G2-netlab.md) for the enforcement rules and proof cases.
 
 **Installer → updater hand-off (D-080 / D-089; #253, #258, #269):** `fvpn-node-install upgrade` stages `update-staging/pending-release.json`; the updater consumes it on its next `run` or `fvpn-updater apply --pending`. The retained signed envelope travels as `manifest_path` plus `request_id`. `boot_id` comes from `/proc/sys/kernel/random/boot_id`; a missing `desired-state.json` is no work (fresh node exit `0`, no forwarding block).
 
 Operator sequence: **install → verified seeded baseline → staged upgrade → journaled apply → local result → central acceptance**. `fvpn-updater seed --config --manifest --tree` (#269) verifies the signed archive from staged `update-staging/<sha>.tar.zst` or the signed artifact URL, compares tree hashes with the live release, and commits seed evidence atomically and idempotently. `status` shows the seeded baseline. A seeded baseline is not a health pass; a local apply is not central acceptance. The installer probes seed support and records the result in `install/baseline.json` / `check --json`; an older updater records `not seeded (updater without seed)` (the #258 measurement).
+
+On matching pushes and pull requests, the Installer workflow runs lint, library tests and builds for linux/amd64 and linux/arm64. Starting the workflow by hand also runs the `lab` job on a hosted `ubuntu-24.04` runner. It runs `make -f mk/installer.mk installer-test` with systemd as PID 1 in privileged containers.
+
+The suite checks bootstrap, dependency and token refusals, install and repair, rollback, re-enrollment on the same node with retained usage, removal with and without purge, and first boot on two clones. It compares WireGuard probe interface names and indexes before and after installation attempts. Upgrade cases cover seed, downgrade refusal, journaled apply, result reporting and a stopped probe. When the updater refuses to seed the same release, the suite checks that the installed release, the updater’s recorded baseline and the node identity are unchanged, the previous install journal is kept under a new name and seeding succeeds on retry. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
+
+The [boot tests](../../tests/installer/boot_test.go) queue the packaged units under real systemd with delayed network and agent startup. They interrupt `switched` and `rolling_back`, then check the journal, running binaries, health evidence and forwarding block. With the timer stopped, a separate test interrupts `checking` and checks that the agent requests an independent updater run.
+
+**Historical record.** The checkpoint failure and test counts below refer to the earlier installer run. See the [later checkpoint and upgrade evidence](../node/install-followup5-2026-10-31.md) for the subsequent local run.
 
 Revision 13 defines `UpdateResultSource` as `[central, installer]` (default `central`). An installer-applied result uses `source: installer`, a node-minted job id and only a published release; it is never a batch result. Central acceptance is merged in fleet-update follow-up 10 (#273, D-089 / D-097). The release must be verified, approved, supported, non-revoked and trusted under the existing eligibility check; for an unknown release central answers `404` and the updater retains durable retries; `409` is terminal for an ineligible release. Immutable receipts live in `installer_update_results` (migration 00191 with Down). Exact replay returns the stored ACK, conflicting evidence returns `409 ACK_CONFLICT`, and verified success updates the node version without completing a central job or batch. `NodeUpdateSummary` projects the current incarnation’s latest installer result with `source: installer`, `batch_id: null`; a current central job wins. #277 fixes keyed HTTP replay by normalized node identity; enrollment also returns `next: /api/v1/agent/desired-state`. The full installer hand-off is still **not end-to-end**: the required journaled upgrade fails before switch at the absent meter checkpoint.
 
@@ -833,6 +1019,26 @@ Both updater units have removed `refresh-boot-id` and no longer make `/etc/vpn-n
 
 
 ### 4.4 Monitoring Targets, Observation Authority, and Handling `needs_attention` & `unconfirmed` (`GET /api/v1/admin/update-batches/{batch_id}`, `D-068`, `#140`, `#150`, `#189`, `docs/updates/central-lifecycle.md`, `internal/fleetupdate/serving.go`, `internal/fleetupdate/progress.go`)
+
+**Overview** and **Releases & Updates** find the batch named by eligible
+nodes, choosing the newest by creation time if several are named. When
+none is named the updates page says so. If a read fails, retry it. The
+overview count stays unknown. On a node, **Open update batch** follows
+that node’s job. Check the version, generation and state. Until the batch
+can be read, use its ID.
+
+**Update batch progress** names the release, initiator, reason, restart
+choice, start and last change times and batch ID. Filter one state at a
+time. For example, append `?target_state=failed` to
+`GET /api/v1/admin/update-batches/{batch_id}`. The filter matches the
+reported state exactly. Counts still cover the batch. Use the same filter
+with each cursor. Unknown states return `422 VALIDATION_FAILED`.
+
+Use **Retry this node's update** with a reason on the node page for one
+retryable failure. **Retry failed nodes** on the batch retries eligible
+failures. The panel explains when none qualify. If the failed-target
+search ends early, control decides whether a retry can proceed. Track the
+new attempt through its reported result.
 
 `GET /api/v1/admin/update-batches/{batch_id}` embeds a cursor-paginated `targets` list (`?cursor=...&limit=...`; `targets_url` points to the same endpoint, `Contract Facts`). Operators see `unconfirmed` and `needs_attention` on each `UpdateTarget` in `GET /api/v1/admin/update-batches/{batch_id}` (`internal/fleetupdate/progress.go`) and as status badges on `/admin/updates` ([`apps/portal/src/pages/admin/AdminFleetUpdatesPage.tsx`](../../apps/portal/src/pages/admin/AdminFleetUpdatesPage.tsx), `§13.10`):
 
@@ -856,6 +1062,13 @@ Both updater units have removed `refresh-boot-id` and no longer make `/etc/vpn-n
    ```bash
    /opt/vpn-node/current/fvpn-updater status -config /etc/vpn-node/updater.json
    ```
+   JSON is the default. Add `-text` for the same snapshot in words.
+   For example, `fvpn-updater status -config missing.json` reports
+   `fvpn-updater: cannot use the configuration at missing.json: there is no file there.`
+   If the command cannot start, check the named file, missing settings,
+   value type, ranges, origins, `probe_peer` and `result_url`. A bad trust
+   bundle, certificate pair or CA names the setting and file. For an
+   unreadable journal check the path, file type, schema and updater version.
    Alternatively use `status -journal /var/lib/vpn-node/update-journal/journal.db` (file, not directory; do not combine with `-config`). Inspect `candidate_health`, `candidate_health_json`, `health`, `journal_stage`, `recovery_required`, `last_result_state` and `last_rejection`. The snapshot is local durable evidence, not central completion. Restoration of a healthy binary alone does not prove member forwarding resumed; recheck publication, lease and serving checks.
 3. **Result validation, failed-result cause, rollback recovery without stored health (`#192`), and conflict bounds (`#140`, `#192`, `internal/fleetupdate/results.go`, `node/updater/engine.go`, `docs/updates/node-updater.md`):** Every `failed` result requires a non-null `error_code` regardless of stage (omitting the required `error_code` property returns `422 VALIDATION_FAILED` before the result transaction, without a receipt; an otherwise valid, job-bound `failed` result with `error_code: null` returns `422 VALIDATION_FAILED` with a rejection receipt; either rejection leaves the job and target projection as they were). A valid pre-health failure (`claim` through `start`) can carry `health: null` with a non-null `error_code`. Acceptance changes the job to `failed` with `needs_attention: true` only when the job is nonterminal and its state can advance to the reported state. A result can be accepted as history; an older nonterminal job may still advance its own ledger, but historical acceptance does not update the current node observation. On the node, `toRecovery` adds `blankHealth` only when no health was passed in, the error stage is `api.UpdateStageRollback`, and `txnHasHealth` finds no stored transaction health. `blankHealth` sets `processes`, `internet_only`, `dns_policy` and `tunnel_probe` to `failed`; `identity_and_state` comes from `checkPersistent(view)` and can be `passed`. `api.UpdateHealth` contains these five statuses and has no detail field. An existing health profile is retained; a pre-health recovery such as `migrate` does not receive this rollback fallback. For conflicting replays (`409 ACK_CONFLICT` when a known `result_id` arrives with different payload bytes), central writes the `update_result_conflicts` row and the `update_result.conflict` audit event once per `(result_id, conflicting_hash)` in a single transaction; replaying an already-recorded conflicting hash returns `409 ACK_CONFLICT` with no new row or audit ([central lifecycle](../updates/central-lifecycle.md#terminal-evidence-and-receipts-d-062)). Do not rewrite journal payloads or result IDs manually.
 4. **Updater delivery states:** The updater retains 409 as `conflict` and other permanent 4xx (except 429) as `rejected`, stops resending those rows, and allows later results through. `last_rejection` contains bounded HTTP/API/local codes. Transport failures, 5xx and 429 remain pending; 429 honors `Retry-After` across restarts. After correcting connectivity, `fvpn-updater flush -config /etc/vpn-node/updater.json` can send pending results; successful flush alone does not mean every result was accepted.
@@ -882,6 +1095,21 @@ curl -fsS -X POST "https://vpn.example.com:8443/api/v1/admin/update-batches/${BA
 ## 5. Threat Feeds, Resolver Document Publication, and `dns.feed.refresh_failed` Runbook (`§12`, `D-054`, `D-056`, `D-058c`, `D-058d`, `D-061`, `docs/dns/PUBLISH.md`, `docs/dns/FEEDS.md`, `docs/node/README.md`)
 
 ### 5.1 How Threat Feeds and Resolver Documents Are Published and Delivered
+
+In **Web & DNS Policy**, use **Check a domain against the active DNS profile**.
+The check uses the rule set revisions and feeds that profile references.
+An unreadable revision leaves the result unknown. After publishing a rule
+set, activate a profile revision that references it and check each node’s
+applied state.
+
+Distinguish **No refresh status reported yet**
+from **No verified copy yet**. The former leaves failure counts unknown.
+Check the source, license, approval period and last refresh. A policy with
+no active revision still needs activation. The worker’s `-check-connections`
+fetches each active source once using `feed_max_removal_percent` from
+`dns_config_file` without storing the result. The `threat feed <feed_code>`
+line shows the result without the URL. Failed refreshes leave the last
+good list in place. A profile with no good copy for a required feed waits.
 
 Threat-feed `attribution: null` (or omission) is accepted. A non-null blank or whitespace-only note is rejected in source validation, policy validation (`/payload/attribution`, `schema_invalid`) and before worker fetch; null does not bypass source URL, host, port or size checks. See [contract conventions](../contracts/README.md) and `internal/dnspolicy/sources.go`.
 
@@ -933,6 +1161,24 @@ ORDER BY r.last_attempt_at DESC NULLS LAST;
 The `fvpn-usage-admin` CLI operates directly against PostgreSQL and the central signing vault (`/var/lib/fvpn/staging-authority/vault`) and records an append-only `audit_events` row for every mutation.
 
 ### 6.1 Freezing and Recovering the Usage Ledger (`freeze`, `begin-recovery`, `complete-recovery`)
+
+`fvpn-usage-admin` reports database refusals with SQLSTATE and the next
+action without exposing the database address. Check `fvpn_recovery` and
+`fvpn-migrate grants` for `42501` or the primary for `25006`. After a lost connection,
+repeat reads. If a commit may have succeeded, check `recovery-status`
+for a freeze or recovery change and the worker hold after a freeze.
+Even after a lock refusal, before retrying `hold-worker` or `release-worker`
+check `held`, `reason`, `changed_by` and `updated_at` in `worker_hold`.
+Have an authorized operator using `fvpn_worker` compare the owner and time
+with `worker.hold` and `worker.release` in `audit_events`. Leave newer holds
+in place. In [restore step 3.2](restore-drill.md#phase-3-rotate-ledger_epoch-and-start-central-services-173-steps-26),
+confirm the hold belongs to this restore before replacing its reason
+or releasing it. Before repeating
+`rebuild-projection`, find the [queued event](../usage/WIRING.md#4-operator-cli--admin-operations-internalusagecmdfvpn-usage-admin) and run
+`projection-rebuild-status --event-id` with its ID. Check `drill-down`
+for the member and month before another `adjust`. A failed hold read may follow a successful
+freeze. If a later wait fails, `rebuild-projection --wait` names the event
+already queued.
 
 Use this sequence whenever central PostgreSQL is restored from backup or when investigating a ledger anomaly (see [`restore-drill.md`](restore-drill.md) for full `AT30` details). After a restore, keep `fvpn-control` and `fvpn-worker` stopped through `freeze` and `begin-recovery`, start control alone, and start the worker only after the recorded withdrawals are re-applied ([restore steps 2.3 to 3.2](restore-drill.md#phase-3-rotate-ledger_epoch-and-start-central-services-173-steps-26)). While the ledger is not `normal`, the worker claims only its recovery types and publication withdrawals ([durable worker jobs](../control/WORKER.md#usage-ledger-recovery-mode)):
 
@@ -991,6 +1237,13 @@ Portal follow-up 16 (#255) supplies `/admin/devices` with authorization-unconfir
 
 ### 6.2 Inspecting Member Usage Breakdown & Recording Adjustments (`drill-down`, `adjust`)
 
+Each upload and download adjustment must be between `-9007199254740991`
+and `9007199254740991` bytes. An out-of-range value stops the command
+before any write. If the commit reply is lost, check `drill-down` for the
+member and month before adjusting again. For a worker hold or rebuild,
+follow the [read-back steps](../usage/WIRING.md#4-operator-cli--admin-operations-internalusagecmdfvpn-usage-admin)
+before taking further action.
+
 Raw `usage_events` and `usage_samples` are immutable (`F-02`). If a member requires a usage credit or correction, record an explicit signed adjustment in `usage_adjustments` (`§10.9`):
 
 `[Verified on dev/test stack]`
@@ -1018,6 +1271,27 @@ Raw `usage_events` and `usage_samples` are immutable (`F-02`). If a member requi
 
 ### 7.1 Suspending and Reactivating a Member (`PATCH /api/v1/admin/members/{member_id}`)
 
+In **Members**, search by name, email address or member ID. Search reads
+across pages within the selected state. Control filters by effective
+entitlement before limiting each page. Narrow the filter if the search
+stops early. The list and member page show the applied fair-use tier.
+**No tier applied** covers shadow mode or a first evaluation still pending.
+**Normal** is tier 0. Higher tiers appear as **Adjusted, tier {index}**.
+
+Check **Access and service dates** for the plan, grace end, cancellation
+and last access calculation. Review the month’s total and completeness.
+Under **Payment provider subscription** compare the provider status with
+**Matches the provider**, **Not checked yet** or **Mismatch found**.
+Check **Registered devices** for the affected devices. If the group list
+on the member page is incomplete, enter the exact **Group code** and
+choose **Find group**.
+
+Choose **Suspend** or **Resume** on the row, or use
+**Suspend or resume service** on the member page. Check who suspended service, when and why.
+Only the applicable action appears. Give a reason. A later payment cannot
+lift a suspension. Closed accounts show the close time and omit settings,
+suspension and new grants. Existing grants can still be withdrawn.
+
 Suspending a member (`"admin_suspended": true`) requests withdrawal of member forwarding across all exit nodes and withdraws access from all of the member's NetBird peers via an asynchronous `member.suspend` operation (`AT04`, `docs/members/README.md`). Payment webhooks never auto-unsuspend an admin-suspended member (`§9.3`).
 
 `[Verified on dev/test stack]`
@@ -1037,7 +1311,9 @@ curl -fsS -X PATCH "https://vpn.example.com:8443/api/v1/admin/members/${MEMBER_I
 ```
 To reactivate, send `"admin_suspended": false` and `"suspension_reason": ""` with the new `If-Match` ETag (`member.unsuspend` operation).
 
-Plan downgrades keep the oldest authorizations (`authorized_at`, then device ID); excess devices become `pending` and are withdrawn. Loss of entitlement withdraws access; restoration readmits only previously authorized, non-revoked devices with verified mappings within the current quota. Removed exit groups trigger policy withdrawal on previously serving nodes too. Inspect `device.authorize` denial audits: the `recordDiscoveryDenial` path audits **once per decision transition**. `identity_binding.rejected` is separately deduplicated through `noteDiscoveryDecision`. Discovery uses `recordDiscoveryDenial` for an unverified identity. For a verified identity, `relaxDiscoveryDecision` updates a previously stored decision, if any; `ObserveAndAuthorize` can then reach `AuthorizeDevice`, whose error path uses ordinary `recordDenial` without deduplication. A mapped peer that stays ineligible can therefore add a denial on every discovery pass. A `device.authorize` denial uses the peer's existing device row when present, otherwise a known member; `fleet_config:00000000-0000-0000-0000-000000000001` (`fleet_config`) is the fallback when neither is known, never to an invented member. Likewise (`#205`, `#208`), operations are never marked `failed` because two worker goroutines handled the same member concurrently (`SyncDevice` and `SyncMember` use non-blocking `pg_try_advisory_lock` in namespace `120` and return `db.ErrLeaseLost` / `entitlement.ErrConflict` for retry without calling `failOperations`; see §2.1 above). See [members operations](../members/README.md#quota-withdrawals-and-finite-binding-history).
+Plan downgrades keep the oldest authorizations (`authorized_at`, then device ID); excess devices become `pending` and are withdrawn. Loss of entitlement withdraws access; restoration readmits only previously authorized, non-revoked devices with verified mappings within the current quota. Removed exit groups trigger policy withdrawal on previously serving nodes too. Discovery saves verified connections for known devices before trying to admit new peers. A failed admission can be retried. Discovery records a device authorization denial only when the decision changes, including when the denial reason changes. Every explicit authorization attempt by an administrator is audited. This also applies to mapped peers that remain ineligible. **Do not read the absence of repeated denials as stalled discovery.** A successful admission clears the stored denial in the same transaction. `identity_binding.rejected` is separately deduplicated through `noteDiscoveryDecision`. A `device.authorize` denial uses the peer's existing device row when present, otherwise a known member; `fleet_config:00000000-0000-0000-0000-000000000001` (`fleet_config`) is the fallback when neither is known, never to an invented member. Likewise (`#205`, `#208`), operations are never marked `failed` because two worker goroutines handled the same member concurrently (`SyncDevice` and `SyncMember` use non-blocking `pg_try_advisory_lock` in namespace `120` and return `db.ErrLeaseLost` / `entitlement.ErrConflict` for retry without calling `failOperations`; see §2.1 above). See [members operations](../members/README.md#quota-withdrawals-and-finite-binding-history).
+
+系統自動探索裝置時，只有在授權判定結果變更（包括拒絕原因變更）時，才會寫入拒絕授權的稽核紀錄。管理員每次主動嘗試授權，都會留下稽核紀錄。
 
 - **`D-076`, `D-077`, and `D-081` — A Restored Older Device Authorization Never Re-Grants By Itself (`#227`, `#238`, `#242`, `#244`, `SECOPS-18`, `db/migrations/00188_device_authorization_fences.sql`, `internal/devices/worker.go`, `internal/devices/service.go`, `internal/members/httpadapter/handlers.go`, [`docs/members/README.md`](../members/README.md#restored-authorization-does-not-re-grant-d-076))**:
   After a ledger restore, `SyncDevice` fences any device whose authorization central cannot confirm (when `member_devices.status = 'authorized'`, `device_authorization_observations.observed_authorized = true`, and preflight `ObservePeer` reports the peer withdrawn from the expected paid group in NetBird, confirmed by a second `ObservePeer` in the same sync pass, with no newer `member.device_revoke` operation or `device.revoke` audit event): the peer stays withdrawn (`allow=false`, `Adapter.SetAuthorization` is called with that value and an empty group list), the member read-back (`GET /api/v1/member/devices`) shows `pending` and `MemberDevice.authorization_unconfirmed: true` (`#238`, `#244`, always emitted as a boolean on `main`, where `true` means fenced in `device_authorization_fences` and `false` otherwise; absent on a server that does not project the field yet), one audit `device.authorization.external_withdrawal` records successful creation of the protective fence, not an authorization denial (`resource = "member_device:<device_id>"`, `actor = system`, `result = "succeeded"`; `changes.after` contains `member_id`, `peer_id`, `observed_groups` and `reason: "external_withdrawal"`), the durable mark is a row in `device_authorization_fences` (`db/migrations/00188_device_authorization_fences.sql`, columns `device_id`, `fenced_at`, `observed_group_ids`, joined to `member_devices` on `id = device_id` for `member_id`, `peer_id`, and `status`, while the reason is recorded in the `device.authorization.external_withdrawal` audit event and the worker log line `device authorization unconfirmed during ledger restore`), and `fvpn_device_restore_fence_decisions_total` counts the decisions on the worker registry. Entitlement restoration does not clear a fence; only an explicit re-authorization (`AuthorizeDevice`, operation kind `member.device_authorize`, actor `system` or `admin`, new idempotency key) or a revoke does (`RevokeDevice` / `member.device_revoke`, through `deleteAuthorizationFence`). On `main` (`#238`, `#244`, `D-077`, `D-081`):
@@ -1048,6 +1324,13 @@ Plan downgrades keep the oldest authorizations (`authorized_at`, then device ID)
   *(As [`docs/members/README.md`](../members/README.md#restored-authorization-does-not-re-grant-d-076) adds: "A restored `member_devices.status=authorized` row and `device_authorization_observations.observed_authorized=true` do not re-grant. The peer stays withdrawn until `AuthorizeDevice` (`member.device_authorize`, `system` or `admin`, new idempotency key) deletes `device_authorization_fences`. Do not delete that table in the restore transaction.")*
 
 ### 7.2 Issuing Finite Entitlement Grants (`POST /api/v1/admin/members/{member_id}/grants`)
+
+Choose **Give access** on the member row or **Give access for a limited time**
+on the member page. Supply a UTC end time and reason. If the member
+has no plan, both forms require **Plan revision for this grant**. Use
+**Load more plans** if needed. The API example below assumes an existing
+plan. Otherwise supply `plan_revision_id` too. A grant for a
+suspended member counts only after resumption while the grant is valid.
 
 Manual entitlement grants (`GrantCreateRequest`) require a `source` (`admin_grant`, `compensation`, `trial`, or `migration`), a `reason`, and a finite `[valid_from, valid_until)` interval bounded by `members.json:grant_max_seconds` (`F-05` rejects unbounded grants):
 
@@ -1149,9 +1432,21 @@ runuser -u fvpn -- /usr/local/bin/fvpn-fup-admin -config /etc/fvpn/control.json 
 
 `-actor` is an id that the `admins` command lists. Each change writes an audit event with that administrator as the actor and recomputes the member at once. The override ends by itself at its `valid_until`, and `revoke` ends it early. If the recompute fails after the change is recorded, the command exits non-zero with the change in place; run `recompute` for the member once the cause is fixed. In `shadow` mode the override is recorded and audited, but nodes do not shape by it.
 
+If no `fair_use` policy is active, `recompute` changes nothing. A recorded
+`set` or `revoke` stands even when recomputation exits 1. Activate a policy
+in **Plans & Fair Use**, then run `recompute`. If a connection failed
+during `set` or `revoke`, run `list` before trying again. Reads and
+`recompute` are safe to repeat.
+
 ### 7.5 Closing a Member Account (`fvpn-member-admin`, `§9.2`)
 
 `fvpn-member-admin` (#609) shows a member account and closes it through the service's admin-only close. It reads control's configuration and runs as the `fvpn_control` role ([members README](../members/README.md#closing-an-account-fvpn-member-admin)):
+
+Both member and fair-use commands explain database failures without
+printing the connection address. Check `fvpn-migrate grants` for `42501`,
+`fvpn-migrate status` for `42P01`, `42703` or `42883`, and the primary for
+`25006`. A lock wait, timeout, collision or lost session is identified.
+After a lost connection, `show` and `close` can be run again.
 
 ```bash
 runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.json show -member "${MEMBER_ID}"
@@ -1329,8 +1624,8 @@ transport sub-cases and AT31 bounded relay pass, while full AT29 / AT31 stay
 blocked on the guest-clock/manual-withdrawal rows and candidate hardware /
 60-peer mixed relay. See the [dated acceptance snapshot](../ops/README.md#follow-up-16-acceptance-snapshot-2026-10-31-edt).
 
-Lane protocol: before a suite starts a stack or database, check
-`pgrep -af 'gates.sh|mk/at-'` and wait while two or more other suites are active.
-The competing-suite hold applies only to those suites; read-only
-`git diff --check` needs no wait. Use unique disk scratch under `.agent/tmp`
-for TMPDIR/GOTMPDIR and clean it without shell cleanup traps.
+The foreground network lab reserves its prefix before building, tags images
+per run and removes only the container it started. Two runs can hold slots at
+once. `FVPN_LAB_SLOT_WAIT_SECONDS` sets the wait from 0 to 300 seconds
+(default 300). Use unique disk scratch under `.agent/tmp` for TMPDIR/GOTMPDIR
+and clean it without shell cleanup traps.

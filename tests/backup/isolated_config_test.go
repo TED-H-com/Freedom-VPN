@@ -111,3 +111,36 @@ esac
 		})
 	}
 }
+
+func TestAT30_IsolatedRestoreRequiresRestoredDataAndReadOnlyRepository(t *testing.T) {
+	dir := t.TempDir()
+	mounts := filepath.Join(dir, "mountinfo")
+	for _, tc := range []struct {
+		name, repo, data, settings string
+		pass                       bool
+	}{
+		{"primary", "rw", "rw", "", false},
+		{"wrong-data", "ro", "rw", "", false},
+		{"missing-mount", "ro", "", "restore_command = 'test'", false},
+		{"writable-repository", "rw", "rw", "restore_command = 'test'", false},
+		{"drill", "ro", "rw", "restore_command = 'test'", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := "1 0 0:1 / /var/lib/pgbackrest " + tc.repo + ",relatime - ext4 disk rw\n"
+			if tc.data != "" {
+				body += "2 0 0:2 / " + dir + " " + tc.data + ",relatime - ext4 disk rw\n"
+			}
+			if err := os.WriteFile(mounts, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "postgresql.auto.conf"), []byte(tc.settings), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "-c", `source ../../deploy/backup/postgres/fvpn-postgres-entrypoint.sh; check_isolated_storage "$1" "$2"`, "_", dir, mounts)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != tc.pass || !strings.Contains(string(out), "FVPN_PG_ISOLATED_RESTORE=1") {
+				t.Fatalf("unexpected restore decision: %v %s", err, out)
+			}
+		})
+	}
+}

@@ -110,8 +110,7 @@ func (s *Service) Retry(ctx context.Context, c releases.Command, batch uuid.UUID
 			if e = tx.QueryRow(ctx, `SELECT error_code FROM update_jobs WHERE id=$1`, j.id).Scan(&code); e != nil {
 				return e
 			}
-			allowed := retryable(j.state, code) && j.attempt < 1000 && n.lifecycle != "revoked" && n.lifecycle != "retired" && n.job != nil && *n.job == j.id && equalID(n.incarnation, j.incarnation) && n.generation == j.generation
-			if !allowed {
+			if !retryable(p.state, n, j, code) {
 				if r.TargetIds != nil {
 					return apierr.New(apierr.StateConflict, "Selected target is not retryable or has newer work")
 				}

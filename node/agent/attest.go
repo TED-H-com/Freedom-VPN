@@ -159,6 +159,9 @@ func (e *Engine) answerHealth(ctx context.Context) {
 		Published:      d.Publication,
 		Checks:         checks,
 	}
+	if ch.Probe != nil {
+		e.attestTraversal(ctx, ch, &att)
+	}
 	sig := healthSignature(att)
 	if e.healthNonce == att.Nonce && e.healthSig == sig && attestFileOK(e.cfg.JournalDir) {
 		return
@@ -220,6 +223,9 @@ func attestChecks(d Decision, probe ProbeResult, omitted bool) (healthattest.Che
 	if !okI || !okD || !okT || !internet.Valid() || !dns.Valid() || !tunnel.Valid() {
 		return healthattest.Checks{}, false
 	}
+	// Keep the previous updater's wire vocabulary. Without an issued
+	// probe these reasons describe overlay liveness only. attestTraversal
+	// separately requires endpoint counters for an issued probe.
 	reason := tunnelReason(tunnel, probe.Detail)
 	if omitted {
 		// The shared attestation vocabulary already has this fixed token.
@@ -259,7 +265,7 @@ func tunnelReason(st api.HealthCheckStatus, detail string) string {
 	if st == api.HealthCheckStatusNotRun {
 		return "probe not run"
 	}
-	if detailToken(detail) {
+	if detail != healthattest.OverlayOnly && detailToken(detail) {
 		return detail
 	}
 	if st == api.HealthCheckStatusPassed {

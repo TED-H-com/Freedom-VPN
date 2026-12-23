@@ -6,15 +6,19 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"debug/buildinfo"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +46,11 @@ var (
 func TestMain(m *testing.M) { os.Exit(runSuite(m)) }
 
 func runSuite(m *testing.M) int {
+	// A compile-only run must not build or clean up privileged fixtures.
+	flag.Parse()
+	if flag.Lookup("test.run").Value.String() == "^$" {
+		return m.Run()
+	}
 	wd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -190,7 +199,7 @@ func runCmd(t *testing.T, d time.Duration, name string, args ...string) (string,
 	cmd := exec.CommandContext(ctx, name, args...)
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		t.Fatalf("%s timed out: %s", name, out)
+		t.Fatalf("%s timed out", name)
 	}
 	if err == nil {
 		return string(out), 0
@@ -199,7 +208,7 @@ func runCmd(t *testing.T, d time.Duration, name string, args ...string) (string,
 	if errors.As(err, &ee) {
 		return string(out), ee.ExitCode()
 	}
-	t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+	t.Fatalf("%s: %v", name, err)
 	return "", 1
 }
 
@@ -212,7 +221,11 @@ func mustExec(t *testing.T, c string, args ...string) string {
 	t.Helper()
 	out, code := dexec(t, c, args...)
 	if code != 0 {
-		t.Fatalf("exec %v -> %d\n%s", args, code, out)
+		// stdout may be a partial journal, identity file or CLI response.
+		if len(args) > 2 && args[0] == "/usr/local/bin/fvpn-w5-control" {
+			args = args[:2]
+		}
+		t.Fatalf("exec %v -> %d", args, code)
 	}
 	return out
 }
@@ -237,7 +250,7 @@ func waitSystemd(t *testing.T, name string, d time.Duration) bool {
 
 func startSystemd(t *testing.T, name string) {
 	t.Helper()
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
+	cleanupSystemd(t, name)
 	var last string
 	// A privileged systemd PID 1 occasionally exits in the first instant
 	// when the host cgroup is busy. Retry that start; do not treat it as
@@ -268,9 +281,8 @@ func startSystemd(t *testing.T, name string) {
 			time.Sleep(time.Second)
 		}
 	}
-	logs, _ := runCmd(t, 20*time.Second, "docker", "logs", name)
-	state, _ := runCmd(t, 20*time.Second, "docker", "inspect", "--format", "{{json .State}}", name)
-	t.Fatalf("systemd did not come up (%q)\n%s\n%s", last, state, logs)
+	state, _ := runCmd(t, 20*time.Second, "docker", "inspect", "--format", "{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}", name)
+	t.Fatalf("systemd did not come up (%q)\n%s", last, state)
 }
 
 func startSleep(t *testing.T, name string) {
@@ -320,9 +332,8 @@ func writeStdin(t *testing.T, c, path, body string, mode string) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", c, "sh", "-c", `umask 077; cat > "$1" && chmod "$2" "$1"`, "sh", path, mode)
 	cmd.Stdin = strings.NewReader(body)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("write %s: %v\n%s", path, err, out)
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("write %s: %v", path, err)
 	}
 }
 
@@ -366,9 +377,34 @@ func installArgs(rel crel, url, ca, bundle, token string, extra ...string) []str
 	return append(args, extra...)
 }
 
+// The probe uses a fresh fvw name. Compare both name and interface
+// index so an occupied probe name must also survive the attempt.
+func probeInterfaces(t *testing.T, c string) map[string]int {
+	t.Helper()
+	raw := mustExec(t, c, "ip", "-j", "link", "show")
+	var links []struct {
+		Name  string `json:"ifname"`
+		Index int    `json:"ifindex"`
+	}
+	if err := json.Unmarshal([]byte(raw), &links); err != nil || len(links) == 0 {
+		t.Fatalf("cannot read interface inventory: %v", err)
+	}
+	probes := map[string]int{}
+	for _, link := range links {
+		if strings.HasPrefix(link.Name, "fvw") {
+			probes[link.Name] = link.Index
+		}
+	}
+	return probes
+}
+
 func doInstall(t *testing.T, c string, rel crel, url, ca, bundle, token string, extra ...string) (installer.Result, string, int) {
 	t.Helper()
+	before := probeInterfaces(t, c)
 	out, code := dexec(t, c, installArgs(rel, url, ca, bundle, token, extra...)...)
+	if after := probeInterfaces(t, c); !maps.Equal(before, after) {
+		t.Fatalf("WireGuard probe inventory changed on install exit %d: before %v, after %v", code, before, after)
+	}
 	var res installer.Result
 	if i := strings.Index(out, "{"); i >= 0 {
 		_ = decodeJSON(out[i:], &res)
@@ -381,21 +417,24 @@ func sha(t *testing.T, c, path string) string {
 	out := mustExec(t, c, "sha256sum", path)
 	f := strings.Fields(out)
 	if len(f) == 0 {
-		t.Fatalf("hash %s: %s", path, out)
+		t.Fatalf("missing digest for %s", path)
 	}
 	return f[0]
 }
 
-func incarnation(t *testing.T, c string) string {
+type nodeIdentity struct {
+	Node string `json:"node_id"`
+	Inc  string `json:"node_incarnation_id"`
+}
+
+func readIdentity(t *testing.T, c string) nodeIdentity {
 	t.Helper()
 	raw := mustExec(t, c, "cat", "/var/lib/vpn-node/identity/node.json")
-	var n struct {
-		Inc string `json:"node_incarnation_id"`
+	var n nodeIdentity
+	if err := json.Unmarshal([]byte(raw), &n); err != nil || n.Node == "" || n.Inc == "" {
+		t.Fatal("invalid node identity")
 	}
-	if err := json.Unmarshal([]byte(raw), &n); err != nil || n.Inc == "" {
-		t.Fatalf("node.json %s: %v", raw, err)
-	}
-	return n.Inc
+	return n
 }
 
 func seedForeign(t *testing.T, c string) (defRoute, resolv string) {
@@ -435,10 +474,10 @@ func TestMissingTool(t *testing.T) {
 	mustExec(t, name, "mv", "/usr/sbin/nft", "/usr/sbin/nft.aside")
 	_, out, code := doInstall(t, name, relIn("1", rel1.ReleaseID), url, ca, bundle, "/no/token")
 	if code != installer.ExitDependency {
-		t.Fatalf("exit %d\n%s", code, out)
+		t.Fatalf("exit %d\n%s", code, installerDiagnostic(out))
 	}
 	if !strings.Contains(out, "DEPENDENCY_UNAVAILABLE") || !strings.Contains(out, "nft") {
-		t.Fatalf("stderr %s", out)
+		t.Fatalf("stderr %s", installerDiagnostic(out))
 	}
 	if _, code := dexec(t, name, "test", "-e", "/var/lib/vpn-node"); code == 0 {
 		t.Fatal("journal directory was created before the tool check")
@@ -451,7 +490,7 @@ func TestTokenArgvRefused(t *testing.T) {
 	copyIn(t, name, filepath.Join(binDir, "fvpn-node-install"), "/usr/local/bin/fvpn-node-install")
 	out, code := dexec(t, name, "/usr/local/bin/fvpn-node-install", "install", "--token", "not-a-file")
 	if code != installer.ExitUsage || !strings.Contains(out, "token") {
-		t.Fatalf("exit %d\n%s", code, out)
+		t.Fatalf("exit %d\n%s", code, installerDiagnostic(out))
 	}
 }
 
@@ -466,10 +505,10 @@ func TestFaultRollback(t *testing.T) {
 		url, ca, bundle, "/run/w5-token",
 		"--fault-after", "directories")
 	if code != installer.ExitFailed || res.Status != "" && !strings.Contains(out, "rolled_back") {
-		t.Fatalf("exit %d status %s\n%s", code, res.Status, out)
+		t.Fatalf("exit %d status %s\n%s", code, res.Status, installerDiagnostic(out))
 	}
 	if !strings.Contains(out, "rolled_back") {
-		t.Fatalf("output %s", out)
+		t.Fatalf("output %s", installerDiagnostic(out))
 	}
 	for _, p := range []string{"/opt/vpn-node", "/etc/vpn-node", "/var/lib/vpn-node/identity"} {
 		if _, code := dexec(t, name, "test", "-e", p); code == 0 {
@@ -478,7 +517,7 @@ func TestFaultRollback(t *testing.T) {
 	}
 	raw := mustExec(t, name, "cat", "/var/lib/vpn-node/install/journal.json")
 	if !strings.Contains(raw, `"rolled_back"`) {
-		t.Fatalf("journal %s", raw)
+		t.Fatalf("journal %s", installerDiagnostic(raw))
 	}
 	if strings.Contains(raw, "flush ruleset") {
 		t.Fatal("journal records a ruleset flush")
@@ -487,9 +526,6 @@ func TestFaultRollback(t *testing.T) {
 		t.Fatal("rollback left inet fvpn_install")
 	}
 	assertForeign(t, name, defRoute, resolv)
-	if _, code := dexec(t, name, "ip", "link", "show", "fvwprobe"); code == 0 {
-		t.Fatal("wireguard probe interface remains")
-	}
 }
 
 func TestInstallLifecycle(t *testing.T) {
@@ -501,7 +537,7 @@ func TestInstallLifecycle(t *testing.T) {
 	writeStdin(t, name, "/run/w5-token", token1+"\n", "0600")
 	res, out, code := doInstall(t, name, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
 	if code != 0 || res.Status != "installed" {
-		t.Fatalf("install %d %+v\n%s", code, res, out)
+		t.Fatalf("install %d\n%s", code, installerDiagnostic(out))
 	}
 	if _, code := dexec(t, name, "test", "!", "-e", "/run/w5-token"); code != 0 {
 		t.Fatal("token file was not consumed")
@@ -511,9 +547,9 @@ func TestInstallLifecycle(t *testing.T) {
 	key1 := sha(t, name, "/var/lib/vpn-node/identity/key.pem")
 	cert1 := sha(t, name, "/var/lib/vpn-node/identity/cert.pem")
 	node1 := sha(t, name, "/var/lib/vpn-node/identity/node.json")
-	inc1 := incarnation(t, name)
+	first := readIdentity(t, name)
 	check := mustCheck(t, name, 0)
-	if check.Status != "healthy" || !check.Identity.Present || check.Identity.IncarnationID != inc1 || !check.UsageStore {
+	if check.Status != "healthy" || !check.Identity.Present || check.Identity.IncarnationID != first.Inc || check.Identity.NodeID != first.Node || !check.UsageStore {
 		t.Fatalf("check %+v", check)
 	}
 	if check.ReleaseID != rel1.ReleaseID || check.ManifestSHA256 == "" {
@@ -538,7 +574,7 @@ func TestInstallLifecycle(t *testing.T) {
 	usage1 := sha(t, name, "/var/lib/vpn-node/state/usage.db")
 	res, out, code = doInstall(t, name, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
 	if code != 0 || res.Status != "already_current" {
-		t.Fatalf("re-run %d %+v\n%s", code, res, out)
+		t.Fatalf("re-run %d\n%s", code, installerDiagnostic(out))
 	}
 	if sha(t, name, "/var/lib/vpn-node/identity/key.pem") != key1 ||
 		sha(t, name, "/var/lib/vpn-node/identity/cert.pem") != cert1 ||
@@ -556,7 +592,7 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 	res, out, code = doInstall(t, name, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
 	if code != 0 || res.Status != "repaired" {
-		t.Fatalf("repair %d %+v\n%s", code, res, out)
+		t.Fatalf("repair %d\n%s", code, installerDiagnostic(out))
 	}
 	if sha(t, name, "/var/lib/vpn-node/identity/key.pem") != key1 {
 		t.Fatal("repair changed identity")
@@ -569,24 +605,21 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatalf("identity mode %s", mode)
 	}
 	mustExec(t, name, "systemctl", "stop", "fvpn-agent")
-	usageBefore := sha(t, name, "/var/lib/vpn-node/state/usage.db")
+	assertUsageRetained := observeReenrollment(t, name, first)
 	writeStdin(t, name, "/run/w5-token2", token2+"\n", "0600")
 	reenrollOut, reenrollCode := dexec(t, name, "/usr/local/bin/fvpn-node-install", "reenroll", "--json", "--token-file", "/run/w5-token2")
 	if reenrollCode != 0 || !strings.Contains(reenrollOut, `"status": "reenrolled"`) {
-		t.Fatalf("reenroll %d\n%s", reenrollCode, reenrollOut)
+		t.Fatalf("reenroll %d\n%s", reenrollCode, installerDiagnostic(reenrollOut))
 	}
 	var reenrolled installer.Result
 	if err := decodeJSON(reenrollOut, &reenrolled); err != nil {
 		t.Fatal(err)
 	}
 	assertBaseline(t, reenrolled.Baseline, reenrollOut)
-	inc2 := incarnation(t, name)
-	if inc2 == inc1 || sha(t, name, "/var/lib/vpn-node/identity/key.pem") == key1 {
+	if sha(t, name, "/var/lib/vpn-node/identity/key.pem") == key1 {
 		t.Fatal("reenroll did not replace the identity")
 	}
-	if sha(t, name, "/var/lib/vpn-node/state/usage.db") != usageBefore {
-		t.Fatal("reenroll changed the usage store")
-	}
+	assertUsageRetained(reenrolled.IncarnationID)
 	retired := strings.TrimSpace(mustExec(t, name, "sh", "-c", "stat -c %a /var/lib/vpn-node/identity.retired/*/"))
 	if !strings.Contains(retired, "700") {
 		t.Fatalf("retired mode %s", retired)
@@ -596,7 +629,7 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 	rmOut, rmCode := dexec(t, name, "/usr/local/bin/fvpn-node-install", "remove", "--json")
 	if rmCode != 0 || !strings.Contains(rmOut, "identity, usage store and update journal kept") {
-		t.Fatalf("remove %d\n%s", rmCode, rmOut)
+		t.Fatalf("remove %d\n%s", rmCode, installerDiagnostic(rmOut))
 	}
 	if _, code := dexec(t, name, "test", "-f", "/var/lib/vpn-node/identity/key.pem"); code != 0 {
 		t.Fatal("remove deleted identity")
@@ -634,11 +667,11 @@ func TestRemovePurge(t *testing.T) {
 	writeStdin(t, name, "/run/w5-token", token1+"\n", "0600")
 	res, out, code := doInstall(t, name, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
 	if code != 0 || res.Status != "installed" {
-		t.Fatalf("install %d %+v\n%s", code, res, out)
+		t.Fatalf("install %d\n%s", code, installerDiagnostic(out))
 	}
 	rmOut, rmCode := dexec(t, name, "/usr/local/bin/fvpn-node-install", "remove", "--purge", "--json")
 	if rmCode != 0 || !strings.Contains(rmOut, "purge:") {
-		t.Fatalf("purge %d\n%s", rmCode, rmOut)
+		t.Fatalf("purge %d\n%s", rmCode, installerDiagnostic(rmOut))
 	}
 	assertMarkerRemoved(t, name)
 	for _, p := range []string{"/var/lib/vpn-node/identity", "/var/lib/vpn-node/state/usage.db", "/var/lib/vpn-node/update-journal", "/opt/vpn-node"} {
@@ -656,7 +689,7 @@ func TestImagePrepareTwoBoots(t *testing.T) {
 	writeStdin(t, src, "/run/w5-token", token1+"\n", "0600")
 	res, out, code := doInstall(t, src, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
 	if code != 0 || res.Status != "installed" {
-		t.Fatalf("install %d %+v\n%s", code, res, out)
+		t.Fatalf("install %d\n%s", code, installerDiagnostic(out))
 	}
 	assertBaseline(t, res.Baseline, out)
 	seed := seededStatus(t, src, rel1.ReleaseID)
@@ -665,14 +698,14 @@ func TestImagePrepareTwoBoots(t *testing.T) {
 	writeStdin(t, src, "/var/lib/netbird/private.key", "test-netbird-key\n", "0600")
 	refuse, rcode := dexec(t, src, "/usr/local/bin/fvpn-node-install", "image-prepare")
 	if rcode != installer.ExitFailed || !strings.Contains(refuse, "identity_present") {
-		t.Fatalf("image-prepare without flag %d\n%s", rcode, refuse)
+		t.Fatalf("image-prepare without flag %d\n%s", rcode, installerDiagnostic(refuse))
 	}
 	if _, code := dexec(t, src, "test", "-f", "/var/lib/vpn-node/identity/key.pem"); code != 0 {
 		t.Fatal("refused image-prepare deleted the key")
 	}
 	prep, pcode := dexec(t, src, "/usr/local/bin/fvpn-node-install", "image-prepare", "--i-am-building-an-image", "--json")
 	if pcode != 0 || !strings.Contains(prep, `"status": "prepared"`) {
-		t.Fatalf("image-prepare %d\n%s", pcode, prep)
+		t.Fatalf("image-prepare %d\n%s", pcode, installerDiagnostic(prep))
 	}
 	for _, p := range []string{
 		"/var/lib/vpn-node/identity/key.pem",
@@ -709,10 +742,10 @@ func TestImagePrepareTwoBoots(t *testing.T) {
 	}
 	t.Log("seeded image -> two firstboot services: distinct incarnations/keys/machine IDs; original seed evidence preserved; check healthy")
 	if a.key == b.key || a.inc == b.inc || a.machine == b.machine {
-		t.Fatalf("clones are not distinct\n%+v\n%+v", a, b)
+		t.Fatalf("clones share key=%t incarnation=%t machine-id=%t", a.key == b.key, a.inc == b.inc, a.machine == b.machine)
 	}
 	if a.machine == "" || b.machine == "" {
-		t.Fatalf("machine-id was not regenerated\n%+v\n%+v", a, b)
+		t.Fatal("machine-id was not regenerated")
 	}
 }
 
@@ -730,7 +763,7 @@ func bootClone(t *testing.T, name string) bootID {
 	if code != 0 {
 		t.Fatalf("clone %s: %s", name, out)
 	}
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
+	cleanupSystemd(t, name)
 	if !waitSystemd(t, name, 45*time.Second) {
 		_ = exec.Command("docker", "rm", "-fv", name).Run()
 		out, code = runCmd(t, time.Minute, "docker", "run", "-dt", "--name", name,
@@ -743,8 +776,7 @@ func bootClone(t *testing.T, name string) bootID {
 			t.Fatalf("clone retry %s: %s", name, out)
 		}
 		if !waitSystemd(t, name, 45*time.Second) {
-			logs, _ := runCmd(t, 20*time.Second, "docker", "logs", name)
-			t.Fatalf("clone systemd did not come up\n%s", logs)
+			t.Fatal("clone systemd did not come up")
 		}
 	}
 	_, _ = dexec(t, name, "systemctl", "stop",
@@ -755,15 +787,14 @@ func bootClone(t *testing.T, name string) bootID {
 	writeStdin(t, name, "/var/lib/vpn-node/firstboot.token", token1+"\n", "0600")
 	fb, fbCode := dexec(t, name, "systemctl", "start", "fvpn-node-firstboot.service")
 	if fbCode != 0 {
-		logs, _ := dexec(t, name, "journalctl", "-u", "fvpn-agent", "-u", "fvpn-node-firstboot", "--no-pager", "-n", "80")
-		t.Fatalf("firstboot %d\n%s\n%s", fbCode, fb, logs)
+		t.Fatalf("firstboot %d\n%s", fbCode, fb)
 	}
 	mustCheck(t, name, 0)
 	mustExec(t, name, "test", "!", "-e", "/var/lib/vpn-node/firstboot.token")
 	return bootID{
 		seed:    seededStatus(t, name, rel1.ReleaseID),
 		key:     sha(t, name, "/var/lib/vpn-node/identity/key.pem"),
-		inc:     incarnation(t, name),
+		inc:     readIdentity(t, name).Inc,
 		machine: strings.TrimSpace(mustExec(t, name, "cat", "/etc/machine-id")),
 	}
 }
@@ -878,8 +909,27 @@ func TestBootstrap(t *testing.T) {
 		"--manifest-url", srv.URL+"/manifest.json",
 		"--artifact-url", srv.URL+"/artifact.tar.zst",
 		"--out", outDir, "--", "version")
-	if code != 0 || !strings.Contains(out, "fvpn-node-install dev") {
-		t.Fatalf("bootstrap %d\n%s", code, out)
+	// Check the final line against the pinned binary, not the test process
+	// (which may have been built with different VCS settings).
+	info, err := buildinfo.Read(bytes.NewReader(bin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var revision, modified string
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			revision = setting.Value
+		case "vcs.modified":
+			if setting.Value == "true" {
+				modified = ", modified"
+			}
+		}
+	}
+	version := regexp.MustCompile(`(?m)^fvpn-node-install (v[0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*) \(commit ([0-9a-f]{12})(, modified)?\)\n?\z`)
+	line := version.FindStringSubmatch(out)
+	if code != 0 || line == nil || line[1] != info.Main.Version || !strings.HasPrefix(revision, line[2]) || line[3] != modified {
+		t.Fatalf("bootstrap exit=%d, pinned version=%q revision=%.12s suffix=%q\n%s", code, info.Main.Version, revision, modified, out)
 	}
 	if _, err := os.Stat(filepath.Join(outDir, "fvpn-node-install")); err != nil {
 		t.Fatal(err)

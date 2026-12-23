@@ -96,7 +96,13 @@ intent therefore agrees with the authorization row on every retrieval.
 Queued/downloading/verifying jobs become superseded when a newer target appears.
 Applying/checking jobs finish first while the desired pointer already names the
 newest job. A reinstall gets independent first-sync work with a higher generation;
-old incarnation work cannot be transferred. Nodes created after the snapshot
+old incarnation work cannot be transferred. The replacement transaction
+clears current job and target references, observed update generation and
+recovery status, and the previous installation's current and last good
+releases. It preserves the desired release, update generation, sealed jobs
+and receipts. See [node state](../nodes/README.md).
+
+Nodes created after the snapshot
 also get the fleet default in a separate one-node system batch with
 `reason='first_sync'`. Intent/result batch and target IDs identify that actual
 system snapshot; they are non-null. This never enlarges an earlier admin batch
@@ -131,6 +137,11 @@ and exact job references. Explicit selections outside the batch, nonretryable
 states, different incarnations and targets with newer work are rejected. The
 control adapter turns the returned operation ID into the framework's Operation
 response; 202 is acceptance, never completion.
+
+The target’s `retryable` flag uses the same checks as the retry command.
+The target must be active and the latest job must have failed with a retryable
+code before attempt 1000. The node must still have that job, execution
+incarnation and update generation and must be neither revoked nor retired.
 
 ## Result acceptance decision table (§13.8)
 
@@ -328,6 +339,11 @@ into `superseded`; target rows preserve the exact reason. Any waiting_online
 bucket takes display precedence over running work. All-terminal snapshots are
 completed only if every target succeeded or was already_current. Empty snapshots
 complete with zero targets. Cursor pages never change whole-batch counts.
+`target_state` on `GET /api/v1/admin/update-batches/{batch_id}` returns only the
+target rows whose own state is exactly that state (for example `failed`, or
+`cancelled_revoked` rather than the folded `cancelled` count); the cursor pages
+inside the filtered rows and the counts stay whole-batch. An unknown state is
+refused with `422 VALIDATION_FAILED` (`TestUPD02_GetBatchFiltersTargetsByState`).
 Target `node_name` comes from the exit display name and is null only when the
 node has no display name.
 

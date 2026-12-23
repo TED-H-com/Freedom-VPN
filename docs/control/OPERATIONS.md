@@ -1,5 +1,11 @@
 # Operations and audit
 
+If a start logs only `invalid startup setting` and the setting name, run the
+same binary with `-config /etc/fvpn/control.json -check-config` under the
+unit’s user and environment for a line per setting and file. With the unit
+stopped, use `-check-connections` for the database, external reads and local
+listeners. Both checks exit 1 on failure. See [deployment §7](../handover/deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd).
+
 `operations.Create` belongs in the transaction that writes desired state and its
 outbox (§14.5, §15.5). Supply a central request ID, principal, resource reference,
 optional decimal-string resource version/desired generation and 1–64 named steps.

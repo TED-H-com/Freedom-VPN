@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
+	"golang.org/x/net/idna"
 )
 
 // MinRatePerSecond and MaxRatePerSecond bound bucket refill rates. At the
@@ -139,19 +143,11 @@ func (c Config) LoginSubjectBucket() Bucket {
 func Load(path string) (Config, error) {
 	c := Defaults()
 	if path != "" {
-		f, e := os.Open(path)
-		if e != nil {
-			return c, errors.New("cannot open configuration")
-		}
-		defer f.Close()
-		d := json.NewDecoder(f)
-		d.DisallowUnknownFields()
-		if d.Decode(&c) != nil {
-			return c, errors.New("invalid configuration file")
-		}
-		var extra any
-		if d.Decode(&extra) != io.EOF {
-			return c, errors.New("trailing configuration data")
+		if err := readJSON(path, &c, jsonFile{
+			kind: "configuration", setting: "-config", limit: jsonLimit,
+			open: "cannot open configuration", invalid: "invalid configuration file", trailing: "trailing configuration data",
+		}); err != nil {
+			return c, err.by("-config")
 		}
 	}
 	v := reflect.ValueOf(&c).Elem()
@@ -247,19 +243,107 @@ func (c Config) ValidateControl() error {
 	if c.OIDCClientID == "" || c.AdminClaim == "" || c.AdminValue == "" || len(c.MFAAMR)+len(c.MFAACR) == 0 || c.TLSCertificateFile == "" || c.TLSKeyFile == "" || c.AgentCAFile == "" {
 		return errors.New("OIDC, MFA and TLS settings required")
 	}
+	for _, values := range [][]string{c.MFAAMR, c.MFAACR} {
+		for _, v := range values {
+			if strings.TrimSpace(v) == "" {
+				return &SettingError{Name: "mfa_amr/mfa_acr", Err: errors.New("blank MFA value")}
+			}
+		}
+	}
 	return nil
 }
-func ReadSecret(path string) (string, error) {
+
+func ReadSecret(path string) (string, error) { return ReadSecretSetting("", path) }
+
+// ReadSecretSetting is ReadSecret for the file that setting names. Its errors
+// keep ReadSecret's fixed texts; their Words name the setting.
+func ReadSecretSetting(setting, path string) (string, error) {
 	b, e := secretfile.Read(path, 1<<20, 0)
 	if e != nil {
-		return "", errors.New("cannot read secret file")
+		return "", fileFailed("cannot read secret file", "secret", setting, stepOpen, e, 0)
 	}
 	defer clear(b)
 	s := strings.TrimSpace(string(b))
 	if s == "" {
-		return "", errors.New("empty secret file")
+		f := fileFailed("empty secret file", "secret", setting, stepEmpty, nil, 0)
+		f.blank = len(b) > 0
+		return "", f
 	}
 	return s, nil
+}
+
+// DisplayAddress returns only a bounded, numeric listening endpoint (or
+// localhost). Arbitrary host and service strings may contain credentials.
+func DisplayAddress(raw string) string {
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil || len(raw) > 64 {
+		return ""
+	}
+	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+		return ""
+	}
+	if host != "" && host != "localhost" {
+		ip, err := netip.ParseAddr(host)
+		if err != nil || ip.Zone() != "" {
+			return ""
+		}
+	}
+	return raw
+}
+
+var dnsLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+// SafeHTTPSHost checks the authority before it becomes a log or metric label.
+// url.Parse alone accepts punctuation such as "&signature=" in a host.
+func SafeHTTPSHost(u *url.URL) bool {
+	if u.Scheme != "https" || u.User != nil || len(u.Host) > 260 {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return false
+		}
+	}
+	host := u.Hostname()
+	bracketed := strings.HasPrefix(u.Host, "[")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Zone() == "" && ip.Is6() == bracketed
+	}
+	host = strings.TrimSuffix(host, ".")
+	if bracketed || len(host) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
+// DisplayOrigin returns the ASCII authority for a storage diagnostic.
+// The request still uses the original origin.
+func DisplayOrigin(raw string) string {
+	return displayOrigin(raw, true)
+}
+
+func displayOrigin(raw string, allowIDNA bool) string {
+	u, err := url.Parse(raw)
+	if err != nil || strings.ContainsAny(raw, "?#") || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
+		return ""
+	}
+	if allowIDNA && strings.ContainsFunc(u.Host, func(r rune) bool { return r > unicode.MaxASCII }) {
+		host, err := idna.Lookup.ToASCII(u.Hostname())
+		if err != nil || strings.HasPrefix(u.Host, "[") {
+			return ""
+		}
+		u.Host = host + strings.TrimPrefix(u.Host, u.Hostname())
+	}
+	if !SafeHTTPSHost(u) {
+		return ""
+	}
+	return strings.TrimSuffix(u.Host, ":")
 }
 
 // Effective never includes secret contents, file locations, issuer or client IDs.
@@ -267,8 +351,13 @@ func (c Config) Effective() map[string]any {
 	b, _ := json.Marshal(c)
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
-	for k := range m {
-		if strings.Contains(k, "file") || strings.HasPrefix(k, "oidc_") {
+	for k, value := range m {
+		address, _ := value.(string)
+		switch {
+		case strings.Contains(k, "file"), strings.HasPrefix(k, "oidc_"),
+			k == "public_origin" && (displayOrigin(address, false) == "" || strings.HasSuffix(address, "/")),
+			k == "trusted_proxies" && c.validateTrustedProxies() != nil,
+			strings.HasSuffix(k, "_address") && DisplayAddress(address) == "":
 			m[k] = "[REDACTED]"
 		}
 	}

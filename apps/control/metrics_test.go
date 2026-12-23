@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -32,6 +33,7 @@ import (
 
 	"github.com/TED-H-com/Freedom-VPN/internal/auth"
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
+	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -184,7 +186,9 @@ func TestSEC02_ControlMetricsLoopbackAndBindFailure(t *testing.T) {
 	c, _ := metricsConfig(t)
 	for _, address := range []string{"0.0.0.0:9091", "[::]:9091", "192.0.2.1:9091", ":9091", "invalid"} {
 		c.MetricsAddress = address
-		if _, err := Servers(t.Context(), Dependencies{Config: c, Pool: &pgxpool.Pool{}, Browser: &auth.Browser{}}, []Domain{}...); err == nil || !strings.Contains(err.Error(), "metrics_address") {
+		_, err := Servers(t.Context(), Dependencies{Config: c, Pool: &pgxpool.Pool{}, Browser: &auth.Browser{}}, []Domain{}...)
+		var listen *startcheck.ListenError
+		if !errors.As(err, &listen) || listen.Setting != "metrics_address" || listen.Address != address || listen.Reason != metricsAddressReason {
 			t.Fatalf("unsafe metrics address %q: %v", address, err)
 		}
 	}
@@ -201,8 +205,13 @@ func TestSEC02_ControlMetricsLoopbackAndBindFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Run(t.Context(), app); err == nil || started.Load() {
+	err = Run(t.Context(), app)
+	if err == nil || started.Load() {
 		t.Fatal("metrics bind failure must prevent runner startup", err, started.Load())
+	}
+	var listen *startcheck.ListenError
+	if !errors.As(err, &listen) || listen.Setting != "metrics_address" || listen.Address != busy.Addr().String() || listen.Reason != "another program already listens on that port, such as an fvpn-control that is still running" {
+		t.Fatalf("metrics bind failure = %v, want metrics_address with the reason in words", err)
 	}
 }
 

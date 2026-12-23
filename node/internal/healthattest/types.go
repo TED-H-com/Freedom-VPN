@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
 )
 
 // File names in the updater journal directory. The agent already reads that
@@ -106,6 +107,14 @@ type Checks struct {
 	TunnelProbe  Check `json:"tunnel_probe"`
 }
 
+// Traversal records local deltas between verified snapshots of one live
+// exception. The enclosing attestation binds them to the challenge nonce.
+type Traversal struct {
+	UploadBytes             decstr.U64 `json:"upload_bytes"`
+	DownloadBytes           decstr.U64 `json:"download_bytes"`
+	MemberCountersUnchanged bool       `json:"member_counters_unchanged"`
+}
+
 // Attestation is the candidate agent's answer to one challenge.
 // Published is the agent's latest publication intent. It does not open
 // member forwarding.
@@ -121,6 +130,7 @@ type Attestation struct {
 	GeneratedAt    time.Time             `json:"generated_at"`
 	Published      api.PublicationIntent `json:"published"`
 	Checks         Checks                `json:"checks"`
+	Traversal      *Traversal            `json:"traversal,omitempty"`
 }
 
 // Reason is why an attestation was refused. An empty reason means it matched.
@@ -139,6 +149,7 @@ const (
 	ReasonAgentVersion         Reason = "agent_version_mismatch"
 	ReasonNetbirdVersion       Reason = "netbird_version_mismatch"
 	ReasonUnknownStatus        Reason = "unknown_status"
+	ReasonTraversalMissing     Reason = "probe_traversal_missing"
 	ReasonNotRun               Reason = "not_run"
 	ReasonBadPublication       Reason = "bad_publication"
 	ReasonBadReason            Reason = "bad_reason"

@@ -4,9 +4,17 @@ import { en, zhTW } from '../../i18n';
 import {
   createInitialMockState,
   FALLBACK_RELEASE_ID,
+  PRIMARY_GROUP_ID,
   PRIMARY_RELEASE_ID,
+  SECONDARY_GROUP_ID,
 } from '../../mocks/data';
-import { dnsRuleReasonLabel, POLICY_TYPE_LABELS, releaseNames } from '../policyWords';
+import {
+  dnsRuleReasonLabel,
+  groupName,
+  POLICY_TYPE_LABELS,
+  releaseName,
+  releaseNames,
+} from '../policyWords';
 
 const POLICY_TYPES: PolicyType[] = [
   'plan',
@@ -44,5 +52,38 @@ describe('src/lib/policyWords', () => {
     expect(
       releaseNames([FALLBACK_RELEASE_ID, PRIMARY_RELEASE_ID, missing], releases),
     ).toEqual(['1.0.9', '1.1.0', missing]);
+  });
+
+  it('TestUPD_OneReleaseNamedByVersionOrKeepsItsID', () => {
+    const releases = createInitialMockState().releaseList.items;
+    expect(releaseName(PRIMARY_RELEASE_ID, releases)).toBe('1.1.0');
+    expect(releaseName(FALLBACK_RELEASE_ID, releases)).toBe('1.0.9');
+    // Before the release list loads, the release keeps its ID.
+    expect(releaseName(PRIMARY_RELEASE_ID, [])).toBe(PRIMARY_RELEASE_ID);
+    // A release listed with an empty version keeps its ID too.
+    const unnamed = releases.map((r) =>
+      r.release_id === PRIMARY_RELEASE_ID ? { ...r, product_version: '' } : r,
+    );
+    expect(releaseName(PRIMARY_RELEASE_ID, unnamed)).toBe(PRIMARY_RELEASE_ID);
+    expect(releaseName(FALLBACK_RELEASE_ID, unnamed)).toBe('1.0.9');
+  });
+
+  it('TestNODE01_GroupNamedByCodeAndNameOrKeepsWhatControlSent', () => {
+    const groups = createInitialMockState().groups;
+    expect(groupName(PRIMARY_GROUP_ID, groups)).toBe(
+      'standard-exits (Standard Member Exits)',
+    );
+    expect(groupName(SECONDARY_GROUP_ID, groups)).toBe(
+      'default-members (Default Members Group)',
+    );
+    // A listed group's code names that group too.
+    expect(groupName('default-members', groups)).toBe(
+      'default-members (Default Members Group)',
+    );
+    // Before the group list loads, or for a group it does not have, the
+    // group keeps what control sent.
+    expect(groupName(PRIMARY_GROUP_ID, [])).toBe(PRIMARY_GROUP_ID);
+    const missing = '0e2d4c6b-8a9f-4b1c-9d3e-5f7a6b8c9d01';
+    expect(groupName(missing, groups)).toBe(missing);
   });
 });

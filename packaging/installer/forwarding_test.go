@@ -71,29 +71,41 @@ func TestForwardingAlreadyOnIsLeftOnByRemove(t *testing.T) {
 	}
 }
 
-func TestForeignDropInIsRestoredAndKept(t *testing.T) {
+func TestForeignDropInIsRefusedBeforeEnrollment(t *testing.T) {
 	dir := t.TempDir()
 	env := baseEnv(t, dir)
 	l := env.Layout
 	if err := os.MkdirAll(l.SysctlDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	foreign := []byte("net.ipv4.ip_forward = 1\n# operator file\n")
-	if err := os.WriteFile(l.sysctlFile(), foreign, 0o644); err != nil {
+	foreign := []byte("net.ipv4.ip_forward = 0\nnet.ipv4.conf.all.send_redirects = 0\n")
+	if err := os.WriteFile(l.sysctlFile(), foreign, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
-	if _, err := Install(context.Background(), env, mustReq(t, dir, fx)); err != nil {
-		t.Fatal(err)
+	req := mustReq(t, dir, fx)
+	_, err := Install(context.Background(), env, req)
+	if err == nil || !strings.Contains(err.Error(), l.sysctlFile()) {
+		t.Errorf("expected refusal naming the operator file, got %v", err)
 	}
-	if st := readOwned(l); st.CreatedSysctlFile {
-		t.Fatalf("installer claims an operator drop-in: %+v", st)
+	if strings.Contains(joinedCalls(env), "fvpn-agent enroll") || !fileExists(req.TokenFile) || identityPresent(l) {
+		t.Error("enrollment ran before the forwarding file check")
+	}
+	if st := readOwned(l); st.CreatedSysctlFile || st.EnabledIPForward {
+		t.Errorf("installer claims operator settings: %+v", st)
 	}
 	if _, err := Remove(context.Background(), env, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(l.sysctlFile()); err != nil {
-		t.Fatal("remove deleted a drop-in the installer did not create")
+	got, err := os.ReadFile(l.sysctlFile())
+	if err != nil || string(got) != string(foreign) {
+		t.Errorf("operator file contents changed: %v", err)
+	}
+	if info, err := os.Stat(l.sysctlFile()); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("operator file mode changed: %v %v", info, err)
+	}
+	if readTrim(t, l.ProcIPForward) != "0" {
+		t.Error("forwarding changed")
 	}
 }
 

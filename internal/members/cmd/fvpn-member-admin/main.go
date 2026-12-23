@@ -130,16 +130,30 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, openStore)
 	cancel()
-	if err == nil {
-		return
+	if code := finish(os.Stderr, err); code != 0 {
+		os.Exit(code)
 	}
-	fmt.Fprintf(os.Stderr, "fvpn-member-admin: %v\n", err)
+}
+
+// finish prints what stopped the command, with a configuration or secret
+// file it could not use and a database statement that failed said in words,
+// and returns the exit status: 0 for none or -h, 2 for a usage mistake, 1
+// otherwise.
+func finish(stderr io.Writer, err error) int {
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(stderr, usage)
+		return 0
+	}
+	fmt.Fprintf(stderr, "fvpn-member-admin: %s\n", db.StatementWordsIn(config.Words(err), err, "fvpn_control"))
 	var u usageError
 	if errors.As(err, &u) {
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
+		fmt.Fprintln(stderr, usage)
+		return 2
 	}
-	os.Exit(1)
+	return 1
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, open opener) error {
@@ -147,6 +161,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, open open
 	fs.SetOutput(io.Discard)
 	configFile := fs.String("config", "", "control configuration file")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{err.Error()}
 	}
 	if *configFile == "" {
@@ -187,6 +204,9 @@ func newFlags(name string) *flag.FlagSet {
 
 func parseFlags(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return flag.ErrHelp
+		}
 		return usageError{fs.Name() + ": " + err.Error()}
 	}
 	if fs.NArg() != 0 {
@@ -213,7 +233,7 @@ func parseAdmins(args []string, stdout io.Writer) (func(context.Context, store) 
 	return func(ctx context.Context, s store) error {
 		admins, err := s.Admins(ctx)
 		if err != nil {
-			return err
+			return db.Advise(err, "")
 		}
 		return writeJSON(stdout, map[string]any{"admins": admins})
 	}, nil
@@ -307,7 +327,7 @@ func parseClose(args []string, stdout, stderr io.Writer) (func(context.Context, 
 			return fmt.Errorf("member %s changed while closing; run show and check the member again", in.Member)
 		}
 		if err != nil {
-			return err
+			return db.Advise(err, "the account may or may not be closed; running the same close again is safe, because it closes the account or says it was already closed")
 		}
 		out := map[string]any{"member_id": in.Member, "status": "closed", "entitlement_revision": res.Revision, "replayed": res.Replayed}
 		if res.OperationID != nil {
@@ -329,7 +349,7 @@ func versionError(member uuid.UUID, want, have decstr.U64) error {
 func requireAdmin(ctx context.Context, s store, id uuid.UUID) error {
 	ok, err := s.IsAdmin(ctx, id)
 	if err != nil {
-		return err
+		return db.Advise(err, "")
 	}
 	if !ok {
 		return fmt.Errorf("actor %s is not an administrator identity; the admins command lists them", id)
@@ -340,7 +360,7 @@ func requireAdmin(ctx context.Context, s store, id uuid.UUID) error {
 func requireMember(ctx context.Context, s store, id uuid.UUID) (*memberView, error) {
 	m, err := s.Member(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, db.Advise(err, "")
 	}
 	if m == nil {
 		return nil, fmt.Errorf("member %s not found", id)
@@ -381,13 +401,13 @@ func openStore(ctx context.Context, configFile string) (store, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("member entitlement settings: %w", err)
 	}
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
 	if err != nil {
 		return nil, nil, err
 	}
-	pool, err := db.Open(ctx, dsn, db.OpenOptions{MaxConns: 2})
+	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 2})
 	if err != nil {
-		return nil, nil, fmt.Errorf("connect database: %w", err)
+		return nil, nil, err
 	}
 	return newDBStore(pool, engine), pool.Close, nil
 }

@@ -1,13 +1,10 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/mail"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -62,7 +59,26 @@ func (c Members) Validate() error {
 	if _, e := c.Entitlements(); e != nil {
 		return errors.New("invalid member business settings")
 	}
-	if c.Provider != "stripe" || c.LiveMode == nil || c.APIKeyFile == "" || len(c.WebhookSecretFiles) == 0 || c.VaultActiveKey == "" || c.VaultKeyFiles[c.VaultActiveKey] == "" || len(c.PriceIDs) == 0 || len(c.ReturnURLs) == 0 || c.NetBirdDeployment == "" || c.NetBirdTokenFile == "" || c.OverlayScope == "" {
+	if c.LiveMode == nil {
+		return errors.New("live_mode is required (false for test payments, true for live payments)")
+	}
+	if *c.LiveMode {
+		// The published example is usable only in a separate test deployment.
+		// Reject its marked references before the runtime opens any of them.
+		refs := []string{c.APIKeyFile, c.VaultActiveKey, c.NetBirdTokenFile, c.NetBirdDeployment, c.OverlayScope, c.GraceReason}
+		refs = append(refs, c.WebhookSecretFiles...)
+		refs = append(refs, c.PriceIDs...)
+		for id, path := range c.VaultKeyFiles {
+			refs = append(refs, id, path)
+		}
+		for _, ref := range refs {
+			upper := strings.ToUpper(ref)
+			if strings.Contains(upper, "TEST-ONLY") || strings.Contains(upper, "TEST ONLY") {
+				return errors.New("live_mode=true refuses TEST ONLY settings in members_config_file")
+			}
+		}
+	}
+	if c.Provider != "stripe" || c.APIKeyFile == "" || len(c.WebhookSecretFiles) == 0 || c.VaultActiveKey == "" || c.VaultKeyFiles[c.VaultActiveKey] == "" || len(c.PriceIDs) == 0 || c.NetBirdDeployment == "" || c.NetBirdTokenFile == "" || c.OverlayScope == "" {
 		return errors.New("member provider and NetBird settings required")
 	}
 	if c.FullRefundPolicy != billing.RevokeRefundedPeriod && c.FullRefundPolicy != billing.KeepRefundedPeriod {
@@ -76,13 +92,13 @@ func (c Members) Validate() error {
 			return errors.New("invalid price reference")
 		}
 	}
-	for _, raw := range append(append([]string{}, c.ReturnURLs...), c.NetBirdURL) {
-		u, e := url.Parse(raw)
-		if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-			return errors.New("member URLs must use HTTPS")
-		}
+	if err := billing.ValidateReturnURLs(c.ReturnURLs); err != nil {
+		return &SettingError{Name: "return_urls", Err: errors.New("provide 1 to 16 HTTPS URLs of at most 2048 bytes each, without credentials or fragments")}
 	}
-	u, _ := url.Parse(c.NetBirdURL)
+	u, e := url.Parse(c.NetBirdURL)
+	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+		return errors.New("member URLs must use HTTPS")
+	}
 	if strings.Trim(u.Path, "/") != "api" || u.RawQuery != "" {
 		return errors.New("invalid NetBird API URL")
 	}
@@ -107,19 +123,11 @@ func (c Members) ManagementURL() string {
 }
 func LoadMembers(path string) (Members, error) {
 	var c Members
-	f, e := os.Open(path)
-	if e != nil {
-		return c, errors.New("cannot open member configuration")
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 1<<20))
-	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil {
-		return c, errors.New("invalid member configuration")
-	}
-	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return c, errors.New("trailing member configuration")
+	if err := readJSON(path, &c, jsonFile{
+		kind: "member configuration", setting: "members_config_file", limit: jsonLimit,
+		open: "cannot open member configuration", invalid: "invalid member configuration", trailing: "trailing member configuration",
+	}); err != nil {
+		return c, err
 	}
 	return c, c.Validate()
 }

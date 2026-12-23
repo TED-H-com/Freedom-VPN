@@ -113,7 +113,7 @@ func (s *Store) PutPendingEnrollment(ctx context.Context, requestID, incarnation
 func (s *Store) Enrollment(ctx context.Context) (Enrollment, bool, error) {
 	var e Enrollment
 	var req, inc, node, created, enrolled string
-	err := s.db.QueryRowContext(ctx, `SELECT enrollment_request_id, node_incarnation_id, csr_pem, status, node_id, created_at, enrolled_at FROM enrollment WHERE id = 1`).
+	err := s.q().QueryRowContext(ctx, `SELECT enrollment_request_id, node_incarnation_id, csr_pem, status, node_id, created_at, enrolled_at FROM enrollment WHERE id = 1`).
 		Scan(&req, &inc, &e.CSRPEM, &e.Status, &node, &created, &enrolled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Enrollment{}, false, nil
@@ -221,7 +221,7 @@ func (s *Store) UpdateCertificate(ctx context.Context, serial string, notAfter t
 func (s *Store) Identity(ctx context.Context) (Identity, bool, error) {
 	var id Identity
 	var node, inc, notAfter string
-	err := s.db.QueryRowContext(ctx, `SELECT node_id, node_incarnation_id, certificate_serial, certificate_not_after, public_key_sha256 FROM identity WHERE id = 1`).
+	err := s.q().QueryRowContext(ctx, `SELECT node_id, node_incarnation_id, certificate_serial, certificate_not_after, public_key_sha256 FROM identity WHERE id = 1`).
 		Scan(&node, &inc, &id.Serial, &notAfter, &id.PublicSHA256)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Identity{}, false, nil
@@ -279,7 +279,7 @@ func (s *Store) Desired(ctx context.Context) (Desired, bool, error) {
 	var d Desired
 	var applied sql.NullInt64
 	var issued, expires string
-	err := s.db.QueryRowContext(ctx, `SELECT accepted_generation, applied_generation, etag, envelope, issued_at, expires_at, publication_intent FROM desired WHERE id = 1`).
+	err := s.q().QueryRowContext(ctx, `SELECT accepted_generation, applied_generation, etag, envelope, issued_at, expires_at, publication_intent FROM desired WHERE id = 1`).
 		Scan(&d.Generation, &applied, &d.ETag, &d.Envelope, &issued, &expires, &d.Publication)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Desired{}, false, nil
@@ -366,7 +366,7 @@ func (s *Store) Lease(ctx context.Context) (Lease, bool, error) {
 	var id, issued, expires, highest, boot string
 	var mono int64
 	var jitter int64
-	err := s.db.QueryRowContext(ctx, `SELECT lease_id, issued_at, expires_at, highest_issued_at, envelope, mono_sent_ns, boot_id,
+	err := s.q().QueryRowContext(ctx, `SELECT lease_id, issued_at, expires_at, highest_issued_at, envelope, mono_sent_ns, boot_id,
 		COALESCE((SELECT value FROM meta WHERE key='lease_renew_jitter_ns'), '0') FROM lease WHERE id = 1`).
 		Scan(&id, &issued, &expires, &highest, &l.Envelope, &mono, &boot, &jitter)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -425,7 +425,7 @@ func (s *Store) Anchor(ctx context.Context) (Anchor, bool, error) {
 	var boot string
 	var server, mono, wall int64
 	var trusted int
-	err := s.db.QueryRowContext(ctx, `SELECT boot_id, server_unix_ns, mono_ns, wall_unix_ns, trusted FROM anchor WHERE id = 1`).
+	err := s.q().QueryRowContext(ctx, `SELECT boot_id, server_unix_ns, mono_ns, wall_unix_ns, trusted FROM anchor WHERE id = 1`).
 		Scan(&boot, &server, &mono, &wall, &trusted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Anchor{}, false, nil
@@ -446,7 +446,7 @@ func (s *Store) Anchor(ctx context.Context) (Anchor, bool, error) {
 
 // QoS returns persisted class minors (§11.4).
 func (s *Store) QoS(ctx context.Context) (map[uuid.UUID]uint16, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT member_id, minor FROM qos_assignment`)
+	rows, err := s.q().QueryContext(ctx, `SELECT member_id, minor FROM qos_assignment`)
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +487,7 @@ func (s *Store) SaveQoS(ctx context.Context, m map[uuid.UUID]uint16) error {
 
 // Counters returns the last counter readings handed to enforce.
 func (s *Store) Counters(ctx context.Context) (map[string]Counter, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, packets, bytes FROM counter_reading`)
+	rows, err := s.q().QueryContext(ctx, `SELECT name, packets, bytes FROM counter_reading`)
 	if err != nil {
 		return nil, err
 	}
@@ -530,7 +530,7 @@ type AppliedAddress struct {
 
 // Addresses returns overlay addresses installed by the last serving apply.
 func (s *Store) Addresses(ctx context.Context) ([]AppliedAddress, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT addr, device_id, member_id FROM applied_address ORDER BY addr, device_id, member_id`)
+	rows, err := s.q().QueryContext(ctx, `SELECT addr, device_id, member_id FROM applied_address ORDER BY addr, device_id, member_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +577,7 @@ func (s *Store) Enqueue(ctx context.Context, id uuid.UUID, payload []byte, at ti
 
 // Pending returns observations that still need a 202, oldest first.
 func (s *Store) Pending(ctx context.Context) ([]OutboxItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT report_id, payload, status, attempts FROM outbox WHERE status = ? ORDER BY created_at, report_id`, OutboxPending)
+	rows, err := s.q().QueryContext(ctx, `SELECT report_id, payload, status, attempts FROM outbox WHERE status = ? ORDER BY created_at, report_id`, OutboxPending)
 	if err != nil {
 		return nil, err
 	}
@@ -639,7 +639,7 @@ func (s *Store) BumpAttempt(ctx context.Context, id uuid.UUID, reason string) er
 // Meta reads one metadata value.
 func (s *Store) Meta(ctx context.Context, key string) (string, bool, error) {
 	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
+	err := s.q().QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}

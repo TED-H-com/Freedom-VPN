@@ -7,18 +7,21 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 	"github.com/TED-H-com/Freedom-VPN/pkg/decstr"
+	"golang.org/x/sys/unix"
 )
 
 // Install identifies the host, verifies one named release and enrolls
 // through fvpn-agent (§6.3, PKG01, ENR03). A second run with the same
 // archive reports already_current and does not touch identity, the usage
-// store or the update journal (AT07). A newer archive replaces binaries
-// and units only.
+// store or the update journal (AT07). Once the updater has a journal,
+// only the journaled upgrade path may change the active release.
 func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error) {
 	if env == nil {
 		env = &Env{}
@@ -54,8 +57,22 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		return nil, err
 	}
 	l := env.layout()
+	if err := requireNoReenrollment(l); err != nil {
+		return nil, err
+	}
+	enrolled, err := enrollmentCommitted(ctx, l)
+	if err != nil {
+		return nil, err
+	}
 	tempToken := ""
-	if !identityPresent(l) {
+	if !enrolled {
+		// Enrollment needs control, so check that its address answers
+		// before asking for a code or changing anything on the host.
+		if !identityPresent(l) {
+			if err := installReach(ctx, env, req); err != nil {
+				return nil, err
+			}
+		}
 		if req.TokenFile == "" {
 			line, err := promptToken()
 			if err != nil {
@@ -68,7 +85,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			tempToken = path
 			req.TokenFile = path
 		}
-		if err := checkTokenFile(req.TokenFile); err != nil {
+		from := "--token-file"
+		if tempToken != "" {
+			from = "written from the prompt"
+		}
+		if err := checkTokenFile(req.TokenFile, from); err != nil {
 			if tempToken != "" {
 				_ = shredFile(tempToken)
 			}
@@ -76,7 +97,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		}
 	} else if req.TokenFile != "" {
 		if _, statErr := os.Lstat(req.TokenFile); statErr == nil {
-			if err := checkTokenFile(req.TokenFile); err != nil {
+			if err := checkTokenFile(req.TokenFile, "--token-file"); err != nil {
 				return nil, err
 			}
 		}
@@ -100,20 +121,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return nil, err
 		}
 	}
-	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
-		out, verr := env.output(ctx, "netbird", "version")
-		if verr != nil || !netbirdVersionOK(string(out)) {
-			return nil, errf(ExitDependency, "NETBIRD_VERSION", "installed netbird is not %s", NetBirdPin)
-		}
-	}
-
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, errf(ExitBusy, "busy", "update lock is held")
-		}
 		return nil, err
 	}
+	defer operation.Release()
 	released := false
 	release := func() {
 		if !released {
@@ -123,20 +135,75 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	defer release()
 
-	if err := prepareJournal(env); err != nil {
+	if pending, err := activationPending(filepath.Join(l.VarDir, "firstboot.pending")); err != nil {
+		return nil, err
+	} else if pending {
+		return nil, errf(ExitFailed, "failed", "first boot is unfinished. Run fvpn-node-install firstboot to complete enrollment and activation before retrying install")
+	}
+	if !trustedParents(l) {
+		return nil, errf(ExitFailed, "failed", "%s", errUnverifiedTree)
+	}
+	if err := requireNoReenrollment(l); err != nil {
 		return nil, err
 	}
-	cur, has := readInstalled(l)
+	if err := recoverJournal(ctx, env, &lk); err != nil {
+		return nil, err
+	}
+	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
+		out, verr := env.output(ctx, "netbird", "version")
+		if verr != nil || !netbirdVersionOK(string(out)) {
+			return nil, errf(ExitDependency, "NETBIRD_VERSION", "%s; %s", netbirdVersionWords(path, out, verr), netbirdKeepWords)
+		}
+	}
+
+	enrolled, err = enrollmentCommitted(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+	if !enrolled && req.TokenFile == "" {
+		return nil, errf(ExitFailed, "failed", "enrollment state changed. Retry install with the original token file")
+	}
+	ownership, err := readOwnership(l, true)
+	if err != nil {
+		return nil, err
+	}
+	if ownership.ForwardingCleanupPending {
+		return nil, errf(ExitFailed, "failed", "IPv4 forwarding cleanup is unfinished. Reconcile the running setting and finish remove before retrying install")
+	}
+	cur, has, journaled, err := installCurrent(ctx, l)
+	if err != nil {
+		return nil, err
+	}
 	id := verified.Manifest.ReleaseId.String()
 	if has && cur.ReleaseID == id && cur.ManifestSHA256 != verified.SHA {
-		return nil, errf(ExitFailed, "IMMUTABLE", "release %s is already installed with a different manifest", id)
+		return nil, errf(ExitFailed, "IMMUTABLE", "%s", immutableWords(id, cur.ManifestSHA256, verified.SHA))
 	}
 	if has && cur.ReleaseID != id && seqCmp(cur.ReleaseSequence, verified.Manifest.ReleaseSequence.String()) >= 0 {
-		return nil, errf(ExitFailed, "DOWNGRADE", "refusing to replace release %s with %s", cur.ReleaseID, id)
+		return nil, errf(ExitFailed, "DOWNGRADE", "%s", downgradeWords(cur.ReleaseID, cur.ReleaseSequence, id, verified.Manifest.ReleaseSequence.String()))
+	}
+	if journaled && cur.ReleaseID != id {
+		return nil, errf(ExitFailed, "installed_state", "the update journal manages release %s, so use upgrade to switch to release %s", cur.ReleaseID, id)
 	}
 	same := has && cur.ReleaseID == id && cur.ManifestSHA256 == verified.SHA
 	agentMatches := agentConfigMatch(l, req, verified)
-	if same && unitsMatch(l, id) && modesMatch(l) && agentMatches && forwardingOn(l) {
+	dest := l.releaseDir(id)
+	archive := filepath.Join(l.StagingDir, releaseArtifact(verified, p.Arch).Sha256+".tar.zst")
+	current, _ := filepath.EvalSymlinks(l.CurrentLink)
+	activation := filepath.Join(l.InstallDir, "activation.pending")
+	pending, err := activationPending(activation)
+	if err != nil {
+		return nil, err
+	}
+	ready := same && !pending && enrolled && current == dest && modesMatch(l) && agentMatches && forwardingOn(l)
+	if ready {
+		if err := retainArchive(l, nil, req.ArtifactPath, p.Arch, verified); err != nil {
+			return nil, err
+		}
+		if err := extractRelease(archive, dest, p.Arch, verified, l); err != nil {
+			return nil, err
+		}
+	}
+	if ready && unitsMatch(l, id) {
 		if err := repairUpdaterReporting(ctx, env, req); err != nil {
 			return nil, err
 		}
@@ -146,11 +213,8 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		if err := reconcileMarker(ctx, env); err != nil {
 			return nil, err
 		}
-		if err := retainArchive(l, nil, req.ArtifactPath, p.Arch, verified); err != nil {
-			return nil, err
-		}
 		if err := fsutil.WriteFileAtomic(l.releaseManifest(id), verified.Raw, 0o600); err != nil {
-			return nil, err
+			return nil, stepRefusal(err, "cannot write the release manifest %s", l.releaseManifest(id))
 		}
 		release()
 		baseline, err := seedBaseline(ctx, env)
@@ -168,11 +232,16 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 
 	j, err := openJournal(env)
 	if err != nil {
-		return nil, err
+		return nil, stepRefusal(err, "cannot start the install journal in %s", l.InstallDir)
 	}
+	enrollmentStarted := false
 	fail := func(e error) (*Result, error) {
-		_ = j.Rollback(ctx)
-		return nil, e
+		return nil, installFailure(e, j.Rollback(ctx), l, enrollmentStarted)
+	}
+	j.beforeRestart = lk.Release
+	// Refuse a conflict before touching services and recheck at the write.
+	if _, err := needForwardingWrite(l); err != nil {
+		return fail(err)
 	}
 	if err := makeDirs(j, l); err != nil {
 		return fail(err)
@@ -191,55 +260,72 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err != nil {
 		return fail(err)
 	}
+	// Verify the destination before stopping any units: even rollback
+	// must not start a program from a mismatched tree.
+	if _, err := os.Lstat(dest); os.IsNotExist(err) {
+		if err := j.record(Record{Action: "mkdir", Path: dest, Prev: "absent", Mode: "0755"}); err != nil {
+			return fail(err)
+		}
+	}
+	if err := extractRelease(archive, dest, p.Arch, verified, l); err != nil {
+		return fail(err)
+	}
 	// The agent reads agent.json only at start, and a same-release rerun
 	// leaves running units running. When the rerun changes agent.json, for
 	// example with a new --dns-config, stop the agent here, before the new
 	// file is written, so the start below loads it and a rollback restores
 	// the old file before starting the agent again.
 	if same && !agentMatches {
-		if err := j.Note("stop", UnitAgent, UnitAgent, "stop requested for a changed agent.json"); err != nil {
+		if err := j.recordStop(ctx, UnitAgent, "stop requested for a changed agent.json"); err != nil {
 			return fail(err)
 		}
 		if err := stopForBinaryReplace(ctx, env.services(), UnitAgent); err != nil {
-			stopErr := errf(ExitFailed, "failed", "stopping %s for a changed agent.json failed: %s", UnitAgent, oneLine(err.Error()))
-			journalErr := j.Note("stop-failed", UnitAgent, UnitAgent, stopErr.Error())
-			return fail(errors.Join(stopErr, journalErr))
+			return fail(unitStopRefusal(j, UnitAgent, "stopping %s for a changed agent.json failed: %s", UnitAgent, unitWords(err)))
 		}
 	}
 	if has && !same {
 		for _, unit := range stopOrder {
-			if err := j.Note("stop", unit, unit, "stop requested for binary replace"); err != nil {
+			if err := j.recordStop(ctx, unit, "stop requested for binary replace"); err != nil {
 				return fail(err)
 			}
 			if err := stopForBinaryReplace(ctx, env.services(), unit); err != nil {
-				stopErr := errf(ExitFailed, "failed", "stopping %s for binary replace failed: %s", unit, oneLine(err.Error()))
-				journalErr := j.Note("stop-failed", unit, unit, stopErr.Error())
-				return fail(errors.Join(stopErr, journalErr))
+				return fail(unitStopRefusal(j, unit, "stopping %s to replace its release failed: %s", unit, unitWords(err)))
 			}
 		}
 	}
-	dest := l.releaseDir(id)
-	if err := j.MkdirAll(dest, 0o755); err != nil {
-		return fail(err)
-	}
-	if err := extractRelease(req.ArtifactPath, dest, p.Arch, verified, l); err != nil {
-		return fail(err)
-	}
-	if _, err := os.Lstat(l.CurrentLink); err != nil || !same {
+	if target, err := filepath.EvalSymlinks(l.CurrentLink); err != nil || target != dest || !same {
 		rel := "releases/" + id
 		if err := j.Symlink(l.CurrentLink, rel); err != nil {
 			return fail(err)
 		}
 	}
+	// In reverse order, disable new links while their unit files still
+	// exist, restore the files, reload systemd, and only then restart.
+	if err := j.Note("reload", "", "", "restore systemd units"); err != nil {
+		return fail(err)
+	}
 	if err := installUnits(j, l, id); err != nil {
 		return fail(err)
 	}
 	if err := env.services().DaemonReload(ctx); err != nil {
-		return fail(err)
+		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err)))
 	}
 	for _, unit := range requiredUnits {
-		if err := env.services().Enable(ctx, unit); err != nil {
+		enabled, err := env.services().Enabled(ctx, unit)
+		if err != nil {
 			return fail(err)
+		}
+		if enabled {
+			continue
+		}
+		if err := j.Note("enable", unit, unit, "previously disabled"); err != nil {
+			return fail(err)
+		}
+		if err := env.services().Enable(ctx, unit); err != nil {
+			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, unitWords(err)))
+		}
+		if enabled, err := env.services().Enabled(ctx, unit); err != nil || !enabled {
+			return fail(errf(ExitFailed, "failed", "cannot confirm that %s is enabled. Check systemd and retry install", unit))
 		}
 	}
 	if err := writePublic(j, l, req); err != nil {
@@ -269,9 +355,25 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := initIsolation(ctx, env, j, req.MemberIngress, req.Uplink); err != nil {
 		return fail(err)
 	}
-	if !identityPresent(l) {
+	// Seal keeps this marker through a failed start or interrupted rollback.
+	// The next run must complete activation before reporting already_current.
+	if err := j.WriteFile(activation, nil, 0o600); err != nil {
+		return fail(err)
+	}
+	if !enrolled {
+		if err := checkEnrollmentPrerequisites(l); err != nil {
+			return fail(err)
+		}
+		if err := j.protectEnrollment(l); err != nil {
+			return fail(err)
+		}
+		enrollmentStarted = true
 		if err := enrollAgent(ctx, env, l, req.TokenFile, req.EnrollURL); err != nil {
-			return fail(errf(ExitFailed, "failed", "enrollment failed: %s", oneLine(err.Error())))
+			kept := "the token file " + req.TokenFile + " was kept for another try"
+			if tempToken != "" {
+				kept = "the token typed at the prompt was not kept"
+			}
+			return fail(errf(ExitFailed, "failed", "enrollment failed: %s; %s", enrollWords(err), kept))
 		}
 		if tempToken == "" {
 			_ = shredFile(req.TokenFile)
@@ -306,20 +408,27 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	release()
 	for _, unit := range startOrder {
+		if state, err := env.services().Active(ctx, unit); err == nil && state == "active" {
+			continue
+		}
 		if err := j.Note("start", unit, unit, "started"); err != nil {
-			_ = j.Rollback(ctx)
-			return nil, err
+			return nil, j.startFailure(ctx, err)
 		}
 		if err := env.services().Start(ctx, unit); err != nil {
-			_ = j.Rollback(ctx)
-			return nil, errf(ExitFailed, "failed", "starting %s failed: %s", unit, oneLine(err.Error()))
+			return nil, j.startFailure(ctx, errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, unitWords(err), unit))
 		}
 	}
+	if err := checkActivation(ctx, env.services()); err != nil {
+		return nil, j.startFailure(ctx, err)
+	}
 	if err := j.Finish(); err != nil {
-		return nil, err
+		return nil, errf(ExitFailed, "failed", "cannot record the finished install in the install journal %s: %s; the release is installed and its services were started", l.journalFile(), writeWords(err))
 	}
 	baseline, err := seedBaseline(ctx, env)
 	if err != nil {
+		return nil, err
+	}
+	if err := clearActivation(activation); err != nil {
 		return nil, err
 	}
 	node, _ := readNode(l)
@@ -334,6 +443,53 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		Status: status, ReleaseID: id, ManifestSHA256: verified.SHA, Baseline: baseline,
 		IncarnationID: node.NodeIncarnationID,
 	}, nil
+}
+
+// Check the remaining output paths and forwarding control before a token
+// can be bound. enableForwarding still reads and changes the live value
+// last, after enrollment and isolation (§6.3).
+func checkEnrollmentPrerequisites(l Layout) error {
+	cur, err := os.ReadFile(l.ProcIPForward)
+	if err != nil {
+		return errf(ExitPlatform, "UNSUPPORTED_PLATFORM", "cannot read the IPv4 forwarding control %s: %s, and the exit needs IPv4 forwarding to carry member traffic", l.ProcIPForward, fileWords(err))
+	}
+	value := strings.TrimSpace(string(cur))
+	if value != "0" && value != "1" {
+		return errf(ExitFailed, "failed", "the IPv4 forwarding control %s holds %s, not 0 or 1, so the installer does not change it", l.ProcIPForward, forwardValue(value))
+	}
+	if value == "0" {
+		// Open without truncating or writing. A read-only control is fine
+		// when forwarding is already enabled.
+		f, err := os.OpenFile(l.ProcIPForward, os.O_WRONLY, 0)
+		if err != nil {
+			return stepRefusal(err, "cannot open %s to turn on IPv4 forwarding", l.ProcIPForward)
+		}
+		if err := f.Close(); err != nil {
+			return stepRefusal(err, "cannot close the IPv4 forwarding control %s", l.ProcIPForward)
+		}
+	}
+	if err := os.MkdirAll(l.SysctlDir, 0o755); err != nil {
+		return stepRefusal(err, "cannot create the directory %s for the setting that keeps IPv4 forwarding on", l.SysctlDir)
+	}
+	if err := unix.Access(l.SysctlDir, unix.W_OK|unix.X_OK); err != nil {
+		return stepRefusal(err, "cannot write the IPv4 forwarding setting in %s", l.SysctlDir)
+	}
+	for _, path := range []string{l.updaterConfig(), l.installedFile(), l.sysctlFile()} {
+		st, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return readRefusal(err, "cannot look at %s", path)
+		}
+		if !st.Mode().IsRegular() {
+			return errf(ExitFailed, "failed", "cannot replace %s because it is not a regular file", path)
+		}
+		if err := unix.Access(path, unix.R_OK); err != nil {
+			return readRefusal(err, "cannot read %s to keep a copy before replacing it", path)
+		}
+	}
+	return nil
 }
 
 func makeDirs(j *Journal, l Layout) error {
@@ -375,7 +531,7 @@ func copyInto(j *Journal, src, dst string) error {
 	}
 	raw, err := os.ReadFile(src)
 	if err != nil {
-		return errf(ExitFailed, "failed", "cannot read input file")
+		return errf(ExitFailed, "failed", "cannot read %s: %s", src, fileWords(err))
 	}
 	return j.WriteFile(dst, raw, 0o644)
 }

@@ -27,7 +27,8 @@ func assertGeneratedReporting(t *testing.T, c, job string) {
 	// A missing trust file must fail engine construction, not disable reporting.
 	mustExec(t, c, "mv", serverCA, serverCA+".saved")
 	out, code := dexec(t, c, updater, "flush", "--config", config)
-	if code != 1 || !strings.Contains(out, "mtls ca") {
+	const missingCA = "fvpn-updater: cannot read the control server's CA at " + serverCA + " (mtls_ca): there is no file there."
+	if code != 1 || !strings.Contains(out, missingCA) {
 		t.Fatalf("missing CA: %d %s", code, out)
 	}
 	mustExec(t, c, "test", "!", "-e", accepted+".json")

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -89,10 +90,10 @@ func loadConfigWithBootFile(path string, sources probeAddressSources, bootFile s
 	dec.DisallowUnknownFields()
 	var c Config
 	if err := dec.Decode(&c); err != nil {
-		return Config{}, errors.New("updater: invalid config JSON")
+		return Config{}, &ConfigJSONError{Err: err}
 	}
 	if err := dec.Decode(new(any)); err != io.EOF {
-		return Config{}, errors.New("updater: invalid config JSON")
+		return Config{}, &ConfigJSONError{}
 	}
 	c.probeSources = sources
 	if err := c.probeEnvironment().validate(context.Background(), c.ProbePeer); err != nil {
@@ -123,8 +124,11 @@ func loadConfigWithBootFile(path string, sources probeAddressSources, bootFile s
 	if c.Layout.Trust == "" {
 		c.Layout.Trust = d.Trust
 	}
-	if c.NodeID == uuid.Nil || c.IncarnationID == uuid.Nil {
-		return Config{}, errors.New("updater: node_id and incarnation_id are required")
+	if err := notSet(
+		setting{"node_id", c.NodeID == uuid.Nil},
+		setting{"incarnation_id", c.IncarnationID == uuid.Nil},
+	); err != nil {
+		return Config{}, err
 	}
 	boot, fromConfig, err := resolveBootID(c.BootID, bootFile)
 	if err != nil {
@@ -132,11 +136,21 @@ func loadConfigWithBootFile(path string, sources probeAddressSources, bootFile s
 	}
 	c.BootID = boot
 	c.bootIDFromConfig = fromConfig
-	if c.Platform.OSID == "" || c.Platform.OSVersion == "" || c.Platform.Architecture == "" || c.Platform.UpdaterVersion == "" {
-		return Config{}, errors.New("updater: platform is incomplete")
+	if err := notSet(
+		setting{"platform.os_id", c.Platform.OSID == ""},
+		setting{"platform.os_version", c.Platform.OSVersion == ""},
+		setting{"platform.architecture", c.Platform.Architecture == ""},
+		setting{"platform.updater_version", c.Platform.UpdaterVersion == ""},
+	); err != nil {
+		return Config{}, err
 	}
-	if c.ReleaseTrust == "" || c.DesiredTrust == "" || c.DesiredState == "" || c.MeterCheckpoint == "" {
-		return Config{}, errors.New("updater: release_trust, desired_trust, desired_state and meter_checkpoint are required")
+	if err := notSet(
+		setting{"release_trust", c.ReleaseTrust == ""},
+		setting{"desired_trust", c.DesiredTrust == ""},
+		setting{"desired_state", c.DesiredState == ""},
+		setting{"meter_checkpoint", c.MeterCheckpoint == ""},
+	); err != nil {
+		return Config{}, err
 	}
 	if _, err := meterWaitDuration(c.MeterCheckpointWaitMS); err != nil {
 		return Config{}, err
@@ -153,18 +167,18 @@ func loadConfigWithBootFile(path string, sources probeAddressSources, bootFile s
 func (c Config) Engine() (*Engine, error) {
 	wait, err := meterWaitDuration(c.MeterCheckpointWaitMS)
 	if err != nil {
-		return nil, err
+		return nil, &SettingError{Setting: "meter_checkpoint_wait_ms", Err: err}
 	}
 	if err := c.probeEnvironment().validate(context.Background(), c.ProbePeer); err != nil {
-		return nil, err
+		return nil, &SettingError{Setting: "probe_peer", Err: err}
 	}
 	rel, err := readTrust(c.ReleaseTrust)
 	if err != nil {
-		return nil, err
+		return nil, &SettingError{Setting: "release_trust", Path: c.ReleaseTrust, Err: err}
 	}
 	desired, err := readTrust(c.DesiredTrust)
 	if err != nil {
-		return nil, err
+		return nil, &SettingError{Setting: "desired_trust", Path: c.DesiredTrust, Err: err}
 	}
 	client, err := NewMTLSClient(c.MTLSCert, c.MTLSKey, c.MTLSCA)
 	if err != nil {
@@ -176,7 +190,7 @@ func (c Config) Engine() (*Engine, error) {
 	var sender ResultSink
 	if c.ResultURL != "" {
 		if err := checkURLPolicy(c.ResultURL, urlPolicy{AllowLoopback: c.AllowLoopback, AllowedOrigins: origins}); err != nil {
-			return nil, err
+			return nil, &SettingError{Setting: "result_url", Err: err}
 		}
 		sender = HTTPSink{URL: c.ResultURL, Client: client, AllowLoopback: c.AllowLoopback, AllowedOrigins: origins}
 	}
@@ -221,7 +235,7 @@ func resolveBootID(configured uuid.UUID, path string) (id uuid.UUID, fromConfig 
 		}
 	}
 	if configured == uuid.Nil {
-		return uuid.Nil, false, errors.New("updater: boot_id is required when the kernel boot id is unreadable")
+		return uuid.Nil, false, ErrBootIDRequired
 	}
 	return configured, true, nil
 }
@@ -238,9 +252,12 @@ func readTrust(path string) (*envelope.TrustStore, error) {
 	return ts, nil
 }
 
-// ExitBusy identifies live update-lock contention (D-155). Recovery has not
-// completed; a caller may defer it and retry after the holder releases the lock.
+// ExitBusy identifies live lock contention (D-155).
 const ExitBusy = 3
+
+// ExitAgentPending means recover -agent acquired the lock and found an
+// open transaction. Only this result calls for an independent updater run.
+const ExitAgentPending = 4
 
 // ExitCode maps an engine error to a process status. 2 means member
 // forwarding must stay off (§13.5, §13.9) and takes precedence over ExitBusy.
@@ -250,6 +267,9 @@ func ExitCode(err error) int {
 	}
 	if errors.Is(err, ErrMembersBlocked) {
 		return 2
+	}
+	if errors.Is(err, errAgentPending) {
+		return ExitAgentPending
 	}
 	var op *OpError
 	if errors.As(err, &op) && op.Code == apierr.UpdateBusy && op.Detail == "lock" {
@@ -351,14 +371,26 @@ func (c CommandServices) Start(ctx context.Context, releaseDir string) error {
 	return runArgv(ctx, c.StartCmd, []string{releaseDir})
 }
 
+// RequestRecovery queues the packaged updater without waiting for its job.
+// The updater can stop the requesting agent during a switch or rollback.
+func RequestRecovery(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return runArgv(ctx, []string{"systemctl", "--no-block", "start", "fvpn-updater.service"}, nil)
+}
+
 func runArgv(ctx context.Context, argv, extra []string) error {
 	if len(argv) == 0 || argv[0] == "" {
 		return errors.New("updater: service command is not configured")
 	}
 	args := append(append([]string{}, argv[1:]...), extra...)
+	// A service job can wait on other units even after boot readiness.
+	// Bound each call independently so a failed start can still roll back.
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], args...)
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
+	// Leave output on the null device. A descendant retaining a pipe must
+	// not keep Wait blocked after the command is killed.
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("updater: service command failed: %w", err)
 	}
@@ -560,30 +592,40 @@ func (s HTTPSink) Submit(ctx context.Context, payload []byte) (Accepted, bool, e
 
 // NewMTLSClient builds the agent HTTP client. Empty paths mean the default
 // system roots and no client certificate. The error text does not include
-// file contents.
+// file contents. Errors are *SettingError naming mtls_cert, mtls_key or
+// mtls_ca; one that could not read a file wraps the *fs.PathError.
 func NewMTLSClient(certFile, keyFile, caFile string) (*http.Client, error) {
 	if certFile == "" && keyFile == "" && caFile == "" {
 		return &http.Client{Timeout: 30 * time.Second}, nil
 	}
 	if (certFile == "") != (keyFile == "") {
-		return nil, errors.New("updater: mtls cert and key must both be set")
+		missing := "mtls_cert"
+		if keyFile == "" {
+			missing = "mtls_key"
+		}
+		return nil, &SettingError{Setting: missing, Err: ErrMTLSPair}
 	}
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if certFile != "" {
 		pair, err := tls.LoadX509KeyPair(certFile, keyFile)
 		if err != nil {
-			return nil, errors.New("updater: mtls certificate")
+			setting, path := "mtls_cert", certFile
+			var pe *fs.PathError
+			if errors.As(err, &pe) && pe.Path == keyFile && keyFile != certFile {
+				setting, path = "mtls_key", keyFile
+			}
+			return nil, &SettingError{Setting: setting, Path: path, Err: &causeError{msg: "updater: mtls certificate", cause: err}}
 		}
 		cfg.Certificates = []tls.Certificate{pair}
 	}
 	if caFile != "" {
 		b, err := os.ReadFile(caFile)
 		if err != nil {
-			return nil, errors.New("updater: mtls ca")
+			return nil, &SettingError{Setting: "mtls_ca", Path: caFile, Err: &causeError{msg: "updater: mtls ca", cause: err}}
 		}
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(b) {
-			return nil, errors.New("updater: mtls ca")
+			return nil, &SettingError{Setting: "mtls_ca", Path: caFile, Err: errors.New("updater: mtls ca")}
 		}
 		cfg.RootCAs = pool
 	}

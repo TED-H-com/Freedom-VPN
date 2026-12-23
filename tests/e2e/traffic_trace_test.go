@@ -18,9 +18,9 @@ import (
 )
 
 func (r *runner) selectExit(ctx context.Context, note func(string, string)) bool {
-	route, _ := r.lab.docker(r.lab.member, "ip", "route", "get", r.originIP())
+	route, _ := r.lab.dockerContext(ctx, r.lab.member, "ip", "route", "get", r.lab.originIP)
 	note("member_route_before_selection", strings.TrimSpace(string(route)))
-	before, _ := r.lab.docker(r.lab.member, "netbird", "networks", "list")
+	before, _ := r.lab.dockerContext(ctx, r.lab.member, "netbird", "networks", "list")
 	note("netbird_networks_before_selection", strings.TrimSpace(string(before)))
 	// Select the one product-created exit explicitly: NetBird 'select all'
 	// intentionally leaves default routes unselected on this pinned client.
@@ -32,7 +32,7 @@ func (r *runner) selectExit(ctx context.Context, note func(string, string)) bool
 		if len(matches) > 0 {
 			return true
 		}
-		out, err := r.lab.docker(r.lab.member, "netbird", "networks", "list")
+		out, err := r.lab.dockerContext(discovery, r.lab.member, "netbird", "networks", "list")
 		if err == nil {
 			matches = re.FindAllStringSubmatch(string(out), -1)
 		}
@@ -44,15 +44,15 @@ func (r *runner) selectExit(ctx context.Context, note func(string, string)) bool
 		note("exit_selection", "expected exactly one API-published exit")
 		return false
 	}
-	out, err := r.lab.docker(r.lab.member, "netbird", "networks", "select", matches[0][1])
+	out, err := r.lab.dockerContext(ctx, r.lab.member, "netbird", "networks", "select", matches[0][1])
 	note("exit_selection", strings.TrimSpace(string(out)))
 	wait, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	selected := err == nil && waitUntil(wait, time.Second, func() bool {
-		route, _ := r.lab.docker(r.lab.member, "ip", "route", "get", r.originIP())
+		route, _ := r.lab.dockerContext(wait, r.lab.member, "ip", "route", "get", r.lab.originIP)
 		return strings.Contains(string(route), "dev fvnb0")
 	})
-	after, _ := r.lab.docker(r.lab.member, "netbird", "networks", "list")
+	after, _ := r.lab.dockerContext(ctx, r.lab.member, "netbird", "networks", "list")
 	note("netbird_networks_after_selection", strings.TrimSpace(string(after)))
 	return selected
 }
@@ -68,11 +68,15 @@ func (r *runner) originIP() string {
 }
 
 func (r *runner) nodeSNAT() string {
+	return r.nodeSNATContext(context.Background())
+}
+
+func (r *runner) nodeSNATContext(ctx context.Context) string {
 	config := "/etc/vpn-node/agent-run.json"
 	if r.lab.node == r.lab.prefix+"-installer-node" {
 		config = "/etc/vpn-node/agent.json"
 	}
-	raw, _ := r.lab.docker(r.lab.node, "cat", config)
+	raw, _ := r.lab.dockerContext(ctx, r.lab.node, "cat", config)
 	var cfg struct {
 		Datapath struct {
 			SNAT string `json:"snat"`
@@ -110,19 +114,19 @@ func (r *runner) originProbe(ctx context.Context, method, id string) (string, er
 	return strings.TrimSpace(string(body)), nil
 }
 
-func (r *runner) traceSnapshot(label, source string, note func(string, string)) {
+func (r *runner) traceSnapshot(ctx context.Context, label, source string, note func(string, string)) {
 	commands := []struct {
 		name, container string
 		args            []string
 	}{
-		{"member_route", r.lab.member, []string{"ip", "route", "get", r.originIP()}},
+		{"member_route", r.lab.member, []string{"ip", "route", "get", r.lab.originIP}},
 		{"member_tunnel_address", r.lab.member, []string{"ip", "-o", "-4", "addr", "show", "fvnb0"}},
 		{"member_routes", r.lab.member, []string{"ip", "-4", "route", "show", "table", "all"}},
 		{"node_nft", r.lab.node, []string{"nft", "-j", "list", "table", "inet", "fvpn"}},
-		{"conntrack", r.lab.node, []string{"conntrack", "-L", "-s", source, "-d", r.originIP(), "-o", "extended"}},
+		{"conntrack", r.lab.node, []string{"conntrack", "-L", "-s", source, "-d", r.lab.originIP, "-o", "extended"}},
 	}
 	for _, c := range commands {
-		out, err := r.lab.docker(c.container, c.args...)
+		out, err := r.lab.dockerContext(ctx, c.container, c.args...)
 		if c.name == "node_nft" {
 			out = nftTrace(out)
 		}
@@ -134,7 +138,7 @@ func (r *runner) traceSnapshot(label, source string, note func(string, string)) 
 	}
 	for _, c := range []struct{ container, iface, name string }{{r.lab.member, "fvnb0", "member_tunnel"}, {r.lab.node, "fvmb0", "node_tunnel"}, {r.lab.node, "fvup0", "node_uplink"}} {
 		// Only fixed interface names in our own containers; no host networking.
-		out, _ := r.lab.docker(c.container, "sh", "-c", `for key in rx_packets rx_bytes tx_packets tx_bytes; do printf '%s=' "$key"; cat /sys/class/net/`+c.iface+`/statistics/"$key"; done`)
+		out, _ := r.lab.dockerContext(ctx, c.container, "sh", "-c", `for key in rx_packets rx_bytes tx_packets tx_bytes; do printf '%s=' "$key"; cat /sys/class/net/`+c.iface+`/statistics/"$key"; done`)
 		note(label+"_"+c.name, strings.TrimSpace(string(out)))
 	}
 }
@@ -178,21 +182,16 @@ func nftTrace(raw []byte) []byte {
 	return out
 }
 
-func (r *runner) tracedFetch(ctx context.Context, note func(string, string)) bool {
-	addr, _ := r.lab.docker(r.lab.member, "ip", "-o", "-4", "addr", "show", "fvnb0")
-	re := regexp.MustCompile(`inet (100\.[0-9.]+)/`)
-	m := re.FindStringSubmatch(string(addr))
-	if len(m) != 2 {
-		return false
-	}
-	source := m[1]
+func (r *runner) prepareFetch(ctx context.Context, note func(string, string), a admission) preparedFlow {
+	source := a.source.String()
 	id := uuid.NewString()
 	if _, err := r.originProbe(ctx, "PUT", id); err != nil {
-		note("origin_probe", err.Error())
-		return false
+		note("origin_probe_error", err.Error())
+		return preparedFlow{}
 	}
-	r.traceSnapshot("before", source, note)
-	before, available := r.admissionBytes()
+	// A cancelled preparation must not add another full table to the record.
+	var prepared Record
+	r.traceSnapshot(ctx, "before", source, recPathNote(&prepared))
 	type capture struct {
 		name    string
 		cmd     *exec.Cmd
@@ -201,48 +200,65 @@ func (r *runner) tracedFetch(ctx context.Context, note func(string, string)) boo
 	}
 	captures := []*capture{}
 	wait, cancel := context.WithTimeout(ctx, 12*time.Second)
-	defer cancel()
 	for _, spec := range []struct{ name, container, iface string }{{"member", r.lab.member, "fvnb0"}, {"node_ingress", r.lab.node, "fvmb0"}, {"node_uplink", r.lab.node, "fvup0"}} {
-		c := &capture{name: spec.name, cmd: exec.CommandContext(wait, "docker", "exec", spec.container, "timeout", "-s", "INT", "8", "tcpdump", "-nn", "-q", "-s", "96", "-i", spec.iface, "host", r.originIP(), "and", "tcp", "port", "443")}
+		c := &capture{name: spec.name, cmd: exec.CommandContext(wait, "docker", "exec", spec.container, "timeout", "-s", "INT", "8", "tcpdump", "-nn", "-q", "-s", "96", "-i", spec.iface, "host", r.lab.originIP, "and", "tcp", "port", "443")}
 		c.cmd.Stdout = &c.output
 		c.cmd.Stderr = &c.output
 		c.started = c.cmd.Start() == nil
 		captures = append(captures, c)
 	}
-	time.Sleep(time.Second)
-	probe, stop := context.WithTimeout(wait, 7*time.Second)
-	cmd := exec.CommandContext(probe, "docker", "exec", r.lab.member, "wget", "--timeout=5", "--tries=1", "--ca-certificate=/etc/vpn-node/ca.pem", "--header=X-E2E-Probe: "+id, "-qO-", r.lab.releases+"/healthz")
-	body, err := cmd.Output()
-	stop()
-	after, ok := r.admissionBytes()
-	for _, c := range captures {
-		if c.started {
-			_ = c.cmd.Wait()
+	select {
+	case <-wait.Done():
+	case <-time.After(time.Second):
+	}
+	// Required observations belong to send. Capture waits and the
+	// diagnostic snapshot may consume the rest of the readiness window.
+	finish := func(sent bool) {
+		defer cancel()
+		if !sent {
+			cancel()
+			note("admission_changed_before_request", "true")
 		}
-		note("capture_"+c.name, strings.TrimSpace(c.output.String()))
+		for _, c := range captures {
+			if c.started {
+				_ = c.cmd.Wait()
+			}
+			if sent {
+				note("capture_"+c.name, strings.TrimSpace(c.output.String()))
+			}
+		}
+		if sent {
+			r.traceSnapshot(ctx, "after", source, note)
+		}
 	}
-	r.traceSnapshot("after", source, note)
-	origin, e := r.originProbe(ctx, "GET", id)
-	note("origin_arrival", origin)
-	note("snat_counter_limit", "product postrouting SNAT rule has no counter expression; uplink capture, conntrack reply tuple and authenticated origin source provide translation evidence")
-	var arrival struct {
-		ID       string `json:"probe_id"`
-		Requests int    `json:"requests"`
-		Source   string `json:"source_address"`
-	}
-	arrived := json.Unmarshal([]byte(origin), &arrival) == nil && arrival.ID == id && arrival.Requests > 0 && arrival.Source == r.nodeSNAT()
-	success := arrived && err == nil && strings.TrimSpace(string(body)) == "ok" && available && ok && after > before && e == nil
-	note("controlled_origin_http_200_and_counted", boolText(success))
-	note("admission_bytes_before", fmt.Sprint(before))
-	note("admission_bytes_after", fmt.Sprint(after))
-	if success {
-		note("first_stopped_hop", "none after explicit NetBird exit selection")
-		r.trafficOwner = ""
-	} else {
-		r.trafficOwner = "w2-agent-core / w1-netlab: compare named drop/admission counters and tunnel captures in member-traffic; lease generation alone is not the gate"
-		note("first_stopped_hop", "see packet captures and rule counter deltas; do not infer a lease defect")
-	}
-	return success
+	return preparedFlow{finish: finish, send: func(current admission) bool {
+		if wait.Err() != nil {
+			note("error", "Capture preparation timed out under stable admission")
+			return false
+		}
+		for _, o := range prepared.Observations {
+			note(o.Name, o.Detail)
+		}
+		before := current.upload + current.download
+		note("admission_generation", fmt.Sprint(current.generation))
+		probe, stop := context.WithTimeout(wait, 7*time.Second)
+		cmd := exec.CommandContext(probe, "docker", "exec", r.lab.member, "wget", "--timeout=5", "--tries=1", "--ca-certificate=/etc/vpn-node/ca.pem", "--header=X-E2E-Probe: "+id, "-qO-", r.lab.releases+"/healthz")
+		body, err := cmd.Output()
+		stop()
+		evidence := fetchEvidence{bytes: r.admissionBytesContext, origin: r.originProbe, snat: r.nodeSNATContext}
+		success := evidence.confirm(ctx, id, before, note) && err == nil && strings.TrimSpace(string(body)) == "ok"
+		note("snat_counter_limit", "product postrouting SNAT rule has no counter expression; uplink capture, conntrack reply tuple and authenticated origin source provide translation evidence")
+		note("controlled_origin_http_200_and_counted", boolText(success))
+		if success {
+			note("first_stopped_hop", "none after explicit NetBird exit selection")
+			r.trafficOwner = ""
+		} else {
+			r.trafficOwner = "w2-agent-core / w1-netlab: compare named drop/admission counters and tunnel captures in member-traffic; lease generation alone is not the gate"
+			note("first_stopped_hop", "see packet captures and rule counter deltas; do not infer a lease defect")
+			note("error", "Admitted request failed the HTTP, authenticated origin, SNAT or device byte check")
+		}
+		return success
+	}}
 }
 
 // Show only signed deadlines/generation, never bindings or credentials.

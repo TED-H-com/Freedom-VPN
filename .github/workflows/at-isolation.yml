@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
       - name: isolation acceptance lint
@@ -34,15 +34,15 @@ jobs:
       FVPN_AT_EVIDENCE_DIR: .agent/nightly-records
       FVPN_AT_SCHEDULED: ${{ github.event_name == 'schedule' && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27.3"
       - name: AT10 to AT13
         run: make -f mk/at-isolation.mk at-isolation
       - name: retain this run's records
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: at-isolation-${{ github.run_id }}-${{ github.run_attempt }}
           path: .agent/nightly-records/

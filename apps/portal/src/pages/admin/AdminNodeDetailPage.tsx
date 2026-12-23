@@ -5,45 +5,89 @@ import {
   apiClient,
   ApiError,
   deriveNodeSummaryPhrase,
-  formatRelativeAgeFromObservedAt,
   getNodeUsageOutboxState,
   isNodeAwaitingMemberGrants,
   isNodeLeaseExpired,
   isProvisionalLeaseWaitingCheck,
   type NodeDetailWithForwardingReasons,
+  type NodeError,
   type OperationResource,
 } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { ConflictDialog } from '../../components/common/ConflictDialog';
+import { ExitMemberPreview } from '../../components/common/ExitMemberPreview';
 import { OperationBanner } from '../../components/common/OperationBanner';
+import { ReasonRequired } from '../../components/common/ReasonRequired';
 import { useI18n, type TranslationKey } from '../../i18n';
+import { pageQuery, readAllPages } from '../../lib/allPages';
+import { appExitName } from '../../lib/appExitName';
+import { readBatchTargetForNode } from '../../lib/batchTarget';
 import { formatLocaleWithUtc } from '../../lib/datetime';
-import { formatBpsMbps, formatBytesDual } from '../../lib/decimal';
+import { formatDurationWords, secondsBetween } from '../../lib/duration';
+import { formatBpsMbps, formatBytesDual, groupDigits } from '../../lib/decimal';
 import { describeFieldError, type FieldErrorLike } from '../../lib/fieldErrors';
 import { dnsApplyResultLabel } from '../../lib/memberWords';
 import { MOCK_TOOLS_ENABLED } from '../../lib/mockTools';
 import { nodeCheckLabel } from '../../lib/nodeCheckWords';
-import { updateHealthResultLabel } from '../../lib/updateWords';
+import { errorsNewestFirst, nodeErrorWords } from '../../lib/nodeErrorWords';
+import {
+  architectureLabel,
+  controlStatusLabel,
+  dataHealthLabel,
+  driftFieldLabel,
+  driftValueLabel,
+  platformOsLabel,
+  provisioningStateLabel,
+  publicationIntentLabel,
+  publicationObservedLabel,
+  safetyStatusLabel,
+} from '../../lib/nodeStateWords';
+import {
+  batchTargetsAddress,
+  updateHealthResultLabel,
+  updateStateLabel,
+} from '../../lib/updateWords';
 import {
   nodeSettingsDraftFrom,
   nodeSettingsPatch,
   type NodeSettingsDraft,
 } from '../../lib/nodeSettings';
+import { NodeInstallsSection } from './NodeInstallsSection';
+import { PageLoadFailed } from '../../components/common/PageLoadFailed';
+import { loadRetry } from '../../lib/loadRetry';
+import { auditHistoryPath } from '../../lib/auditWords';
+import { useReleaseName } from '../../lib/useReleaseName';
+import { TableRegion } from '../../components/common/TableRegion';
 
 export function AdminNodeDetailPage(): React.ReactElement {
   const { nodeId = '' } = useParams<{ nodeId: string }>();
   const { t, locale } = useI18n();
   const inWords = (label: TranslationKey | null, code: string): string =>
     label ? t(label) : code;
+  const releaseName = useReleaseName();
   const queryClient = useQueryClient();
 
   const [activeOp, setActiveOp] = useState<OperationResource | null>(null);
   const [conflictError, setConflictError] = useState<ApiError | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
-  const [savedSnapshot, setSavedSnapshot] = useState<{
-    desired: string;
-    applied: string | null;
-  } | null>(null);
+  // Revoking and retiring cannot be undone, so each opens a panel first; a
+  // revoke also asks for the operator's own reason for the audit log.
+  const [endAction, setEndAction] = useState<'revoke' | 'retire' | null>(null);
+  // Publishing, unpublishing and stopping forwarding each send the operator's
+  // own reason; control keeps it in the audit log.
+  const [publicationReason, setPublicationReason] = useState('');
+  const [publicationReasonMissing, setPublicationReasonMissing] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [revokeReasonMissing, setRevokeReasonMissing] = useState(false);
+  // Retrying this node's failed update also asks for the operator's reason.
+  const [retryReason, setRetryReason] = useState('');
+  const [retryReasonMissing, setRetryReasonMissing] = useState(false);
+  const [retryError, setRetryError] = useState<unknown>(null);
+  // A name, region or notes change is stored at once and gives the node
+  // nothing to apply; a group or capacity change is followed in the progress
+  // panel until the node confirms it.
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [savedDataOnly, setSavedDataOnly] = useState(false);
 
   const [settings, setSettings] = useState<NodeSettingsDraft>({
     name: '',
@@ -66,7 +110,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
 
   const adminGroupsQuery = useQuery({
     queryKey: ['admin', 'groups'],
-    queryFn: () => apiClient.listAdminGroups({ limit: 100 }),
+    queryFn: () => readAllPages((cursor) => apiClient.listAdminGroups(pageQuery(cursor))),
   });
   const availableGroups = adminGroupsQuery.data?.items ?? [];
 
@@ -74,36 +118,47 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const etag = nodeQuery.data?.etag ?? null;
   const nodeBatchId = node?.update?.batch_id ?? null;
 
+  // The batch lists its targets a page at a time, so the page reads on until
+  // it finds this node's target, which can be on any page.
   const nodeBatchQuery = useQuery({
-    queryKey: ['admin', 'update-batch', nodeBatchId],
-    queryFn: () => apiClient.getUpdateBatch(nodeBatchId!),
+    queryKey: ['admin', 'update-batch', nodeBatchId, 'node', nodeId],
+    queryFn: () =>
+      readBatchTargetForNode(
+        (cursor) => apiClient.getUpdateBatch(nodeBatchId!, pageQuery(cursor)),
+        nodeId,
+      ),
     enabled: Boolean(nodeBatchId),
   });
-  const nodeUpdateTarget =
-    nodeBatchQuery.data?.targets.find((target) => target.node_id === node?.node_id) ??
-    null;
+  const nodeBatch = nodeBatchQuery.data?.batch ?? null;
+  const nodeUpdateTarget = nodeBatchQuery.data?.target ?? null;
+  // A batch read that failed leaves the evidence unknown, not missing.
+  const nodeBatchUnreadable = Boolean(nodeBatchQuery.error) && !nodeBatchQuery.data;
+  // So does a search that stopped before the last page without finding it.
+  const nodeTargetUnknown = nodeBatchUnreadable || Boolean(nodeBatchQuery.data?.cutShort);
+  const updateStateCode: string | null =
+    nodeUpdateTarget?.state ?? node?.update?.state ?? null;
 
   const [syncedNodeKey, setSyncedNodeKey] = useState<string>('');
-  const groupsKey = availableGroups.map((g) => g.group_id).join(',');
   const currentNodeKey = node
-    ? `${node.node_id}:${node.resource_version}:${(node.group_ids ?? node.member_group_ids).join(',')}:${groupsKey}`
+    ? `${node.node_id}:${node.resource_version}:${(node.group_ids ?? node.member_group_ids).join(',')}`
     : '';
   if (node && syncedNodeKey !== currentNodeKey) {
     setSyncedNodeKey(currentNodeKey);
     setSettings(nodeSettingsDraftFrom(node));
     setSettingsProblems([]);
-    const rawAttached = node.group_ids ?? node.member_group_ids ?? [];
-    const normalizedIds = rawAttached.map((idOrCode) => {
-      const byCode = availableGroups.find((g) => g.code === idOrCode);
-      return byCode ? byCode.group_id : idOrCode;
-    });
-    setSelectedGroupIds(normalizedIds);
+    // Both fields contain UUIDs. A different group may use that UUID as its code.
+    setSelectedGroupIds(node.group_ids ?? node.member_group_ids);
   }
 
   if (nodeQuery.error) {
     return (
       <div data-testid="admin-node-detail-page">
-        <ApiErrorAlert error={nodeQuery.error} testId="node-detail-error" />
+        <PageLoadFailed
+          title={t('pageTitle.adminNode')}
+          error={nodeQuery.error}
+          testId="node-detail-error"
+          onRetry={loadRetry(nodeQuery.error, nodeQuery.refetch)}
+        />
       </div>
     );
   }
@@ -116,14 +171,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
     );
   }
 
-  const resolveGroupLabel = (idOrCode: string): string => {
-    const matched =
-      availableGroups.find((g) => g.group_id === idOrCode) ??
-      availableGroups.find((g) => g.code === idOrCode);
-    if (matched) {
-      return `${matched.code} (${matched.name})`;
-    }
-    return idOrCode;
+  const resolveGroupLabel = (id: string): string => {
+    const group = availableGroups.find((g) => g.group_id === id);
+    return group ? `${group.code} (${group.name})` : id;
   };
 
   const attachedGroupIds = node.group_ids ?? node.member_group_ids ?? [];
@@ -149,18 +199,30 @@ export function AdminNodeDetailPage(): React.ReactElement {
     );
   };
 
+  // The typed reason, trimmed, or null after showing that one is needed.
+  const takePublicationReason = (): string | null => {
+    const reason = publicationReason.trim();
+    setPublicationReasonMissing(reason === '');
+    return reason === '' ? null : reason;
+  };
+
   const handlePublish = async (overrideEtag?: string) => {
+    const reason = takePublicationReason();
+    if (reason === null) {
+      return;
+    }
     setActionError(null);
     try {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.publishNode(
         node.node_id,
+        reason,
         effectiveEtag,
-        `publish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}`,
-        'Publish node to member service',
+        `publish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
         selectedGroupIds,
       );
       setActiveOp(op);
+      setPublicationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'groups'] });
     } catch (err) {
@@ -173,17 +235,22 @@ export function AdminNodeDetailPage(): React.ReactElement {
   };
 
   const handleUnpublish = async (overrideEtag?: string) => {
+    const reason = takePublicationReason();
+    if (reason === null) {
+      return;
+    }
     setActionError(null);
     try {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.unpublishNode(
         node.node_id,
+        reason,
         effectiveEtag,
-        `unpublish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}`,
-        'Unpublish node from member service',
+        `unpublish:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
         selectedGroupIds,
       );
       setActiveOp(op);
+      setPublicationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'groups'] });
     } catch (err) {
@@ -196,17 +263,22 @@ export function AdminNodeDetailPage(): React.ReactElement {
   };
 
   const handleDisable = async (overrideEtag?: string) => {
+    const reason = takePublicationReason();
+    if (reason === null) {
+      return;
+    }
     setActionError(null);
     try {
       const effectiveEtag = overrideEtag ?? etag ?? undefined;
       const op = await apiClient.disableNode(
         node.node_id,
+        reason,
         effectiveEtag,
-        `disable:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}`,
-        'Disable node from member service',
+        `disable:${node.node_id}:${effectiveEtag ?? node.resource_version}:${selectedGroupIds.join(',')}:${reason}`,
         selectedGroupIds,
       );
       setActiveOp(op);
+      setPublicationReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'groups'] });
     } catch (err) {
@@ -218,16 +290,33 @@ export function AdminNodeDetailPage(): React.ReactElement {
     }
   };
 
-  const handleRevoke = async () => {
+  const startEndAction = (action: 'revoke' | 'retire') => {
+    setEndAction(action);
+    setRevokeReason('');
+    setRevokeReasonMissing(false);
+  };
+
+  const handleRevoke = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const reason = revokeReason.trim();
+    setRevokeReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
     setActionError(null);
     try {
       const op = await apiClient.revokeNode(
         node.node_id,
-        'Admin revoked identity from portal',
+        reason,
         etag ?? undefined,
-        `revoke:${node.node_id}:${node.resource_version}`,
+        // The reason is part of the key, as for publish, unpublish and stop
+        // forwarding: a retry after no answer with the same reason replays
+        // the same request, and a new reason is a new request.
+        `revoke:${node.node_id}:${node.resource_version}:${reason}`,
       );
       setActiveOp(op);
+      setEndAction(null);
+      setRevokeReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) {
@@ -247,12 +336,51 @@ export function AdminNodeDetailPage(): React.ReactElement {
         `retire:${node.node_id}:${node.resource_version}`,
       );
       setActiveOp(op);
+      setEndAction(null);
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) {
         setConflictError(err);
       } else {
         setActionError(err);
+      }
+    }
+  };
+
+  // Retries only this node's failed update, never the rest of its batch.
+  // Control refuses a target that is no longer retryable, so the form shows
+  // only while the batch reports this target as one control would retry.
+  const handleRetryNodeUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const batchId = node.update?.batch_id;
+    const target = nodeUpdateTarget;
+    if (!batchId || !target) {
+      return;
+    }
+    const reason = retryReason.trim();
+    setRetryReasonMissing(reason === '');
+    if (reason === '') {
+      return;
+    }
+    setRetryError(null);
+    try {
+      const op = await apiClient.retryUpdateBatch(
+        batchId,
+        { target_ids: [target.target_id], reason },
+        // A retry after no answer with the same reason replays the same
+        // request; a later failed attempt or a new reason is a new request.
+        `retry:${batchId}:${target.target_id}:${target.attempts}:${reason}`,
+      );
+      setActiveOp(op);
+      setRetryReason('');
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'update-batch'] });
+    } catch (err) {
+      setRetryError(err);
+      // A refusal can mean the target moved on; read it again so the page
+      // shows what control now reports.
+      if (err instanceof ApiError && err.status === 409) {
+        await queryClient.invalidateQueries({ queryKey: ['admin', 'update-batch'] });
       }
     }
   };
@@ -261,8 +389,9 @@ export function AdminNodeDetailPage(): React.ReactElement {
   // policy whenever the groups or the capacity are sent, so a new name or
   // note alone must not send them.
   const handleSavePatch = async (overrideEtag?: string) => {
+    if (savingSettings) return;
     setActionError(null);
-    setSavedSnapshot(null);
+    setSavedDataOnly(false);
     const { patch, problems } = nodeSettingsPatch(settings, node);
     setSettingsProblems(problems);
     const unchanged = problems.length === 0 && Object.keys(patch).length === 0;
@@ -270,58 +399,90 @@ export function AdminNodeDetailPage(): React.ReactElement {
     if (problems.length > 0 || unchanged) {
       return;
     }
+    setSavingSettings(true);
     try {
       const updated = await apiClient.updateNode(
         node.node_id,
         patch,
         overrideEtag ?? etag ?? undefined,
-        `patch:${node.node_id}:${overrideEtag ?? etag ?? 'none'}:${Date.now()}`,
+        // The key follows the version and what is sent, so a retry after no
+        // answer replays the same request and a different change is a new one.
+        `patch:${node.node_id}:${overrideEtag ?? etag ?? node.resource_version}:${JSON.stringify(patch)}`,
       );
-      const nextDesired =
-        'config_generation' in updated.data
-          ? updated.data.config_generation.desired
-          : (updated.data.desired_generation ?? node.config_generation.desired);
-      const nextApplied =
-        'config_generation' in updated.data
-          ? (updated.data.config_generation.applied ?? null)
-          : (node.config_generation.applied ?? null);
       if ('config_generation' in updated.data) {
         queryClient.setQueryData(['admin', 'node', nodeId], {
           data: updated.data,
           etag: updated.etag,
         });
-      } else if (updated.etag) {
-        queryClient.setQueryData(
-          ['admin', 'node', nodeId],
-          (prev: { data: typeof node; etag: string | null } | undefined) =>
-            prev ? { ...prev, etag: updated.etag } : prev,
-        );
       }
+      // A 202 carries an operation version. Wait for the refreshed node
+      // and its own ETag before allowing another publication change.
       await queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
-      setSavedSnapshot({
-        desired: nextDesired,
-        applied: nextApplied,
-      });
+      if ('config_generation' in updated.data) {
+        setSavedDataOnly(true);
+      } else {
+        // Control answers a group or capacity change with the operation that
+        // ends when the node reports the new settings applied.
+        setActiveOp(updated.data);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 412) {
         setConflictError(err);
       } else {
         setActionError(err);
       }
+    } finally {
+      setSavingSettings(false);
     }
   };
 
   const handleReloadConflict = async () => {
     await queryClient.refetchQueries({ queryKey: ['admin', 'node', nodeId] });
     setConflictError(null);
-    setSavedSnapshot(null);
+    setSavedDataOnly(false);
   };
 
   const phraseCode = deriveNodeSummaryPhrase(node);
   const summaryKey = `node.summary.${phraseCode}` as TranslationKey;
   const isRevokedOrRetired =
     node.lifecycle_state === 'revoked' || node.lifecycle_state === 'retired';
-  const latestError = node.recent_errors[0];
+  // Every error the node page has for the node, newest first: control can add
+  // its own, such as the node not being serviceable, after the node's.
+  const recentErrors = errorsNewestFirst<NodeError>(node.recent_errors);
+  const latestError = recentErrors[0];
+  const earlierErrors = recentErrors.slice(1);
+  const errorBadge = (error: NodeError, testId: string) => (
+    <span
+      className={`badge ${
+        error.code === 'AWAITING_MEMBER_GRANTS' ? 'badge-warning' : 'badge-danger'
+      }`}
+      style={{ marginRight: '0.5rem' }}
+      data-testid={testId}
+    >
+      {error.code === 'AWAITING_MEMBER_GRANTS'
+        ? t('admin.nodeDetail.provisionalLease.waitingStatus')
+        : t('admin.nodeDetail.errors.badge')}
+    </span>
+  );
+  const errorText = (error: NodeError): string => {
+    const words = nodeErrorWords(error.code, locale, t);
+    return words
+      ? `${words}${error.message ? ` (${error.message})` : ''}`
+      : error.message;
+  };
+  // The code and the step the node was at are what an operator searches its
+  // logs for; a node that names no step leaves the step out.
+  const errorReference = (error: NodeError): string =>
+    error.stage.trim()
+      ? t('admin.nodeDetail.errors.referenceAtStep', {
+          code: error.code,
+          stage: error.stage.trim(),
+          time: formatLocaleWithUtc(error.observed_at, locale),
+        })
+      : t('admin.nodeDetail.errors.reference', {
+          code: error.code,
+          time: formatLocaleWithUtc(error.observed_at, locale),
+        });
   const nodeWithReasons = node as NodeDetailWithForwardingReasons;
   const awaitingMemberGrants = isNodeAwaitingMemberGrants(nodeWithReasons);
   const leaseExpired = isNodeLeaseExpired(nodeWithReasons);
@@ -330,17 +491,33 @@ export function AdminNodeDetailPage(): React.ReactElement {
 
   return (
     <div data-testid="admin-node-detail-page">
-      <div style={{ marginBottom: '0.75rem' }}>
+      <div
+        style={{
+          marginBottom: '0.75rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+        }}
+      >
         <Link to="/admin/nodes">{t('admin.nodeDetail.back')}</Link>
+        <Link
+          to={auditHistoryPath('node', node.node_id)}
+          data-testid="node-detail-history-link"
+        >
+          {t('admin.nodeDetail.history')} →
+        </Link>
       </div>
 
       <div className="page-header">
         <div>
-          <h1>{t('admin.nodeDetail.title', { name: node.name ?? node.node_id })}</h1>
+          <h1>
+            {t('admin.nodeDetail.title', { name: node.name ?? t('admin.nodes.noName') })}
+          </h1>
           <p className="page-subtitle mono" data-testid="node-detail-meta">
             {t('admin.nodeDetail.meta', {
               nodeId: node.node_id,
-              incarnationId: node.current_incarnation_id ?? '-',
+              incarnationId: node.current_incarnation_id ?? t('common.noneYet'),
               etag: etag ?? `"${node.resource_version}"`,
             })}
           </p>
@@ -440,33 +617,112 @@ export function AdminNodeDetailPage(): React.ReactElement {
         onDismiss={() => setActiveOp(null)}
         onTerminal={() => {
           void queryClient.invalidateQueries({ queryKey: ['admin', 'node', nodeId] });
+          void queryClient.invalidateQueries({ queryKey: ['admin', 'update-batch'] });
         }}
       />
 
-      {savedSnapshot && (
+      {savedDataOnly && (
         <div
-          className="alert alert-info"
+          className="alert alert-success"
           role="status"
-          data-testid="saved-pending-apply-banner"
+          data-testid="node-saved-banner"
         >
-          <strong>{t('op.savedPendingApply')}</strong> —{' '}
-          <span className="mono">
-            {t('admin.nodeDetail.savedPendingGenerations', {
-              desired: savedSnapshot.desired,
-              applied: savedSnapshot.applied ?? '-',
-            })}
-          </span>
+          {t('admin.nodeDetail.savedDataOnly')}
         </div>
       )}
 
       <ApiErrorAlert error={actionError} testId="node-action-error" />
 
+      {/* What the node reports about itself, each state in words (§5, §18.1) */}
+      <section className="card" data-testid="node-status-section">
+        <h2>{t('admin.nodeDetail.status.title')}</h2>
+        <dl className="form-grid">
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.control')}</dt>
+            <dd data-testid="node-status-control">
+              {inWords(controlStatusLabel(node.control_status), node.control_status)}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.dataHealth')}</dt>
+            <dd data-testid="node-status-data-health">
+              {inWords(dataHealthLabel(node.data_health), node.data_health)}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.nodeDetail.status.provisioning')}
+            </dt>
+            <dd data-testid="node-status-provisioning">
+              {inWords(
+                provisioningStateLabel(node.provisioning_state),
+                node.provisioning_state,
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.platform')}</dt>
+            <dd data-testid="node-status-platform">
+              {node.platform
+                ? t('admin.nodeDetail.status.platformValue', {
+                    os: inWords(platformOsLabel(node.platform.os), node.platform.os),
+                    version: node.platform.os_version,
+                    arch: inWords(
+                      architectureLabel(node.platform.arch),
+                      node.platform.arch,
+                    ),
+                  })
+                : t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.exitIpv4')}</dt>
+            <dd className="mono" data-testid="node-status-exit-ipv4">
+              {node.observed_exit_ipv4 ?? t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.exitIpv6')}</dt>
+            <dd className="mono" data-testid="node-status-exit-ipv6">
+              {node.observed_exit_ipv6 ?? t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>
+              {t('admin.nodeDetail.status.appExitName')}
+            </dt>
+            {/* The name members pick this exit by in the NetBird app. */}
+            <dd className="mono" data-testid="node-status-app-exit-name">
+              {node.exit_id ? appExitName(node.exit_id) : t('common.notReported')}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ fontWeight: 600 }}>{t('admin.nodeDetail.status.addedAt')}</dt>
+            <dd data-testid="node-status-added-at">
+              {formatLocaleWithUtc(node.created_at, locale)}
+            </dd>
+          </div>
+          {node.retired_at && (
+            <div>
+              <dt style={{ fontWeight: 600 }}>
+                {t('admin.nodeDetail.status.retiredAt')}
+              </dt>
+              <dd data-testid="node-status-retired-at">
+                {formatLocaleWithUtc(node.retired_at, locale)}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
+
       {/* Desired vs Observed comparison (§18.1, §18.3) */}
       <section className="card" data-testid="desired-vs-observed-section">
         <h2>{t('admin.nodeDetail.desiredVsObserved.title')}</h2>
-        <p className="page-subtitle">
+        <p className="page-subtitle" data-testid="node-last-seen-at">
           {t('admin.nodeDetail.lastAckAt', {
-            time: node.last_seen_at ?? 'Never',
+            time: node.last_seen_at
+              ? formatLocaleWithUtc(node.last_seen_at, locale)
+              : t('common.never'),
           })}
         </p>
 
@@ -478,11 +734,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
             data-testid="node-provisional-lease-waiting-banner"
           >
             <span
-              className="badge badge-warning mono"
+              className="badge badge-warning"
               style={{ marginRight: '0.5rem' }}
               data-testid="node-provisional-lease-waiting-badge"
             >
-              awaiting_member_grants
+              {t('admin.nodeDetail.provisionalLease.waitingStatus')}
             </span>
             <span data-testid="node-provisional-lease-waiting-copy">
               {t('admin.nodeDetail.provisionalLease.waitingCopy')}
@@ -498,11 +754,11 @@ export function AdminNodeDetailPage(): React.ReactElement {
             data-testid="node-lease-expired-failure-banner"
           >
             <span
-              className="badge badge-danger mono"
+              className="badge badge-danger"
               style={{ marginRight: '0.5rem' }}
               data-testid="node-lease-expired-failure-badge"
             >
-              lease_expired
+              {t('admin.nodeDetail.leaseExpired.status')}
             </span>
             <span data-testid="node-lease-expired-failure-copy">
               {t('admin.nodeDetail.leaseExpired.failureCopy')}
@@ -510,8 +766,185 @@ export function AdminNodeDetailPage(): React.ReactElement {
           </div>
         )}
 
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table">
+        <TableRegion
+          label={t('admin.nodeDetail.desiredVsObserved.title')}
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.nodeDetail.field.setting')}</th>
+              <th>{t('admin.nodeDetail.field.desired')}</th>
+              <th>{t('admin.nodeDetail.field.observed')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t('admin.nodeDetail.field.publication')}</td>
+              <td>
+                <span className="badge badge-info" data-testid="desired-publication">
+                  {inWords(
+                    publicationIntentLabel(node.publication_intent),
+                    node.publication_intent,
+                  )}
+                </span>
+              </td>
+              <td>
+                <span
+                  className={`badge ${
+                    node.publication_observed === 'active'
+                      ? 'badge-success'
+                      : 'badge-warning'
+                  }`}
+                  data-testid="observed-publication"
+                >
+                  {inWords(
+                    publicationObservedLabel(node.publication_observed),
+                    node.publication_observed,
+                  )}{' '}
+                  (
+                  {t('admin.nodeDetail.peerRef', {
+                    peer: String(node.netbird_peer_id ?? t('common.unknown')),
+                  })}
+                  )
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.configGen')}</td>
+              <td className="mono" data-testid="desired-config-gen">
+                {node.config_generation.desired}
+              </td>
+              <td className="mono" data-testid="observed-config-gen">
+                {node.config_generation.applied ?? t('common.noneYet')}
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.release')}</td>
+              <td className="mono" data-testid="node-desired-release">
+                {node.releases.desired_release_id === null
+                  ? t('admin.nodeDetail.noReleaseTargeted')
+                  : releaseName(node.releases.desired_release_id)}
+              </td>
+              <td className="mono" data-testid="node-observed-release">
+                {t('admin.nodeDetail.releaseObserved', {
+                  current:
+                    node.releases.current_release_id === null
+                      ? t('admin.nodeDetail.releaseNotReported')
+                      : releaseName(node.releases.current_release_id),
+                  lastGood:
+                    node.releases.last_good_release_id === null
+                      ? t('admin.nodeDetail.releaseNotReported')
+                      : releaseName(node.releases.last_good_release_id),
+                })}
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.memberGroups')}</td>
+              <td data-testid="node-attached-groups">
+                {attachedGroupIds.length === 0 ? (
+                  <span className="text-muted">
+                    {t('admin.nodeDetail.attachedGroups.none')}
+                  </span>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    {attachedGroupIds.map((gid) => (
+                      <span
+                        key={gid}
+                        className="badge badge-info mono"
+                        data-testid={`node-attached-group-badge-${gid}`}
+                      >
+                        {resolveGroupLabel(gid)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </td>
+              <td className="mono" data-testid="observed-member-forwarding">
+                <div>
+                  {t('admin.nodeDetail.forwardingObserved', {
+                    value:
+                      node.member_forwarding_observed == null
+                        ? t('common.notReported')
+                        : node.member_forwarding_observed
+                          ? t('common.yes')
+                          : t('common.no'),
+                  })}
+                </div>
+                {nodeWithReasons.forwarding_block_reasons &&
+                  nodeWithReasons.forwarding_block_reasons.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.35rem',
+                        marginTop: '0.35rem',
+                      }}
+                      data-testid="node-forwarding-block-reasons"
+                    >
+                      {nodeWithReasons.forwarding_block_reasons.map((reason) =>
+                        reason === 'awaiting_member_grants' ? (
+                          <span
+                            key={reason}
+                            className="badge badge-warning"
+                            data-testid="forwarding-block-reason-awaiting_member_grants"
+                          >
+                            {reason}: {t('admin.nodeDetail.provisionalLease.waitingCopy')}
+                          </span>
+                        ) : reason === 'lease_expired' ? (
+                          <span
+                            key={reason}
+                            className="badge badge-danger"
+                            data-testid="forwarding-block-reason-lease_expired"
+                          >
+                            {reason}: {t('admin.nodeDetail.leaseExpired.failureCopy')}
+                          </span>
+                        ) : (
+                          <span
+                            key={reason}
+                            className="badge badge-danger mono"
+                            data-testid={`forwarding-block-reason-${reason}`}
+                          >
+                            {reason}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  )}
+              </td>
+            </tr>
+            <tr>
+              <td>{t('admin.nodeDetail.field.capacity')}</td>
+              <td className="mono" data-testid="node-capacity">
+                {node.capacity
+                  ? t('admin.nodeDetail.capacityValue', {
+                      up: formatBpsMbps(String(node.capacity.up_bps)),
+                      down: formatBpsMbps(String(node.capacity.down_bps)),
+                    })
+                  : t('admin.nodeDetail.capacityNotSet')}
+              </td>
+              <td data-testid="node-safety-check">
+                {t('admin.nodeDetail.safetyCheck', {
+                  safety: inWords(
+                    safetyStatusLabel(node.safety_status),
+                    node.safety_status,
+                  ),
+                })}
+              </td>
+            </tr>
+          </tbody>
+        </TableRegion>
+      </section>
+
+      {/* Fields where what the node or its route reports differs from the
+          target, as control records them (§17.4, §18.3) */}
+      <section className="card" data-testid="node-drift-section">
+        <h2>{t('admin.nodeDetail.drift.title')}</h2>
+        {node.drift.length === 0 ? (
+          <p className="text-muted" data-testid="node-drift-none">
+            {t('admin.nodeDetail.drift.none')}
+          </p>
+        ) : (
+          <TableRegion label={t('admin.nodeDetail.drift.title')}>
             <thead>
               <tr>
                 <th>{t('admin.nodeDetail.field.setting')}</th>
@@ -520,141 +953,24 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>{t('admin.nodeDetail.field.publication')}</td>
-                <td>
-                  <span className="badge badge-info" data-testid="desired-publication">
-                    {node.publication_intent}
-                  </span>
-                </td>
-                <td>
-                  <span
-                    className={`badge ${
-                      node.publication_observed === 'active'
-                        ? 'badge-success'
-                        : 'badge-warning'
-                    }`}
-                    data-testid="observed-publication"
-                  >
-                    {node.publication_observed} (
-                    {t('admin.nodeDetail.peerRef', {
-                      peer: String(node.netbird_peer_id ?? t('common.unknown')),
-                    })}
-                    )
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.configGen')}</td>
-                <td className="mono" data-testid="desired-config-gen">
-                  {node.config_generation.desired}
-                </td>
-                <td className="mono" data-testid="observed-config-gen">
-                  {node.config_generation.applied ?? '-'}
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.release')}</td>
-                <td className="mono">{node.releases.desired_release_id ?? '-'}</td>
-                <td className="mono">
-                  {t('admin.nodeDetail.releaseObserved', {
-                    current: String(node.releases.current_release_id ?? '-'),
-                    lastGood: String(node.releases.last_good_release_id ?? '-'),
-                  })}
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.memberGroups')}</td>
-                <td data-testid="node-attached-groups">
-                  {attachedGroupIds.length === 0 ? (
-                    <span className="text-muted">
-                      {t('admin.nodeDetail.attachedGroups.none')}
-                    </span>
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                      {attachedGroupIds.map((gid) => (
-                        <span
-                          key={gid}
-                          className="badge badge-info mono"
-                          data-testid={`node-attached-group-badge-${gid}`}
-                        >
-                          {resolveGroupLabel(gid)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </td>
-                <td className="mono" data-testid="observed-member-forwarding">
-                  <div>
-                    {t('admin.nodeDetail.forwardingObserved', {
-                      value: node.member_forwarding_observed
-                        ? t('common.yes')
-                        : t('common.no'),
-                    })}
-                  </div>
-                  {nodeWithReasons.forwarding_block_reasons &&
-                    nodeWithReasons.forwarding_block_reasons.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          gap: '0.35rem',
-                          marginTop: '0.35rem',
-                        }}
-                        data-testid="node-forwarding-block-reasons"
-                      >
-                        {nodeWithReasons.forwarding_block_reasons.map((reason) =>
-                          reason === 'awaiting_member_grants' ? (
-                            <span
-                              key={reason}
-                              className="badge badge-warning"
-                              data-testid="forwarding-block-reason-awaiting_member_grants"
-                            >
-                              {reason}:{' '}
-                              {t('admin.nodeDetail.provisionalLease.waitingCopy')}
-                            </span>
-                          ) : reason === 'lease_expired' ? (
-                            <span
-                              key={reason}
-                              className="badge badge-danger"
-                              data-testid="forwarding-block-reason-lease_expired"
-                            >
-                              {reason}: {t('admin.nodeDetail.leaseExpired.failureCopy')}
-                            </span>
-                          ) : (
-                            <span
-                              key={reason}
-                              className="badge badge-danger mono"
-                              data-testid={`forwarding-block-reason-${reason}`}
-                            >
-                              {reason}
-                            </span>
-                          ),
-                        )}
-                      </div>
-                    )}
-                </td>
-              </tr>
-              <tr>
-                <td>{t('admin.nodeDetail.field.capacity')}</td>
-                <td className="mono">
-                  {node.capacity
-                    ? t('admin.nodeDetail.capacityValue', {
-                        up: formatBpsMbps(String(node.capacity.up_bps)),
-                        down: formatBpsMbps(String(node.capacity.down_bps)),
-                      })
-                    : '-'}
-                </td>
-                <td className="mono">
-                  {t('admin.nodeDetail.safetyAndExit', {
-                    safety: String(node.safety_status),
-                    ip: String(node.observed_exit_ipv4 ?? node.observed_exit_ipv6 ?? '-'),
-                  })}
-                </td>
-              </tr>
+              {node.drift.map((d, i) => (
+                <tr key={`${d.field}-${i}`} data-testid={`node-drift-row-${i}`}>
+                  <td>{inWords(driftFieldLabel(d.field), d.field)}</td>
+                  <td className="mono">
+                    {d.desired == null
+                      ? t('common.none')
+                      : inWords(driftValueLabel(d.field, d.desired), d.desired)}
+                  </td>
+                  <td className="mono">
+                    {d.observed == null
+                      ? t('common.notReported')
+                      : inWords(driftValueLabel(d.field, d.observed), d.observed)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
-          </table>
-        </div>
+          </TableRegion>
+        )}
       </section>
 
       {/* Node Update Batch Target & Policy Evidence (§13.12, D-048) */}
@@ -671,27 +987,59 @@ export function AdminNodeDetailPage(): React.ReactElement {
           >
             <div>
               <h2>{t('admin.nodeDetail.updateEvidenceTitle')}</h2>
-              <p className="page-subtitle mono" style={{ fontSize: '0.8rem' }}>
-                {t('admin.nodeDetail.updateSummary', {
-                  batch: String(node.update?.batch_id ?? '-'),
-                  generation: String(
-                    nodeUpdateTarget?.generation ?? node.update?.generation ?? '0',
-                  ),
-                  state: String(nodeUpdateTarget?.state ?? node.update?.state ?? '-'),
-                })}
+              <p
+                className="page-subtitle mono"
+                style={{ fontSize: '0.8rem' }}
+                data-testid="node-update-summary"
+              >
+                {t(
+                  // Once the batch is read the line names the release it
+                  // installs; the batch ID stays only while it cannot be read.
+                  nodeBatch
+                    ? 'admin.nodeDetail.updateSummaryRelease'
+                    : node.update?.batch_id
+                      ? 'admin.nodeDetail.updateSummary'
+                      : 'admin.nodeDetail.updateSummaryNoBatch',
+                  {
+                    release: nodeBatch ? releaseName(nodeBatch.release_id) : '',
+                    batch: String(node.update?.batch_id ?? ''),
+                    generation:
+                      nodeUpdateTarget?.generation ??
+                      node.update?.generation ??
+                      t('common.unknown'),
+                    state: updateStateCode
+                      ? inWords(updateStateLabel(updateStateCode), updateStateCode)
+                      : t('common.unknown'),
+                  },
+                )}
               </p>
             </div>
             {node.update?.batch_id && (
               <Link
-                to={`/admin/updates?batch_id=${encodeURIComponent(node.update.batch_id)}`}
+                // Once the batch read finds this node, the batch opens on the
+                // nodes in its state; until then it opens whole.
+                to={batchTargetsAddress(node.update.batch_id, nodeUpdateTarget?.state)}
                 className="btn btn-secondary"
                 style={{ fontSize: '0.8rem' }}
                 data-testid="node-detail-batch-link"
               >
-                {node.update.batch_id} →
+                {t('admin.nodeDetail.openBatch')} →
               </Link>
             )}
           </div>
+
+          {nodeBatchUnreadable && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <p className="text-muted" style={{ fontSize: '0.85rem' }}>
+                {t('admin.nodeDetail.updateBatchUnreadable')}
+              </p>
+              <ApiErrorAlert
+                error={nodeBatchQuery.error}
+                testId="node-update-batch-error"
+                onRetry={loadRetry(nodeBatchQuery.error, nodeBatchQuery.refetch)}
+              />
+            </div>
+          )}
 
           <div
             style={{
@@ -704,7 +1052,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div
               style={{
                 padding: '0.6rem 0.75rem',
-                background: '#f8fafc',
+                background: 'var(--bg-page)',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border)',
               }}
@@ -724,6 +1072,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   <span className="badge badge-info">
                     {nodeUpdateTarget.policy_generation}
                   </span>
+                ) : nodeTargetUnknown ? (
+                  <span className="badge badge-neutral">
+                    {t('admin.updates.evidenceUnavailable')}
+                  </span>
                 ) : (
                   <span className="badge badge-warning">
                     {t('admin.updates.evidenceNotReported')}
@@ -735,7 +1087,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div
               style={{
                 padding: '0.6rem 0.75rem',
-                background: '#f8fafc',
+                background: 'var(--bg-page)',
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid var(--color-border)',
               }}
@@ -757,6 +1109,10 @@ export function AdminNodeDetailPage(): React.ReactElement {
                       ? nodeUpdateTarget.policy_refs.join(', ')
                       : t('admin.updates.policyRefsNone')}
                   </span>
+                ) : nodeTargetUnknown ? (
+                  <span className="badge badge-neutral">
+                    {t('admin.updates.evidenceUnavailable')}
+                  </span>
                 ) : (
                   <span className="badge badge-warning">
                     {t('admin.updates.evidenceNotReported')}
@@ -765,6 +1121,67 @@ export function AdminNodeDetailPage(): React.ReactElement {
               </div>
             </div>
           </div>
+
+          {/* Retry this node's failed update (§18.1 node detail) */}
+          {/* Control retries no update on a revoked or retired node. */}
+          {nodeUpdateTarget?.retryable &&
+            node.update?.batch_id &&
+            !isRevokedOrRetired && (
+              <form
+                onSubmit={(e) => void handleRetryNodeUpdate(e)}
+                noValidate
+                style={{ marginTop: '0.75rem' }}
+                aria-labelledby="node-update-retry-title"
+                data-testid="node-update-retry"
+              >
+                <h3 id="node-update-retry-title" style={{ fontSize: '0.95rem' }}>
+                  {t('admin.nodeDetail.updateRetry.title')}
+                </h3>
+                <p
+                  style={{ fontSize: '0.85rem' }}
+                  data-testid="node-update-retry-explain"
+                >
+                  {t('admin.nodeDetail.updateRetry.explain')}
+                </p>
+                <div className="form-group">
+                  <label htmlFor="node-update-retry-reason">
+                    {t('admin.updates.retryReasonLabel')}
+                  </label>
+                  <input
+                    id="node-update-retry-reason"
+                    data-testid="node-update-retry-reason"
+                    value={retryReason}
+                    maxLength={500}
+                    aria-required="true"
+                    aria-invalid={retryReasonMissing}
+                    onChange={(e) => setRetryReason(e.target.value)}
+                  />
+                  <ReasonRequired
+                    show={retryReasonMissing}
+                    testId="node-update-retry-reason-required"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-secondary"
+                  data-testid="node-update-retry-btn"
+                >
+                  {t('admin.nodeDetail.updateRetry.button')}
+                </button>
+              </form>
+            )}
+          {nodeUpdateTarget?.state === 'failed' &&
+            !nodeUpdateTarget.retryable &&
+            !isRevokedOrRetired && (
+              <p
+                className="text-muted"
+                style={{ fontSize: '0.85rem', marginTop: '0.75rem' }}
+                data-testid="node-update-retry-not-allowed"
+              >
+                {t('admin.nodeDetail.updateRetry.notAllowed')}
+              </p>
+            )}
+          <ApiErrorAlert error={retryError} testId="node-update-retry-error" />
         </section>
       )}
 
@@ -776,7 +1193,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
           style={{
             marginTop: '0.75rem',
             padding: '0.75rem',
-            background: '#f8fafc',
+            background: 'var(--bg-page)',
             borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--color-border)',
           }}
@@ -816,7 +1233,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                     data-testid={`pub-group-checkbox-${g.code}`}
                     checked={selectedGroupIds.includes(g.group_id)}
                     onChange={() => toggleGroupSelection(g.group_id)}
-                    disabled={isRevokedOrRetired}
+                    disabled={isRevokedOrRetired || savingSettings}
                   />
                   <span className="mono" style={{ fontWeight: 600 }}>
                     {g.code}
@@ -826,6 +1243,37 @@ export function AdminNodeDetailPage(): React.ReactElement {
               ))}
             </div>
           )}
+        </div>
+
+        {!isRevokedOrRetired && (
+          <ExitMemberPreview
+            name={node.name}
+            region={node.region}
+            groupNames={selectedGroupIds.map(resolveGroupLabel)}
+            noGroupWarning="admin.exitPreview.noGroupTicked"
+            unnamedWarning="admin.exitPreview.unnamedHere"
+            testId="node-publication-member-view"
+          />
+        )}
+
+        <div className="form-group" style={{ marginTop: '0.75rem' }}>
+          <label htmlFor="node-publication-reason">
+            {t('admin.nodeDetail.pubActions.reason')}
+          </label>
+          <input
+            id="node-publication-reason"
+            data-testid="node-publication-reason"
+            value={publicationReason}
+            maxLength={500}
+            aria-required="true"
+            aria-invalid={publicationReasonMissing}
+            disabled={isRevokedOrRetired || savingSettings}
+            onChange={(e) => setPublicationReason(e.target.value)}
+          />
+          <ReasonRequired
+            show={publicationReasonMissing}
+            testId="node-publication-reason-required"
+          />
         </div>
 
         <div
@@ -842,7 +1290,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             className="btn btn-primary"
             data-testid="publish-node-btn"
             onClick={() => void handlePublish()}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
           >
             {t('admin.nodeDetail.pubActions.publishBtn')}
           </button>
@@ -851,7 +1299,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             className="btn btn-secondary"
             data-testid="unpublish-node-btn"
             onClick={() => void handleUnpublish()}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
           >
             {t('admin.nodeDetail.pubActions.unpublishBtn')}
           </button>
@@ -860,7 +1308,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
             className="btn btn-secondary"
             data-testid="disable-node-btn"
             onClick={() => void handleDisable()}
-            disabled={isRevokedOrRetired}
+            disabled={isRevokedOrRetired || savingSettings}
           >
             {t('admin.nodeDetail.pubActions.disableBtn')}
           </button>
@@ -870,7 +1318,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               className="btn btn-secondary"
               data-testid="simulate-pub-conflict-btn"
               onClick={() => void handlePublish('"0"')}
-              disabled={isRevokedOrRetired}
+              disabled={isRevokedOrRetired || savingSettings}
             >
               {t('admin.nodeDetail.attachedGroups.simulateConflictBtn')}
             </button>
@@ -893,6 +1341,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               marginTop: '0.35rem',
               marginBottom: '0.75rem',
             }}
+            data-testid="node-revoke-distinct-note"
           >
             {t('admin.nodeDetail.pubActions.revokeDistinctNote')}
           </p>
@@ -902,7 +1351,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
               type="button"
               className="btn btn-danger"
               data-testid="revoke-node-identity-btn"
-              onClick={() => void handleRevoke()}
+              aria-expanded={endAction === 'revoke'}
+              onClick={() => startEndAction('revoke')}
               disabled={isRevokedOrRetired}
             >
               {t('admin.nodeDetail.pubActions.revokeBtn')}
@@ -911,12 +1361,106 @@ export function AdminNodeDetailPage(): React.ReactElement {
               type="button"
               className="btn btn-danger"
               data-testid="retire-node-btn"
-              onClick={() => void handleRetire()}
+              aria-expanded={endAction === 'retire'}
+              onClick={() => startEndAction('retire')}
               disabled={node.lifecycle_state === 'retired'}
             >
               {t('admin.nodeDetail.pubActions.retireBtn')}
             </button>
           </div>
+          {node.lifecycle_state === 'revoked' && (
+            <p data-testid="node-reinstall" style={{ marginTop: '0.75rem' }}>
+              {t('admin.nodeDetail.reinstall.note')}{' '}
+              <Link
+                to={`/admin/nodes/new?reinstall=${node.node_id}`}
+                data-testid="node-reinstall-link"
+              >
+                {t('admin.nodeDetail.reinstall.link')}
+              </Link>
+            </p>
+          )}
+          {endAction === 'revoke' && !isRevokedOrRetired && (
+            <form
+              onSubmit={(e) => void handleRevoke(e)}
+              style={{ marginTop: '1rem' }}
+              aria-labelledby="node-revoke-title"
+              data-testid="node-revoke-panel"
+            >
+              <h4 id="node-revoke-title">{t('admin.nodeDetail.revoke.title')}</h4>
+              <p data-testid="node-revoke-explain">
+                {t('admin.nodeDetail.revoke.explain')}
+              </p>
+              <p data-testid="node-revoke-afterward">
+                {t('admin.nodeDetail.revoke.afterward')}
+              </p>
+              <div className="form-group">
+                <label htmlFor="node-revoke-reason">
+                  {t('admin.nodeDetail.revoke.reason')}
+                </label>
+                <input
+                  id="node-revoke-reason"
+                  data-testid="node-revoke-reason"
+                  value={revokeReason}
+                  maxLength={500}
+                  aria-required="true"
+                  aria-invalid={revokeReasonMissing}
+                  onChange={(e) => setRevokeReason(e.target.value)}
+                />
+                <ReasonRequired
+                  show={revokeReasonMissing}
+                  testId="node-revoke-reason-required"
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  type="submit"
+                  className="btn btn-danger"
+                  data-testid="node-revoke-confirm"
+                >
+                  {t('admin.nodeDetail.revoke.confirm')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="node-revoke-cancel"
+                  onClick={() => setEndAction(null)}
+                >
+                  {t('admin.nodeDetail.revoke.cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+          {endAction === 'retire' && node.lifecycle_state !== 'retired' && (
+            <div
+              role="group"
+              style={{ marginTop: '1rem' }}
+              aria-labelledby="node-retire-title"
+              data-testid="node-retire-panel"
+            >
+              <h4 id="node-retire-title">{t('admin.nodeDetail.retire.title')}</h4>
+              <p data-testid="node-retire-explain">
+                {t('admin.nodeDetail.retire.explain')}
+              </p>
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  data-testid="node-retire-confirm"
+                  onClick={() => void handleRetire()}
+                >
+                  {t('admin.nodeDetail.retire.confirm')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="node-retire-cancel"
+                  onClick={() => setEndAction(null)}
+                >
+                  {t('admin.nodeDetail.retire.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -1031,6 +1575,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <ApiErrorAlert
                 error={adminGroupsQuery.error}
                 testId="edit-node-groups-error"
+                onRetry={loadRetry(adminGroupsQuery.error, adminGroupsQuery.refetch)}
               />
               {adminGroupsQuery.isLoading && (
                 <div role="status">{t('admin.memberDetail.groupsLoading')}</div>
@@ -1114,6 +1659,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               type="submit"
               className="btn btn-primary"
               data-testid="save-node-patch-btn"
+              disabled={savingSettings}
             >
               {t('admin.nodeDetail.editForm.saveBtn')}
             </button>
@@ -1134,92 +1680,87 @@ export function AdminNodeDetailPage(): React.ReactElement {
       {/* Node Checks Detail Table (D-058) */}
       <section className="card" data-testid="node-checks-section">
         <h2>{t('admin.nodeDetail.checks.title')}</h2>
-        <div className="table-wrapper" style={{ marginTop: '0.75rem' }}>
-          <table className="data-table" data-testid="node-checks-table">
-            <thead>
+        <TableRegion
+          label={t('admin.nodeDetail.checks.title')}
+          testId="node-checks-table"
+          style={{ marginTop: '0.75rem' }}
+        >
+          <thead>
+            <tr>
+              <th>{t('admin.nodeDetail.checks.col.name')}</th>
+              <th>{t('admin.nodeDetail.checks.col.status')}</th>
+              <th>{t('admin.nodeDetail.checks.col.errorCode')}</th>
+              <th>{t('admin.nodeDetail.checks.col.detail')}</th>
+              <th>{t('admin.nodeDetail.checks.col.observedAt')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {node.checks.length === 0 ? (
               <tr>
-                <th>{t('admin.nodeDetail.checks.col.name')}</th>
-                <th>{t('admin.nodeDetail.checks.col.status')}</th>
-                <th>{t('admin.nodeDetail.checks.col.errorCode')}</th>
-                <th>{t('admin.nodeDetail.checks.col.detail')}</th>
-                <th>{t('admin.nodeDetail.checks.col.observedAt')}</th>
+                <td colSpan={5} className="text-muted">
+                  {t('admin.nodeDetail.checks.empty')}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {node.checks.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="text-muted">
-                    {t('admin.nodeDetail.checks.empty')}
-                  </td>
-                </tr>
-              ) : (
-                node.checks.map((c) => {
-                  const isWaitingGrants = isProvisionalLeaseWaitingCheck(
-                    c,
-                    nodeWithReasons.forwarding_block_reasons,
-                  );
-                  const isLeaseExpiredCheck = c.error_code === 'LEASE_EXPIRED';
-                  return (
-                    <tr key={c.name} data-testid={`node-check-row-${c.name}`}>
-                      <td
-                        style={{ fontWeight: 600 }}
-                        data-testid={`node-check-name-${c.name}`}
-                      >
-                        {inWords(nodeCheckLabel(c.name), c.name)}
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            isWaitingGrants
-                              ? 'badge-warning'
-                              : c.status === 'passed'
-                                ? 'badge-success'
-                                : c.status === 'failed'
-                                  ? 'badge-danger'
-                                  : 'badge-warning'
-                          }`}
-                          data-testid={`node-check-status-${c.name}`}
-                          data-status={c.status}
-                        >
-                          {isWaitingGrants
-                            ? t('admin.nodeDetail.provisionalLease.waitingStatus')
-                            : inWords(updateHealthResultLabel(c.status), c.status)}
-                        </span>
-                      </td>
-                      <td
-                        className="mono"
-                        data-testid={`node-check-error-code-${c.name}`}
-                      >
-                        {c.error_code ?? '—'}
-                      </td>
-                      <td
-                        className="mono"
-                        style={{ fontSize: '0.82rem', wordBreak: 'break-word' }}
-                        data-testid={`node-check-detail-${c.name}`}
+            ) : (
+              node.checks.map((c) => {
+                const isWaitingGrants = isProvisionalLeaseWaitingCheck(
+                  c,
+                  nodeWithReasons.forwarding_block_reasons,
+                );
+                const codeWords = isWaitingGrants
+                  ? t('admin.nodeDetail.provisionalLease.waitingCopy')
+                  : nodeErrorWords(c.error_code, locale, t);
+                return (
+                  <tr key={c.name} data-testid={`node-check-row-${c.name}`}>
+                    <td
+                      style={{ fontWeight: 600 }}
+                      data-testid={`node-check-name-${c.name}`}
+                    >
+                      {inWords(nodeCheckLabel(c.name), c.name)}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          isWaitingGrants
+                            ? 'badge-warning'
+                            : c.status === 'passed'
+                              ? 'badge-success'
+                              : c.status === 'failed'
+                                ? 'badge-danger'
+                                : 'badge-warning'
+                        }`}
+                        data-testid={`node-check-status-${c.name}`}
+                        data-status={c.status}
                       >
                         {isWaitingGrants
-                          ? `${t('admin.nodeDetail.provisionalLease.waitingCopy')}${
-                              c.detail ? ` — ${c.detail}` : ''
-                            }`
-                          : isLeaseExpiredCheck
-                            ? `${t('admin.nodeDetail.leaseExpired.failureCopy')}${
-                                c.detail ? ` — ${c.detail}` : ''
-                              }`
-                            : (c.detail ?? '—')}
-                      </td>
-                      <td
-                        style={{ fontSize: '0.8rem' }}
-                        data-testid={`node-check-observed-at-${c.name}`}
-                      >
-                        {formatLocaleWithUtc(c.observed_at, locale)}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                          ? t('admin.nodeDetail.provisionalLease.waitingStatus')
+                          : inWords(updateHealthResultLabel(c.status), c.status)}
+                      </span>
+                    </td>
+                    <td className="mono" data-testid={`node-check-error-code-${c.name}`}>
+                      {c.error_code ?? t('common.none')}
+                    </td>
+                    <td
+                      className="mono"
+                      style={{ fontSize: '0.82rem', wordBreak: 'break-word' }}
+                      data-testid={`node-check-detail-${c.name}`}
+                    >
+                      {codeWords
+                        ? `${codeWords}${c.detail ? ` — ${c.detail}` : ''}`
+                        : (c.detail ?? t('common.none'))}
+                    </td>
+                    <td
+                      style={{ fontSize: '0.8rem' }}
+                      data-testid={`node-check-observed-at-${c.name}`}
+                    >
+                      {formatLocaleWithUtc(c.observed_at, locale)}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </TableRegion>
       </section>
 
       <section
@@ -1313,7 +1854,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1339,7 +1880,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1365,7 +1906,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1387,7 +1928,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1424,7 +1965,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1438,15 +1979,15 @@ export function AdminNodeDetailPage(): React.ReactElement {
                 >
                   {t('admin.nodeDetail.dnsEvidence.appliedAt')}
                 </div>
-                <div className="mono" data-testid="node-dns-evidence-applied-at">
-                  {node.dns_policy_evidence.applied_at ?? '—'}
+                <div data-testid="node-dns-evidence-applied-at">
+                  {formatLocaleWithUtc(node.dns_policy_evidence.applied_at, locale)}
                 </div>
               </div>
 
               <div
                 style={{
                   padding: '0.6rem 0.75rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   borderRadius: 'var(--radius-sm)',
                   border: '1px solid var(--color-border)',
                 }}
@@ -1461,7 +2002,7 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   {t('admin.nodeDetail.dnsEvidence.errorCode')}
                 </div>
                 <div className="mono" data-testid="node-dns-evidence-error-code">
-                  {node.dns_policy_evidence.error_code ?? '—'}
+                  {node.dns_policy_evidence.error_code ?? t('common.none')}
                 </div>
               </div>
             </div>
@@ -1521,8 +2062,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.unackedLabel')}</dt>
               <dd data-testid="node-usage-outbox-unacked">
-                {usageOutboxState.usageOutbox.unacked_event_count} /{' '}
-                {usageOutboxState.usageOutbox.unacked_payload_bytes} B (
+                {groupDigits(String(usageOutboxState.usageOutbox.unacked_event_count))} /{' '}
+                {groupDigits(usageOutboxState.usageOutbox.unacked_payload_bytes)} B (
                 {formatBytesDual(usageOutboxState.usageOutbox.unacked_payload_bytes)})
               </dd>
             </div>
@@ -1536,20 +2077,22 @@ export function AdminNodeDetailPage(): React.ReactElement {
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.oldestUnackedAgeLabel')}</dt>
               <dd data-testid="node-usage-outbox-oldest-age">
-                {formatRelativeAgeFromObservedAt(
-                  usageOutboxState.usageOutbox.oldest_unacked_at,
-                  usageOutboxState.usageOutbox.observed_at,
-                  locale,
-                )}
                 {usageOutboxState.usageOutbox.oldest_unacked_at
-                  ? ` (${usageOutboxState.usageOutbox.oldest_unacked_at})`
-                  : ''}
+                  ? `${formatDurationWords(
+                      secondsBetween(
+                        usageOutboxState.usageOutbox.oldest_unacked_at,
+                        usageOutboxState.usageOutbox.observed_at,
+                      ),
+                      locale,
+                      t,
+                    )} (${usageOutboxState.usageOutbox.oldest_unacked_at})`
+                  : t('common.none')}
               </dd>
             </div>
             <div>
               <dt>{t('admin.nodeDetail.usageOutbox.archiveBytesLabel')}</dt>
               <dd data-testid="node-usage-outbox-archive-bytes">
-                {usageOutboxState.usageOutbox.acked_archive_bytes} B (
+                {groupDigits(usageOutboxState.usageOutbox.acked_archive_bytes)} B (
                 {formatBytesDual(usageOutboxState.usageOutbox.acked_archive_bytes)})
               </dd>
             </div>
@@ -1563,6 +2106,8 @@ export function AdminNodeDetailPage(): React.ReactElement {
         )}
       </section>
 
+      <NodeInstallsSection nodeId={node.node_id} />
+
       {/* Recent Errors & Diagnostics */}
       <section className="card" data-testid="node-recent-errors-section">
         <h2>{t('admin.nodeDetail.errors.title')}</h2>
@@ -1572,37 +2117,30 @@ export function AdminNodeDetailPage(): React.ReactElement {
           </p>
         ) : (
           <div style={{ marginTop: '0.5rem' }}>
+            {earlierErrors.length > 0 ? (
+              <p className="text-muted" data-testid="node-errors-count">
+                {t('admin.nodeDetail.errors.count', { count: recentErrors.length })}
+              </p>
+            ) : null}
             <details style={{ marginBottom: '0.5rem' }}>
               <summary
                 style={{ cursor: 'pointer', fontWeight: 600 }}
                 data-testid="node-latest-error-summary"
               >
-                <span
-                  className={`badge ${
-                    latestError.code === 'AWAITING_MEMBER_GRANTS'
-                      ? 'badge-warning'
-                      : 'badge-danger'
-                  }`}
-                  style={{ marginRight: '0.5rem' }}
-                  data-testid="node-latest-error-badge"
-                >
-                  {latestError.code}
-                </span>
-                {latestError.code === 'AWAITING_MEMBER_GRANTS'
-                  ? `${t('admin.nodeDetail.provisionalLease.waitingCopy')}${
-                      latestError.message ? ` (${latestError.message})` : ''
-                    }`
-                  : latestError.code === 'LEASE_EXPIRED'
-                    ? `${t('admin.nodeDetail.leaseExpired.failureCopy')}${
-                        latestError.message ? ` (${latestError.message})` : ''
-                      }`
-                    : latestError.message}
+                {errorBadge(latestError, 'node-latest-error-badge')}
+                {errorText(latestError)}
               </summary>
+              <div
+                style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}
+                data-testid="node-latest-error-reference"
+              >
+                {errorReference(latestError)}
+              </div>
               <div
                 style={{
                   fontSize: '0.8rem',
                   padding: '0.5rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-page)',
                   marginTop: '0.35rem',
                 }}
                 data-testid="node-latest-error-checks"
@@ -1623,6 +2161,34 @@ export function AdminNodeDetailPage(): React.ReactElement {
                   .join(t('admin.nodeDetail.checkResultSeparator')) || t('common.none')}
               </div>
             </details>
+            {earlierErrors.length > 0 ? (
+              <ul
+                data-testid="node-earlier-errors"
+                style={{ listStyle: 'none', padding: 0, margin: 0 }}
+              >
+                {earlierErrors.map((error, index) => (
+                  <li
+                    key={`${index}-${error.code}`}
+                    data-testid={`node-error-${index + 1}`}
+                    style={{ marginBottom: '0.5rem' }}
+                  >
+                    <div
+                      style={{ fontWeight: 600 }}
+                      data-testid={`node-error-summary-${index + 1}`}
+                    >
+                      {errorBadge(error, `node-error-badge-${index + 1}`)}
+                      {errorText(error)}
+                    </div>
+                    <div
+                      style={{ fontSize: '0.8rem', marginTop: '0.35rem' }}
+                      data-testid={`node-error-reference-${index + 1}`}
+                    >
+                      {errorReference(error)}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         )}
       </section>

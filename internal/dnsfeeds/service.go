@@ -188,21 +188,11 @@ func (s *Service) begin(ctx context.Context, rev, event uuid.UUID, now time.Time
 			return nil
 		}
 		if hash != nil {
-			var entries []byte
-			var previous Content
-			if err := tx.QueryRow(ctx, `SELECT content_sha256,entries FROM dns_feed_contents WHERE feed_revision_id=$1 AND content_sha256=$2`, rev, *hash).Scan(&previous.SHA256, &entries); err != nil {
+			previous, err := storedContent(ctx, tx, rev, *hash, candidate.payload.ContentSha256)
+			if err != nil {
 				return err
 			}
-			if err := json.Unmarshal(entries, &previous.Entries); err != nil {
-				return err
-			}
-			if err := tx.QueryRow(ctx, `SELECT entries FROM dns_feed_contents WHERE feed_revision_id=$1 AND content_sha256=$2 AND kind='approved_snapshot'`, rev, candidate.payload.ContentSha256).Scan(&entries); err != nil {
-				return err
-			}
-			if err := json.Unmarshal(entries, &previous.ApprovedEntries); err != nil {
-				return err
-			}
-			candidate.previous = &previous
+			candidate.previous = previous
 		}
 		_, err = tx.Exec(ctx, `UPDATE dns_feed_refresh_state SET attempt_token=$2,attempt_until=$3 WHERE feed_revision_id=$1`, rev, candidate.token, now.Add(time.Minute))
 		if err == nil {

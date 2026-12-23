@@ -709,3 +709,49 @@ func TestUPD04_ContractHeartbeatAdapter(t *testing.T) {
 		t.Fatal(view, e)
 	}
 }
+
+func TestUPD05_RetryOnlyCurrentInstallationJob(t *testing.T) {
+	for _, change := range []string{"replacement", "revoked", "new generation", "job cleared"} {
+		t.Run(change, func(t *testing.T) {
+			l := newLab(t)
+			i := l.node("amd64", "disabled", "registered", true)
+			b := l.batch(l.new)
+			w := l.intent(i)
+			r := result(w, "failed")
+			r.ErrorCode.Set(api.ErrorCode("DOWNLOAD_TIMEOUT"))
+			r.CurrentReleaseId.Set(l.old)
+			if _, err := l.s.SubmitResult(l.ctx, i, payload(t, r)); err != nil {
+				t.Fatal(err)
+			}
+			if !l.get(b.BatchId).Targets[0].Retryable {
+				t.Fatal("current download timeout is retryable")
+			}
+			exec := func(q string) {
+				t.Helper()
+				if _, err := l.s.pool.Exec(l.ctx, q, i.NodeID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch change {
+			case "replacement":
+				// Leave the job pointer in place to isolate the incarnation check.
+				exec(`UPDATE node_incarnations SET revoked_at=now() WHERE node_id=$1`)
+				l.enroll(i, "amd64")
+			case "revoked":
+				exec(`UPDATE nodes SET lifecycle_state='revoked',resource_version=resource_version+1 WHERE id=$1`)
+			case "new generation":
+				exec(`UPDATE nodes SET update_generation=update_generation+1,resource_version=resource_version+1 WHERE id=$1`)
+			case "job cleared":
+				exec(`UPDATE fleet_node_state SET current_target_id=NULL,current_job_id=NULL WHERE node_id=$1`)
+			}
+			target := l.get(b.BatchId).Targets[0]
+			req := api.UpdateBatchRetryRequest{Reason: "TEST ONLY", TargetIds: &[]uuid.UUID{target.TargetId}}
+			if _, err := l.s.Retry(l.ctx, releasetest.Command(), b.BatchId, req); !errors.Is(err, apierr.New(apierr.StateConflict, "")) {
+				t.Fatalf("expected retry refusal, got %v", err)
+			}
+			if target.Retryable {
+				t.Error("batch advertised a retry the command rejects")
+			}
+		})
+	}
+}

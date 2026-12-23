@@ -240,6 +240,28 @@ stop acceptance and drain requests under a bounded shutdown timeout. Read-header
 read, write and keepalive deadlines are startup settings. Startup logs intentionally
 omit underlying provider/driver/TLS error strings, which can contain credentials.
 
+The `effective configuration` record includes `build` from `pkg/buildinfo`.
+`fvpn-control -version` prints that build line (module version and commit
+when available) and exits 0 without reading configuration.
+
+Run `fvpn-control -config control.json -check-config` as the service user
+to check settings and files offline, including the loopback IP and port in
+`metrics_address` and private permissions on `netbird_token_file`. With
+control stopped, `-check-connections` repeats those checks, connects to the
+database once, reads OIDC discovery and each configured Stripe price, then
+opens `public_address`, `agent_address` and `metrics_address` together and
+closes them. The check makes no NetBird request. Check access from members,
+nodes and monitoring separately. Each mode reports one line per check and
+exits 1 on any failure, 0 otherwise. A Stripe failure can leave control
+running with checkouts or the billing portal unavailable.
+
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
+
+On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value. At startup `listening address unusable` names the setting and
+reason and includes the address only when safe. Check the host and port, local interfaces, address family, ports
+below 1024 and collisions with another listener or a running service.
+See [connection checks](COMPOSITION.md#lifecycle-and-responsibilities).
+
 The control metrics listener serves plain HTTP `GET /metrics` on `metrics_address`
 (default `127.0.0.1:9091`, loopback IP literals only), using the registry shared
 with domain builds. It exports `fvpn_control_http_requests_total{route,status}`
@@ -310,6 +332,7 @@ keys are not exported. With the optional
 `public_origin_tls_check_seconds` set (300 to 86400; absent means off), control
 connects to the `public_origin` host at startup and then on that interval and
 verifies the chain the HTTPS front serves against the system trust store.
+The front check and `public_origin` require an ASCII host. An empty explicit port, as in `https://vpn.example.com:`, uses port 443.
 `fvpn_control_public_origin_tls_not_after_seconds{host}` is the earliest expiry of
 the verified chain without its trust anchor, or of every certificate served when
 verification fails, and keeps its value from the last check that received a chain.

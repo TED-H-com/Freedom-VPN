@@ -3,7 +3,27 @@
 This stack is an end-to-end run of a node built from the repository against a
 control plane built from the repository (§3, §5–§8, §10, §13, §17, §19). It is
 a lab. Prices, the host reserve and policy inputs are TEST ONLY.
+Use only deploy/devstack/up.sh and down.sh with a dedicated prefix and scratch directory. Never bind production database, state or key directories to a lab service.
+
 Shared setup calls and probe commands are documented in [RUN.md](RUN.md).
+
+**v1.0.0** — On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed. The native IPv6 and member platform checks still need measurement (待實測).
+
+After parsing flags, each simulated service (origin, idp, payment and control) prints this line once on standard error.
+
+`TEST ONLY. This service uses simulated data and credentials from the isolated E2E stack.`
+
+Before removing or writing anything, `fvpn-e2e-prepare` checks that `-state` names `.agent/e2e-state-<prefix>` under the checkout root for this prefix. A symbolic link above the root is fine. If present, `.agent` and the state directory must be real directories. An unsafe path produces this refusal on standard error.
+
+`TEST ONLY. -state must be this prefix's isolated .agent/e2e-state directory without symlinks.`
+
+With `test_mode` enabled, `fvpn-agent` prints this line once on standard error when `enroll`, `run` or `step` loads the configuration.
+
+`TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.`
+
+With `allow_loopback` enabled, `fvpn-updater` prints this line once on standard error when `run`, `recover`, `flush`, `apply` or `seed` loads the configuration. The `status` command prints no notice.
+
+`TEST ONLY. allow_loopback requires a separate lab journal, release tree and trust directory.`
 
 ## Parameters
 
@@ -142,6 +162,13 @@ needs Chromium's system libraries; the nightly job installs them with
 `docs/e2e/runs/<UTC date>/<label>` (default `followup15`). The runner also
 writes `acceptance-summary.md` there. The nightly job uses `nightly` and
 uploads only that directory's `*.json` and `*.md` as a 7-day artifact.
+The summary lists only each scenario's status. For a failed or blocked
+row, including an expected block, the nightly gate's report takes its detail from that scenario's
+record in the same directory: the observations named `error` or `blocker`, or
+ending in `_error` or `_errors`, redacted and cut to 400 characters. A row
+whose record is missing, unreadable or for another scenario has no detail.
+Blocked scenarios record a `blocker`. The gate prints it first and ignores
+empty details and `-` placeholders.
 `FVPN_E2E_PORTAL_BILLING=1` with `-run '^TestE2E_PortalBilling$'` reruns just
 `portal-billing-return` and `billing` with their prerequisites on a fresh stack.
 
@@ -164,7 +191,7 @@ Names inside each lab stay `*.example.invalid`. The control port is
 | `stack-health` | control `/readyz`, IdP, origin, Postgres | §3, §17 |
 | `gateway-principals` | distinct browser clients, forged-header refusals, response and metric evidence | §14.2, AT28/AT31 |
 | `control-metrics` | bounded in-container HTTP probe of loopback metrics | §17.1 |
-| `backup` | archive check, physical full backup and isolated PITR readback | §17.2, §17.3, AT30 groundwork |
+| `backup` | archive check, physical full backup and isolated PITR readback as the `postgres` user, the only one the isolated verifier admits | §17.2, §17.3, AT30 groundwork |
 | `serving-catalogue` | member group, Fair-Use and plan through APIs | §9, §14.2 |
 | `portal-billing-return` | built Portal return route in Chromium | §18.4, AT03 groundwork |
 | `billing` | linked provider snapshots, event replay, paid interval, cancellation and refunds | §9.2, §9.3, AT03/AT04 groundwork |
@@ -179,13 +206,13 @@ Names inside each lab stay `*.example.invalid`. The control port is
 | `usage` | `GET /member/usage` and real agent samples after a positive counted flow | §10, §19 AT14, AT15 |
 | `release-register` | real packages, registration, verification and API-activated support policy | §13.2–§13.4 |
 | `update-good`, `update-bad` | batch, `fvpn-updater run`, tampered artifact | §13, §19 AT23, AT25, AT27 |
-| `lease-expiry` | stop control and read the forward chain again | §5, §19 AT29 |
+| `lease-expiry` | confirm live TCP and UDP traffic, stop control and verify the cutoff | §5, §19 AT29 |
 | `threat-feed-central` | approved bootstrap, wrong-pin rejection, audit, worker metrics, resolver document | §12.3, §12.5, §19 AT22 groundwork |
 | `threat-feed-node` | issued document, verified mTLS bytes, applied projection and synthetic block | §12.5, §19 AT22 |
 | `threat-feed-tamper` | separate corrupted-response and last-good proof | §12.5, §19 AT22 |
 | `device-revoke` | two counted native devices, member DELETE, ingress drop, frozen counters and surviving sibling | §8, §10, AT02, F3-02 |
 | `gateway-privacy` | forced upstream failure with a synthetic auth query; value-free diagnostics | SECOPS-16, AT28 |
-| `second-exit` | independent real enrollment, resolver and nft namespace via shared hooks | F3-03, AT09 groundwork |
+| `second-exit` | independent real enrollment, resolver and nft namespace via shared hooks, applied generation from `config_generation.applied` | F3-03, AT09 groundwork |
 | `revoke` | `POST /admin/nodes/{id}/revoke` | §5, §19 AT13 |
 
 AT07 (reinstall of an existing node) is not executed. A `pass` record is only
@@ -298,15 +325,37 @@ wired and checked. See [threat feed](scenarios/threat-feed.md). No feed is fetch
   compares lease/applied generations and actual admission counters, with a
   [hop-by-hop trace](followup9-forwarding-trace.md).
   Exact member counts, deadlines and heartbeat remain in `member-traffic`.
-- Only a native controlled-origin request with a device admission counter
-  increment can pass forwarding. Usage must come from the real sampler. Expiry
-  faults run only after that positive flow; none is claimed from a baseline.
+- For a counted request, the runner checks one ruleset snapshot for a
+  non-baseline generation, the device’s live address grant and accept rules
+  in both directions. A fresh serving heartbeat must match that generation.
+  It checks admission again just before sending the single request to the
+  controlled origin. Lost admission can restart preparation within the same
+  deadline. A failed request under stable admission fails the scenario.
+  A snapshot containing `fv_deadline_guard` cannot establish admission.
+  On timeout the record keeps the last heartbeat read. The runner reads
+  the counter, origin and SNAT evidence immediately after the request,
+  before diagnostic captures. Forwarding needs a device counter increase
+  and usage needs real samples. Once `device-revoke` verifies revocation,
+  both the sibling and replacement flows must succeed. Losing admission
+  for either device now fails the scenario.
+- Before stopping control, `lease-expiry` requires continued admission,
+  increasing counters and replies on established TCP and UDP flows. After
+  cutoff the forward chain must be readable with policy `drop` and zero
+  member accepts. Attempts must continue while replies and byte counts stop.
 - D-061 resolver configuration uses the stable `node-netns` namespace shared by
   node and AdGuard, with root-owned mode-0600 credentials. The exact runtime
   `dns` object, signed reference and projected apply evidence are in
   `threat-feed-node`. `threat-feed-tamper` separately reports whether a corrupt
   mTLS response was injected; a central wrong pin is not node last-good proof.
 - D-053 runs real candidates and records their actual runtime health answers.
+  For `update-good`, check the fresh challenge, probe writes and replies,
+  byte deltas in both directions, unchanged member counters, grant removal
+  and the lab origin receipt with the expected egress address. Compare member
+  counters from the verified grant to its verified removal. Missing measurements
+  or an unreadable challenge block proof. A terminal local success fails the
+  scenario if complete measurements contradict it, the configured probe was
+  confirmed absent, or the last readable snapshot still shows a verified
+  grant, even with an incomplete observation window.
   A successful update does not prove serving traffic or rollback to last-good.
 - Shared importable helpers and a 20-users × 3-peers scale hook are documented
   in RUN.md. Acceptance executes the full 20 × 3 native admission cohort. Deadline faults,

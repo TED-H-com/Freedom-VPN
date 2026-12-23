@@ -750,58 +750,62 @@ func (p *r22FailSecondVerifyPlane) VerifyServing(ctx context.Context, m enforce.
 //     clear() still marks issuance.Cleared=true in agent.db.
 func TestR22_M3_FailedOrTimedOutBootAndProbeClearLeaveUntruthfulHeartbeat(t *testing.T) {
 	t.Run("term_after_baseline_with_ledger_timeout_leaves_stale_serving_true_heartbeat", func(t *testing.T) {
-		r, src, _ := r20ServedPendingDelta(t)
-		next := r20Successor(t, r, r20ChangedSets(r), src, r.plane)
-		release := make(chan struct{})
-		defer close(release)
-		entered := make(chan f53DeadlineRead, 1)
-		next.meterSource = r21ReadFunc(func(ctx context.Context) (meter.Observation, error) {
-			entered <- f53DeadlineRead{ctx: ctx, errOnEntry: ctx.Err()}
-			<-release
-			return src.Read(ctx)
+		synctest.Test(t, func(t *testing.T) {
+			r, src := r21BudgetRig(t)
+			next := r20Successor(t, r, r20ChangedSets(r), src, r.plane)
+			release := make(chan struct{})
+			defer close(release)
+			entered := make(chan f53DeadlineRead, 1)
+			next.meterSource = r21ReadFunc(func(ctx context.Context) (meter.Observation, error) {
+				entered <- f53DeadlineRead{ctx: ctx, errOnEntry: ctx.Err()}
+				<-release
+				return src.Read(ctx)
+			})
+
+			caller, cancel := context.WithCancel(t.Context())
+			cancel()
+			err := next.Boot(caller)
+			f53RequireExpiredLedgerRead(t, entered)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("expected context.Canceled on TERM after baseline, got %v", err)
+			}
+
+			hb, err := watchdog.ReadHeartbeat(next.cfg.HeartbeatPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Regression r22: M-3 — Once Boot's Baseline has replaced the kernel
+			// serving ruleset (Generation 0) and bootWithBudget returns, the
+			// on-disk heartbeat must not still claim Serving=true, Generation=2.
+			if hb.Serving || hb.Generation != 0 {
+				t.Fatalf("M-3: Boot returned after replacing kernel ruleset with Baseline, but heartbeat on disk still claims Serving=%v Generation=%d",
+					hb.Serving, hb.Generation)
+			}
 		})
-
-		caller, cancel := context.WithCancel(t.Context())
-		cancel()
-		err := next.bootWithBudget(caller, bootLocalBudget)
-		f53RequireExpiredLedgerRead(t, entered)
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("expected context.Canceled on TERM after baseline, got %v", err)
-		}
-
-		hb, err := watchdog.ReadHeartbeat(next.cfg.HeartbeatPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Regression r22: M-3 — Once Boot's Baseline has replaced the kernel
-		// serving ruleset (Generation 0) and bootWithBudget returns, the
-		// on-disk heartbeat must not still claim Serving=true, Generation=2.
-		if hb.Serving || hb.Generation != 0 {
-			t.Fatalf("M-3: Boot returned after replacing kernel ruleset with Baseline, but heartbeat on disk still claims Serving=%v Generation=%d",
-				hb.Serving, hb.Generation)
-		}
 	})
 
 	t.Run("local_deadline_timeout_and_datapath_error_leave_serving_true_heartbeat", func(t *testing.T) {
-		r, src, _ := r20ServedPendingDelta(t)
-		release := make(chan struct{})
-		defer close(release)
-		plane := &r21BudgetPlane{memPlane: r.plane, stage: "baseline", release: release}
-		next := r20Successor(t, r, r20ChangedSets(r), src, plane)
+		synctest.Test(t, func(t *testing.T) {
+			r, src := r21BudgetRig(t)
+			release := make(chan struct{})
+			defer close(release)
+			plane := &r21BudgetPlane{memPlane: r.plane, stage: "baseline", release: release}
+			next := r20Successor(t, r, r20ChangedSets(r), src, plane)
 
-		err := next.bootWithBudget(t.Context(), 80*time.Millisecond)
-		if !errors.Is(err, ErrBoot) {
-			t.Fatalf("expected ErrBoot on local deadline timeout, got %v", err)
-		}
-		hb, err := watchdog.ReadHeartbeat(next.cfg.HeartbeatPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Regression r22: M-3 — A failed/timed-out Boot must overwrite any
-		// prior same-boot Serving=true heartbeat with Serving=false, BaselineOK=false.
-		if hb.Serving || hb.BaselineOK {
-			t.Fatalf("M-3: timed-out Boot left stale Serving=%v BaselineOK=%v heartbeat on disk", hb.Serving, hb.BaselineOK)
-		}
+			err := next.Boot(t.Context())
+			if !errors.Is(err, ErrBoot) {
+				t.Fatalf("expected ErrBoot on local deadline timeout, got %v", err)
+			}
+			hb, err := watchdog.ReadHeartbeat(next.cfg.HeartbeatPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Regression r22: M-3 — A failed/timed-out Boot must overwrite any
+			// prior same-boot Serving=true heartbeat with Serving=false, BaselineOK=false.
+			if hb.Serving || hb.BaselineOK {
+				t.Fatalf("M-3: timed-out Boot left stale Serving=%v BaselineOK=%v heartbeat on disk", hb.Serving, hb.BaselineOK)
+			}
+		})
 	})
 
 	t.Run("boot_probe_clear_failure_leaves_baseline_ok_heartbeat_and_burns_issuance", func(t *testing.T) {

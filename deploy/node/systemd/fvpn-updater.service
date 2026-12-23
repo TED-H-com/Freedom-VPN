@@ -9,6 +9,9 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 SuccessExitStatus=0 2
+# READY lets the agent start while recovery still owns the update lock.
+# Wait for boot recovery (20 min bound) before starting run's 10 s budget.
+ExecStartPre=/usr/bin/flock --timeout 1260 /run/vpn-node/boot-recovery.lock /usr/bin/true
 ExecStart=/opt/vpn-node/current/fvpn-updater run -config /etc/vpn-node/updater.json
 NoNewPrivileges=yes
 ProtectSystem=strict

@@ -15,6 +15,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/apierr"
+	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
 )
 
 // AdjustmentCreate describes an append-only usage adjustment (§15.4).
@@ -60,6 +61,15 @@ func (s *Service) CreateAdjustment(ctx context.Context, req AdjustmentCreate) (A
 	}
 	if strings.TrimSpace(req.Actor) == "" {
 		return Adjustment{}, apierr.Validation("actor is required", apierr.FieldError{Field: "/actor", Reason: "required"})
+	}
+
+	// Audit changes carry signed JSON numbers. Reject any delta the portal
+	// cannot represent exactly before writing the adjustment or its audit.
+	if req.UploadBytes < -canonjson.MaxSafeInteger || req.UploadBytes > canonjson.MaxSafeInteger {
+		return Adjustment{}, apierr.Validation("upload_bytes must be between -9007199254740991 and 9007199254740991", apierr.FieldError{Field: "/upload_bytes", Reason: "range"})
+	}
+	if req.DownloadBytes < -canonjson.MaxSafeInteger || req.DownloadBytes > canonjson.MaxSafeInteger {
+		return Adjustment{}, apierr.Validation("download_bytes must be between -9007199254740991 and 9007199254740991", apierr.FieldError{Field: "/download_bytes", Reason: "range"})
 	}
 
 	var iStart, iEnd *time.Time

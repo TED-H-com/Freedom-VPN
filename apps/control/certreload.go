@@ -8,7 +8,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"log/slog"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -53,8 +52,12 @@ func loadServerIdentity(certificateFile, keyFile string) (*serverIdentity, error
 	s := &serverIdentity{certificateFile: certificateFile, keyFile: keyFile, interval: serverIdentityReloadInterval, now: time.Now}
 	certificatePEM, keyPEM, err := s.read()
 	if err != nil {
+		if err != errIdentityUnreadable {
+			return nil, err
+		}
 		return nil, errors.New("cannot load server TLS identity")
 	}
+	defer clear(keyPEM)
 	pair, err := tls.X509KeyPair(certificatePEM, keyPEM)
 	if err != nil {
 		return nil, errors.New("cannot load server TLS identity")
@@ -75,13 +78,13 @@ func (s *serverIdentity) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate,
 }
 
 func (s *serverIdentity) read() ([]byte, []byte, error) {
-	certificatePEM, err := os.ReadFile(s.certificateFile)
+	certificatePEM, err := readPEM(s.certificateFile, errTLSCertBounds, errIdentityUnreadable)
 	if err != nil {
-		return nil, nil, errIdentityUnreadable
+		return nil, nil, err
 	}
-	keyPEM, err := os.ReadFile(s.keyFile)
+	keyPEM, err := readPEM(s.keyFile, errTLSKeyBounds, errIdentityUnreadable)
 	if err != nil {
-		return nil, nil, errIdentityUnreadable
+		return nil, nil, err
 	}
 	return certificatePEM, keyPEM, nil
 }
@@ -107,6 +110,7 @@ func (s *serverIdentity) reload() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	defer clear(keyPEM)
 	digest := identityDigest(certificatePEM, keyPEM)
 	if digest == s.tried {
 		return false, nil

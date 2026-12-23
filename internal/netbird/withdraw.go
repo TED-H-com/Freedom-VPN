@@ -43,6 +43,33 @@ func (c *Client) WithdrawPaidGroups(ctx context.Context, peer string) ([]string,
 	return slices.Compact(held), nil
 }
 
+// WithdrawRevokedRoute removes only the route observed by the revocation
+// worker. Check the binding, stable name and owner again under the deployment
+// lock. An empty routeID means the worker observed absence.
+func (c *Client) WithdrawRevokedRoute(ctx context.Context, exitID, routeID, peerID string) error {
+	if !valid(exitID) {
+		return failure(Invalid)
+	}
+	unlock, err := c.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	route, err := c.locate(ctx, "routes", exitID, stableName("exit", exitID))
+	if err != nil {
+		return err
+	}
+	if route != nil {
+		if !valid(routeID) || stringField(route, "id") != routeID || stringField(route, "peer") != peerID {
+			return failure(Conflict)
+		}
+		if err = c.remove(ctx, "routes", routeID); err != nil {
+			return err
+		}
+	}
+	return c.store.Delete(ctx, c.deployment, "routes", exitID)
+}
+
 // DisableRoute turns one route off and confirms the change by a GET. It keeps
 // every other field of the route, and the route's binding, as they are, so an
 // exit the database publishes again later is re-enabled by PublishExit. It

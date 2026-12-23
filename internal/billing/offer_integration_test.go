@@ -119,16 +119,42 @@ func TestMEM01_OfferListsExactlyWhatCheckoutAccepts(t *testing.T) {
 
 func TestMEM01_OfferBoundsReturnURLs(t *testing.T) {
 	f := setup(t)
-	f.s.Config.ReturnURLs = nil
-	for i := range MaxOfferedReturnURLs + 4 {
-		f.s.Config.ReturnURLs = append(f.s.Config.ReturnURLs, fmt.Sprintf("https://portal%d.example.invalid/member/billing", i))
+	ctx := t.Context()
+	cfg := f.s.Config
+	cfg.ReturnURLs = nil
+	for i := range MaxOfferedReturnURLs {
+		cfg.ReturnURLs = append(cfg.ReturnURLs, fmt.Sprintf("https://portal%d.example.invalid/member/billing", i))
 	}
-	offer, err := f.s.Offer(context.Background())
+	s, err := NewService(f.s.Pool, f.fake, f.s.Vault, f.s.Entitlements, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(offer.ReturnUrls) != MaxOfferedReturnURLs || offer.ReturnUrls[0] != f.s.Config.ReturnURLs[0] {
-		t.Fatalf("return URLs %d, want the first %d in configured order", len(offer.ReturnUrls), MaxOfferedReturnURLs)
+	offer, err := s.Offer(ctx)
+	if err != nil || !slices.Equal(offer.ReturnUrls, cfg.ReturnURLs) {
+		t.Fatalf("offer differs from complete allowlist: %v", err)
+	}
+	buyer := uuid.New()
+	if _, err := s.Pool.Exec(ctx, `INSERT INTO members(id) VALUES($1)`, buyer); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range offer.ReturnUrls {
+		if _, err = s.ReserveCheckout(ctx, command("member", buyer), f.plan, u); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.Portal(ctx, command("member", f.member), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const extra = "https://extra.example.invalid/member/billing"
+	if _, err = s.ReserveCheckout(ctx, command("member", buyer), f.plan, extra); !errors.Is(err, ErrReturnURL) {
+		t.Fatalf("checkout: %v", err)
+	}
+	if _, err = s.Portal(ctx, command("member", f.member), extra); !errors.Is(err, ErrReturnURL) {
+		t.Fatalf("portal: %v", err)
+	}
+	cfg.ReturnURLs = append(cfg.ReturnURLs, extra)
+	if _, err = NewService(f.s.Pool, f.fake, f.s.Vault, f.s.Entitlements, cfg); !errors.Is(err, ErrReturnURL) {
+		t.Fatalf("accepted overlong allowlist: %v", err)
 	}
 }
 

@@ -345,7 +345,7 @@ func getNodeWithQuerier(ctx context.Context, q Querier, nodeID uuid.UUID) (api.N
 	if v, err := decstr.Parse(desiredConfigGen); err == nil {
 		cfgGen.Desired = v
 	}
-	if v, err := decstr.Parse(appliedConfigGen); err == nil {
+	if v, err := decstr.Parse(appliedConfigGen); err == nil && v != 0 {
 		cfgGen.Applied.Set(v)
 	}
 	detail.ConfigGeneration = cfgGen
@@ -606,7 +606,7 @@ func (s *Service) ListNodes(ctx context.Context, p ListNodesParams) (api.NodeLis
 		if v, err := decstr.Parse(desiredConfigGen); err == nil {
 			cfgGen.Desired = v
 		}
-		if v, err := decstr.Parse(appliedConfigGen); err == nil {
+		if v, err := decstr.Parse(appliedConfigGen); err == nil && v != 0 {
 			cfgGen.Applied.Set(v)
 		}
 		item.ConfigGeneration = cfgGen
@@ -682,9 +682,31 @@ func (s *Service) ListNodes(ctx context.Context, p ListNodesParams) (api.NodeLis
 	}, nil
 }
 
+// Version 1 continued by region and display name. Its UUID alone cannot
+// recover that position after a rename or removal.
+const memberExitCursorVersion byte = 2
+
 // ListMemberExits returns the member-visible exit list (`GET /member/exits`, §14.3)
 // for a member entitled to the exits' member groups via D-030 serving eligibility.
-func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID) (api.MemberExitList, error) {
+func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID, p api.ListMemberExitsParams) (api.MemberExitList, error) {
+	limit := DefaultPageLimit
+	if p.Limit != nil {
+		limit = *p.Limit
+	}
+	if limit < 1 || limit > MaxPageLimit {
+		return api.MemberExitList{}, apierr.New(apierr.MalformedRequest, "Invalid page limit.")
+	}
+	// The member-scoped cursor carries the immutable sort key. The preceding
+	// exit can change names or become ineligible between requests.
+	var after *uuid.UUID
+	if p.Cursor != nil {
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(*p.Cursor)
+		if err != nil || len(*p.Cursor) != 44 || len(raw) != 33 || raw[0] != memberExitCursorVersion || uuid.UUID(raw[1:17]) != memberID || uuid.UUID(raw[17:]) == uuid.Nil {
+			return api.MemberExitList{}, apierr.New(apierr.MalformedRequest, "Invalid exit cursor.")
+		}
+		id := uuid.UUID(raw[17:])
+		after = &id
+	}
 	now := s.now().UTC()
 	groupIDs, err := entitlement.ServingExitGroups(ctx, s.pool, memberID, now)
 	if err != nil {
@@ -698,23 +720,15 @@ func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID) (api.
 	}
 
 	const q = `
-		SELECT DISTINCT
-			e.id,
-			e.display_name,
-			e.region,
-			e.publication_observed,
-			n.control_status,
-			n.data_health,
-			n.safety_status
-		FROM exits e
-		JOIN nodes n ON n.id = e.node_id
-		JOIN exit_groups eg ON eg.exit_id = e.id
-		WHERE eg.group_id = ANY($1)
-		  AND e.publication_intent = 'published'
-		  AND n.lifecycle_state = 'registered'
-		ORDER BY e.region ASC, e.display_name ASC, e.id ASC`
+		SELECT e.id, e.display_name, e.region, e.publication_observed,
+		       n.control_status, n.data_health, n.safety_status
+		FROM exits e JOIN nodes n ON n.id=e.node_id
+		WHERE e.publication_intent='published' AND n.lifecycle_state='registered'
+		  AND EXISTS (SELECT FROM exit_groups eg WHERE eg.exit_id=e.id AND eg.group_id=ANY($1))
+		  AND ($2::uuid IS NULL OR e.id>$2)
+		ORDER BY e.id LIMIT $3`
 
-	rows, err := s.pool.Query(ctx, q, groupIDs)
+	rows, err := s.pool.Query(ctx, q, groupIDs, after, limit+1)
 	if err != nil {
 		return api.MemberExitList{}, err
 	}
@@ -752,8 +766,13 @@ func (s *Service) ListMemberExits(ctx context.Context, memberID uuid.UUID) (api.
 	if err := rows.Err(); err != nil {
 		return api.MemberExitList{}, err
 	}
-	return api.MemberExitList{Items: items,
-		NextCursor: presence.NewNullNullable[string]()}, nil
+	next := presence.NewNullNullable[string]()
+	if len(items) > limit {
+		items = items[:limit]
+		id := items[limit-1].ExitId
+		next.Set(base64.RawURLEncoding.EncodeToString(append(append([]byte{memberExitCursorVersion}, memberID[:]...), id[:]...)))
+	}
+	return api.MemberExitList{Items: items, NextCursor: next}, nil
 }
 
 // UpdateNodeParams holds inputs for PATCH /admin/nodes/{id} (§14.2, §14.5).

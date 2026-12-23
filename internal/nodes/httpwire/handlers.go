@@ -222,11 +222,11 @@ func (h *Handlers) ListNodeIncarnations(ctx context.Context, r gen.ListNodeIncar
 	}
 	return gen.ListNodeIncarnations200JSONResponse{Body: out}, nil
 }
-func (h *Handlers) ListMemberExits(ctx context.Context, _ gen.ListMemberExitsRequestObject) (gen.ListMemberExitsResponseObject, error) {
+func (h *Handlers) ListMemberExits(ctx context.Context, r gen.ListMemberExitsRequestObject) (gen.ListMemberExitsResponseObject, error) {
 	if e := h.ready(ctx); e != nil {
 		return nil, e
 	}
-	out, e := h.Runtime.Nodes.ListMemberExits(ctx, principal(ctx).ID)
+	out, e := h.Runtime.Nodes.ListMemberExits(ctx, principal(ctx).ID, r.Params)
 	return gen.ListMemberExits200JSONResponse{Body: out}, e
 }
 func requestID(ctx context.Context) *uuid.UUID {
@@ -382,7 +382,7 @@ func (h *Handlers) GetUpdateBatch(ctx context.Context, r gen.GetUpdateBatchReque
 	if e := h.ready(ctx); e != nil {
 		return nil, e
 	}
-	out, e := h.Runtime.Fleet.GetBatch(ctx, r.BatchId, value(r.Params.Cursor), value(r.Params.Limit))
+	out, e := h.Runtime.Fleet.GetBatchInState(ctx, r.BatchId, value(r.Params.Cursor), value(r.Params.Limit), value(r.Params.TargetState))
 	return gen.GetUpdateBatch200JSONResponse{Body: out}, e
 }
 func (h *Handlers) RetryUpdateBatch(ctx context.Context, r gen.RetryUpdateBatchRequestObject) (gen.RetryUpdateBatchResponseObject, error) {

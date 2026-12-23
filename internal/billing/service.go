@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,16 +28,30 @@ type Service struct {
 }
 
 func NewService(pool *pgxpool.Pool, provider Provider, vault *Vault, engine *entitlement.Store, config Config) (*Service, error) {
-	if pool == nil || provider == nil || !validExternal(provider.Name()) || vault == nil || engine == nil || (config.FullRefundPolicy != RevokeRefundedPeriod && config.FullRefundPolicy != KeepRefundedPeriod) || config.LeaseDuration < time.Second || config.LeaseDuration > 10*time.Minute || config.MaxWebhookBytes < 1024 || config.MaxWebhookBytes > 4<<20 || len(config.ReturnURLs) == 0 {
+	if pool == nil || provider == nil || !validExternal(provider.Name()) || vault == nil || engine == nil || (config.FullRefundPolicy != RevokeRefundedPeriod && config.FullRefundPolicy != KeepRefundedPeriod) || config.LeaseDuration < time.Second || config.LeaseDuration > 10*time.Minute || config.MaxWebhookBytes < 1024 || config.MaxWebhookBytes > 4<<20 {
 		return nil, ErrPayload
 	}
-	for _, raw := range config.ReturnURLs {
+	if err := ValidateReturnURLs(config.ReturnURLs); err != nil {
+		return nil, err
+	}
+	config.ReturnURLs = slices.Clone(config.ReturnURLs)
+	return &Service{Pool: pool, Provider: provider, Vault: vault, Entitlements: engine, Config: config}, nil
+}
+
+// ValidateReturnURLs checks the exact URLs allowed for checkout and portal
+// sessions (§16.2) before startup or any provider call.
+func ValidateReturnURLs(urls []string) error {
+	if len(urls) < 1 || len(urls) > MaxOfferedReturnURLs {
+		return ErrReturnURL
+	}
+	for _, raw := range urls {
 		u, e := url.Parse(raw)
-		if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || len(raw) > 2048 {
-			return nil, ErrReturnURL
+		// The request schemas require the literal prefix. url.Parse folds case.
+		if e != nil || !strings.HasPrefix(raw, "https://") || u.Host == "" || u.User != nil || u.Fragment != "" || len(raw) > 2048 {
+			return ErrReturnURL
 		}
 	}
-	return &Service{Pool: pool, Provider: provider, Vault: vault, Entitlements: engine, Config: config}, nil
+	return nil
 }
 
 type IngestResult struct {

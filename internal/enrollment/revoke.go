@@ -137,6 +137,9 @@ func (s *Service) revokeNode(ctx context.Context, cmd Command, node uuid.UUID, e
 		if e != nil {
 			return e
 		}
+		if e = nodes.BindOperationIncarnationTx(ctx, tx, out.OperationID); e != nil {
+			return e
+		}
 		payload, e := canonjson.Marshal(map[string]any{"schema_version": 1, "node_id": node, "incarnation_id": incarnation, "operation_id": out.OperationID})
 		if e != nil {
 			return e

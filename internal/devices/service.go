@@ -119,6 +119,10 @@ func enqueue(ctx context.Context, tx pgx.Tx, typ string, event Event) error {
 // ObserveAndAuthorize always re-observes by external ID, then verifies the
 // explicit cross-client identity binding. Email is never read (§2, §15.2).
 func (s *Service) ObserveAndAuthorize(ctx context.Context, c entitlement.Command, deployment, peerID string) (Change, error) {
+	return s.observeAndAuthorize(ctx, c, deployment, peerID, false)
+}
+
+func (s *Service) observeAndAuthorize(ctx context.Context, c entitlement.Command, deployment, peerID string, discovery bool) (Change, error) {
 	if s.Adapter == nil {
 		return Change{}, entitlement.ErrInvalid
 	}
@@ -127,20 +131,25 @@ func (s *Service) ObserveAndAuthorize(ctx context.Context, c entitlement.Command
 		err = ErrUnmapped
 	}
 	if err != nil {
-		if auditErr := s.recordDenial(ctx, c, p, uuid.Nil, err); auditErr != nil {
+		if auditErr := s.writeDenial(ctx, c, p, uuid.Nil, err, discovery); auditErr != nil {
 			return Change{}, auditErr
 		}
 		return Change{}, err
 	}
-	return s.AuthorizeDevice(ctx, c, p)
+	return s.authorizeDevice(ctx, c, p, discovery)
 }
-func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p Peer) (result Change, retErr error) {
+
+func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p Peer) (Change, error) {
+	return s.authorizeDevice(ctx, c, p, false)
+}
+
+func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p Peer, discovery bool) (result Change, retErr error) {
 	defer func() {
 		var pgerr *pgconn.PgError
 		if errors.As(retErr, &pgerr) && pgerr.Code == "23P01" {
 			retErr = entitlement.ErrConflict
 		}
-		if retErr != nil {
+		if retErr != nil && !discovery {
 			if auditErr := s.recordDenial(ctx, c, p, result.MemberID, retErr); auditErr != nil {
 				// Audit failure must remain retryable, not get swallowed as an expected denial.
 				retErr = auditErr
@@ -151,6 +160,11 @@ func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p 
 		return result, entitlement.ErrForbidden
 	}
 	if p.ExternalUserID == "" || p.IdentityUnmapped {
+		if discovery {
+			if err := s.recordDiscoveryDenial(ctx, c, p, uuid.Nil, ErrUnmapped); err != nil {
+				return result, err
+			}
+		}
 		return result, ErrUnmapped
 	}
 	if !entitlement.Reason(p.DeploymentID, 1000) || !entitlement.Reason(p.ID, 1000) || !entitlement.Reason(p.ExternalUserID, 1000) || !entitlement.Reason(p.OverlayScope, 1000) || !netip.MustParsePrefix("100.64.0.0/10").Contains(p.OverlayIP) || len([]rune(p.Name)) > 100 {
@@ -161,7 +175,7 @@ func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p 
 	default:
 		p.Platform = "unknown"
 	}
-	err := c.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	authorize := func(tx pgx.Tx) error {
 		record, err := c.Begin(ctx, tx, "POST", "device.authorize", map[string]any{"deployment_id": p.DeploymentID, "peer_id": p.ID, "external_user_id": p.ExternalUserID, "overlay_scope": p.OverlayScope, "overlay_ip": p.OverlayIP.String()})
 		if err != nil {
 			return err
@@ -284,6 +298,40 @@ func (s *Service) AuthorizeDevice(ctx context.Context, c entitlement.Command, p 
 		}
 		result = Change{DeviceID: device, MemberID: member, OperationID: &op, Revision: projection.Revision}
 		return entitlement.Complete(ctx, tx, record, api.ResourceTypeMemberDevice, device, &op, 202)
+	}
+	if !discovery {
+		err := c.InTx(ctx, s.Pool, authorize)
+		return result, err
+	}
+
+	// Keep the decision lock through rollback of the authorization savepoint.
+	// A later poll must not admit the peer before this denial is durable.
+	err := db.InTx(ctx, s.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
+		result = Change{}
+		key := "peer:" + p.ID
+		if err := lockDiscoveryDecisions(ctx, tx, p.DeploymentID, key); err != nil {
+			return err
+		}
+		decisionErr := pgx.BeginFunc(ctx, tx, authorize)
+		if decisionErr == nil {
+			return relaxDiscoveryDecision(ctx, tx, p.DeploymentID, key)
+		}
+		reason := denialReason(decisionErr)
+		if reason == "" {
+			return decisionErr
+		}
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := recordDenialTx(auditCtx, tx, c, p, result.MemberID, reason, true); err != nil {
+			return err
+		}
+		// Discovery owns this transaction. Commit the denial within the same
+		// detached budget, then return the non-nil decision so InTx does not
+		// try to commit with the worker context. Its deferred rollback is safe.
+		if err := tx.Commit(auditCtx); err != nil {
+			return err
+		}
+		return decisionErr
 	})
 	return result, err
 }

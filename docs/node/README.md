@@ -12,19 +12,81 @@ The Ubuntu installer is [install.md](install.md).
 fvpn-agent enroll -config /etc/vpn-node/agent.json -token-file path|-
 fvpn-agent run    -config /etc/vpn-node/agent.json
 fvpn-agent step   -config /etc/vpn-node/agent.json
+fvpn-agent status -config /etc/vpn-node/agent.json
+fvpn-agent usage snapshot -config /etc/vpn-node/agent.json [-json]
 fvpn-agent version
 
-fvpn-watchdog run|once -config /etc/vpn-node/agent.json
+fvpn-watchdog run|once|check -config /etc/vpn-node/agent.json
 fvpn-watchdog version
 ```
 
-The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. A second `enroll` does not mint another key or incarnation (AT06, AT07).
+`version` prints the build line, including the module version and the commit
+when recorded. See [version](install.md#version). For local diagnosis:
+
+- `fvpn-node-install check` explains each drift unless given `--json`.
+  Repeat the same install for directory, mode, unit file, forwarding or
+  marker repairs only while its release is current. After a switch inspect
+  `fvpn-updater status -config /etc/vpn-node/updater.json`. Add `-text` for
+  a description of the journal instead of JSON. A failed start names bad
+  settings together with the configuration or referenced file. A failed
+  status read names a missing, invalid or newer journal.
+- `fvpn-agent status` reads `agent.db` even on a full disk. It reports
+  enrollment, the certificate, revocation or a frozen identity, held and
+  applied generations, lease, newest report, why forwarding is off and
+  reports waiting to be sent. Use `usage snapshot` for the separate ledger.
+
+For example, if the settings file is missing, `fvpn-agent status -config missing.json`
+and `fvpn-updater status -config missing.json` each exit 1 with a line on stderr.
+
+```text
+fvpn-agent: cannot use the configuration at missing.json: there is no file there.
+fvpn-updater: cannot use the configuration at missing.json: there is no file there.
+```
+
+For a fresh enrollment, `install` checks TLS before prompting for a code. It uses `--enroll-url` or falls back to `--control-url`. Before stopping
+a unit for a new request, `reenroll` tries the address selected from `--enroll-url`, recorded
+`enroll_url` or `agent.json`’s `control_url` in that order. Both trust only
+the server CA and send no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE`
+names the address, source and cause. The existing identity and services
+are undisturbed on a failed connection check.
+
+The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. `fvpn-agent: enrollment failed:` explains a refusal or why control could not be reached, without printing the code supplied by the operator. Before work begins, an unreadable token, invalid setting or unusable local file is identified by name and cause. If enrollment committed but token cleanup failed, delete the consumed token file or move any replacement aside. To finish that `reenroll`, retry with the original `--token-file` path even though the file is now absent. See [re-enrollment recovery](install.md#reenroll-62-at07). A second `enroll` does not mint another key or incarnation (AT06, AT07).
+
+若註冊已完成，但權杖檔案清理失敗，請刪除已使用的權杖檔案，或將後來放入的替代檔案移至其他位置。確認原路徑已無檔案後，仍請使用原本的 `--token-file` 路徑重試 `reenroll`。
+
+For a refusal, `fvpn-agent enroll` uses only recognized error codes and otherwise reports the HTTP status. For a malformed enrollment reply it reports `control returned an invalid enrollment response` without decoder details. Redirects, malformed status lines or trailers and malformed certificates get the same fixed diagnostic. A malformed reply followed by extra bytes also produces that diagnostic. Enrollment closes the connection after each exchange so trailing bytes stay out of the process log.
+
+控制服務拒絕註冊時，`fvpn-agent enroll` 只採用已知的錯誤碼，否則回報 HTTP 狀態。若註冊回應格式錯誤，只會顯示 `control returned an invalid enrollment response`，不會列出解碼細節。
+
+Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+
+執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+
+Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
+
+撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
+
+When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active.
+
+復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。
 
 `agent.json` holds paths and ids. It never holds a token, a private key, a setup key, or a resolver password. The password lives in `dns.resolver_credentials_file` or in a resolver's own `credentials_file`. The agent rejects unknown fields, so an agent built before `credentials_file` was added (#547) refuses an `agent.json` whose resolver sets it: upgrade the agent before adding the field. The watchdog ignores unknown fields so both programs can share one file.
 
 ## Boot order (§8.2, §13.5, §16.3)
 
-1. `fvpn-updater recover` runs first. Exit 0 means the journal does not require forwarding to stay off. Exit 2 means members stay blocked. The unit templates in `node/agent/systemd/` set `SuccessExitStatus=0 2` and order this oneshot before the agent, the watchdog, and `fvpn-netbird.service`. The installer task installs the units.
+Use the packaged units in `deploy/node/systemd/` together. The templates in `node/agent/systemd/` are historical and can stall recovery.
+
+請整套使用 `deploy/node/systemd/` 隨附的服務單元。`node/agent/systemd/` 中的範本僅供查閱歷史紀錄，使用這些範本可能導致復原作業停滯。
+
+Once recovery signals `READY=1` and the `network-online.target` job finishes, systemd starts the watchdog before the agent independently of NetBird. Recovery keeps the update lock through verification and any rollback, and the regular updater waits for recovery to exit.
+
+復原程式送出 `READY=1` 且 `network-online.target` 的啟動作業結束後，systemd 會先啟動看門狗，再啟動代理程式，兩者都無須等待 NetBird。復原程式會持續持有更新鎖，直到驗證及必要的版本回復完成，一般更新程式會等復原程式結束後才執行。
+
+At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed.
+
+開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。
+
+1. `fvpn-updater recover -boot` runs after `local-fs.target`. Both updater units accept `SuccessExitStatus=0 2`. Exit 0 clears the journal check. Exit 2 keeps members blocked.
 2. The agent checks `nft`, `tc`, `ip` and `conntrack` through its executor and loads durable identity, desired state, lease and enforcement evidence before deciding whether the live rules can be retained. The host requires nftables, iproute2 and conntrack. A missing executable keeps forwarding off and reports `DEPENDENCY_UNAVAILABLE` with `safety_check_failed` in the first observation; its log identifies only the executable name.
 3. On the same boot, a still-valid signed lease can qualify without a new control response when desired generation equals applied generation. Adoption also requires the original lease anchor, a fresh serving heartbeat, current release eligibility, fresh DNS/probe results, full live kernel and topology verification, healthy meter ownership, and clear updater/recovery and identity barriers. The shared node lock serializes adoption with Apply and watchdog checks.
 4. Successful adoption retains the existing rules and absolute deadline without Apply or an intermediate baseline. Otherwise boot installs the fail-closed baseline and requires a qualifying lease response before serving. Reboot or loss of the original clock anchor cannot adopt the old lease.
@@ -128,7 +190,7 @@ Member forwarding stays off unless all of these hold:
 - bootstrap was not lost after a 200
 - the time anchor checks out
 - the store is usable and the observation outbox is under 32 pending rows
-- `forwarding.blocked` is absent and `fvpn-updater recover` did not exit 2
+- `forwarding.blocked` is absent and the configured recovery check has completed successfully
 - `netbird_backend` is `kernel` and the meter path is readable (`Barrier.Health`; only reason `meter_path_invalid` is `METER_PATH_INVALID`)
 - the usage store can persist a sample, the usage outbox is inside its age and byte budgets, and the disk floor is clear
 - the isolation baseline is present
@@ -147,6 +209,10 @@ Member forwarding stays off unless all of these hold:
 An unpublished desired generation is still applied. The agent installs the fail-closed baseline (member forwarding dropped, isolation baseline, kill switch), persists that generation, and reports `applied_config_generation` equal to the desired generation and `provisioning_state` `ready`. The serving model is not installed, so member traffic stays off. `d.Serve` stays fail-closed: false until publication is `published`, the lease is valid, and every gate above passes. An empty binding list can still serve, as it did before; a non-empty list with nobody admitted does not.
 
 IPv6 is always blocked. A null capacity blocks forwarding. `test_exempt_v4` is applied only when `test_mode` is true; a non-empty exempt list with `test_mode` false is a startup error. `host_reserve_bps` is required. Missing or zero is a configuration error: the process prints the setting name and exits 64 before it opens a store, touches nftables, or dials the control plane (D-034). The production value is 待實測 and must be set by the operator. There is no built-in stand-in.
+
+With `test_mode` enabled, `fvpn-agent` prints this line once on standard error when `enroll`, `run` or `step` loads the configuration.
+
+`TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.`
 
 ## Observations
 
@@ -223,7 +289,7 @@ Central stores the whole report, including `usage`, in `node_observations.report
 
 Each step computes a preliminary `Decide` before probing, then recomputes it with the probe result. Losing a serving gate first withdraws members to the baseline. The probe does not change `publication_intent`, does not install a member allow, and does not open member traffic. A control-plane HTTP failure is not this probe. `control_url` is not a probe target.
 
-Unpublished, the probe reads NetBird overlay reachability: `netbird status --json` (argv, no shell, 2 second limit). Management connected, and either at least one relay available or `relays.total` of 0, is a success (`tunnel_probe` `passed`, `data_health` `healthy`). Management connected with relays configured but none available is `degraded` and the check still `passed`. A status that cannot be read, or management disconnected, is `failed` for both the check and `data_health`. When `egress_probe_target` is set (`host:port`), the probe dials that TCP address only after management is connected. A miss is `degraded` and the check `failed`. A non-null signed `egress_probe` replaces that local target: the probe dials exactly those TCP endpoints, an omitted `timeout_ms` is 2000 ms, and `egress_probe_target` is ignored. Absent or null keeps the local target, or skips the leg when the local target is empty. The `tunnel_probe` check `detail` normally records the operator `ProbeSource` sentence: `Egress probe used the signed targets.`, `Egress probe used the local target.`, `Egress probe used no extra target.`, or `Signed egress probe was rejected.` The health attestation reason stays the short overlay token (`overlay_up`, `overlay_partial`, or `overlay_down`).
+Unpublished, the probe reads NetBird overlay reachability: `netbird status --json` (argv, no shell, 2 second limit). Management connected, and either at least one relay available or `relays.total` of 0, is a success (`tunnel_probe` `passed`, `data_health` `healthy`). Management connected with relays configured but none available is `degraded` and the check still `passed`. A status that cannot be read, or management disconnected, is `failed` for both the check and `data_health`. When `egress_probe_target` is set (`host:port`), the probe dials that TCP address only after management is connected. A miss is `degraded` and the check `failed`. A non-null signed `egress_probe` replaces that local target: the probe dials exactly those TCP endpoints, an omitted `timeout_ms` is 2000 ms, and `egress_probe_target` is ignored. Absent or null keeps the local target, or skips the leg when the local target is empty. The `tunnel_probe` check `detail` normally records the operator `ProbeSource` sentence: `Egress probe used the signed targets.`, `Egress probe used the local target.`, `Egress probe used no extra target.`, or `Signed egress probe was rejected.` Without an issued probe, `overlay_up` or `overlay_partial` confirms overlay liveness only.
 
 A live matching challenge may instead carry `probe_omitted`: a dedicated synthetic peer was configured, but the issuer refused it under D-063. The observation then reports exactly `probe_omitted: <reason>` as `tunnel_probe.detail`, taking precedence over the operator source sentence. The reason comes only from the shared reader's fixed omission vocabulary; the detail is bounded to 500 characters and never includes the peer ID or an address. The agent retains the reason and the check's `ObservedAt` after sidecar removal or consumption, until a later challenge with a probe or a later omission replaces that evidence. Ordinary overlay checks do not replace it. An omission does not count as a run synthetic probe: `ProbeRan=false` keeps the existing `not_run` status and unknown data health, without adding an error code; a missing baseline still fails the check. Overlay reachability and an observed NetBird version cannot turn the omission into a passing synthetic probe.
 
@@ -235,21 +301,29 @@ Once publication is `published`, the same overlay and egress legs run, and both 
 
 The updater writes `health-challenge.json` in `journal_dir`, the same directory as `forwarding.blocked`. On start, and again on every step while that file is present, the agent answers with `health-attest.json` when the challenge names this node, this incarnation, and this boot id, and when this process's `release_id` is the challenge's candidate release. Any other challenge is ignored. The write is `healthattest.WriteAttestation`: a temporary file, mode 0600, fsync, rename over `health-attest.json`, then a directory fsync. The answer echoes the challenge transaction, nonce, and ids. `agent_version` is this process's `agent_release`. `netbird_version` is `daemonVersion` from the NetBird status document the probe just read. It is not copied from the challenge's `components.netbird`. A missing field, a URL, a space, a control character, or a token longer than 64 bytes is reported as an empty version. `published` is the latest publication intent (`published`, `unpublished`, or `disabled`). The file does not change that intent and does not open member forwarding.
 
-The three statuses are this step's own `internet_only`, `dns_policy`, and `tunnel_probe` results, including when publication is `unpublished` or `disabled`. The probe is the data-path probe above, with `Published` false unless the intent is `published`, so member interfaces are not required and member forwarding stays closed. Reasons are short fixed strings (`baseline held`, `policy in force`, or the probe token `overlay_up`, `overlay_partial`, or `overlay_down`). An omitted synthetic probe uses the existing accepted token `probe refused`, including for `not_run`; the observation's `probe_omitted: <reason>` detail is never copied into the attestation reason. No new attestation token is needed. Reasons do not carry DNS names, URLs, or peer lists.
+The three statuses are this step's own `internet_only`, `dns_policy`, and `tunnel_probe` results, including when publication is `unpublished` or `disabled`. An issued synthetic probe also requires both links up, a verified live baseline exception, positive `probe_up` and `probe_down` byte deltas and unchanged member counters. The agent checks the same challenge throughout measurement and clears the exception before answering. For `probe_bidirectional`, only the permitted TCP or UDP sockets count, and only established replies count on return. Resolver DNS has separate counters. Related ICMP cannot satisfy the check. Without an issued probe, ordinary success retains `overlay_up` or `overlay_partial` and omits `traversal`. The [attestation contract](../updates/node-health-attestation.md#what-traversal-proves) describes the remaining remote endpoint and egress evidence. An omitted synthetic probe uses the existing accepted token `probe refused`, including for `not_run`; the observation's `probe_omitted: <reason>` detail is never copied into the attestation reason. Reasons do not carry DNS names, URLs, or peer lists.
 
-The agent answers only when the probe's trusted time is strictly after `issued_at` and a verified desired document is in force. A document loaded from the store counts only when its signature, node, incarnation, and validity window all succeed; the stored ETag is kept only in that case. A sync counts when the control plane returns a response and the body verifies. `If-None-Match` is omitted while no verified document is held, so an envelope that expired while the process was stopped cannot come back as `304`. A transport error with no document in hand writes nothing. A placeholder `not_run` or a DNS failure written in that gap would end the updater's wait, because a file that validates is accepted immediately. The updater keeps polling until its deadline, and that deadline is the fail-closed bound. A verified document that later fails a check, including one that has left its validity window, is written as that result. `generated_at` uses the same signed-time anchor as probe installation; without trusted time neither installation nor an answer is allowed and the decision reports `clock_untrusted`. It and must fall strictly inside `(issued_at, expires_at)`. An expired challenge, a challenge that is not yet valid, or a consumed challenge is not answered. The same nonce and the same results are not rewritten. A new nonce, a changed result, or a missing file is a new rename, including after a process restart, so an attestation that was already on disk when the challenge appeared is replaced. A write error is logged and does not fail the step. A missing challenge does not fail the start.
+The agent answers only when the probe's trusted time is strictly after `issued_at` and a verified desired document is in force. A document loaded from the store counts only when its signature, node, incarnation, and validity window all succeed; the stored ETag is kept only in that case. A sync counts when the control plane returns a response and the body verifies. `If-None-Match` is omitted while no verified document is held, so an envelope that expired while the process was stopped cannot come back as `304`. A transport error with no document in hand writes nothing. The updater keeps polling until its deadline, and that deadline is the fail-closed bound. A verified document that later fails a check, including one that has left its validity window, is written as that result. `generated_at` uses the same signed-time anchor as probe installation; without trusted time neither installation nor an answer is allowed and the decision reports `clock_untrusted`. It must fall strictly inside `(issued_at, expires_at)`. An expired challenge, a challenge that is not yet valid, or a consumed challenge is not answered. The same nonce and the same results are not rewritten. A new nonce, a changed result, or a missing file is a new rename, including after a process restart, so an attestation that was already on disk when the challenge appeared is replaced. A write error is logged and does not fail the step. A missing challenge does not fail the start.
 
 Timing follows the updater constants. They are code defaults, the updater config cannot change them, and they are 待實測, not a verified SLO. `HealthAttestWait` is 30s per check attempt. `HealthAttestPoll` is 250ms. `HealthChallengeTTL` is 45s, so `expires_at` is `issued_at` plus 45s. The answer has to land inside both the 45s lifetime and the 30s wait. `Run` answers on boot when a stored desired document is already in force, then runs the first step, and both of those happen before the poll sleep. After that the step interval is the minimum of `heartbeat_seconds` and `poll_seconds`. Both default to 10s, which is inside the 30s wait. The lab sets both to 1s. The 8-attempt cap and the 3-rollback cap are unchanged. The attempt that crosses the cap does not issue a candidate challenge.
 
-Failure semantics. A wrong release, boot, incarnation, or node leaves any existing answer untouched. An empty observed NetBird version is still written when the other binding fields are ready; `healthattest.Validate` then returns `netbird_version_mismatch`, which is not evidence, and the updater keeps reading until the deadline. A real `failed` status, and a `not_run` that means the check truly did not run, are written as themselves. Both end that attempt: `not_run` is `failed` for the updater. The agent does not send `not_run` while a result is still in flight. A passing attestation does not publish the node and does not install a member allow.
+Failure semantics. A wrong release, boot, incarnation, or node leaves any existing answer untouched. An empty observed NetBird version is still written when the other binding fields are ready; `healthattest.Validate` then returns `netbird_version_mismatch`, which is not evidence, and the updater keeps reading until the deadline. A real `failed` status, and a `not_run` that means the check truly did not run, are written as themselves. Only a fully passing answer ends the wait early. A final `not_run` maps to `failed`. The agent does not send `not_run` while a result is still in flight. A passing attestation does not publish the node and does not install a member allow.
 
-A challenge `probe` object names the test peer, its /32 source, the destination sockets, and whether resolver DNS is included. The updater now issues it when its validated `probe_peer` configuration names a dedicated peer and team-controlled public sockets; otherwise it omits the object. D-064 is amended: the §13.9 exception is installed only while the node update lock is held by another process (`nodelock.TryAcquire` on `lock_path` returns busy) and a live challenge names this process and is `Same` as the challenge being answered. With a free lock, no update is in progress: no exception is installed, and the challenge is answered from the node's normal state. Lock errors other than contention do not authorize installation. Installation and the answer both use `trustedNow()`, require `issued_at < now < expires_at`, and refuse a missing anchor or clock anomaly. Installation additionally requires at least one second remaining and an issuance window no longer than `ProbeMaxSeconds` (300). `updatejournal.Snapshot` currently has no active transaction ID; when that API exposes one, the challenge `TxnID` must match it as well.
+A fresh packaged installation does not configure `probe_peer` by default. Ordinary overlay and egress checks do not issue a synthetic probe. For an issued probe, installation and measurement reserve bounded time for removal within the original deadline. The agent durably spends the attempt before installing the exception, so a restart can recover cleanup but cannot repeat that measurement. A fresh challenge is required.
 
-The agent durably records the issuance nonce, canonical JSON challenge digest (no destination list), original boot-relative monotonic deadline and completion before an exception can be reopened by a restart. A surviving incomplete issuance can only be re-capped to the smaller of its original remaining deadline and `expires_at − trustedNow`; an issuance already cleared cannot be reinstalled. Later steps in the same process never reinstall it, even if writing the answer fails. `TimeoutCeilSeconds` is the remaining whole seconds at installation. Removal runs immediately when the probe returns, before the attestation; kernel elements expire by the original `ExpiresAt` if the process stalls or crashes.
+全新安裝的套件預設不會設定 `probe_peer`。一般覆疊網路及出口連線檢查不會核發合成探測。已核發探測時，安裝與量測作業會在原定期限內預留有限的移除時間。代理程式會在安裝例外規則前將本次嘗試已使用的狀態寫入持久儲存，因此重新啟動後可繼續清除例外規則，但無法重複執行同一次量測。再次量測必須取得新的挑戰。
+
+If the read budget expires between samples, the agent rechecks the caller, issuance deadline, challenge, quarantine state and update lock. If all still permit the probe, it keeps the last completed comparison’s reason, `probe_no_traffic` or `probe_one_way`. A read that runs over budget, caller cancellation, an expired issuance or challenge, or a budget that ends before the first comparison gives `probe_timeout`. The candidate fails in all these cases.
+
+若在兩次取樣之間用盡讀取時間，代理程式會再次檢查呼叫端是否已取消、核發期限、挑戰、隔離狀態及更新鎖。若仍符合探測條件，就保留上次完成比對的原因碼 `probe_no_traffic` 或 `probe_one_way`。若讀取本身逾時、呼叫端取消、核發期限已過、挑戰已到期，或首次比對前就用盡讀取時間，原因碼仍為 `probe_timeout`。上述情況下，候選版本都無法通過檢查。
+
+A challenge `probe` object names the test peer, its /32 source, the destination sockets, and whether resolver DNS is included. The updater now issues it when its validated `probe_peer` configuration names a dedicated peer and team-controlled public sockets; otherwise it omits the object. D-064 is amended: the §13.9 exception is installed only while the node update lock is held by another process (`nodelock.TryAcquire` on `lock_path` returns busy) and a live challenge names this process and is `Same` as the challenge being answered. With a free lock, a requested installation is refused and the candidate tunnel check fails. Ordinary overlay monitoring continues independently. Lock errors other than contention do not authorize installation. Installation and the answer both use `trustedNow()`, require `issued_at < now < expires_at`, and refuse a missing anchor or clock anomaly. Installation additionally requires at least one second remaining and an issuance window no longer than `ProbeMaxSeconds` (300). `updatejournal.Snapshot` currently has no active transaction ID; when that API exposes one, the challenge `TxnID` must match it as well.
+
+The initial `probe_issuance` write records the nonce, canonical JSON challenge digest (no destination list), issue time, original boot-relative monotonic deadline and `spent` flag together. Even a record from an older build without that flag prevents reuse. The next probe needs a different nonce and a later `issued_at`. Installation and measurement share a cutoff that reserves the shorter of five seconds and half the available window for removal. Sequential egress dials stop at the cutoff. After a failed installation or read-back, the agent restores the bare baseline before writing cleanup state. Later steps in the same process never reinstall it, even if writing the answer fails. `TimeoutCeilSeconds` is the remaining whole seconds at installation. Removal runs immediately when the probe returns, before the attestation; kernel elements expire by the original `ExpiresAt` if the process stalls or crashes.
 
 A probe has at most `ProbeMaxDestinations` (4) destinations, none of which may overlap a member `AllowedV4`. `ProbeException.TimeoutCeilSeconds`, capped by the remaining kernel timeout already in `State`, stops a re-render from extending `@probe_v4` or `@probe_dst_v4` past the original `ExpiresAt` and past `ProbeMaxSeconds` (300).
 
-Under a held update lock, both installation and removal use `ApplyBaselineModel`: the exception model has no member bindings, and removal re-applies the bare baseline. A previously serving node withdraws member forwarding before installation. The serving apply in `enforce()` still takes the update lock and reports `UPDATE_BUSY` as before. Cleanup failure sets `baselineOK` and serving false and marks the probe `probe_clear_failed`. Checks are recomputed after enforcement changes baseline, meter or apply health and before attestation; a missing baseline fails both `internet_only` and `tunnel_probe`.
+Under a held update lock, both installation and removal use `ApplyBaselineModel`: the exception model has no member bindings, and removal re-applies the bare baseline. A previously serving node withdraws member forwarding before installation. The serving apply in `enforce()` still takes the update lock and reports `UPDATE_BUSY` as before. If the bare baseline cannot be restored, `baselineOK` becomes false. If saving the cleared state fails, `storageOK` becomes false. Either failure leaves forwarding off and the probe result is `probe_clear_failed`. A later successful clear or overlay poll cannot rescue this issuance. Checks are recomputed after enforcement changes baseline, meter or apply health and before attestation; a missing baseline fails both `internet_only` and `tunnel_probe`.
 
 A member peer, a source that is not a /32, and any source or destination colliding with a current member binding or node address are refused, including node admin ports. Overlay source ranges (private or CGNAT) are expected and are not destination-filtered. Destination sockets are checked against `enforce.SpecDeniedV4()` and must be exact /32 TCP or UDP sockets. If `resolver_dns` is set, the model includes the resolvers from the desired document; DNS rule ordering belongs to `node/enforce`. The watchdog still calls `ApplyBaseline`, which carries no probe. `probe_up` and `probe_down` stay outside member usage; member counter resets detected by the normal serving apply still open the meter epoch and record the discontinuity.
 
@@ -270,6 +344,12 @@ reason <token or ->
 `mono_ns` is `CLOCK_MONOTONIC`, shared by the agent and the watchdog. `time.Since` is process-local and is not used for this comparison.
 
 ## Watchdog (§16.3)
+
+`check` reads the heartbeat and explains the decision the watchdog would
+make. It takes no lock and changes nothing. `once` performs one pass and
+describes the result. A failed start or pass names the file or step and
+reason. `run` logs `watchdog pass failed` once per step and failure kind
+and `watchdog pass recovered` on recovery.
 
 The watchdog reads the heartbeat, the monotonic clock, and whether table `inet fvpn` exists. It applies `enforce.ApplyBaseline` when the heartbeat is missing, older than `watchdog_stale_seconds` (default 30; a non-positive value selects 30, and a non-positive `watchdog_interval_seconds` selects a third of it, at least 1; after those defaults, a value above `(1<<63-1)/int64(time.Second)` fails load with `watchdog: watchdog_stale_seconds is out of range` or `watchdog: watchdog_interval_seconds is out of range`), from another boot, or when the baseline is gone or the policy deadline has passed. A healthy reading does not render serving rules and does not restart a kernel timeout. Its own restart therefore does not restart a deadline. If both processes die, nft element timeouts still expire members. The watchdog takes the shared node lock before reading the heartbeat and kernel baseline, skips a busy lock, and re-evaluates a baseline decision immediately before writing. It samples the clock after reading the heartbeat to avoid treating a concurrently refreshed heartbeat as time travel. Presence reads are bounded. Every baseline decision, canceled decision and write logs its cause and sampled heartbeat/deadline; the agent also records baseline and heartbeat events in its TEST ONLY producer trace. It does not read `health-challenge.json` and it does not answer one. During `checking` the updater starts the candidate agent, and that process answers from boot and from its step loop. The watchdog is not required for the answer.
 
@@ -295,7 +375,7 @@ Updater:
 
 - Lock: `node/internal/nodelock`, default `/var/lib/vpn-node/update.lock`. `Acquire` returns `ErrBusy` and does not wait forever.
 - Latch: `forwarding.blocked` in the journal directory. `agent.ForwardingBlocked(journalDir)` is true while the file exists.
-- Recover: the agent runs `updater_recover recover -config updater_config` once at boot (empty command skips it). Exit 0 clears the block. Exit 2, or any other failure, keeps members blocked. The agent does not import the updater package.
+- Recovery uses `updater_recover recover -agent -config updater_config` (an empty command skips it). The agent defers the check while the update lock is held. It waits up to 250 ms on the first pass and polls the child on later steps. Exit 0 clears this block. Exits 1 and 2 keep members blocked. On exit 3 (busy) or 4 (open transaction), the agent keeps forwarding off, supplies meter and health evidence and retries. On 4 it also requests `systemctl --no-block start fvpn-updater.service` at most once a minute. If an older updater rejects `-agent` with exit 64, the agent runs its linked updater’s locked check. If systemd refuses the start request, the agent logs one warning. The updater timer can still trigger recovery, and forwarding stays blocked until an independent updater finishes it.
 - Desired state: read the verified envelope at `desired_state_path` (default `/var/lib/vpn-node/state/desired-state.json`). The agent is the only writer, and only after verification.
 - Health: the candidate agent writes `health-attest.json` for a live `health-challenge.json` in the journal directory (D-053). See Health attestation above. The file does not open the updater's gate. Stock updater checks still do not observe isolation or the tunnel on their own.
 
@@ -386,7 +466,7 @@ Resolver apply evidence is bound to the signed reference's digest and decimal ge
 - Suspend versus `CLOCK_MONOTONIC` versus nft timeout jiffies. The lab does not step the clock (`date -s` is not isolated in this container).
 - Filesystem flush order beyond `synchronous=FULL` and a directory fsync.
 - Real arm64 hardware. CI cross-compiles `GOARCH=arm64` only.
-- The registered probe timeout, retry count, and stable window are still 待實測. The agent runs the probe once per step with a 2 second limit. A health challenge that names a §13.9 test peer installs that exception only for the check.
+- The registered probe timeout, retry count, and stable window are still 待實測. The ordinary probe runs once per step with a 2 second limit. The §13.9 exception is single-use per issued challenge.
 - The production host rate reserve (`host_reserve_bps`). It is 待實測 and must be set by the operator. The agent no longer substitutes a stand-in.
 
 ### Follow-up 23 timing evidence (2026-10-31)

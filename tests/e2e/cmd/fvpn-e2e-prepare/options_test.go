@@ -15,8 +15,8 @@ func TestAT29_PrepareGraceAndExactGatewayTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	state := labStateDir(t, lay.Prefix)
 	for _, grace := range []int{0, 90} {
-		state := filepath.Join(t.TempDir(), "state")
 		if err := run(state, true, lay, grace); err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +37,7 @@ func TestAT29_PrepareGraceAndExactGatewayTrust(t *testing.T) {
 		}
 	}
 	for _, invalid := range []int{-1, 31622401} {
-		if err := run(filepath.Join(t.TempDir(), "state"), true, lay, invalid); err == nil {
+		if err := run(state, true, lay, invalid); err == nil {
 			t.Fatalf("accepted invalid grace %d", invalid)
 		}
 	}
@@ -48,7 +48,7 @@ func TestAT21_TwoResolversAreExplicitPreparedInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := filepath.Join(t.TempDir(), "state")
+	state := labStateDir(t, lay.Prefix)
 	if err = run(state, true, lay, 0, true); err != nil {
 		t.Fatal(err)
 	}

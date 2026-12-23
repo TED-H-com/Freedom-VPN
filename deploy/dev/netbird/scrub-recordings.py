@@ -3,8 +3,11 @@
 import json
 from pathlib import Path
 
+from labstate import lab_state
+
+# Check the lab state first: a copy outside the repository must be refused, not crash.
+source = lab_state() / 'recordings'
 root = Path(__file__).resolve().parents[3]
-source = root / 'deploy/dev/netbird/.state/recordings'
 target = root / 'internal/netbird/testdata'
 ids = {}
 addresses = {}
@@ -49,4 +52,4 @@ for name in ('group', 'route', 'peer', 'policy', 'nameserver'):
     value = scrub(value)
     value['_fixture'] = 'TEST ONLY - NOT A SECRET; recorded NetBird CE 0.82.0, identifiers/addresses/metadata replaced'
     (target / (name + '.json')).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
-print('Scrubbed five response fixtures. Review every field before committing.')
+print('TEST ONLY: scrubbed five response fixtures. Review every field before committing.')

@@ -36,20 +36,20 @@ func TestTokenFileMode(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTokenFile(path); err == nil || AsError(err).Exit != ExitUsage {
+	if err := checkTokenFile(path, "--token-file"); err == nil || AsError(err).Exit != ExitUsage {
 		t.Fatalf("mode: %v", err)
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTokenFile(path); err != nil {
+	if err := checkTokenFile(path, "--token-file"); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "link")
 	if err := os.Symlink(path, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTokenFile(link); err == nil {
+	if err := checkTokenFile(link, "--token-file"); err == nil {
 		t.Fatal("symlink accepted")
 	}
 }
@@ -370,6 +370,9 @@ func TestNetbirdAptPin(t *testing.T) {
 	if _, err := Install(context.Background(), env, mustReq(t, dir, fx)); err != nil {
 		t.Fatal(err)
 	}
+	if got := readTrim(t, env.Layout.Keyring); got != "TEST ONLY dearmored key" {
+		t.Fatalf("installed keyring %q", got)
+	}
 	calls := joinedCalls(env)
 	if !strings.Contains(calls, "apt-get install -y --no-install-recommends netbird="+NetBirdPin) {
 		t.Fatalf("apt pin missing: %s", calls)
@@ -441,6 +444,11 @@ func installerTestNow() time.Time {
 
 func baseEnv(t *testing.T, root string) *Env {
 	t.Helper()
+	return baseEnvWithNetwork(t, root, newRemovalNetwork())
+}
+
+func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env {
+	t.Helper()
 	l := DefaultLayout().WithRoot(root)
 	if err := os.MkdirAll(filepath.Dir(l.OSRelease), 0o755); err != nil {
 		t.Fatal(err)
@@ -478,6 +486,8 @@ func baseEnv(t *testing.T, root string) *Env {
 			}
 		},
 	}
+	enabled := map[string]bool{}
+	netbirdInstalled := false
 	env.Command = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		line := filepath.Base(name) + " " + strings.Join(args, " ")
 		*calls = append(*calls, line)
@@ -489,6 +499,40 @@ func baseEnv(t *testing.T, root string) *Env {
 		}
 		base := filepath.Base(name)
 		switch base {
+		case "systemctl":
+			if len(args) > 1 {
+				switch args[0] {
+				case "is-active":
+					return []byte("inactive"), nil
+				case "is-enabled":
+					if enabled[args[1]] {
+						return []byte("enabled"), nil
+					}
+					return []byte("disabled"), nil
+				case "enable", "disable":
+					enabled[args[1]] = args[0] == "enable"
+				}
+			}
+		case "dpkg-query":
+			out := "dpkg\tinstalled\n"
+			if netbirdInstalled {
+				out += "netbird\tinstalled\n"
+			}
+			return []byte(out), nil
+		case "apt-get":
+			switch args[0] {
+			case "install":
+				netbirdInstalled = true
+			case "remove":
+				netbirdInstalled = false
+			}
+		case "curl":
+			return nil, os.WriteFile(args[2], []byte("TEST ONLY download"), 0o600)
+		case "gpg":
+			if _, err := os.Stat(args[5]); err != nil {
+				return nil, err
+			}
+			return nil, os.WriteFile(args[4], []byte("TEST ONLY dearmored key"), 0o600)
 		case "fvpn-updater":
 			if len(args) > 0 && args[0] == "seed" {
 				return []byte("fvpn-updater: unknown command \"seed\"\n"), exec.Command("sh", "-c", "exit 64").Run()
@@ -510,11 +554,8 @@ func baseEnv(t *testing.T, root string) *Env {
 				return nil, errors.New("no such table")
 			}
 		case "ip":
-			if len(args) >= 2 && args[0] == "link" && args[1] == "show" {
-				return nil, errors.New("no such link")
-			}
-			if len(args) >= 1 && args[0] == "netns" && len(args) > 1 && args[1] == "list" {
-				return []byte(""), nil
+			if !(len(args) >= 3 && args[0] == "link" && strings.HasPrefix(args[2], "fvw") && len(args[2]) == 15) {
+				return network.command(t, l, args)
 			}
 		case "netbird":
 			if len(args) > 0 && args[0] == "version" {
@@ -563,7 +604,11 @@ func writeFakeIdentity(l Layout) error {
 	if err := os.WriteFile(filepath.Join(l.IdentityDir, "ca.pem"), []byte("ca\n"), 0o600); err != nil {
 		return err
 	}
-	raw, err := json.Marshal(nodeInfo{NodeID: uuid.NewString(), NodeIncarnationID: uuid.NewString()})
+	node := nodeInfo{NodeID: uuid.NewString(), NodeIncarnationID: uuid.NewString()}
+	if err := fakeEnrollmentDB(l, node, uuid.NewString(), true); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(node)
 	if err != nil {
 		return err
 	}

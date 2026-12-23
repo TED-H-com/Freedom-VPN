@@ -47,7 +47,7 @@ Options:
   --db-user <user>              PostgreSQL user (default: fvpn)
   --db-name <db>                PostgreSQL database (default: fvpn)
   --migrate-bin <path>          Optional prebuilt fvpn-migrate linux/amd64 binary
-  --json-out <path>             Optional file path to write JSON measurement summary
+  --json-out <path>             New file for the isolated restore measurement summary
   --metrics-file <path>         Optional Prometheus text file to replace after a PASS (must end in .prom)
   -h, --help                    Show this help message
 EOF
@@ -137,6 +137,10 @@ if { [[ -z "$REPO_VOLUME" ]] && [[ "$HOST_REPO" == 0 ]]; } ||
 	{ [[ -n "$REPO_VOLUME" ]] && [[ "$HOST_REPO" == 1 ]]; }; then
 	echo "verify.sh: select --repo-volume or --host-repo" >&2
 	exit 2
+fi
+if [[ -n "$JSON_OUT" && ( -e "$JSON_OUT" || -L "$JSON_OUT" ) ]]; then
+    echo "verify.sh: --json-out requires a new file for this restore drill" >&2
+    exit 2
 fi
 # A textfile collector reads only *.prom, so any other name is a usage error.
 if [[ -n "$METRICS_FILE" && "$METRICS_FILE" != *.prom ]]; then
@@ -334,6 +338,7 @@ fi
 
 cat <<EOF
 === Freedom VPN Backup Restore Verification Summary ===
+Isolated restore drill. Nothing was changed in the primary database or backup repository.
 verify_container=${VERIFY_CONTAINER}
 network_mode=none
 migrations_applied=${APPLIED_COUNT}
@@ -346,7 +351,10 @@ status=PASS
 EOF
 
 if [[ -n "$JSON_OUT" ]]; then
-	cat >"$JSON_OUT" <<EOF
+	# Refuse a file created after the initial check as well.
+	python3 -c 'import sys
+with open(sys.argv[1], "x") as report:
+    report.write(sys.stdin.read())' "$JSON_OUT" <<EOF
 {
   "verify_container": "${VERIFY_CONTAINER}",
   "network_mode": "none",

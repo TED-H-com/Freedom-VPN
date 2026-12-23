@@ -121,7 +121,7 @@ func projectRecoveryContext(runID, source string, start, end time.Time, started,
 		for len(raw) > 0 {
 			line, rest, _ := bytes.Cut(raw, []byte{'\n'})
 			raw = rest
-			if len(line) == 0 {
+			if len(line) == 0 || bytes.HasPrefix(line, []byte("TEST ONLY.")) {
 				continue
 			}
 			if len(line) > recoveryLineLimit {

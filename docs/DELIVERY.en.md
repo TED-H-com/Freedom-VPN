@@ -2,15 +2,18 @@
 
 **English** · [繁體中文](DELIVERY.md) · [Project overview](../README.md)
 
-Freedom VPN builds on self-hosted NetBird and its official apps to manage members,
-exit nodes and day-to-day operations. This consolidation preserves the existing
-membership, metering, shaping and update features while focusing on integration,
-necessary corrections and documentation.
+[v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0) is the
+first formal release, marked Latest on GitHub. The project published the
+software and the project site. It operates no hosted VPN and provisioned no
+production hosts, domains or accounts. Operators deploy Freedom VPN and
+NetBird on their own infrastructure with their own providers.
 
-**This remains a development and validation version, not a production-ready
-release.** Existing implementation, recorded verification and outstanding device
-or deployment prerequisites are separated below. A feature's presence does not
-mean every platform and failure scenario has passed acceptance.
+The archives have no operator signature. No operator signing key exists for
+this release. [Verify the download](../packaging/distribution/VERIFY.md) with
+`SHA256SUMS`, the GitHub Actions run and a build provenance attestation if the
+workflow supplies one. Exit nodes use a separate signed update process.
+Review the [verification limits](#verification-scope-and-known-limits) before
+offering access to members.
 
 ## Existing features and operating guides
 
@@ -40,7 +43,27 @@ mean every platform and failure scenario has passed acceptance.
 4. **Maintain the code:** read the [engineering contract](../AGENTS.md),
    [API contracts](contracts/README.md) and relevant component documentation first.
 
+## Release history
+
+**2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
+added the administrator's device activity filters, reduced NetBird inventory
+requests and database calls, and packaged Linux servers and the official NetBird
+desktop installers. With [#726](https://github.com/TED-H-com/Freedom-VPN/pull/726),
+administrators can search the audit log, load more groups, nodes and releases,
+and retry an update for one node. Members can copy NetBird exit names and see daily
+usage and renewal status. The portal warns when it shows only part of the exit list.
+Node and installer messages identify failed steps.
+The [central builder](../deploy/central/build-dist.sh) packages binaries,
+systemd units and `central.sha256`. Control and worker report their build with
+`-version`, check local files with `-check-config` and test dependencies with
+`-check-connections`. Both checks reject remote databases without verified
+TLS before connecting. Each issued tunnel probe allows one attempt. It requires
+traffic in both directions on permitted sockets and unchanged member counters. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
+remains available.
+
 ## Handover guide revisions
+
+[Follow-up 111](handover/follow-up-111.md) records #714 through #725 at `5ea308e6`. #715 published follow-up 110. The admin portal explains DNS setup, node settings, audit entries, access and update results. #725 separates verified NetBird connections from metered traffic and packages the Linux servers and desktop clients. #726 carries the v1.0.0 guide revisions on deployment, enrollment recovery, exit lists, tunnel checks and route withdrawal.
 
 [Follow-up 110](handover/follow-up-110.md) records #700 through #713 at `52b95b21`. #700 added contract revision 17 and published follow-up 109. #702 fixes a payment fake test that failed when its two calls crossed a second boundary. The other twelve make the admin forms start from what control reports and send only what the operator entered: the DNS page drops its invented resolvers and sample domains, the threat feed, release support, DNS profile, plan, fair-use and member settings forms start from the newest revision or empty, DNS rule set publish and roll back pick real revisions, the add node page starts empty and offers the operator's groups, and every write that control records with a reason waits for the operator's own reason. `GET /auth/session` now returns `admin_id` for admins, and the fair-use page records it as a new override's `actor_id` (#705). None adds a migration or changes the contract.
 
@@ -169,13 +192,18 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 110](handover/follow-up-110.md) preserves #700 through #713
-at `52b95b21`. The earlier [follow-up 109](handover/follow-up-109.md)
-retains #699 at `7f656dad`. Later results have their own acceptance records.
-Unit and integration tests, Linux lab
-tests, actual app devices and production deployments each establish different
-evidence. This guide does not announce a production release or replace unfinished
-acceptance with documentation.
+[follow-up 111](handover/follow-up-111.md) preserves #714 through #725
+at `5ea308e6`. The earlier [follow-up 110](handover/follow-up-110.md)
+retains #700 through #713 at `52b95b21`. Later results have their own acceptance records.
+The [device activity integration test](../internal/members/httpadapter/activity_integration_test.go)
+covers visibility and filtering. [Portal CI](../.github/workflows/portal.yml)
+runs browser tests with test services. [Release dry run](../.github/workflows/release.yml)
+checks packaging and systemd units. Its manual run on `main` schedules
+[native smoke tests](../tests/release/native_smoke.py) for Linux help output,
+the desktop CLI version and the presence of the UI. Check the workflow run
+for the release commit to see which jobs passed.
+
+The [Installer workflow](../.github/workflows/installer.yml) runs lint, library tests and both architecture builds on matching changes. A manual start also runs the privileged systemd suite on a hosted `ubuntu-24.04` runner. The `lab` job runs `make -f mk/installer.mk installer-test`. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped. When the updater refuses to seed the same release, the suite checks that the installed release, the updater’s recorded baseline and the node identity are unchanged, the previous install journal is kept under a new name and seeding succeeds on retry. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
 
 Retained node verification results (`serving_read`) now flow from node reports
 through Central storage and projection to the admin interface and diagnostic
@@ -187,11 +215,17 @@ the existing safety checks and lease decisions still apply.
 
 | Area | Current boundary and acceptance reference |
 |---|---|
-| Official apps | The [NetBird version matrix](netbird/VERSIONS.md) lists pinned components and candidate apps. Windows, macOS, iOS and Android still need real-device acceptance. |
-| Exit and member isolation | [D164 acceptance](e2e/at/isolation/d164-acceptance.md) records the complete lab and assembled verification on 2026-11-06: 27 rows passed, 2 remain blocked, and F17-01 is closed. The IPv6 platform and full fault-transition matrices remain unverified; [historical isolation records](e2e/at/isolation/summary.md) retain earlier failure verdicts. |
-| Member connectivity | [Member acceptance](e2e/at/members/README.md) records upstream connection and network limitations. Server-side isolation does not provide an OS kill switch on member devices. |
-| Updates and hardware | [Update acceptance](e2e/at/updates/summary.md) and [security operations acceptance](e2e/at/secops/summary.md) record gaps including physical arm64, candidate-hardware capacity and a guest with an independent clock. Cross-compilation cannot replace hardware measurements. |
-| Production operations | Production IdP/MFA, payment provider, domains/TLS, DNS lists and operating parameters still need configuration and verification. Test defaults do not define production policy. |
+| Official apps | The [NetBird version matrix](netbird/VERSIONS.md) lists pinned components and candidate apps. Real-device sign-in, exit selection, traffic, sleep, network changes and DNS failover on Windows, macOS, iOS and Android are **not yet measured** (AT01, AT09, AT21). |
+| Exit and member isolation | [D164 acceptance](e2e/at/isolation/d164-acceptance.md) records the complete lab and assembled verification on 2026-11-06: 27 rows passed, 2 remain blocked, and F17-01 is closed. Member IPv6 handling on each platform (AT11) and continuous crash, NetBird, reboot and updater transitions (AT13) are still open. The [historical isolation records](e2e/at/isolation/summary.md) retain earlier failure verdicts. |
+| Member connectivity | [Member acceptance](e2e/at/members/README.md) records upstream connection and network limitations. Test real networks including double NAT, direct and relay paths, MTU and Private DNS or DoH bypass. Server-side isolation provides no OS kill switch or local LAN control. Loss of the route can return traffic to the ordinary connection. |
+| Updates and hardware | [Update acceptance](e2e/at/updates/summary.md) and [security operations acceptance](e2e/at/secops/summary.md) record gaps including physical arm64, candidate-hardware capacity and a guest with an independent clock. Test Ubuntu 24.04 LTS on physical amd64 and arm64 hosts (AT05, AT09, AT23). Data-plane capacity is not yet measured for your CPU, kernel, path, upload, download and connection count. Cross-compilation cannot replace hardware measurements. |
+| Tunnel probe | Synthetic probe attestation verifies local bidirectional forwarding through the permitted sockets, but production still lacks an authenticated, challenge-bound endpoint receipt confirming remote identity and the observed public egress address. |
+| PostgreSQL files | The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too. |
+| Re-enrollment | Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`. |
+| Installer compatibility | Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control. |
+| Boot recovery | At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery. |
+| Route withdrawal | After an upgrade, a withdrawal stays `partially_succeeded` if the original installation cannot be verified. Check the exit’s current intent and the new operation for it. Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again. |
+| Production operations | Test the payment sandbox (AT03, AT04) and a commercially licensed DNS threat feed (AT22). Deployment with your production IdP/MFA, payment provider, domains/TLS, feed, DNS lists and operating parameters is not yet measured. The [walkthrough](handover/first-deployment.md#what-this-walkthrough-does-not-cover) uses staging key custody and lacks whole-vault rollback protection. Test defaults do not define production policy. |
 
 Earlier consolidation records remain available:
 [isolation acceptance corrections](e2e/at/isolation/followup27-2026-11-05.md)

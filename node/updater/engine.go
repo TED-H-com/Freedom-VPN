@@ -83,6 +83,8 @@ type Engine struct {
 	// lockHeld is true while this process already owns the update lock.
 	// Flush and Retain run from inside Run and must not take it again.
 	lockHeld bool
+	// Present throughout boot recovery, including rollback after READY.
+	boot *bootActivation
 	// bootIDFromConfig is true when the kernel boot id file was unreadable
 	// and Node.BootID came from updater.json. It is logged once.
 	bootIDFromConfig bool
@@ -202,8 +204,61 @@ func (e *Engine) noteBootFallback() {
 	e.log().Info("kernel boot id unreadable; using boot_id from updater config")
 }
 
+type bootActivation struct {
+	notify func() error // cleared once the manager can start the agent
+}
+
+// RecoverBoot releases the service manager's ordering barrier once the agent
+// can safely run. Keep the same updater and lock through verification and any
+// rollback. Readiness permits agent startup, never member forwarding.
+func (e *Engine) RecoverBoot(ctx context.Context, ready func() error) error {
+	if ready == nil || e.Gate == nil {
+		return errors.New("updater: boot recovery requires a readiness signal and forwarding gate")
+	}
+	e.boot = &bootActivation{notify: ready}
+	defer func() { e.boot = nil }()
+	err := e.Recover(ctx)
+	if err == nil || errors.Is(err, ErrMembersBlocked) {
+		// An idle journal or a terminal decision may need no agent at all.
+		if notifyErr := e.allowAgentStart(); notifyErr != nil {
+			return notifyErr
+		}
+	}
+	return err
+}
+
+func (e *Engine) allowAgentStart() error {
+	if e.boot == nil || e.boot.notify == nil {
+		return nil
+	}
+	ready := e.boot.notify
+	e.boot.notify = nil
+	return ready()
+}
+
+var errAgentPending = errors.New("updater: active transaction awaits independent recovery")
+
+// RecoverAgent is the agent's recovery child. It inherits read-only releases
+// and cannot stop its own unit or switch current. Check under the same lock
+// as recovery so a new transaction cannot appear between the two reads.
+// The agent keeps members blocked and supplies meter and health evidence
+// while the boot or regular updater completes the transaction.
+func (e *Engine) RecoverAgent(ctx context.Context) error {
+	return e.withLock(ctx, func() error {
+		if err := e.open(ctx); err != nil {
+			return err
+		}
+		if _, err := e.Journal.ActiveTxn(ctx); err == nil {
+			return errAgentPending
+		} else if !errors.Is(err, updatejournal.ErrNotFound) {
+			return err
+		}
+		return e.recoverLocked(ctx)
+	})
+}
+
 // Recover finishes an applying or checking transaction before member
-// services start (§13.5). ErrMembersBlocked means forwarding stays off.
+// forwarding (§13.5). ErrMembersBlocked means forwarding stays off.
 func (e *Engine) Recover(ctx context.Context) error {
 	return e.withLock(ctx, func() error {
 		if err := e.open(ctx); err != nil {
@@ -1063,8 +1118,10 @@ func (e *Engine) httpClient() *http.Client {
 
 // clientWithDial clones base and pins every dial to dialPolicy. The request
 // scheme is stored on the dial context so the allowlist matches scheme, host
-// and effective port. A transport that is not *http.Transport is left alone;
-// the URL check still runs.
+// and effective port. The clone connects directly: it drops any proxy,
+// including HTTP_PROXY, HTTPS_PROXY and NO_PROXY from the environment, so the
+// dial goes to the checked address of the URL's own host (D-046). A transport
+// that is not *http.Transport is left alone; the URL check still runs.
 func clientWithDial(base *http.Client, policy urlPolicy) *http.Client {
 	if base == nil {
 		base = http.DefaultClient
@@ -1080,6 +1137,7 @@ func clientWithDial(base *http.Client, policy urlPolicy) *http.Client {
 		}
 	}
 	if tr != nil {
+		tr.Proxy = nil
 		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 			return dialPolicy(ctx, network, addr, policy)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -207,5 +208,38 @@ func TestD062_MigrateV1PreservesCandidateAndPendingPayload(t *testing.T) {
 				t.Fatalf("sealed v1 evidence rewritten: %+v %v", out, err)
 			}
 		})
+	}
+}
+
+// Test17_1_SnapshotSaysWhyItCannotRead proves the refusals a reader turns into
+// words carry a type while keeping the texts the agent already matches: a path
+// that is not a regular file, and a schema written by a newer release or by
+// no release at all.
+func Test17_1_SnapshotSaysWhyItCannotRead(t *testing.T) {
+	ctx := context.Background()
+	j, dir := openTest(t)
+	path := filepath.Join(dir, FileName)
+	link := filepath.Join(t.TempDir(), FileName)
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{dir, link} {
+		_, err := Snapshot(ctx, p)
+		if !errors.Is(err, ErrSnapshotNotFile) || err.Error() != "updatejournal: snapshot requires a regular database file" {
+			t.Fatalf("%s: %v", filepath.Base(p), err)
+		}
+	}
+	for _, version := range []int{schemaVersion + 1, 0} {
+		if _, err := j.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version)); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Snapshot(ctx, path)
+		var schema *SnapshotSchemaError
+		if !errors.As(err, &schema) || schema.Found != version || schema.Supported != schemaVersion {
+			t.Fatalf("version %d: %v", version, err)
+		}
+		if want := fmt.Sprintf("updatejournal: unsupported snapshot schema %d", version); err.Error() != want {
+			t.Fatalf("text %q, want %q", err, want)
+		}
 	}
 }

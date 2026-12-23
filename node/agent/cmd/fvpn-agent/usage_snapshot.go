@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
 )
@@ -37,10 +39,10 @@ func usageSnapshotTo(args []string, stdout, stderr io.Writer) int {
 	cfg, err := agent.LoadConfig(*config)
 	if err != nil {
 		if agent.ExitStatus(err) == agent.ExitUsage {
-			fmt.Fprintln(stderr, "fvpn-agent: configuration error: host_reserve_bps is required and must be greater than zero")
+			fmt.Fprintln(stderr, hostReserveLine)
 			return agent.ExitUsage
 		}
-		fmt.Fprintln(stderr, "fvpn-agent: configuration error")
+		fmt.Fprintf(stderr, "fvpn-agent: configuration error: cannot use the configuration at %s: %s. Nothing was read.\n", *config, configWords(err))
 		return agent.ExitSnapshotArgs
 	}
 	code, out, msg := agent.UsageSnapshot(context.Background(), cfg, *asJSON)
@@ -49,8 +51,21 @@ func usageSnapshotTo(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if _, err := stdout.Write(out); err != nil {
-		fmt.Fprintln(stderr, "fvpn-agent: usage snapshot failed")
+		fmt.Fprintf(stderr, "fvpn-agent: usage snapshot failed: the ledger was read, but standard output did not take the snapshot (%s). Nothing was changed; run it again.\n", writeWords(err))
 		return 1
 	}
 	return 0
+}
+
+// writeWords says why standard output refused the snapshot.
+func writeWords(err error) string {
+	switch {
+	case errors.Is(err, syscall.EPIPE):
+		return "the program reading it closed the pipe"
+	case errors.Is(err, syscall.ENOSPC):
+		return "the disk is full"
+	case errors.Is(err, os.ErrClosed):
+		return "it is closed"
+	}
+	return "the write failed"
 }

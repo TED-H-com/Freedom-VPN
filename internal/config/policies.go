@@ -4,9 +4,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
-	"os"
 	"strings"
 )
 
@@ -29,19 +27,11 @@ func LoadPolicies(path string) (PoliciesConfig, error) {
 	if strings.TrimSpace(path) == "" {
 		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("policies configuration file required")}
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("cannot open policies configuration")}
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 1<<20))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&c); err != nil {
-		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("invalid policies configuration file")}
-	}
-	var extra any
-	if d.Decode(&extra) != io.EOF {
-		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: errors.New("trailing policies configuration data")}
+	if err := readJSON(path, &c, jsonFile{
+		kind: "policies configuration", setting: "policies_config_file", limit: jsonLimit,
+		open: "cannot open policies configuration", invalid: "invalid policies configuration file", trailing: "trailing policies configuration data",
+	}); err != nil {
+		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: err}
 	}
 	if err := c.Validate(); err != nil {
 		return PoliciesConfig{}, &SettingError{Name: "policies_config_file", Err: err}

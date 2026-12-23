@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/internal/updatejournal"
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
@@ -50,6 +52,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	journal := fs.String("journal", "", "existing journal database file")
 	config := fs.String("config", "", "updater config JSON")
+	text := fs.Bool("text", false, "say the snapshot in words instead of JSON")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*journal != "" && *config != "") {
 		return 64
 	}
@@ -57,7 +60,7 @@ func status(args []string, stdout, stderr io.Writer) int {
 	if *config != "" {
 		cfg, err := updater.LoadConfig(*config)
 		if err != nil {
-			fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+			configFailed(stderr, *config, err)
 			return 1
 		}
 		path = filepath.Join(cfg.Layout.Journal, updatejournal.FileName)
@@ -67,8 +70,15 @@ func status(args []string, stdout, stderr io.Writer) int {
 	}
 	snapshot, err := updatejournal.Snapshot(context.Background(), path)
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: status unavailable: %v\n", err)
+		journalFailed(stderr, path, err)
 		return 1
+	}
+	if *text {
+		if _, err := io.WriteString(stdout, statusText(snapshot)); err != nil {
+			fmt.Fprintln(stderr, "fvpn-updater: write status failed")
+			return 1
+		}
+		return 0
 	}
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
@@ -89,12 +99,22 @@ func status(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// Covers the meter handshake, service commands, health checks, rollback
+// and reporting, including work after READY. The regular unit waits for
+// this process to exit before starting run's ordinary contention budget.
+const bootRecoveryTimeout = 20 * time.Minute
+
 func command(name string, args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	cfgPath := fs.String("config", "", "updater config JSON (paths only, no keys)")
 	pending := fs.String("pending", "", "installer pending-release.json to apply")
 	var manifest, tree string
+	var boot, agent bool
+	if name == "recover" {
+		fs.BoolVar(&boot, "boot", false, "notify systemd when the agent may start")
+		fs.BoolVar(&agent, "agent", false, "defer active transactions to the independent updater")
+	}
 	if name == "seed" {
 		fs.StringVar(&manifest, "manifest", "", "retained signed release envelope")
 		fs.StringVar(&tree, "tree", "", "resolved current release directory to verify")
@@ -110,7 +130,7 @@ func command(name string, args []string, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "fvpn-updater: apply requires -config and -pending")
 		return 64
 	}
-	if fs.NArg() != 0 || (name != "apply" && *pending != "") {
+	if fs.NArg() != 0 || (name != "apply" && *pending != "") || (agent && boot) {
 		fmt.Fprintln(stderr, "fvpn-updater: unexpected arguments")
 		return 64
 	}
@@ -120,16 +140,17 @@ func command(name string, args []string, stderr io.Writer) int {
 	}
 	cfg, err := updater.LoadConfig(*cfgPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+		configFailed(stderr, *cfgPath, err)
 		return 1
 	}
+	noticeLoopback(stderr, cfg.AllowLoopback)
 	if name == "flush" && cfg.ResultURL == "" {
-		fmt.Fprintln(stderr, "fvpn-updater: flush requires result_url")
+		fmt.Fprintf(stderr, "fvpn-updater: flush sends results to control, and the configuration at %s has no result_url.\n", *cfgPath)
 		return 1
 	}
 	eng, err := cfg.Engine()
 	if err != nil {
-		fmt.Fprintf(stderr, "fvpn-updater: %v\n", err)
+		engineFailed(stderr, *cfgPath, cfg, err)
 		return 1
 	}
 	defer eng.Close()
@@ -140,7 +161,16 @@ func command(name string, args []string, stderr io.Writer) int {
 	case "run":
 		runErr = eng.Run(ctx)
 	case "recover":
-		runErr = eng.Recover(ctx)
+		switch {
+		case agent:
+			runErr = eng.RecoverAgent(ctx)
+		case boot:
+			bootCtx, cancel := context.WithTimeout(ctx, bootRecoveryTimeout)
+			defer cancel()
+			runErr = eng.RecoverBoot(bootCtx, notifyReady)
+		default:
+			runErr = eng.Recover(ctx)
+		}
 	case "apply":
 		runErr = eng.ApplyPending(ctx, *pending)
 	case "seed":
@@ -152,4 +182,24 @@ func command(name string, args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fvpn-updater: %v\n", runErr)
 	}
 	return updater.ExitCode(runErr)
+}
+
+// Send READY from the main PID of the Type=notify boot service. An absent
+// or unreachable manager must fail before any ordered start is attempted.
+func notifyReady() error {
+	const timeout = 5 * time.Second
+	socket := os.Getenv("NOTIFY_SOCKET")
+	if socket == "" {
+		return errors.New("updater: boot recovery requires NOTIFY_SOCKET")
+	}
+	conn, err := net.DialTimeout("unixgram", socket, timeout)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := conn.SetWriteDeadline(time.Now().Add(timeout)); err != nil {
+		return err
+	}
+	_, err = io.WriteString(conn, "READY=1")
+	return err
 }

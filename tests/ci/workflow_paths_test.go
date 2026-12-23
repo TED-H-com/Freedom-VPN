@@ -44,7 +44,7 @@ type indirect struct {
 	npm      map[string]string // invoked package.json scripts
 }
 
-const stackDriverHash = "c5b018fd00a38aade91da66e1d9428ca5dfebff8ba139bb18bef2db5505ac239"
+const stackDriverHash = "f6c39543bc6d9c1c40a3e5a83a9ce26971eb5e7234faf0dc348be65f94165ae7"
 
 // Any npm script can affect npm ci through lifecycle hooks.
 var portalScripts = map[string]string{
@@ -77,6 +77,8 @@ func together(lists ...[]string) []string {
 	return out
 }
 
+var installerInputs = indirect{files: []string{"tests/installer/**", "deploy/node/**"}, sources: []string{"tests/installer/control-build.py"}, fixture: "tests/installer/cmd/fvpn-w5-control", pins: map[string]string{"tests/installer/control-build.py": "2e53816a71000b9ea41e0e02aca1e80bf634d4eec49c8da8a85f3cb484cf4933"}}
+
 var indirectInputs = map[string]map[string]indirect{
 	"at-members": {
 		"verify":         {packages: []string{"./tests/e2e/at/members/cmd/probe"}, files: []string{"tests/e2e/at/members/**", "docs/e2e/at/members/**", "deploy/devstack/probe-portal.mjs", "docs/dns/BACKEND.md", "docs/poc/G2-f802-mtu1280-2026-10-31.md", "contracts/examples/valid/ObservationReport.json", "contracts/examples/policies/fair-use.json"}, sources: []string{"tests/e2e/at/members"}},
@@ -99,15 +101,15 @@ var indirectInputs = map[string]map[string]indirect{
 	"dns": {
 		"unit":        {packages: []string{"./internal/dnspolicy/cmd/bootstrap", "./tests/netlab/dns/cmd/cache-authority"}, files: []string{"deploy/dev/adguard/**", "tests/netlab/dns/**", "docs/dns/BACKEND.md", "docs/control/config.example.json", "contracts/examples/valid/ResolverDocument.json", "contracts/examples/valid/ResolverDocumentRef.json", "contracts/examples/valid/DnsPolicyEvidence.json"}, sources: []string{"tests/netlab/dns"}},
 		"integration": {packages: []string{"./internal/dnspolicy/cmd/bootstrap"}, files: []string{"deploy/dev/adguard/**"}, sources: []string{"deploy/dev/adguard"}},
-		"publish":     {files: []string{"contracts/examples/valid/ObservationReport.json", "contracts/examples/valid/ResolverDocument.json", "contracts/examples/valid/ResolverDocumentRef.json", "contracts/examples/valid/DnsPolicyEvidence.json", "contracts/examples/valid/ThreatFeedPayload.default-null-attribution.json", "contracts/examples/valid/PolicyRevisionCreate.feed-default-null-attribution.json"}},
+		"publish":     {files: []string{"contracts/examples/valid/ObservationReport.json", "contracts/examples/valid/ResolverDocument.json", "contracts/examples/valid/ResolverDocumentRef.json", "contracts/examples/valid/DnsPolicyEvidence.json", "contracts/examples/valid/ThreatFeedPayload.default-null-attribution.json", "contracts/examples/valid/PolicyRevisionCreate.feed-default-null-attribution.json", "apps/portal/src/lib/threatFeedWords.ts"}},
 		"lab":         {packages: []string{"./internal/dnspolicy/cmd/bootstrap", "./tests/netlab/dns/cmd/cache-authority"}, files: []string{"deploy/dev/adguard/**", "tests/netlab/dns/**", "docs/dns/BACKEND.md"}, sources: []string{"tests/netlab/dns"}},
 	},
 	"fleetupdate": {"verify": {files: []string{"Makefile", "mk/**", "contracts/examples/valid/ObservationReport.json", "contracts/examples/valid/UpdateResult.installer.json", "contracts/vectors/release-manifest-signing.json"}}},
-	"installer": {
-		"verify": {files: []string{"tests/installer/**", "deploy/node/**"}, sources: []string{"tests/installer/control-build.py"}, fixture: "tests/installer/cmd/fvpn-w5-control", pins: map[string]string{"tests/installer/control-build.py": "2e53816a71000b9ea41e0e02aca1e80bf634d4eec49c8da8a85f3cb484cf4933"}},
-	},
+	// The lab job runs only when the workflow is started by hand. It reads
+	// the same inputs as verify.
+	"installer": {"verify": installerInputs, "lab": installerInputs},
 	"portal": {
-		"portal": {packages: []string{"./apps/control/cmd/fvpn-control", "./apps/worker/cmd/fvpn-worker"}, files: []string{"apps/portal/**", "contracts/vectors/release-manifest-signing.json", "internal/fleetupdate/testdata/at26-direct-rollback.json", "internal/netbird/testdata/**"}, sources: []string{"apps/portal/e2e/dev-stack.mjs", "apps/portal/playwright.config.ts", "apps/portal/e2e/readme-screenshots.config.ts", "apps/portal/package.json"}, pins: map[string]string{"apps/portal/playwright.config.ts": "7e3fe2a53ad5e58ce94c4ca112c8fd8ba29151b542adca7afda8ee429ee8a383", "apps/portal/e2e/readme-screenshots.config.ts": "9f1e25dff91664c117c31b3effa6b12061f57c9a376924f1d3c798b089c874d0"}, npm: portalScripts},
+		"portal": {packages: []string{"./apps/control/cmd/fvpn-control", "./apps/worker/cmd/fvpn-worker"}, files: []string{"apps/portal/**", "contracts/vectors/release-manifest-signing.json", "deploy/devstack/portal-notice.html", "internal/fleetupdate/testdata/at26-direct-rollback.json", "internal/netbird/testdata/**"}, sources: []string{"apps/portal/e2e/dev-stack.mjs", "apps/portal/playwright.config.ts", "apps/portal/e2e/readme-screenshots.config.ts", "apps/portal/package.json"}, pins: map[string]string{"apps/portal/playwright.config.ts": "7e3fe2a53ad5e58ce94c4ca112c8fd8ba29151b542adca7afda8ee429ee8a383", "apps/portal/e2e/readme-screenshots.config.ts": "9f1e25dff91664c117c31b3effa6b12061f57c9a376924f1d3c798b089c874d0"}, npm: portalScripts},
 	},
 }
 
