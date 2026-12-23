@@ -2,6 +2,7 @@ package devices
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/netip"
 	"strings"
@@ -252,12 +253,24 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 		ids = append(ids, p.ID)
 	}
 
+	// The observation join verifies ownership and only records already
+	// authorized devices. Commit positives before waiting on any peer lock.
+	if e = a.recordConnections(ctx, candidates, eligible, observed); e != nil {
+		return e
+	}
+
 	// A known device, including a revoked tombstone, must never be re-admitted
 	// by discovery. Keep the read and denial reset in one retryable transaction.
 	var known map[string]bool
 	if len(candidates) > 0 {
 		if e = db.InTx(ctx, a.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
-			rows, err := tx.Query(ctx, `SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])`, a.DeploymentID, ids)
+			// Only visible, outstanding denials need a reset. An absent or
+			// already admitted decision should not contend with another poll.
+			admitted := sha256.Sum256([]byte(discoveryAdmitted))
+			rows, err := tx.Query(ctx, `SELECT d.peer_id, EXISTS (
+ SELECT FROM external_bindings b WHERE b.provider='netbird' AND b.deployment_id=d.deployment_id
+ AND b.external_id='discovery_decision:peer:' || d.peer_id AND b.desired_hash<>$3)
+ FROM member_devices d WHERE d.deployment_id=$1 AND d.peer_id=ANY($2::text[])`, a.DeploymentID, ids, admitted[:])
 			if err != nil {
 				return err
 			}
@@ -266,11 +279,14 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			var keys []string
 			for rows.Next() {
 				var id string
-				if err := rows.Scan(&id); err != nil {
+				var denied bool
+				if err := rows.Scan(&id, &denied); err != nil {
 					return err
 				}
 				known[id] = true
-				keys = append(keys, "peer:"+id)
+				if denied {
+					keys = append(keys, "peer:"+id)
+				}
 			}
 			if err := rows.Err(); err != nil || len(keys) == 0 {
 				return err
@@ -280,12 +296,6 @@ func (a *NetBirdAdapter) Discover(ctx context.Context, s *Service) error {
 			}
 			return relaxDiscoveryDecision(ctx, tx, a.DeploymentID, keys...)
 		}); e != nil {
-			return e
-		}
-	}
-	// Save verified positives before an unrelated audit or admission can fail.
-	if len(known) > 0 {
-		if e = a.recordConnections(ctx, candidates, eligible, observed); e != nil {
 			return e
 		}
 	}

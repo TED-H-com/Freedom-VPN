@@ -4,8 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"fmt"
-	"slices"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/audit"
@@ -52,17 +50,27 @@ func denialReason(cause error) string {
 	}
 }
 
-// A never-denied peer has no decision row to lock. Use the worker's
-// transaction lock with a distinct prefix and an unambiguous deployment.
-// Batch known peers in a consistent order in one database round trip.
+// Discovery takes at most eight advisory locks per transaction, independent
+// of inventory size. The two-int namespace separates these from worker locks.
+const discoveryLockGroups = 8
+const discoveryLockNamespace = 0x46564450 // FVDP
+
 func lockDiscoveryDecisions(ctx context.Context, tx pgx.Tx, deployment string, keys ...string) error {
-	prefix := fmt.Sprintf("discovery:%q:", deployment)
-	slices.Sort(keys)
-	var batch pgx.Batch
+	var needed [discoveryLockGroups]bool
 	for _, key := range keys {
-		batch.Queue(`SELECT pg_advisory_xact_lock(hashtextextended($1,121))`, prefix+key)
+		// PostgreSQL text cannot contain the separator.
+		hash := sha256.Sum256([]byte(deployment + "\x00" + key))
+		needed[hash[0]%discoveryLockGroups] = true
 	}
-	return tx.SendBatch(ctx, &batch).Close()
+	// Deduplicate and acquire in ascending order for every poll.
+	var groups []int32
+	for group, take := range needed {
+		if take {
+			groups = append(groups, int32(group))
+		}
+	}
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int, g) FROM unnest($2::int[]) AS groups(g) ORDER BY g`, discoveryLockNamespace, groups)
+	return err
 }
 
 func (s *Service) writeDenial(ctx context.Context, c entitlement.Command, p Peer, member uuid.UUID, cause error, once bool) error {

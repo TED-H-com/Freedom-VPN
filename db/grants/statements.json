@@ -2085,6 +2085,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT d.peer_id, EXISTS ( SELECT FROM external_bindings b WHERE b.provider='netbird' AND b.deployment_id=d.deployment_id AND b.external_id='discovery_decision:peer:' || d.peer_id AND b.desired_hash<>$3) FROM member_devices d WHERE d.deployment_id=$1 AND d.peer_id=ANY($2::text[])",
+   "roles": [
+    "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT d.peer_id, d.id::text, d.member_id::text, d.status, f.device_id IS NOT NULL FROM member_devices d LEFT JOIN device_authorization_fences f ON f.device_id = d.id WHERE d.deployment_id = $1",
    "roles": [
     "fvpn_control"
@@ -3932,14 +3940,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT peer_id FROM member_devices WHERE deployment_id=$1 AND peer_id=ANY($2::text[])",
-   "roles": [
-    "fvpn_worker"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT period_start, upload_bytes::text, download_bytes::text, total_bytes::text, estimated, gap, reconciliation_in_progress FROM usage_rollups WHERE projection_generation = $1::numeric AND member_id = $2 AND granularity = 'day' AND period_start >= $3 AND period_end <= $4 ORDER BY period_start ASC",
    "roles": [
     "fvpn_control"
@@ -3992,6 +3992,14 @@
   {
    "sql": "SELECT pg_advisory_xact_lock($1::bigint)",
    "roles": [],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT pg_advisory_xact_lock($1::int, g) FROM unnest($2::int[]) AS groups(g) ORDER BY g",
+   "roles": [
+    "fvpn_worker"
+   ],
    "source": "literal",
    "plan": true
   },

@@ -306,14 +306,13 @@ func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p 
 
 	// Keep the decision lock through rollback of the authorization savepoint.
 	// A later poll must not admit the peer before this denial is durable.
-	var decisionErr error
-	err := c.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.Pool, db.TxOptions{}, func(tx pgx.Tx) error {
 		result = Change{}
 		key := "peer:" + p.ID
 		if err := lockDiscoveryDecisions(ctx, tx, p.DeploymentID, key); err != nil {
 			return err
 		}
-		decisionErr = pgx.BeginFunc(ctx, tx, authorize)
+		decisionErr := pgx.BeginFunc(ctx, tx, authorize)
 		if decisionErr == nil {
 			return relaxDiscoveryDecision(ctx, tx, p.DeploymentID, key)
 		}
@@ -323,12 +322,18 @@ func (s *Service) authorizeDevice(ctx context.Context, c entitlement.Command, p 
 		}
 		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		return recordDenialTx(auditCtx, tx, c, p, result.MemberID, reason, true)
+		if err := recordDenialTx(auditCtx, tx, c, p, result.MemberID, reason, true); err != nil {
+			return err
+		}
+		// Discovery owns this transaction. Commit the denial within the same
+		// detached budget, then return the non-nil decision so InTx does not
+		// try to commit with the worker context. Its deferred rollback is safe.
+		if err := tx.Commit(auditCtx); err != nil {
+			return err
+		}
+		return decisionErr
 	})
-	if err != nil {
-		return result, err
-	}
-	return result, decisionErr
+	return result, err
 }
 
 // observedAuthorizedSQL is the read-back used for DeviceStatus. It is not the fence.
