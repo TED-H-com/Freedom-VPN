@@ -99,6 +99,22 @@ By engineering contract (`D-026`, `D-039`, `D-045`), no production binary compil
 | `internal/dnspolicy/cmd/bootstrap/main.go` | AdGuard admin password | `"testonly-<hex>"` | A high-entropy username/password pair for each resolver target, under the [node credential rules](../node/README.md#configuration). A resolver that sets `credentials_file` uses that file's pair; a resolver that leaves it empty uses the shared pair in `dns.resolver_credentials_file`. Several resolvers may name one file. An agent built before #547 rejects `credentials_file`, so upgrade the agent before using it. |
 | `contracts/vectors/*.json` | Ed25519 seed vectors | `"TEST ONLY - NOT A SECRET"` | Explicit [staging initialization](../pki/initialize.md) via `fvpn-vault-init`; separate offline `fvpn-release keygen` ([release process](../updates/release-process.md)). Production custody and anti-rollback are not implemented by FileProvider. |
 
+With `test_mode` enabled, `fvpn-agent` prints this line once on standard error when `enroll`, `run` or `step` loads the configuration.
+
+`TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.`
+
+With `allow_loopback` enabled, `fvpn-updater` prints this line once on standard error when `run`, `recover`, `flush`, `apply` or `seed` loads the configuration. The `status` command prints no notice.
+
+`TEST ONLY. allow_loopback requires a separate lab journal, release tree and trust directory.`
+
+After parsing flags, each simulated service (origin, idp, payment and control) prints this line once on standard error.
+
+`TEST ONLY. This service uses simulated data and credentials from the isolated E2E stack.`
+
+Before removing or writing anything, `fvpn-e2e-prepare` checks that `-state` names `.agent/e2e-state-<prefix>` under the checkout root for this prefix. A symbolic link above the root is fine. If present, `.agent` and the state directory must be real directories. An unsafe path produces this refusal on standard error.
+
+`TEST ONLY. -state must be this prefix's isolated .agent/e2e-state directory without symlinks.`
+
 ---
 
 ## 3. PostgreSQL 17 Provisioning, Roles, and WAL Archiving (`§3.1`, `§15.4`, `§17.2`)
@@ -119,9 +135,9 @@ In `postgresql.conf` `[production only]`:
 
 For a database on its own host, [walkthrough Step 4](first-deployment.md#step-4-provision-postgresql-roles-and-migrations) gives the operator procedure for database TLS: a server certificate from the operator server CA, `hostssl` rules that reject plain connections from the central host, and DSN files with `sslmode=verify-full` and `sslrootcert=/etc/fvpn/certs/db-ca.pem`. Provision and verify them before using these TLS examples.
 
-Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before every start. When started directly without this check, each service logs one warning and continues to open the database.
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
 
-若遠端資料庫主機未使用可驗證伺服器身分的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。隨附的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過此檢查直接啟動服務，服務會記錄一次警告，然後繼續連線至資料庫。
+若遠端資料庫主機未使用可驗證伺服器憑證與主機名稱的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。套件提供的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過檢查直接啟動，服務會記錄一次警告，再繼續連線至資料庫。操作指南中統計系統日誌內含「without verified TLS」行數的步驟仍然適用。
 
 ```ini
 ssl = on
@@ -400,11 +416,17 @@ The initializer does not write the runtime JSON configurations or install servic
 
 With the §7.2 service configuration, both processes read `/etc/fvpn/control.json`. Both units check the members, DNS, nodes, policies and usage files before startup. Control loads members, nodes, policies and usage at runtime. The worker also loads DNS. Loaded domain configuration files reject unknown JSON fields, trailing data and missing files with a setting error; see [Central composition](../control/COMPOSITION.md).
 
-Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files and each control TLS certificate chain, key and agent CA bundle. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 HTTPS `return_urls` of at most 2,048 bytes each.
+Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The same limit applies to the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.
 
-請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔，以及控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個 HTTPS 網址，每個網址最多 2,048 位元組。
+請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。選用的 PostgreSQL 服務設定檔，以及 pgx 透過 `sslrootcert`、`sslcert` 或 `sslkey` 讀取的檔案（含預設路徑）也適用相同限制。若未提供密碼，即使使用 Unix 通訊端連線，預檢仍會檢查透過 `passfile`、`PGPASSFILE` 或預設路徑 `~/.pgpass` 選用的密碼檔。預檢只會拒絕具名管道（FIFO）及超過 1 MiB 的一般檔案。您仍可設定 `PGPASSFILE=/dev/null`。使用 TCP 連線時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA 憑證。此模式下會略過用戶端憑證與私密金鑰，但若設定 `sslrootcert=system`，則會強制使用 `verify-full`。請您在檢查與啟動期間保持 PostgreSQL 相關檔案不變。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。
+
+The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+
+設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。
 
 ### 6.1 `/etc/fvpn/control.json`
+
+The front check and `public_origin` require an ASCII host. An empty explicit port, as in `https://vpn.example.com:`, uses port 443.
 
 Carried gap: the Portal hosting procedure carried in §1 is needed for these endpoint settings to serve the complete browser flow. The installer takes the public listener as `--enroll-url` and the agent listener as `--control-url` (#565).
 
@@ -747,8 +769,13 @@ Keep `netbird_token_file` private to `fvpn` (mode `0600`) in both domain
 configurations. Each check prints one line per item and exits 1 if any
 fail. The connection check repeats the offline checks and makes read-only
 requests. For an accepted database configuration, both binaries test the connection to PostgreSQL. Each also reads the configured Stripe prices.
-Control checks OIDC discovery. The worker reads NetBird groups, fetches
-active threat feeds without storing them and checks release origins.
+Control checks OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.
+
+The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes).
+
+背景工作服務會依 `netbird_url`、`netbird_deployment`、`netbird_token_file` 與實際逾時時間分組，每組只讀取一次 NetBird 群組清單。實際逾時時間取 `worker_job_seconds` 與介接程式逾時時間兩者中較短者（會員為 10 秒，節點為 `fetch_seconds`）。
+
+The worker also fetches active threat feeds without storing them and checks release origins.
 A provider failure can leave a service running with affected jobs or
 checkout unavailable. See [the check results](../control/COMPOSITION.md#lifecycle-and-responsibilities).
 
@@ -773,7 +800,7 @@ curl -fsS https://vpn.example.com:8443/readyz
 
 Before enrolling any exit node, register the initial node software release (`amd64` + `arm64`) and activate the baseline policy revisions (`release_support`, `fair_use`, `domain_rule_set`, `dns_profile`, `plan`).
 
-Before registration check every `release storage` result in §7.2. The worker prints the host name only when it is safe to show.
+Before registration check every `release storage` result in §7.2. The worker prints the host name only when it is safe to show. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host.
 The worker sends one `HEAD` per distinct `release_origins` root within
 `fetch_seconds` using the public-address-only download path. Verify the
 files too. A release that fails verification needs a new ID and signature.
@@ -962,6 +989,8 @@ The response carries `Cache-Control: no-store` and returns the one-time `token` 
 ### 9.3 Running `fvpn-agent enroll` on the Node
 
 Give the installer the public listener as `--enroll-url` and the agent listener as `--control-url`. Enrollment then runs at the public listener and every later agent route at the agent listener, and `reenroll` and first boot enroll at the recorded `enroll_url` ([authenticated updater reporting](../node/install.md#authenticated-updater-reporting-f10-02-136-13103), #565). The server CA must authenticate both listeners.
+
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
 
 For enrollment, use `fvpn-node-install` and its [token intake procedure](../node/install.md#token-intake-182-enr03): provide an existing regular mode-`0600` token file with `--token-file`, or use its interactive prompt. Follow [what install changes](../node/install.md#what-install-changes-63) for configuration and enrollment; the installer invokes `fvpn-agent enroll` with its generated agent configuration.
 

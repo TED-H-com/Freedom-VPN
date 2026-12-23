@@ -84,6 +84,8 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 **開始使用** 會依瀏覽器所在的系統顯示安裝連結與步驟。若未選取系統，或您要設定另一台裝置，請自行選取。自動複製失敗時，請選取網址後自行複製。
 
+若 **可用出口** 表格上方顯示「目前只顯示部分出口。」，表示清單尚未讀完。入口網站每頁最多讀取 100 筆，讀滿 20 頁或收到重複的分頁游標就會停止。
+
 請在 NetBird 內選擇 **可用出口** 頁面 **應用程式中的名稱** 欄所列的 `fvpn-exit-` 名稱。若要停止使用出口，在 Windows、macOS 或 Linux 桌面版開啟 **Exit Nodes** 並取消選取。iOS 請在 **Connection**，Android 請在 **Home**，將 **Exit node** 改為 **None**。
 
 Linux 未安裝桌面版時，請執行 **開始使用** 提供的 `netbird up --management-url https://netbird.example.com`（請使用頁面上的實際網址），在瀏覽器登入後執行 `netbird networks list`。使用 `netbird networks select <fvpn-exit-…>` 選擇出口，停止使用時執行 `netbird networks deselect <fvpn-exit-…>`，兩者都要填入同一個應用程式中的名稱。
@@ -340,6 +342,8 @@ When you switch between the administrator and member areas, the browser reloads 
 The Member Portal's **Getting Started** page shows this service's server address under **Server address (management URL)**, with a **Copy server address** button. The steps below use `https://netbird.example.com` as an example; enter the address that page shows instead. If the page says **The server address is not available yet. Please ask the team that runs this service for it.**, contact support (section 7).
 
 **Getting Started** offers installation links and steps for the system your browser detects. Select the system yourself if none is selected or you are setting up another device. If copying fails, select the address and copy it manually.
+
+If you see “Only part of the exit list is shown.” above the **Available Exits** table, more exits may be available. The portal reads up to 100 exits per page and stops after 20 pages or when a page cursor repeats.
 
 In NetBird look for the `fvpn-exit-` name shown under **Name in the app** on **Available Exits**. To stop using an exit on Windows, macOS or the Linux desktop, open **Exit Nodes** and deselect it. On iOS use **Connection**, or on Android use **Home**, and set **Exit node** to **None**.
 

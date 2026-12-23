@@ -36,12 +36,12 @@
 **2026-12-23 · v1.0.0** — [#725](https://github.com/TED-H-com/Freedom-VPN/pull/725)
 新增後台裝置活動篩選，減少讀取 NetBird 裝置清單與查詢資料庫的次數，並提供 Linux 伺服器套件與 NetBird 桌面端官方安裝程式。
 [#726](https://github.com/TED-H-com/Freedom-VPN/pull/726) 讓管理員能搜尋稽核紀錄、繼續載入群組、節點與版本清單，以及重試單一節點的更新。
-會員能複製 NetBird 顯示的出口名稱、查看每日用量與續訂狀態。
+會員能複製 NetBird 顯示的出口名稱、查看每日用量與續訂狀態。若只顯示部分出口，入口網站會提醒會員。
 節點與安裝程式會指出失敗的步驟。[中央服務建置指令碼](../deploy/central/build-dist.sh)
 會一併產生執行檔、systemd 單元與 `central.sha256`。Control 與 Worker 可用 `-version`
 顯示建置資訊、`-check-config` 檢查本機檔案、`-check-connections` 測試相依服務。
 若遠端資料庫未使用可驗證伺服器身分的 TLS，兩項檢查都會在連線前拒絕該設定。
-若有核發隧道探測，必須量到雙向流量通過節點，且會員計數器維持不變，探測才算通過。
+每次核發的隧道探測只能嘗試一次，必須量到雙向流量經由獲准端點通過節點，且會員計數器維持不變，探測才算通過。
 已由正式版取代的[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。
 
 ## 交接指南修訂
@@ -181,6 +181,8 @@
 在 `main` 手動執行時，還會排程[原生平台測試](../tests/release/native_smoke.py)，
 檢查 Linux 指令說明、桌面端 CLI 版本及介面程式檔是否存在。請查閱發行版本的工作流程紀錄確認通過的項目。
 
+[Installer 工作流程](../.github/workflows/installer.yml)會在相關檔案變更時執行程式碼檢查、程式庫測試及兩種架構的建置。手動啟動時，還會在代管的 `ubuntu-24.04` 執行器上執行需要特權的 systemd 測試。
+
 節點保留的驗證結果 `serving_read` 已完成節點回報、中央儲存與投影、管理介面顯示及
 診斷匯出（[#492](https://github.com/TED-H-com/Freedom-VPN/pull/492)、
 [#493](https://github.com/TED-H-com/Freedom-VPN/pull/493)、
@@ -193,6 +195,9 @@
 | 出口與會員隔離 | [D164 驗收](e2e/at/isolation/d164-acceptance.md) 記錄 2026-11-06 的完整實驗環境與組合驗證：27 項通過、2 項待驗，並關閉 F17-01 缺口。各平台會員端 IPv6 處理（AT11），以及當機、NetBird 異常、重新開機與更新期間的連續故障切換（AT13）仍待驗。[歷史隔離紀錄](e2e/at/isolation/summary.md) 保留原有失敗判定。 |
 | 會員連線 | [會員驗收](e2e/at/members/README.md) 記錄上游連線與網路條件限制。請實測雙重 NAT、直連、中繼、MTU 及私人 DNS 或 DoH 繞過政策的情境。伺服器端隔離不提供裝置端斷線保護（kill switch），也不控制本機區域網路。路由中斷時流量可能改走原有連線。 |
 | 更新與硬體 | [更新驗收](e2e/at/updates/summary.md) 和 [安全維運驗收](e2e/at/secops/summary.md) 記錄實體 arm64、候選硬體容量與獨立時鐘 guest 等實測缺口。請以 Ubuntu 24.04 LTS 在 amd64 和 arm64 實體主機上測試（AT05、AT09、AT23）。資料面容量須依 CPU、核心、路徑、上下行及連線數實測，交叉編譯無法替代。 |
+| 隧道探測 | 合成探測證明可驗證節點經由獲准端點進行雙向轉送，但正式環境仍缺少與本次挑戰綁定且經過身分驗證的端點回執，無法確認遠端身分及其實際觀測到的公用出口 IP 位址。 |
+| PostgreSQL 檔案 | 設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 `sslmode=disable`，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。 |
+| 重新註冊 | 執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點紀錄的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待 60 秒後逾時，`reenroll` 會失敗並指出該單元。若要將主機改用另一筆節點紀錄，請先執行 `remove --purge`，再執行 `install`。 |
 | 正式營運 | 請先驗證金流沙盒（AT03、AT04）及取得商用授權的 DNS 威脅情資（AT22）。搭配自選身分提供者與 MFA、金流、網域與 TLS、威脅情資、DNS 清單及營運參數的正式環境仍待實測。[首次部署指南](handover/first-deployment.md#what-this-walkthrough-does-not-cover)採測試環境的金鑰保管方式，無法防止整個金鑰庫被回復至舊版。測試預設不代表正式政策。 |
 
 較早的收尾紀錄中，[隔離驗收修正](e2e/at/isolation/followup27-2026-11-05.md)

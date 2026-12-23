@@ -7,6 +7,22 @@ Use only deploy/devstack/up.sh and down.sh with a dedicated prefix and scratch d
 
 Shared setup calls and probe commands are documented in [RUN.md](RUN.md).
 
+After parsing flags, each simulated service (origin, idp, payment and control) prints this line once on standard error.
+
+`TEST ONLY. This service uses simulated data and credentials from the isolated E2E stack.`
+
+Before removing or writing anything, `fvpn-e2e-prepare` checks that `-state` names `.agent/e2e-state-<prefix>` under the checkout root for this prefix. A symbolic link above the root is fine. If present, `.agent` and the state directory must be real directories. An unsafe path produces this refusal on standard error.
+
+`TEST ONLY. -state must be this prefix's isolated .agent/e2e-state directory without symlinks.`
+
+With `test_mode` enabled, `fvpn-agent` prints this line once on standard error when `enroll`, `run` or `step` loads the configuration.
+
+`TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.`
+
+With `allow_loopback` enabled, `fvpn-updater` prints this line once on standard error when `run`, `recover`, `flush`, `apply` or `seed` loads the configuration. The `status` command prints no notice.
+
+`TEST ONLY. allow_loopback requires a separate lab journal, release tree and trust directory.`
+
 ## Parameters
 
 | Variable | Default | Meaning |
@@ -144,8 +160,8 @@ needs Chromium's system libraries; the nightly job installs them with
 `docs/e2e/runs/<UTC date>/<label>` (default `followup15`). The runner also
 writes `acceptance-summary.md` there. The nightly job uses `nightly` and
 uploads only that directory's `*.json` and `*.md` as a 7-day artifact.
-The summary lists only each scenario's status. For a failed or unexpectedly
-blocked row, the nightly gate's report takes its detail from that scenario's
+The summary lists only each scenario's status. For a failed or blocked
+row, including an expected block, the nightly gate's report takes its detail from that scenario's
 record in the same directory: the observations named `error` or `blocker`, or
 ending in `_error` or `_errors`, redacted and cut to 400 characters. A row
 whose record is missing, unreadable or for another scenario has no detail.
@@ -313,7 +329,13 @@ wired and checked. See [threat feed](scenarios/threat-feed.md). No feed is fetch
   It checks admission again just before sending the single request to the
   controlled origin. Lost admission can restart preparation within the same
   deadline. A failed request under stable admission fails the scenario.
-  Forwarding needs a device counter increase and usage needs real samples.
+  A snapshot containing `fv_deadline_guard` cannot establish admission.
+  On timeout the record keeps the last heartbeat read. The runner reads
+  the counter, origin and SNAT evidence immediately after the request,
+  before diagnostic captures. Forwarding needs a device counter increase
+  and usage needs real samples. Once `device-revoke` verifies revocation,
+  both the sibling and replacement flows must succeed. Losing admission
+  for either device now fails the scenario.
 - Before stopping control, `lease-expiry` requires continued admission,
   increasing counters and replies on established TCP and UDP flows. After
   cutoff the forward chain must be readable with policy `drop` and zero
@@ -326,9 +348,12 @@ wired and checked. See [threat feed](scenarios/threat-feed.md). No feed is fetch
 - D-053 runs real candidates and records their actual runtime health answers.
   For `update-good`, check the fresh challenge, probe writes and replies,
   byte deltas in both directions, unchanged member counters, grant removal
-  and the origin receipt with the expected egress address. Missing measurements
-  block proof. A terminal local success that contradicts complete measurements
-  or a confirmed absence of the configured probe fails the scenario.
+  and the lab origin receipt with the expected egress address. Compare member
+  counters from the verified grant to its verified removal. Missing measurements
+  or an unreadable challenge block proof. A terminal local success fails the
+  scenario if complete measurements contradict it, the configured probe was
+  confirmed absent, or the last readable snapshot still shows a verified
+  grant, even with an incomplete observation window.
   A successful update does not prove serving traffic or rollback to last-good.
 - Shared importable helpers and a 20-users × 3-peers scale hook are documented
   in RUN.md. Acceptance executes the full 20 × 3 native admission cohort. Deadline faults,

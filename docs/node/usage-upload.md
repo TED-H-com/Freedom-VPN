@@ -39,6 +39,8 @@ A node with nothing to send never posts a batch, so it would not see that 409. `
 
 ## Re-enrollment hand-off (D-105)
 
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+
 The production hand-off is active as of 2026-10-31; see agent-core follow-up 25's
 [D-118 activation evidence](#d-118-activation) below. After that store transition,
 `Once` chooses the oldest locally retired

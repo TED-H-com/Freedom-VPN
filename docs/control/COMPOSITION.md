@@ -153,16 +153,22 @@ report also makes the check fail.
 Run it after editing a configuration file and before restarting the service,
 because a failed start logs only the setting name.
 
-Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before every start. When started directly without this check, each service logs one warning and continues to open the database.
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
 
-若遠端資料庫主機未使用可驗證伺服器身分的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。隨附的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過此檢查直接啟動服務，服務會記錄一次警告，然後繼續連線至資料庫。
+若遠端資料庫主機未使用可驗證伺服器憑證與主機名稱的 TLS，`-check-config` 與 `-check-connections` 都會拒絕該設定，且不會連線至該主機。套件提供的 systemd 服務單元會在每次啟動前執行 `-check-config`。若您略過檢查直接啟動，服務會記錄一次警告，再繼續連線至資料庫。操作指南中統計系統日誌內含「without verified TLS」行數的步驟仍然適用。
 
-The units run the check in `ExecStartPre` from `/etc/fvpn`. Both checks and
-startup use the same database pool parser.
+The units run the check in `ExecStartPre` from `/etc/fvpn`. Each database
+open uses the settings it validated, including any diagnostic retry.
+Keep `pool_health_check_period` positive and `pool_min_conns` and
+`pool_min_idle_conns` nonnegative.
 
-Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files and each control TLS certificate chain, key and agent CA bundle. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 HTTPS `return_urls` of at most 2,048 bytes each.
+Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The same limit applies to the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.
 
-請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔，以及控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個 HTTPS 網址，每個網址最多 2,048 位元組。
+請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。選用的 PostgreSQL 服務設定檔，以及 pgx 透過 `sslrootcert`、`sslcert` 或 `sslkey` 讀取的檔案（含預設路徑）也適用相同限制。若未提供密碼，即使使用 Unix 通訊端連線，預檢仍會檢查透過 `passfile`、`PGPASSFILE` 或預設路徑 `~/.pgpass` 選用的密碼檔。預檢只會拒絕具名管道（FIFO）及超過 1 MiB 的一般檔案。您仍可設定 `PGPASSFILE=/dev/null`。使用 TCP 連線時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA 憑證。此模式下會略過用戶端憑證與私密金鑰，但若設定 `sslrootcert=system`，則會強制使用 `verify-full`。請您在檢查與啟動期間保持 PostgreSQL 相關檔案不變。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。
+
+The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+
+設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。
 
 Control checks its own settings, including MFA entries and
 pool size, `database_url_file`, `oidc_secret_file` (skipped
@@ -183,24 +189,29 @@ share these checks with startup through `CheckFiles` in
 `TestMain_WorkerCheckConfigPrintsEachSettingAndFailsWithoutLogging` break one
 file at a time and check that only its line fails and no secret is printed.
 
+A retired CA failure identifies its index in `retired_ca_certificate_files`.
+The server certificate and agent CA reloaders log an unchanged file failure
+once. The front check and `public_origin` require an ASCII host. An empty explicit port, as in `https://vpn.example.com:`, uses port 443.
+
 `-check-connections` runs the same checks, then tests dependencies and
 listeners without changing data. For an accepted database configuration,
 each binary opens and closes one test connection with the pool's session
-settings. The worker separately rechecks the database URL before opening
+settings. If `database_url_file` passed offline but fails revalidation,
+the connection check fails instead of skipping it. The worker separately
+rechecks the database URL before opening
 the pool for the feed inventory. A failed test connection reports the cause (the
 server's refusal with its SQLSTATE, a server that did not answer, an address
 where nothing listens, a host name that did not resolve, missing TLS or a
 certificate that did not verify) and never prints the database URL.
 Control also reads the identity provider's discovery document and
-reports a mismatch with `oidc_issuer`, an HTTP error, a document
-that is not JSON or a certificate this host does not trust. The worker never
+reports an HTTP error, a document that is not JSON or a certificate
+this host does not trust. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value. The worker never
 reaches the identity provider. Control makes no NetBird call.
-The worker reads NetBird's group list using the credentials from
-`members_config_file` and `nodes_config_file`.
+The worker uses the NetBird credentials from `members_config_file` and `nodes_config_file`.
 
-The worker combines NetBird checks only when the server, deployment, token file and timeout match. Member jobs use 10 seconds and node jobs use `fetch_seconds`. Diagnostics omit unsafe listener addresses, storage origins and issuer values.
+The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes). Diagnostics omit unsafe listener addresses, storage origins and issuer values.
 
-只有伺服器、部署識別碼、權杖檔案與逾時設定都相同時，背景工作程式才會合併 NetBird 檢查。會員工作的逾時時間為 10 秒，節點工作則採用 `fetch_seconds`。診斷訊息會省略可能洩漏資訊的監聽位址、儲存服務來源與簽發者值。
+背景工作服務會依 `netbird_url`、`netbird_deployment`、`netbird_token_file` 與實際逾時時間分組，每組只讀取一次 NetBird 群組清單。實際逾時時間取 `worker_job_seconds` 與介接程式逾時時間兩者中較短者（會員為 10 秒，節點為 `fetch_seconds`）。 診斷訊息會省略可能洩漏資訊的監聽位址、儲存服務來源與簽發者值。
 
 A NetBird failure says why in words (a token NetBird refused, a server with no group
 list, no answer, a certificate this host does not trust) and never prints the
@@ -224,9 +235,10 @@ separated by semicolons. A file or setting that failed its own check skips the
 connection that needs it. The worker last fetches the source of each active
 threat feed once, as its next refresh would, with `feed_max_removal_percent`
 from `dns_config_file`, and stores nothing: no list, refresh state, audit row or
-event, and it takes no refresh lease. It reads active feeds in pages of 32 and closes each read-only
-transaction before fetching over the network. A
-database that did not pass skips this check, and with no active feed there is
+event, and it takes no refresh lease. It reads active feeds in pages of 32 ordered
+by definition ID and closes each read-only transaction before fetching
+over the network. It sorts the report by feed code and then revision ID.
+A database that did not pass skips this check, and with no active feed there is
 nothing to fetch. One line per feed, named by its feed code, says in words why a
 refresh would refuse what the source sends (an approval period that has not
 started or has ended, a source address a refresh does not fetch from, no answer,
@@ -246,7 +258,7 @@ address that is not public, a certificate this host does not trust, no answer
 or nothing listening), and a nodes file that did not pass skips it. The
 worker's start downloads no release file, so the count then says that it starts
 and that releases registered meanwhile fail their verification, which is final:
-such a release has to be signed again under a new release ID. Last both
+such a release has to be signed again under a new release ID. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host. Last both
 binaries open each listening address their start opens, in the same order, keep
 them open until every one was tried and then close them all: control's
 `public_address`, `agent_address` and `metrics_address`, and the worker's

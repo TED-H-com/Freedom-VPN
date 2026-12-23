@@ -285,8 +285,11 @@ do not call `failOperations`, so the operation's `netbird` step stays `pending`
 or `running`. NetBird HTTP errors, invalid state, and database errors other than
 that conflict still mark the step `failed` with `DEPENDENCY_UNAVAILABLE`.
 Discovery saves verified connections for known authorized devices before
-trying to admit new peers. A failed admission can be retried without losing
-those observations. Discovery audits a refusal (`device.authorize` or
+waiting for decision locks or recording denials, so a failed audit or admission
+does not discard those observations. Discovery serializes the decision and its
+audit across polls using at most eight ordered lock groups per transaction.
+Known peers need a lock only to clear a pending denial. For a quota or entitlement
+refusal the audit write and commit share a separate five-second deadline. Discovery audits a refusal (`device.authorize` or
 `identity_binding.rejected`) on the first denial and when the decision changes,
 including for mapped peers that remain ineligible. Explicit administrator
 attempts are audited every time. The last reason is stored per peer and per
@@ -437,7 +440,7 @@ email-based linking fallback.
 | `provider`, `live_mode` | Explicit Stripe choice and environment; sandbox mode is never inferred. |
 | `api_key_file`, `webhook_secret_files` | Payment credentials and overlapping webhook verification secrets. |
 | `vault_active_key`, `vault_key_files` | Active AES-256-GCM key ID and retained key-ID → file map; raw files are exactly 32 bytes. |
-| `price_ids`, `return_urls`, `full_refund_policy` | Allowlisted offered prices, exact HTTPS return URLs and explicit full-refund decision. |
+| `price_ids`, `return_urls`, `full_refund_policy` | Allowlisted offered prices, 1–16 exact return URLs beginning with lowercase `https://` (at most 2,048 bytes each, no credentials or fragments) and explicit full-refund decision. |
 | `device_limit` | Required central setting, no default; immutable plan revisions carry their explicit device limit. Tests use 3. |
 | `grace_seconds`, `grace_reason` | Required finite grace policy; explicit zero disables grace. |
 | `trial_max_seconds`, `grant_max_seconds` | Required finite grant limits; explicit zero disables trials. |

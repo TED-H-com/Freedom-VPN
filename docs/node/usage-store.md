@@ -4,6 +4,8 @@
 
 One database belongs to one node, with one current incarnation and retained retired streams. Opening it as another node always returns `ErrIdentity`. An incarnation change also returns `ErrIdentity` unless the caller explicitly supplies `Options.RetirePreviousAt` after verified re-enrollment (D-105). The file is retained.
 
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+
 ## Transaction
 
 `Commit` writes the delta event, its `event_seq`, and the counter checkpoint in one transaction (§10.5). A crash before `COMMIT` leaves neither the event nor the checkpoint. A crash after `COMMIT` leaves both. The checkpoint never moves ahead of the event: a byte increase without an event returns `ErrCheckpointWithoutEvent`.

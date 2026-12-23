@@ -57,7 +57,7 @@ When updater `probe_peer` is configured, `Issue` copies it into the challenge's 
 | `destinations[].proto`, `.port` | Exactly `tcp` or `udp`, with port 1–65535. |
 | `resolver_dns` | Optional boolean, false by default. Requests TCP/UDP port 53 to the agent's configured resolvers; it supplies no arbitrary resolver address. |
 
-If a configured probe fails issuance validation, the challenge instead carries optional `probe_omitted` with its bounded `peer_id` and fixed refusal `reason`. It cannot coexist with `probe`; absence of both means no probe was configured. `Issue` copies the omission and `Same` compares both fields. The updater commits it to the journal before publishing the challenge and includes it in local health diagnostics; see [recording and consumer compatibility](node-updater.md#synthetic-health-probe-configuration-d-063). The shared reader rejects unknown fields, so consumers must be rebuilt with this additive member. The agent owner must carry its fixed reason into the tunnel check's observation `detail`; `UpdateHealth` has no detail field.
+If a configured probe fails issuance validation, the challenge instead carries optional `probe_omitted` with its bounded `peer_id` and fixed refusal `reason`. It cannot coexist with `probe`; absence of both means no probe was configured. `Issue` copies the omission and `Same` compares both fields. The updater commits it to the journal before publishing the challenge and includes it in local health diagnostics; see [recording and consumer compatibility](node-updater.md#synthetic-health-probe-configuration-d-063). The shared reader rejects unknown fields, so consumers must be rebuilt with this additive member. The agent carries its fixed reason into the tunnel check's observation `detail`; `UpdateHealth` has no detail field.
 
 The updater sets `issued_at = now` and `expires_at = issued_at + HealthChallengeTTL` (45s). It never backdates issuance to bypass the consumer's strict `now.After(issued_at)` condition. The agent may install only after issuance and before expiry; it must reject a challenge span over 300s and cap exception expiry at both `expires_at` and `issued_at + 300s`, never installation time plus 300s. The shared issuer also refuses a probe-bearing input with TTL over 300s. Times, nonce, probe fields and destination order survive the file round trip. `Same` compares the entire probe as well as the challenge binding, and issuance copies the probe so later configuration mutation cannot change that binding. A `tunnel_probe: passed` answer still requires the exact nonce. Consumption rejects the challenge even when its probe is otherwise valid.
 
@@ -84,7 +84,7 @@ The agent writes one answer for the challenge it just read. Echo the challenge i
   "checks": {
     "internet_only": {"status": "passed", "reason": "baseline held"},
     "dns_policy": {"status": "passed", "reason": "policy loaded"},
-    "tunnel_probe": {"status": "passed", "reason": "overlay_liveness_only"}
+    "tunnel_probe": {"status": "passed", "reason": "overlay_up"}
   }
 }
 ```
@@ -114,7 +114,7 @@ Each status is `passed`, `failed` or `not_run`. Reasons use a fixed vocabulary a
 - `probe_install_refused`, `probe_authority_lost`, `probe_quarantined`, `probe_link_down`, `probe_overlay_failed`.
 - `probe_unreadable`, `probe_no_traffic`, `probe_one_way`, `probe_counter_reset`, `probe_member_changed`, `probe_timeout`, `probe_clear_failed`.
 
-The real producer's fixed reasons are included. A new producer reason requires an explicit consumer vocabulary update; an arbitrary lowercase token is not sufficient.
+The reader still accepts `overlay_liveness_only` in the vocabulary. The current agent uses `overlay_up` or `overlay_partial` for ordinary overlay success. A new producer reason requires an explicit consumer vocabulary update; an arbitrary lowercase token is not sufficient.
 
 `generated_at` is strictly after `issued_at` and strictly before `expires_at`. The updater's clock at validation must also still be before `expires_at`. A timestamp more than `MaxClockSkew` (2s) ahead of the updater's clock is rejected as `generated_in_future`; this allowance never relaxes the issue/expiry bounds.
 
@@ -155,13 +155,29 @@ Run all three for an unpublished node and for a disabled node. Member forwarding
 
 ### What traversal proves
 
-For a fresh, matching `probe`, the agent requires the updater lock to be held by another process. It withdraws member forwarding and installs the exact, expiring exception on the drop baseline. It samples the live ruleset after installation and again during the same issuance, checking the grant, forward and reverse rules, SNAT rule, link state and absence of quarantine. The measurement uses the two-second probe budget within the original monotonic issuance deadline. It never extends the kernel lifetime. The agent compares the dedicated `probe_up` and `probe_down` byte counters against their initial readings, since named counters can survive earlier challenges. Both must increase. Resets and changes to member usage counters fail the check. These reads do not advance the meter or charge members.
+For a fresh, matching `probe`, the agent requires the updater lock to be held by another process. The first durable write spends the attempt before installation. Even after a restart within the probe window, the agent refuses that challenge, including an older record without a spent flag. Only a newer challenge with a new nonce can be measured. The agent withdraws member forwarding and installs the exact, expiring exception on the drop baseline. It samples the live ruleset after installation and again during the same issuance, checking the grant, forward and reverse rules, SNAT rule, link state and absence of quarantine. The measurement uses the two-second probe budget within the original monotonic issuance deadline. It never extends the kernel lifetime. The agent compares the dedicated `probe_up` and `probe_down` byte counters against their initial readings, since named counters can survive earlier challenges. Both must increase. Resets and changes to member usage counters fail the check. These reads do not advance the meter or charge members.
 
-Removal runs even after a partial installation, failure or timeout. A failed clear prevents success for that issuance, including after a later cleanup retry. An ordinary overlay poll cannot replace missing evidence. A new attempt needs a fresh challenge. An expired or replaced challenge cannot receive the old result.
+Installation and measurement share a cutoff that reserves up to five seconds or half the remaining window, whichever is shorter, for removal. Removal runs even after a partial installation, failed read-back or timeout, before the next storage write. A failed clear prevents success for that issuance, including after a later cleanup retry. An ordinary overlay poll cannot replace missing evidence. A new attempt needs a fresh challenge. An expired or replaced challenge cannot receive the old result.
 
-**Limits under §13.9.** The counters show local forwarding in both directions through the dedicated source and allowed sockets. Optional resolver DNS shares those counters. They cannot identify which allowed socket replied. The node relies on NetBird provisioning for the source-to-peer mapping. The local checks exclude known member collisions but cannot independently authenticate the remote peer, establish its group membership or prove the controlled endpoint saw the expected public egress. The SNAT check verifies a rule. The endpoint would need to authenticate a receipt bound to this challenge and the observed exit address for full §13.9 evidence. That production trust mechanism remains open. The isolated lab verifies its own authenticated replies and origin observations separately.
+When a challenge includes a synthetic probe, `probe_bidirectional` means the node observed positive byte deltas in both directions between the dedicated peer’s configured IPv4 /32 and the permitted TCP or UDP destination sockets while the verified exception was live. Only established replies from those sockets contribute to the return counter. Resolver DNS and related ICMP traffic use no endpoint traversal counters. Member usage counters remained unchanged during measurement, and the exception was removed successfully.
 
-Without a configured probe, the existing overlay check can still pass with reason `overlay_liveness_only`. That result provides no traversal evidence. A configured probe refused by the issuer retains the separate `probe_omitted` diagnostic and `probe refused` result.
+The node matches the configured peer address. These measurements do not independently authenticate the peer or remote endpoint, confirm application-level delivery, or establish the public egress address seen by the endpoint. Those claims require authenticated evidence bound to the challenge, including a receipt from the controlled endpoint.
+
+健康檢查挑戰包含合成探測時，`probe_bidirectional` 表示節點在已驗證的例外規則有效期間，觀測到專用測試對等端所設定的 IPv4 /32 位址與獲准的 TCP 或 UDP 目的位址及連接埠之間，雙向位元組計數皆有增加。回程計數器僅計入來自這些獲准端點且連線追蹤狀態為 established 的回應。指定解析器的 DNS 流量及相關 ICMP 流量均不計入端點探測計數器。量測期間會員用量計數器維持不變，且例外規則已成功移除。
+
+節點依設定的對等端位址比對流量。這些量測無法獨立驗證對等端或遠端端點的身分，也無法確認應用層是否收到資料，或端點實際觀測到的公用出口 IP 位址。若要證實上述事項，仍須取得與本次挑戰綁定且經過身分驗證的證據，包括受控測試端點提供的回執。
+
+The counters aggregate the permitted sockets. They cannot identify which one replied. The verifier checks both directions and rejects other uses of the endpoint counters while the exception is present. Without a probe, an ingress drop may still use `probe_up`. NetBird provisioning supplies the source mapping. Checking for member collisions cannot establish group membership, and verifying an SNAT rule cannot confirm the observed address. The isolated lab checks its own authenticated replies and origin observations separately.
+
+When no synthetic probe is configured or issued, a healthy agent retains the existing `overlay_up` or `overlay_partial` reason and omits `traversal`. These reasons establish overlay liveness only. A configured probe explicitly refused at issuance retains its separate refusal behavior.
+
+With an issued probe, an updater from before this change rejects the new traversal object as `unreadable`, and the current updater rejects an older agent’s overlay-only success as `probe_traversal_missing`. Both combinations fail closed. A restored release that cannot pass the required health check can leave the node in `recovery_required`.
+
+未設定且未核發合成探測時，健康的代理程式沿用既有的 `overlay_up` 或 `overlay_partial` 原因碼，並省略 `traversal`。這些原因碼僅證明覆疊網路連線仍可用。已設定探測但核發時遭拒的情況，仍依原有的拒絕處理方式判定。
+
+已核發合成探測時，此次變更前的更新程式會以 `unreadable` 拒絕新版的 `traversal` 物件；目前版本的更新程式則會以 `probe_traversal_missing` 拒絕舊版代理程式僅憑覆疊網路連線可用所回報的成功結果。兩種版本組合均會維持封鎖。若還原的版本無法通過必要的健康檢查，節點可能進入 `recovery_required` 狀態。
+
+A refusal carries `probe_omitted` on the challenge and `probe refused` in the answer.
 
 `agent_version` is the agent binary this process is running. `netbird_version` is the NetBird client version this process observes. Both must equal the challenge `components` for the release under test. On a rollback challenge those components belong to the restored release.
 
@@ -182,9 +198,13 @@ Acceptance requires all of the following:
 - Each status is a known `HealthCheckStatus`, and each reason is within 160 bytes and belongs to the fixed vocabulary above.
 - With `probe`, a passing tunnel check must carry `probe_bidirectional`, positive upload and download deltas and `member_counters_unchanged` set to true. The updater verifies these conditions on read and at the final decision.
 
-**Older agents fail closed.** A candidate or restored agent returning only `overlay_up`, another legacy success reason or no deltas for an issued probe cannot reach local success. The updater keeps polling within the existing wait. If that is the final rejection, operators see `reason` set to `probe_traversal_missing` in the protected `txn_events` detail with `kind` set to `health_attest`. For a valid failed answer, inspect `agent_tunnel_probe` and `tunnel_probe_reason` there, for example `failed` and `probe_no_traffic`. Normal rollback eligibility and restored-release checks still apply. If recovery cannot pass, forwarding stays blocked with `recovery_required`. Plan upgrades with a compatible updater and compatible candidate and retained agents. Older strict readers can reject the new field or reason vocabulary even on an otherwise healthy release.
+**Reading a rejection.** The updater keeps polling within the existing wait. For an apply transaction, a final overlay-only success for an issued probe leaves `reason` set to `probe_traversal_missing` in the `health_attest` entry in `txn_events`. For a valid failed answer, inspect `agent_tunnel_probe` and `tunnel_probe_reason` there, for example `failed` and `probe_no_traffic`. Use compatible updater, candidate and retained releases.
 
-A file that was already at `health-attest.json` when the challenge was written is `attestation_precedes_challenge`. The updater journals that and ignores the file until a rewrite. The refusal reasons are the `healthattest.Reason*` constants: `txn_mismatch`, `nonce_mismatch`, `release_mismatch`, `node_mismatch`, `incarnation_mismatch`, `boot_mismatch`, `generated_before_issue`, `generated_in_future`, `expired`, `agent_version_mismatch`, `netbird_version_mismatch`, `unknown_status`, `probe_traversal_missing`, `not_run`, `bad_publication`, `bad_reason`, `malformed`, `consumed`, `bad_mode`, `bad_owner`, `symlink`, `too_large`, `attestation_precedes_challenge`, `attestation_missing`, `challenge_replaced`, `manifest_unavailable`, `unreadable`.
+For rollback associated with an apply transaction, inspect the `health_attest` entry in `txn_events` for the bounded rejection reason. Standalone revocation recovery has no apply transaction and returns `ROLLBACK_FAILED` with `restored release` when restored-release health fails. It does not retain the individual health rejection reason in `txn_events`.
+
+若回復作業與套用交易相關，請查看 `txn_events` 中的 `health_attest` 紀錄，確認拒絕原因碼。因撤銷版本而單獨執行的復原作業沒有套用交易。若還原版本未通過健康檢查，更新程式會傳回 `ROLLBACK_FAILED` 與 `restored release`，不會在 `txn_events` 保留該次健康檢查的個別拒絕原因。
+
+A file that was already at `health-attest.json` when the challenge was written is `attestation_precedes_challenge`. The updater ignores the file until a rewrite and records the reason for an apply transaction. The refusal reasons are the `healthattest.Reason*` constants: `txn_mismatch`, `nonce_mismatch`, `release_mismatch`, `node_mismatch`, `incarnation_mismatch`, `boot_mismatch`, `generated_before_issue`, `generated_in_future`, `expired`, `agent_version_mismatch`, `netbird_version_mismatch`, `unknown_status`, `probe_traversal_missing`, `not_run`, `bad_publication`, `bad_reason`, `malformed`, `consumed`, `bad_mode`, `bad_owner`, `symlink`, `too_large`, `attestation_precedes_challenge`, `attestation_missing`, `challenge_replaced`, `manifest_unavailable`, `unreadable`.
 
 ## Negative cases
 

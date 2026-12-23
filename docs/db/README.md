@@ -38,6 +38,15 @@ go run ./internal/db/cmd/fvpn-migrate up
 go run ./internal/db/cmd/fvpn-migrate status
 ```
 
+The PostgreSQL file pre-check follows the driver’s host list. An empty
+host uses the driver default. A URI naming only a port keeps the service
+or environment host. A socket-only connection skips TLS files.
+Use regular files of at most 1 MiB each for the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup.
+
+The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+See [central startup checks](../control/COMPOSITION.md#lifecycle-and-responsibilities)
+for remote TLS and pool requirements.
+
 Operator commands use `db.OpenWithReason` to describe failures without
 disclosing the connection string. `fvpn-migrate -h` prints usage on stderr and exits 0. A connection failure
 gives the reason after `database connection failed`. If `up` fails on a
@@ -83,6 +92,9 @@ database that still has a connection is skipped. Idle legacy names
 never drops the admin database, template databases, or any name outside those
 two patterns. Run it by hand with `make -f mk/db.mk db-test-sweep` (one-hour
 threshold; the legacy switch stays off unless you export it).
+
+If another process already dropped a listed database, the sweep counts it in
+`already_gone` and continues. Only its own drops count toward `dropped`.
 
 With the test variable unset, tagged tests skip with
 a clear prerequisite message; ordinary `go test ./...` never opens a database.

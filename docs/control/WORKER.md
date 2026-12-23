@@ -129,23 +129,23 @@ service user to check settings and files offline. In both the nodes and members 
 
 With the worker stopped, use `-check-connections` to repeat those checks,
 test the database connection and run the following checks without changing data.
-Both checks reject remote database hosts without verified TLS. The worker
-checks the database URL again before opening the feed inventory pool.
+Both `-check-config` and `-check-connections` reject a remote database host without verified TLS and never connect to it. The packaged systemd units run `-check-config` before each start. A direct start without that check logs one warning and continues to open the database. The walkthrough’s journal step still counts lines containing “without verified TLS”.
+The worker revalidates the database URL before opening the feed inventory
+pool. A failed revalidation fails the check.
 Each mode prints one line per check and exits 1 on any failure, 0 otherwise.
 The count explains which jobs can fail even when the worker starts.
 
 - Read NetBird groups with the credentials from `members_config_file` and
-  `nodes_config_file`. One read covers both jobs only when the server,
-  deployment, token file and timeout match. Member jobs use 10 seconds
-  and node jobs use `fetch_seconds`. Failed reads can delay devices, access and publication.
+  `nodes_config_file`. The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes). Failed reads can delay devices, access and publication.
 - Read each Stripe price in `price_ids` using `api_key_file`. A bad key or
   mode affects billing jobs. Check individual prices for checkout eligibility.
 - Fetch each active threat feed once using `feed_max_removal_percent` from
-  `dns_config_file`. The line names the feed code and result, never the source
+  `dns_config_file`. Read pages in definition ID order and report by feed
+  code, then revision ID. The line names the feed code and result, never the source
   URL. Nothing is stored. Failed refreshes keep the last good list. Without
   one, profiles using that feed cannot be published.
 - Send one `HEAD` to the root of each distinct origin in `release_origins`
-  within `fetch_seconds`. Only public addresses qualify. Check name resolution,
+  within `fetch_seconds`. Only public addresses qualify. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host. Check name resolution,
   certificate trust and reachability before registering a release. A failed
   verification requires signing again under a new release ID.
 - Open and close `metrics_address`. At startup the worker opens it before

@@ -83,6 +83,18 @@ install -m 0644 examples/portal-site.conf /etc/nginx/conf.d/portal-site.conf
 
 3. Prepare your settings / 填入自己的設定
 
+Use regular files up to 1 MiB each for the main, members, DNS, policies and usage
+JSON files, the control TLS chain, key and agent CA bundle, each active or retired
+node CA certificate and database_url_file. The nodes JSON limit is 65,537 bytes
+including whitespace. Keep PostgreSQL files unchanged during checks and startup.
+主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA
+憑證組合、每張現用或已停用的節點 CA 憑證及 database_url_file 均須使用一般檔案，
+每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，含空白字元。
+請在檢查與啟動期間保持 PostgreSQL 相關檔案不變。
+
+PostgreSQL file limits / PostgreSQL 檔案限制
+https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/control/COMPOSITION.md
+
 Use live_mode=false only in a separate test deployment. Prepare service secrets
 as fvpn:fvpn 0600 (Step 3). After creating the fvpn database, roles and peer maps
 (Step 4), write the runtime connection files and migrate over the local socket.
@@ -112,14 +124,20 @@ nodes.json + usage.json — provider_directory = signing_config_file =
   /var/lib/fvpn/staging-authority/vault. Set ca_key_id from receipt.json.
   Use the vault ceremony's agent-ca.pem for ca_certificate_file and control.json's
   agent_ca_file. Set release_origins and your dns_resolver_ipv4 / dns_resolver_ipv6.
+  Set installer_seconds and preinstalled_seconds to 60–2,592,000 in nodes.json.
   兩者指向同一金鑰庫，從收據填入 CA 金鑰 ID，兩處使用同一份 CA 憑證。設定發行來源及解析器位址。
+  請將 nodes.json 的 installer_seconds 與 preinstalled_seconds 設為 60 至 2,592,000 秒。
 members.json — api_key_file, webhook_secret_files, vault_active_key, vault_key_files
-  (32 raw bytes per key), price_ids, return_urls (/member/billing on your origin),
+  (32 raw bytes per key), price_ids, return_urls,
   overlay_scope, support_email and approved business settings. Match netbird_url
   (ending in /api), netbird_deployment and netbird_token_file in both members.json
   and nodes.json. Replace every TEST ONLY value with your own test settings.
+  Supply 1–16 full return_urls for /member/billing on your origin. Each must
+  start with lowercase https:// and fit in 2,048 bytes.
   填入付款與 webhook 密鑰檔、金鑰 ID 與檔案（每把 32 位元組）、價格、返回網址、網路範圍、
   客服信箱及核准的營運參數。兩檔的 NetBird 網址、部署名稱與權杖檔須一致。換掉所有測試值。
+  請在 return_urls 填入 1 至 16 個指向本站 /member/billing 的完整網址，
+  每個網址須以小寫 https:// 開頭，最多 2,048 位元組。
 dns.json + policies.json — set upstreams, bootstrap_dns and dns_upstream_profile.
   Keep fup_mode shadow. Set the nginx hosts and TLS paths and load the site.
   指定上游、啟動解析器及上游設定檔，保留 shadow 模式。換掉 nginx 主機名稱與 TLS 路徑並載入網站。

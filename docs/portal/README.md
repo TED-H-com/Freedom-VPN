@@ -681,6 +681,9 @@ file once the node has enrolled. A code for reinstalling a node also names the
 `/var/lib/vpn-node/firstboot.token` (mode 0600) before the first boot, that the
 image keeps no code, and that each box needs its own code, as
 [the node install guide](../node/install.md) describes.
+
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+
 `TestAT06_APreinstalledBoxCodeGoesInTheFirstBootFile_*`,
 `TestAT06_AnInstallerCodeIsTypedAtThePromptOrReadFromAFile_*` and
 `TestAT07_AReinstallCodeAlsoNamesTheReenrollCommand_*` in
@@ -1570,6 +1573,9 @@ starts the list again. On member detail, enter the exact `群組代碼` /
 The member exit list (`/member/exits`) follows the same initial bounds.
 Control orders pages by region, display name and exit ID. The portal
 shows exits from later pages but has no continuation button beyond that read.
+If the page limit or a repeated cursor leaves another page unread, a note
+above the table says `目前只顯示部分出口。` / `Only part of the exit list is shown.`
+The note disappears when the list is complete.
 The operator still browses nodes, members, groups, devices, audit events
 and update targets one page at a time. Node and member searches also read
 across pages within the selected filters. See the [request counts](../control/AUTH.md)

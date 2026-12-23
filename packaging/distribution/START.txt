@@ -11,6 +11,7 @@ https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/packaging/distribution/VERI
 2. 在「開始使用」複製管理伺服器網址，依您的系統查看設定步驟。
 3. 安裝 NetBird，選擇「Self-hosted」並輸入管理伺服器網址（Management URL）。按「Connect」，以會員入口的帳號登入。
 4. 確認裝置已獲授權，在「可用出口」查到 App 內的名稱，再從「Exit Nodes」手動選取。
+   若頁面顯示「目前只顯示部分出口。」，請留意還有其他出口未列出。
    選單名稱可能依版本而異（Exit Node 或 Networks）。選定出口後，網路流量才會經過該節點。
 
 This Freedom VPN v1.0.0 package includes the official NetBird installer. Device testing is pending.
@@ -24,6 +25,7 @@ and commit in this build record. Stop on a failed check.
 2. Copy the management URL from Getting Started and follow the steps for your system.
 3. Install NetBird. Choose Self-hosted and enter the Management URL. Select Connect and sign in with your portal account.
 4. After authorization, find the app name under Available Exits and select it under Exit Nodes.
+   If the list is incomplete, the portal says “Only part of the exit list is shown.”
    Menu labels may vary (Exit Node or Networks). Traffic uses that exit only after you select it.
 
 NetBird

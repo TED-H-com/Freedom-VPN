@@ -40,6 +40,8 @@ archives, records GitHub build provenance for each archive in `SHA256SUMS`
 and schedules native checks of the server binaries and desktop clients.
 Check the run for the exact commit to see which jobs passed.
 
+The [Installer workflow](.github/workflows/installer.yml) runs lint, library tests and both architecture builds on matching changes. A manual start also runs the privileged systemd suite on a hosted `ubuntu-24.04` runner.
+
 ### What operators still need to measure
 
 - **Not yet measured on real devices** — Windows, macOS, iOS and Android sign-in,
@@ -60,6 +62,12 @@ may use its ordinary connection. Private DNS or DNS over HTTPS can bypass
 resolver policy. Freedom VPN does no TLS interception. See the
 [delivery guide](docs/DELIVERY.en.md#verification-scope-and-known-limits)
 and [member guide](docs/handover/member-guide.md) for limits and test steps.
+
+### Known limits
+
+- **Tunnel probe** — Synthetic probe attestation verifies local bidirectional forwarding through the permitted sockets, but production still lacks an authenticated, challenge-bound endpoint receipt confirming remote identity and the observed public egress address.
+- **PostgreSQL files** — The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.
+- **Re-enrollment** — Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
 
 ## Download and verify
 
@@ -140,6 +148,7 @@ management URLs. The portal manages your account. The app handles the VPN connec
    membership and device allowance checks pass. Contact the operator if it stays **Pending**.
 4. **Choose an exit.** Manually select an available exit in NetBird to send traffic
    through it. **Available Exits** lists the name to look for in the app.
+   If the portal stops before the last page, it says “Only part of the exit list is shown.”
 
 See the [member guide](docs/handover/member-guide.md) for platform-specific setup
 and DNS settings, and the [version matrix](docs/netbird/VERSIONS.md) for app versions.
@@ -191,7 +200,7 @@ The response can include `member_display_name`, `last_peer_connected_at` and
 `last_traffic` with `interval_end` and `node_id`. Times use UTC. Keep the
 same filters when following a cursor. These fields are for administrators only.
 The worker retains the latest positive observation time per device. It records
-no browsing destinations.
+no browsing destinations. Discovery records a device authorization denial only when the decision changes, including when the denial reason changes. Every explicit authorization attempt by an administrator is audited.
 
 ### Local measurements
 
@@ -288,7 +297,8 @@ with `-check-connections` in place of `-check-config` to check the database, pla
 prices and listening addresses. Control also checks identity discovery. The
 worker checks NetBird groups, active threat feeds and release origins.
 Both checks reject a remote database host without verified TLS before
-connecting. Neither mode applies migrations. Stop on any error.
+connecting. A direct start without this check logs one warning and continues
+to open the database. Neither mode applies migrations. Stop on any error.
 
 After checks pass, follow [Step 12](docs/handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
 to remove NetBird's default policy, run `systemctl daemon-reload`, start control

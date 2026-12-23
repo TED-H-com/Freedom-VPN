@@ -51,13 +51,14 @@ requests and database calls, and packaged Linux servers and the official NetBird
 desktop installers. With [#726](https://github.com/TED-H-com/Freedom-VPN/pull/726),
 administrators can search the audit log, load more groups, nodes and releases,
 and retry an update for one node. Members can copy NetBird exit names and see daily
-usage and renewal status. Node and installer messages identify failed steps.
+usage and renewal status. The portal warns when it shows only part of the exit list.
+Node and installer messages identify failed steps.
 The [central builder](../deploy/central/build-dist.sh) packages binaries,
 systemd units and `central.sha256`. Control and worker report their build with
 `-version`, check local files with `-check-config` and test dependencies with
 `-check-connections`. Both checks reject remote databases without verified
-TLS before connecting. An issued tunnel probe requires measured traffic in
-both directions with member counters unchanged. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
+TLS before connecting. Each issued tunnel probe allows one attempt. It requires
+traffic in both directions on permitted sockets and unchanged member counters. The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
 remains available.
 
 ## Handover guide revisions
@@ -200,6 +201,8 @@ checks packaging and systemd units. Its manual run on `main` schedules
 the desktop CLI version and the presence of the UI. Check the workflow run
 for the release commit to see which jobs passed.
 
+The [Installer workflow](../.github/workflows/installer.yml) runs lint, library tests and both architecture builds on matching changes. A manual start also runs the privileged systemd suite on a hosted `ubuntu-24.04` runner.
+
 Retained node verification results (`serving_read`) now flow from node reports
 through Central storage and projection to the admin interface and diagnostic
 exports ([#492](https://github.com/TED-H-com/Freedom-VPN/pull/492),
@@ -214,6 +217,9 @@ the existing safety checks and lease decisions still apply.
 | Exit and member isolation | [D164 acceptance](e2e/at/isolation/d164-acceptance.md) records the complete lab and assembled verification on 2026-11-06: 27 rows passed, 2 remain blocked, and F17-01 is closed. Member IPv6 handling on each platform (AT11) and continuous crash, NetBird, reboot and updater transitions (AT13) are still open. The [historical isolation records](e2e/at/isolation/summary.md) retain earlier failure verdicts. |
 | Member connectivity | [Member acceptance](e2e/at/members/README.md) records upstream connection and network limitations. Test real networks including double NAT, direct and relay paths, MTU and Private DNS or DoH bypass. Server-side isolation provides no OS kill switch or local LAN control. Loss of the route can return traffic to the ordinary connection. |
 | Updates and hardware | [Update acceptance](e2e/at/updates/summary.md) and [security operations acceptance](e2e/at/secops/summary.md) record gaps including physical arm64, candidate-hardware capacity and a guest with an independent clock. Test Ubuntu 24.04 LTS on physical amd64 and arm64 hosts (AT05, AT09, AT23). Data-plane capacity is not yet measured for your CPU, kernel, path, upload, download and connection count. Cross-compilation cannot replace hardware measurements. |
+| Tunnel probe | Synthetic probe attestation verifies local bidirectional forwarding through the permitted sockets, but production still lacks an authenticated, challenge-bound endpoint receipt confirming remote identity and the observed public egress address. |
+| PostgreSQL files | The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too. |
+| Re-enrollment | Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`. |
 | Production operations | Test the payment sandbox (AT03, AT04) and a commercially licensed DNS threat feed (AT22). Deployment with your production IdP/MFA, payment provider, domains/TLS, feed, DNS lists and operating parameters is not yet measured. The [walkthrough](handover/first-deployment.md#what-this-walkthrough-does-not-cover) uses staging key custody and lacks whole-vault rollback protection. Test defaults do not define production policy. |
 
 Earlier consolidation records remain available:

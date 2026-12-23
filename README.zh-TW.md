@@ -32,6 +32,8 @@ v1.0.0 的入口網站測試共 157 個測試檔，1,695 項測試通過。
 為 `SHA256SUMS` 中的每個壓縮檔記錄 GitHub 建置來源證明，並排程各平台的原生執行檢查。
 各項結果以該次提交的工作流程紀錄為準。
 
+[Installer 工作流程](.github/workflows/installer.yml)會在相關檔案變更時執行程式碼檢查、程式庫測試及兩種架構的建置。手動啟動時，還會在代管的 `ubuntu-24.04` 執行器上執行需要特權的 systemd 測試。
+
 ### 營運者仍須實測的項目
 
 - **會員裝置** — Windows、macOS、iOS 與 Android 的登入、選擇出口、流量轉送、切換網路與 DNS 備援仍待真機實測（AT01、AT09、AT21）。會員端 IPv6 處理（AT11），以及當機、重新開機、NetBird 異常與更新期間的完整故障切換情境（AT13）也尚未驗完。
@@ -41,6 +43,12 @@ v1.0.0 的入口網站測試共 157 個測試檔，1,695 項測試通過。
 出口隔離僅處理經節點轉送的流量，不提供裝置端的斷線保護（kill switch），也不控制本機 Wi-Fi 或區域網路。
 VPN 路由中斷時，裝置可能改走原有的網際網路連線。私人 DNS 或 DNS over HTTPS 可能繞過網域政策。
 Freedom VPN 不攔截解密 TLS 流量。限制與驗證步驟詳見[交付導覽](docs/DELIVERY.md#驗證範圍與已知限制)及[會員指南](docs/handover/member-guide.md)。
+
+### 已知限制
+
+- **隧道探測** — 合成探測證明可驗證節點經由獲准端點進行雙向轉送，但正式環境仍缺少與本次挑戰綁定且經過身分驗證的端點回執，無法確認遠端身分及其實際觀測到的公用出口 IP 位址。
+- **PostgreSQL 檔案** — 設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 `sslmode=disable`，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。
+- **重新註冊** — 執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點紀錄的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待 60 秒後逾時，`reenroll` 會失敗並指出該單元。若要將主機改用另一筆節點紀錄，請先執行 `remove --purge`，再執行 `install`。
 
 ## 下載與驗證
 
@@ -110,7 +118,7 @@ FVPN_DISTRIBUTION_SIGNERS=/etc/fvpn/release.allowed_signers FVPN_DISTRIBUTION_SI
 3. **確認裝置授權。** 回到入口網站的裝置清單，等待狀態顯示為 **已授權**。
    身分、會員資格與裝置額度檢查通過後，系統會自動授權。若持續顯示 **等待授權**，請聯絡營運人員。
 4. **選擇出口。** 在 NetBird 手動選擇可使用的出口，讓流量經由該節點轉送。
-   「可用出口」頁面列出每個出口在 App 內的名稱。
+   「可用出口」頁面會列出出口在 App 內的名稱。若清單尚未讀完，表格上方會顯示「目前只顯示部分出口。」
 
 各平台安裝及 DNS 設定詳見[會員指南](docs/handover/member-guide.md)。
 App 版本列於[版本表](docs/netbird/VERSIONS.md)（英文）。
@@ -157,6 +165,7 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 回應可包含 `member_display_name`、`last_peer_connected_at` 與 `last_traffic`，
 後者含 `interval_end` 和 `node_id`。時間採 UTC。沿用游標時請維持相同篩選條件。
 這些欄位僅供管理員查閱。Worker 每台裝置只保留最近一次連線觀測時間，沒有新增瀏覽目的地紀錄。
+系統自動探索裝置時，只有在授權判定結果變更（包括拒絕原因變更）時，才會寫入拒絕授權的稽核紀錄。管理員每次主動嘗試授權，都會留下稽核紀錄。
 
 ### 本機量測
 
@@ -231,10 +240,10 @@ runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control
 runuser -u fvpn -- env FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-worker.url FVPN_METRICS_ADDRESS=127.0.0.1:9092 /usr/local/bin/fvpn-worker -config /etc/fvpn/control.json -check-config
 ```
 
-`-version` 顯示建置資訊與提交版本。`-check-config` 離線核對設定與本機檔案，兩個服務啟動前都會重做這項檢查。
+`-version` 顯示建置資訊與提交版本。`-check-config` 離線核對設定與本機檔案，套件提供的兩個 systemd 服務單元啟動前都會重做這項檢查。
 將最後兩道指令中的 `-check-config` 換成 `-check-connections` 再執行一次，檢查資料庫、方案價格及監聽位址。
 Control 另查身分提供者的探索文件，Worker 另查 NetBird 群組、啟用中的威脅情資與發行檔來源。
-若遠端資料庫未使用可驗證伺服器身分的 TLS，兩種檢查都會拒絕該設定，且不會連線至該主機。
+若遠端資料庫未使用可驗證伺服器憑證與主機名稱的 TLS，兩種檢查都會拒絕該設定，且不會連線至該主機。略過檢查直接啟動時，服務會記錄一次警告，再繼續連線。
 兩種檢查都不會執行資料庫遷移。任一項失敗請先停止。
 
 檢查通過後，依[步驟 12](docs/handover/first-deployment.md#step-12-enable-start-and-read-back-the-central-units)
