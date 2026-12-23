@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/netip"
 	"strings"
 	"testing"
@@ -375,6 +377,8 @@ type scriptedProbePlane struct {
 	installUntil, readUntil, clearUntil time.Time
 	refuse, failClear                   bool
 	sample                              func(int) (probeSample, string)
+	afterInstall                        func() error
+	beforeClear                         func(context.Context)
 }
 
 func (p *scriptedProbePlane) BaselineModel(ctx context.Context, model enforce.Model) error {
@@ -387,11 +391,20 @@ func (p *scriptedProbePlane) BaselineModel(ctx context.Context, model enforce.Mo
 	} else {
 		p.clearUntil, _ = ctx.Deadline()
 		p.removals++
+		if p.beforeClear != nil {
+			p.beforeClear(ctx)
+		}
 		if p.failClear {
 			return context.Canceled
 		}
 	}
-	return p.memPlane.BaselineModel(ctx, model)
+	if err := p.memPlane.BaselineModel(ctx, model); err != nil {
+		return err
+	}
+	if model.Probe != nil && p.afterInstall != nil {
+		return p.afterInstall()
+	}
+	return nil
 }
 
 func (p *scriptedProbePlane) readProbe(ctx context.Context, m enforce.Model) (probeSample, string) {
@@ -517,6 +530,92 @@ func TestAT25_ProbeLinksMustBeUp(t *testing.T) {
 	raw := `[{"ifname":"fvmb0","flags":["UP"],"operstate":"UNKNOWN"},{"ifname":"fvup0","flags":["UP"],"operstate":"UP"}]`
 	if !probeLinksUp([]byte(raw), dp) || probeLinksUp([]byte(strings.Replace(raw, "UNKNOWN", "DOWN", 1)), dp) || probeLinksUp([]byte(strings.Replace(raw, `["UP"]`, `[]`, 1)), dp) {
 		t.Fatal("probe links must exist and be up")
+	}
+}
+
+func TestAT25_ReadbackFailureRemovesProbeBeforeStorage(t *testing.T) {
+	r := newRig(t)
+	alignControlClock(r)
+	r.eng.prober = &verProbe{version: "0.76.2"}
+	r.srv.SetPublication(api.PublicationIntentUnpublished)
+	enrollBoot(t, r)
+	stepOK(t, r)
+	holdUpdateLock(t, r)
+	ch := probeChallenge(t, r, labProbe(), 0)
+	db, err := sql.Open("sqlite", "file:"+r.eng.cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	p := &scriptedProbePlane{memPlane: r.plane}
+	r.eng.plane = p
+	// Hold the SQLite writer from the committed installation until removal
+	// starts. Any intervening write would consume the cleanup timeout.
+	var writer *sql.Tx
+	p.afterInstall = func() error {
+		writer, err = db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = writer.Rollback() })
+		if _, err := writer.Exec("UPDATE meta SET value = value WHERE key = ?", probeIssuanceKey); err != nil {
+			t.Fatal(err)
+		}
+		return errors.New("probe installed but read-back failed")
+	}
+	p.beforeClear = func(ctx context.Context) {
+		if err := writer.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		if !r.eng.storageOK || ctx.Err() != nil || time.Until(p.clearUntil) < probeClearLimit/2 {
+			t.Error("storage write consumed the removal budget")
+		}
+	}
+	if _, installed := r.eng.installProbeException(t.Context(), ch); installed || p.installs != 1 || p.removals != 1 || p.last.Probe != nil || r.eng.probeCleanup != nil {
+		t.Fatal("partial installation did not restore and record the bare baseline")
+	}
+}
+
+func TestAT25_FailedProbeWritesCannotReopenAfterRestart(t *testing.T) {
+	r := newRig(t)
+	alignControlClock(r)
+	r.eng.prober = &verProbe{version: "0.76.2"}
+	r.srv.SetPublication(api.PublicationIntentUnpublished)
+	enrollBoot(t, r)
+	stepOK(t, r)
+	holdUpdateLock(t, r)
+	ch := probeChallenge(t, r, labProbe(), 0)
+	p := &scriptedProbePlane{memPlane: r.plane}
+	r.eng.plane = p
+	// Allow the initial durable insert, then reject all updates to this
+	// issuance, including any later spend write and the removal receipt.
+	db, err := sql.Open("sqlite", "file:"+r.eng.cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TRIGGER fail_probe_updates BEFORE UPDATE ON meta
+		WHEN OLD.key = 'probe_issuance' BEGIN SELECT RAISE(ABORT, 'test write failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	r.eng.answerHealthOnBoot(t.Context())
+	if p.installs != 1 || p.removals == 0 || p.last.Probe != nil || r.eng.probeCleanup == nil || r.eng.storageOK {
+		t.Fatal("expected removal with a failed durable receipt")
+	}
+	if _, err := db.Exec("DROP TRIGGER fail_probe_updates"); err != nil {
+		t.Fatal(err)
+	}
+	restartEngine(t, r, p)
+	r.eng.answerHealthOnBoot(t.Context())
+	at := requireAttest(t, r, ch)
+	if p.installs != 1 || at.Checks.TunnelProbe.Status != api.HealthCheckStatusFailed || at.Traversal != nil {
+		t.Fatalf("restart reopened issuance after failed writes: installs=%d tunnel=%+v", p.installs, at.Checks.TunnelProbe)
+	}
+	r.clock.Advance(time.Second)
+	fresh := probeChallenge(t, r, labProbe(), 0)
+	r.eng.answerHealthOnBoot(t.Context())
+	if at := requireAttest(t, r, fresh); p.installs != 2 || at.Traversal == nil || at.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed {
+		t.Fatal("fresh challenge did not get its own measurement")
 	}
 }
 

@@ -115,6 +115,7 @@ type RuleView struct {
 	DaddrSets        []string
 	ConcatSets       []string
 	probeSocket      string // "saddr" or "daddr" for an exact address, protocol, port tuple
+	badProbeCounter  bool   // checked only when endpoint counters are evidence
 	establishedOnly  bool
 	Dports           []uint16
 	Sports           []uint16
@@ -799,7 +800,7 @@ func noteStatements(v any, rv *RuleView) {
 		case "counter":
 			// A counter before the last match can count rejected packets.
 			if (rv.Counter == counterProbeUp || rv.Counter == counterProbeDown) && i != len(arr)-2 {
-				rv.Tainted = true
+				rv.badProbeCounter = true
 			}
 		case "flow", "xt":
 			rv.Offload = true
@@ -834,7 +835,7 @@ func walkExpr(v any, rv *RuleView) {
 		if c, ok := t["counter"]; ok {
 			if rv.Counter == counterProbeUp || rv.Counter == counterProbeDown {
 				// Do not let a later counter hide endpoint accounting.
-				rv.Tainted = true
+				rv.badProbeCounter = true
 			}
 			switch cv := c.(type) {
 			case map[string]any:

@@ -478,6 +478,37 @@ func elemVal(val any, extra map[string]any) map[string]any {
 	return map[string]any{"elem": body}
 }
 
+func TestAT25_NoProbeRetainedCounterOnIngressDrop(t *testing.T) {
+	m := smallModel()
+	plan, err := Render(m, State{}, TCState{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A retained diagnostic counter on an ingress drop supplies no
+	// traversal evidence when the model has no probe.
+	for _, serving := range []bool{false, true} {
+		raw := fixtureBaseline()
+		if serving {
+			raw = fixtureServing(m, plan.Assignments)
+		}
+		s := string(raw)
+		input := strings.Index(s, `"chain":"input"`)
+		if input < 0 || !strings.Contains(s[input:], `{"drop":null}`) {
+			t.Fatal("missing ingress drop fixture")
+		}
+		s = s[:input] + strings.Replace(s[input:], `{"drop":null}`, `{"counter":{"name":"probe_up"}},{"drop":null}`, 1)
+		s = strings.Replace(s, `"nftables":[`, `"nftables":[{"counter":{"family":"inet","table":"fvpn","name":"probe_up","packets":1,"bytes":64}},`, 1)
+		if serving {
+			err = verifyServingRuleset([]byte(s), m, plan.Assignments)
+		} else {
+			err = VerifyBaseline([]byte(s), Model{Datapath: m.Datapath})
+		}
+		if err != nil {
+			t.Errorf("serving=%v: %v", serving, err)
+		}
+	}
+}
+
 // Endpoint counters may be driven only by the issued sockets. Resolver
 // exchanges and related ICMP errors must never supply either delta.
 func TestAT25_ProbeEndpointCounters(t *testing.T) {

@@ -204,13 +204,6 @@ func VerifyBaseline(raw []byte, m Model) error {
 // baseline is true when any other forward accept is a failure.
 func verifyProbe(rs Ruleset, m Model, baseline bool) error {
 	fwd := rs.Chains["forward"]
-	for chain, ch := range rs.Chains {
-		for _, r := range ch.Rules {
-			if (r.Counter == counterProbeUp || r.Counter == counterProbeDown) && (chain != "forward" || r.Verdict != "accept" || r.Tainted) {
-				return checkf(ReasonIsolation, "probe counter outside endpoint accept")
-			}
-		}
-	}
 	if m.Probe == nil {
 		for _, rule := range fwd.Rules {
 			if rule.Verdict != "accept" {
@@ -233,6 +226,14 @@ func verifyProbe(rs Ruleset, m Model, baseline bool) error {
 			return checkf(ReasonIsolation, "probe set is populated without a probe exception")
 		}
 		return nil
+	}
+	for chain, ch := range rs.Chains {
+		for _, r := range ch.Rules {
+			endpoint := r.Counter == counterProbeUp || r.Counter == counterProbeDown
+			if r.badProbeCounter || (endpoint && (chain != "forward" || r.Verdict != "accept" || r.Tainted)) {
+				return checkf(ReasonIsolation, "probe counter outside endpoint accept")
+			}
+		}
 	}
 	if err := verifyProbeElements(rs, m); err != nil {
 		return err

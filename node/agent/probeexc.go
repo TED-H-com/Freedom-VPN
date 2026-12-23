@@ -19,9 +19,8 @@ import (
 // Keep this agent-side bound aligned with enforce.ProbeMaxDestinations.
 const maxProbeTargets = 4
 
-// probeIssuance survives process restarts. The monotonic deadline belongs to
-// one boot and can only shrink. Only an interrupted installation that never
-// reached measurement or cleanup may resume under the original cap.
+// probeIssuance survives process restarts. The initial write spends the
+// attempt before installation. Cleared records successful removal separately.
 type probeIssuance struct {
 	Nonce    string        `json:"nonce"`
 	Hash     string        `json:"hash"`
@@ -88,13 +87,6 @@ func (e *Engine) withProbeException(ctx context.Context, run func(context.Contex
 	}()
 	work, cancel := context.WithDeadline(localWorkContext(ctx), e.probeCleanup.workUntil)
 	defer cancel()
-	if !e.spendProbe(work) {
-		result.failure = "probe_unreadable"
-		if work.Err() != nil {
-			result.failure = "probe_timeout"
-		}
-		return
-	}
 	e.measureProbe(work, result, e.probeCleanup.model, run)
 }
 
@@ -140,7 +132,7 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 	}
 	sum := sha256.Sum256(raw)
 	issuance := probeIssuance{Nonce: ch.Nonce, Hash: hex.EncodeToString(sum[:]), IssuedAt: ch.IssuedAt,
-		Deadline: e.clock.Mono() + ch.ExpiresAt.Sub(now)}
+		Deadline: e.clock.Mono() + ch.ExpiresAt.Sub(now), Spent: true}
 	previous, exists, err := e.store.Meta(ctx, probeIssuanceKey)
 	if err != nil {
 		e.storageOK = false
@@ -152,14 +144,9 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 			e.storageOK = false
 			return nil, false
 		}
-		if old.Nonce == ch.Nonce {
-			if old.Hash != issuance.Hash || old.Spent || old.Cleared || old.Deadline <= e.clock.Mono() {
-				return nil, false
-			}
-			if old.Deadline < issuance.Deadline {
-				issuance.Deadline = old.Deadline
-			}
-		} else if !ch.IssuedAt.After(old.IssuedAt) {
+		// Even an older record without Spent may have reached the kernel
+		// before subsequent writes failed. Only a newer challenge may run.
+		if old.Nonce == ch.Nonce || !ch.IssuedAt.After(old.IssuedAt) {
 			return nil, false
 		}
 	}
@@ -236,22 +223,6 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 	return clear, true
 }
 
-// Spend the attempt before measuring, independently of the later removal
-// receipt. A crash or failed removal must never buy another measurement.
-func (e *Engine) spendProbe(ctx context.Context) bool {
-	p := e.probeCleanup
-	if p.issuance.Spent {
-		return true
-	}
-	spent := p.issuance
-	spent.Spent = true
-	if !e.saveProbeIssuance(ctx, spent) {
-		return false
-	}
-	p.issuance = spent
-	return true
-}
-
 const probeClearLimit = 5 * time.Second
 
 // Retrying a clear never reinstalls the exception or extends its timeout.
@@ -273,9 +244,8 @@ func (e *Engine) clearProbeException(ctx context.Context) bool {
 	}
 	cleanupCtx, cancel := context.WithDeadline(localContext(ctx), end)
 	defer cancel()
-	// Partial installs can reach cleanup without measuring. Always attempt
-	// removal, even when durable storage is unavailable.
-	e.spendProbe(cleanupCtx)
+	// A partial install can leave the grant live. Restore the bare baseline
+	// before any storage write can consume the reserved removal budget.
 	invalidateQuarantineBaseline(cleanupCtx)
 	bare := p.model
 	bare.Probe = nil
