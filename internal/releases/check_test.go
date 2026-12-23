@@ -59,11 +59,10 @@ func TestUPD02_CheckStorageSaysWhyItCannotReachTheOrigin(t *testing.T) {
 	stopped.Close()
 
 	release := make(chan struct{})
-	slow := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
+	slow := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		// Returning on request cancellation could send an implicit 200
+		// while CheckStorage is still closing the TLS connection.
+		<-release
 	}))
 	t.Cleanup(slow.Close)
 	t.Cleanup(func() { close(release) })
