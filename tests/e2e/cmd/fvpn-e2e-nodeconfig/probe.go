@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -63,102 +64,137 @@ func probeClient() error {
 	return json.NewEncoder(os.Stdout).Encode(map[string]int{"attempts": attempts, "successful_writes": writes, "write_errors": attempts - writes, "authenticated_udp_replies": success})
 }
 
-func probeWatch() error {
-	type evidence struct {
-		Complete            bool    `json:"complete"`
-		Samples             int     `json:"samples"`
-		GrantSamples        int     `json:"grant_samples"`
-		SourceElements      int     `json:"source_elements"`
-		DestinationElements int     `json:"destination_elements"`
-		MaxTimeoutSeconds   float64 `json:"max_timeout_seconds"`
-		Up                  uint64  `json:"probe_up_bytes"`
-		Down                uint64  `json:"probe_down_bytes"`
-		MemberBefore        uint64  `json:"member_bytes_before"`
-		MemberAfter         uint64  `json:"member_bytes_after"`
-		ElementsAfter       int     `json:"elements_after"`
+type probeWindow struct {
+	Complete            bool    `json:"complete"`
+	Samples             int     `json:"samples"`
+	GrantSamples        int     `json:"grant_samples"`
+	SourceElements      int     `json:"source_elements"`
+	DestinationElements int     `json:"destination_elements"`
+	MaxTimeoutSeconds   float64 `json:"max_timeout_seconds"`
+	Up                  uint64  `json:"probe_up_bytes"`
+	Down                uint64  `json:"probe_down_bytes"`
+	MemberBefore        uint64  `json:"member_bytes_before"`
+	MemberAfter         uint64  `json:"member_bytes_after"`
+	ElementsAfter       int     `json:"elements_after"`
+
+	initialUp, initialDown uint64
+	invalid                bool
+	members                map[string]uint64
+}
+
+// The lab issues one UDP socket without resolver DNS. Reconstruct the
+// expected baseline from that configuration, independent of the listing.
+func probeWatchModel() (enforce.Model, error) {
+	var cfg struct {
+		Datapath enforce.Datapath `json:"datapath"`
+		Host     []netip.Prefix   `json:"host_v4"`
+		Extra    []netip.Prefix   `json:"extra_denied_v4"`
+		Exempt   []netip.Prefix   `json:"test_exempt_v4"`
+		TestMode bool             `json:"test_mode"`
 	}
-	out := evidence{}
-	var initialUp, initialDown uint64
-	var invalid bool
+	raw, err := os.ReadFile("/etc/vpn-node/agent-run.json")
+	var probe enforce.ProbeException
+	if err != nil || json.Unmarshal(raw, &cfg) != nil || json.NewDecoder(os.Stdin).Decode(&probe) != nil || len(probe.Destinations) != 1 || probe.ResolverDNS {
+		return enforce.Model{}, fmt.Errorf("probe observer configuration unavailable")
+	}
+	m := enforce.Model{Datapath: cfg.Datapath, HostV4: cfg.Host, ExtraDeniedV4: cfg.Extra, Probe: &probe, Now: time.Now()}
+	if cfg.TestMode {
+		m.DeniedV4 = enforce.Without(enforce.SpecDeniedV4(), cfg.Exempt...)
+	}
+	// Verify the kernel ceiling here. assessProbe separately checks the
+	// measured original timeout against the shorter candidate challenge.
+	probe.ExpiresAt = m.Now.Add(enforce.ProbeMaxSeconds * time.Second)
+	return m, nil
+}
+
+// Retained endpoint counters start at the last sample before installation.
+// Bracket member accounting more tightly, from the first verified grant to
+// the first verified bare baseline, before serving can resume.
+func (w *probeWindow) observe(raw []byte, m enforce.Model) {
+	rs, err := enforce.ParseRuleset(raw)
+	if err != nil || !rs.Sets["allowed_v4"] {
+		return
+	}
+	w.Samples++
+	up, upOK := rs.Counters["probe_up"]
+	down, downOK := rs.Counters["probe_down"]
+	sources, dests := rs.Elements["probe_v4"], rs.Elements["probe_dst_v4"]
+	w.ElementsAfter = len(sources) + len(dests)
+	grant := rs.Sets["probe_v4"] || rs.Sets["probe_dst_v4"]
+	if w.Complete {
+		if grant {
+			w.invalid = true
+		}
+		return
+	}
+	if !grant && w.GrantSamples == 0 {
+		w.initialUp, w.initialDown = up.Bytes, down.Bytes
+		w.invalid = w.invalid || upOK != downOK
+		return
+	}
+	if !grant {
+		m.Probe = nil
+	}
+	if w.Samples == 1 || !upOK || !downOK || up.Bytes < w.initialUp+w.Up || down.Bytes < w.initialDown+w.Down || enforce.VerifyBaseline(raw, m) != nil {
+		w.invalid = true
+		return
+	}
+	w.Up, w.Down = up.Bytes-w.initialUp, down.Bytes-w.initialDown
+	members := make(map[string]uint64)
+	var total uint64
+	for name, c := range rs.Counters {
+		if strings.HasPrefix(name, "u_") || strings.HasPrefix(name, "d_") {
+			members[name] = c.Bytes
+			total += c.Bytes
+		}
+	}
+	if w.GrantSamples == 0 {
+		w.MemberBefore = total
+	} else {
+		if len(members) != len(w.members) {
+			w.invalid = true
+		}
+		for name, previous := range w.members {
+			if current, ok := members[name]; !ok || current < previous {
+				w.invalid = true
+			}
+		}
+	}
+	w.members = members
+	w.MemberAfter = total
+	if !grant {
+		w.Complete = !w.invalid
+		return
+	}
+	w.GrantSamples++
+	w.SourceElements, w.DestinationElements = len(sources), len(dests)
+	for _, key := range []string{"probe_v4", "probe_dst_v4"} {
+		for _, el := range rs.Elements[key] {
+			w.MaxTimeoutSeconds = max(w.MaxTimeoutSeconds, float64(el.Seconds))
+		}
+	}
+}
+
+func probeWatch() error {
+	model, err := probeWatchModel()
+	if err != nil {
+		return err
+	}
+	var out probeWindow
 	until := time.Now().Add(180 * time.Second)
 	for time.Now().Before(until) {
 		_, stopErr := os.Stat("/var/lib/vpn-node/e2e/probe-stop")
 		raw, err := exec.Command("nft", "-j", "list", "table", "inet", "fvpn").Output()
+		samples := out.Samples
 		if err == nil {
-			st, err := enforce.ParseState(raw)
-			if err == nil && st.Sets["allowed_v4"] {
-				out.Samples++
-				var member uint64
-				for name, c := range st.Counters {
-					if strings.HasPrefix(name, "u_") || strings.HasPrefix(name, "d_") {
-						member += c.Bytes
-					}
-				}
-				if out.Samples == 1 {
-					out.MemberBefore = member
-				}
-				out.MemberAfter = member
-				// An absent pair before the first install starts at zero.
-				// Existing counters survive a baseline replacement.
-				up, upOK := st.Counters["probe_up"]
-				down, downOK := st.Counters["probe_down"]
-				if out.Samples == 1 {
-					initialUp, initialDown = up.Bytes, down.Bytes
-				}
-				if upOK != downOK || up.Bytes < initialUp+out.Up || down.Bytes < initialDown+out.Down {
-					invalid = true
-				} else if !invalid {
-					out.Up, out.Down = up.Bytes-initialUp, down.Bytes-initialDown
-				}
-				var doc struct {
-					Items []struct {
-						Set struct {
-							Name string            `json:"name"`
-							Elem []json.RawMessage `json:"elem"`
-						} `json:"set"`
-					} `json:"nftables"`
-				}
-				_ = json.Unmarshal(raw, &doc)
-				sources, dests := 0, 0
-				for _, item := range doc.Items {
-					if item.Set.Name != "probe_v4" && item.Set.Name != "probe_dst_v4" {
-						continue
-					}
-					if item.Set.Name == "probe_v4" {
-						sources = len(item.Set.Elem)
-					} else {
-						dests = len(item.Set.Elem)
-					}
-					for _, elem := range item.Set.Elem {
-						var e struct {
-							Elem struct {
-								Timeout float64 `json:"timeout"`
-							} `json:"elem"`
-						}
-						_ = json.Unmarshal(elem, &e)
-						if e.Elem.Timeout > out.MaxTimeoutSeconds {
-							out.MaxTimeoutSeconds = e.Elem.Timeout
-						}
-					}
-				}
-				out.ElementsAfter = sources + dests
-				if sources > 0 && dests > 0 {
-					if !upOK || !downOK || out.Samples == 1 {
-						invalid = true
-					}
-					out.GrantSamples++
-					out.SourceElements = sources
-					out.DestinationElements = dests
-				}
-				if stopErr == nil {
-					out.Complete = !invalid && upOK && downOK
-				}
-			}
+			out.observe(raw, model)
 		}
 		if stopErr == nil {
-			break
+			out.Complete = out.Complete && !out.invalid && samples < out.Samples
+			return json.NewEncoder(os.Stdout).Encode(out)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	out.Complete = false
 	return json.NewEncoder(os.Stdout).Encode(out)
 }

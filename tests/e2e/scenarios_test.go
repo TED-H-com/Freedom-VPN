@@ -465,7 +465,7 @@ func (r *runner) member(ctx context.Context, admin *session) {
 	}, map[string]string{"Idempotency-Key": uuid.NewString()})
 	rec.Observations = append(rec.Observations, Observation{Name: "checkout", Detail: httpDetail(checkout, err)})
 	if r.usageReady {
-		result := r.countedFlowResult(ctx, recPathNote(&rec))
+		result := r.countedFlow(ctx, recPathNote(&rec))
 		r.flowCounted = result == flowPassed
 		if result == flowFailed {
 			rec.Status = StatusFail
@@ -574,7 +574,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	list, err := admin.call(ctx, "GET", r.lab.public+"/api/v1/admin/releases", nil, nil)
 	var page api.ReleaseList
 	if err != nil || list.Status != 200 || json.Unmarshal(list.Body, &page) != nil {
-		rec.Observations = append(rec.Observations, Observation{Name: "fleet", Detail: httpDetail(list, err)})
+		updaterBlocker(&rec, "fleet", "release list unavailable "+httpDetail(list, err))
 		r.record(rec)
 		return
 	}
@@ -585,6 +585,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	}, map[string]string{"Idempotency-Key": uuid.NewString()})
 	rec.Observations = append(rec.Observations, Observation{Name: "batch", Detail: httpDetail(batch, err)})
 	if err != nil || batch.Status != 202 {
+		recPathNote(&rec)("blocker", "Update batch was not accepted "+httpDetail(batch, err))
 		r.record(rec)
 		return
 	}
@@ -600,7 +601,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	})
 	rec.Observations = append(rec.Observations, Observation{Name: "desired_contains_release", Detail: boolText(seen)})
 	if !seen {
-		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: "no signed update instruction for this release within 90s; updater was not invoked"})
+		rec.Observations = append(rec.Observations, Observation{Name: "blocker", Detail: "no signed update instruction for this release within 90s; updater was not invoked"})
 		conn, err := r.lab.db(ctx)
 		if err == nil {
 			defer conn.Close(ctx)
@@ -623,13 +624,12 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		}
 	}()
 	var contradiction string
-	var watcherOK bool
-	issued := false
-	var stopProbeWatch func() bool
+	issuance := "unavailable"
+	var stopProbeWatch func(string) string
 	if !wantHash {
 		r.updateOwner = "w3-devstack-e2e: dedicated synthetic peer and narrow route setup"
 		if !r.prepareProbe(ctx, recPathNote(&rec)) {
-			recPathNote(&rec)("probe_gate", "dedicated peer/route setup failed")
+			recPathNote(&rec)("blocker", "dedicated peer/route setup failed")
 			r.record(rec)
 			return
 		}
@@ -643,9 +643,11 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		// One in-node process polls the short-lived challenge. Per-poll Docker
 		// exec missed it while the nft observer was also running.
 		watch := exec.CommandContext(ctx, "docker", "exec", "-i", r.lab.node, "fvpn-e2e-nodeconfig", "probe-issued")
-		body, err := json.Marshal(r.probePeer)
+		stopPath := filepath.Join(r.lab.state, "node", "var", "e2e", "probe-issued-stop")
+		_ = os.Remove(stopPath)
+		body, err := json.Marshal(map[string]any{"probe": r.probePeer, "release_id": releaseID, "node_id": r.nodeID, "incarnation_id": r.incID, "since": time.Now().UTC()})
 		if err != nil {
-			recPathNote(&rec)("probe_gate", "configured probe could not be sent to the node watcher")
+			recPathNote(&rec)("blocker", "configured probe could not be sent to the node watcher")
 			r.record(rec)
 			return
 		}
@@ -653,21 +655,23 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		var issuedOut bytes.Buffer
 		watch.Stdout = &issuedOut
 		if err = watch.Start(); err != nil {
-			recPathNote(&rec)("probe_gate", "challenge watcher did not start")
+			recPathNote(&rec)("blocker", "challenge watcher did not start")
 			r.record(rec)
 			return
 		}
-		stopProbeWatch = func() bool {
-			_ = os.WriteFile(filepath.Join(r.lab.state, "node", "var", "e2e", "probe-issued-stop"), []byte("1\n"), 0o644)
+		stopProbeWatch = func(txn string) string {
+			writeErr := os.WriteFile(stopPath, []byte(txn+"\n"), 0o600)
 			watchErr := watch.Wait()
+			_ = os.Remove(stopPath)
 			value := strings.TrimSpace(issuedOut.String())
-			watcherOK = watchErr == nil && (value == "true" || value == "false")
-			_ = os.Remove(filepath.Join(r.lab.state, "node", "var", "e2e", "probe-issued-stop"))
-			return watcherOK && value == "true"
+			if writeErr != nil || watchErr != nil || (value != "present" && value != "absent") {
+				return "unavailable"
+			}
+			return value
 		}
 		defer func() {
 			if stopProbeWatch != nil {
-				stopProbeWatch()
+				stopProbeWatch("")
 			}
 		}()
 	}
@@ -676,7 +680,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	// The real updater owns stop/start after it verifies that checkpoint.
 	_ = os.Remove(filepath.Join(r.lab.state, "node", "var", "e2e", "updater-result.json"))
 	if err := r.writeUpdaterConfig(); err != nil {
-		rec.Observations = append(rec.Observations, Observation{Name: "updater_config", Detail: "write failed"})
+		updaterBlocker(&rec, "updater_config", "write failed")
 		r.record(rec)
 		return
 	}
@@ -690,7 +694,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		return r.lab.fileNonEmpty(r.lab.node, "/var/lib/vpn-node/e2e/updater-result.json")
 	})
 	if !finished {
-		rec.Observations = append(rec.Observations, Observation{Name: "updater", Detail: "timed out"})
+		updaterBlocker(&rec, "updater", "timed out")
 		r.record(rec)
 		return
 	}
@@ -733,12 +737,13 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	}
 	if finishProbe != nil {
 		if stopProbeWatch != nil {
-			issued = stopProbeWatch()
+			issuance = stopProbeWatch(journal.TxnID)
 			stopProbeWatch = nil
 		}
-		probeOK = finishProbe() && outLogErr == nil && probeOmissions == 0 && issued
-		if watcherOK {
-			recPathNote(&rec)("configured_probe_issued", boolText(issued))
+		probeOK = finishProbe() && outLogErr == nil && probeOmissions == 0 && issuance == "present"
+		recPathNote(&rec)("candidate_probe_observation", issuance)
+		if issuance != "unavailable" {
+			recPathNote(&rec)("configured_probe_issued", boolText(issuance == "present"))
 		} else {
 			recPathNote(&rec)("blocker", "Challenge watcher unavailable")
 		}
@@ -751,14 +756,16 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 	case !wantHash && words["locally_succeeded"] && contradiction != "":
 		rec.Status = StatusFail
 		recPathNote(&rec)("error", "Local success contradicts the observed probe. "+contradiction)
-	case !wantHash && words["locally_succeeded"] && watcherOK && !issued:
+	case !wantHash && words["locally_succeeded"] && issuance == "absent":
 		rec.Status = StatusFail
 		recPathNote(&rec)("error", "Terminal success without the configured probe in a fresh challenge")
 	case !wantHash && !probeOK:
 		if contradiction != "" {
-			recPathNote(&rec)("probe_gate", contradiction)
-		} else {
-			recPathNote(&rec)("probe_gate", "Candidate result lacks complete challenge and traversal evidence for §13.9")
+			recPathNote(&rec)("blocker", contradiction)
+		} else if !words["locally_succeeded"] {
+			recPathNote(&rec)("blocker", updaterBlockedNote(journal))
+		} else if outLogErr != nil || probeOmissions > 0 {
+			recPathNote(&rec)("blocker", "Updater log unavailable or recorded a probe omission")
 		}
 	case wantHash && words["locally_succeeded"]:
 		rec.Status = StatusFail
@@ -770,7 +777,7 @@ func (r *runner) oneUpdate(ctx context.Context, id, title string, spec []string,
 		rec.Status = StatusPass
 		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: "tampered bytes were rejected"})
 	default:
-		rec.Observations = append(rec.Observations, Observation{Name: "note", Detail: updaterBlockedNote(journal)})
+		rec.Observations = append(rec.Observations, Observation{Name: "blocker", Detail: updaterBlockedNote(journal)})
 	}
 	r.record(rec)
 }
@@ -781,7 +788,7 @@ func (r *runner) controlStop(ctx context.Context) {
 	defer cancelReady()
 	result := admissionLost
 	if r.flowCounted {
-		result = r.countedFlowResult(ready, recPathNote(&rec))
+		result = r.countedFlow(ready, recPathNote(&rec))
 	}
 	if result != flowPassed {
 		if result == flowFailed {
@@ -1121,6 +1128,7 @@ func pickAutoGroup(groups []nbGroup) string {
 }
 
 type journalView struct {
+	TxnID       string
 	Stage       string
 	Text        string
 	Health      string
@@ -1151,7 +1159,7 @@ func (r *runner) readJournal(releaseID string) journalView {
 	}
 	defer db.Close()
 	var stage, code, errorStage, detail, health string
-	err = db.QueryRowContext(ctx, `SELECT stage, COALESCE(error_code,''), COALESCE(error_stage,''), COALESCE(error_detail,''), COALESCE(health_json,'') FROM txns WHERE release_id = ? ORDER BY updated_at DESC LIMIT 1`, releaseID).Scan(&stage, &code, &errorStage, &detail, &health)
+	err = db.QueryRowContext(ctx, `SELECT txn_id, stage, COALESCE(error_code,''), COALESCE(error_stage,''), COALESCE(error_detail,''), COALESCE(health_json,'') FROM txns WHERE release_id = ? ORDER BY updated_at DESC LIMIT 1`, releaseID).Scan(&view.TxnID, &stage, &code, &errorStage, &detail, &health)
 	if err != nil {
 		return view
 	}
@@ -1162,7 +1170,7 @@ func (r *runner) readJournal(releaseID string) journalView {
 	fmtLine := func(s string) { b.WriteString(s); b.WriteByte('\n') }
 	fmtLine("stage=" + stage + " error_code=" + code + " error_stage=" + errorStage + " error_detail=" + detail)
 	fmtLine("health_json " + health)
-	rows, err := db.QueryContext(ctx, `SELECT e.seq, e.stage, COALESCE(e.detail,'') FROM txn_events e JOIN txns t ON t.txn_id = e.txn_id WHERE t.release_id = ? ORDER BY e.seq`, releaseID)
+	rows, err := db.QueryContext(ctx, `SELECT e.seq, e.stage, COALESCE(e.detail,'') FROM txn_events e WHERE e.txn_id = ? ORDER BY e.seq`, view.TxnID)
 	if err == nil {
 		for rows.Next() {
 			var seq int

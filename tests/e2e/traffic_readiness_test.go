@@ -22,7 +22,7 @@ func TestAT29_ClosedRecoveryIsNotAdmission(t *testing.T) {
 		}
 		return raw
 	}
-	closed, open := load("before"), load("after")
+	closed, open, guarded := load("before"), load("after"), load("guarded")
 	device := uuid.MustParse("00000000-0000-7000-8000-000000000042")
 	source := netip.MustParseAddr("100.64.0.42")
 	now := time.Unix(0, 1797941815156085311)
@@ -35,6 +35,7 @@ func TestAT29_ClosedRecoveryIsNotAdmission(t *testing.T) {
 		raw, heartbeat []byte
 	}{
 		{"closed", closed, beat(102, 0)},
+		{"guarded", guarded, fresh},
 		{"unreadable", nil, fresh},
 		{"stale", open, beat(104, time.Minute)},
 		{"future", open, beat(104, -time.Second)},
@@ -70,30 +71,33 @@ func TestAT29_ClosedRecoveryIsNotAdmission(t *testing.T) {
 	}
 	for _, expected := range []flowOutcome{admissionLost, flowFailed, flowPassed} {
 		ctx, cancel := context.WithCancel(t.Context())
+		// The real final check sees the guard installed after preparation.
+		// The single request can run only on the second released snapshot.
 		polls, prepared, sent, faults := 0, 0, 0, 0
+		snapshots := [][]byte{closed, guarded, open, guarded, open, open}
 		got := pollAdmission(ctx, 0, func(context.Context) (admission, bool) {
-			polls++
-			if polls > 4 {
+			if polls == len(snapshots) {
 				cancel()
+				return admission{}, false
 			}
-			if polls == 1 || polls == 3 || expected == admissionLost {
-				return deviceAdmission(closed, beat(102, 0), device, source, now)
+			raw := snapshots[polls]
+			polls++
+			if expected == admissionLost {
+				raw = guarded
 			}
-			return deviceAdmission(open, fresh, device, source, now)
-		}, func(a admission) flowOutcome {
+			return deviceAdmission(raw, fresh, device, source, now)
+		}, nil, func(admission) preparedFlow {
 			prepared++
-			if polls == 1 || polls == 3 {
+			if polls != 3 && polls != 5 {
 				t.Fatal("prepared during recovery")
 			}
-			check := admitted
-			if prepared == 1 {
-				check.generation++
-			}
-			if !a.samePolicy(check) {
-				return admissionLost
-			}
-			sent++
-			return expected
+			return preparedFlow{send: func(admission) bool {
+				if polls != 6 || prepared != 2 {
+					t.Fatal("request before release and final admission check")
+				}
+				sent++
+				return expected == flowPassed
+			}}
 		})
 		cancel()
 		if got == flowPassed && readyForControlStop(admitted, advanced, true, true) {
@@ -102,5 +106,135 @@ func TestAT29_ClosedRecoveryIsNotAdmission(t *testing.T) {
 		if got != expected || sent > 1 || (sent == 0) != (expected == admissionLost) || (faults == 1) != (expected == flowPassed) {
 			t.Fatalf("want %v got %v sends %d faults %d", expected, got, sent, faults)
 		}
+	}
+}
+
+func TestAT29_FetchPreparationOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name                                                           string
+		lost, paused, selectionFailure, prepareFailure, requestFailure bool
+		want                                                           Status
+	}{
+		{name: "lost during selection", lost: true, selectionFailure: true, want: StatusPass},
+		{name: "stable selection failure", selectionFailure: true, want: StatusFail},
+		{name: "lost during origin setup", lost: true, prepareFailure: true, want: StatusPass},
+		{name: "stable origin failure", prepareFailure: true, want: StatusFail},
+		{name: "paused client loses admission", lost: true, paused: true, want: StatusPass},
+		{name: "paused client request fails", paused: true, requestFailure: true, want: StatusFail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, selections, prepared, sent, discarded := 0, 0, 0, 0, 0
+			selectExit := func() bool { selections++; return !tc.selectionFailure || selections > 1 }
+			if tc.paused {
+				selectExit = nil
+			}
+			read := func(context.Context) (admission, bool) {
+				reads++
+				if reads > 4 {
+					t.Fatal("retried a stable failure")
+				}
+				gen := uint64(1)
+				if tc.lost && reads > 1 {
+					gen++
+				}
+				return admission{generation: gen}, true
+			}
+			outcome := pollAdmission(t.Context(), 0, read, selectExit, func(admission) preparedFlow {
+				prepared++
+				if tc.prepareFailure && prepared == 1 {
+					return preparedFlow{}
+				}
+				return preparedFlow{send: func(a admission) bool { sent++; return !tc.requestFailure }, finish: func(used bool) {
+					if !used {
+						discarded++
+					}
+				}}
+			})
+			wantSends := 1
+			if !tc.lost && (tc.selectionFailure || tc.prepareFailure) {
+				wantSends = 0
+			}
+			if outcome.status() != tc.want || sent != wantSends || (tc.paused && selections != 0) || (tc.paused && tc.lost && discarded != 1) {
+				t.Fatalf("outcome %v sends %d selections %d discarded %d", outcome.status(), sent, selections, discarded)
+			}
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if pollAdmission(ctx, 0, nil, nil, nil).status() != StatusBlocked {
+		t.Fatal("missing admission became a failed request")
+	}
+}
+
+func TestAT29_LateAdmissionCollectsEvidenceBeforeCaptures(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reads := 0
+	read := func(context.Context) (admission, bool) {
+		reads++
+		return admission{generation: 1, upload: uint64(reads)}, true
+	}
+	finished, originRead, snatRead := false, false, false
+	evidence := fetchEvidence{
+		bytes: func(ctx context.Context) (uint64, bool) { return 3, ctx.Err() == nil },
+		origin: func(ctx context.Context, method, id string) (string, error) {
+			originRead = method == "GET" && id == "test" && ctx.Err() == nil
+			return `{"probe_id":"test","requests":1,"source_address":"192.0.2.1"}`, ctx.Err()
+		},
+		snat: func(ctx context.Context) string {
+			snatRead = ctx.Err() == nil
+			return "192.0.2.1"
+		},
+	}
+	got := pollAdmission(ctx, 0, read, nil, func(admission) preparedFlow {
+		return preparedFlow{send: func(current admission) bool {
+			if current.upload != 2 || ctx.Err() != nil {
+				t.Fatal("missing final byte sample or expired evidence context")
+			}
+			return evidence.confirm(ctx, "test", current.upload+current.download, func(string, string) {})
+		}, finish: func(sent bool) {
+			if !sent || !originRead || !snatRead {
+				t.Fatal("waiting for captures before required evidence")
+			}
+			cancel() // capture wait exhausts the enclosing budget
+			finished = true
+		}}
+	})
+	if !finished || got != flowPassed {
+		t.Fatal("diagnostic delay changed a measured result")
+	}
+}
+
+func TestAT29_StartupCleanupOutlivesReadiness(t *testing.T) {
+	for _, stage := range []string{"key", "detached", "ready"} {
+		t.Run(stage, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			key, running, stops := false, false, 0
+			err := startEstablished(ctx, func() error {
+				key = true
+				running = stage != "key"
+				if stage == "ready" {
+					return nil
+				}
+				cancel()
+				return ctx.Err()
+			}, func(cleanup context.Context) error {
+				stops++
+				deadline, ok := cleanup.Deadline()
+				if !ok || time.Until(deadline) > 10*time.Second || cleanup.Err() != nil {
+					t.Fatal("cleanup inherited cancellation or lost its bound")
+				}
+				key, running = false, false
+				return nil
+			})
+			if stage == "ready" {
+				if err != nil || stops != 0 || !key || !running {
+					t.Fatal("caller did not retain ownership")
+				}
+			} else if err == nil || stops != 1 || key || running {
+				t.Fatal("leaked partial startup")
+			}
+		})
 	}
 }

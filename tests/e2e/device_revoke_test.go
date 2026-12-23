@@ -51,9 +51,19 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 	wait, cancel := context.WithTimeout(ctx, 90*time.Second)
 	bound := waitUntil(wait, time.Second, func() bool { _, ok := readProjectedBinding(r.desiredRaw(), peer.DeviceID); return ok })
 	cancel()
-	if !bound || !second.countedFlow(ctx, label("revoked_before")) || !r.countedFlow(ctx, label("sibling_before")) {
-		note("gate", "two counted flows not established")
+	if !bound {
+		note("blocker", "Revoked device binding not projected")
 		return
+	}
+	for _, client := range []struct {
+		runner *runner
+		label  string
+	}{{&second, "revoked_before"}, {r, "sibling_before"}} {
+		if result := client.runner.countedFlow(ctx, label(client.label)); result != flowPassed {
+			rec.Status = result.status()
+			note("gate", client.label+" counted flow "+string(rec.Status))
+			return
+		}
 	}
 	revokedAddr, _ := r.lab.docker(container, "ip", "-o", "-4", "addr", "show", "fvnb0")
 	revokedSource := overlayIPv4(revokedAddr)
@@ -75,9 +85,10 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 		}
 	}()
 	note("client_control_paused", "SIGSTOP of native NetBird service only; kernel WireGuard/routes remain; exit agent continues")
-	pausedFlow := second.tracedFetch(ctx, label("paused_before"))
-	note("paused_client_counted", boolText(pausedFlow))
-	if !pausedFlow {
+	pausedFlow := second.tracedFetch(ctx, label("paused_before"), nil)
+	note("paused_client_counted", boolText(pausedFlow == flowPassed))
+	if pausedFlow != flowPassed {
+		rec.Status = pausedFlow.status()
 		note("gate", "paused native service cannot retain positive transport; missing stale-client kernel path, owner w3-devstack-e2e")
 		return
 	}
@@ -214,13 +225,13 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 	revokedProof, admittedProof, injectOK := r.proveRevokedIngress(ctx, note, revokedSource, peer.DeviceID)
 	note("revoked_inject_ok", boolText(revokedProof))
 	note("admitted_inject_ok", boolText(admittedProof))
-	siblingOK := r.countedFlow(ctx, label("sibling_after"))
+	sibling := r.countedFlow(ctx, label("sibling_after"))
 	note("member_accept_after", itoa(r.lab.forwardChain().MemberAccept))
-	note("sibling_counted", boolText(siblingOK))
+	note("sibling_counted", boolText(sibling == flowPassed))
 	// Reuse the freed slot through another real native login, never projection
 	// repair. This also exercises serving apply after conntrack withdrawal.
 	replacement, replaceErr := s.StartNativePeer(ctx, "replacement")
-	replacementOK := false
+	replacementFlow := flowFailed
 	if replaceErr == nil {
 		p, e := s.JoinNativeMember(ctx, member, "e2e-member", replacement, replacement)
 		if e == nil {
@@ -229,14 +240,14 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 			replaced.lab = &otherLab
 			replaced.lab.member = replacement
 			replaced.usageDevice = p.DeviceID
-			replacementOK = replaced.countedFlow(ctx, label("replacement"))
+			replacementFlow = replaced.countedFlow(ctx, label("replacement"))
 		} else {
 			note("replacement_error", e.Error())
 		}
 	} else {
 		note("replacement_error", replaceErr.Error())
 	}
-	note("replacement_counted", boolText(replacementOK))
+	note("replacement_counted", boolText(replacementFlow == flowPassed))
 	pidAfter, _ := r.lab.docker(r.lab.node, "cat", "/var/lib/vpn-node/e2e/agent.pid")
 	same := bytes.Equal(pid, pidAfter)
 	note("same_agent_pid", boolText(same))
@@ -247,7 +258,12 @@ func (r *runner) deviceRevoke(ctx context.Context) {
 		rec.Status = StatusFail
 		return
 	}
-	if revokedProof && admittedProof && siblingOK && same && replacementOK {
+	if revokedProof && admittedProof && same && sibling != flowFailed && replacementFlow != flowFailed {
+		if sibling == admissionLost || replacementFlow == admissionLost {
+			rec.Status = StatusBlocked
+			note("blocker", "Device admission missing for sibling or replacement after revocation")
+			return
+		}
 		rec.Status = StatusPass
 		return
 	}

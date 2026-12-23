@@ -106,28 +106,33 @@ func (s *Stack) StartEstablishedTransports(ctx context.Context, device uuid.UUID
 	if err != nil {
 		return EstablishedTransports{}, err
 	}
-	if err = writeContainerFile(ctx, s.lab.member, memberSessionKey, "600", []byte(secret+"\n")); err != nil {
-		return EstablishedTransports{}, err
-	}
-	secret = ""
 	out := EstablishedTransports{Device: device, TCP: s.lab.originIP + ":9446", UDP: s.lab.originIP + ":9445"}
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-d", s.lab.member, memberSessionBin,
-		"-tcp", out.TCP, "-udp", out.UDP, "-device", device.String(),
-		"-key-file", memberSessionKey, "-pid-file", memberSessionPID, "-status-file", memberSessionStatus)
-	if raw, err := cmd.CombinedOutput(); err != nil {
-		_ = s.StopEstablishedTransports(ctx)
-		return EstablishedTransports{}, fmt.Errorf("member session start: %s", clipText(string(raw), 200))
-	}
-	wait, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	alive := waitUntil(wait, 200*time.Millisecond, func() bool {
-		status, err := s.EstablishedStatus(wait)
-		return err == nil && status.Running && status.TCPEchoes > 0 && status.UDPReplies > 0
-	})
-	if !alive {
-		status, _ := exec.CommandContext(ctx, "docker", "exec", s.lab.member, "cat", memberSessionStatus).CombinedOutput()
-		_ = s.StopEstablishedTransports(ctx)
-		return EstablishedTransports{}, fmt.Errorf("member session exited: %s", memberStartupDiagnostic(status))
+	err = startEstablished(ctx, func() error {
+		if err := writeContainerFile(ctx, s.lab.member, memberSessionKey, "600", []byte(secret+"\n")); err != nil {
+			return err
+		}
+		secret = ""
+
+		cmd := exec.CommandContext(ctx, "docker", "exec", "-d", s.lab.member, memberSessionBin,
+			"-tcp", out.TCP, "-udp", out.UDP, "-device", device.String(),
+			"-key-file", memberSessionKey, "-pid-file", memberSessionPID, "-status-file", memberSessionStatus)
+		if raw, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("member session start: %s", clipText(string(raw), 200))
+		}
+		wait, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		alive := waitUntil(wait, 200*time.Millisecond, func() bool {
+			status, err := s.EstablishedStatus(wait)
+			return err == nil && status.Running && status.TCPEchoes > 0 && status.UDPReplies > 0
+		})
+		if !alive {
+			status, _ := exec.CommandContext(ctx, "docker", "exec", s.lab.member, "cat", memberSessionStatus).CombinedOutput()
+			return fmt.Errorf("member session exited: %s", memberStartupDiagnostic(status))
+		}
+		return nil
+	}, s.StopEstablishedTransports)
+	if err != nil {
+		return EstablishedTransports{}, err
 	}
 	return out, nil
 }

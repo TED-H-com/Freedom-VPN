@@ -241,7 +241,7 @@ func (x *isolationRun) proof(r *runner) iso.Positive {
 		if k == "admission_bytes_after" {
 			p.After = v
 		}
-	})
+	}) == flowPassed
 	if p.Valid() {
 		x.noteFirstCounted(p)
 	}

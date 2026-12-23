@@ -16,8 +16,8 @@ import (
 
 // countedFlow proves admission on this node, not merely an HTTP response on
 // another route. The member has no connection to the origin bridge.
-func (r *runner) countedFlow(ctx context.Context, note func(string, string)) bool {
-	return r.countedFlowResult(ctx, note) == flowPassed
+func (r *runner) countedFlow(ctx context.Context, note func(string, string)) flowOutcome {
+	return r.tracedFetch(ctx, note, r.selectExit)
 }
 
 func (r *runner) readAdmission(ctx context.Context) (admission, bool) {
@@ -37,28 +37,28 @@ func (r *runner) readAdmission(ctx context.Context) (admission, bool) {
 	return deviceAdmission(raw, beat, r.usageDevice, source, time.Now())
 }
 
-func (r *runner) countedFlowResult(ctx context.Context, note func(string, string)) flowOutcome {
+func (r *runner) tracedFetch(ctx context.Context, note func(string, string), selectExit func(context.Context, func(string, string)) bool) flowOutcome {
 	r.trafficOwner = "w2-agent-core: no stable device admission with a current serving heartbeat"
+	ready, stopReady := context.WithTimeout(ctx, 90*time.Second)
+	defer stopReady()
 	defer func() {
-		heartbeat, _ := r.lab.dockerContext(ctx, r.lab.node, "cat", "/run/vpn-node/heartbeat")
+		heartbeat, _ := r.lab.dockerContext(ready, r.lab.node, "cat", "/run/vpn-node/heartbeat")
 		note("heartbeat", strings.TrimSpace(string(heartbeat)))
 	}()
 	pollStarted := time.Now()
 	note("admission_poll_started_at", pollStarted.UTC().Format(time.RFC3339Nano))
-	ready, stopReady := context.WithTimeout(ctx, 90*time.Second)
-	defer stopReady()
-	selected := false
-	result := pollAdmission(ready, time.Second, r.readAdmission, func(a admission) flowOutcome {
-		if !selected {
-			if !r.selectExit(ready, note) {
-				r.trafficOwner = "w3-devstack-e2e: native client exit selection failed"
-				note("blocker", r.trafficOwner)
-				return flowFailed
-			}
-			selected = true
-		}
-		return r.traceAdmitted(ready, note, a)
+	var selectOnce func() bool
+	selectionFailed := false
+	if selectExit != nil {
+		selectOnce = func() bool { selectionFailed = !selectExit(ready, note); return !selectionFailed }
+	}
+	result := pollAdmission(ready, time.Second, r.readAdmission, selectOnce, func(a admission) preparedFlow {
+		return r.prepareFetch(ready, note, a)
 	})
+	if selectionFailed && result == flowFailed {
+		r.trafficOwner = "w3-devstack-e2e: native client exit selection failed under stable admission"
+		note("error", r.trafficOwner)
+	}
 	note("admission_poll_elapsed", time.Since(pollStarted).String())
 	note("admission_poll_found", boolText(result != admissionLost))
 	if result == admissionLost {

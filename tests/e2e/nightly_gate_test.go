@@ -383,8 +383,8 @@ func TestD144_FailedRowNamesTheStepFromItsRecord(t *testing.T) {
 	if len(rep.UnexpectedBlocked) != 1 || rep.UnexpectedBlocked[0].Detail != "probe_error: connection refused" {
 		t.Fatalf("unexpected blocked metrics row = %+v", rep.UnexpectedBlocked)
 	}
-	// A listed blocked row keeps the job green and is reported as it was.
-	if len(rep.ExpectedBlocked) != 1 || rep.ExpectedBlocked[0].Detail != "" {
+	// A listed blocker remains expected and carries its measured cause.
+	if len(rep.ExpectedBlocked) != 1 || rep.ExpectedBlocked[0].Detail != "blocker: no IPv6 underlay" {
 		t.Fatalf("expected blocked member-ipv6 row = %+v", rep.ExpectedBlocked)
 	}
 	md := rep.Markdown()
@@ -489,5 +489,41 @@ func TestD144_BlockedRowShowsBlockerInsteadOfPlaceholder(t *testing.T) {
 	if err == nil || rep.OK || len(rep.UnexpectedBlocked) != 1 || rep.UnexpectedBlocked[0].Detail != "blocker: probe window unavailable" ||
 		!strings.Contains(rep.Markdown(), "| `update-good` | **blocked** | blocker: probe window unavailable |") {
 		t.Fatalf("unexpected gate result %v %s", err, rep.Markdown())
+	}
+}
+
+func TestD144_ExpectedBlockerAndUpdaterFailures(t *testing.T) {
+	list, err := DefaultNightlyExpectedBlockedList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ id, name, why, want string }{
+		{"member-ipv6", "blocker", "Native IPv6 disabled", "blocker: Native IPv6 disabled"},
+		{"update-good", "updater_config", "write failed", "blocker: updater_config write failed"},
+		{"update-bad", "updater", "timed out", "blocker: updater timed out"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			dir := t.TempDir()
+			rec := Record{ID: tc.id, Status: StatusBlocked, Observations: []Observation{{Name: "owner", Detail: "generic owner"}}}
+			if tc.name == "blocker" {
+				rec.Observations = append(rec.Observations, Observation{Name: tc.name, Detail: tc.why})
+			} else {
+				updaterBlocker(&rec, tc.name, tc.why)
+			}
+			recordBlocker(&rec)
+			if err := Write(dir, rec); err != nil {
+				t.Fatal(err)
+			}
+			summary := writeSummaryFixture(t, dir, []SummaryRow{{ID: tc.id, Status: StatusBlocked}})
+			rep, err := EvaluateNightlyGate(summary, list, NightlyGateOptions{})
+			rows := rep.UnexpectedBlocked
+			listed := tc.id == "member-ipv6"
+			if listed {
+				rows = rep.ExpectedBlocked
+			}
+			if (err == nil) != listed || rep.OK != listed || len(rows) != 1 || rows[0].Detail != tc.want || !strings.Contains(rep.Markdown(), tc.want) {
+				t.Fatalf("gate error %v, rows %+v", err, rows)
+			}
+		})
 	}
 }

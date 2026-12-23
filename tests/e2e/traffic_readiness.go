@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -32,6 +33,11 @@ func deviceAdmission(raw, heartbeat []byte, device uuid.UUID, source netip.Addr,
 		return admission{}, false
 	}
 	rs, err := enforce.ParseRuleset(raw)
+	// A same-generation reapply installs all the accepts behind an
+	// earlier-priority drop chain until its deadline check succeeds.
+	if _, guarded := rs.Chains["fv_deadline_guard"]; guarded {
+		return admission{}, false
+	}
 	fwd := rs.Chains["forward"]
 	if err != nil || fwd.Hook != "forward" || fwd.Policy != "drop" || rs.Tainted["allowed_v4"] || !slices.Contains(rs.SetFlags["allowed_v4"], "timeout") {
 		return admission{}, false
@@ -140,12 +146,70 @@ const (
 	flowPassed
 )
 
+func (outcome flowOutcome) status() Status {
+	switch outcome {
+	case flowPassed:
+		return StatusPass
+	case admissionLost:
+		return StatusBlocked
+	default:
+		return StatusFail
+	}
+}
+
+type preparedFlow struct {
+	// A nil send means preparation failed. Recheck policy before deciding
+	// whether that failure was under stable admission.
+	send   func(admission) bool
+	finish func(sent bool)
+}
+
+// Read the required evidence as part of the request. Diagnostic captures
+// may take the rest of the readiness budget after this returns.
+type fetchEvidence struct {
+	bytes  func(context.Context) (uint64, bool)
+	origin func(context.Context, string, string) (string, error)
+	snat   func(context.Context) string
+}
+
+func (f fetchEvidence) confirm(ctx context.Context, id string, before uint64, note func(string, string)) bool {
+	after, ok := f.bytes(ctx)
+	origin, err := f.origin(ctx, "GET", id)
+	snat := f.snat(ctx)
+	note("origin_arrival", origin)
+	note("admission_bytes_before", strconv.FormatUint(before, 10))
+	note("admission_bytes_after", strconv.FormatUint(after, 10))
+	var arrival struct {
+		ID       string `json:"probe_id"`
+		Requests int    `json:"requests"`
+		Source   string `json:"source_address"`
+	}
+	return ok && after > before && err == nil && json.Unmarshal([]byte(origin), &arrival) == nil &&
+		arrival.ID == id && arrival.Requests > 0 && snat != "" && arrival.Source == snat
+}
+
 // Only a lost precondition can restart preparation. Never retry a sent request.
-func pollAdmission(ctx context.Context, interval time.Duration, read func(context.Context) (admission, bool), attempt func(admission) flowOutcome) flowOutcome {
+func pollAdmission(ctx context.Context, interval time.Duration, read func(context.Context) (admission, bool), selectExit func() bool, prepare func(admission) preparedFlow) flowOutcome {
 	for ctx.Err() == nil {
 		if a, ok := read(ctx); ok && ctx.Err() == nil {
-			if result := attempt(a); result != admissionLost {
-				return result
+			var flow preparedFlow
+			// Paused clients already have their exit. Never try to select it.
+			if selectExit == nil || selectExit() {
+				selectExit = nil
+				flow = prepare(a)
+			}
+			current, ok := read(ctx)
+			if ok && a.samePolicy(current) && ctx.Err() == nil {
+				if flow.finish != nil {
+					defer flow.finish(true)
+				}
+				if flow.send != nil && flow.send(current) {
+					return flowPassed
+				}
+				return flowFailed
+			}
+			if flow.finish != nil {
+				flow.finish(false)
 			}
 		}
 		select {
@@ -163,4 +227,17 @@ func readyForControlStop(first, last admission, tcpLive, udpLive bool) bool {
 
 func cutoffObserved(present bool, policy string, accepts int) bool {
 	return present && policy == "drop" && accepts == 0
+}
+
+// Register cleanup before the key write or detached exec can partially
+// succeed. Only a successful startup transfers ownership to the caller.
+func startEstablished(ctx context.Context, start func() error, stop func(context.Context) error) (err error) {
+	defer func() {
+		if err != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			err = errors.Join(err, stop(cleanup))
+		}
+	}()
+	return start()
 }

@@ -145,8 +145,12 @@ func (r *probeFixture) startProbeCapture(ctx context.Context, note func(string, 
 		note("blocker", "Probe instrumentation could not be initialized")
 		return false
 	}
+	configured, err := json.Marshal(r.probePeer)
+	if err != nil {
+		return unavailable
+	}
 	id := uuid.NewString()
-	_, err := r.originProbe(ctx, "PUT", id)
+	_, err = r.originProbe(ctx, "PUT", id)
 	if err != nil {
 		return unavailable
 	}
@@ -162,7 +166,8 @@ func (r *probeFixture) startProbeCapture(ctx context.Context, note func(string, 
 	var peerOut, watchOut bytes.Buffer
 	peer := exec.CommandContext(ctx, "docker", "exec", container, "fvpn-e2e-nodeconfig", "probe-client", id)
 	peer.Stdout = &peerOut
-	watch := exec.CommandContext(ctx, "docker", "exec", r.lab.node, "fvpn-e2e-nodeconfig", "probe-watch")
+	watch := exec.CommandContext(ctx, "docker", "exec", "-i", r.lab.node, "fvpn-e2e-nodeconfig", "probe-watch")
+	watch.Stdin = bytes.NewReader(configured)
 	watch.Stdout = &watchOut
 	pe := peer.Start()
 	we := watch.Start()

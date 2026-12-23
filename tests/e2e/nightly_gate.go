@@ -476,7 +476,7 @@ func EvaluateNightlyGate(summaryPath string, list NightlyExpectedBlockedList, op
 					ID:              row.ID,
 					Spec:            row.Spec,
 					Status:          row.Status,
-					Detail:          row.Detail,
+					Detail:          detailOf(row),
 					Owner:           entry.Owner,
 					Reason:          entry.Reason,
 					EstablishedFrom: entry.EstablishedFrom,
