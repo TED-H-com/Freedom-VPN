@@ -1,0 +1,115 @@
+{
+  "source_commit": "5ea308e6ef42780d9dc530e3640f0a2881b1e613",
+  "merged_prs": [
+    715,
+    714,
+    716,
+    717,
+    718,
+    719,
+    720,
+    721,
+    722,
+    723,
+    725,
+    724
+  ],
+  "prs": [
+    {
+      "number": 715,
+      "title": "Handover cut 110: record #700 to #713 and the admin session id",
+      "merge_commit": "b35075e20938e18524eb72c74607061ee0b36ec9",
+      "pre_merge_head": "39fb9c3c7a7a59a4faf84e5c72406c892fb3ff60",
+      "merged_at": "2026-12-18T16:42:39Z",
+      "roadmap_commit": "b35075e20938e18524eb72c74607061ee0b36ec9"
+    },
+    {
+      "number": 714,
+      "title": "A new DNS profile takes the operator's own code, names and blocked answer settings",
+      "merge_commit": "2f79b362f1f12652f3498824918416736ca70af7",
+      "pre_merge_head": "0a6d3222e868beb548aafd5bb8ed7b66853b3ec3",
+      "merged_at": "2026-12-18T17:04:06Z",
+      "roadmap_commit": "2f79b362f1f12652f3498824918416736ca70af7"
+    },
+    {
+      "number": 716,
+      "title": "The DNS page works on a fresh install with no rule set or profile yet",
+      "merge_commit": "6b1805d28982f82f336f6bed70b02c20a21edfa3",
+      "pre_merge_head": "87dd111f40c6e6b8cb120305127ae3ff6806dd33",
+      "merged_at": "2026-12-18T17:26:59Z",
+      "roadmap_commit": "6b1805d28982f82f336f6bed70b02c20a21edfa3"
+    },
+    {
+      "number": 717,
+      "title": "Admin screens name policy types, DNS rule values and fleet releases in words",
+      "merge_commit": "5df5daab01283edff603132ca9fbede9e8a24441",
+      "pre_merge_head": "fc2fafa4f2c8b3bd11fa3a028d9c3bf770a17c25",
+      "merged_at": "2026-12-18T17:49:42Z",
+      "roadmap_commit": "5df5daab01283edff603132ca9fbede9e8a24441"
+    },
+    {
+      "number": 718,
+      "title": "The node settings form sends only what changed and assumes no capacity",
+      "merge_commit": "65ef099e74102a11b68f3b5c2e37fd27da2be6d3",
+      "pre_merge_head": "3b1aa036b90fefa1ef01ee27a24f6e9cbc2d4b42",
+      "merged_at": "2026-12-18T18:09:44Z",
+      "roadmap_commit": "65ef099e74102a11b68f3b5c2e37fd27da2be6d3"
+    },
+    {
+      "number": 719,
+      "title": "The audit log names actors, results and resources in words",
+      "merge_commit": "c7d89ccbe20aeae603a813bb41bd05ccb48e003a",
+      "pre_merge_head": "a14f0bca3f25202e53716269f05805967b106742",
+      "merged_at": "2026-12-18T18:31:22Z",
+      "roadmap_commit": "c7d89ccbe20aeae603a813bb41bd05ccb48e003a"
+    },
+    {
+      "number": 720,
+      "title": "Fleet update progress names states, checks and online status in words",
+      "merge_commit": "8b08b1afd870d64a375d856e6ac35929f05f6f70",
+      "pre_merge_head": "a36f7d8bb2da37385b66004ca72f78dced7988ae",
+      "merged_at": "2026-12-18T18:52:41Z",
+      "roadmap_commit": "8b08b1afd870d64a375d856e6ac35929f05f6f70"
+    },
+    {
+      "number": 721,
+      "title": "Member access states, settings conflict and DNS apply result in words",
+      "merge_commit": "c7f476614a52ab81f198851afe5aede195bb90b5",
+      "pre_merge_head": "78ac84fe396e2f8ec24e38df9e89233663b910f2",
+      "merged_at": "2026-12-18T19:10:29Z",
+      "roadmap_commit": "c7f476614a52ab81f198851afe5aede195bb90b5"
+    },
+    {
+      "number": 722,
+      "title": "Device statuses and access grant sources in words",
+      "merge_commit": "826d92005f092c1827eefb63ea10cdb484120dfe",
+      "pre_merge_head": "c8ce73dc52e0983326a1f892445068db1f3f0f93",
+      "merged_at": "2026-12-18T19:37:52Z",
+      "roadmap_commit": "826d92005f092c1827eefb63ea10cdb484120dfe"
+    },
+    {
+      "number": 723,
+      "title": "Node enrollment page names state, expiry and secret in words",
+      "merge_commit": "0091bb1376b2502f179d086da35fa690997f4000",
+      "pre_merge_head": "095f324275554719c99eb702c7bc9c74f783794f",
+      "merged_at": "2026-12-18T19:57:55Z",
+      "roadmap_commit": "0091bb1376b2502f179d086da35fa690997f4000"
+    },
+    {
+      "number": 725,
+      "title": "Show verified device activity and package Linux servers and desktop clients",
+      "merge_commit": "5ea308e6ef42780d9dc530e3640f0a2881b1e613",
+      "pre_merge_head": "7eef99814032bd7fcfd07b0cc50b2735fc8e0144",
+      "merged_at": "2026-12-22T22:52:42Z",
+      "roadmap_commit": "98922a4aae8d0856b3c47f521b2c6a7cf94ae041"
+    },
+    {
+      "number": 724,
+      "title": "Node page names its checks, their results and times in words",
+      "merge_commit": "72430c507b0412d3247c53023ae2efe83ef28ec0",
+      "pre_merge_head": "cc0597520fd9d4caaa09158aed50a17e04f8704f",
+      "merged_at": "2026-12-22T22:52:44Z",
+      "roadmap_commit": "2dca8a5e92b251f4e59dd0904edb6ed0149d761e"
+    }
+  ]
+}

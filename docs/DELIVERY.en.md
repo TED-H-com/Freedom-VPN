@@ -63,6 +63,8 @@ remains available.
 
 ## Handover guide revisions
 
+[Follow-up 111](handover/follow-up-111.md) records #714 through #725 at `5ea308e6`. #715 published follow-up 110. The admin portal explains DNS setup, node settings, audit entries, access and update results. #725 separates verified NetBird connections from metered traffic and packages the Linux servers and desktop clients. #726 carries the v1.0.0 guide revisions on deployment, enrollment recovery, exit lists, tunnel checks and route withdrawal.
+
 [Follow-up 110](handover/follow-up-110.md) records #700 through #713 at `52b95b21`. #700 added contract revision 17 and published follow-up 109. #702 fixes a payment fake test that failed when its two calls crossed a second boundary. The other twelve make the admin forms start from what control reports and send only what the operator entered: the DNS page drops its invented resolvers and sample domains, the threat feed, release support, DNS profile, plan, fair-use and member settings forms start from the newest revision or empty, DNS rule set publish and roll back pick real revisions, the add node page starts empty and offers the operator's groups, and every write that control records with a reason waits for the operator's own reason. `GET /auth/session` now returns `admin_id` for admins, and the fair-use page records it as a new override's `actor_id` (#705). None adds a migration or changes the contract.
 
 [Follow-up 109](handover/follow-up-109.md) records #699 at `7f656dad`, which published follow-up 108, and carries the guide changes for contract revision 17, which arrives in the same pull request as this cut. `GET /member/me` now returns `connection`: the NetBird management address members enter in the NetBird app, taken from the scheme and host of `netbird_url` in `members.json`, and the optional support email from the new `support_email` setting. The member Getting Started page shows and copies that address, and the web protection page names that email for false-positive reports; before, both pages showed fixed example values. The guides name OpenAPI `1.13.0`, revision 17, with the same 50 operations. The member guide points to the address on the Getting Started page in both languages, the deploy guide and the first deployment walkthrough add `support_email` to `members.json`, and the walkthrough's `members.go` line references follow the code. No dated passage changes. Carried gaps remain as follow-up 80 recorded them.
@@ -190,9 +192,9 @@ Living guides can receive scoped corrections. Each cut freezes its pre-revision 
 ## Verification scope and known limits
 
 The [merge record](ROADMAP.md) tracks current implementation;
-[follow-up 110](handover/follow-up-110.md) preserves #700 through #713
-at `52b95b21`. The earlier [follow-up 109](handover/follow-up-109.md)
-retains #699 at `7f656dad`. Later results have their own acceptance records.
+[follow-up 111](handover/follow-up-111.md) preserves #714 through #725
+at `5ea308e6`. The earlier [follow-up 110](handover/follow-up-110.md)
+retains #700 through #713 at `52b95b21`. Later results have their own acceptance records.
 The [device activity integration test](../internal/members/httpadapter/activity_integration_test.go)
 covers visibility and filtering. [Portal CI](../.github/workflows/portal.yml)
 runs browser tests with test services. [Release dry run](../.github/workflows/release.yml)

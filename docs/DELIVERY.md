@@ -46,6 +46,8 @@
 
 ## 交接指南修訂
 
+[Follow-up 111](handover/follow-up-111.md) 記錄 `5ea308e6` 的 #714 至 #725。#715 發布 follow-up 110。管理介面以文字說明 DNS 設定、節點設定、稽核紀錄、存取權與更新結果。#725 分別顯示已確認的 NetBird 連線與計量流量，並封裝 Linux 伺服器與桌面端程式。#726 納入 v1.0.0 的指南修訂，涵蓋部署、註冊復原、出口清單、隧道探測及路由撤回。
+
 [Follow-up 110](handover/follow-up-110.md) 記錄 `52b95b21` 的 #700 至 #713。#700 新增合約修訂 17 並發布 follow-up 109。#702 修正付款模擬測試在兩次呼叫跨越秒數邊界時失敗的問題。其餘十二項讓管理表單從 control 回報的內容開始，只送出營運者輸入的值：DNS 頁面移除虛構的解析器與範例網域，威脅情資、版本支援、DNS 設定檔、方案、公平使用與會員設定表單從最新修訂或空白開始，DNS 規則集發布與回復選用真實的修訂，新增節點頁面從空白開始並提供營運者的群組，且所有 control 會記錄原因的寫入都會等營運者填寫自己的原因。`GET /auth/session` 現在會為管理員回傳 `admin_id`，公平使用頁面以它作為新例外設定的 `actor_id`（#705）。這些變更都沒有新增遷移或變更合約。
 
 [Follow-up 109](handover/follow-up-109.md) 記錄 `7f656dad` 的 #699（即發布 follow-up 108 的變更），並附上合約修訂 17 的指南更新；合約修訂 17 與本切點在同一個合併請求中提交。`GET /member/me` 現在會回傳 `connection`：會員在 NetBird 應用程式中輸入的 NetBird 管理伺服器網址（取自 `members.json` 中 `netbird_url` 的通訊協定與主機），以及新設定 `support_email` 提供的選填客服信箱。會員的開始使用頁面會顯示並可複製這個網址，網站防護說明頁面則在誤擋回報處列出這個信箱；先前兩個頁面顯示的都是固定的範例值。當時各指南改為 OpenAPI 版本 `1.13.0`、修訂 17，操作數仍為 50。會員指南以兩種語言請會員使用開始使用頁面上的網址，部署指南與首次部署逐步指南在 `members.json` 加入 `support_email`，逐步指南引用的 `members.go` 行號也隨程式碼更新。有日期的紀錄沒有變動。其他既有缺口維持 follow-up 80 的紀錄。
@@ -172,9 +174,9 @@
 
 ## 驗證範圍與已知限制
 
-[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 110](handover/follow-up-110.md)
-保存 `52b95b21` 的 #700 至 #713 交付切點；較早的
-[follow-up 109](handover/follow-up-109.md) 保留 `7f656dad` 的 #699。後續成果以各項驗收紀錄為準。
+[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 111](handover/follow-up-111.md)
+保存 `5ea308e6` 的 #714 至 #725 交付切點。較早的
+[follow-up 110](handover/follow-up-110.md) 保留 `52b95b21` 的 #700 至 #713。後續成果以各項驗收紀錄為準。
 [裝置活動整合測試](../internal/members/httpadapter/activity_integration_test.go)檢查查閱權限與篩選結果。
 [Portal CI](../.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
 [Release dry run](../.github/workflows/release.yml)檢查封裝與 systemd 單元。

@@ -439,7 +439,7 @@ func TestHandover_FVPnBinaries(t *testing.T) {
 			name := m[1]
 			suffix := m[2]
 			if suffix == ".service" {
-				// Systemd service units live in node/agent/systemd/ or deploy/backup/systemd/
+				// Check both the agent templates and the packaged node and backup units.
 				// (central units fvpn-control.service and fvpn-worker.service are
 				// inline unit files in deploy.md corresponding to built binaries).
 				if _, ok := binaries[name]; ok {
@@ -448,9 +448,12 @@ func TestHandover_FVPnBinaries(t *testing.T) {
 				}
 				nodeUnitPath := filepath.Join(root, "node/agent/systemd", name+".service")
 				backupUnitPath := filepath.Join(root, "deploy/backup/systemd", name+".service")
+				packagedNodeUnitPath := filepath.Join(root, "deploy/node/systemd", name+".service")
 				if _, err := os.Stat(nodeUnitPath); err != nil {
-					if _, err2 := os.Stat(backupUnitPath); err2 != nil {
-						t.Errorf("%s: systemd unit %s.service neither matches a binary nor exists under node/agent/systemd or deploy/backup/systemd", doc, name)
+					if _, err := os.Stat(backupUnitPath); err != nil {
+						if _, err := os.Stat(packagedNodeUnitPath); err != nil {
+							t.Errorf("%s: systemd unit %s.service neither matches a binary nor exists under node/agent/systemd, deploy/backup/systemd or deploy/node/systemd", doc, name)
+						}
 					}
 				}
 				checked++
@@ -37686,7 +37689,7 @@ func followup110InputPath(path string) string {
 	case "README.md", "README.zh-TW.md", "docs/DELIVERY.en.md", "docs/DELIVERY.md", "docs/control/AUTH.md", "docs/handover/00-index.md", "docs/handover/11-database-and-retention.md", "docs/handover/README.md", "docs/handover/deploy.md", "docs/handover/member-guide.md", "docs/handover/operator-guide.md", "docs/handover/restore-drill.md", "docs/ops/README.md", "docs/reviews/README.md", "docs/ROADMAP.md":
 		return followup110PriorPath(path)
 	default:
-		return path
+		return followup111InputPath(path)
 	}
 }
 
@@ -37711,7 +37714,7 @@ func restoreFollowup110Inputs(source string) string {
 }
 
 // Follow-up 110 checks the exact edits to the guides as they stood before
-// distribution instructions were added. Current headings and links stay live.
+// distribution instructions were added. Headings and links use the subsequent pre-release copies.
 func distributionPriorPath(path string) string {
 	switch path {
 	case "README.md", "README.zh-TW.md":
@@ -37760,7 +37763,7 @@ func TestHandover_Followup110Claims(t *testing.T) {
 	hash := func(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:]) }
 	readJSON := func(path string, dst any) {
 		t.Helper()
-		if err := json.Unmarshal([]byte(readOwnedDoc(t, root, path)), dst); err != nil {
+		if err := json.Unmarshal([]byte(readOwnedDoc(t, root, followup111InputPath(path))), dst); err != nil {
 			t.Fatalf("%s: decode at manifest: %v", path, err)
 		}
 	}
@@ -37777,7 +37780,7 @@ func TestHandover_Followup110Claims(t *testing.T) {
 			{"tests/handover/testdata/followup110-prior-assertions.json", "2faca3ed58235d8576c5b9319207c9b8eca83eed5201201656176d3f7ee5af93", 855},
 			{"tests/handover/testdata/followup110-snapshots.json", "3b612bf50b6fc62b6254e3aa4770b34e2850b6119aaaf952b76e2125ddfb998f", 4714},
 		} {
-			s := readOwnedDoc(t, root, p.Path)
+			s := readOwnedDoc(t, root, followup111InputPath(p.Path))
 			if len(s) != p.Bytes || hash(s) != p.SHA256 {
 				t.Errorf("%s: immutable bytes changed at the recorded hash (bytes=%d sha256=%s)", p.Path, len(s), hash(s))
 			}
@@ -37859,7 +37862,7 @@ func TestHandover_Followup110Claims(t *testing.T) {
 		used := 0
 		for _, path := range changed {
 			before := readOwnedDoc(t, root, followup110PriorPath(path))
-			live := readOwnedDoc(t, root, distributionPriorPath(path))
+			live := readOwnedDoc(t, root, followup111InputPath(distributionPriorPath(path)))
 			if path == "docs/handover/deploy.md" {
 				live = restoreCentralUnitInputs(t, live)
 			}
@@ -37902,7 +37905,7 @@ func TestHandover_Followup110Claims(t *testing.T) {
 			if path == roadmap {
 				continue
 			}
-			if readOwnedDoc(t, root, path) != readOwnedDoc(t, root, followup110PriorPath(path)) {
+			if readOwnedDoc(t, root, followup111InputPath(path)) != readOwnedDoc(t, root, followup110PriorPath(path)) {
 				t.Errorf("%s: dated passage changed outside the permitted edits", path)
 			}
 		}
@@ -37913,19 +37916,19 @@ func TestHandover_Followup110Claims(t *testing.T) {
 	})
 	t.Run("latest_and_earlier_cut_links", func(t *testing.T) {
 		for _, path := range []string{"README.md", "README.zh-TW.md", "docs/DELIVERY.md", "docs/DELIVERY.en.md", "docs/handover/00-index.md", "docs/handover/README.md", "docs/handover/deploy.md", "docs/handover/member-guide.md", "docs/handover/operator-guide.md", "docs/handover/restore-drill.md", "docs/ops/README.md", "docs/reviews/README.md"} {
-			s := readOwnedDoc(t, root, path)
+			s := readOwnedDoc(t, root, followup111InputPath(path))
 			if !strings.Contains(s, "follow-up-110.md") || !strings.Contains(s, "follow-up-109.md") || !strings.Contains(s, "52b95b21") || !strings.Contains(s, "7f656dad") {
 				t.Errorf("%s: latest and earlier cut links", path)
 			}
 		}
-		if !strings.Contains(readOwnedDoc(t, root, "docs/handover/11-database-and-retention.md"), "follow-up-110.md") {
+		if !strings.Contains(readOwnedDoc(t, root, followup111InputPath("docs/handover/11-database-and-retention.md")), "follow-up-110.md") {
 			t.Error("docs/handover/11-database-and-retention.md: current cut link")
 		}
 	})
 	t.Run("preserved_headings", func(t *testing.T) {
 		headingRE := regexp.MustCompile(`(?m)^#{1,6} .+$`)
 		for _, path := range changed {
-			remaining := headingRE.FindAllString(readOwnedDoc(t, root, path), -1)
+			remaining := headingRE.FindAllString(readOwnedDoc(t, root, followup111InputPath(path)), -1)
 			for _, heading := range headingRE.FindAllString(readOwnedDoc(t, root, followup110PriorPath(path)), -1) {
 				at := slices.Index(remaining, heading)
 				if at < 0 {
@@ -38020,6 +38023,370 @@ func TestHandover_Followup110Claims(t *testing.T) {
 		redirects := 0
 		for _, r := range p.Redirects {
 			if r.Count < 1 || strings.Count(body, r.After) != r.Count || !strings.HasPrefix(r.Before, "readOwnedDoc(t, root, ") || !strings.Contains(r.After, "followup110InputPath(") {
+				t.Fatalf("%s: frozen read redirect changed at %s", p.Source, p.Function)
+			}
+			body = strings.ReplaceAll(body, r.After, r.Before)
+			redirects += r.Count
+		}
+		if body != restored || len(body) != p.Bytes || hash(body) != p.SHA256 {
+			t.Errorf("%s: %s assertions changed outside frozen-copy reads", p.Source, p.Function)
+		}
+		t.Logf("Preserved %s assertions with %d read-path redirects", p.Function, redirects)
+	})
+}
+
+func followup111PriorPath(path string) string {
+	return "tests/handover/testdata/history/follow-up-111/prior-" + strings.ReplaceAll(path, "/", "_") + ".txt"
+}
+
+// Redirect documents this cut changes, and the roadmap it freezes.
+func followup111InputPath(path string) string {
+	switch path {
+	case "README.md", "README.zh-TW.md", "docs/DELIVERY.en.md", "docs/DELIVERY.md", "docs/billing/README.md", "docs/control/AUTH.md", "docs/control/OPERATIONS.md", "docs/control/README.md", "docs/control/WORKER.md", "docs/db/README.md", "docs/handover/00-index.md", "docs/handover/11-database-and-retention.md", "docs/handover/README.md", "docs/handover/calibration.md", "docs/handover/deploy.md", "docs/handover/first-deployment.md", "docs/handover/member-guide.md", "docs/handover/operator-guide.md", "docs/handover/restore-drill.md", "docs/node/README.md", "docs/node/usage-upload.md", "docs/nodes/README.md", "docs/nodes/WIRING.md", "docs/ops/README.md", "docs/ops/backups.md", "docs/pki/keys.md", "docs/reviews/README.md", "docs/usage/restore-runbook.md", "docs/ROADMAP.md":
+		return followup111PriorPath(path)
+	default:
+		return path
+	}
+}
+
+// Reverse only follow-up 110's document-read redirects inside the prior test.
+func restoreFollowup111Inputs(source string) string {
+	const header = "func TestHandover_Followup110Claims(t *testing.T) {"
+	start := strings.Index(source, header)
+	if start < 0 {
+		return source
+	}
+	endRel := strings.Index(source[start:], "\n}")
+	if endRel < 0 {
+		return source
+	}
+	end := start + endRel + 2
+	body := strings.NewReplacer(
+		"readOwnedDoc(t, root, followup111InputPath(distributionPriorPath(path)))", "readOwnedDoc(t, root, distributionPriorPath(path))",
+		"readOwnedDoc(t, root, followup111InputPath(path))", "readOwnedDoc(t, root, path)",
+		"readOwnedDoc(t, root, followup111InputPath(p.Path))", "readOwnedDoc(t, root, p.Path)",
+		"readOwnedDoc(t, root, followup111InputPath(\"docs/handover/11-database-and-retention.md\"))", "readOwnedDoc(t, root, \"docs/handover/11-database-and-retention.md\")",
+	).Replace(source[start:end])
+	return source[:start] + body + source[end:]
+}
+
+func TestHandover_Followup111Claims(t *testing.T) {
+	root := repoRoot(t)
+	const fixture = "tests/handover/testdata/"
+	const cut = "5ea308e6ef42780d9dc530e3640f0a2881b1e613"
+	// The sprint merge added the two pre-start checks to deploy.md and
+	// the matching restore step to Followup110Claims before the guide pass.
+	const units = "52f9fa9bb0c1c21d397ee5ec21b15dcebd07fe06"
+	const cutDoc = "docs/handover/follow-up-111.md"
+	// Every merged delivery adds a row to the roadmap, so its frozen copy
+	// can pin only the dated rows.
+	const roadmap = "docs/ROADMAP.md"
+	hash := func(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:]) }
+	readJSON := func(path string, dst any) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(readOwnedDoc(t, root, path)), dst); err != nil {
+			t.Fatalf("%s: decode at manifest: %v", path, err)
+		}
+	}
+	doc := readOwnedDoc(t, root, cutDoc)
+	t.Run("immutable_cut_and_manifests", func(t *testing.T) {
+		for _, p := range []struct {
+			Path, SHA256 string
+			Bytes        int
+		}{
+			{cutDoc, "e0067d804c72a3666e7c875ca0ffd1a4185283e6656cd062d26d0ec7966b3447", 11494},
+			{"tests/handover/testdata/followup111-edits.json", "02408abcc35212ba4e8328bf091d2156a85e2e4b9bcb7d07e05c0a5d9b7a25b3", 350897},
+			{"tests/handover/testdata/followup111-historical.json", "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570", 3},
+			{"tests/handover/testdata/followup111-main.json", "76b8eff726b98fa3c65ce26d53dcde5ecb8ae4f88bd15a5f40029a10558b07ae", 4574},
+			{"tests/handover/testdata/followup111-prior-assertions.json", "16230320df832f6f30269d379776c805deaebd278d4ce09842700ee02d3b697c", 1056},
+			{"tests/handover/testdata/followup111-snapshots.json", "d106996ffb876eecffd7ae60bfbffe19b8fa41936ca2c22a2cb0022695486ae3", 9118},
+		} {
+			s := readOwnedDoc(t, root, p.Path)
+			if len(s) != p.Bytes || hash(s) != p.SHA256 {
+				t.Errorf("%s: immutable bytes changed at the recorded hash (bytes=%d sha256=%s)", p.Path, len(s), hash(s))
+			}
+		}
+	})
+	t.Run("exact_twelve_merged_deliveries", func(t *testing.T) {
+		var m struct {
+			SourceCommit string `json:"source_commit"`
+			MergedPRs    []int  `json:"merged_prs"`
+			PRs          []struct {
+				Number        int
+				Title         string
+				MergeCommit   string `json:"merge_commit"`
+				PreMergeHead  string `json:"pre_merge_head"`
+				MergedAt      string `json:"merged_at"`
+				RoadmapCommit string `json:"roadmap_commit"`
+			}
+		}
+		readJSON(fixture+"followup111-main.json", &m)
+		want := []int{715, 714, 716, 717, 718, 719, 720, 721, 722, 723, 725, 724}
+		if m.SourceCommit != cut || !slices.Equal(m.MergedPRs, want) || len(m.PRs) != len(want) {
+			t.Fatalf("%s: merged deliveries table disagrees with the manifest inventory", cutDoc)
+		}
+		rows := regexp.MustCompile(`(?m)^\| \[#(\d+)\]\(https://github\.com/TED-H-com/Freedom-VPN/pull/(\d+)\) \| ([^|]+) \| `+"`([0-9a-f]{40})`"+` \| `+"`([0-9a-f]{40})`"+` \| ([^|]+) \|$`).FindAllStringSubmatch(doc, -1)
+		links := regexp.MustCompile(`https://github\.com/TED-H-com/Freedom-VPN/pull/(\d+)`).FindAllStringSubmatch(doc, -1)
+		if len(rows) != len(want) || len(links) != len(want) {
+			t.Fatalf("%s: merged deliveries table has an unexpected pull request set", cutDoc)
+		}
+		var previous time.Time
+		for i, p := range m.PRs {
+			r := rows[i]
+			if p.Number != want[i] || r[1] != fmt.Sprint(p.Number) || r[2] != r[1] || links[i][1] != r[1] || r[3] != p.Title || r[4] != p.MergeCommit || r[5] != p.PreMergeHead || strings.TrimSpace(r[6]) == "" || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(p.RoadmapCommit) {
+				t.Fatalf("%s: merged deliveries row disagrees with the manifest at pull request %d", cutDoc, p.Number)
+			}
+			when, err := time.Parse(time.RFC3339, p.MergedAt)
+			if err != nil || !strings.HasSuffix(p.MergedAt, "Z") || !when.After(previous) {
+				t.Fatalf("%s: merge order at pull request %d", cutDoc, p.Number)
+			}
+			previous = when
+		}
+		// GitHub recorded #724 two seconds after #725, whose tree
+		// already included it. The roadmap rows landed separately.
+		if m.PRs[10].MergeCommit != cut || m.PRs[10].RoadmapCommit != "98922a4aae8d0856b3c47f521b2c6a7cf94ae041" ||
+			m.PRs[11].RoadmapCommit != "2dca8a5e92b251f4e59dd0904edb6ed0149d761e" || strings.Contains(doc, "```sql") {
+			t.Fatalf("%s: cutoff commit or fenced sql at merged deliveries", cutDoc)
+		}
+		for _, claim := range []string{
+			"#726", "is open in draft at this cut", "no merge commit yet", "a52a9a8f..334547e1", "184 commits",
+			"does not re-verify the pull requests", "no hosted service and no production deployment",
+			"real desktop and mobile devices", "arm64 hardware", "a production identity provider", "a live payment provider",
+			"a real threat feed", "member IPv6", "not yet measured", "待實測", "SHA256SUMS",
+			"workflow’s build record", "not signed by an operator key",
+		} {
+			if !strings.Contains(doc, claim) {
+				t.Errorf("%s: missing release boundary %q", cutDoc, claim)
+			}
+		}
+		t.Logf("Recorded %d merged pull requests in merge order", len(rows))
+	})
+	var snapshots []struct {
+		Source, Snapshot, SHA256 string
+		SourceCommit             string `json:"source_commit"`
+		Bytes                    int
+	}
+	readJSON(fixture+"followup111-snapshots.json", &snapshots)
+	changed := []string{"README.md", "README.zh-TW.md", "docs/DELIVERY.en.md", "docs/DELIVERY.md", "docs/billing/README.md", "docs/control/AUTH.md", "docs/control/OPERATIONS.md", "docs/control/README.md", "docs/control/WORKER.md", "docs/db/README.md", "docs/handover/00-index.md", "docs/handover/11-database-and-retention.md", "docs/handover/README.md", "docs/handover/calibration.md", "docs/handover/deploy.md", "docs/handover/first-deployment.md", "docs/handover/member-guide.md", "docs/handover/operator-guide.md", "docs/handover/restore-drill.md", "docs/node/README.md", "docs/node/usage-upload.md", "docs/nodes/README.md", "docs/nodes/WIRING.md", "docs/ops/README.md", "docs/ops/backups.md", "docs/pki/keys.md", "docs/reviews/README.md", "docs/usage/restore-runbook.md"}
+	unchanged := []string{"docs/ROADMAP.md"}
+	paths := append(append([]string{}, changed...), unchanged...)
+	t.Run("frozen_pre_cut_provenance", func(t *testing.T) {
+		if len(snapshots) != len(paths) {
+			t.Fatalf("tests/handover/testdata/followup111-snapshots.json: pre-cut snapshot count at the provenance list")
+		}
+		for i, p := range snapshots {
+			source := cut
+			if p.Source == "docs/handover/deploy.md" {
+				source = units
+			}
+			if p.Source != paths[i] || p.SourceCommit != source || p.Snapshot != followup111PriorPath(p.Source) {
+				t.Fatalf("%s: pre-cut provenance at snapshot %s", p.Snapshot, p.Source)
+			}
+			s := readOwnedDoc(t, root, p.Snapshot)
+			if p.Source == "docs/handover/deploy.md" && hash(restoreCentralUnitInputs(t, s)) != "ef29886fd69fc8508e304c3c62abc9383209f32908fb175c26ea6094578fec63" {
+				t.Error("deploy.md: restoring the unit directives did not recover the #725 guide")
+			}
+			if len(s) != p.Bytes || hash(s) != p.SHA256 {
+				t.Errorf("%s: frozen pre-cut copy changed at %s", p.Snapshot, p.Source)
+			}
+		}
+		t.Logf("Verified %d frozen pre-cut copies", len(snapshots))
+	})
+	var edits []struct {
+		Path, Before, After string
+		Offset              int
+	}
+	readJSON(fixture+"followup111-edits.json", &edits)
+	t.Run("only_exact_permitted_edits", func(t *testing.T) {
+		if len(edits) != 294 {
+			t.Fatalf("tests/handover/testdata/followup111-edits.json: bounded edit count at the permitted-edit list")
+		}
+		used := 0
+		for _, path := range changed {
+			before := readOwnedDoc(t, root, followup111PriorPath(path))
+			live := readOwnedDoc(t, root, path)
+			if path == "docs/handover/deploy.md" {
+				// Keep checking the exact pre-start directives in the live guide too.
+				restoreCentralUnitInputs(t, live)
+			}
+			var revised strings.Builder
+			pos, delta := 0, 0
+			for _, e := range edits {
+				if e.Path != path {
+					continue
+				}
+				used++
+				end := e.Offset + len(e.Before)
+				if e.Offset < pos || end > len(before) || e.Before == e.After || before[e.Offset:end] != e.Before {
+					t.Fatalf("%s: invalid permitted edit at byte %d", path, e.Offset)
+				}
+				at := e.Offset + delta
+				if at < 0 || at+len(e.After) > len(live) || live[at:at+len(e.After)] != e.After {
+					t.Errorf("%s: current form missing at revised place byte %d", path, at)
+				} else if e.Before != "" && !strings.HasPrefix(e.After, e.Before) && strings.HasPrefix(live[at:], e.Before) {
+					t.Errorf("%s: old form remains at revised place byte %d", path, at)
+				}
+				revised.WriteString(before[pos:e.Offset])
+				revised.WriteString(e.After)
+				pos = end
+				delta += len(e.After) - len(e.Before)
+			}
+			revised.WriteString(before[pos:])
+			if live != revised.String() {
+				t.Errorf("%s: current form or unrelated bytes changed outside the permitted edits", path)
+			}
+		}
+		for _, path := range unchanged {
+			if path == roadmap {
+				continue
+			}
+			if readOwnedDoc(t, root, path) != readOwnedDoc(t, root, followup111PriorPath(path)) {
+				t.Errorf("%s: dated passage changed outside the permitted edits", path)
+			}
+		}
+		if used != len(edits) {
+			t.Fatal("tests/handover/testdata/followup111-edits.json: edit outside the changed documents")
+		}
+		t.Logf("Verified %d exact permitted edits across %d changed documents", used, len(changed))
+	})
+	t.Run("latest_and_earlier_cut_links", func(t *testing.T) {
+		for _, path := range []string{"README.md", "README.zh-TW.md", "docs/DELIVERY.md", "docs/DELIVERY.en.md", "docs/handover/00-index.md", "docs/handover/README.md", "docs/handover/deploy.md", "docs/handover/member-guide.md", "docs/handover/operator-guide.md", "docs/handover/restore-drill.md", "docs/ops/README.md", "docs/reviews/README.md"} {
+			s := readOwnedDoc(t, root, path)
+			if !strings.Contains(s, "follow-up-111.md") || !strings.Contains(s, "follow-up-110.md") || !strings.Contains(s, "5ea308e6") || !strings.Contains(s, "52b95b21") {
+				t.Errorf("%s: latest and earlier cut links", path)
+			}
+		}
+		if !strings.Contains(readOwnedDoc(t, root, roadmap), "| w95-handover-cut111 | [Follow-up 111](handover/follow-up-111.md) records #714 through #725 at `5ea308e6` and the v1.0.0 guide revisions and verification limits. | part of #726 |") {
+			t.Error("docs/ROADMAP.md: missing cut 111 row")
+		}
+		if !strings.Contains(readOwnedDoc(t, root, "docs/handover/11-database-and-retention.md"), "follow-up-111.md") {
+			t.Error("docs/handover/11-database-and-retention.md: current cut link")
+		}
+	})
+	t.Run("preserved_headings", func(t *testing.T) {
+		headingRE := regexp.MustCompile(`(?m)^#{1,6} .+$`)
+		// The v1.0.0 READMEs move status up and split building from
+		// upgrading. Pin their full new outlines, including heading order.
+		releaseHeadings := map[string][]string{
+			"README.md": {
+				"# Freedom VPN", "## Release status", "### What the repository checks", "### What operators still need to measure",
+				"### Known limits", "## Download and verify", "## What it does", "## Screenshots",
+				"## Connect with the official app", "## How it fits together", "### Check who connected", "### Local measurements",
+				"## Build from source", "### Build the server and desktop release archives", "## First start and upgrades", "### Test a local build",
+				"## Start here", "## Development lab", "## Repository map", "## Contributing",
+				"## Project history", "## License",
+			},
+			"README.zh-TW.md": {
+				"# Freedom VPN", "## 發行狀態", "### 專案已檢查的範圍", "### 營運者仍須實測的項目",
+				"### 已知限制", "## 下載與驗證", "## 提供哪些功能", "## 畫面",
+				"## 使用官方 App 連線", "## 架構如何運作", "### 查詢誰連過線", "### 本機量測",
+				"## 從原始碼建置", "### 建置中央服務與桌面端發行套件", "## 首次啟動與升級", "### 測試本機建置結果",
+				"## 從哪裡開始", "## 開發實驗環境", "## 儲存庫導覽", "## 參與開發",
+				"## 專案歷史", "## 授權",
+			},
+		}
+		for _, path := range changed {
+			remaining := headingRE.FindAllString(readOwnedDoc(t, root, path), -1)
+			if want, ok := releaseHeadings[path]; ok {
+				if !slices.Equal(remaining, want) {
+					t.Errorf("%s: v1.0.0 heading sequence changed", path)
+				}
+				continue
+			}
+			for _, heading := range headingRE.FindAllString(readOwnedDoc(t, root, followup111PriorPath(path)), -1) {
+				at := slices.Index(remaining, heading)
+				if at < 0 {
+					t.Errorf("%s: existing heading changed at %s", path, heading)
+					break
+				}
+				remaining = remaining[at+1:]
+			}
+		}
+		t.Logf("Verified headings in %d changed documents", len(changed))
+	})
+	t.Run("dated_record_errata", func(t *testing.T) {
+		var historical []struct{ Name, Path, Heading, Passage, Erratum string }
+		readJSON(fixture+"followup111-historical.json", &historical)
+		if len(historical) != 0 {
+			t.Fatal("tests/handover/testdata/followup111-historical.json: this cut records no dated-record errata")
+		}
+		if !strings.Contains(doc, "No dated passage changes, so this cut records no errata.") {
+			t.Errorf("%s: missing the statement that this cut records no errata", cutDoc)
+		}
+		t.Log("No dated passage changes at this cut")
+	})
+	t.Run("relative_links_and_heading_anchors", func(t *testing.T) {
+		sources := []struct{ doc, text string }{{cutDoc, doc}}
+		for _, e := range edits {
+			sources = append(sources, struct{ doc, text string }{e.Path, e.After})
+		}
+		linkRE := regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`)
+		anchorCache := make(map[string]map[string]bool)
+		links, fragments := 0, 0
+		for _, src := range sources {
+			for _, m := range linkRE.FindAllStringSubmatch(stripFencedCodeBlocks(src.text), -1) {
+				target := m[2]
+				if strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "http://") {
+					continue
+				}
+				pathPart, frag, hasFrag := strings.Cut(target, "#")
+				targetRel := src.doc
+				if pathPart != "" {
+					targetRel = filepath.ToSlash(filepath.Clean(filepath.Join(filepath.Dir(src.doc), pathPart)))
+				}
+				info, err := os.Stat(filepath.Join(root, filepath.FromSlash(targetRel)))
+				if err != nil {
+					t.Errorf("%s: link %q at revised text: target %s does not exist", src.doc, target, targetRel)
+					continue
+				}
+				links++
+				if !hasFrag {
+					continue
+				}
+				if info.IsDir() {
+					t.Errorf("%s: link %q at revised text: cannot resolve directory fragment", src.doc, target)
+					continue
+				}
+				anchors, ok := anchorCache[targetRel]
+				if !ok {
+					anchors = followup50MarkdownAnchors(readOwnedDoc(t, root, targetRel))
+					anchorCache[targetRel] = anchors
+				}
+				if frag == "" || !anchors[frag] {
+					t.Errorf("%s: link %q at revised text: missing anchor #%s in %s", src.doc, target, frag, targetRel)
+					continue
+				}
+				fragments++
+			}
+		}
+		if links == 0 || fragments == 0 {
+			t.Fatalf("%s: no relative links or fragments resolved in the cut and revised text", cutDoc)
+		}
+		t.Logf("Resolved %d relative links and %d fragments", links, fragments)
+	})
+	t.Run("earlier_assertions_preserved", func(t *testing.T) {
+		var prior []struct {
+			Source, Function, SHA256 string
+			SourceCommit             string `json:"source_commit"`
+			Bytes                    int
+			Redirects                []struct {
+				Before, After string
+				Count         int
+			}
+		}
+		readJSON(fixture+"followup111-prior-assertions.json", &prior)
+		if len(prior) != 1 {
+			t.Fatal("tests/handover/testdata/followup111-prior-assertions.json: prior assertion count")
+		}
+		p := prior[0]
+		if p.Source != "tests/handover/handover_test.go" || p.SourceCommit != units || p.Function != "TestHandover_Followup110Claims" {
+			t.Fatalf("%s: prior assertion provenance at %s", p.Source, p.Function)
+		}
+		body := regexp.MustCompile(`(?s)func ` + regexp.QuoteMeta(p.Function) + `\(.*?\n}`).FindString(readOwnedDoc(t, root, p.Source))
+		restored := restoreFollowup111Inputs(body)
+		redirects := 0
+		for _, r := range p.Redirects {
+			if r.Count < 1 || strings.Count(body, r.After) != r.Count || !strings.HasPrefix(r.Before, "readOwnedDoc(t, root, ") || !strings.Contains(r.After, "followup111InputPath(") {
 				t.Fatalf("%s: frozen read redirect changed at %s", p.Source, p.Function)
 			}
 			body = strings.ReplaceAll(body, r.After, r.Before)
