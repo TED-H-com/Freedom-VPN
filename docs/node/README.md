@@ -12,13 +12,46 @@ The Ubuntu installer is [install.md](install.md).
 fvpn-agent enroll -config /etc/vpn-node/agent.json -token-file path|-
 fvpn-agent run    -config /etc/vpn-node/agent.json
 fvpn-agent step   -config /etc/vpn-node/agent.json
+fvpn-agent status -config /etc/vpn-node/agent.json
+fvpn-agent usage snapshot -config /etc/vpn-node/agent.json [-json]
 fvpn-agent version
 
-fvpn-watchdog run|once -config /etc/vpn-node/agent.json
+fvpn-watchdog run|once|check -config /etc/vpn-node/agent.json
 fvpn-watchdog version
 ```
 
-The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. A second `enroll` does not mint another key or incarnation (AT06, AT07).
+`version` prints the build line, including the module version and the commit
+when recorded. See [version](install.md#version). For local diagnosis:
+
+- `fvpn-node-install check` explains each drift unless given `--json`.
+  Repeat the same install for directory, mode, unit file, forwarding or
+  marker repairs only while its release is current. After a switch inspect
+  `fvpn-updater status -config /etc/vpn-node/updater.json`. Add `-text` for
+  a description of the journal instead of JSON. A failed start names bad
+  settings together with the configuration or referenced file. A failed
+  status read names a missing, invalid or newer journal.
+- `fvpn-agent status` reads `agent.db` even on a full disk. It reports
+  enrollment, the certificate, revocation or a frozen identity, held and
+  applied generations, lease, newest report, why forwarding is off and
+  reports waiting to be sent. Use `usage snapshot` for the separate ledger.
+
+For example, if the settings file is missing, `fvpn-agent status -config missing.json`
+and `fvpn-updater status -config missing.json` each exit 1 with a line on stderr.
+
+```text
+fvpn-agent: cannot use the configuration at missing.json: there is no file there.
+fvpn-updater: cannot use the configuration at missing.json: there is no file there.
+```
+
+An install that will enroll checks TLS before prompting or changing the
+host. It uses `--enroll-url` or falls back to `--control-url`. Before stopping
+a unit, `reenroll` tries the address selected from `--enroll-url`, recorded
+`enroll_url` or `agent.json`’s `control_url` in that order. Both trust only
+the server CA and send no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE`
+names the address, source and cause. The existing identity and services
+are undisturbed on a failed connection check.
+
+The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. `fvpn-agent: enrollment failed:` gives the reason from control’s refusal code or explains why control could not be reached, without printing the code supplied by the operator. Before work begins, an unreadable token, invalid setting or unusable local file is identified by name and cause. If enrollment succeeded but token cleanup failed, delete the remaining token file. A second `enroll` does not mint another key or incarnation (AT06, AT07).
 
 `agent.json` holds paths and ids. It never holds a token, a private key, a setup key, or a resolver password. The password lives in `dns.resolver_credentials_file` or in a resolver's own `credentials_file`. The agent rejects unknown fields, so an agent built before `credentials_file` was added (#547) refuses an `agent.json` whose resolver sets it: upgrade the agent before adding the field. The watchdog ignores unknown fields so both programs can share one file.
 
@@ -270,6 +303,12 @@ reason <token or ->
 `mono_ns` is `CLOCK_MONOTONIC`, shared by the agent and the watchdog. `time.Since` is process-local and is not used for this comparison.
 
 ## Watchdog (§16.3)
+
+`check` reads the heartbeat and explains the decision the watchdog would
+make. It takes no lock and changes nothing. `once` performs one pass and
+describes the result. A failed start or pass names the file or step and
+reason. `run` logs `watchdog pass failed` once per step and failure kind
+and `watchdog pass recovered` on recovery.
 
 The watchdog reads the heartbeat, the monotonic clock, and whether table `inet fvpn` exists. It applies `enforce.ApplyBaseline` when the heartbeat is missing, older than `watchdog_stale_seconds` (default 30; a non-positive value selects 30, and a non-positive `watchdog_interval_seconds` selects a third of it, at least 1; after those defaults, a value above `(1<<63-1)/int64(time.Second)` fails load with `watchdog: watchdog_stale_seconds is out of range` or `watchdog: watchdog_interval_seconds is out of range`), from another boot, or when the baseline is gone or the policy deadline has passed. A healthy reading does not render serving rules and does not restart a kernel timeout. Its own restart therefore does not restart a deadline. If both processes die, nft element timeouts still expire members. The watchdog takes the shared node lock before reading the heartbeat and kernel baseline, skips a busy lock, and re-evaluates a baseline decision immediately before writing. It samples the clock after reading the heartbeat to avoid treating a concurrently refreshed heartbeat as time travel. Presence reads are bounded. Every baseline decision, canceled decision and write logs its cause and sampled heartbeat/deadline; the agent also records baseline and heartbeat events in its TEST ONLY producer trace. It does not read `health-challenge.json` and it does not answer one. During `checking` the updater starts the candidate agent, and that process answers from boot and from its step loop. The watchdog is not required for the answer.
 

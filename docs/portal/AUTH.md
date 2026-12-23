@@ -1,12 +1,12 @@
 # Portal Authentication, Session Bootstrap & CSRF Flow
 
-This document describes the browser session lifecycle, role/MFA guards, login redirect sanitization, logout, and CSRF double-submit protection implemented in `apps/portal` (§14.1, §16.1, §18, AT28).
+This document describes the browser session lifecycle, role/MFA guards, login redirect sanitization, logout, and CSRF protection implemented in `apps/portal` (§14.1, §16.1, §18, AT28).
 
 ---
 
 ## 1. Boundary Between `/auth/*` and `/api/v1/*`
 
-- Browser session routes live under `/auth` (configurable via `VITE_AUTH_BASE_URL`, default `/auth`), outside `/api/v1`, and are not part of the 44-endpoint OpenAPI contract.
+- Browser session routes live under `/auth` (configurable via `VITE_AUTH_BASE_URL`, default `/auth`), outside `/api/v1`, and are not part of the 50-operation OpenAPI contract.
 - Browser role selection (`?role=admin|member`) is supported on `/auth/session`, `/auth/login`, and `/auth/logout` per `x-fvpn-browser-auth` (D-032, D-042).
 - All `/auth/*` client helpers and types are isolated in a single small module: [`apps/portal/src/api/auth.ts`](../../apps/portal/src/api/auth.ts).
 
@@ -14,8 +14,8 @@ This document describes the browser session lifecycle, role/MFA guards, login re
 |---|---|---|
 | `/auth/session` | `GET` | Bootstraps current browser authentication state (`Cache-Control: no-store`). |
 | `/auth/login?return_to=<relative path>` | `GET` (Full-page redirect) | Starts the OIDC authorization code + PKCE flow on `fvpn-control`. |
-| `/auth/callback` | `GET` | Handled by `fvpn-control` after OIDC provider callback; sets session & CSRF cookies and redirects to `return_to`. A refused sign-in sends a browser to the portal's `/sign-in-problem` page instead ([Refused sign-ins](#refused-sign-ins)). |
-| `/auth/logout` | `POST` | Invalidates the server-side session and clears session cookies. Requires `X-CSRF-Token`. |
+| `/auth/callback` | `GET` | Handled by `fvpn-control` after OIDC provider callback; sets the selected role’s session cookie and redirects to a checked `return_to` or `/`. A refused sign-in sends a browser to the portal's `/sign-in-problem` page instead ([Refused sign-ins](#refused-sign-ins)). |
+| `/auth/logout` | `POST` | Invalidates the server-side session and clears that role’s session cookie. Requires `X-CSRF-Token`. |
 
 ---
 
@@ -23,7 +23,9 @@ This document describes the browser session lifecycle, role/MFA guards, login re
 
 On startup, `SessionProvider` (`src/context/SessionContext.tsx`) calls `GET /auth/session` with `credentials: 'include'`.
 
-The server responds with HTTP `200 OK` and `Cache-Control: no-store`:
+The requested role follows the page. At `/` the check selects `member` when both sessions exist. A single session is returned regardless of the selector. The start address opens `/admin` for an administrator session and `/member` otherwise. A server failure or no answer during the check offers a retry.
+
+On success the server responds with HTTP `200 OK` and `Cache-Control: no-store`:
 
 ### Anonymous (no active session)
 ```json
@@ -60,11 +62,11 @@ Note: Client-side route guards are defense-in-depth UX only; `fvpn-control` inde
 
 - `buildLoginUrl(returnTo)` and `sanitizeReturnTo(returnTo)` in `src/api/auth.ts` enforce that `return_to` is strictly a relative path starting with a single `/`.
 - Absolute URLs (`https://...`, `http://...`), protocol-relative URLs (`//evil.example.com`), backslash paths (`/\\...`), and non-path schemes (`javascript:`, `data:`) are rejected and normalized to `'/'`.
-- `fvpn-control` checks `return_to` again before it keeps it with the login flow (`oidc_login_flows.return_to`, migration `00202`): only a path on the portal's own origin, at most 2048 characters, with one leading `/`, no backslash and no control characters. After the provider approves the sign-in, `/auth/callback` checks the stored value once more and sends the browser back to that page, or to `/` when there is none. A sign-in started from `/admin/...` (its query and fragment ignored) asks for the administrator role. Tests: `TestAUTH01_SignInReturnsToThePageThatAskedForIt` and `TestAUTH01_ReturnPathKeepsOnlyPortalPaths` in `internal/auth/return_to_test.go`.
+- `fvpn-control` checks `return_to` again before it keeps it with the login flow (`oidc_login_flows.return_to`, migration `00202`): only a path on the portal's own origin, at most 2048 UTF-8 bytes, with one leading `/`, no backslash and no control characters. After the provider approves the sign-in, `/auth/callback` checks the stored value once more and sends the browser back to that page, or to `/` when there is none. A sign-in started from `/admin/...` (its query and fragment ignored) asks for the administrator role. Tests: `TestAUTH01_SignInReturnsToThePageThatAskedForIt` and `TestAUTH01_ReturnPathKeepsOnlyPortalPaths` in `internal/auth/return_to_test.go`.
 
 ### Refused sign-ins
 
-When `fvpn-control` refuses a sign-in that a browser is navigating through (its `Accept` header names `text/html`), it answers with a short page, not the error envelope. The page keeps the refusal's status code (and `Retry-After` for a rate limit), carries no script, and sends the browser on to the portal's `/sign-in-problem?reason=<reason>&request=<request ID>` with a meta refresh and a visible link. Any other client (no `Accept`, `application/json`, or only `*/*`) still gets the JSON error envelope.
+When `fvpn-control` refuses a sign-in that a browser is navigating through (its `Accept` header explicitly accepts `text/html` with positive quality, beyond a wildcard alone), it answers with a short page, not the error envelope. The page keeps the refusal's status code (and `Retry-After` for a rate limit), carries no script, and sends the browser on to the portal's `/sign-in-problem?reason=<reason>&request=<request ID>` with a meta refresh and a visible link. Any other client (no `Accept`, `application/json`, or only `*/*`) still gets the JSON error envelope.
 
 | Reason | When | The portal page offers |
 |---|---|---|
@@ -82,16 +84,12 @@ When `fvpn-control` refuses a sign-in that a browser is navigating through (its 
 ## 4. Logout (`POST /auth/logout`)
 
 - Clicking the Sign out button (`data-testid="logout-btn"`) sends `POST /auth/logout` with `credentials: 'include'` and the `X-CSRF-Token` header.
-- Afterward, `SessionContext` invalidates cached queries and transitions the UI to the unauthenticated state.
+- On success, `SessionContext` invalidates cached queries and transitions the UI to the unauthenticated state. If sign-out fails the page warns that the session is still signed in.
 
 ---
 
-## 5. CSRF Double-Submit Protection (`__Host-fvpn-csrf` → `X-CSRF-Token`)
+## 5. CSRF protection (`X-CSRF-Token`)
 
-`fvpn-control` uses the double-submit cookie pattern for browser state-changing requests (§16.1):
+An authenticated `GET /auth/session` supplies the session’s token in the `X-CSRF-Token` response header. The client keeps it in memory. `readCsrfToken()` also accepts a readable `__Host-fvpn-csrf` cookie if present, taking it first. Control itself supplies the header.
 
-1. The server sets a readable (non-`HttpOnly`, `Secure`, `Path=/`, `SameSite=Lax`) cookie named `__Host-fvpn-csrf`.
-2. At request time, `readCsrfToken()` in `src/api/auth.ts` reads `document.cookie` and extracts `__Host-fvpn-csrf`.
-3. Every unsafe browser request (`POST`, `PATCH`, `PUT`, `DELETE`, including `POST /auth/logout`) attaches the cookie value in the `X-CSRF-Token` request header.
-4. If the `__Host-fvpn-csrf` cookie is absent, the client still sends the request without `X-CSRF-Token` and lets the server decide (`403 CSRF_INVALID` if required).
-5. Safe `GET` requests (`GET /auth/session`, `GET /api/v1/*`) **never** include `X-CSRF-Token`.
+Unsafe methods (`POST`, `PATCH`, `PUT`, `DELETE`), including logout, attach the available token as `X-CSRF-Token`. Control checks the exact origin and the selected session’s token (§16.1). Missing or invalid proof fails with `403 CSRF_TOKEN_INVALID`. Safe `GET` requests omit the header.

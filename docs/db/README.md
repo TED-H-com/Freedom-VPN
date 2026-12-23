@@ -30,6 +30,22 @@ go run ./internal/db/cmd/fvpn-migrate up
 go run ./internal/db/cmd/fvpn-migrate status
 ```
 
+Operator commands use `db.OpenWithReason` to describe failures without
+disclosing the connection string. `fvpn-migrate -h` prints usage on stderr and exits 0. A connection failure
+gives the reason after `database connection failed`. If `up` fails on a
+migration, stderr identifies the file, the database refusal and SQLSTATE
+when available, the rollback and any earlier migrations that remain applied.
+A missing version below an applied one stops `up` before it changes anything.
+Investigate the history before proceeding. For a newer recorded version,
+`status` and `up` can still exit 0 with a `note:` on stderr naming both
+versions. Use the binaries from the release that migrated the database.
+
+`grants` applies nothing with pending migrations or a newer database.
+For SQLSTATE `42704` create the runtime roles. For `42P01` or `42703` run
+`fvpn-migrate up` first. If the connection fails at commit, either all
+grants took effect or none did. Repeating `grants` is safe. A failed
+read-back after commit leaves the grants applied.
+
 `dbtest.New(t)` creates, migrates and cleans up a database in `t.Cleanup`, even
 when a test fails. `dbtest.NewUnmigrated(t)` provides the same lifecycle for
 concurrent bootstrap tests. **CLI tests must use `dbtest` isolated DSNs**:

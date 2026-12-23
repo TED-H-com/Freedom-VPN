@@ -573,7 +573,7 @@ runuser -u fvpn -- /usr/local/bin/fvpn-member-admin -config /etc/fvpn/control.js
   that does not exist, and a `-version` other than the member's current
   `resource_version`, so a change made since `show` makes it stop rather than act
   on what the operator did not see. Closing a member that is already closed
-  prints its `closed_at`, changes nothing and exits `0`. Usage errors exit `2`;
+  prints its `closed_at`, changes nothing and exits `0`. `-h` prints usage on stderr and exits `0`. Usage errors exit `2`;
   other failures exit `1`.
 - When it cannot reach the database, it prints `database connection failed`
   and why, for example `nothing accepts connections at the database address`

@@ -455,6 +455,7 @@ where the recommended default `max_offline_lease` is `86400` seconds (24 hours, 
 ### 10.2 `token_sha256` on Enrollment Responses and Audit Events (ENR-02)
 
 - `internal/enrollment` populates `api.Enrollment.TokenSha256` (`*string`, 64 lowercase hex characters of `node_enrollments.token_hash`) on `createEnrollment` (both initial creation and idempotent replay), `getEnrollment`, and `revokeEnrollment`, and `internal/nodes/httpwire` passes the domain `api.Enrollment` through unchanged while never exposing the plaintext token after initial creation.
+- `revokeEnrollment` on an already revoked enrollment returns it unchanged with HTTP 200 and appends no second `enrollment.revoked` audit row. A consumed enrollment returns 409 `STATE_CONFLICT`. Revoke the node in that case (see `TestENR02_RevokingARevokedEnrollmentReturnsItUnchanged`).
 - `enrollment.created` audit events record `changes.after.token_sha256` without redaction (via the `_sha256` suffix exemption in `internal/audit`).
 
 ### 10.3 `awaiting_member_grants` in the Nodes Read Model (D-067, D-071, Revision 10–12)

@@ -123,6 +123,18 @@ go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json dril
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason "restored snapshot, withdrawals not yet re-applied"
 go run ./internal/usage/cmd/fvpn-usage-admin -config /etc/fvpn/control.json release-worker --actor <admin-uuid> --reason "withdrawals re-applied"
 ```
+
+`fvpn-usage-admin -h` prints usage on stderr and exits 0. A command-line
+mistake prints usage and exits 2 before reading configuration. A database
+refusal explains its SQLSTATE without the database address. For `42501`
+check `fvpn_recovery` and run `fvpn-migrate grants`. For `25006` use the
+primary. After a lost connection repeat reads, `freeze`, `hold-worker`,
+`release-worker` or `rebuild-projection`. Check `recovery-status` before
+repeating `begin-recovery` or `complete-recovery` and `drill-down` for the
+member and month before another `adjust`. A failed hold read can follow a
+successful freeze. A failed wait after `rebuild-projection --wait` names
+the queued event.
+
 `hold-worker` keeps every worker from claiming outbox work, in any ledger mode, until `release-worker` (#581); both are audited, and the worker exports `fvpn_worker_held`. `freeze` already sets the hold when it moves the ledger out of `normal` (#598), so after a restore `hold-worker` only replaces the reason while that hold stands. See [worker hold](WIRING.md#worker-hold).
 The worker also exports `fvpn_worker_usage_ledger_mode{mode}`, 1 for the ledger's current mode, and `fvpn_worker_usage_ledger_mode_seconds`, the seconds since `freeze`, `begin-recovery` or `complete-recovery` last set the ledger state (#660). The hold is released before `complete-recovery`, so these show a ledger still `reconciling` after the hold is gone; see the [worker guide](../control/WORKER.md).
 `complete-recovery --wait <duration>` (default `0`, one attempt; negative is rejected) retries every 5 seconds while the refusal is only `waiting_for = replay`, `catch_up` or `nodes`, and prints `complete-recovery: waiting: <reason>` on stderr each time the reason changes. Any other refusal returns at once; when the time runs out it fails with `still refused after waiting <duration>: <refusal>`. `--skip-catch-up <reason>` needs a non-blank reason, and so does `--accept-waiting-reason`, which goes with `--accept-waiting-node`. On success the command prints JSON with `status` `normal`, `actor` and the fields listed in Step 5; on failure it prints `fvpn-usage-admin: <error>` on stderr and exits 1.

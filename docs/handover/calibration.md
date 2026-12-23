@@ -89,6 +89,11 @@ Carried gap: production resolver bootstrap/listener wiring remains absent. The i
 | **Node Local ACKed Usage Archive Retention** | `node/internal/usagestore` (`DefaultArchiveRetain`; no node configuration override) | `proposed` | ACKed payloads stay at least **`72 hours` after local ACK**; the default is `72 * time.Hour`, not 30 days. The unacknowledged outbox stops new member forwarding at oldest-event age `72 hours` or `256000000` payload bytes (decimal 256 MB), whichever comes first; it keeps and resends unacknowledged events. The archive has a separate **`1000000000` byte** engineering budget, not a spec-prescribed number; reaching it also blocks forwarding rather than deleting protected payloads. Effective restore RPO `0` requires the restore point to lie within the available node archive window. A shorter window requires revised parameters, recovery documents and risk notes; see [usage storage](../node/usage-store.md#caps). | `§10.8`, `§17.2` (`建議預設`: 72-hour outbox; archive at least 72 hours) | `core team` |
 | **Billing & Tax Record Retention** | `billing_records`, `subscriptions`, `inbox_events` (`00001_members.sql`) | `none` (`待決策`) | Retained per statutory accounting/tax law in the operating jurisdiction (`§15.4`, `§16.4`, `§21`). Never purged by `purge_retained`. | `§15.4`, `§16.4`, `§21` (`待決策`) | `Ted` |
 
+Each failed target reports why, what was purged or remains uncertain and
+what to do next. The last error counts failures across the four targets.
+For an unconfirmed commit check the target’s `retention.purge` audit row
+before interpreting the result. It is safe to run the purge again.
+
 ### 1.7 Node Capacity Ceilings & Datapath Reserves (`§7.2`, `§8.3`, `§10`, `§13.4`, `§20.2`, `§21`)
 
 | Parameter | Location | Default Status | Repo / Spec Value & Validation Bounds | Spec Section | Decision Owner |

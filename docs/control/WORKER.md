@@ -121,6 +121,37 @@ release it once the recorded withdrawals are re-applied; the [usage wiring guide
 gives the commands and read-backs.
 
 `fvpn-worker -config control.json` uses the same secret-file/configuration loader.
+The `effective configuration` log includes `build` from `pkg/buildinfo`.
+`fvpn-worker -version` prints that line and exits 0 without reading
+configuration. Run `fvpn-worker -config control.json -check-config` as the
+service user to check settings and files offline. In both the nodes and members files,
+`netbird_token_file` must point to a file with no group or other permissions.
+
+With the worker stopped, use `-check-connections` to repeat those checks,
+connect to the database once and test the following without changing data.
+Each mode prints one line per check and exits 1 on any failure, 0 otherwise.
+The count explains which jobs can fail even when the worker starts.
+
+- Read NetBird groups with the credentials from `members_config_file` and
+  `nodes_config_file`. Matching server, account and token file need one
+  read. Failed reads can delay devices, access and publication.
+- Read each Stripe price in `price_ids` using `api_key_file`. A bad key or
+  mode affects billing jobs. Check individual prices for checkout eligibility.
+- Fetch each active threat feed once using `feed_max_removal_percent` from
+  `dns_config_file`. The line names the feed code and result, never the source
+  URL. Nothing is stored. Failed refreshes keep the last good list. Without
+  one, profiles using that feed cannot be published.
+- Send one `HEAD` to the root of each distinct origin in `release_origins`
+  within `fetch_seconds`. Only public addresses qualify. Check name resolution,
+  certificate trust and reachability before registering a release. A failed
+  verification requires signing again under a new release ID.
+- Open and close `metrics_address`. At startup the worker opens it before
+  dispatch or jobs. `listening address unusable` names the setting, address
+  and reason, including a port already in use.
+
+NetBird writes and the presence of each release’s files remain unchecked.
+See [connection checks](COMPOSITION.md#lifecycle-and-responsibilities).
+
 Its separate metrics/health listener defaults to loopback; keep it private.
 Prometheus exports `fvpn_worker_events_total{result}`, `fvpn_worker_active`,
 `fvpn_worker_job_seconds`, the persisted `fvpn_worker_dead_letters` count and

@@ -171,7 +171,15 @@ while the ledger is still reconciling. `-replay` also needs the vault keys that
 `-restore-point` adds `created_after_restore_point` to each line. Exit status 3
 means at least one `replay` or `manual` line, 2 a usage error and 1 any other
 failure, including a subscription from the other mode in the list. A list longer
-than 100,000 subscriptions fails rather than being cut.
+than 100,000 subscriptions fails rather than being cut. `-h` prints usage on
+stderr and exits 0. Check `api_key_file`, webhook secret files and `live_mode`
+first. A failed Stripe call reports the reason and any HTTP status without
+printing the key.
+
+A database failure reports the reason without the database address. If
+`-replay` stops partway, the command reports how many replays or recoveries
+it already queued. Repeat the same command. An `already_queued` line
+identifies work that does not need a second queue entry.
 
 ### Provider events after the restore point
 

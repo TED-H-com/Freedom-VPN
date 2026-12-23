@@ -162,7 +162,7 @@ When `VITE_API_MOCK=0`, Vite disables the browser Service Worker and configures 
 - `/api/v1/*` → `http://127.0.0.1:8080/api/v1/*` (`changeOrigin: true`)
 - `/auth/*` → `http://127.0.0.1:8080/auth/*` (`changeOrigin: true`)
 
-Because both `/api/v1` and `/auth` are served from the same browser origin (`http://localhost:5173`), `credentials: 'include'` cookies (`HttpOnly` session cookie and readable `__Host-fvpn-csrf` cookie) and `X-CSRF-Token` headers work identically to production without cross-origin cookie issues.
+Because both `/api/v1` and `/auth` are served from the same browser origin (`http://localhost:5173`), `credentials: 'include'` cookies (`HttpOnly` session cookies) and the `X-CSRF-Token` header from the session check work identically to production without cross-origin cookie issues.
 
 ### Custom Base URLs (Without Proxy)
 If `fvpn-control` is mounted behind a reverse proxy or custom prefix, you can also configure the client prefixes directly:

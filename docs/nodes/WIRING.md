@@ -313,6 +313,8 @@ is not a production HSM or independent anti-rollback appliance.
 | `dns_resolver_ipv4`, `dns_resolver_ipv6` | Fleet-wide designated resolver address arrays, validated by family; at least one address across the two arrays is required. No production default. |
 | `netbird_url`, `netbird_deployment`, `netbird_token_file` | Adapter `/api` HTTPS URL, deployment scope and bearer-token file. |
 
+Before registering a release, run `fvpn-worker -config /etc/fvpn/control.json -check-connections` with the worker stopped and its environment set. Each distinct `release_origins` entry gets a `release storage <host>` line. The download dialer accepts only public addresses. One `HEAD` to the origin root within `fetch_seconds` checks DNS, TLS and reachability. Any HTTP response suffices. Check the release files separately. Storage failure permits startup but can cause final verification failure, requiring a new release ID and signature.
+
 A complete **TEST ONLY** configuration shape follows. Provision the vault, CA
 key and certificate first; replace the test key reference with that provider's
 returned key ID. The non-default time windows below are test values, not approved
