@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,13 +46,10 @@ func TestSweep_DropsOnlyIdleOldIsolatedDatabases(t *testing.T) {
 	}
 	protected := []string{adminName, "template0", "template1", youngName, busyName, legacyIdle, legacyBusy, foreign}
 
-	var log bytes.Buffer
-	previousLog := sweepLog
-	sweepLog = &log
-	t.Cleanup(func() { sweepLog = previousLog })
+	log := captureSweepLog(t)
 
 	t.Setenv("FVPN_TEST_DB_SWEEP_LEGACY", "")
-	dropped, err := sweep(ctx, pool, time.Hour, anchor, allow)
+	dropped, err := sweep(ctx, pool, time.Hour, anchor, allow, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +66,7 @@ func TestSweep_DropsOnlyIdleOldIsolatedDatabases(t *testing.T) {
 	}
 
 	t.Setenv("FVPN_TEST_DB_SWEEP_LEGACY", "1")
-	dropped, err = sweep(ctx, pool, time.Hour, anchor, allow)
+	dropped, err = sweep(ctx, pool, time.Hour, anchor, allow, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +81,94 @@ func TestSweep_DropsOnlyIdleOldIsolatedDatabases(t *testing.T) {
 			t.Fatalf("legacy sweep removed %s", name)
 		}
 	}
-	wantLog := "dbtest sweep: dropped=1 skipped_busy=1\ndbtest sweep: dropped=1 skipped_busy=2\n"
+	wantLog := "dbtest sweep: dropped=1 skipped_busy=1 already_gone=0\n" +
+		"dbtest sweep: dropped=1 skipped_busy=2 already_gone=0\n"
 	if log.String() != wantLog {
 		t.Fatalf("sweep log %q", log.String())
 	}
+}
+
+func TestSweep_AlreadyGoneContinuesOnSameConnection(t *testing.T) {
+	pool := openAdmin(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	created := time.Now()
+	anchor := created.Add(2 * time.Hour)
+	gone, next := mustDatabaseName(t, created), mustDatabaseName(t, created)
+	if gone > next { // listDatabases sorts the targets by name.
+		gone, next = next, gone
+	}
+	createDatabase(t, pool, gone)
+	createDatabase(t, pool, next)
+	allow := map[string]struct{}{gone: {}, next: {}}
+	log := captureSweepLog(t)
+
+	dropped, err := sweep(ctx, pool, time.Hour, anchor, allow, func() {
+		// The sweep already holds its connection, so this uses another one.
+		if _, err := pool.Exec(ctx, "DROP DATABASE "+pgx.Identifier{gone}.Sanitize()); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dropped) != 1 || dropped[0] != next {
+		t.Fatalf("dropped %v, want only %s", dropped, next)
+	}
+	if databaseExists(t, pool, next) {
+		t.Fatal("next database still exists")
+	}
+	if log.String() != "dbtest sweep: dropped=1 skipped_busy=0 already_gone=1\n" {
+		t.Fatalf("sweep log %q", log.String())
+	}
+}
+
+func TestSweep_ConcurrentSweepersDropOnce(t *testing.T) {
+	pool := openAdmin(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	created := time.Now()
+	anchor := created.Add(2 * time.Hour)
+	name := mustDatabaseName(t, created)
+	createDatabase(t, pool, name)
+	allow := map[string]struct{}{name: {}}
+
+	// Both sweepers must have the name on their list before either drops it.
+	var listed, sweeps sync.WaitGroup
+	var dropped [2][]string
+	var errs [2]error
+	listed.Add(len(dropped))
+	for i := range dropped {
+		sweeps.Go(func() {
+			ready := sync.OnceFunc(listed.Done)
+			defer ready() // Release the other sweeper even if listing fails.
+			dropped[i], errs[i] = sweep(ctx, pool, time.Hour, anchor, allow, func() {
+				ready()
+				listed.Wait()
+			})
+		})
+	}
+	sweeps.Wait()
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("sweep errors: %v", errs)
+	}
+	if got := append(dropped[0], dropped[1]...); len(got) != 1 || got[0] != name {
+		t.Fatalf("dropped %v, want %s exactly once", dropped, name)
+	}
+	if databaseExists(t, pool, name) {
+		t.Fatal("database still exists after concurrent sweeps")
+	}
+}
+
+func captureSweepLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var log bytes.Buffer
+	previousLog := sweepLog
+	sweepLog = &log
+	t.Cleanup(func() { sweepLog = previousLog })
+	return &log
 }
 
 func openAdmin(t *testing.T) *pgxpool.Pool {

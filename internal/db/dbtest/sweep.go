@@ -19,7 +19,10 @@ import (
 // sweepLog receives one line per Sweep call. Tests replace it.
 var sweepLog io.Writer = os.Stderr
 
-var errDatabaseBusy = errors.New("database has connections")
+var (
+	errDatabaseBusy = errors.New("database has connections")
+	errDatabaseGone = errors.New("database already gone")
+)
 
 // Sweep drops leaked isolated test databases visible from admin.
 //
@@ -32,17 +35,20 @@ var errDatabaseBusy = errors.New("database has connections")
 // The zero-connection check and DROP DATABASE … WITH (FORCE) are sent together
 // and are not waited on separately. FORCE runs only when that check passes.
 // A database that still has a connection is skipped, not forced.
+// Only databases dropped by this call are returned. Another sweeper may
+// already have removed a listed database by the time the DROP runs.
 func Sweep(ctx context.Context, admin *pgxpool.Pool, olderThan time.Duration) (dropped []string, err error) {
-	return sweep(ctx, admin, olderThan, time.Now(), nil)
+	return sweep(ctx, admin, olderThan, time.Now(), nil, nil)
 }
 
 // sweep is Sweep with an explicit clock. allow, when non-nil, restricts the
 // scan to those names so a test on the shared server cannot drop databases it
-// did not create. A nil allow considers every eligible name.
-func sweep(ctx context.Context, admin *pgxpool.Pool, olderThan time.Duration, now time.Time, allow map[string]struct{}) (dropped []string, err error) {
-	skippedBusy := 0
+// did not create. A nil allow considers every eligible name. Tests can use
+// beforeDrops to coordinate sweepers after listing and acquiring a connection.
+func sweep(ctx context.Context, admin *pgxpool.Pool, olderThan time.Duration, now time.Time, allow map[string]struct{}, beforeDrops func()) (dropped []string, err error) {
+	var skippedBusy, alreadyGone int
 	defer func() {
-		fmt.Fprintf(sweepLog, "dbtest sweep: dropped=%d skipped_busy=%d\n", len(dropped), skippedBusy)
+		fmt.Fprintf(sweepLog, "dbtest sweep: dropped=%d skipped_busy=%d already_gone=%d\n", len(dropped), skippedBusy, alreadyGone)
 	}()
 	if admin == nil {
 		return nil, errors.New("missing admin connection")
@@ -81,21 +87,26 @@ func sweep(ctx context.Context, admin *pgxpool.Pool, olderThan time.Duration, no
 		}
 	}()
 	pg := acquired.Conn().PgConn()
+	if beforeDrops != nil {
+		beforeDrops()
+	}
 	for _, name := range targets {
 		if err := ctx.Err(); err != nil {
 			failed = true
 			return dropped, err
 		}
 		err := dropIfIdle(ctx, pg, name)
-		if errors.Is(err, errDatabaseBusy) {
+		switch {
+		case err == nil:
+			dropped = append(dropped, name)
+		case errors.Is(err, errDatabaseBusy):
 			skippedBusy++
-			continue
-		}
-		if err != nil {
+		case errors.Is(err, errDatabaseGone):
+			alreadyGone++
+		default:
 			failed = true
 			return dropped, err
 		}
-		dropped = append(dropped, name)
 	}
 	return dropped, nil
 }
@@ -203,6 +214,9 @@ COMMIT;`
 	}
 	if checkErr != nil {
 		return fmt.Errorf("connection check for %s: %w", name, checkErr)
+	}
+	if errors.As(dropErr, &pgErr) && pgErr.Code == "3D000" {
+		return errDatabaseGone
 	}
 	return fmt.Errorf("drop %s: %w", name, dropErr)
 }
