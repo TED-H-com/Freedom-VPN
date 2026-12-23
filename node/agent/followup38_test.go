@@ -6,14 +6,20 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/meter"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/nodelock"
+	"github.com/TED-H-com/Freedom-VPN/node/internal/timeanchor"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/usagestore"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/google/uuid"
@@ -183,42 +189,67 @@ func TestR21_M2_CanceledBootFailureHeartbeat(t *testing.T) {
 	}
 }
 
-func TestR21_M2_OpenUsageLockFollowsCaller(t *testing.T) {
-	r, src, _ := r20ServedPendingDelta(t)
-	next := r20Successor(t, r, r.eng.cfg, src, r.plane)
-	// A new enrolled incarnation needs the node lock to retire the old ledger.
-	next.incID = uuid.Must(uuid.NewV7())
-	lock, err := nodelock.TryAcquire(next.cfg.LockPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Release()
-	caller, cancel := context.WithCancel(t.Context())
-	cancel()
-	ctx, done := bootLocal(caller, time.Second)
-	defer done()
-	start := time.Now()
-	st, err := next.openUsage(ctx)
-	if st != nil {
-		_ = st.Close()
-		t.Fatal("opened new incarnation without lock")
-	}
-	if !errors.Is(err, context.Canceled) || time.Since(start) > 80*time.Millisecond {
-		t.Fatalf("lock ignored caller: %v (%s)", err, time.Since(start))
-	}
+// Build the signed restart image on the same clock as Boot. Stop real I/O
+// before advancing synctest time, and give each counter change a nonempty
+// sample interval. None of this preparation spends the successor's budget.
+func r21BudgetRig(t *testing.T) (*rig, *r20DynamicSource) {
+	t.Helper()
+	r, src, _ := r20ServedPendingDelta(t, func(r *rig) {
+		closeAdoptionControl(t, r)
+		time.Sleep(time.Microsecond)
+	})
+	time.Sleep(time.Microsecond)
+	return r, src
 }
 
-// A scaled deadline runs the identical Boot wrapper. Every blocking stage
-// keeps the original deadline, including nested adoption cleanup. The actual
-// configured allowance is checked separately and Close retains its real 3s.
+func TestR21_M2_OpenUsageLockFollowsCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, src := r21BudgetRig(t)
+		next := r20Successor(t, r, r.eng.cfg, src, r.plane)
+		// A new enrolled incarnation needs the node lock to retire the old ledger.
+		next.incID = uuid.Must(uuid.NewV7())
+		lock, err := nodelock.TryAcquire(next.cfg.LockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Release()
+		caller, cancel := context.WithCancel(t.Context())
+		cancel()
+		ctx, done := bootLocal(caller, time.Second)
+		defer done()
+		start := time.Now()
+		st, err := next.openUsage(ctx)
+		if st != nil {
+			_ = st.Close()
+			t.Fatal("opened new incarnation without lock")
+		}
+		if !errors.Is(err, context.Canceled) || time.Since(start) != 0 {
+			t.Fatalf("lock ignored caller: %v (%s)", err, time.Since(start))
+		}
+	})
+}
+
+// Record the deadlines the worker actually receives, including nested
+// cleanup after a failed adoption. Inspect only after bootDone closes.
 type r21BudgetPlane struct {
 	*memPlane
-	stage   string
-	seen    []time.Time
-	release <-chan struct{}
+	stage      string
+	startup    time.Duration
+	seen       []time.Time
+	firstBlock time.Time
+	refused    bool
+	release    <-chan struct{}
+}
+
+func (p *r21BudgetPlane) MissingExecutables() []string {
+	time.Sleep(p.startup)
+	return nil
 }
 
 func (p *r21BudgetPlane) block(ctx context.Context) {
+	if len(p.seen) == 0 {
+		p.firstBlock = time.Now()
+	}
 	d, _ := ctx.Deadline()
 	p.seen = append(p.seen, d)
 	if p.release != nil {
@@ -236,6 +267,7 @@ func (p *r21BudgetPlane) Baseline(ctx context.Context, dp enforce.Datapath) erro
 }
 func (p *r21BudgetPlane) MemberPath(ctx context.Context, m enforce.Model, expected *MemberPath) (MemberPath, error) {
 	if p.stage == "adoption_cleanup" {
+		p.refused = true
 		return MemberPath{}, errMemberPath
 	}
 	return p.memPlane.MemberPath(ctx, m, expected)
@@ -257,149 +289,265 @@ func (p *r21BudgetPlane) VerifyServing(ctx context.Context, m enforce.Model, a m
 }
 
 type r21TermProber struct {
-	cancel  context.CancelFunc
-	called  bool
-	stopped bool
+	cancel   context.CancelFunc
+	deadline time.Time
+	live     bool
+	stopped  bool
 }
 
 func (p *r21TermProber) Probe(ctx context.Context, _ ProbeRequest) ProbeResult {
-	p.called = true
+	p.deadline, _ = ctx.Deadline()
+	p.live = ctx.Err() == nil
 	p.cancel()
 	p.stopped = errors.Is(ctx.Err(), context.Canceled)
 	return ProbeResult{}
 }
 
+// Save a read-only restart image after the predecessor closes both SQLite
+// stores. Each run gets private files, lock paths, clock and counters without
+// repeating enrollment and two control passes for every single blocked stage.
+var r21Predecessor struct {
+	once             sync.Once
+	files            [][]byte
+	controlURL, boot string
+	denied           []string
+	model            enforce.Model
+	counters         map[string]enforce.CounterValue
+	wall             time.Time
+	mono, elapsed    time.Duration
+}
+
+func r21ImagePaths(c Config) []string {
+	return []string{c.BootIDFile, c.ServerCAFile, c.TrustBundle, c.certPath(), c.keyPath(), c.DBPath(), c.UsageDBPath(), c.HeartbeatPath}
+}
+
+func r21PrepareImage(t *testing.T) {
+	t.Helper()
+	image := &r21Predecessor
+	image.once.Do(func() {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			r, src := r21BudgetRig(t)
+			cfg := r.eng.cfg
+			image.controlURL, image.boot = cfg.ControlURL, src.boot
+			image.denied, image.model, image.counters = cfg.ExtraDeniedV4, r.plane.last, src.counters
+			image.wall, image.mono, image.elapsed = r.clock.Wall(), r.clock.Mono(), time.Since(start)
+			for _, path := range r21ImagePaths(cfg) {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				image.files = append(image.files, data)
+			}
+		})
+	})
+}
+
+func r21StageRig(t *testing.T) (*rig, *r20DynamicSource) {
+	t.Helper()
+	image := &r21Predecessor
+	dir := t.TempDir()
+	cfg := rigConfig(t, dir, image.controlURL)
+	cfg.ExtraDeniedV4 = slices.Clone(image.denied)
+	paths := r21ImagePaths(cfg)
+	if len(paths) != len(image.files) {
+		t.Fatal("incomplete predecessor image")
+	}
+	for i, path := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, image.files[i], 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(image.elapsed)
+	r := &rig{eng: &Engine{cfg: cfg}, clock: timeanchor.NewManual(image.wall, image.mono), plane: &memPlane{last: image.model}}
+	return r, &r20DynamicSource{boot: image.boot, counters: maps.Clone(image.counters)}
+}
+
 func TestR21_M2_OneBootBudgetAllStages(t *testing.T) {
-	if bootLocalBudget+closeLocalBudget != 13*time.Second {
+	if bootLocalBudget != 10*time.Second || closeLocalBudget != 3*time.Second {
 		t.Fatal("stop allowances changed")
 	}
+	r21PrepareImage(t)
 	for _, stage := range []string{"runtime", "recover", "generation", "baseline", "adoption_cleanup", "adoption_verify", "adoption_probe", "adoption_lock", "meter_open", "settlement", "uncooperative"} {
 		t.Run(stage, func(t *testing.T) {
-			r, src, _ := r20ServedPendingDelta(t)
-			cfg := r.eng.cfg
-			if stage != "adoption_cleanup" && stage != "adoption_verify" && stage != "adoption_probe" && stage != "adoption_lock" {
-				cfg = r20ChangedSets(r)
-			}
-			plane := &r21BudgetPlane{memPlane: r.plane, stage: stage}
-			next := r20Successor(t, r, cfg, src, plane)
-			var db *sql.DB
-			var tx *sql.Tx
-			if stage == "runtime" {
-				// loadRuntime migrates this real pre-D-100 path. Another SQLite writer
-				// blocks the migration; the Boot wrapper still owns a single deadline.
-				if err := next.store.SetMeta(t.Context(), "member_path", `{"generation":"0","interface":"fv-member"}`); err != nil {
-					t.Fatal(err)
-				}
-				var err error
-				db, err = sql.Open("sqlite", "file:"+cfg.DBPath())
-				if err != nil {
-					t.Fatal(err)
-				}
-				tx, err = db.Begin()
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := tx.Exec("UPDATE meta SET value=value WHERE key='member_path'"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if stage == "recover" {
-				// A real cancellable child, no host state or networking.
-				next.cfg.UpdaterRecover = "/bin/sleep"
-				// sleep rejects recover, so a TEST ONLY script execs a long sleep instead.
-				path := filepath.Join(t.TempDir(), "recover")
-				if err := os.WriteFile(path, []byte("#!/bin/sh\nexec sleep 60\n"), 0700); err != nil {
-					t.Fatal(err)
-				}
-				next.cfg.UpdaterRecover, next.cfg.UpdaterConfig = path, "test.json"
-			}
-			var release chan struct{}
-			if stage == "uncooperative" {
-				release = make(chan struct{})
-				plane.stage = "baseline"
-				plane.release = release
-			}
-			if stage == "meter_open" || stage == "settlement" {
-				calls := 0
-				next.meterSource = r21ReadFunc(func(ctx context.Context) (meter.Observation, error) {
-					calls++
-					if stage == "meter_open" || calls == 2 {
-						plane.block(ctx)
-						return meter.Observation{}, ctx.Err()
-					}
-					return src.Read(ctx)
-				})
-			}
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-			// Adoption cleanup needs a live caller until it enters member-path refusal.
-			var probe *r21TermProber
-			var lock *nodelock.Lock
-			if stage == "adoption_cleanup" || stage == "adoption_verify" || stage == "adoption_probe" || stage == "adoption_lock" {
-				ctx, cancel = context.WithCancel(t.Context())
-				defer cancel()
-				if stage == "adoption_probe" {
-					probe = &r21TermProber{cancel: cancel}
-					next.prober = probe
-				}
-				if stage == "adoption_lock" {
-					var err error
-					lock, err = nodelock.TryAcquire(cfg.LockPath)
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			started := time.Now()
-			_ = next.bootWithBudget(ctx, 120*time.Millisecond)
-			elapsed := time.Since(started)
-			if elapsed > 400*time.Millisecond {
-				t.Errorf("%s stacked local budgets: %s", stage, elapsed)
-			}
-			if release != nil {
-				close(release)
-			}
-			if tx != nil {
-				_ = tx.Rollback()
-				_ = db.Close()
-			}
-			<-next.bootDone
-			if lock != nil {
-				lock.Release()
-			}
-			if probe != nil && (!probe.called || !probe.stopped) {
-				t.Fatal("probe did not follow TERM")
-			}
-			for _, d := range plane.seen {
-				if d.After(started.Add(125 * time.Millisecond)) {
-					t.Errorf("cleanup extended Boot deadline: %s", d.Sub(started))
-				}
-			}
-			if err := next.Close(); err != nil {
-				t.Fatal(err)
-			}
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r21CheckBootStage(t, stage)
+			})
 		})
 	}
 }
 
-func TestR21_M2_CloseWaitsForTimedOutBootWithinStopBudget(t *testing.T) {
-	r, src, _ := r20ServedPendingDelta(t)
-	release := make(chan struct{})
-	plane := &r21BudgetPlane{memPlane: r.plane, stage: "baseline", release: release}
-	next := r20Successor(t, r, r20ChangedSets(r), src, plane)
+func r21CheckBootStage(t *testing.T, stage string) {
+	r, src := r21StageRig(t)
+	cfg := r.eng.cfg
+	adoption := stage == "adoption_cleanup" || stage == "adoption_verify" || stage == "adoption_probe" || stage == "adoption_lock"
+	if !adoption {
+		cfg = r20ChangedSets(r)
+	}
+	// Spend all but 120ms of the real Boot budget in the dependency check.
+	// This puts Boot's deadline before even the shorter read, lock and
+	// recovery timeouts. Only Go timers advance this clock, never disk I/O
+	// or host preemption. A fresh budget at any subsequent stage is visible.
+	plane := &r21BudgetPlane{memPlane: r.plane, stage: stage, startup: bootLocalBudget - 120*time.Millisecond}
+	next := r20Successor(t, r, cfg, src, plane)
+	var tx *sql.Tx
+	if stage == "runtime" {
+		// loadRuntime migrates this real pre-D-100 path. Another SQLite writer
+		// blocks the migration; the Boot wrapper still owns a single deadline.
+		if err := next.store.SetMeta(t.Context(), "member_path", `{"generation":"0","interface":"fv-member"}`); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", "file:"+cfg.DBPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		tx, err = db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if _, err := tx.Exec("UPDATE meta SET value=value WHERE key='member_path'"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stage == "recover" {
+		// sleep rejects recover, so a TEST ONLY script execs a long sleep instead.
+		path := filepath.Join(t.TempDir(), "recover")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\nexec sleep 60\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		next.cfg.UpdaterRecover, next.cfg.UpdaterConfig = path, "test.json"
+		// Wait in the kernel only after Close cancels the real child.
+		// A blocking wait syscall would freeze the synctest clock.
+		next.runRecovery = func(ctx context.Context, cmd *exec.Cmd) error {
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			<-ctx.Done()
+			return cmd.Wait()
+		}
+	}
+	var release chan struct{}
+	if stage == "uncooperative" {
+		release = make(chan struct{})
+		plane.stage = "baseline"
+		plane.release = release
+	}
+	if stage == "meter_open" || stage == "settlement" {
+		calls := 0
+		next.meterSource = r21ReadFunc(func(ctx context.Context) (meter.Observation, error) {
+			calls++
+			if stage == "meter_open" || calls == 2 {
+				plane.block(ctx)
+				return meter.Observation{}, ctx.Err()
+			}
+			return src.Read(ctx)
+		})
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var probe *r21TermProber
+	if !adoption {
+		cancel()
+	} else if stage == "adoption_probe" {
+		probe = &r21TermProber{cancel: cancel}
+		next.prober = probe
+	} else if stage == "adoption_lock" {
+		lock, err := nodelock.TryAcquire(cfg.LockPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lock.Release()
+	}
+
 	started := time.Now()
-	err := next.Boot(t.Context())
-	if !errors.Is(err, ErrBoot) {
-		close(release)
-		t.Fatalf("unbounded Boot: %v", err)
-	}
-	err = next.Close()
+	err := next.Boot(ctx)
 	elapsed := time.Since(started)
-	close(release)
-	<-next.closeDone
-	if !errors.Is(err, context.DeadlineExceeded) || elapsed > 13300*time.Millisecond {
-		t.Fatalf("Boot+Close exceeded combined allowance: %s %v", elapsed, err)
+	if release != nil {
+		close(release)
 	}
+	if tx != nil {
+		_ = tx.Rollback()
+	}
+	<-next.bootDone
+	wantErr := ErrBoot
+	if stage == "meter_open" || stage == "settlement" {
+		// TERM after a verified baseline is a normal stop.
+		wantErr = context.Canceled
+	}
+	if elapsed != bootLocalBudget || !errors.Is(err, wantErr) {
+		t.Errorf("Boot returned after %s with %v, want %s and %v", elapsed, err, bootLocalBudget, wantErr)
+	}
+	want := started.Add(bootLocalBudget)
+	if probe != nil {
+		if !probe.live || !probe.stopped {
+			t.Errorf("probe did not follow TERM: live=%v stopped=%v", probe.live, probe.stopped)
+		}
+		if !probe.deadline.Equal(want) {
+			t.Errorf("probe deadline = %s from Boot, want %s", probe.deadline.Sub(started), bootLocalBudget)
+		}
+	}
+	switch stage {
+	case "runtime":
+		if next.memberPath == nil || next.memberPath.Generation != 0 {
+			t.Error("runtime migration did not block")
+		}
+	case "recover":
+		if next.recoverJob == nil {
+			t.Error("recovery child did not block")
+		}
+	case "adoption_cleanup":
+		if !plane.refused {
+			t.Error("did not reach member-path refusal")
+		}
+	case "adoption_lock":
+		if !plane.firstBlock.Equal(want) {
+			t.Error("lock did not consume the Boot budget before baseline")
+		}
+	case "adoption_verify":
+		if len(plane.seen) < 2 {
+			t.Error("did not block in both verification and cleanup")
+		}
+	}
+	if stage != "runtime" && stage != "recover" && len(plane.seen) == 0 {
+		t.Error("Boot did not reach the blocking stage")
+	}
+	for _, d := range plane.seen {
+		if !d.Equal(want) {
+			t.Errorf("stage deadline = %s from Boot, want %s", d.Sub(started), bootLocalBudget)
+		}
+	}
+	if err := next.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestR21_M2_CloseWaitsForTimedOutBootWithinStopBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, src := r21BudgetRig(t)
+		release := make(chan struct{})
+		plane := &r21BudgetPlane{memPlane: r.plane, stage: "baseline", release: release}
+		next := r20Successor(t, r, r20ChangedSets(r), src, plane)
+		started := time.Now()
+		err := next.Boot(t.Context())
+		if !errors.Is(err, ErrBoot) {
+			close(release)
+			t.Fatalf("unbounded Boot: %v", err)
+		}
+		bootElapsed := time.Since(started)
+		err = next.Close()
+		elapsed := time.Since(started)
+		close(release)
+		<-next.closeDone
+		if len(plane.seen) == 0 || bootElapsed != 10*time.Second || elapsed != 13*time.Second || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("blocked baseline calls=%d Boot=%s Boot+Close=%s Close error=%v", len(plane.seen), bootElapsed, elapsed, err)
+		}
+	})
 }
 
 func TestR21_M1_FinalClockGapClosesEpoch(t *testing.T) {
@@ -445,24 +593,31 @@ func TestR21_M2_UploadCancellationDuringAdoption(t *testing.T) {
 }
 
 func TestR21_M2_TermAfterBaselineKeepsNormalStopOnLedgerTimeout(t *testing.T) {
-	r, src, _ := r20ServedPendingDelta(t)
-	next := r20Successor(t, r, r20ChangedSets(r), src, r.plane)
-	release := make(chan struct{})
-	entered := make(chan f53DeadlineRead, 1)
-	next.meterSource = r21ReadFunc(func(ctx context.Context) (meter.Observation, error) {
-		entered <- f53DeadlineRead{ctx: ctx, errOnEntry: ctx.Err()}
-		<-release
-		return src.Read(ctx)
+	synctest.Test(t, func(t *testing.T) {
+		r, src := r21BudgetRig(t)
+		next := r20Successor(t, r, r20ChangedSets(r), src, r.plane)
+		release := make(chan struct{})
+		entered := make(chan f53DeadlineRead, 1)
+		next.meterSource = r21ReadFunc(func(ctx context.Context) (meter.Observation, error) {
+			entered <- f53DeadlineRead{ctx: ctx, errOnEntry: ctx.Err()}
+			<-release
+			return src.Read(ctx)
+		})
+		caller, cancel := context.WithCancel(t.Context())
+		cancel()
+		started := time.Now()
+		err := next.Boot(caller)
+		elapsed := time.Since(started)
+		close(release)
+		<-next.bootDone
+		f53RequireExpiredLedgerRead(t, entered)
+		if elapsed != bootLocalBudget {
+			t.Errorf("Boot returned after %s, want %s", elapsed, bootLocalBudget)
+		}
+		if !errors.Is(err, context.Canceled) || errors.Is(err, ErrBoot) || !next.baselineOK {
+			t.Fatalf("completed baseline lost normal TERM status: %v", err)
+		}
 	})
-	caller, cancel := context.WithCancel(t.Context())
-	cancel()
-	err := next.bootWithBudget(caller, bootLocalBudget)
-	close(release)
-	<-next.bootDone
-	f53RequireExpiredLedgerRead(t, entered)
-	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrBoot) || !next.baselineOK {
-		t.Fatalf("completed baseline lost normal TERM status: %v", err)
-	}
 }
 
 type r21AfterBootAuditPlane struct {

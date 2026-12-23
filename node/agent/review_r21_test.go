@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
@@ -696,7 +697,11 @@ func TestR21_Held_Q2_DoubleRefusedAdoptionAndRebootIdempotency(t *testing.T) {
 // and skips answerHealthOnBoot(caller) even when a matching health challenge
 // is present on disk.
 func TestR21_Held_Q3_BootSIGTERMRefusesAdoptionAndSkipsHealthAnswer(t *testing.T) {
-	r, src, _ := r20ServedPendingDelta(t)
+	synctest.Test(t, r21TermDuringAdoption)
+}
+
+func r21TermDuringAdoption(t *testing.T) {
+	r, src := r21BudgetRig(t)
 	cfg := r.eng.cfg
 
 	// Write a live matching health challenge into JournalDir.
@@ -745,6 +750,9 @@ func TestR21_Held_Q3_BootSIGTERMRefusesAdoptionAndSkipsHealthAnswer(t *testing.T
 	if err := next.Boot(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		t.Fatal("adoption did not reach the TERM probe")
+	}
 	if next.serving || !next.baselineOK {
 		t.Fatalf("expected canceled adoption to fall back to verified baseline, got serving=%v baselineOK=%v", next.serving, next.baselineOK)
 	}
@@ -775,71 +783,74 @@ func TestR21_Held_Q4_AdoptionOrderingClockSampleSetChecksAndPlaneLocked(t *testi
 	t.Run("tampered_now_and_nowmono_refused_before_lock_and_probe", func(t *testing.T) {
 		for _, tc := range []string{"mono_before_lease", "mono_after_now", "wall_mismatch"} {
 			t.Run(tc, func(t *testing.T) {
-				r := newRig(t)
-				alignControlClock(r)
-				serveBoundGeneration(t, r)
-				r.manualUsage(t)
+				synctest.Test(t, func(t *testing.T) {
+					r := newRig(t)
+					alignControlClock(r)
+					serveBoundGeneration(t, r)
+					r.manualUsage(t)
+					closeAdoptionControl(t, r)
 
-				raw, ok, err := r.eng.store.Meta(t.Context(), "retained_applied")
-				if err != nil || !ok {
-					t.Fatalf("retained_applied meta: ok=%v err=%v", ok, err)
-				}
-				var retained retainedApplied
-				if err := json.Unmarshal([]byte(raw), &retained); err != nil {
-					t.Fatal(err)
-				}
-				switch tc {
-				case "mono_before_lease":
-					retained.Model.NowMono = r.eng.leaseMono - time.Millisecond
-				case "mono_after_now":
-					retained.Model.NowMono = r.clock.Mono() + time.Minute
-				case "wall_mismatch":
-					retained.Model.Now = retained.Model.Now.Add(time.Second)
-				}
-				patched, err := json.Marshal(retained)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := r.eng.store.SetMeta(t.Context(), "retained_applied", string(patched)); err != nil {
-					t.Fatal(err)
-				}
-				if err := r.eng.Close(); err != nil {
-					t.Fatal(err)
-				}
+					raw, ok, err := r.eng.store.Meta(t.Context(), "retained_applied")
+					if err != nil || !ok {
+						t.Fatalf("retained_applied meta: ok=%v err=%v", ok, err)
+					}
+					var retained retainedApplied
+					if err := json.Unmarshal([]byte(raw), &retained); err != nil {
+						t.Fatal(err)
+					}
+					switch tc {
+					case "mono_before_lease":
+						retained.Model.NowMono = r.eng.leaseMono - time.Millisecond
+					case "mono_after_now":
+						retained.Model.NowMono = r.clock.Mono() + time.Minute
+					case "wall_mismatch":
+						retained.Model.Now = retained.Model.Now.Add(time.Second)
+					}
+					patched, err := json.Marshal(retained)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := r.eng.store.SetMeta(t.Context(), "retained_applied", string(patched)); err != nil {
+						t.Fatal(err)
+					}
+					if err := r.eng.Close(); err != nil {
+						t.Fatal(err)
+					}
 
-				// Hold the node lock externally so any attempt to acquire it
-				// inside adoptStoredServing would block for ~2s and fail the
-				// fast refusal check.
-				lock, err := nodelock.TryAcquire(r.eng.cfg.LockPath)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer lock.Release()
+					// Hold the node lock externally so any attempt to acquire it
+					// inside adoptStoredServing would block for ~2s and fail the
+					// fast refusal check.
+					lock, err := nodelock.TryAcquire(r.eng.cfg.LockPath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer lock.Release()
 
-				prober := &r20CountingProber{}
-				next, err := Start(Options{
-					Config:      r.eng.cfg,
-					Clock:       r.clock,
-					Plane:       r.plane,
-					MeterSource: staticSource{boot: r.eng.bootID.String()},
-					Prober:      prober,
+					prober := &r20CountingProber{}
+					next, err := Start(Options{
+						Config:      r.eng.cfg,
+						Clock:       r.clock,
+						Plane:       r.plane,
+						MeterSource: staticSource{boot: r.eng.bootID.String()},
+						Prober:      prober,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = next.Close() })
+
+					t0 := time.Now()
+					if err := next.Boot(t.Context()); err != nil {
+						t.Fatal(err)
+					}
+					if elapsed := time.Since(t0); elapsed != 0 {
+						t.Fatalf("expected early refusal before nodelock wait, took %v", elapsed)
+					}
+					if next.serving || prober.calls != 0 || next.planeLocked {
+						t.Fatalf("expected serving=false prober.calls=0 planeLocked=false, got serving=%v calls=%d planeLocked=%v",
+							next.serving, prober.calls, next.planeLocked)
+					}
 				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = next.Close() })
-
-				t0 := time.Now()
-				if err := next.Boot(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-				if elapsed := time.Since(t0); elapsed > 500*time.Millisecond {
-					t.Fatalf("expected early refusal before nodelock wait, took %v", elapsed)
-				}
-				if next.serving || prober.calls != 0 || next.planeLocked {
-					t.Fatalf("expected serving=false prober.calls=0 planeLocked=false, got serving=%v calls=%d planeLocked=%v",
-						next.serving, prober.calls, next.planeLocked)
-				}
 			})
 		}
 	})

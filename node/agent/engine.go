@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"os/exec"
 	"os/signal"
 	"sync"
 	"sync/atomic"
@@ -190,6 +191,7 @@ type Engine struct {
 	recovered            bool
 	recoverMu            sync.Mutex // serializes child start with Close
 	recoverJob           *recoveryJob
+	runRecovery          func(context.Context, *exec.Cmd) error // nil uses cmd.Run
 	recoverClosed        bool
 	recoverRetryAt       time.Duration
 	latchBlocked         bool

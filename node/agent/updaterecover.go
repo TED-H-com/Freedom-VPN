@@ -82,7 +82,11 @@ func (e *Engine) recoverOnce(ctx context.Context) {
 			}
 			return err
 		}
-		job.err = cmd.Run()
+		if e.runRecovery != nil {
+			job.err = e.runRecovery(childCtx, cmd)
+		} else {
+			job.err = cmd.Run()
+		}
 		job.interrupted = childCtx.Err() != nil
 	}()
 	timer := time.NewTimer(recoverFastWait)
