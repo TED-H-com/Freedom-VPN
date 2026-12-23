@@ -1,12 +1,9 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/netip"
 	"net/url"
-	"os"
 
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 )
@@ -47,19 +44,11 @@ type Nodes struct {
 
 func LoadNodes(path string) (Nodes, error) {
 	c := Nodes{InstallerSeconds: 900, PreinstalledSeconds: 604800}
-	f, e := os.Open(path)
-	if e != nil {
-		return c, fileFailed("node configuration required", "node configuration", "nodes_config_file", stepOpen, e, nil, 65537)
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 65537))
-	d.DisallowUnknownFields()
-	if e := d.Decode(&c); e != nil {
-		return c, fileFailed("invalid node configuration", "node configuration", "nodes_config_file", stepDecode, e, f, 65537)
-	}
-	var tail any
-	if e := d.Decode(&tail); e != io.EOF {
-		return c, fileFailed("invalid node configuration trailer", "node configuration", "nodes_config_file", stepTrailing, e, f, 65537)
+	if err := readJSON(path, &c, jsonFile{
+		kind: "node configuration", setting: "nodes_config_file", limit: nodeJSONLimit,
+		open: "node configuration required", invalid: "invalid node configuration", trailing: "invalid node configuration trailer",
+	}); err != nil {
+		return c, err
 	}
 	return c, c.Validate()
 }
@@ -80,7 +69,17 @@ func (c Nodes) Validate() error {
 		}
 		files[f] = true
 	}
-	for _, v := range []int{c.CertificateSeconds, c.BootstrapSeconds, c.InstallerSeconds, c.PreinstalledSeconds, c.AuthorizationSeconds, c.OnlineSeconds, c.StuckSeconds, c.ReconcileSeconds, c.FetchSeconds, c.DesiredStateSeconds} {
+	// Match enrollment.NewService before opening the signing vault. Check
+	// seconds directly, before any conversion to time.Duration.
+	for _, lifetime := range []struct {
+		name    string
+		seconds int
+	}{{"installer_seconds", c.InstallerSeconds}, {"preinstalled_seconds", c.PreinstalledSeconds}} {
+		if lifetime.seconds < 60 || lifetime.seconds > 30*24*60*60 {
+			return &SettingError{Name: lifetime.name, Err: errors.New("must be between 60 and 2592000 seconds")}
+		}
+	}
+	for _, v := range []int{c.CertificateSeconds, c.BootstrapSeconds, c.AuthorizationSeconds, c.OnlineSeconds, c.StuckSeconds, c.ReconcileSeconds, c.FetchSeconds, c.DesiredStateSeconds} {
 		if v <= 0 || v > 31536000 {
 			return errors.New("invalid node duration")
 		}

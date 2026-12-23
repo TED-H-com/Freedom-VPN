@@ -3,12 +3,10 @@ package preflight
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
-	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	membersruntime "github.com/TED-H-com/Freedom-VPN/internal/members/runtime"
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes/httpwire"
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
@@ -17,18 +15,8 @@ import (
 // Database rejects malformed DSNs and connections without verified remote TLS.
 func Database(c config.Config) startcheck.Result {
 	return startcheck.Run("database_url_file", func() error {
-		dsn, err := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
-		if err != nil {
-			return err
-		}
-		unsafe, err := db.UnverifiedNetworkTransport(dsn)
-		if err != nil {
-			return err
-		}
-		if unsafe {
-			return errors.New(db.UnverifiedTransportWarning)
-		}
-		return nil
+		_, err := startcheck.DatabaseURL(c.DatabaseURLFile)
+		return err
 	})
 }
 

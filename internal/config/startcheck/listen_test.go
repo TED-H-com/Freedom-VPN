@@ -67,7 +67,7 @@ func TestAPI01_ListenSaysWhyAnAddressCannotBeOpened(t *testing.T) {
 				t.Fatalf("Open(%q) = %+v, want reason %q", tc.address, listen, tc.reason)
 			}
 			want := "agent_address " + tc.address + ": " + tc.reason
-			if tc.address == "" {
+			if tc.name == "empty" || tc.name == "no port" || tc.name == "port out of range" || tc.name == "unknown port name" {
 				want = "agent_address: " + tc.reason
 			}
 			if err.Error() != want {

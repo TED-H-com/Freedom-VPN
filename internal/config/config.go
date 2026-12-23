@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -139,19 +140,11 @@ func (c Config) LoginSubjectBucket() Bucket {
 func Load(path string) (Config, error) {
 	c := Defaults()
 	if path != "" {
-		f, e := os.Open(path)
-		if e != nil {
-			return c, fileFailed("cannot open configuration", "configuration", "", stepOpen, e, nil, 0).by("-config")
-		}
-		defer f.Close()
-		d := json.NewDecoder(f)
-		d.DisallowUnknownFields()
-		if e := d.Decode(&c); e != nil {
-			return c, fileFailed("invalid configuration file", "configuration", "", stepDecode, e, f, 0).by("-config")
-		}
-		var extra any
-		if e := d.Decode(&extra); e != io.EOF {
-			return c, fileFailed("trailing configuration data", "configuration", "", stepTrailing, e, f, 0).by("-config")
+		if err := readJSON(path, &c, jsonFile{
+			kind: "configuration", setting: "-config", limit: jsonLimit,
+			open: "cannot open configuration", invalid: "invalid configuration file", trailing: "trailing configuration data",
+		}); err != nil {
+			return c, err.by("-config")
 		}
 	}
 	v := reflect.ValueOf(&c).Elem()
@@ -264,16 +257,35 @@ func ReadSecret(path string) (string, error) { return ReadSecretSetting("", path
 func ReadSecretSetting(setting, path string) (string, error) {
 	b, e := secretfile.Read(path, 1<<20, 0)
 	if e != nil {
-		return "", fileFailed("cannot read secret file", "secret", setting, stepOpen, e, nil, 0)
+		return "", fileFailed("cannot read secret file", "secret", setting, stepOpen, e, 0)
 	}
 	defer clear(b)
 	s := strings.TrimSpace(string(b))
 	if s == "" {
-		f := fileFailed("empty secret file", "secret", setting, stepEmpty, nil, nil, 0)
+		f := fileFailed("empty secret file", "secret", setting, stepEmpty, nil, 0)
 		f.blank = len(b) > 0
 		return "", f
 	}
 	return s, nil
+}
+
+// DisplayAddress returns only a bounded, numeric listening endpoint (or
+// localhost). Arbitrary host and service strings may contain credentials.
+func DisplayAddress(raw string) string {
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil || len(raw) > 64 {
+		return ""
+	}
+	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+		return ""
+	}
+	if host != "" && host != "localhost" {
+		ip, err := netip.ParseAddr(host)
+		if err != nil || ip.Zone() != "" {
+			return ""
+		}
+	}
+	return raw
 }
 
 // Effective never includes secret contents, file locations, issuer or client IDs.
@@ -281,8 +293,9 @@ func (c Config) Effective() map[string]any {
 	b, _ := json.Marshal(c)
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
-	for k := range m {
-		if strings.Contains(k, "file") || strings.HasPrefix(k, "oidc_") {
+	for k, value := range m {
+		address, _ := value.(string)
+		if strings.Contains(k, "file") || strings.HasPrefix(k, "oidc_") || (strings.HasSuffix(k, "_address") && DisplayAddress(address) == "") {
 			m[k] = "[REDACTED]"
 		}
 	}

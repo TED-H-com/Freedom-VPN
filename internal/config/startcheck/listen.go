@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"strconv"
 	"syscall"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/config"
 )
 
 // Address is one listening address a program opens: the setting that names
@@ -18,7 +20,7 @@ type Address struct {
 
 // Label names a in a check's line, as the setting followed by the address.
 func (a Address) Label() string {
-	if a.Address == "" {
+	if config.DisplayAddress(a.Address) == "" {
 		return a.Setting
 	}
 	return a.Setting + " " + a.Address

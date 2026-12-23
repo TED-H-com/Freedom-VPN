@@ -5,12 +5,17 @@ package dnsfeeds
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/TED-H-com/Freedom-VPN/internal/db/dbtest"
+	"github.com/TED-H-com/Freedom-VPN/internal/dnspolicy"
 	"github.com/TED-H-com/Freedom-VPN/internal/policies"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/google/uuid"
@@ -107,5 +112,104 @@ func TestD054_CheckFetchesEachActiveFeedAndStoresNothing(t *testing.T) {
 	pool.Close()
 	if _, err := Check(ctx, pool, client, DefaultMaxRemovalPercent, now); err == nil || err.Error() != "could not read the active threat feeds from the database" {
 		t.Fatalf("closed pool: %v", err)
+	}
+}
+
+// Check must release comparison lists between downloads, including when a
+// source stalls. Use a real inventory larger than one metadata page.
+func TestD054_CheckBoundsLiveSnapshots(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	const feeds = 33
+	entries := make([]dnspolicy.SourceEntry, 7600)
+	var body strings.Builder
+	for i := range entries {
+		domain := fmt.Sprintf("test%04d.example.invalid", i)
+		entries[i] = dnspolicy.SourceEntry{Domain: domain, IncludeSubdomains: true}
+		body.WriteString(domain + "\n")
+	}
+	data, err := json.Marshal(entries)
+	if err != nil || len(data) < 450*1024 || len(data) > MaxEmbeddedFeedBytes {
+		t.Fatalf("snapshot bytes %d: %v", len(data), err)
+	}
+	ps := policies.NewStore(pool, policies.WithClock(func() time.Time { return now }))
+	actor := uuid.New()
+	p := testPayload(body.String(), now)
+	p.MaxSizeBytes = 1 << 20
+	p.Attribution.SetNull()
+	for i := range feeds {
+		p.FeedCode = fmt.Sprintf("test-%03d", i)
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rev, err := ps.CreateRevision(ctx, policies.CreateRevisionInput{Code: &p.FeedCode, Type: api.PolicyTypeThreatFeed, SchemaVersion: 1, Payload: raw, Reason: "TEST ONLY feed", ActorID: actor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = ps.ActivateRevision(ctx, policies.ActivateRevisionInput{DefinitionID: rev.DefinitionID, RevisionID: rev.RevisionID, ExpectedVersion: "1", Reason: "TEST ONLY approve", ActorID: actor}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = pool.Exec(ctx, `WITH content AS (
+			INSERT INTO dns_feed_contents(feed_revision_id,content_sha256,size_bytes,rule_count,entries,parse_metrics,fetched_at,kind)
+			VALUES ($1,$2,$3,$4,$5,'{}',$6,'approved_snapshot')
+			RETURNING feed_revision_id,content_sha256)
+			INSERT INTO dns_feed_refresh_state(feed_revision_id,last_good_content)
+			SELECT feed_revision_id,content_sha256 FROM content`, rev.RevisionID, p.ContentSha256, body.Len(), len(entries), data, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func() string {
+		t.Helper()
+		var sum string
+		if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM dns_feed_contents)::text||':'||string_agg(row_to_json(s)::text,',' ORDER BY feed_revision_id) FROM dns_feed_refresh_state s`).Scan(&sum); err != nil {
+			t.Fatal(err)
+		}
+		return sum
+	}
+	before := state()
+	live := func() uint64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	baseline := live()
+	calls := 0
+	client := &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 || calls == feeds {
+			if pool.Stat().AcquiredConns() != 0 {
+				t.Error("held database connection during fetch")
+			}
+			if heap := live(); heap > baseline+12<<20 {
+				t.Errorf("download %d retains %d additional heap bytes", calls, heap-baseline)
+			}
+		}
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+	})}
+	result, err := Check(ctx, pool, client, DefaultMaxRemovalPercent, now)
+	if err != nil || len(result) != feeds || calls != feeds {
+		t.Fatalf("results %d, requests %d: %v", len(result), calls, err)
+	}
+	for i, c := range result {
+		if c.FeedCode != fmt.Sprintf("test-%03d", i) || c.Reason != "http_status" || !strings.Contains(c.Words(), "HTTP status") {
+			t.Fatalf("wrong report at %d", i)
+		}
+	}
+	slow, cancel := context.WithCancel(ctx)
+	defer cancel()
+	client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		time.AfterFunc(50*time.Millisecond, cancel)
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+	if _, err := Check(slow, pool, client, DefaultMaxRemovalPercent, now); !errors.Is(err, context.Canceled) || calls != feeds+1 {
+		t.Fatalf("cancellation: %v after %d calls", err, calls)
+	}
+	if state() != before {
+		t.Error("check modified feed state")
 	}
 }

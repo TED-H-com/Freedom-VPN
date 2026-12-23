@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
 )
@@ -18,6 +19,7 @@ type NetBirdFile struct {
 	Setting                    string
 	Loaded                     bool
 	URL, Deployment, TokenFile string
+	Timeout                    time.Duration // Zero uses the member adapter default.
 }
 
 // NetBird reads NetBird's group list once for each different set of NetBird
@@ -38,7 +40,11 @@ func NetBird(ctx context.Context, files []NetBirdFile, client *http.Client, late
 	}
 	var out []Result
 	var groups []*group
-	at := map[[3]string]*group{}
+	type target struct {
+		url, deployment, tokenFile string
+		timeout                    time.Duration
+	}
+	at := map[target]*group{}
 	for _, f := range files {
 		label := "NetBird (" + f.Setting + ")"
 		switch {
@@ -49,7 +55,10 @@ func NetBird(ctx context.Context, files []NetBirdFile, client *http.Client, late
 			out = append(out, Skipped(label, "netbird_token_file in "+f.Setting+" did not pass its check"))
 			continue
 		}
-		key := [3]string{f.URL, f.Deployment, f.TokenFile}
+		if f.Timeout == 0 {
+			f.Timeout = 10 * time.Second // netbird.New default for member jobs
+		}
+		key := target{f.URL, f.Deployment, f.TokenFile, f.Timeout}
 		if g := at[key]; g != nil {
 			g.names = append(g.names, f.Setting)
 			continue
@@ -61,7 +70,7 @@ func NetBird(ctx context.Context, files []NetBirdFile, client *http.Client, late
 	for _, g := range groups {
 		f := g.file
 		out = append(out, Run("NetBird ("+strings.Join(g.names, " and ")+")", func() error {
-			c, err := netbird.New(netbird.Config{BaseURL: f.URL, DeploymentID: f.Deployment, Token: netbird.TokenFile(f.TokenFile), Bindings: netbird.NewMemoryBindingStore(), HTTPClient: client})
+			c, err := netbird.New(netbird.Config{BaseURL: f.URL, DeploymentID: f.Deployment, Token: netbird.TokenFile(f.TokenFile), Bindings: netbird.NewMemoryBindingStore(), HTTPClient: client, Timeout: f.Timeout})
 			if err == nil {
 				err = c.CheckAccess(ctx)
 			}

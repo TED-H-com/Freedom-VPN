@@ -129,3 +129,18 @@ func TestAT28_LocalReportPreservesBillingModeAndSettingLines(t *testing.T) {
 		}
 	}
 }
+
+type rejectingOutput struct{ err error }
+
+func (w rejectingOutput) Write([]byte) (int, error) { return 0, w.err }
+
+func TestAT28_LocalReportPropagatesStdoutFailure(t *testing.T) {
+	live := false
+	results := []Result{{Setting: "members_config_file", BillingLive: &live}}
+	var diagnostics bytes.Buffer
+	full := errors.New("TEST ONLY output full")
+	err := Report(rejectingOutput{full}, &diagnostics, "fvpn-control", results, "", false, errors.New("check failed"))
+	if !errors.Is(err, full) || !strings.Contains(diagnostics.String(), "ok    members_config_file") {
+		t.Fatalf("got %v, want stdout error after setting lines", err)
+	}
+}

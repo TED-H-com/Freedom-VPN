@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"syscall"
@@ -44,6 +45,12 @@ var httpStatus = regexp.MustCompile(`^([1-5][0-9][0-9] [A-Za-z' -]{0,40}): `)
 func discoveryReason(err error, timeout time.Duration) error {
 	var mismatch *oidc.IssuerMismatchError
 	if errors.As(err, &mismatch) {
+		for _, raw := range []string{mismatch.Discovered, mismatch.Provided} {
+			u, err := url.Parse(raw)
+			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(raw) > 256 {
+				return errors.New("the discovery document issuer must match oidc_issuer exactly, trailing slash included")
+			}
+		}
 		return fmt.Errorf("the discovery document names the issuer %q, not oidc_issuer %q; they must match exactly, trailing slash included", mismatch.Discovered, mismatch.Provided)
 	}
 	var unknownCA x509.UnknownAuthorityError

@@ -29,6 +29,30 @@ type OpenOptions struct {
 // Open validates configuration and pings before returning. Errors intentionally
 // omit driver connection strings, which may contain credentials.
 func Open(ctx context.Context, dsn string, opts OpenOptions) (*pgxpool.Pool, error) {
+	cfg, err := poolConfig(dsn, opts)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, errors.New("cannot create database pool")
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, cfg.ConnConfig.ConnectTimeout)
+	defer cancel()
+	if err = pool.Ping(pingCtx); err != nil {
+		pool.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("database connection failed")
+	}
+	return pool, nil
+}
+
+// poolConfig is the single parser for startup, offline transport validation
+// and the single diagnostic connection. Pool options must never reach the
+// server as session parameters.
+func poolConfig(dsn string, opts OpenOptions) (*pgxpool.Config, error) {
 	if opts.MaxConns < 0 || opts.ConnectTimeout < 0 || opts.StatementTimeout < 0 || opts.LockTimeout < 0 || opts.IdleTransactionTimeout < 0 {
 		return nil, errors.New("invalid database options")
 	}
@@ -36,7 +60,7 @@ func Open(ctx context.Context, dsn string, opts OpenOptions) (*pgxpool.Pool, err
 		opts.MaxConns = 10
 	}
 	if opts.ConnectTimeout == 0 {
-		opts.ConnectTimeout = 5 * time.Second
+		opts.ConnectTimeout = DefaultConnectTimeout
 	}
 	if opts.StatementTimeout == 0 {
 		opts.StatementTimeout = 30 * time.Second
@@ -64,20 +88,7 @@ func Open(ctx context.Context, dsn string, opts OpenOptions) (*pgxpool.Pool, err
 		cfg.ConnConfig.Tracer = opts.Tracer
 	}
 	ConfigureUTC(cfg)
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return nil, errors.New("cannot create database pool")
-	}
-	pingCtx, cancel := context.WithTimeout(ctx, opts.ConnectTimeout)
-	defer cancel()
-	if err = pool.Ping(pingCtx); err != nil {
-		pool.Close()
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, errors.New("database connection failed")
-	}
-	return pool, nil
+	return cfg, nil
 }
 
 // ConfigureUTC makes every new pool connection scan scalar timestamptz values in UTC

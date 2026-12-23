@@ -158,18 +158,18 @@ func Test17_1_ConfigWordsSayWhyAFileCannotBeRead(t *testing.T) {
 		{&fs.PathError{Op: "open", Path: "x", Err: syscall.ENOTDIR}, "part of its path is a file, not a directory"},
 		{&fs.PathError{Op: "read", Path: "x", Err: syscall.EIO}, "it cannot be read"},
 	} {
-		e := fileFailed("cannot read secret file", "secret", "oidc_secret_file", stepOpen, tc.err, nil, 0)
+		e := fileFailed("cannot read secret file", "secret", "oidc_secret_file", stepOpen, tc.err, 0)
 		if got, want := Words(e), "cannot read the secret file named in oidc_secret_file: "+tc.want; got != want {
 			t.Errorf("%v: Words = %q, want %q", tc.err, got, want)
 		}
-		d := fileFailed("invalid dns configuration", "DNS configuration", "dns_config_file", stepDecode, tc.err, nil, 1<<20)
+		d := fileFailed("invalid dns configuration", "DNS configuration", "dns_config_file", stepDecode, tc.err, 1<<20)
 		if got, want := Words(d), "cannot use the DNS configuration file named in dns_config_file: "+tc.want; got != want {
 			t.Errorf("%v: Words = %q, want %q", tc.err, got, want)
 		}
 	}
 	// An open that failed some other way still says it could not be read,
 	// not that the file holds the wrong settings.
-	e := fileFailed("cannot open dns configuration", "DNS configuration", "dns_config_file", stepOpen, errors.New("x"), nil, 1<<20)
+	e := fileFailed("cannot open dns configuration", "DNS configuration", "dns_config_file", stepOpen, errors.New("x"), 1<<20)
 	if got, want := Words(e), "cannot open the DNS configuration file named in dns_config_file: it cannot be read"; got != want {
 		t.Errorf("Words = %q, want %q", got, want)
 	}

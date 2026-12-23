@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -11,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/TED-H-com/Freedom-VPN/internal/db"
 	"github.com/jackc/pgx/v5/pgproto3"
 )
 
@@ -100,35 +100,34 @@ func TestSEC02_DatabaseCheckConnectsOnceAndNamesWhyNot(t *testing.T) {
 	}
 }
 
-// TestSEC02_DatabaseCheckNotesAnUnverifiedConnectionOffThisHost connects to a
-// server on one of this host's own network addresses without TLS: the check
-// passes and carries the warning a start logs for such a URL.
-func TestSEC02_DatabaseCheckNotesAnUnverifiedConnectionOffThisHost(t *testing.T) {
+func TestSEC02_DatabaseCheckSkipsUnverifiedTransport(t *testing.T) {
 	clearPGEnv(t)
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		t.Skipf("no interface addresses: %v", err)
-	}
-	host := ""
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
-			host = n.IP.String()
-			break
-		}
-	}
-	if host == "" {
-		t.Skip("this host has no non-loopback IPv4 address")
-	}
-	r := Database(context.Background(), writeURL(t, "postgres://fvpn_worker:TEST-ONLY-password@"+readyPostgres(t, host)+"/fvpn?sslmode=disable"))
-	if r.Err != nil || r.Note != db.UnverifiedTransportWarning {
+	r := Database(t.Context(), writeURL(t, "postgres://192.0.2.1/fvpn?sslmode=disable"))
+	if r.Err != nil || r.Skip != "database_url_file did not pass its check" || r.Note != "" {
 		t.Fatalf("off-host connection without TLS: %+v", r)
 	}
-	var out bytes.Buffer
-	if _, err := Write(&out, "fvpn-test", []Result{r}, ""); err != nil {
-		t.Fatal(err)
-	}
-	if want := "ok    database: " + db.UnverifiedTransportWarning + "\n"; !strings.Contains(out.String(), want) {
-		t.Fatalf("output:\n%s\nwant the line %q", out.String(), want)
+}
+
+func TestSEC02_StartupDatabaseURLRejectsInvalidInputWithoutLogging(t *testing.T) {
+	clearPGEnv(t)
+	dir := t.TempDir()
+	for name, path := range map[string]string{
+		"missing":   filepath.Join(dir, "absent"),
+		"directory": dir,
+		"empty":     writeURL(t, ""),
+		"malformed": writeURL(t, "postgres://127.0.0.1/test?pool_max_conns=TEST-ONLY-invalid"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			dsn, err := StartupDatabaseURL(path, slog.New(slog.NewTextHandler(&logs, nil)))
+			var setting interface{ Setting() string }
+			if dsn != "" || !errors.As(err, &setting) || setting.Setting() != "database_url_file" {
+				t.Fatal("expected a database_url_file error and no DSN")
+			}
+			if logs.Len() != 0 || strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "TEST-ONLY-invalid") {
+				t.Fatal("unexpected log or sensitive database error")
+			}
+		})
 	}
 }
 

@@ -28,7 +28,15 @@ type Checked struct {
 	Revision uuid.UUID
 	FeedCode string
 	Reason   string
+	words    string
+}
 
+// Words gives the reason in operator terms without retaining the feed's
+// source, its payload or either comparison list.
+func (c Checked) Words() string { return c.words }
+
+type feedCheck struct {
+	Checked
 	payload  api.ThreatFeedPayload
 	previous *Content
 	removal  int
@@ -61,90 +69,97 @@ func storedContent(ctx context.Context, q rowQuerier, rev uuid.UUID, hash, appro
 	return &previous, nil
 }
 
-// activeFeedsSQL lists every active threat feed revision with the hash of its
-// last good content, if it has one, in feed code order.
-const activeFeedsSQL = `SELECT r.id,r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' ORDER BY r.payload->>'feed_code',r.id`
+// Page by the same stable pair used to order the report. A missing code
+// must still advance the cursor so an unreadable revision cannot stall it.
+const feedPageSize = 32
+const activeFeedsSQL = `SELECT r.id,coalesce(r.payload->>'feed_code',''),r.payload,s.last_good_content
+	FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id
+	LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id
+	WHERE r.type='threat_feed'
+	AND ($2::uuid IS NULL OR (coalesce(r.payload->>'feed_code',''),r.id)>($1,$2))
+	ORDER BY 2,1 LIMIT $3`
 
-// Check fetches the source of every active threat feed revision once and
-// judges what it sends as a refresh now would: against the approved digest
-// while no good list is stored, and against the removal and addition bounds of
-// the last good and the approved list after that, with maxRemoval the removal
-// bound the worker refreshes with. It first reads the revisions and their
-// stored lists in one read-only transaction and then fetches outside it, so a
-// slow source holds no connection. It writes nothing: no content, refresh
-// state, observation, audit row or event, and no lease, so a running worker's
-// refresh is not held up. client is the seam Fetch takes; nil fetches as a
-// refresh does. Its error says in words why the revisions could not be read.
+type feedRow struct {
+	ID      uuid.UUID
+	Code    string
+	Payload []byte
+	Hash    *string
+}
+
+// Check judges each active feed as a refresh would, without changing stored
+// state. Only a bounded page and the current feed's snapshots are needed.
+// All read-only transactions end before fetching from the network.
 func Check(ctx context.Context, pool *pgxpool.Pool, client *http.Client, maxRemoval int, now time.Time) ([]Checked, error) {
 	if pool == nil {
 		return nil, errors.New("could not read the active threat feeds: no database connection")
 	}
 	var feeds []Checked
-	err := db.InTx(ctx, pool, db.TxOptions{TxOptions: pgx.TxOptions{AccessMode: pgx.ReadOnly}}, func(tx pgx.Tx) error {
-		feeds = nil
-		type row struct {
-			id   uuid.UUID
-			raw  []byte
-			hash *string
-		}
-		var read []row
-		rows, err := tx.Query(ctx, activeFeedsSQL)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var r row
-			if err := rows.Scan(&r.id, &r.raw, &r.hash); err != nil {
-				rows.Close()
+	var code string
+	var after *uuid.UUID
+	readOnly := db.TxOptions{TxOptions: pgx.TxOptions{AccessMode: pgx.ReadOnly}}
+	for {
+		var page []feedRow
+		err := db.InTx(ctx, pool, readOnly, func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, activeFeedsSQL, code, after, feedPageSize)
+			if err != nil {
 				return err
 			}
-			read = append(read, r)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
+			page, err = pgx.CollectRows(rows, pgx.RowToStructByPos[feedRow])
 			return err
-		}
-		for _, r := range read {
-			c := Checked{Revision: r.id, removal: maxRemoval, now: now}
-			raw, err := dnspolicy.MaterializeFeedDefaults(r.raw)
-			if err == nil {
-				err = json.Unmarshal(raw, &c.payload)
+		})
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
-			c.FeedCode = c.payload.FeedCode
-			if err != nil || c.FeedCode == "" {
-				c.Reason = ReasonStoredUnreadable
-			} else if r.hash != nil {
-				if c.previous, err = storedContent(ctx, tx, r.id, *r.hash, c.payload.ContentSha256); err != nil {
-					if ctx.Err() != nil {
-						return ctx.Err()
-					}
-					c.Reason = ReasonStoredUnreadable
-				}
+			var server *pgconn.PgError
+			if errors.As(err, &server) {
+				return nil, fmt.Errorf("could not read the active threat feeds: the database refused the read: %s (SQLSTATE %s)", server.Message, server.Code)
 			}
-			feeds = append(feeds, c)
+			return nil, errors.New("could not read the active threat feeds from the database")
 		}
-		return nil
-	})
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+		for _, r := range page {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			checked := r.check(ctx, pool, client, maxRemoval, now)
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			feeds = append(feeds, checked)
 		}
-		var server *pgconn.PgError
-		if errors.As(err, &server) {
-			return nil, fmt.Errorf("could not read the active threat feeds: the database refused the read: %s (SQLSTATE %s)", server.Message, server.Code)
+		if len(page) < feedPageSize {
+			return feeds, nil
 		}
-		return nil, errors.New("could not read the active threat feeds from the database")
+		last := page[len(page)-1]
+		code, after = last.Code, &last.ID
 	}
-	for i := range feeds {
-		if feeds[i].Reason != "" {
-			continue
-		}
-		_, feeds[i].Reason = Fetch(ctx, client, feeds[i].payload, feeds[i].previous, now, maxRemoval)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+}
+
+// Keep decoded comparison lists local to one call, even on a failed fetch.
+func (r feedRow) check(ctx context.Context, pool *pgxpool.Pool, client *http.Client, maxRemoval int, now time.Time) Checked {
+	c := feedCheck{Checked: Checked{Revision: r.ID}, removal: maxRemoval, now: now}
+	raw, err := dnspolicy.MaterializeFeedDefaults(r.Payload)
+	if err == nil {
+		err = json.Unmarshal(raw, &c.payload)
+	}
+	c.FeedCode = c.payload.FeedCode
+	if err != nil || c.FeedCode == "" {
+		c.Reason = ReasonStoredUnreadable
+	} else if r.Hash != nil {
+		err = db.InTx(ctx, pool, db.TxOptions{TxOptions: pgx.TxOptions{AccessMode: pgx.ReadOnly}}, func(tx pgx.Tx) error {
+			var e error
+			c.previous, e = storedContent(ctx, tx, r.ID, *r.Hash, c.payload.ContentSha256)
+			return e
+		})
+		if err != nil {
+			c.Reason = ReasonStoredUnreadable
 		}
 	}
-	return feeds, nil
+	if c.Reason == "" {
+		_, c.Reason = Fetch(ctx, client, c.payload, c.previous, now, maxRemoval)
+	}
+	c.words = c.describe()
+	return c.Checked
 }
 
 // formatWords names a feed's list format as an operator would.
@@ -154,12 +169,12 @@ var formatWords = map[api.ThreatFeedPayloadFormat]string{
 	api.ThreatFeedPayloadFormatAdblock:    "an adblock list",
 }
 
-// Words says in words why a refresh now would refuse what the feed's source
+// describe explains why a refresh now would refuse what the feed's source
 // sends, what that leaves and what to do, ending with the refresh result in
 // brackets as the worker's feed refresh metric labels it. It is "" when a
 // refresh would accept it. It never repeats the source address, which can
 // carry the provider's account details, or anything the source sent.
-func (c Checked) Words() string {
+func (c feedCheck) describe() string {
 	p := c.payload
 	var words string
 	switch c.Reason {

@@ -13,11 +13,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 )
 
 type fileStep int
@@ -40,13 +41,12 @@ type FileError struct {
 	step    fileStep
 	cause   error
 	limit   int64 // the most bytes the loader reads; 0 for no limit
-	larger  bool  // the file is larger than limit
 	blank   bool  // an empty secret file holds spaces or line breaks
 }
 
 func (e *FileError) Error() string { return e.text }
 
-// Setting is the setting that names the file, or "" for the file named by
+// Setting is the setting that names the file, including the main flag
 // -config. Like SettingError's, it is safe to log.
 func (e *FileError) Setting() string { return e.setting }
 
@@ -69,16 +69,8 @@ func NamedBy(err error, flag string) error {
 	return err
 }
 
-// fileFailed is the FileError for a failed step. f, when not nil, is the
-// open file, so a decode that failed can say the file is over limit.
-func fileFailed(text, kind, setting string, step fileStep, cause error, f *os.File, limit int64) *FileError {
-	e := &FileError{text: text, kind: kind, setting: setting, step: step, cause: cause, limit: limit}
-	if f != nil && limit > 0 {
-		if st, err := f.Stat(); err == nil && st.Size() > limit {
-			e.larger = true
-		}
-	}
-	return e
+func fileFailed(text, kind, setting string, step fileStep, cause error, limit int64) *FileError {
+	return &FileError{text: text, kind: kind, setting: setting, step: step, cause: cause, limit: limit}
 }
 
 // by sets the flag that names the file.
@@ -156,9 +148,11 @@ func (e *FileError) reason() string {
 		return "it holds only spaces and line breaks"
 	case e.step == stepEmpty:
 		return "it is empty"
-	case isRead(e.cause), e.step == stepOpen:
+	case errors.Is(e.cause, secretfile.ErrNotRegular):
+		return "it must be a regular file"
+	case isRead(e.cause), errors.Is(e.cause, syscall.EISDIR), e.step == stepOpen:
 		return readWords(e.cause)
-	case e.larger:
+	case e.limit > 0 && errors.Is(e.cause, secretfile.ErrTooLarge):
 		return "it is larger than " + sizeWords(e.limit) + ", the most this file may hold"
 	case e.step == stepTrailing:
 		return "something follows its JSON object; the file must hold that one object and nothing after it"

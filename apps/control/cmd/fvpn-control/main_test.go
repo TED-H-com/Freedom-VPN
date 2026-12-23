@@ -16,7 +16,9 @@ import (
 	"testing"
 
 	"github.com/TED-H-com/Freedom-VPN/apps/control"
+	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
+	"github.com/TED-H-com/Freedom-VPN/internal/db"
 )
 
 // TestMain_ControlServesItsPoolMetrics reads run in main.go: it must register
@@ -263,24 +265,22 @@ func TestMain_ControlCheckConfigPrintsEachSettingAndFailsWithoutLogging(t *testi
 func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *testing.T) {
 	originalFlags, originalArgs := flag.CommandLine, os.Args
 	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
-	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSSLROOTCERT", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT", "PGTARGETSESSIONATTRS"} {
-		t.Setenv(name, "")
-	}
+	clearPGEnv(t)
 	runCheck := func(t *testing.T, args ...string) string {
 		t.Helper()
 		flag.CommandLine = flag.NewFlagSet("TEST ONLY fvpn-control", flag.ContinueOnError)
-		os.Args = append([]string{"fvpn-control", "-check-connections"}, args...)
+		os.Args = append([]string{"fvpn-control"}, args...)
 		var out, logs bytes.Buffer
 		if err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out); !errors.Is(err, errCheckFailed) {
-			t.Fatalf("-check-connections returned %v, want errCheckFailed", err)
+			t.Fatalf("%s returned %v, want errCheckFailed", args[0], err)
 		}
 		if logs.Len() != 0 {
-			t.Fatalf("-check-connections wrote log records: %q", logs.String())
+			t.Fatalf("%s wrote log records: %q", args[0], logs.String())
 		}
 		return out.String()
 	}
 	dir := t.TempDir()
-	if out := runCheck(t, "-config", filepath.Join(dir, "absent.json")); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\nRead-only check. Nothing was changed. Checking oidc_issuer does not verify a real sign-in.\n" {
+	if out := runCheck(t, "-check-connections", "-config", filepath.Join(dir, "absent.json")); out != "fvpn-control configuration check\nFAIL  configuration: cannot open configuration\n1 of 1 checks failed; fvpn-control does not start until they pass.\n"+control.CheckNotReached+"\nRead-only check. Nothing was changed. Checking oidc_issuer does not verify a real sign-in.\n" {
 		t.Fatalf("unreadable configuration printed:\n%s", out)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -297,13 +297,97 @@ func TestMain_ControlCheckConnectionsAddsTheDatabaseAndFailsWithoutLogging(t *te
 	for _, name := range []string{"FVPN_PUBLIC_ADDRESS", "FVPN_AGENT_ADDRESS", "FVPN_METRICS_ADDRESS"} {
 		t.Setenv(name, "127.0.0.1:0")
 	}
-	out := runCheck(t)
+	out := runCheck(t, "-check-connections")
 	if !strings.HasPrefix(out, "fvpn-control configuration check\nok    configuration\n") || !strings.Contains(out, "\nFAIL  database: nothing accepts connections at the database address\n") || !strings.Contains(out, "\nskip  oidc_issuer: control settings did not pass their check\nskip  Stripe (members_config_file): members_config_file did not pass its check\nok    public_address 127.0.0.1:0\nok    agent_address 127.0.0.1:0\nok    metrics_address 127.0.0.1:0\n") || !strings.HasSuffix(out, "checks failed; fvpn-control does not start until they pass.\n"+control.CheckConnectionsNotReached+"\nRead-only check. Nothing was changed. Checking oidc_issuer does not verify a real sign-in.\n") {
 		t.Fatalf("-check-connections printed:\n%s", out)
 	}
 	if strings.Contains(out, "TEST-ONLY-database-secret") || strings.Contains(out, closed) {
 		t.Fatalf("-check-connections printed the database URL:\n%s", out)
 	}
+	accepted := recordUnverifiedDatabase(t)
+	if offline := runCheck(t, "-check-config"); !strings.Contains(offline, "FAIL  database_url_file: "+db.UnverifiedTransportWarning) {
+		t.Error("missing offline transport refusal")
+	}
+	out = runCheck(t, "-check-connections")
+	select {
+	case <-accepted:
+		t.Error("attempted a connection despite rejected transport")
+	default:
+	}
+	if !strings.Contains(out, "FAIL  database_url_file: "+db.UnverifiedTransportWarning) || !strings.Contains(out, "skip  database: database_url_file did not pass its check") {
+		t.Error("missing transport refusal or skipped check")
+	}
+}
+
+func TestSEC02_StartupWarnsAndOpensUnverifiedDatabase(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	flag.CommandLine = flag.NewFlagSet("TEST ONLY", flag.ContinueOnError)
+	os.Args = []string{"fvpn-control"}
+	clearPGEnv(t)
+	t.Setenv("FVPN_PUBLIC_ORIGIN", "https://example.com")
+	t.Setenv("FVPN_OIDC_ISSUER", "https://example.invalid")
+	t.Setenv("FVPN_OIDC_CLIENT_ID", "test")
+	t.Setenv("FVPN_TLS_CERTIFICATE_FILE", "cert")
+	t.Setenv("FVPN_TLS_KEY_FILE", "key")
+	t.Setenv("FVPN_AGENT_CA_FILE", "ca")
+	accepted := recordUnverifiedDatabase(t)
+	var out, logs bytes.Buffer
+	err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out)
+	// The recorder closes the connection, so startup stops at the pool ping.
+	if err == nil || err.Error() != "database connection failed" {
+		t.Errorf("expected failure opening the database, got %v", err)
+	}
+	select {
+	case <-accepted:
+	default:
+		t.Error("direct startup did not attempt the database connection")
+	}
+	if count := strings.Count(logs.String(), db.UnverifiedTransportWarning); count != 1 || !strings.Contains(logs.String(), fmt.Sprintf("level=WARN msg=%q", db.UnverifiedTransportWarning)) {
+		t.Errorf("expected one transport warning at WARN level, got %d messages", count)
+	}
+	if out.Len() != 0 || strings.Contains(logs.String(), "TEST-ONLY-dsn-marker") {
+		t.Error("unexpected output or logged database credentials")
+	}
+}
+
+func clearPGEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSSLROOTCERT", "PGSERVICE", "PGSERVICEFILE", "PGPASSFILE", "PGCONNECT_TIMEOUT", "PGTARGETSESSIONATTRS"} {
+		t.Setenv(name, "")
+	}
+}
+
+func recordUnverifiedDatabase(t *testing.T) <-chan struct{} {
+	t.Helper()
+	// Both targets stay on this machine. The non-loopback fallback
+	// disqualifies the entire host list, including the first target.
+	recorder, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { recorder.Close() })
+	accepted := make(chan struct{}, 1)
+	go func() {
+		for {
+			conn, err := recorder.Accept()
+			if err != nil {
+				return
+			}
+			select {
+			case accepted <- struct{}{}:
+			default:
+			}
+			conn.Close()
+		}
+	}()
+	dsn := fmt.Sprintf("host=127.0.0.1,0.0.0.0 port=%d sslmode=disable user=TEST-ONLY-dsn-marker", recorder.Addr().(*net.TCPAddr).Port)
+	url := filepath.Join(t.TempDir(), "database-url")
+	if err := os.WriteFile(url, []byte(dsn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FVPN_DATABASE_URL_FILE", url)
+	return accepted
 }
 
 // TestMain_ControlLogsWhichListeningAddressStoppedIt shows what fvpn-control logs
@@ -328,5 +412,50 @@ func TestMain_ControlLogsWhichListeningAddressStoppedIt(t *testing.T) {
 	}
 	if got, want := logs(errors.New("TEST ONLY operating system text")), `level=ERROR msg="control stopped" error_code=STARTUP_OR_RUNTIME_FAILURE`+"\n"; got != want {
 		t.Fatalf("logs for another error:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestAT28_RejectPositionalBeforeDiagnostics(t *testing.T) {
+	originalFlags, originalArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() { flag.CommandLine = originalFlags; os.Args = originalArgs })
+	dir := t.TempDir()
+	database := filepath.Join(dir, "database")
+	if err := os.WriteFile(database, []byte("postgres://127.0.0.1:1/test?sslmode=disable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FVPN_DATABASE_URL_FILE", database)
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte(`{"public_origin":"https://example.com","oidc_issuer":"https://example.invalid","oidc_client_id":"test","tls_certificate_file":"cert","tls_key_file":"key","agent_ca_file":"ca","migrate_on_start":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, diagnostic := range []string{"-version", "-check-config", "-check-connections"} {
+		flag.CommandLine = flag.NewFlagSet("TEST ONLY", flag.ContinueOnError)
+		os.Args = []string{"fvpn-control", "-config", path, "TEST-ONLY-positional", diagnostic}
+		var out, logs bytes.Buffer
+		err := run(slog.New(slog.NewTextHandler(&logs, nil)), &out)
+		if err == nil || err.Error() != "unexpected positional arguments" || out.Len() != 0 || logs.Len() != 0 {
+			t.Errorf("%s: expected fixed usage error before startup, got %v, stdout bytes %d, log bytes %d", diagnostic, err, out.Len(), logs.Len())
+		}
+	}
+}
+
+func TestSEC02_ListenerDiagnosticsAndLogsOmitMalformedAddress(t *testing.T) {
+	c := config.Defaults()
+	c.MetricsAddress = "https://MARK-user:MARK-pass@example.com/\nMARK-line"
+	var out, diagnostics, logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	logger.Info("effective configuration", "config", c.Effective())
+	results := startcheck.Listen(t.Context(), "fvpn-control", []startcheck.Address{{Setting: "metrics_address", Address: c.MetricsAddress}})
+	logStopped(logger, results[0].Err)
+	if err := startcheck.Report(&out, &diagnostics, "fvpn-control", results, "", true, errCheckFailed); !errors.Is(err, errCheckFailed) {
+		t.Fatal(err)
+	}
+	for _, b := range []*bytes.Buffer{&out, &logs, &diagnostics} {
+		if strings.Contains(b.String(), "MARK-") {
+			t.Error("malformed address leaked")
+		}
+	}
+	if !strings.Contains(out.String(), "FAIL  metrics_address:") || !strings.Contains(logs.String(), "metrics_address") {
+		t.Error("missing setting")
 	}
 }

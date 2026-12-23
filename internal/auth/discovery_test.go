@@ -91,3 +91,14 @@ func TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot(t *testing.T) 
 		})
 	}
 }
+
+func TestAUTH01_IssuerMismatchOmitsCredentials(t *testing.T) {
+	for _, issuer := range []string{"https://MARK-user:MARK-pass@example.com/realm?MARK-query#MARK-fragment", "https://example.com/\nMARK-line"} {
+		raw, _ := json.Marshal(map[string]string{"issuer": issuer})
+		server := discoveryServer(t, "", http.StatusOK, string(raw))
+		err := CheckIssuer(t.Context(), server.URL+"/.well-known/openid-configuration?MARK-provided", server.Client())
+		if err == nil || !strings.Contains(err.Error(), "oidc_issuer") || strings.Contains(err.Error(), "MARK-") {
+			t.Error("issuer mismatch missing or includes sensitive values")
+		}
+	}
+}

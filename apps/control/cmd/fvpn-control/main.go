@@ -25,6 +25,10 @@ import (
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	if err := run(log, os.Stdout); err != nil {
+		if errors.Is(err, errUsage) {
+			fmt.Fprintln(os.Stderr, errUsage)
+			os.Exit(2)
+		}
 		if errors.Is(err, errCheckFailed) {
 			os.Exit(1)
 		}
@@ -43,10 +47,12 @@ func logStopped(log *slog.Logger, err error) {
 	}
 	var listen *startcheck.ListenError
 	if errors.As(err, &listen) {
-		log.Error("listening address unusable", "setting", listen.Setting, "address", listen.Address, "reason", listen.Reason)
+		log.Error("listening address unusable", "setting", listen.Setting, "address", config.DisplayAddress(listen.Address), "reason", listen.Reason)
 	}
 	log.Error("control stopped", "error_code", "STARTUP_OR_RUNTIME_FAILURE")
 }
+
+var errUsage = errors.New("unexpected positional arguments")
 
 func run(log *slog.Logger, out io.Writer) error {
 	file := flag.String("config", "", "optional JSON configuration")
@@ -55,6 +61,9 @@ func run(log *slog.Logger, out io.Writer) error {
 	connections := flag.Bool("check-connections", false, "run the -check-config checks, then connect to the database and read the identity provider's discovery document and each plan price from Stripe, and open each listening address and close it, without changing anything; print one line per check, then exit; exit 1 if any check fails")
 	migrate := flag.Bool("migrate-on-start", false, "apply embedded migrations before serving")
 	flag.Parse()
+	if flag.NArg() != 0 {
+		return errUsage
+	}
 	if *version {
 		_, e := fmt.Fprintln(out, buildinfo.Line("fvpn-control"))
 		return e
@@ -75,12 +84,9 @@ func run(log *slog.Logger, out io.Writer) error {
 	log.Info("effective configuration", "build", buildinfo.Line("fvpn-control"), "config", c.Effective())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	dsn, e := config.ReadSecretSetting("database_url_file", c.DatabaseURLFile)
+	dsn, e := startcheck.StartupDatabaseURL(c.DatabaseURLFile, log)
 	if e != nil {
 		return e
-	}
-	if unverified, e := db.UnverifiedNetworkTransport(dsn); e == nil && unverified {
-		log.Warn(db.UnverifiedTransportWarning)
 	}
 	poolOptions, e := control.PoolOptions(c)
 	if e != nil {

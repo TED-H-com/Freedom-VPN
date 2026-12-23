@@ -54,3 +54,11 @@ func TestSEC02_UnverifiedNetworkTransportRedactsMalformedDSN(t *testing.T) {
 		}
 	}
 }
+
+func TestSEC02_PoolSettingsRejectedOffline(t *testing.T) {
+	clearPGEnv(t)
+	dsn := "postgres://127.0.0.1/test?sslmode=disable&pool_max_conns=TEST-ONLY-invalid"
+	if _, err := UnverifiedNetworkTransport(dsn); err == nil || err.Error() != "invalid database configuration" {
+		t.Errorf("offline parser: %v", err)
+	}
+}

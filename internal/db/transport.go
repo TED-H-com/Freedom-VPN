@@ -1,15 +1,12 @@
 package db
 
 import (
-	"errors"
 	"net/netip"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// UnverifiedTransportWarning is what a central service says at start, and what
-// its connection check notes, when UnverifiedNetworkTransport reports true.
+// UnverifiedTransportWarning is what a service logs at startup and explains
+// why -check-config and -check-connections reject the DSN.
 const UnverifiedTransportWarning = "database connection can leave this host without verified TLS; for a database on another host use sslmode=verify-full with sslrootcert"
 
 // UnverifiedNetworkTransport reports whether a connection made from dsn can
@@ -20,10 +17,11 @@ const UnverifiedTransportWarning = "database connection can leave this host with
 // check reads the configuration only: it opens no connection and resolves no
 // name. Errors omit the DSN, which may contain credentials.
 func UnverifiedNetworkTransport(dsn string) (bool, error) {
-	cfg, err := pgconn.ParseConfig(dsn)
+	pool, err := poolConfig(dsn, OpenOptions{})
 	if err != nil {
-		return false, errors.New("invalid database configuration")
+		return false, err
 	}
+	cfg := pool.ConnConfig
 	if unverified(cfg.Host, cfg.TLSConfig != nil && !cfg.TLSConfig.InsecureSkipVerify) {
 		return true, nil
 	}

@@ -31,14 +31,13 @@ func Ping(ctx context.Context, dsn string, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = DefaultConnectTimeout
 	}
-	cfg, err := pgx.ParseConfig(dsn)
+	cfg, err := poolConfig(dsn, OpenOptions{ConnectTimeout: timeout})
 	if err != nil {
-		return errors.New("invalid database configuration")
+		return err
 	}
-	cfg.ConnectTimeout = timeout
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	conn, err := pgx.ConnectConfig(ctx, cfg)
+	conn, err := pgx.ConnectConfig(ctx, cfg.ConnConfig)
 	if err != nil {
 		return connectReason(err, timeout)
 	}

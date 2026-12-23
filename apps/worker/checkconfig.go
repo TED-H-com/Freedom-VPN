@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
@@ -100,7 +101,7 @@ func CheckConnections(ctx context.Context, c config.Config, clients Clients) []s
 	var loadedNodes *config.Nodes
 	if n, e := config.LoadNodes(c.NodesConfigFile); e == nil {
 		loadedNodes = &n
-		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile}
+		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile, Timeout: time.Duration(n.FetchSeconds) * time.Second}
 	}
 	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, clients.NetBird, NetBirdLater)...)
 	out = append(out, startcheck.Stripe(ctx, "members_config_file", loaded, clients.Stripe, StripeLater))
@@ -120,10 +121,12 @@ func checkStorage(ctx context.Context, n *config.Nodes, client *http.Client) []s
 	seen := map[string]bool{}
 	var out []startcheck.Result
 	for _, origin := range n.ReleaseOrigins {
-		host := origin
-		if u, e := url.Parse(origin); e == nil && u.Host != "" {
-			host = strings.ToLower(u.Host)
+		u, err := url.Parse(origin)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || len(u.Host) > 260 || strings.Contains(u.Host, "%") || strings.IndexFunc(u.Host, unicode.IsSpace) >= 0 || strings.IndexFunc(u.Host, unicode.IsControl) >= 0 {
+			out = append(out, startcheck.Result{Setting: storageLabel + " (nodes_config_file: release_origins)", Err: errors.New("the origin is not an HTTPS origin")})
+			continue
 		}
+		host := strings.ToLower(u.Host)
 		if seen[host] {
 			continue
 		}
@@ -157,9 +160,9 @@ func checkFeeds(ctx context.Context, c config.Config, database startcheck.Result
 		r.Later = FeedLater
 		return []startcheck.Result{r}
 	}
-	dsn, err := config.ReadSecret(c.DatabaseURLFile)
+	dsn, err := startcheck.DatabaseURL(c.DatabaseURLFile)
 	if err != nil {
-		return failed(errors.New("could not read the active threat feeds: database_url_file could not be read again"))
+		return failed(errors.New("could not read the active threat feeds: database_url_file failed revalidation: " + err.Error()))
 	}
 	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 1})
 	if err != nil {

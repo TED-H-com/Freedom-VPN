@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
@@ -272,5 +273,66 @@ func TestAPI01_WorkerStorageCheckReachesEachOriginOnce(t *testing.T) {
 	}
 	if got := requests(); len(got) != 2 {
 		t.Fatalf("release storage requests = %v, want one per origin", got)
+	}
+}
+
+func TestSEC02_MalformedStorageOriginLabel(t *testing.T) {
+	n := config.Nodes{FetchSeconds: 1, ReleaseOrigins: []string{"https://example.com/%zz?signature=MARK-query", "https://example.com/\nMARK-line"}}
+	results := checkStorage(t.Context(), &n, nil)
+	var out bytes.Buffer
+	failed, err := startcheck.Write(&out, "fvpn-worker", results, "")
+	if err != nil || failed != 2 || strings.Contains(out.String(), "MARK-") || !strings.Contains(out.String(), "release_origins") {
+		t.Error("storage report omitted setting or leaked malformed origin")
+	}
+}
+
+func TestAT28_NetBirdCheckUsesNodeFetchTimeout(t *testing.T) {
+	var calls atomic.Int32
+	nb := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+			fmt.Fprint(w, "[]")
+		}
+	}))
+	defer nb.Close()
+	c := workerCheckFixture(t)
+	c.MetricsAddress = "127.0.0.1:0"
+	c.DatabaseURLFile = ""
+	pointAtNetBird(t, &c, nb)
+	n, err := config.LoadNodes(c.NodesConfigFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.FetchSeconds = 1
+	raw, err := json.Marshal(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(c.NodesConfigFile, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	stripe, _ := stripeFake(t, 0)
+	storage, _ := storageFake(t, false)
+	results := CheckConnections(t.Context(), c, Clients{NetBird: nb.Client(), Stripe: stripe, Storage: storage})
+	var out bytes.Buffer
+	if _, err = startcheck.Write(&out, "fvpn-worker", results, ""); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 2 || !strings.Contains(out.String(), "ok    NetBird (members_config_file)") || !strings.Contains(out.String(), "FAIL  NetBird (nodes_config_file)") {
+		t.Fatalf("got %d requests, expected separate member success and node timeout:\n%s", calls.Load(), out.String())
+	}
+}
+
+func TestSEC02_FeedPoolRevalidatesRotatedDatabaseFile(t *testing.T) {
+	c := workerCheckFixture(t)
+	if err := os.WriteFile(c.DatabaseURLFile, []byte("host=0.0.0.0 port=1 sslmode=disable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The first check succeeded before the URL was replaced.
+	results := checkFeeds(t.Context(), c, startcheck.Result{Setting: "database"}, nil)
+	if len(results) != 1 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "database_url_file") || !strings.Contains(results[0].Err.Error(), "verified TLS") {
+		t.Fatal("did not reject the replacement DSN before opening the feed pool")
 	}
 }

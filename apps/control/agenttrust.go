@@ -10,7 +10,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -112,9 +111,9 @@ func parseAgentCA(data []byte) ([]*x509.Certificate, error) {
 // not also take the public listener down.
 func loadAgentTrust(file string, identity func(*tls.ClientHelloInfo) (*tls.Certificate, error)) (*agentTrust, []byte, error) {
 	t := &agentTrust{file: file, interval: serverIdentityReloadInterval, now: time.Now, identity: identity}
-	data, err := os.ReadFile(file)
+	data, err := readPEM(file, "agent_ca_file", errors.New("cannot read agent CA"))
 	if err != nil {
-		return nil, nil, errors.New("cannot read agent CA")
+		return nil, nil, err
 	}
 	certificates, err := parseAgentCA(data)
 	if err != nil {
@@ -180,9 +179,9 @@ func (t *agentTrust) requireTrustedChain(next http.Handler) http.Handler {
 // are not parsed again, and a bundle refused for its dates is tried again on
 // every interval.
 func (t *agentTrust) reload() (bool, error) {
-	data, err := os.ReadFile(t.file)
+	data, err := readPEM(t.file, "agent_ca_file", errAgentCAUnreadable)
 	if err != nil {
-		return false, errAgentCAUnreadable
+		return false, err
 	}
 	digest := sha256.Sum256(data)
 	if digest == t.tried {

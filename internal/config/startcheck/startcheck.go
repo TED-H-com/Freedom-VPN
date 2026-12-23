@@ -6,12 +6,14 @@ package startcheck
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -51,23 +53,48 @@ func Run(setting string, check func() error) (r Result) {
 // Skipped records a check that did not apply, with the reason.
 func Skipped(setting, reason string) Result { return Result{Setting: setting, Skip: reason} }
 
-// Database connects once to the database databaseURLFile names, as a start
-// does before it serves, and closes the connection. It reads and writes
-// nothing. A URL file that cannot be read is reported by its own check, so
-// this one is skipped. A connection that passes but can leave this host
-// without verified TLS carries the warning a start logs.
+const databaseSetting = "database_url_file"
+
+func readDatabaseURL(path string) (string, bool, error) {
+	dsn, err := config.ReadSecretSetting(databaseSetting, path)
+	if err != nil {
+		return "", false, err
+	}
+	unverified, err := db.UnverifiedNetworkTransport(dsn)
+	if err != nil {
+		return "", false, &config.SettingError{Name: databaseSetting, Err: err}
+	}
+	return dsn, unverified, nil
+}
+
+// StartupDatabaseURL warns once on a direct start. Packaged units run the
+// stricter offline check before starting either service.
+func StartupDatabaseURL(path string, log *slog.Logger) (string, error) {
+	dsn, unverified, err := readDatabaseURL(path)
+	if unverified {
+		log.Warn(db.UnverifiedTransportWarning)
+	}
+	return dsn, err
+}
+
+// DatabaseURL rejects unverified remote transport for both check modes,
+// including the worker's second read before opening the feed inventory.
+func DatabaseURL(path string) (string, error) {
+	dsn, unverified, err := readDatabaseURL(path)
+	if unverified {
+		return "", &config.SettingError{Name: databaseSetting, Err: errors.New(db.UnverifiedTransportWarning)}
+	}
+	return dsn, err
+}
+
+// Database skips a rejected URL file and otherwise connects once and closes
+// the connection. It reads and writes nothing.
 func Database(ctx context.Context, databaseURLFile string) Result {
-	dsn, err := config.ReadSecret(databaseURLFile)
+	dsn, err := DatabaseURL(databaseURLFile)
 	if err != nil {
 		return Skipped("database", "database_url_file did not pass its check")
 	}
-	r := Run("database", func() error { return db.Ping(ctx, dsn, db.DefaultConnectTimeout) })
-	if r.Err == nil {
-		if unverified, e := db.UnverifiedNetworkTransport(dsn); e == nil && unverified {
-			r.Note = db.UnverifiedTransportWarning
-		}
-	}
-	return r
+	return Run("database", func() error { return db.Ping(ctx, dsn, db.DefaultConnectTimeout) })
 }
 
 // Report keeps stdout machine-readable for successful offline checks. The
@@ -110,8 +137,10 @@ func Report(out, diagnostics io.Writer, program string, results []Result, notChe
 		if _, err := Write(diagnostics, program, results, notChecked); err != nil {
 			return err
 		}
-		slog.New(slog.NewJSONHandler(out, nil)).Info("local configuration checks passed", "billing_live", *live, "notice", notice)
-		return nil
+		return json.NewEncoder(out).Encode(map[string]any{
+			"time": time.Now().UTC(), "level": "INFO", "msg": "local configuration checks passed",
+			"billing_live": *live, "notice": notice,
+		})
 	}
 	if _, err := Write(out, program, results, notChecked); err != nil {
 		return err

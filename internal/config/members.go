@@ -1,13 +1,10 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/mail"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -81,7 +78,7 @@ func (c Members) Validate() error {
 			}
 		}
 	}
-	if c.Provider != "stripe" || c.APIKeyFile == "" || len(c.WebhookSecretFiles) == 0 || c.VaultActiveKey == "" || c.VaultKeyFiles[c.VaultActiveKey] == "" || len(c.PriceIDs) == 0 || len(c.ReturnURLs) == 0 || c.NetBirdDeployment == "" || c.NetBirdTokenFile == "" || c.OverlayScope == "" {
+	if c.Provider != "stripe" || c.APIKeyFile == "" || len(c.WebhookSecretFiles) == 0 || c.VaultActiveKey == "" || c.VaultKeyFiles[c.VaultActiveKey] == "" || len(c.PriceIDs) == 0 || c.NetBirdDeployment == "" || c.NetBirdTokenFile == "" || c.OverlayScope == "" {
 		return errors.New("member provider and NetBird settings required")
 	}
 	if c.FullRefundPolicy != billing.RevokeRefundedPeriod && c.FullRefundPolicy != billing.KeepRefundedPeriod {
@@ -95,13 +92,13 @@ func (c Members) Validate() error {
 			return errors.New("invalid price reference")
 		}
 	}
-	for _, raw := range append(append([]string{}, c.ReturnURLs...), c.NetBirdURL) {
-		u, e := url.Parse(raw)
-		if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-			return errors.New("member URLs must use HTTPS")
-		}
+	if err := billing.ValidateReturnURLs(c.ReturnURLs); err != nil {
+		return &SettingError{Name: "return_urls", Err: errors.New("provide 1 to 16 HTTPS URLs of at most 2048 bytes each, without credentials or fragments")}
 	}
-	u, _ := url.Parse(c.NetBirdURL)
+	u, e := url.Parse(c.NetBirdURL)
+	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+		return errors.New("member URLs must use HTTPS")
+	}
 	if strings.Trim(u.Path, "/") != "api" || u.RawQuery != "" {
 		return errors.New("invalid NetBird API URL")
 	}
@@ -126,19 +123,11 @@ func (c Members) ManagementURL() string {
 }
 func LoadMembers(path string) (Members, error) {
 	var c Members
-	f, e := os.Open(path)
-	if e != nil {
-		return c, fileFailed("cannot open member configuration", "member configuration", "members_config_file", stepOpen, e, nil, 1<<20)
-	}
-	defer f.Close()
-	d := json.NewDecoder(io.LimitReader(f, 1<<20))
-	d.DisallowUnknownFields()
-	if e := d.Decode(&c); e != nil {
-		return c, fileFailed("invalid member configuration", "member configuration", "members_config_file", stepDecode, e, f, 1<<20)
-	}
-	var extra any
-	if e := d.Decode(&extra); e != io.EOF {
-		return c, fileFailed("trailing member configuration", "member configuration", "members_config_file", stepTrailing, e, f, 1<<20)
+	if err := readJSON(path, &c, jsonFile{
+		kind: "member configuration", setting: "members_config_file", limit: jsonLimit,
+		open: "cannot open member configuration", invalid: "invalid member configuration", trailing: "trailing member configuration",
+	}); err != nil {
+		return c, err
 	}
 	return c, c.Validate()
 }
