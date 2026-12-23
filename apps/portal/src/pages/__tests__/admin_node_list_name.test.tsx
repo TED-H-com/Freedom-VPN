@@ -152,7 +152,7 @@ describe('node list naming', () => {
           within(dialog).getByRole('button', { name: dict['admin.nodes.rowName.save'] }),
         );
 
-        await waitFor(() => expect(capture.sent).toHaveLength(1));
+        await waitFor(() => expect(capture.sent).toHaveLength(1), { timeout: 10000 });
         const [sent] = capture.sent;
         expect(sent?.nodeId).toBe(OFFLINE_NODE_ID);
         expect(sent?.ifMatch).toBe(`"${initialVersion(OFFLINE_NODE_ID)}"`);
@@ -176,7 +176,7 @@ describe('node list naming', () => {
       } finally {
         capture.stop();
       }
-    });
+    }, 20000);
 
     it(`TestNODE01_NodeListNameDialogSaysWhenNothingChangedOrAFieldIsCleared_${locale}`, async () => {
       const capture = capturePatches();

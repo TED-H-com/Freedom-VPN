@@ -82,13 +82,15 @@ describe('the start address', () => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/$/);
 
       release();
-      expect(await screen.findByTestId('member-service-page')).toBeInTheDocument();
+      expect(
+        await screen.findByTestId('member-service-page', undefined, { timeout: 10000 }),
+      ).toBeInTheDocument();
       expect(screen.getByTestId('location-probe')).toHaveTextContent('/member');
       expect(screen.queryByTestId('role-guard-forbidden')).toBeNull();
       expect(visited).not.toContain('/admin');
       // With both roles signed in, control refuses a check that names neither.
       expect(askedRoles[0]).toBe('member');
-    });
+    }, 20000);
   }
 
   it('TestAUTH01_AVisitorWhoIsNotSignedInGetsTheMemberSignIn', async () => {

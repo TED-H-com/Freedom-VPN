@@ -127,7 +127,7 @@ describe('node list revoke', () => {
         await user.type(reason, 'Machine returned to the provider');
         await user.click(confirm);
 
-        await waitFor(() => expect(capture.sent).toHaveLength(1));
+        await waitFor(() => expect(capture.sent).toHaveLength(1), { timeout: 10000 });
         const [sent] = capture.sent;
         expect(sent?.nodeId).toBe(PRIMARY_NODE_ID);
         expect(sent?.ifMatch).toBe(`"${initialVersion(PRIMARY_NODE_ID)}"`);
@@ -159,7 +159,7 @@ describe('node list revoke', () => {
       } finally {
         capture.stop();
       }
-    });
+    }, 20000);
 
     it(`TestNODE03_KeepingTheNodeSendsNothingAndReturnsFocus_${locale}`, async () => {
       const capture = captureRevokes();

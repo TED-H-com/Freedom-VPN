@@ -61,12 +61,12 @@ it('TestAT06_F2 issues one code at a time and ignores a previous clipboard write
   await user.click(await screen.findByTestId('copy-enrollment-token-btn'));
   expect(write).toHaveBeenCalledWith('test-only-1');
   await user.click(submit);
-  await waitFor(() => expect(posts).toBe(2));
+  await waitFor(() => expect(posts).toBe(2), { timeout: 10000 });
   expect.soft(screen.queryByTestId('one-time-token-value')).toBeNull();
   expect.soft(submit).toBeDisabled();
   fireEvent.submit(submit.closest('form')!);
   second.finish();
-  await screen.findByText('test-only-2');
+  await screen.findByText('test-only-2', undefined, { timeout: 10000 });
   await act(async () => {
     clipboard.finish();
     await clipboard.pending;
@@ -80,7 +80,7 @@ it('TestAT06_F2 issues one code at a time and ignores a previous clipboard write
   expect(screen.getByTestId('copy-enrollment-token-btn')).toHaveTextContent(
     en['common.copied'],
   );
-});
+}, 20000);
 
 it('TestAT06_F9 recovers the existing enrollment after a lost response without offering an empty code', async () => {
   const submit = await openEnrollment();

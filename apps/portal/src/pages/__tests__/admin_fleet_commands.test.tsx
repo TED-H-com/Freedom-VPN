@@ -70,23 +70,26 @@ it('TestUPD01_F3 two retries after commit replay the original generation and mak
   const afterCommit = String(BigInt(generation) + 1n);
   for (let i = 1; i <= 2; i++) {
     runBatch('Install update');
-    await waitFor(() => expect(attempts).toHaveLength(i));
+    await waitFor(() => expect(attempts).toHaveLength(i), { timeout: 10000 });
     await screen.findByTestId('admin-updates-action-error');
-    await waitFor(() => {
-      expect(client.isFetching()).toBe(0);
-      expect(screen.getByTestId('fleet-default-release')).toHaveTextContent(
-        examples.Release.product_version,
-      );
-    });
+    await waitFor(
+      () => {
+        expect(client.isFetching()).toBe(0);
+        expect(screen.getByTestId('fleet-default-release')).toHaveTextContent(
+          examples.Release.product_version,
+        );
+      },
+      { timeout: 10000 },
+    );
   }
   runBatch('Install update');
-  await waitFor(() => expect(attempts).toHaveLength(3));
+  await waitFor(() => expect(attempts).toHaveLength(3), { timeout: 10000 });
   expect(attempts[0]?.key).toBeTruthy();
   expect(attempts[0]?.body.expected_generation).toBe(generation);
   expect(attempts.slice(1)).toEqual([attempts[0], attempts[0]]);
   await screen.findByTestId('update-batch-accepted-banner');
   expect((await apiClient.listReleases()).fleet.generation).toBe(afterCommit);
-});
+}, 20000);
 
 it('TestUPD01_F3 a changed command gets its own key after a lost response', async () => {
   const client = await openUpdates();

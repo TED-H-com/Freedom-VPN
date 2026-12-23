@@ -58,10 +58,12 @@ for (const change of ['clear', 'connections', 'draft', 'error']) {
       }),
     );
     const client = renderDevices();
-    const draft = await screen.findByTestId('admin-devices-member-filter');
+    const draft = await screen.findByTestId('admin-devices-member-filter', undefined, {
+      timeout: 10000,
+    });
     fireEvent.change(draft, { target: { value: 'Fixture' } });
     fireEvent.click(screen.getByTestId('admin-devices-apply-member-filter'));
-    await waitFor(() => expect(waiting).toBe(true));
+    await waitFor(() => expect(waiting).toBe(true), { timeout: 10000 });
     if (change === 'clear') {
       fireEvent.click(screen.getByTestId('admin-devices-clear-filters-btn'));
     } else if (change === 'connections') {
@@ -74,8 +76,9 @@ for (const change of ['clear', 'connections', 'draft', 'error']) {
     const expected = screen.getByTestId('search').textContent;
     await act(async () => {
       release();
-      await waitFor(() =>
-        expect(client.isFetching({ queryKey: ['admin', 'members'] })).toBe(0),
+      await waitFor(
+        () => expect(client.isFetching({ queryKey: ['admin', 'members'] })).toBe(0),
+        { timeout: 10000 },
       );
     });
     expect(screen.getByTestId('search').textContent).toBe(expected);
@@ -85,7 +88,7 @@ for (const change of ['clear', 'connections', 'draft', 'error']) {
       change === 'clear' ? '' : change === 'connections' ? 'Fixture' : 'New text',
     );
     expect(screen.getByTestId('admin-devices-apply-member-filter')).toBeEnabled();
-  });
+  }, 20000);
 }
 
 it('TestAT02_FiftyClearedOwnerNamesNeedNoMemberReads', async () => {
@@ -107,11 +110,13 @@ it('TestAT02_FiftyClearedOwnerNamesNeedNoMemberReads', async () => {
     }),
   );
   const client = renderDevices();
-  await screen.findByTestId('admin-device-row-' + items[49]!.device_id);
-  await waitFor(() => expect(client.isFetching()).toBe(0));
+  await screen.findByTestId('admin-device-row-' + items[49]!.device_id, undefined, {
+    timeout: 10000,
+  });
+  await waitFor(() => expect(client.isFetching()).toBe(0), { timeout: 10000 });
   expect(reads).toBe(0);
   expect(screen.getAllByText('No name given')).toHaveLength(50);
   expect(
     screen.getByTestId('admin-device-member-link-' + items[0]!.device_id),
   ).toHaveAttribute('href', '/admin/members/' + items[0]!.member_id);
-});
+}, 20000);

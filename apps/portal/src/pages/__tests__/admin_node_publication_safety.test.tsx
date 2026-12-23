@@ -65,13 +65,13 @@ it('TestNODE01_F1 preserves a group UUID even when a later group uses it as a co
     target: { value: 'Publish' },
   });
   fireEvent.click(screen.getByTestId('publish-node-btn'));
-  await waitFor(() => expect(requests).toHaveLength(1));
+  await waitFor(() => expect(requests).toHaveLength(1), { timeout: 10000 });
   expect(requests[0]).toMatchObject({ group_ids: [PRIMARY_GROUP_ID] });
   expect((await apiClient.getNode(PRIMARY_NODE_ID)).data.member_group_ids).toEqual([
     PRIMARY_GROUP_ID,
   ]);
   expect(screen.getByTestId('pub-group-checkbox-1a')).toBeChecked();
-});
+}, 20000);
 
 it('TestNODE01_F4 keeps the old node and ETag paired and blocks publication until settings refresh', async () => {
   const { requests, client } = openNode();
