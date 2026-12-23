@@ -15,7 +15,7 @@ Installer 7 reporting inputs are required: a validated HTTPS control origin
 server trust, and `mtls_cert` / `mtls_key` use the enrolled node identity.
 `allowed_artifact_origins` contains exactly the control origin. Invalid inputs
 fail before host changes; a same-release rerun repairs reporting fields and
-server CA by rendering the generated configuration again. Durable state is preserved, but manual agent settings such as `dns` are removed; repeat the post-install configuration and read-back in §9.1.
+server CA by rendering the generated configuration again. It preserves durable state and carries forward a valid `dns` object when `--dns-config` is omitted. Recheck the settings after a repair as described in §9.1.
 **TEST ONLY.** The disposable installer image sets `container=docker` and
 `FVPN_INSTALL_LAB=1` for `install --allow-loopback`, `--fault-after` and
 `FVPN_INSTALL_SERVICE_MANAGER=file`. Use these only in an isolated HTTPS lab.
@@ -252,7 +252,7 @@ FVPN_DATABASE_URL="postgres://fvpn_migrator:PASSWORD@198.51.100.10:5432/fvpn?ssl
   /usr/local/bin/fvpn-migrate grants
 ```
 
-Expected output with this release’s grants, including `device_peer_observations` for control and the worker:
+On a fresh PostgreSQL 17 database, `fvpn-migrate grants` after `fvpn-migrate up` reports these counts, including `device_peer_observations` for control and the worker. This example precedes the separate cluster grant for backups.
 
 ```text
 current_database="fvpn"
@@ -261,10 +261,10 @@ fvpn_control tables=87
 fvpn_worker tables=75
 fvpn_recovery tables=27
 fvpn_retention tables=0
-fvpn_backup pg_read_all_data=true
+fvpn_backup pg_read_all_data=false
 ```
 
-The last line reads back the §3.2 grant with `pg_has_role(..., 'USAGE')`. It reads `false` when the grant is missing or was made `WITH INHERIT FALSE`; the command then prints a warning naming the statement to run as the cluster administrator, and still exits 0, so read the line (#604).
+After the one-time grant in §3.2, expect `true`. The last line checks that membership with `pg_has_role(..., 'USAGE')`. It reads `false` when the grant is missing or was made `WITH INHERIT FALSE`; the command then prints a warning naming the statement to run as the cluster administrator, and still exits 0, so read the line (#604).
 
 `fvpn-migrate grants` (#583) runs [`db/grants/runtime.sql`](../../db/grants/runtime.sql) in one transaction. The command holds the migration advisory lock from the migration-state check through commit. It first revokes every table, sequence and function privilege the runtime roles hold in `public`, which also removes the broad staging grants that earlier revisions of this runbook applied, and then grants each role only the table and column privileges its own service's SQL needs, including the tables its trigger functions touch ([runtime grants](../../db/grants/README.md)). Control may update only the sequence columns of `usage_checkpoints` and the revocation columns of `fup_member_overrides`; only `fvpn_recovery` can change `usage_checkpoints.ledger_epoch` and `usage_ledger_state.current_epoch` and `mode`; the worker cannot write `usage_checkpoints` and only reads `worker_hold`; `fvpn_retention` holds only `EXECUTE` on `purge_retained`; `fvpn_backup` reads through the `pg_read_all_data` membership from §3.2, which the file does not grant. No role receives `TRUNCATE`, `REFERENCES`, `TRIGGER`, ownership, a role membership or `CREATE` on the schema, so the schema owner, which is not a superuser, can apply every statement; an integration test applies it that way (#604). A database refusal while applying the file rolls the transaction back and prints its SQLSTATE. The `db/grants` integration tests plan every service statement under its roles and check the [database privilege contract](../db/README.md#roles-grants-and-retention). Base triggers in `00004_guards.sql` (F-02, F-03, F-04) still guard `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events`, `usage_events` and `usage_samples` whatever the grants, and the append-only guard still permits only authorized retention deletes on its listed targets.
 
@@ -990,7 +990,7 @@ The response carries `Cache-Control: no-store` and returns the one-time `token` 
 
 Give the installer the public listener as `--enroll-url` and the agent listener as `--control-url`. Enrollment then runs at the public listener and every later agent route at the agent listener, and `reenroll` and first boot enroll at the recorded `enroll_url` ([authenticated updater reporting](../node/install.md#authenticated-updater-reporting-f10-02-136-13103), #565). The server CA must authenticate both listeners.
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
 
 For enrollment, use `fvpn-node-install` and its [token intake procedure](../node/install.md#token-intake-182-enr03): provide an existing regular mode-`0600` token file with `--token-file`, or use its interactive prompt. Follow [what install changes](../node/install.md#what-install-changes-63) for configuration and enrollment; the installer invokes `fvpn-agent enroll` with its generated agent configuration.
 

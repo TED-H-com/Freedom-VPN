@@ -138,6 +138,11 @@ states, different incarnations and targets with newer work are rejected. The
 control adapter turns the returned operation ID into the framework's Operation
 response; 202 is acceptance, never completion.
 
+The target’s `retryable` flag uses the same checks as the retry command.
+The target must be active and the latest job must have failed with a retryable
+code before attempt 1000. The node must still have that job, execution
+incarnation and update generation and must be neither revoked nor retired.
+
 ## Result acceptance decision table (§13.8)
 
 | Situation | Acceptance and durable effect |

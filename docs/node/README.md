@@ -57,13 +57,25 @@ For a refusal, `fvpn-agent enroll` uses only recognized error codes and otherwis
 
 控制服務拒絕註冊時，`fvpn-agent enroll` 只採用已知的錯誤碼，否則回報 HTTP 狀態。若註冊回應格式錯誤，只會顯示 `control returned an invalid enrollment response`，不會列出解碼細節。
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
 
 `agent.json` holds paths and ids. It never holds a token, a private key, a setup key, or a resolver password. The password lives in `dns.resolver_credentials_file` or in a resolver's own `credentials_file`. The agent rejects unknown fields, so an agent built before `credentials_file` was added (#547) refuses an `agent.json` whose resolver sets it: upgrade the agent before adding the field. The watchdog ignores unknown fields so both programs can share one file.
 
 ## Boot order (§8.2, §13.5, §16.3)
 
-1. `fvpn-updater recover` runs first. Exit 0 means the journal does not require forwarding to stay off. Exit 2 means members stay blocked. The unit templates in `node/agent/systemd/` set `SuccessExitStatus=0 2` and order this oneshot before the agent, the watchdog, and `fvpn-netbird.service`. The installer task installs the units.
+Use the packaged units in `deploy/node/systemd/` together. The templates in `node/agent/systemd/` are historical and can stall recovery.
+
+請整套使用 `deploy/node/systemd/` 隨附的服務單元。`node/agent/systemd/` 中的範本僅供查閱歷史紀錄，使用這些範本可能導致復原作業停滯。
+
+Once recovery signals `READY=1` and the `network-online.target` job finishes, systemd starts the watchdog before the agent independently of NetBird. Recovery keeps the update lock through verification and any rollback, and the regular updater waits for recovery to exit.
+
+復原程式送出 `READY=1` 且 `network-online.target` 的啟動作業結束後，systemd 會先啟動看門狗，再啟動代理程式，兩者都無須等待 NetBird。復原程式會持續持有更新鎖，直到驗證及必要的版本回復完成，一般更新程式會等復原程式結束後才執行。
+
+At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed.
+
+開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。
+
+1. `fvpn-updater recover -boot` runs after `local-fs.target`. Both updater units accept `SuccessExitStatus=0 2`. Exit 0 clears the journal check. Exit 2 keeps members blocked.
 2. The agent checks `nft`, `tc`, `ip` and `conntrack` through its executor and loads durable identity, desired state, lease and enforcement evidence before deciding whether the live rules can be retained. The host requires nftables, iproute2 and conntrack. A missing executable keeps forwarding off and reports `DEPENDENCY_UNAVAILABLE` with `safety_check_failed` in the first observation; its log identifies only the executable name.
 3. On the same boot, a still-valid signed lease can qualify without a new control response when desired generation equals applied generation. Adoption also requires the original lease anchor, a fresh serving heartbeat, current release eligibility, fresh DNS/probe results, full live kernel and topology verification, healthy meter ownership, and clear updater/recovery and identity barriers. The shared node lock serializes adoption with Apply and watchdog checks.
 4. Successful adoption retains the existing rules and absolute deadline without Apply or an intermediate baseline. Otherwise boot installs the fail-closed baseline and requires a qualifying lease response before serving. Reboot or loss of the original clock anchor cannot adopt the old lease.
@@ -167,7 +179,7 @@ Member forwarding stays off unless all of these hold:
 - bootstrap was not lost after a 200
 - the time anchor checks out
 - the store is usable and the observation outbox is under 32 pending rows
-- `forwarding.blocked` is absent and `fvpn-updater recover` did not exit 2
+- `forwarding.blocked` is absent and the configured recovery check has completed successfully
 - `netbird_backend` is `kernel` and the meter path is readable (`Barrier.Health`; only reason `meter_path_invalid` is `METER_PATH_INVALID`)
 - the usage store can persist a sample, the usage outbox is inside its age and byte budgets, and the disk floor is clear
 - the isolation baseline is present
@@ -348,7 +360,7 @@ Updater:
 
 - Lock: `node/internal/nodelock`, default `/var/lib/vpn-node/update.lock`. `Acquire` returns `ErrBusy` and does not wait forever.
 - Latch: `forwarding.blocked` in the journal directory. `agent.ForwardingBlocked(journalDir)` is true while the file exists.
-- Recover: the agent runs `updater_recover recover -config updater_config` once at boot (empty command skips it). Exit 0 clears the block. Exit 2, or any other failure, keeps members blocked. The agent does not import the updater package.
+- Recovery uses `updater_recover recover -agent -config updater_config` (an empty command skips it). The agent defers the check while the update lock is held. It waits up to 250 ms on the first pass and polls the child on later steps. Exit 0 clears this block. Exits 1 and 2 keep members blocked. On exit 3 (busy) or 4 (open transaction), the agent keeps forwarding off, supplies meter and health evidence and retries. On 4 it also requests `systemctl --no-block start fvpn-updater.service` at most once a minute. If an older updater rejects `-agent` with exit 64, the agent runs its linked updater’s locked check. If systemd refuses the start request, the agent logs one warning. The updater timer can still trigger recovery, and forwarding stays blocked until an independent updater finishes it.
 - Desired state: read the verified envelope at `desired_state_path` (default `/var/lib/vpn-node/state/desired-state.json`). The agent is the only writer, and only after verification.
 - Health: the candidate agent writes `health-attest.json` for a live `health-challenge.json` in the journal directory (D-053). See Health attestation above. The file does not open the updater's gate. Stock updater checks still do not observe isolation or the tunnel on their own.
 

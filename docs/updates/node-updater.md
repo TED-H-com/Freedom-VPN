@@ -11,6 +11,8 @@ The central fleet orchestration, the agent process and the installer are separat
 ```text
 fvpn-updater run     -config updater.json
 fvpn-updater recover -config updater.json
+fvpn-updater recover -boot -config updater.json
+fvpn-updater recover -agent -config updater.json
 fvpn-updater flush   -config updater.json
 fvpn-updater status  -config updater.json
 fvpn-updater status  -journal /var/lib/vpn-node/update-journal/journal.db
@@ -20,15 +22,35 @@ fvpn-updater seed --config updater.json --manifest retained.manifest.json --tree
 fvpn-updater version
 ```
 
-`recover` runs before member services start.
+Use plain `recover` for independent recovery. The boot unit uses `recover -boot`
+with systemd’s `NOTIFY_SOCKET`. It releases ordered startup with `READY=1`
+after journal reconciliation and any required forwarding block. Its 20-minute
+budget includes verification and rollback after that signal. The agent uses
+`recover -agent` to check for an active transaction under the same update lock.
+It leaves a switch or rollback to an independent updater. The two flags are
+mutually exclusive.
+
+If the updater cannot signal readiness before an ordered start, the open
+transaction remains for the regular updater to recover. Each updater start
+or stop command has a 90-second limit. The agent allows 5 seconds for its
+nonblocking request to start the independent updater.
 
 | Exit | Meaning |
 |---|---|
 | 0 | The command completed without an operation error; `apply` never uses 0 for a sealed failed job. This is not permission to forward member traffic. `help` and `version` also exit 0. `status` exits 0 when it reads successfully, including when the snapshot says recovery is required. `seed` exits 0 only after verifying and recording (or re-verifying) the baseline; it makes no serving or health claim. |
 | 2 | Only `ErrMembersBlocked`. Members must stay blocked. |
 | 3 | `ExitBusy` (D-155): an `OpError` with `Code == UPDATE_BUSY` and detail exactly `lock`, including a wrapped error. Recovery has not completed; defer and retry after the live holder releases `update.lock`. Exit 2 takes precedence if the error also matches `ErrMembersBlocked`. |
+| 4 | `ExitAgentPending`. `recover -agent` acquired the lock and found an open transaction. Only this command returns 4. |
 | 1 | Any other failure, including a config that does not load and `flush` without `result_url`. |
 | 64 | Usage, an unknown command, a bad flag, or missing required flags. `seed -h` and `seed --help` print seed-specific flag help and exit 64. |
+
+Exit 2 keeps members blocked. With `recover -agent`, exit 3 means the lock is busy and exit 4 means an open transaction needs an independent updater. In both cases the agent blocks forwarding, supplies meter and health evidence and retries. On exit 4 it also requests a nonblocking start of `fvpn-updater.service` at most once a minute. If an older parser rejects `-agent` with exit 64, the agent uses its built-in locked check.
+
+結束碼 2 表示會員流量轉送仍受封鎖。執行 `recover -agent` 時，結束碼 3 表示更新鎖正在使用中，4 表示有尚未完成的交易，須由獨立的更新程式處理。這兩種情況下，代理程式都會繼續封鎖轉送、提供計量與健康驗證資料並重試。收到結束碼 4 時，代理程式還會要求啟動 `fvpn-updater.service`，每分鐘最多一次，送出要求後不會等待服務執行完畢。若舊版更新程式不支援 `-agent` 而傳回 64，代理程式會改用內建的檢查程序，取得更新鎖後再核對日誌。
+
+If the service manager refuses the agent's request, member forwarding remains blocked until an independent updater completes recovery.
+
+若服務管理員拒絕代理程式的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。
 
 Acquisition timing does not change these exit meanings. Revised D-158 gives
 `run`, `seed`, `apply` and standalone `flush` a **10-second live-contention
@@ -72,7 +94,7 @@ overwrites it.
 | Command | Can return live-holder `UPDATE_BUSY: lock`? | Exit before D-155 | Exit after D-155 |
 |---|---|---|---|
 | `run` | Yes, through `Run` | 1 | 3 |
-| `recover` | Yes, through `Recover` | 1 | 3 |
+| `recover` | Yes, through `Recover`, `RecoverBoot` or `RecoverAgent` | 1 | 3 |
 | `apply` | Yes, through `ApplyPending` with valid arguments | 1 | 3 |
 | `seed` | Yes, through `Seed` with valid arguments | 1 | 3 |
 | `flush` | Yes, through `Flush` with a configured result sink | 1 | 3 |
@@ -211,9 +233,9 @@ isolated quiescent candidate run nor these component tests replace those runs.
 
 ## Installer hand-off (D-080, D-089, D-110)
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
 
-Initial install and reenroll retain the exact verified signed envelope (`Verified.Raw`) as mode 0600 under update-staging. After releasing `/var/lib/vpn-node/update.lock`, the installer probes `<current>/fvpn-updater seed --help`, then invokes:
+Install and installer-staged upgrades retain the exact verified signed envelope (`Verified.Raw`) as mode 0600 under update-staging. Re-enrollment tries to use the retained manifest for the selected release. A release installed by central update may lack that file, leaving re-enrollment pending at seed. After releasing `/var/lib/vpn-node/update.lock`, the installer probes `<current>/fvpn-updater seed --help`, then invokes:
 
 ```sh
 /opt/vpn-node/current/fvpn-updater seed \
@@ -247,9 +269,10 @@ does **not** fall back to downloading: wrong hash is
 `updater: SIZE_MISMATCH: staged artifact`, and an unreadable/non-regular cache is
 `updater: ARTIFACT_INVALID: staged artifact is unreadable`. These failures leave
 the current pointer and existing baseline evidence intact. Restore the original
-signed package and rerun the installer for the same release to reverify and
-repair the retained archive before seed, or restore access/trust to the signed
-URL for the absent-cache fallback and rerun seed. Never substitute the live tree
+signed package. When the journal confirms the current release, a same-release
+install can reverify and repair the archive before seed. If the initial seed
+failed and the journal has no current release, the installer can refuse that
+retry. For an absent cache restore access and trust to the signed URL and rerun seed. Never substitute the live tree
 or a locally computed hash for the signed artifact. No unverified download is
 accepted, and a corrupt retained archive is never silently replaced by seed.
 See the [follow-up 19 acceptance record](node-followup19-2026-10-31.md) for F11-02.
@@ -296,7 +319,7 @@ fvpn-updater apply --config /etc/vpn-node/updater.json \
 
 `apply` reports a sealed `failed` job as nonzero with `outcome=failed` and its error code on stderr, including a failure sealed during recovery or replay. A new final-sample failure exits 1; recovery that still blocks forwarding retains exit 2. A healthy rollback remains the distinct `rolled_back` outcome. The meter checkpoint producer is an agent-core dependency; this exit correction does not manufacture a checkpoint.
 
-Both apply paths take the lock, recover existing work, and use the journaled verify, switch, restart, health-check, rollback and result-outbox state machine (§13.5–§13.9). Contention reports `UPDATE_BUSY` (updater exit 1; installer busy exit 3). A missing default pending file is no work. An explicit missing `--pending` is an error, except when recovery just consumed it.
+Both apply paths take the lock, recover existing work, and use the journaled verify, switch, restart, health-check, rollback and result-outbox state machine (§13.5–§13.9). A live lock holder at the end of the wait gives `UPDATE_BUSY: lock` and exit 3. Stale-holder details give exit 1. The installer exits 3 on a busy lock. A missing default pending file is no work. An explicit missing `--pending` is an error, except when recovery just consumed it.
 
 | Pending field | Treatment |
 |---|---|
@@ -313,7 +336,7 @@ The live current pointer must match journal evidence. An unseeded installer-crea
 
 The journal claim, status and wire result carry `source: "installer"` (contract revision 13). D-110 uses `internal/installerjob.ID(release_id, manifest_sha256, incarnation_id)`; attempt is 1. This UUIDv5 identity binds only the release, canonical manifest digest and authenticated incarnation. Paths and request IDs do not create additional jobs. The full canonical pending-record digest (including `manifest_path`, `request_id` and unknown fields) remains the local integrity and cleanup check. Identical replay does not reapply or reseal; changing a record for an existing identity is refused. Legacy local claims and acknowledged receipt history retain their original identities. Local jobs use the accepted update generation, or 1 when absent, without advancing the central fence. Policy generation is the already-applied generation, or 0 before policy. Publication intent is preserved (disabled when absent). Verified current/last-good releases may be rollback candidates, but installer outcomes keep member forwarding blocked until a valid desired state authorizes serving.
 
-The `upgrade` staging command is owned by `packaging/installer/upgrade.go`, dispatched by `packaging/installer/cmd/fvpn-node-install/main.go`. F9-05 requires that lane to compare installed and requested release sequences before writing staging files, returning `DOWNGRADE` / exit 1 for a lower sequence. The updater CLI has no `upgrade` subcommand.
+The `upgrade` staging command is owned by `packaging/installer/upgrade.go`, dispatched by `packaging/installer/cmd/fvpn-node-install/main.go`. Before writing staging files it checks the requested sequence against the current release. A lower sequence or the same sequence with a different release ID returns `DOWNGRADE` / exit 1. The updater CLI has no `upgrade` subcommand.
 
 The terminal job and pending-file cleanup obligation commit together. Then the matching record is renamed to `pending-release.<state>.json` and its parent directory is fsynced. Recovery retries cleanup without another apply/result. The canonical record hash prevents an old completion from consuming a newly staged request.
 
@@ -423,11 +446,11 @@ Health checks are capped at 8 attempts and rollbacks at 3. Those caps are local 
 
 ### Health attestation (D-053, §13.9)
 
-Before `Services.Start` in the check stage, the updater writes `health-challenge.json` in the journal directory. The candidate agent answers with `health-attest.json` in that same directory. The updater accepts the answer only when the nonce and transaction match the live challenge, the release, node, incarnation and boot ids match, `generated_at` is after `issued_at` and before `expires_at`, the updater's clock is still before `expires_at`, the file was written after the challenge, `agent_version` equals the manifest's `node_agent`, `netbird_version` equals the manifest's `netbird`, and each status is a known `HealthCheckStatus`. Anything else fails closed. The typed reasons and the write rules are in [`node-health-attestation.md`](node-health-attestation.md).
+Before the `Services.Start` call that signals a live challenge, the updater writes `health-challenge.json` in the journal directory. The candidate agent answers with `health-attest.json` in that same directory. The updater accepts the answer only when the nonce and transaction match the live challenge, the release, node, incarnation and boot ids match, `generated_at` is after `issued_at` and before `expires_at`, the updater's clock is still before `expires_at`, the file was written after the challenge, `agent_version` equals the manifest's `node_agent`, `netbird_version` equals the manifest's `netbird`, and each status is a known `HealthCheckStatus`. Anything else fails closed. The typed reasons and the write rules are in [`node-health-attestation.md`](node-health-attestation.md).
 
-`stepStart` may start the candidate before this file exists. The check stage calls `Start` again after the challenge is on disk. That second start is the signal that the challenge is live. A resume of `checking` writes a new nonce. An answer for the previous nonce does not match. The attempt past the 8-attempt cap starts rollback and does not issue a candidate challenge.
+During boot recovery the updater waits for the selected agent’s startup job before issuing the challenge, even when resuming `checking`. In ordinary operation `stepStart` may start the candidate before this file exists. The check stage calls `Start` again after the challenge is on disk. That second start is the signal that the challenge is live. A resume of `checking` writes a new nonce. An answer for the previous nonce does not match. The attempt past the 8-attempt cap starts rollback and does not issue a candidate challenge.
 
-On a destructive rollback the updater stops the candidate, writes a new challenge for the restored release, then starts that release. The restored agent answers that challenge. A non-destructive rollback does not run this check again.
+On a destructive rollback the updater stops the candidate and restores the previous release. At boot it waits for that agent to start before issuing the rollback challenge, just as it does for the candidate. In either mode it calls `Start` after writing the challenge. The restored agent answers that challenge. A non-destructive rollback does not run this check again.
 
 `not_run` from the agent is `failed` for the updater. The tunnel check is mandatory for unpublished and disabled nodes (§13.9). Only a fully passing, valid answer ends polling early. A missing or mismatched file keeps being read until the wait window, so a corrected rewrite inside the window can still pass. If no valid answer arrived by the deadline, the last rejection reason is journaled and the three checks are `failed`. When the attestation itself does not validate, `processes` is `failed` as well, because the versions were not attested. `identity_and_state` stays the identity directory and the immutable pointers record (D-034c).
 
@@ -459,6 +482,8 @@ These windows are code constants. The updater config cannot set them. They are s
 | `HealthChallengeTTL` | 45s | `expires_at` is `issued_at` plus this. It is longer than the wait so an answer written at the end of the window is still inside the challenge. |
 | check attempts | 8 | `checks-<txn>`. The next attempt starts rollback and does not issue a candidate challenge. |
 | rollback attempts | 3 | `rollback-<txn>`. The next attempt is `recovery_required`. |
+
+A crash consumes the reserved attempt, including a crash during a rollback pointer switch. If the updater cannot signal readiness to systemd before the challenge, it tries to return that attempt.
 
 ## Journal format
 

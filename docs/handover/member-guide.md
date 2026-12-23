@@ -86,6 +86,8 @@ Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會
 
 若 **可用出口** 表格上方顯示「目前只顯示部分出口。」，表示清單尚未讀完。入口網站每頁最多讀取 100 筆，讀滿 20 頁或收到重複的分頁游標就會停止。
 
+入口網站會將已讀取的出口依地區、顯示名稱、出口 ID 排序，未填地區的出口列在最後。若升級後無法接續讀取清單，請重新整理頁面。
+
 請在 NetBird 內選擇 **可用出口** 頁面 **應用程式中的名稱** 欄所列的 `fvpn-exit-` 名稱。若要停止使用出口，在 Windows、macOS 或 Linux 桌面版開啟 **Exit Nodes** 並取消選取。iOS 請在 **Connection**，Android 請在 **Home**，將 **Exit node** 改為 **None**。
 
 Linux 未安裝桌面版時，請執行 **開始使用** 提供的 `netbird up --management-url https://netbird.example.com`（請使用頁面上的實際網址），在瀏覽器登入後執行 `netbird networks list`。使用 `netbird networks select <fvpn-exit-…>` 選擇出口，停止使用時執行 `netbird networks deselect <fvpn-exit-…>`，兩者都要填入同一個應用程式中的名稱。
@@ -344,6 +346,8 @@ The Member Portal's **Getting Started** page shows this service's server address
 **Getting Started** offers installation links and steps for the system your browser detects. Select the system yourself if none is selected or you are setting up another device. If copying fails, select the address and copy it manually.
 
 If you see “Only part of the exit list is shown.” above the **Available Exits** table, more exits may be available. The portal reads up to 100 exits per page and stops after 20 pages or when a page cursor repeats.
+
+The portal sorts the exits it has loaded by region, then display name, then exit ID. Exits without a region come last. If the list stops loading after an upgrade, refresh the page.
 
 In NetBird look for the `fvpn-exit-` name shown under **Name in the app** on **Available Exits**. To stop using an exit on Windows, macOS or the Linux desktop, open **Exit Nodes** and deselect it. On iOS use **Connection**, or on Android use **Home**, and set **Exit node** to **None**.
 

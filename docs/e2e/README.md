@@ -7,6 +7,8 @@ Use only deploy/devstack/up.sh and down.sh with a dedicated prefix and scratch d
 
 Shared setup calls and probe commands are documented in [RUN.md](RUN.md).
 
+**v1.0.0** — On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed. The native IPv6 and member platform checks still need measurement (待實測).
+
 After parsing flags, each simulated service (origin, idp, payment and control) prints this line once on standard error.
 
 `TEST ONLY. This service uses simulated data and credentials from the isolated E2E stack.`

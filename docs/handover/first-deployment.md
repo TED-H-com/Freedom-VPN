@@ -186,7 +186,7 @@ Then apply the least-privilege runtime grants, which give each role only what it
 runuser -u postgres -- env FVPN_DATABASE_URL='postgres:///fvpn?host=/var/run/postgresql&user=fvpn_migrator' /usr/local/bin/fvpn-migrate grants
 ```
 
-`fvpn-migrate` takes `up`, `status` or `grants`, and it reads `FVPN_DATABASE_URL`. `grants` runs `db/grants/runtime.sql` in one transaction and prints the number of tables each runtime role can reach; a missing role rolls it back and is named in the error. Its last line, `fvpn_backup pg_read_all_data=true`, confirms the runbook's one-time `GRANT pg_read_all_data TO fvpn_backup`, which the cluster administrator runs with the roles because the schema owner cannot grant a predefined role; `false` comes with a warning naming that statement (#604).
+`fvpn-migrate` takes `up`, `status` or `grants`, and it reads `FVPN_DATABASE_URL`. `grants` runs `db/grants/runtime.sql` in one transaction and prints the number of tables each runtime role can reach; a missing role rolls it back and is named in the error. On fresh PostgreSQL 17 after `fvpn-migrate up`, before the separate cluster grant, the last line reads `fvpn_backup pg_read_all_data=false`. A value of `true` confirms the runbook's one-time `GRANT pg_read_all_data TO fvpn_backup`, which the cluster administrator runs with the roles because the schema owner cannot grant a predefined role; `false` comes with a warning naming that statement (#604).
 
 `fvpn-migrate -h` prints usage and exits 0. Apply all migrations. Check that `00203_reinstall_applied_generation.sql` is included so a reinstall can clear the previous installation’s applied generation. On failure, `up` identifies the migration, the database refusal and SQLSTATE, what rolled back and which earlier migrations remain applied. A gap below an applied version stops `up`. If `up` or `status` exits 0 with a `note:` about a newer migration, use that release’s binaries. Pending or newer migrations prevent `grants` from changing anything. The command holds the migration advisory lock from the migration-state check through commit. Check roles for `42704` and run `up` for `42P01` or `42703`. A lost connection at commit is safe to retry. A failed read-back leaves the grants in place. See [deployment §3.3](deploy.md#33-running-forward-migrations-fvpn-migrate).
 
@@ -672,14 +672,14 @@ Expect a TLS handshake failure and a non-zero exit. Both units show `active`, an
 runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json hold-worker --actor <admin-uuid> --reason "first start, checking read-backs"
 ```
 
-Once the worker runs, `curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 1$'` prints the line, and the worker journal shows `worker held` once. When the read-backs pass, release it:
+Once the worker runs, `curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 1$'` prints the line, and the worker journal shows `worker held` once. When the read-backs pass, [verify the owner and time of the hold](../usage/WIRING.md#worker-hold). Leave a newer hold in place. Once the owner confirms release, run
 
 ```sh
 runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json release-worker --actor <admin-uuid> --reason "read-backs passed"
 curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_worker_held 0$'
 ```
 
-Each command prints the hold as JSON and writes an audit event. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
+Each command prints the hold as JSON. Setting or clearing a hold writes an audit event. Releasing an already cleared hold writes none. The worker reads the change on its next poll, so wait a few seconds before the last `grep`. On a first deployment the hold is optional, because starting control first and checking it before the worker already orders the units. A host firewall that keeps the public ports closed until these read-backs pass is still an **operator procedure**. After a restore, set the hold before the worker starts ([post-restore Step 6](../ops/backups.md#step-6-start-fvpn-control--trigger-node-archive-replay-173-steps-49)).
 
 **Outbox backlog.** Changes reach NetBird, the nodes and billing as outbox events that the worker delivers. The worker reads how many undelivered events are due now and how long the oldest of them has been due, at most every 15 seconds, or every `worker_poll_seconds` when that is longer (#636):
 
@@ -930,7 +930,7 @@ The exit agent forwards member traffic from the member interface to the uplink i
 
 A refused interface name identifies its flag. The installer lists missing host commands together with their Ubuntu packages. For example, when `nft`, `tc` and `conntrack` are missing it recommends `apt-get install nftables iproute2 conntrack`. Install the named packages and check the WireGuard probe and systemd before retrying. An installed NetBird version other than the pin is left in place.
 
-The installer creates a **dummy** link for either name only when no link of that name exists. It records the links it created in its ownership file, so `remove` deletes them later (`packaging/installer/isolation.go:22`, `:158`). A dummy uplink forwards nothing. So the real uplink must already be named `fvup0` before Step 15.
+The installer creates a **dummy** link for either name only when no link of that name exists. It checks each new link twice, applies the alias `managed-by=fvpn-node-install` and verifies it before confirming creation (`packaging/installer/isolation.go`). Removal verifies ownership again. A dummy uplink forwards nothing. So the real uplink must already be named `fvup0` before Step 15.
 
 Install the host packages and directories from [node host prerequisites](deploy.md#91-node-host-prerequisites-directory-layout-and-configuration-agentsmd-4-nodeenforceapplygo-nodeenforceexecutorgo).
 
@@ -952,7 +952,7 @@ network:
 
 Apply it and reboot. Because `fvup0` exists before the installer runs, the installer creates no dummy for it and never lists the real card as its own. The `--snat` value in Step 15 is the uplink's IPv4 address, here `203.0.113.10`. It must not be loopback (`packaging/installer/config.go:193`).
 
-The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go:175`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
+The member interface is NetBird's own interface. The installer tells NetBird to use the member name (`--interface-name`, `packaging/installer/image.go`). But the installer creates its dummy `fvmb0` before NetBird starts. This repository does not show whether NetBird `0.82.0` replaces an existing link of that name. Check it after Step 15 (see that step's read-back).
 
 The installer turns on IPv4 forwarding in Step 15. It writes `/etc/sysctl.d/60-fvpn-node.conf` and sets the running value (`packaging/installer/forwarding.go:25`), and `remove` undoes only what it changed ([what install changes](../node/install.md#what-install-changes-63)). Nothing is needed here.
 
@@ -976,7 +976,7 @@ ip route show default
 
 Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). So the installer takes both: `--enroll-url` is the public listener and `--control-url` is the agent listener. It enrolls once at the enroll URL with a temporary copy of the agent config, then writes only the agent listener into `agent.json` and `updater.json` (`packaging/installer/enroll.go:30`, [install docs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). It records the enroll URL so that `reenroll` and first boot use it too. The lab uses the same split (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
 
 1. Issue a one-time token as in [issuing an enrollment token](deploy.md#92-issuing-a-one-time-enrollment-token-post-apiv1adminenrollments). Save it on the exit host as `/root/fvpn-stage/enroll.token`, mode `0600`. This example uses `--token-file`. Without it, interactive install prompts for the code. The agent shreds the file after successful enrollment.
 2. Install, following [verified download](../node/install.md#verified-download-182-pkg01) and [what install changes](../node/install.md#what-install-changes-63). `--server-ca` is the Step 7 server CA, and it must authenticate both listeners. `--trust-bundle` is the Step 6 trust bundle. `--host-reserve-bps` is required and has no default; it is a business decision.
@@ -1011,7 +1011,7 @@ ip -d link show fvmb0
 - `firstboot.json` names `https://control.example.com:8443`.
 - `check` reports the release, the units and no drift. Omit `--json` for a description of each drift and the repair it permits.
 - `setup.key` exists, which proves the bootstrap succeeded over mTLS.
-- `ip -d link show fvmb0` reports a `wireguard` link and not `dummy`. If it reports `dummy`, stop `fvpn-node-netbird-up.service` and `fvpn-netbird.service`, delete the link, and start both again. That is an operator procedure. Note that the installer's ownership file lists `fvmb0`, so `fvpn-node-install remove` deletes whatever link then has that name.
+- `ip -d link show fvmb0` should report a `wireguard` link. If it still reports `dummy`, keep the exit unpublished. Check the alias, `/var/lib/vpn-node/install/owned.json` and the workload inventory before moving or deleting anything. Coordinate with the owner and remove only a confirmed unused installer dummy. Verify the NetBird interface again. A replacement link with that name can stop [removal](../node/install.md#remove) because it no longer matches the installer’s mark or type.
 
 The node also appears in the admin node list.
 

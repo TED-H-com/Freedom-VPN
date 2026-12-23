@@ -379,8 +379,8 @@
               separate signed release.
             </p>
             <p>
-              In v1.0.0 the initial member script is 429,048 bytes before compression.
-              The 467,992-byte admin script loads only after administrator authorization.
+              In v1.0.0 the initial member script is 429,530 bytes (132,625 compressed).
+              The <code>AdminRoutes</code> script is 467,992 bytes (110,229 compressed) and loads only after administrator authorization.
             </p>
             <a
               class="text-link"
@@ -520,11 +520,13 @@
             <p>
               The device activity integration test checks admin filters.
               The D164 Linux isolation lab recorded 27 passes and 2 blocked
-              cases. On v1.0.0, 1,695 portal tests passed across 157 test files.
+              cases. On v1.0.0, 1,701 portal tests passed across 157 test files.
+              On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (<code>member-ipv6</code>) and 0 failed.
               Portal CI runs browser tests. Release dry run checks
               packaging and units. Its manual native checks cover command
               help, CLI versions and UI files.
-              Starting the Installer workflow by hand also runs the privileged systemd suite on a hosted runner.
+              Starting the Installer workflow by hand also runs the privileged systemd suite on a hosted <code>ubuntu-24.04</code> runner.
+              The <code>lab</code> job runs <code>make -f mk/installer.mk installer-test</code>. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped.
             </p>
           </div>
           <h3>Not yet measured for your deployment</h3>
@@ -578,7 +580,25 @@
             <div class="use">
               <h3>Re-enrollment</h3>
               <p>
-                Use a token for the same node record with <code>reenroll</code>. With a token for another node record, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for the file and <code>reenroll</code> fails, naming that unit. To move the host to another node record, use <code>remove --purge</code> and then <code>install</code>.
+                Use a token for the same node record with <code>reenroll</code>. With a token for another node record, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for the file and <code>reenroll</code> fails, naming that unit. For a different node record, use <code>remove --purge</code> and then <code>install</code> from the outset. Pending re-enrollment blocks removal. The installer cannot repair a malformed enrollment reply from control.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Installer compatibility</h3>
+              <p>
+                Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads only update journal schemas 1 and 2.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Boot recovery</h3>
+              <p>
+                At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.
+              </p>
+            </div>
+            <div class="use">
+              <h3>Route withdrawal</h3>
+              <p>
+                After an upgrade, a withdrawal stays <code>partially_succeeded</code> if the original installation cannot be verified. Check the exit’s current intent and the new operation for it.
               </p>
             </div>
           </div>

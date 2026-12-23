@@ -682,7 +682,7 @@ file once the node has enrolled. A code for reinstalling a node also names the
 image keeps no code, and that each box needs its own code, as
 [the node install guide](../node/install.md) describes.
 
-Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal.
 
 `TestAT06_APreinstalledBoxCodeGoesInTheFirstBootFile_*`,
 `TestAT06_AnInstallerCodeIsTypedAtThePromptOrReadFromAFile_*` and
@@ -1571,11 +1571,18 @@ starts the list again. On member detail, enter the exact `群組代碼` /
 `Group code` and choose `查找群組` / `Find group` to look beyond a partial list.
 
 The member exit list (`/member/exits`) follows the same initial bounds.
-Control orders pages by region, display name and exit ID. The portal
-shows exits from later pages but has no continuation button beyond that read.
+Control pages by immutable exit ID using version 2 cursors. It rejects
+version 1 cursors. The portal uses the page language to sort all loaded
+exits by region (missing regions last), then display name, then exit ID. It has
+no continuation button beyond that read.
 If the page limit or a repeated cursor leaves another page unread, a note
 above the table says `目前只顯示部分出口。` / `Only part of the exit list is shown.`
 The note disappears when the list is complete.
+
+If the member exits endpoint rejects a previous cursor with `HTTP 400 MALFORMED_REQUEST`, discard the accumulated pages and start again without a cursor. In the portal, refresh the page.
+
+若會員出口清單 API 拒絕舊版游標並傳回 `HTTP 400 MALFORMED_REQUEST`，請捨棄已取得的各頁資料，重新從第一頁查詢，且不要帶入游標。若您使用入口網站，請重新整理頁面。
+
 The operator still browses nodes, members, groups, devices, audit events
 and update targets one page at a time. Node and member searches also read
 across pages within the selected filters. See the [request counts](../control/AUTH.md)
@@ -1592,6 +1599,11 @@ What the tests do not cover: the live browser suite was not extended, and no
 real node went stale or offline in a browser run.
 
 ## Verification Commands
+
+On v1.0.0, `npm run test` passed 1,701 tests in 157 test files. After
+`npm run build` the initial member script measured 429,530 bytes
+(132,625 with `gzip -9`). The separately loaded `AdminRoutes` script
+measured 467,992 bytes (110,229 compressed).
 
 From `apps/portal`:
 ```bash

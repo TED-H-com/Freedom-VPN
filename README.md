@@ -32,7 +32,9 @@ remains downloadable.
 The [device activity integration test](internal/members/httpadapter/activity_integration_test.go)
 checks admin-only traffic and connection filters. The [D164 Linux isolation lab](docs/e2e/at/isolation/d164-acceptance.md)
 recorded 27 passes and 2 blocked cases. On the v1.0.0 release tree,
-1,695 portal tests passed across 157 test files. [Portal CI](.github/workflows/portal.yml)
+1,701 portal tests passed across 157 test files.
+On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed.
+[Portal CI](.github/workflows/portal.yml)
 exercises the browser against test services. [Release dry run](.github/workflows/release.yml)
 runs `make release-checks` and a node release rehearsal. Started manually from
 `main`, a `release/*` branch or a version tag, it stages six unsigned release
@@ -40,7 +42,7 @@ archives, records GitHub build provenance for each archive in `SHA256SUMS`
 and schedules native checks of the server binaries and desktop clients.
 Check the run for the exact commit to see which jobs passed.
 
-The [Installer workflow](.github/workflows/installer.yml) runs lint, library tests and both architecture builds on matching changes. A manual start also runs the privileged systemd suite on a hosted `ubuntu-24.04` runner.
+The [Installer workflow](.github/workflows/installer.yml) runs lint, library tests and both architecture builds on matching changes. A manual start also runs the privileged systemd suite on a hosted `ubuntu-24.04` runner. The `lab` job runs `make -f mk/installer.mk installer-test`. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped.
 
 ### What operators still need to measure
 
@@ -67,7 +69,10 @@ and [member guide](docs/handover/member-guide.md) for limits and test steps.
 
 - **Tunnel probe** — Synthetic probe attestation verifies local bidirectional forwarding through the permitted sockets, but production still lacks an authenticated, challenge-bound endpoint receipt confirming remote identity and the observed public egress address.
 - **PostgreSQL files** — The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.
-- **Re-enrollment** — Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. To move the host to another node record, use `remove --purge` and then `install`.
+- **Re-enrollment** — Use a token for the same node record with `reenroll`. With a token for another node record, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for the file and `reenroll` fails, naming that unit. For a different node record, use `remove --purge` and then `install` from the outset. Pending re-enrollment blocks removal. The installer cannot repair a malformed enrollment reply from control.
+- **Installer compatibility** — Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads only update journal schemas 1 and 2.
+- **Boot recovery** — At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.
+- **Route withdrawal** — After an upgrade, a withdrawal stays `partially_succeeded` if the original installation cannot be verified. Check the exit’s current intent and the new operation for it.
 
 ## Download and verify
 
@@ -217,8 +222,8 @@ sizes use `gzip -9`.
 
 | JavaScript | #725 bytes | v1.0.0 bytes | #725 gzip bytes | v1.0.0 gzip bytes |
 |---|---:|---:|---:|---:|
-| Initial member script | 452,323 | 429,048 | 139,664 | 132,452 |
-| AdminRoutes | 195,361 | 467,992 | 40,562 | 110,227 |
+| Initial member script | 452,323 | 429,530 | 139,664 | 132,625 |
+| AdminRoutes | 195,361 | 467,992 | 40,562 | 110,229 |
 
 The portal reuses a date formatter for each language and rebuilds it when
 the local offset changes at either of two fixed dates in January and July.
