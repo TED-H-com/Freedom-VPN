@@ -69,6 +69,36 @@ func endSession(t *testing.T, base, p *pgxpool.Pool) {
 	}
 }
 
+const privilegeAdvice = "the database role lacks that privilege; this command runs as fvpn_recovery, so check that the URL in database_url_file names that role, " +
+	"then run fvpn-migrate grants from this release\n"
+
+// A database login can be a substring of the public program and role names.
+// The tests assert the full messages separately. Mask only these exact fixed
+// positions so even a second occurrence in the diagnostic is caught.
+func leaksConnection(text string, leaks []string) bool {
+	text = strings.TrimPrefix(text, "fvpn-usage-admin: ")
+	text = strings.TrimSuffix(text, privilegeAdvice)
+	for _, leak := range leaks {
+		if leak != "" && strings.Contains(text, leak) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSEC02_UsageAdminConnectionNameOverlapsCommand(t *testing.T) {
+	const prefix = "fvpn-usage-admin: "
+	leaks := []string{strings.Split(prefix, "-")[0]}
+	if leaksConnection(prefix+"permission denied. "+privilegeAdvice, leaks) {
+		t.Fatal("public command or role was mistaken for connection data")
+	}
+	for _, diagnostic := range []string{leaks[0], prefix, privilegeAdvice} {
+		if !leaksConnection(prefix+diagnostic+privilegeAdvice, leaks) {
+			t.Fatal("additional connection data went undetected")
+		}
+	}
+}
+
 // usageCLI runs a subcommand and returns what finish prints, failing unless
 // it exits 1, writes nothing to stdout and names none of leaks.
 func usageCLI(t *testing.T, svc *usage.Service, leaks []string, args ...string) string {
@@ -80,10 +110,8 @@ func usageCLI(t *testing.T, svc *usage.Service, leaks []string, args ...string) 
 	if stdout.Len() != 0 {
 		t.Fatalf("%v: stdout %q", args, stdout.String())
 	}
-	for _, leak := range leaks {
-		if leak != "" && strings.Contains(stderr.String(), leak) {
-			t.Fatalf("%v: stderr %q names %q", args, stderr.String(), leak)
-		}
+	if leaksConnection(stderr.String(), leaks) {
+		t.Fatalf("%s: stderr contains database connection details", args[0])
 	}
 	return stderr.String()
 }
@@ -172,8 +200,7 @@ func Test17_1_UsageAdminStatementWordsAgainstPostgres(t *testing.T) {
 		})
 		got := usageCLI(t, svc, leaks, "recovery-status")
 		want := "fvpn-usage-admin: usage: read ledger state in tx: the database refused it: permission denied for table usage_ledger_state (SQLSTATE 42501); " +
-			"the database role lacks that privilege; this command runs as fvpn_recovery, so check that the URL in database_url_file names that role, " +
-			"then run fvpn-migrate grants from this release\n"
+			privilegeAdvice
 		if got != want {
 			t.Fatalf("stderr\n%q\nwant\n%q", got, want)
 		}

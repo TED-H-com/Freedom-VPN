@@ -57,14 +57,6 @@ func (h Handlers) entitlement(ctx context.Context, m members.Member) (api.Entitl
 	e.GraceUntil = nullableTime(p.GraceUntil)
 	e.PaidThrough = nullableTime(p.PaidThrough)
 	e.ValidFrom = nullableTime(p.ValidFrom)
-	// A stale projection never advertises usable service after its deadline (§9.2).
-	s, err := h.services(ctx)
-	if err != nil {
-		return e, err
-	}
-	if (p.State == "active" || p.State == "grace" || p.State == "cancel_at_period_end") && !p.Allows(s.Members.Entitlements.Time()) {
-		e.State = api.EntitlementStateExpired
-	}
 	if p.Plan != nil {
 		e.DeviceLimit.Set(p.DeviceLimit)
 		var ref api.PlanRef

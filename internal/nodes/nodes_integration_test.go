@@ -254,7 +254,7 @@ func TestNodeAggregate_ListGetFiltersCursorAndExitsJoin(t *testing.T) {
 		t.Fatalf("insert entitlement: %v", err)
 	}
 
-	exitsList, err := svc.ListMemberExits(ctx, memberID)
+	exitsList, err := svc.ListMemberExits(ctx, memberID, api.ListMemberExitsParams{})
 	if err != nil {
 		t.Fatalf("ListMemberExits: %v", err)
 	}

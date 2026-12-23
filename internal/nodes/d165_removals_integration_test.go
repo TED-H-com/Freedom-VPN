@@ -446,8 +446,13 @@ func TestD165_FirstReplacementCompileRecordsPriorCarrierRemoval(t *testing.T) {
 	d165RunEvent(t, w, d165RemovalEvent(t, w, "device.revoked", w.device))
 	gen, _ := fresh.AppliedConfigGeneration.Get()
 	d165Pin(t, w, op, gen, false)
-	w.wantStep(op, false)
+	// The replacement has no heartbeat yet. The removal remains due until
+	// its own observation acknowledges the pinned generation.
+	w.target(op, old.NodeId, "unconfirmed")
+	w.wantStep(op, true)
+	d165RemovalCount(t, w, "device", w.device, 1)
 	w.observe(fresh)
+	w.target(op, old.NodeId, "acknowledged")
 	w.wantStep(op, true)
 	d165RemovalCount(t, w, "device", w.device, 0)
 }

@@ -178,15 +178,17 @@ func TestD164_ServingReadReinstallAndFrozenIdentity(t *testing.T) {
 	report.NodeIncarnationId = next.Response.NodeIncarnationId
 	report.ReportId = uuid.New()
 	report.ObservedAt = report.ObservedAt.Add(-time.Second)
+	report.ServingRead.Set(servingReadTestEvidence(report.ObservedAt, "TEST ONLY first replacement read"))
 	if _, e = r.Nodes.SubmitObservation(ctx, report.NodeId, report.NodeIncarnationId, report); e != nil {
 		t.Fatal(e)
 	}
 	d, _, e = r.Nodes.GetNode(ctx, report.NodeId)
-	if e != nil || !d.ServingRead.IsNull() {
-		t.Fatal("older first report selected", e)
+	if e != nil || !reflect.DeepEqual(d.ServingRead, report.ServingRead) {
+		t.Fatal("previous incarnation timestamp suppressed replacement read", e)
 	}
 	report.ReportId = uuid.New()
 	report.ObservedAt = report.ObservedAt.Add(2 * time.Second)
+	report.ServingRead.Set(servingReadTestEvidence(report.ObservedAt, "TEST ONLY later replacement read"))
 	if _, e = r.Nodes.SubmitObservation(ctx, report.NodeId, report.NodeIncarnationId, report); e != nil {
 		t.Fatal(e)
 	}

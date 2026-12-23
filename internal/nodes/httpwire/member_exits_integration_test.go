@@ -1,0 +1,68 @@
+//go:build integration
+
+package httpwire_test
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/TED-H-com/Freedom-VPN/internal/auth"
+	"github.com/TED-H-com/Freedom-VPN/pkg/api"
+	"github.com/google/uuid"
+)
+
+func TestEXIT02_MemberExitPages(t *testing.T) {
+	f, enrolled, _, member, _ := servingFixture(t)
+	f.sql(`WITH added AS (
+		INSERT INTO nodes(lifecycle_state) SELECT 'registered' FROM generate_series(1,100) RETURNING id
+	), published AS (
+		INSERT INTO exits(node_id,display_name,region,publication_intent)
+		SELECT id,'Shared','North','published' FROM added RETURNING id
+	)
+	INSERT INTO exit_groups(exit_id,group_id)
+	SELECT p.id,g.group_id FROM published p CROSS JOIN exits e JOIN exit_groups g ON g.exit_id=e.id
+	WHERE e.node_id=$1`, enrolled.NodeId)
+	var want []uuid.UUID
+	if err := f.r.Pool.QueryRow(t.Context(), `SELECT array_agg(id ORDER BY region,display_name,id) FROM exits WHERE publication_intent='published'`).Scan(&want); err != nil || len(want) != 101 {
+		t.Fatal("seed exits", err)
+	}
+	f.p.Role, f.p.ID = auth.Member, member
+	for _, limit := range []int{1, 100, 50} {
+		t.Run(fmt.Sprint(limit), func(t *testing.T) {
+			path := "/api/v1/member/exits?"
+			if limit != 50 {
+				path += fmt.Sprintf("limit=%d&", limit)
+			}
+			var got []uuid.UUID
+			cursor := ""
+			for {
+				page := decode[api.MemberExitList](t, f.call("GET", path+cursor, nil, nil, nil), http.StatusOK)
+				if len(page.Items) != min(limit, len(want)-len(got)) || len(page.Items) == 0 {
+					t.Fatalf("got %d items after %d at limit %d", len(page.Items), len(got), limit)
+				}
+				for _, item := range page.Items {
+					got = append(got, item.ExitId)
+				}
+				if page.NextCursor.IsNull() {
+					break
+				}
+				next, err := page.NextCursor.Get()
+				if err != nil || len(next) == 0 || len(next) > 512 || len(got) >= len(want) {
+					t.Fatal("invalid next cursor", err)
+				}
+				cursor = "cursor=" + next
+			}
+			if !slices.Equal(got, want) {
+				t.Error("lost, repeated or reordered exits")
+			}
+		})
+	}
+	for _, query := range []string{"cursor=not_a_cursor", "limit=0", "limit=101"} {
+		w := f.call("GET", "/api/v1/member/exits?"+query, nil, nil, nil)
+		if w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s returned %d", query, w.Code)
+		}
+	}
+}

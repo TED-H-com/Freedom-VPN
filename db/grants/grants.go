@@ -88,10 +88,16 @@ func ApplySQL(ctx context.Context, pool *pgxpool.Pool, script string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, script, pgx.QueryExecModeSimpleProtocol); err != nil {
+	return ApplyAndCommit(ctx, tx, script)
+}
+
+// ApplyAndCommit runs the grant script in the caller's transaction so the
+// migration lock covers the grant check through commit. The caller defers rollback.
+func ApplyAndCommit(ctx context.Context, tx pgx.Tx, script string) error {
+	if _, err := tx.Exec(ctx, script, pgx.QueryExecModeSimpleProtocol); err != nil {
 		return err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return &CommitError{Err: err}
 	}
 	return nil

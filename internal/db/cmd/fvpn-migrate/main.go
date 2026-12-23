@@ -157,16 +157,17 @@ func connectFailure(err error) string {
 // data. Each failure says why on stderr, with a server refusal's SQLSTATE and
 // message, such as a missing role, and never credentials.
 func applyGrants(ctx context.Context, pool *pgxpool.Pool, stdout, stderr io.Writer) int {
-	state, err := db.ReadMigrationState(ctx, pool)
+	tx, state, err := db.BeginMigrationCheck(ctx, pool)
 	if err != nil {
 		fmt.Fprintln(stderr, "runtime grants failed: could not read which migrations the database records: "+reason(ctx, err)+"; no grant was changed")
 		return 1
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	if blocked := grantsBlocked(state); blocked != "" {
 		fmt.Fprintln(stderr, blocked)
 		return 1
 	}
-	if err = grants.Apply(ctx, pool); err != nil {
+	if err = grants.ApplyAndCommit(ctx, tx, grants.RuntimeSQL); err != nil {
 		fmt.Fprintln(stderr, grantsFailure(ctx, err))
 		return 1
 	}

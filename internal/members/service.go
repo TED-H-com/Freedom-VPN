@@ -62,29 +62,48 @@ type Grant struct {
 
 const columns = `m.id,m.display_name,m.email,m.status,m.resource_version::text,m.admin_suspended,m.suspension_reason,m.suspended_at,m.suspended_by,m.notes,m.member_group_ids,m.created_at,m.closed_at,(SELECT count(*) FROM member_devices d WHERE d.member_id=m.id AND d.status='authorized')`
 
-func scan(row pgx.Row) (Member, error) {
+// Read the projection in the same statement that filters the page. The
+// positive states follow Result.Allows at the page's single instant (§9.2).
+const memberRead = `SELECT ` + columns + `,e.projection,e.revision::text,e.computed_at,effective.state
+	FROM members m LEFT JOIN entitlements e ON e.member_id=m.id
+	CROSS JOIN LATERAL (SELECT CASE
+		WHEN e.state IN ('active','grace','cancel_at_period_end')
+		 AND (NOT e.admin_suspended AND e.plan_revision_id IS NOT NULL
+		      AND jsonb_typeof(e.projection->'plan')='object'
+		      AND e.valid_from <= $2 AND $2 < e.effective_service_end) IS NOT TRUE
+		THEN 'expired' ELSE coalesce(e.state,m.status) END AS state) effective`
+
+func scan(row pgx.Row, extra ...any) (Member, error) {
 	var m Member
-	err := row.Scan(&m.ID, &m.DisplayName, &m.Email, &m.Status, &m.ResourceVersion, &m.AdminSuspended, &m.SuspensionReason, &m.SuspendedAt, &m.SuspendedBy, &m.Notes, &m.Groups, &m.CreatedAt, &m.ClosedAt, &m.AuthorizedDevices)
+	dest := []any{&m.ID, &m.DisplayName, &m.Email, &m.Status, &m.ResourceVersion, &m.AdminSuspended, &m.SuspensionReason, &m.SuspendedAt, &m.SuspendedBy, &m.Notes, &m.Groups, &m.CreatedAt, &m.ClosedAt, &m.AuthorizedDevices}
+	err := row.Scan(append(dest, extra...)...)
 	return m, db.MapError(err)
 }
+
+func scanMemberRead(row pgx.Row) (Member, error) {
+	var raw []byte
+	var revision *decstr.U64
+	var computed *time.Time
+	var state string
+	m, err := scan(row, &raw, &revision, &computed, &state)
+	if err != nil || revision == nil {
+		return m, err
+	}
+	p := entitlement.Projection{MemberID: m.ID, Revision: *revision, ComputedAt: *computed}
+	if err := json.Unmarshal(raw, &p.Result); err != nil {
+		return m, err
+	}
+	p.State = state
+	m.Entitlement = &p
+	return m, nil
+}
+
 func (s *Service) Get(ctx context.Context, actor entitlement.Actor, id uuid.UUID) (Member, error) {
 	if err := actor.Own(id); err != nil {
 		return Member{}, err
 	}
-	m, err := scan(s.Pool.QueryRow(ctx, `SELECT `+columns+` FROM members m WHERE m.id=$1`, id))
+	m, err := scanMemberRead(s.Pool.QueryRow(ctx, memberRead+` WHERE m.id=$1`, id, s.Entitlements.Time()))
 	if err != nil {
-		return m, err
-	}
-	var p entitlement.Projection
-	var raw []byte
-	err = s.Pool.QueryRow(ctx, `SELECT projection,revision::text,computed_at FROM entitlements WHERE member_id=$1`, id).Scan(&raw, &p.Revision, &p.ComputedAt)
-	if err == nil {
-		if err = json.Unmarshal(raw, &p.Result); err != nil {
-			return m, err
-		}
-		p.MemberID = id
-		m.Entitlement = &p
-	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return m, err
 	}
 	var subscription Subscription
@@ -144,13 +163,14 @@ func (s *Service) ListFiltered(ctx context.Context, actor entitlement.Actor, cur
 		}
 		copy(after[:], raw[1:17])
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT `+columns+` FROM members m WHERE m.id>$1 AND ($3='' OR coalesce((SELECT state FROM entitlements WHERE member_id=m.id),m.status)=$3) ORDER BY m.id LIMIT $2`, after, limit+1, state)
+	rows, err := s.Pool.Query(ctx, memberRead+`
+		WHERE m.id>$1 AND ($3='' OR effective.state=$3) ORDER BY m.id LIMIT $4`, after, s.Entitlements.Time(), state, limit+1)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		m, e := scan(rows)
+		m, e := scanMemberRead(rows)
 		if e != nil {
 			return out, e
 		}
@@ -165,30 +185,7 @@ func (s *Service) ListFiltered(ctx context.Context, actor entitlement.Actor, cur
 		out.NextCursor = base64.RawURLEncoding.EncodeToString(append(append([]byte{1}, id[:]...), []byte(state)...))
 	}
 
-	rows.Close()
-	ids := make([]uuid.UUID, len(out.Items))
-	index := map[uuid.UUID]int{}
-	for i, m := range out.Items {
-		ids[i] = m.ID
-		index[m.ID] = i
-	}
-	projections, err := s.Pool.Query(ctx, `SELECT member_id,projection,revision::text,computed_at FROM entitlements WHERE member_id=ANY($1)`, ids)
-	if err != nil {
-		return out, err
-	}
-	defer projections.Close()
-	for projections.Next() {
-		var p entitlement.Projection
-		var raw []byte
-		if err = projections.Scan(&p.MemberID, &raw, &p.Revision, &p.ComputedAt); err != nil {
-			return out, err
-		}
-		if err = json.Unmarshal(raw, &p.Result); err != nil {
-			return out, err
-		}
-		out.Items[index[p.MemberID]].Entitlement = &p
-	}
-	return out, projections.Err()
+	return out, nil
 }
 
 type Change struct {

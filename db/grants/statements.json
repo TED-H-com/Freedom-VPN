@@ -1218,14 +1218,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT DISTINCT e.id, e.display_name, e.region, e.publication_observed, n.control_status, n.data_health, n.safety_status FROM exits e JOIN nodes n ON n.id = e.node_id JOIN exit_groups eg ON eg.exit_id = e.id WHERE eg.group_id = ANY($1) AND e.publication_intent = 'published' AND n.lifecycle_state = 'registered' ORDER BY e.region ASC, e.display_name ASC, e.id ASC",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT DISTINCT e.node_id FROM exits e JOIN exit_groups eg ON eg.exit_id = e.id JOIN nodes n ON n.id = e.node_id WHERE eg.group_id = ANY($1) AND n.current_incarnation_id IS NOT NULL",
    "roles": [
     "fvpn_worker"
@@ -1872,6 +1864,12 @@
    "roles": [
     "fvpn_worker"
    ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT coalesce(max(version_id),0), array_agg(version_id) FILTER (WHERE is_applied) FROM goose_db_version",
+   "roles": [],
    "source": "literal",
    "plan": true
   },
@@ -3268,14 +3266,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT lifecycle_state FROM nodes WHERE id=$1 FOR UPDATE",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
    "sql": "SELECT lifecycle_state, current_incarnation_id FROM nodes WHERE id = $1",
    "roles": [],
    "source": "literal",
@@ -3315,6 +3305,14 @@
    "plan": true
   },
   {
+   "sql": "SELECT lifecycle_state,current_incarnation_id FROM nodes WHERE id=$1 FOR UPDATE",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "SELECT m.id,e.revision::text,e.projection->'exit_group_ids',e.device_limit,e.plan_revision_id, pr.payload->'rate_limit',e.valid_from,e.effective_service_end,e.state FROM members m JOIN entitlements e ON e.member_id=m.id LEFT JOIN plan_revisions pr ON pr.id=e.plan_revision_id WHERE m.status='active' AND NOT m.admin_suspended AND NOT e.admin_suspended AND e.state NOT IN ('pending_payment','suspended','expired','closed') AND e.valid_from<=$3 AND $3<e.effective_service_end AND ($1::uuid IS NULL OR m.id=$1) AND ($2::text[] IS NULL OR (e.projection->'exit_group_ids') ?| $2::text[]) ORDER BY m.id",
    "roles": [
     "fvpn_control",
@@ -3333,14 +3331,6 @@
    "plan": true
   },
   {
-   "sql": "SELECT m.id,m.display_name,m.email,m.status,m.resource_version::text,m.admin_suspended,m.suspension_reason,m.suspended_at,m.suspended_by,m.notes,m.member_group_ids,m.created_at,m.closed_at,(SELECT count(*) FROM member_devices d WHERE d.member_id=m.id AND d.status='authorized') FROM members m WHERE m.id=$1",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "observed",
-   "plan": true
-  },
-  {
    "sql": "SELECT m.id,m.display_name,m.email,m.status,m.resource_version::text,m.admin_suspended,m.suspension_reason,m.suspended_at,m.suspended_by,m.notes,m.member_group_ids,m.created_at,m.closed_at,(SELECT count(*) FROM member_devices d WHERE d.member_id=m.id AND d.status='authorized') FROM members m WHERE m.id=$1 FOR UPDATE",
    "roles": [
     "fvpn_control"
@@ -3349,7 +3339,15 @@
    "plan": true
   },
   {
-   "sql": "SELECT m.id,m.display_name,m.email,m.status,m.resource_version::text,m.admin_suspended,m.suspension_reason,m.suspended_at,m.suspended_by,m.notes,m.member_group_ids,m.created_at,m.closed_at,(SELECT count(*) FROM member_devices d WHERE d.member_id=m.id AND d.status='authorized') FROM members m WHERE m.id>$1 AND ($3='' OR coalesce((SELECT state FROM entitlements WHERE member_id=m.id),m.status)=$3) ORDER BY m.id LIMIT $2",
+   "sql": "SELECT m.id,m.display_name,m.email,m.status,m.resource_version::text,m.admin_suspended,m.suspension_reason,m.suspended_at,m.suspended_by,m.notes,m.member_group_ids,m.created_at,m.closed_at,(SELECT count(*) FROM member_devices d WHERE d.member_id=m.id AND d.status='authorized'),e.projection,e.revision::text,e.computed_at,effective.state FROM members m LEFT JOIN entitlements e ON e.member_id=m.id CROSS JOIN LATERAL (SELECT CASE WHEN e.state IN ('active','grace','cancel_at_period_end') AND (NOT e.admin_suspended AND e.plan_revision_id IS NOT NULL AND jsonb_typeof(e.projection->'plan')='object' AND e.valid_from <= $2 AND $2 < e.effective_service_end) IS NOT TRUE THEN 'expired' ELSE coalesce(e.state,m.status) END AS state) effective WHERE m.id=$1",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "observed",
+   "plan": true
+  },
+  {
+   "sql": "SELECT m.id,m.display_name,m.email,m.status,m.resource_version::text,m.admin_suspended,m.suspension_reason,m.suspended_at,m.suspended_by,m.notes,m.member_group_ids,m.created_at,m.closed_at,(SELECT count(*) FROM member_devices d WHERE d.member_id=m.id AND d.status='authorized'),e.projection,e.revision::text,e.computed_at,effective.state FROM members m LEFT JOIN entitlements e ON e.member_id=m.id CROSS JOIN LATERAL (SELECT CASE WHEN e.state IN ('active','grace','cancel_at_period_end') AND (NOT e.admin_suspended AND e.plan_revision_id IS NOT NULL AND jsonb_typeof(e.projection->'plan')='object' AND e.valid_from <= $2 AND $2 < e.effective_service_end) IS NOT TRUE THEN 'expired' ELSE coalesce(e.state,m.status) END AS state) effective WHERE m.id>$1 AND ($3='' OR effective.state=$3) ORDER BY m.id LIMIT $4",
    "roles": [
     "fvpn_control"
    ],
@@ -3430,14 +3428,6 @@
   },
   {
    "sql": "SELECT member_id, valid_from, valid_until FROM device_bindings WHERE device_id = $1 AND binding_revision = $2::numeric FOR SHARE",
-   "roles": [
-    "fvpn_control"
-   ],
-   "source": "literal",
-   "plan": true
-  },
-  {
-   "sql": "SELECT member_id,projection,revision::text,computed_at FROM entitlements WHERE member_id=ANY($1)",
    "roles": [
     "fvpn_control"
    ],
@@ -3996,6 +3986,12 @@
    "roles": [
     "fvpn_worker"
    ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "SELECT pg_advisory_xact_lock($1::bigint)",
+   "roles": [],
    "source": "literal",
    "plan": true
   },
@@ -5200,6 +5196,14 @@
    "plan": true
   },
   {
+   "sql": "UPDATE exits SET publication_observed='error',resource_version=resource_version+1 WHERE node_id=$1 AND publication_observed IN ('active','applying')",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
    "sql": "UPDATE external_bindings SET last_observed_at=clock_timestamp() WHERE provider='netbird' AND deployment_id=$1 AND resource_type=$2 AND resource_id=$3 AND external_id=$4",
    "roles": [
     "fvpn_control",
@@ -5250,6 +5254,14 @@
   },
   {
    "sql": "UPDATE fleet_config SET supported_release_policy='allowlist',supported_release_ids=$1,approved_release_ids=$2,revoked_release_ids=$3,support_generation=support_generation+1,generation=generation+1,resource_version=resource_version+1",
+   "roles": [
+    "fvpn_control"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "UPDATE fleet_node_state SET current_target_id=NULL,current_job_id=NULL, observation_incarnation_id=NULL,observation_seq=DEFAULT,observed_update_generation=DEFAULT, last_observed_at=NULL,received_at=NULL,recovery_required=DEFAULT WHERE node_id=$1",
    "roles": [
     "fvpn_control"
    ],
@@ -5707,7 +5719,7 @@
    "plan": true
   },
   {
-   "sql": "UPDATE nodes SET current_incarnation_id=$2,lifecycle_state='registered',provisioning_state='applying',resource_version=resource_version+1 WHERE id=$1",
+   "sql": "UPDATE nodes SET current_incarnation_id=$2,lifecycle_state='registered',provisioning_state='applying', applied_config_generation=DEFAULT,current_release_id=NULL,last_good_release_id=NULL, control_status=DEFAULT,data_health=DEFAULT,safety_status=DEFAULT,member_forwarding_observed=NULL, last_seen_at=NULL,last_observed_at=NULL,observed_exit_ipv4=NULL,observed_exit_ipv6=NULL, latest_checks=DEFAULT,recent_errors=DEFAULT,drift=DEFAULT,serving_read=DEFAULT,serving_read_incarnation_id=NULL, resource_version=resource_version+1 WHERE id=$1",
    "roles": [
     "fvpn_control"
    ],
@@ -6449,6 +6461,14 @@
    "roles": [
     "fvpn_control",
     "fvpn_worker"
+   ],
+   "source": "literal",
+   "plan": true
+  },
+  {
+   "sql": "WITH visible AS NOT MATERIALIZED ( SELECT e.id, e.display_name, e.region, e.publication_observed, n.control_status, n.data_health, n.safety_status FROM exits e JOIN nodes n ON n.id=e.node_id WHERE e.publication_intent='published' AND n.lifecycle_state='registered' AND EXISTS (SELECT FROM exit_groups eg WHERE eg.exit_id=e.id AND eg.group_id=ANY($1)) ) SELECT id, display_name, region, publication_observed, control_status, data_health, safety_status FROM visible WHERE $2::uuid IS NULL OR (region,display_name,id) > (SELECT region,display_name,id FROM visible WHERE id=$2) ORDER BY region,display_name,id LIMIT $3",
+   "roles": [
+    "fvpn_control"
    ],
    "source": "literal",
    "plan": true

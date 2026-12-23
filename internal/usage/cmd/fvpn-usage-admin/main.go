@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
@@ -63,6 +64,7 @@ Usage records:
   adjust --member-id UUID --period YYYY-MM --upload-bytes N --download-bytes N
          --actor ID --reason TEXT
       add or remove bytes in a member's month with an audited correction
+      each delta must be between -9007199254740991 and 9007199254740991
   drill-down --member-id UUID --period YYYY-MM
       print a member's month by node, device and correction
   rebuild-projection --actor ID --reason TEXT [--wait DURATION]
@@ -266,14 +268,25 @@ func flagError(sub string, err error) error {
 // database broke or ran out of time once its change may have been sent: the
 // change may or may not be kept, and how to tell or what is safe to run.
 const (
-	freezeUnsure   = "the freeze may or may not be recorded; running freeze again is safe, because it leaves a frozen ledger frozen"
+	freezeUnsure   = "the freeze may have committed. Check recovery-status and the worker hold before taking further action"
 	beginUnsure    = "the recovery may or may not have begun, so run recovery-status, which reports the open recovery or says the ledger is not reconciling, before you run begin-recovery again"
 	completeUnsure = "the recovery may or may not be complete, so run recovery-status, which says the ledger is normal once the recovery is complete"
-	holdUnsure     = "the worker hold may or may not be set; running hold-worker again is safe, because it sets the hold or keeps it set"
-	releaseUnsure  = "the worker hold may or may not be cleared; running release-worker again is safe, because it clears the hold or finds it already clear"
+	holdReadBack   = "do not retry. Read held, reason, changed_by and updated_at from worker_hold. Compare the operator and change time with the worker.hold and worker.release audit events. Leave any newer hold in place and contact its owner"
+	holdUnsure     = "the worker hold may have been set, " + holdReadBack
+	releaseUnsure  = "the worker hold may have been cleared, " + holdReadBack
 	adjustUnsure   = "the adjustment may or may not be recorded, so run drill-down for the member and month and look for it among the adjustments before you adjust again"
-	rebuildUnsure  = "the rebuild may or may not be queued; running rebuild-projection again is safe, because it returns the rebuild already waiting instead of queuing a second"
+	rebuildUnsure  = "the rebuild may have been queued, do not retry. A completed rebuild can be queued again. Find the usage_ledger.queue_projection_rebuild audit event by actor, reason and time. Run projection-rebuild-status --event-id with its outbox_event_id. If the match is unclear, confirm with the operator before requesting another rebuild"
 )
+
+// A lost COMMIT reply can surface as pgx reporting a closed connection.
+// Its retry flag covers the last driver operation, not the whole command.
+func adviseChange(err error, unsure string) error {
+	var connect *pgconn.ConnectError
+	if errors.Is(err, pgconn.ErrConnClosed) && !errors.As(err, &connect) {
+		return fmt.Errorf("%w; %s", err, unsure)
+	}
+	return db.Advise(err, unsure)
+}
 
 func freezeFlags(fs *flag.FlagSet) func() (command, error) {
 	actor := fs.String("actor", "", "actor UUID or identifier")
@@ -281,7 +294,7 @@ func freezeFlags(fs *flag.FlagSet) func() (command, error) {
 	return func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			if err := svc.FreezeIngest(ctx, *actor, *reason); err != nil {
-				return db.Advise(err, freezeUnsure)
+				return adviseChange(err, freezeUnsure)
 			}
 			hold, err := svc.WorkerHold(ctx)
 			if err != nil {
@@ -331,7 +344,7 @@ func beginRecoveryFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			state, err := svc.BeginRecovery(ctx, req)
 			if err != nil {
-				return db.Advise(err, beginUnsure)
+				return adviseChange(err, beginUnsure)
 			}
 			return writeJSON(stdout, state)
 		}, nil
@@ -389,7 +402,7 @@ func completeRecoveryFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			report, err := completeRecoveryWaiting(ctx, svc, req, *wait)
 			if err != nil {
-				return db.Advise(err, completeUnsure)
+				return adviseChange(err, completeUnsure)
 			}
 			return writeJSON(stdout, completeRecoveryOutput{Status: "normal", Actor: *actor, RecoveryCompletion: report})
 		}, nil
@@ -409,7 +422,7 @@ func workerHoldFlags(release bool) func(fs *flag.FlagSet) func() (command, error
 				}
 				state, err := hold(ctx, *actor, *reason)
 				if err != nil {
-					return db.Advise(err, unsure)
+					return adviseChange(err, unsure)
 				}
 				return writeJSON(stdout, map[string]any{"worker_hold": state})
 			}, nil
@@ -440,7 +453,7 @@ func adjustFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			adj, err := svc.CreateAdjustment(ctx, req)
 			if err != nil {
-				return db.Advise(err, adjustUnsure)
+				return adviseChange(err, adjustUnsure)
 			}
 			return writeJSON(stdout, adj)
 		}, nil
@@ -476,7 +489,7 @@ func rebuildProjectionFlags(fs *flag.FlagSet) func() (command, error) {
 		return func(ctx context.Context, svc *usage.Service, stdout io.Writer) error {
 			rb, err := svc.QueueProjectionRebuild(ctx, *actor, *reason)
 			if err != nil {
-				return db.Advise(err, rebuildUnsure)
+				return adviseChange(err, rebuildUnsure)
 			}
 			if *wait > 0 {
 				if rb, err = waitProjectionRebuild(ctx, svc, rb, *wait); err != nil {
