@@ -526,7 +526,7 @@
               packaging and units. Its manual native checks cover command
               help, CLI versions and UI files.
               Starting the Installer workflow by hand also runs the privileged systemd suite on a hosted <code>ubuntu-24.04</code> runner.
-              The <code>lab</code> job runs <code>make -f mk/installer.mk installer-test</code>. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped. The suite also checks that a refused baseline seed leaves the installed tree and journal unchanged and can be retried. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
+              The <code>lab</code> job runs <code>make -f mk/installer.mk installer-test</code>. It tests installation, re-enrollment, removal, first boot on clones and upgrades under real systemd. Boot tests cover interrupted switches and rollbacks, and an agent requesting recovery of an abandoned health check with the timer stopped. When the updater refuses to seed the same release, the suite checks that the installed release, the updater’s recorded baseline and the node identity are unchanged, the previous install journal is kept under a new name and seeding succeeds on retry. It replays an interrupted rollback and checks real systemd output to confirm cancellation of a stalled NetBird start.
             </p>
           </div>
           <h3>Not yet measured for your deployment</h3>
