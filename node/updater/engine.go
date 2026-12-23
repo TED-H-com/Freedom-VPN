@@ -83,6 +83,8 @@ type Engine struct {
 	// lockHeld is true while this process already owns the update lock.
 	// Flush and Retain run from inside Run and must not take it again.
 	lockHeld bool
+	// Only the boot service holds back agent activation (§13.5).
+	bootReady func() error
 	// bootIDFromConfig is true when the kernel boot id file was unreadable
 	// and Node.BootID came from updater.json. It is logged once.
 	bootIDFromConfig bool
@@ -202,8 +204,36 @@ func (e *Engine) noteBootFallback() {
 	e.log().Info("kernel boot id unreadable; using boot_id from updater config")
 }
 
+// RecoverBoot releases the service manager's ordering barrier once the agent
+// can safely run. Keep the same updater and lock through verification and any
+// rollback. Readiness permits agent startup, never member forwarding.
+func (e *Engine) RecoverBoot(ctx context.Context, ready func() error) error {
+	if ready == nil || e.Gate == nil {
+		return errors.New("updater: boot recovery requires a readiness signal and forwarding gate")
+	}
+	e.bootReady = ready
+	defer func() { e.bootReady = nil }()
+	err := e.Recover(ctx)
+	if err == nil || errors.Is(err, ErrMembersBlocked) {
+		// An idle journal or a terminal decision may need no agent at all.
+		if notifyErr := e.allowAgentStart(); notifyErr != nil {
+			return notifyErr
+		}
+	}
+	return err
+}
+
+func (e *Engine) allowAgentStart() error {
+	if e.bootReady == nil {
+		return nil
+	}
+	ready := e.bootReady
+	e.bootReady = nil
+	return ready()
+}
+
 // Recover finishes an applying or checking transaction before member
-// services start (§13.5). ErrMembersBlocked means forwarding stays off.
+// forwarding (§13.5). ErrMembersBlocked means forwarding stays off.
 func (e *Engine) Recover(ctx context.Context) error {
 	return e.withLock(ctx, func() error {
 		if err := e.open(ctx); err != nil {

@@ -49,6 +49,15 @@ func (e *Engine) perform(ctx context.Context, txn updatejournal.Txn) (updatejour
 		}
 		return e.beginRollback(ctx, txn, apierr.IncarnationMismatch, api.UpdateStageClaim, nil)
 	}
+	// The old agent must be eligible to answer a live meter barrier. Never
+	// recreate a withdrawn latch or renew the checkpoint deadline on boot.
+	if e.bootReady != nil && (txn.Stage == updatejournal.StageBlocked || txn.Stage == updatejournal.StageFinalSampled) {
+		if g, ok := e.fileGate(); ok && g.Blocked() {
+			if err := e.allowAgentStart(); err != nil {
+				return txn, err
+			}
+		}
+	}
 	switch txn.Stage {
 	case updatejournal.StagePrepared:
 		return e.stepBlock(ctx, txn)
@@ -197,6 +206,9 @@ func (e *Engine) stepStart(ctx context.Context, txn updatejournal.Txn) (updatejo
 	if err := e.snapshotPointers(ctx); err != nil {
 		return e.beginRollback(ctx, txn, apierr.CheckpointFailed, api.UpdateStageStart, nil)
 	}
+	if err := e.allowAgentStart(); err != nil {
+		return txn, err
+	}
 	if err := e.Services.Start(ctx, e.Layout.releaseDir(txn.ReleaseID)); err != nil {
 		return e.beginRollback(ctx, txn, apierr.StartFailed, api.UpdateStageStart, nil)
 	}
@@ -233,6 +245,10 @@ func (e *Engine) stepCheck(ctx context.Context, txn updatejournal.Txn) (updatejo
 		h := e.blankHealth(ctx, txn.ReleaseID)
 		e.recordHealth(ctx, txn.TxnID, h)
 		return e.beginRollback(ctx, txn, apierr.HealthCheckFailed, api.UpdateStageCheck, &h)
+	}
+	if err := e.allowAgentStart(); err != nil {
+		e.consumeChallenge()
+		return txn, err
 	}
 	if e.Services != nil {
 		if err := e.Services.Start(ctx, e.Layout.releaseDir(txn.ReleaseID)); err != nil {
@@ -313,6 +329,10 @@ func (e *Engine) stepRollback(ctx context.Context, txn updatejournal.Txn, c clai
 			h := e.blankHealth(ctx, target)
 			e.recordHealth(ctx, txn.TxnID, h)
 			return e.toRecovery(ctx, txn, apierr.RollbackFailed, api.UpdateStageRollback, nil)
+		}
+		if err := e.allowAgentStart(); err != nil {
+			e.consumeChallenge()
+			return txn, err
 		}
 		if e.Services != nil {
 			if err := e.Services.Start(ctx, e.Layout.releaseDir(target)); err != nil {

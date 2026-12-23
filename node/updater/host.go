@@ -370,9 +370,13 @@ func runArgv(ctx context.Context, argv, extra []string) error {
 		return errors.New("updater: service command is not configured")
 	}
 	args := append(append([]string{}, argv[1:]...), extra...)
+	// A service job can wait on other units even after boot readiness.
+	// Bound each call independently so a failed start can still roll back.
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], args...)
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
+	// Leave output on the null device. A descendant retaining a pipe must
+	// not keep Wait blocked after the command is killed.
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("updater: service command failed: %w", err)
 	}

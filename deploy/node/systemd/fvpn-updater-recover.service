@@ -1,16 +1,18 @@
 [Unit]
 Description=Freedom VPN update recovery
-# §13.5: reconcile the updater journal before member services. Exit 2 means
-# members stay blocked and is still a successful recovery.
+# §13.5: READY releases agent startup after journal reconciliation and any
+# required forwarding block. The updater keeps the lock through health checks
+# and rollback. Exit 2 means members stay blocked.
 After=local-fs.target
-Before=fvpn-agent.service
+Before=fvpn-agent.service fvpn-watchdog.service fvpn-updater.service
 DefaultDependencies=no
 
 [Service]
-Type=oneshot
+Type=notify
+TimeoutStartSec=90s
 RemainAfterExit=yes
 SuccessExitStatus=0 2
-ExecStart=/opt/vpn-node/current/fvpn-updater recover -config /etc/vpn-node/updater.json
+ExecStart=/opt/vpn-node/current/fvpn-updater recover -boot -config /etc/vpn-node/updater.json
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

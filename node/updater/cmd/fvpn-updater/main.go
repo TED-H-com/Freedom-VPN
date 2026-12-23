@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/internal/updatejournal"
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
@@ -103,6 +105,10 @@ func command(name string, args []string, stderr io.Writer) int {
 	cfgPath := fs.String("config", "", "updater config JSON (paths only, no keys)")
 	pending := fs.String("pending", "", "installer pending-release.json to apply")
 	var manifest, tree string
+	var boot bool
+	if name == "recover" {
+		fs.BoolVar(&boot, "boot", false, "notify systemd when the agent may start")
+	}
 	if name == "seed" {
 		fs.StringVar(&manifest, "manifest", "", "retained signed release envelope")
 		fs.StringVar(&tree, "tree", "", "resolved current release directory to verify")
@@ -149,7 +155,11 @@ func command(name string, args []string, stderr io.Writer) int {
 	case "run":
 		runErr = eng.Run(ctx)
 	case "recover":
-		runErr = eng.Recover(ctx)
+		if boot {
+			runErr = eng.RecoverBoot(ctx, notifyReady)
+		} else {
+			runErr = eng.Recover(ctx)
+		}
 	case "apply":
 		runErr = eng.ApplyPending(ctx, *pending)
 	case "seed":
@@ -161,4 +171,24 @@ func command(name string, args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fvpn-updater: %v\n", runErr)
 	}
 	return updater.ExitCode(runErr)
+}
+
+// Send READY from the main PID of the Type=notify boot service. An absent
+// or unreachable manager must fail before any ordered start is attempted.
+func notifyReady() error {
+	const timeout = 5 * time.Second
+	socket := os.Getenv("NOTIFY_SOCKET")
+	if socket == "" {
+		return errors.New("updater: boot recovery requires NOTIFY_SOCKET")
+	}
+	conn, err := net.DialTimeout("unixgram", socket, timeout)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err := conn.SetWriteDeadline(time.Now().Add(timeout)); err != nil {
+		return err
+	}
+	_, err = io.WriteString(conn, "READY=1")
+	return err
 }
