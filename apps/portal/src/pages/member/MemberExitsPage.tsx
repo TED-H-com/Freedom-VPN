@@ -74,7 +74,19 @@ export function MemberExitsPage(): React.ReactElement {
     queryFn: () => readAllPages((cursor) => apiClient.listMemberExits(pageQuery(cursor))),
   });
 
-  const items = exitsQuery.data?.items ?? [];
+  // Control pages by ID. Sort the collected rows without reordering the query cache.
+  const { compare } = new Intl.Collator(locale);
+  const items = [...(exitsQuery.data?.items ?? [])].sort((a, b) => {
+    const regionA = given(a.region);
+    const regionB = given(b.region);
+    if (regionA === null && regionB !== null) return 1;
+    if (regionB === null && regionA !== null) return -1;
+    return (
+      compare(regionA ?? '', regionB ?? '') ||
+      compare(a.display_name, b.display_name) ||
+      compare(a.exit_id, b.exit_id)
+    );
+  });
 
   return (
     <div data-testid="member-exits-page">

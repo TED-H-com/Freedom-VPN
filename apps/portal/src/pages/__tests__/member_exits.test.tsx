@@ -161,6 +161,36 @@ describe('member exit list in words', () => {
       await assertAccessible(container);
     }, 20000);
 
+    it(`TestEXIT02_ExitsInIdOrderDisplayByRegionThenName_${locale}`, async () => {
+      const exit = (id: number, region: string, display_name: string) => ({
+        ...CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberExitList.items[0]!,
+        exit_id: `00000000-0000-4000-8000-00000000000${id}`,
+        region,
+        display_name,
+      });
+      const unassigned = exit(1, ' ', 'Alpha');
+      const taipei = exit(2, 'tw-tpe', 'Taipei');
+      const tokyoB = exit(3, 'jp-tokyo', 'Tokyo B');
+      const tokyoA = exit(4, 'jp-tokyo', 'Tokyo A');
+      const tokyoZh = exit(5, 'jp-tokyo', '東京');
+      server.use(
+        http.get('/api/v1/member/exits', ({ request }) =>
+          HttpResponse.json(
+            new URL(request.url).searchParams.has('cursor')
+              ? { items: [tokyoA, tokyoZh], next_cursor: null }
+              : { items: [unassigned, taipei, tokyoB], next_cursor: 'later-page' },
+          ),
+        ),
+      );
+      renderExits(locale);
+      const rows = await screen.findAllByTestId(/^member-exit-row-/);
+      const tokyo =
+        locale === 'en' ? [tokyoA, tokyoB, tokyoZh] : [tokyoZh, tokyoA, tokyoB];
+      expect(rows.map((row) => row.dataset.testid)).toEqual(
+        [...tokyo, taipei, unassigned].map((item) => `member-exit-row-${item.exit_id}`),
+      );
+    }, 20000);
+
     it(`TestEXIT02_ExitsOnALaterPageAreListed_${locale}`, async () => {
       const first = structuredClone(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberExitList.items);
       const later = first.map((item) => ({ ...item, exit_id: LATER_EXIT_ID }));
@@ -181,6 +211,11 @@ describe('member exit list in words', () => {
         await screen.findByTestId(`member-exit-row-${LATER_EXIT_ID}`),
       ).toBeInTheDocument();
       expect(screen.getByTestId(`member-exit-row-${EXIT_ID}`)).toBeInTheDocument();
+      // The two exits have the same region and name. The smaller ID comes first.
+      expect(screen.getAllByTestId(/^member-exit-row-/)[0]).toHaveAttribute(
+        'data-testid',
+        `member-exit-row-${LATER_EXIT_ID}`,
+      );
       expect(cursors).toEqual([null, 'later-page']);
       expect(document.body.textContent).not.toContain('later-page');
       await assertAccessible(container);
