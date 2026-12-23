@@ -37,8 +37,8 @@ type discoveryManagement struct {
 	beforeKeyUpdate func()
 	peerDeleted     bool
 	route           *netbird.Route
-	failNameservers bool
-	nameserverReads int
+	failOtherLists  bool
+	refusedLists    []string
 	// injectPeerOnGroupRead simulates the node enrolling after the setup-key
 	// snapshot and before the correlation-group read. Empty leaves GETs unchanged.
 	injectPeerOnGroupRead string
@@ -51,16 +51,14 @@ func (f *discoveryManagement) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	respond := func(v any) { w.Header().Set("Content-Type", "application/json"); _ = json.NewEncoder(w).Encode(v) }
 	path := strings.TrimPrefix(r.URL.Path, "/api/")
 	switch {
-	case path == "dns/nameservers" && f.failNameservers:
-		f.nameserverReads++
+	case f.failOtherLists && (path == "peers" || path == "dns/nameservers" || path == "policies"):
+		f.refusedLists = append(f.refusedLists, path)
 		w.WriteHeader(http.StatusServiceUnavailable)
 	case path == "routes" && f.route != nil:
 		respond([]netbird.Route{*f.route})
 	case path == "routes/TEST-route" && f.route != nil && r.Method == "DELETE":
 		f.route = nil
 		respond(map[string]any{})
-	case path == "peers" && f.failNameservers:
-		respond([]netbird.Peer{{ID: "TEST-peer"}})
 	case path == "policies" || path == "routes" || path == "dns/nameservers":
 		respond([]any{})
 	case path == "groups" && r.Method == "GET":
@@ -488,7 +486,7 @@ func TestAT07_RevocationIndependentOfNameservers(t *testing.T) {
 		group["peers"] = []any{map[string]any{"id": "TEST-peer"}}
 	}
 	f.fake.route = &netbird.Route{ID: "TEST-route", NetworkID: fmt.Sprintf("fvpn-exit-%x", digest[:12]), Peer: "TEST-peer", Enabled: true}
-	f.fake.failNameservers = true
+	f.fake.failOtherLists = true
 	f.fake.mu.Unlock()
 	event := f.dispatch(t, kind)
 	var confirmed bool
@@ -497,7 +495,7 @@ func TestAT07_RevocationIndependentOfNameservers(t *testing.T) {
 	}
 	f.fake.mu.Lock()
 	defer f.fake.mu.Unlock()
-	if !confirmed || f.fake.route != nil || !f.fake.peerDeleted || f.fake.key["revoked"] != true || f.fake.nameserverReads != 0 {
-		t.Fatalf("confirmed=%t route retained=%t peer removed=%t nameserver reads=%d", confirmed, f.fake.route != nil, f.fake.peerDeleted, f.fake.nameserverReads)
+	if !confirmed || f.fake.route != nil || !f.fake.peerDeleted || f.fake.key["revoked"] != true || len(f.fake.refusedLists) != 0 {
+		t.Fatalf("confirmed=%t route retained=%t peer removed=%t refused lists=%v", confirmed, f.fake.route != nil, f.fake.peerDeleted, f.fake.refusedLists)
 	}
 }

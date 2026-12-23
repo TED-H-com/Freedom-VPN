@@ -78,6 +78,44 @@ func template(t *testing.T, file string) object {
 	return o
 }
 
+func TestReadRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body []object
+		want ErrorKind
+	}{
+		{"recorded", []object{template(t, "route.json")}, ""},
+		{"empty", []object{}, ""},
+		{"null", nil, Unconfirmed},
+		{"missing ID", []object{{"peer": "TEST-peer"}}, Unconfirmed},
+		{"malformed", []object{{"id": "TEST-route", "peer": 42}}, Unconfirmed},
+		{"refused", nil, Unauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, seen := inventoryServer(t, nil, tc.body)
+			if tc.want == Unauthorized {
+				c.token = testToken("TEST ONLY refused token")
+			}
+			routes, err := c.ReadRoutes(t.Context())
+			if len(*seen) != 1 || (*seen)[0] != "GET /api/routes" {
+				t.Errorf("requests = %v", *seen)
+			}
+			if tc.want != "" {
+				if !IsKind(err, tc.want) || routes != nil {
+					t.Fatalf("routes = %+v, error = %v, want %s", routes, err, tc.want)
+				}
+				return
+			}
+			if err != nil || routes == nil || len(routes) != len(tc.body) {
+				t.Fatalf("routes = %+v, error = %v", routes, err)
+			}
+			if len(routes) != 0 && (routes[0].ID != "TEST-ID-3" || routes[0].NetworkID != "TEST-ID-4" || routes[0].Peer != "TEST-ID-5") {
+				t.Fatalf("route = %+v", routes[0])
+			}
+		})
+	}
+}
+
 func TestReadInventoryParsesRecordedShapes(t *testing.T) {
 	recorded := template(t, "peer.json")
 	never := object{"id": "TEST-never", "name": "TEST ONLY never", "user_id": "", "ip": "100.64.0.13", "ephemeral": true,

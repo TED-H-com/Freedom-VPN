@@ -73,6 +73,31 @@ func TestWithdrawPaidGroupsUnconfirmedWrite(t *testing.T) {
 	}
 }
 
+func TestAT07_WithdrawRevokedRouteRechecksOwnership(t *testing.T) {
+	f, c := newFake(t)
+	ctx := t.Context()
+	g, err := c.EnsurePaidGroup(ctx, "TEST-plan")
+	require(t, err)
+	exit := testExit(g)
+	route, err := c.PublishExit(ctx, exit)
+	require(t, err)
+	writes := f.writeCount()
+	// Management can change the route after the worker checks its owner.
+	f.objects["routes"][route.ID]["peer"] = "TEST-replacement"
+	if err = c.WithdrawRevokedRoute(ctx, exit.ExitID, route.ID, route.Peer); !IsKind(err, Conflict) || f.writeCount() != writes {
+		t.Fatalf("changed owner: error = %v, writes = %d", err, f.writeCount()-writes)
+	}
+	f.objects["routes"][route.ID]["peer"] = route.Peer
+	if err = c.WithdrawRevokedRoute(ctx, exit.ExitID, "", ""); !IsKind(err, Conflict) || f.writeCount() != writes {
+		t.Fatalf("route appeared: error = %v, writes = %d", err, f.writeCount()-writes)
+	}
+	require(t, c.WithdrawRevokedRoute(ctx, exit.ExitID, route.ID, route.Peer))
+	require(t, c.WithdrawRevokedRoute(ctx, exit.ExitID, "", ""))
+	if f.writeCount() != writes+1 || len(f.objects["routes"]) != 0 || len(f.objects["policies"]) != 1 {
+		t.Fatal("expected only the revoked route to be deleted, once")
+	}
+}
+
 func TestDisableRouteKeepsTheRestOfTheRoute(t *testing.T) {
 	f, c := newFake(t)
 	ctx := context.Background()

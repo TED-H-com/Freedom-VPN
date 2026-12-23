@@ -44,20 +44,19 @@ func (a *RevocationAdapter) readRoute(ctx context.Context, deployment string, ex
 	if err := adapter.check(deployment); err != nil {
 		return exits.ObservedExitState{}, err
 	}
-	inventory, err := adapter.client.ReadInventory(ctx)
+	routes, err := adapter.client.ReadRoutes(ctx)
 	if err != nil {
 		return exits.ObservedExitState{}, err
 	}
-	// Identity and route inventory excludes the DNS and policy snapshots.
 	var observed netbird.ObservedState
-	for _, r := range inventory.Routes {
+	for _, r := range routes {
 		observed.Routes = append(observed.Routes, r.Route)
 	}
 	route, err := observedRoute(exitID, externalID, observed)
 	if err != nil || route == nil {
 		return exits.ObservedExitState{}, err
 	}
-	return exits.ObservedExitState{Exists: true, PeerID: route.Peer}, nil
+	return exits.ObservedExitState{Exists: true, ExternalID: route.ID, PeerID: route.Peer}, nil
 }
 
 // WithdrawRevokedExit runs under the node publication lock. A later installation
@@ -88,7 +87,14 @@ func (a *RevocationAdapter) WithdrawRevokedExit(ctx context.Context, exitID uuid
 	case route.Exists && route.PeerID != "" && route.PeerID == currentPeer:
 		ref = "netbird:exit:" + exitID.String() + ":peer-replaced:" + a.incarnation.String()
 	case !route.Exists || owned:
-		ref, err = a.NetBirdAdapter.WithdrawExit(ctx, deployment, exitID, externalID)
+		if adapter, ok := a.NetBirdAdapter.(*PublicationAdapter); ok {
+			// Normal withdrawal also lists policies. Revocation must reach
+			// identity cleanup even when policy inventory is unavailable.
+			err = adapter.client.WithdrawRevokedRoute(ctx, exitID.String(), route.ExternalID, route.PeerID)
+			ref = "netbird:exit:" + exitID.String() + ":withdrawn"
+		} else {
+			ref, err = a.NetBirdAdapter.WithdrawExit(ctx, deployment, exitID, externalID)
+		}
 		if err != nil {
 			return "", err
 		}
