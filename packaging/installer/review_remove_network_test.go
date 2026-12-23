@@ -38,6 +38,13 @@ func newRemovalNetwork() *removalNetwork {
 	return &removalNetwork{links: map[string]string{}, index: 2}
 }
 
+func ipAliasField(alias string) string {
+	if alias == "" {
+		return ""
+	}
+	return fmt.Sprintf(`,"ifalias":%q`, alias)
+}
+
 func (net *removalNetwork) command(t *testing.T, l Layout, args []string) ([]byte, error) {
 	line := strings.Join(args, " ")
 	switch line {
@@ -51,6 +58,7 @@ func (net *removalNetwork) command(t *testing.T, l Layout, args []string) ([]byt
 		}
 	case "netns add fvpn":
 		net.netns = true
+		net.loAlias = ""
 		path := filepath.Join(filepath.Dir(l.RunDir), "netns", "fvpn")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -62,9 +70,16 @@ func (net *removalNetwork) command(t *testing.T, l Layout, args []string) ([]byt
 	case "-n fvpn link set dev lo alias " + ownerComment:
 		net.loAlias = ownerComment
 	case "-n fvpn -j -d link show dev lo":
-		return fmt.Appendf(nil, `[{"ifindex":1,"ifname":"lo","ifalias":%q}]`, net.loAlias), nil
-	case "link add fvmb0 alias " + ownerComment + " type dummy", "link add fvup0 alias " + ownerComment + " type dummy":
-		net.links[args[2]] = ownerComment
+		return fmt.Appendf(nil, `[{"ifindex":1,"ifname":"lo"%s}]`, ipAliasField(net.loAlias)), nil
+	case "link add fvmb0 type dummy", "link add fvup0 type dummy",
+		"link add fvmb0 alias " + ownerComment + " type dummy", "link add fvup0 alias " + ownerComment + " type dummy":
+		// Ubuntu 24.04 accepts an alias on add but leaves the dummy unmarked.
+		net.links[args[2]] = ""
+	case "link set dev fvmb0 alias " + ownerComment, "link set dev fvup0 alias " + ownerComment:
+		if _, present := net.links[args[3]]; !present {
+			return nil, errors.New("TEST ONLY missing link")
+		}
+		net.links[args[3]] = ownerComment
 	case "-o link show type dummy", "-o link show":
 		var out []byte
 		for link := range net.links {
@@ -73,7 +88,11 @@ func (net *removalNetwork) command(t *testing.T, l Layout, args []string) ([]byt
 		return out, nil
 	case "-j -d link show dev fvmb0", "-j -d link show dev fvup0":
 		link := args[5]
-		return fmt.Appendf(nil, `[{"ifindex":%d,"ifname":%q,"ifalias":%q,"linkinfo":{"info_kind":"dummy"}}]`, net.index, link, net.links[link]), nil
+		alias, present := net.links[link]
+		if !present {
+			return nil, errors.New("TEST ONLY missing link")
+		}
+		return fmt.Appendf(nil, `[{"ifindex":%d,"ifname":%q%s,"linkinfo":{"info_kind":"dummy"}}]`, net.index, link, ipAliasField(alias)), nil
 	case "link delete fvmb0", "link delete fvup0":
 		delete(net.links, args[2])
 	default:

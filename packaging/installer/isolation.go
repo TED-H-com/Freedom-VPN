@@ -267,13 +267,32 @@ func ensureLink(ctx context.Context, env *Env, j *Journal, name string) error {
 	if err := j.Note("link", name, name, "created dummy"); err != nil {
 		return err
 	}
-	// Send the alias in the create request. A separate link set by name
-	// could apply our mark to another workload's replacement.
-	if err := env.run(ctx, "ip", "link", "add", name, "alias", ownerComment, "type", "dummy"); err != nil {
+	// Ubuntu 24.04 accepts an alias on add but leaves the dummy unmarked.
+	if err := env.run(ctx, "ip", "link", "add", name, "type", "dummy"); err != nil {
 		return errf(ExitFailed, "failed", "cannot create dummy link %s. Check its owner and the ip command before retrying install", name)
 	}
-	if _, err := inspectIPObject(ctx, env, "link", name, ownerComment); err != nil {
+	index, err := inspectIPObject(ctx, env, "link", name, "")
+	if err != nil {
 		return err
+	}
+	// ip sets the alias by name. Recheck the unmarked dummy's index as
+	// late as possible so a visible replacement is never marked.
+	current, err := inspectIPObject(ctx, env, "link", name, "")
+	if err != nil {
+		return err
+	}
+	if current != index {
+		return bindingChanged("link", name)
+	}
+	if err := env.run(ctx, "ip", "link", "set", "dev", name, "alias", ownerComment); err != nil {
+		return errf(ExitFailed, "failed", "cannot mark dummy link %s. Check its owner and move it aside before retrying install", name)
+	}
+	marked, err := inspectIPObject(ctx, env, "link", name, ownerComment)
+	if err != nil {
+		return err
+	}
+	if marked != index {
+		return bindingChanged("link", name)
 	}
 	return j.confirmCreation()
 }
