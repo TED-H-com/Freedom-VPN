@@ -137,9 +137,10 @@ func disableUnit(ctx context.Context, env *Env, unit string) error {
 	return err
 }
 
-// unitRunning treats anything short of confirmed inactivity as unsafe.
+// After a stop, a cancelled oneshot can be failed instead of inactive.
+// Every other state leaves the stop unconfirmed.
 func unitRunning(state string) bool {
-	return state != "inactive"
+	return state != "inactive" && state != "failed"
 }
 
 // unitStillRunning says which unit did not stop and what remove left.

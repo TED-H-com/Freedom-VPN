@@ -104,7 +104,7 @@ func (s systemdManager) Start(ctx context.Context, unit string) error {
 		// reading the evidence above, since stopping can replace both lines.
 		state, stopErr, queryErr := stopAndCheck(ctx, s, unit)
 		if stopErr != nil || queryErr != nil || unitRunning(state) {
-			return errf(ExitFailed, "failed", "%s. Could not confirm cancellation of %s. Run systemctl stop %s and confirm it is inactive before you retry", unitWords(u), unit, unit)
+			return errf(ExitFailed, "failed", "%s. Could not confirm cancellation of %s. Run systemctl stop %s and confirm the unit is no longer running before retrying. Check that systemctl is-active %s prints inactive or failed", unitWords(u), unit, unit, unit)
 		}
 		return errf(ExitFailed, "failed", "%s. The start job was stopped. Check the setup key and NetBird connection, then retry the same command", unitWords(u))
 	}

@@ -12,9 +12,10 @@ import (
 // the unit in a state the test picks.
 type stuckServices struct {
 	*MemServices
-	unit    string
-	stopErr error
-	state   string
+	unit     string
+	stopErr  error
+	state    string
+	queryErr error
 }
 
 func (s *stuckServices) Stop(ctx context.Context, unit string) error {
@@ -23,6 +24,13 @@ func (s *stuckServices) Stop(ctx context.Context, unit string) error {
 	}
 	s.SetActive(unit, s.state)
 	return s.stopErr
+}
+
+func (s *stuckServices) Active(ctx context.Context, unit string) (string, error) {
+	if unit == s.unit && s.queryErr != nil {
+		return s.state, s.queryErr
+	}
+	return s.MemServices.Active(ctx, unit)
 }
 
 func Test6_3_RemoveStopsAtAUnitThatIsStillRunning(t *testing.T) {
@@ -86,7 +94,7 @@ func Test6_3_RemoveStopsAtAUnitThatIsStillRunning(t *testing.T) {
 	t.Run("running states", func(t *testing.T) {
 		for state, want := range map[string]bool{
 			"active": true, "activating": true, "deactivating": true, "reloading": true, "refreshing": true,
-			"inactive": false, "failed": true, "unknown": true, "": true, "unrecognized": true,
+			"inactive": false, "failed": false, "maintenance": true, "unknown": true, "": true, "unrecognized": true,
 		} {
 			if got := unitRunning(state); got != want {
 				t.Errorf("unitRunning(%q) = %t, want %t", state, got, want)

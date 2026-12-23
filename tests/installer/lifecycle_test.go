@@ -4,6 +4,8 @@ package installertest
 
 import (
 	"encoding/json"
+	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,10 +113,62 @@ func seededStatus(t *testing.T, c, releaseID string) string {
 		Current string          `json:"current_release_id"`
 		Seed    json.RawMessage `json:"seeded_baseline"`
 	}
-	if err := json.Unmarshal([]byte(raw), &st); err != nil || st.Current != releaseID || len(st.Seed) == 0 {
-		t.Fatalf("real seeded baseline: %s, %v", raw, err)
+	if err := json.Unmarshal([]byte(raw), &st); err != nil {
+		t.Fatalf("decode updater status: %v", err)
+	}
+	if st.Current != releaseID {
+		t.Fatalf("updater current release: want %q, got %q", releaseID, st.Current)
+	}
+	if len(st.Seed) == 0 || string(st.Seed) == "null" {
+		t.Fatal("updater status has no seeded baseline")
 	}
 	return string(st.Seed)
+}
+
+// Same-release marker reconciliation rotates the install journal before seed.
+// Two committed journals can have identical bytes, so require a new name.
+func expectJournalRotation(t *testing.T, c, journal string) func() {
+	t.Helper()
+	history := func() map[string]string {
+		t.Helper()
+		files := mustExec(t, c, "find", path.Dir(journal), "-maxdepth", "1", "-type", "f", "-name", "journal-*.json")
+		hashes := make(map[string]string)
+		for _, file := range strings.Fields(files) {
+			hashes[file] = sha(t, c, file)
+		}
+		return hashes
+	}
+	before, prior := sha(t, c, journal), history()
+	return func() {
+		t.Helper()
+		after := history()
+		for file, digest := range prior {
+			if after[file] != digest {
+				t.Errorf("earlier journal %s: before %s, after %q", file, digest, after[file])
+			}
+		}
+		found := false
+		for file, digest := range after {
+			if _, existed := prior[file]; !existed && digest == before {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing rotated install journal: before %s, archives before %v, after %v", before, prior, after)
+		}
+		var current struct {
+			Phase   string            `json:"phase"`
+			Commit  int               `json:"commit"`
+			Undone  bool              `json:"undone"`
+			Records []json.RawMessage `json:"records"`
+		}
+		if err := json.Unmarshal([]byte(mustExec(t, c, "cat", journal)), &current); err != nil {
+			t.Fatalf("decode new install journal: %v", err)
+		}
+		if current.Phase != "committed" || current.Undone || current.Commit != len(current.Records) {
+			t.Errorf("new install journal is not committed: phase=%q undone=%t commit=%d records=%d", current.Phase, current.Undone, current.Commit, len(current.Records))
+		}
+	}
 }
 
 func TestD089_SeedRefusalKeepsInstalledTreeAndJournal(t *testing.T) {
@@ -128,29 +182,38 @@ func TestD089_SeedRefusalKeepsInstalledTreeAndJournal(t *testing.T) {
 		t.Fatalf("install: %d %s", code, installerDiagnostic(out))
 	}
 	assertBaseline(t, r.Baseline, out)
-	before := seededStatus(t, c, rel1.ReleaseID)
-	key := sha(t, c, "/var/lib/vpn-node/identity/key.pem")
+	const keyFile = "/var/lib/vpn-node/identity/key.pem"
 	const journal = "/var/lib/vpn-node/install/journal.json"
 	const receipt = "/var/lib/vpn-node/install/baseline.json"
 	const updater = "/etc/vpn-node/updater.json"
 	const agent = "/opt/vpn-node/current/fvpn-agent"
+	current := func() string { return strings.TrimSpace(mustExec(t, c, "readlink", "/opt/vpn-node/current")) }
+	link, key, seed := current(), sha(t, c, keyFile), seededStatus(t, c, rel1.ReleaseID)
+	if link != "releases/"+rel1.ReleaseID {
+		t.Fatalf("initial current link: want releases/%s, got %q", rel1.ReleaseID, link)
+	}
 	journalHash, receiptHash, program := sha(t, c, journal), sha(t, c, receipt), sha(t, c, agent)
+	same := func(item, before, after string) {
+		t.Helper()
+		if before != after {
+			t.Errorf("%s changed: before %q, after %q", item, before, after)
+		}
+	}
 	unchanged := func() {
 		t.Helper()
-		if strings.TrimSpace(mustExec(t, c, "readlink", "/opt/vpn-node/current")) != "releases/"+rel1.ReleaseID || sha(t, c, agent) != program || sha(t, c, journal) != journalHash ||
-			before != seededStatus(t, c, rel1.ReleaseID) || key != sha(t, c, "/var/lib/vpn-node/identity/key.pem") {
-			t.Fatal("refusal changed the installed release, install journal, updater seed or identity")
-		}
+		same("current link", link, current())
+		same("agent SHA-256", program, sha(t, c, agent))
+		same("updater seeded baseline", seed, seededStatus(t, c, rel1.ReleaseID))
+		same("identity key SHA-256", key, sha(t, c, keyFile))
 	}
 	_, out, code = doInstall(t, c, relIn("2", rel2.ReleaseID), url, ca, bundle, "")
 	if code != installer.ExitFailed || !strings.Contains(out, "installed_state") || !strings.Contains(out, "use upgrade") || strings.Contains(out, "baseline_failed") {
 		t.Fatalf("different journal release: %d %s", code, installerDiagnostic(out))
 	}
 	unchanged()
+	same("install journal SHA-256", journalHash, sha(t, c, journal))
+	same("seed receipt SHA-256", receiptHash, sha(t, c, receipt))
 	mustExec(t, c, "test", "!", "-e", "/opt/vpn-node/releases/"+rel2.ReleaseID)
-	if sha(t, c, receipt) != receiptHash {
-		t.Fatal("refused release reached the seed step")
-	}
 
 	// The same-release fast path reaches the installed updater. Have that
 	// updater refuse its current release using the lab revocation list.
@@ -165,23 +228,35 @@ func TestD089_SeedRefusalKeepsInstalledTreeAndJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeStdin(t, c, updater, string(raw), "0644")
+	checkRotation := expectJournalRotation(t, c, journal)
 	_, out, code = doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
 	writeStdin(t, c, updater, original, "0644")
 	if code != installer.ExitFailed || !strings.Contains(out, "baseline_failed") {
 		t.Fatalf("same-release seed refusal: %d %s", code, installerDiagnostic(out))
 	}
 	unchanged()
+	checkRotation()
 	check := mustCheck(t, c, installer.ExitDrifted)
-	if check.Baseline.Status != "failed" || check.Baseline.Seed == nil || !strings.Contains(check.Baseline.Seed.Stderr, "seed release is revoked") ||
-		!strings.Contains(strings.Join(check.Drifts, ","), "baseline") {
-		t.Fatal("missing updater refusal or baseline drift")
+	if check.Baseline == nil || check.Baseline.Seed == nil {
+		t.Fatal("check omitted the failed seed command")
 	}
+	if check.Baseline.Status != "failed" {
+		t.Errorf("check baseline status: want failed, got %q", check.Baseline.Status)
+	}
+	if cmd := check.Baseline.Seed; cmd.ExitCode != 1 || !strings.Contains(cmd.Stderr, "seed release is revoked") {
+		t.Errorf("expected revocation refusal, seed exited %d with stderr %q", cmd.ExitCode, installerDiagnostic(cmd.Stderr))
+	}
+	if !slices.Contains(check.Drifts, "baseline") {
+		t.Errorf("missing baseline drift in %q", check.Drifts)
+	}
+	checkRotation = expectJournalRotation(t, c, journal)
 	r, out, code = doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
 	if code != 0 {
 		t.Fatalf("seed retry: %d %s", code, installerDiagnostic(out))
 	}
 	assertBaseline(t, r.Baseline, out)
 	unchanged()
+	checkRotation()
 }
 
 // A legacy crash after unlink and a stalled oneshot exercise real systemd
@@ -216,14 +291,25 @@ func TestPKG01_ReplayAndCancelStart(t *testing.T) {
 	writeStdin(t, c, overrides+"/stall.conf", "[Service]\nExecStart=\nExecStart=/bin/sleep infinity\nTimeoutStartSec=infinity\n", "0644")
 	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
 	_, out, code = doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
+	state, status := dexec(t, c, "systemctl", "is-active", up)
+	state = strings.TrimSpace(state)
+	jobs, jobStatus := dexec(t, c, "systemctl", "list-jobs", "--no-legend", "--no-pager", "--full")
+	t.Logf("after cancellation is-active exited %d with %q", status, state)
+	t.Logf("list-jobs exited %d with %q", jobStatus, strings.TrimSpace(jobs))
 	if code != installer.ExitFailed || !strings.Contains(out, up) || !strings.Contains(out, "did not finish in time") || !strings.Contains(out, "start job was stopped") {
 		t.Fatalf("stalled start: %d %s", code, installerDiagnostic(out))
 	}
-	state, status := dexec(t, c, "systemctl", "is-active", up)
-	jobs := mustExec(t, c, "systemctl", "list-jobs", "--no-legend", "--no-pager")
-	t.Logf("after cancellation is-active exited %d with %q", status, strings.TrimSpace(state))
-	if strings.TrimSpace(state) != "inactive" || strings.Contains(jobs, up) {
-		t.Fatal("NetBird start job survived installer failure")
+	if state != "inactive" && state != "failed" {
+		t.Fatalf("NetBird unit did not stop: %q", state)
 	}
-	mustExec(t, c, "/usr/local/bin/fvpn-node-install", "remove")
+	if jobStatus != 0 || strings.Contains(jobs, up) {
+		t.Fatalf("could not confirm that %s has no queued job", up)
+	}
+	// The drop-in changes only start behavior. Keep the observed state
+	// intact for remove, which stops and disables the unit without starting it.
+	out, code = dexec(t, c, "/usr/local/bin/fvpn-node-install", "remove")
+	t.Logf("remove exited %d with %q", code, installerDiagnostic(out))
+	if code != 0 {
+		t.Fatal("remove failed after cancelling the NetBird start")
+	}
 }
