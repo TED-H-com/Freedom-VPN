@@ -24,6 +24,8 @@ import (
 func TestAUTH01_ReturnPathKeepsOnlyPortalPaths(t *testing.T) {
 	for _, keep := range []string{
 		"/",
+		"/a",
+		"/a?b=1#c",
 		"/member",
 		"/member/devices?page=2#top",
 		"/admin/nodes/0190c0de-0000-7000-8000-000000000001",
@@ -39,6 +41,10 @@ func TestAUTH01_ReturnPathKeepsOnlyPortalPaths(t *testing.T) {
 		"member",
 		" /member",
 		"https://evil.example/",
+		"//host",
+		"/\\host",
+		"/a\\b",
+		"\\/host",
 		"//evil.example/",
 		"/\\evil.example/",
 		"\\\\evil.example",

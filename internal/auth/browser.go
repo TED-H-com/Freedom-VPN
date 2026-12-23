@@ -383,10 +383,10 @@ const maxReturnTo = 2048
 // portal's own origin: one leading slash, no scheme, host or user, no
 // backslash (some browsers read it as a slash) and no control characters.
 // Anything else returns "", and the callback lands on the start address.
-// The callback checks the stored value again, so a row written by an older
-// release or by hand cannot send the browser elsewhere.
+// The callback rechecks stored paths in case of old or hand-edited rows.
+// The scanner recognizes the explicit prefix check for a backslash after /.
 func returnPath(raw string) string {
-	if raw == "" || len(raw) > maxReturnTo || raw[0] != '/' || strings.HasPrefix(raw, "//") || strings.ContainsRune(raw, '\\') || !utf8.ValidString(raw) {
+	if raw == "" || len(raw) > maxReturnTo || raw[0] != '/' || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "/\\") || strings.ContainsRune(raw, '\\') || !utf8.ValidString(raw) {
 		return ""
 	}
 	for _, c := range raw {
