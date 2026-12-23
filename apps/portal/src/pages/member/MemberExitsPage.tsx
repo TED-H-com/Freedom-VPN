@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient, type ExitAvailability } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
-import { pageQuery, readAllPages } from '../../lib/allPages';
+import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
 import { appExitName } from '../../lib/appExitName';
@@ -71,7 +71,6 @@ export function MemberExitsPage(): React.ReactElement {
 
   const exitsQuery = useQuery({
     queryKey: ['member', 'exits'],
-    // A member picks from every exit, so the list is read to its end.
     queryFn: () => readAllPages((cursor) => apiClient.listMemberExits(pageQuery(cursor))),
   });
 
@@ -103,6 +102,16 @@ export function MemberExitsPage(): React.ReactElement {
       {exitsQuery.isLoading && (
         <div className="card" role="status" data-testid="member-exits-loading">
           {t('member.exits.loading')}
+        </div>
+      )}
+
+      {listCutShort(exitsQuery.data) && (
+        <div
+          className="alert alert-info"
+          role="note"
+          data-testid="member-exits-incomplete"
+        >
+          {t('member.exits.incomplete')}
         </div>
       )}
 

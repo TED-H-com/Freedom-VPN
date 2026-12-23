@@ -1082,6 +1082,7 @@ export const en: Record<TranslationKey, string> = {
   'member.exits.availability.available': 'Available',
   'member.exits.availability.temporarily_unavailable': 'Temporarily unavailable',
   'member.exits.loading': 'Loading exits…',
+  'member.exits.incomplete': 'Only part of the exit list is shown.',
   'member.exits.empty':
     'No exit is available to you right now. Exits appear here while your service is active and the operator has published exits for your plan.',
 

@@ -1004,6 +1004,7 @@ export const zhTW = {
   'member.exits.availability.available': '可使用',
   'member.exits.availability.temporarily_unavailable': '暫時無法使用',
   'member.exits.loading': '正在載入出口節點…',
+  'member.exits.incomplete': '目前只顯示部分出口。',
   'member.exits.empty':
     '目前沒有可用的出口節點。服務啟用且營運方已為您的方案發布出口節點後，會顯示在這裡。',
 

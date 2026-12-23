@@ -28,6 +28,7 @@ const COPY = {
   en: {
     none: 'None',
     loading: 'Loading exits…',
+    incomplete: 'Only part of the exit list is shown.',
     empty: 'No exit is available to you right now.',
     appNameHeader: 'Name in the app',
     noticeAppName: 'where each exit is listed by its name in the app',
@@ -43,6 +44,7 @@ const COPY = {
   'zh-TW': {
     none: '無',
     loading: '正在載入出口節點…',
+    incomplete: '目前只顯示部分出口。',
     empty: '目前沒有可用的出口節點。',
     appNameHeader: '應用程式中的名稱',
     noticeAppName: '應用程式列出的是各出口在應用程式中的名稱',
@@ -183,6 +185,37 @@ describe('member exit list in words', () => {
       expect(document.body.textContent).not.toContain('later-page');
       await assertAccessible(container);
     }, 20000);
+
+    it.each([true, false])(
+      `TestEXIT02_ExitListNoticeAtPageLimit_${locale}_hasMore=%s`,
+      async (hasMore) => {
+        const exit = CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberExitList.items[0]!;
+        const totalPages = hasMore ? 21 : 20;
+        let pages = 0;
+        server.use(
+          http.get('/api/v1/member/exits', () => {
+            const offset = pages * 100;
+            pages += 1;
+            const items = Array.from({ length: 100 }, (_, i) => ({
+              ...exit,
+              exit_id: `00000000-0000-4000-8000-${String(offset + i).padStart(12, '0')}`,
+            }));
+            return HttpResponse.json({
+              items,
+              next_cursor: pages < totalPages ? `more-${pages}` : null,
+            });
+          }),
+        );
+        renderExits(locale);
+        const table = await screen.findByTestId('member-exits-table', undefined, {
+          timeout: 10000,
+        });
+        expect(pages).toBe(20);
+        expect(table.querySelectorAll('tbody tr')).toHaveLength(2000);
+        expect(screen.queryAllByText(copy.incomplete)).toHaveLength(hasMore ? 1 : 0);
+      },
+      20000,
+    );
 
     it(`TestEXIT02_ANoteShowsInTheChosenLanguage_${locale}`, async () => {
       server.use(
