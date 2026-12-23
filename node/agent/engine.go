@@ -238,6 +238,7 @@ type Engine struct {
 	healthSig   string
 	// probeChallenge records the issuance already installed by this process.
 	probeChallenge  *healthattest.Challenge
+	candidateProbe  *candidateProbe
 	probeCleanup    *probeCleanup
 	probedChallenge *healthattest.Challenge
 	// desiredSynced is set when a verified document was loaded, or when this
@@ -1018,7 +1019,13 @@ func (e *Engine) refreshProbe(ctx context.Context) {
 		published := e.desired != nil && e.desired.PublicationIntent == api.PublicationIntentPublished
 		targets, timeout, source, bad := egressTargets(e.desired, e.desiredOK, e.cfg.EgressProbeTarget)
 		e.probeSource = probeSourceDetail(source, bad)
-		e.lastProbe = p.Probe(localWorkContext(ctx), ProbeRequest{
+		probeCtx := localWorkContext(ctx)
+		if pending := e.probeCleanup; pending != nil {
+			var cancel context.CancelFunc
+			probeCtx, cancel = context.WithTimeout(probeCtx, pending.issuance.Deadline-e.clock.Mono())
+			defer cancel()
+		}
+		e.lastProbe = p.Probe(probeCtx, ProbeRequest{
 			Published: published,
 			Targets:   targets,
 			Timeout:   timeout,

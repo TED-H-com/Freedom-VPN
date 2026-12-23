@@ -36,8 +36,8 @@ type probeCleanup struct {
 	issuance probeIssuance
 }
 
-// withProbeException binds the result to the exact challenge read before the
-// probe, even when a free update lock means probing the normal node state.
+// The ordinary overlay check runs independently of installation authority.
+// Only the bounded, single-use exception can supply candidate traversal.
 func (e *Engine) withProbeException(ctx context.Context, run func()) {
 	if e.probeCleanup != nil && !e.clearProbeException(ctx) {
 		return
@@ -47,15 +47,39 @@ func (e *Engine) withProbeException(ctx context.Context, run func()) {
 	if ok {
 		e.probedChallenge = &ch
 	}
-	if !ok || ch.Probe == nil || (e.healthNonce == ch.Nonce && e.probeFresh(ch)) {
+	if !ok || ch.Probe == nil || (e.candidateProbe != nil && e.candidateProbe.challenge.Same(ch)) {
 		run()
 		return
 	}
-	clear, installed := e.installProbeException(ctx, ch)
-	if installed {
-		defer clear()
+	now := e.trustedNow()
+	if !e.anchorOK || !now.After(ch.IssuedAt) || !now.Before(ch.ExpiresAt) {
+		run()
+		return
 	}
-	run()
+	result := &candidateProbe{challenge: ch}
+	e.candidateProbe = result
+	clear, installed := e.installProbeException(ctx, ch)
+	if !installed {
+		result.failure = "probe_install_refused"
+		if e.probeCleanup != nil {
+			result.failure = "probe_clear_failed"
+		}
+		run()
+		return
+	}
+	result.deadline = e.probeCleanup.issuance.Deadline
+	defer func() {
+		clear()
+		if e.probeCleanup != nil {
+			result.failure = "probe_clear_failed"
+		} else if lost := e.probeAuthority(ctx, result); lost != "" {
+			result.failure = lost
+		}
+		if result.failure != "" {
+			result.traversal = nil
+		}
+	}()
+	e.measureProbe(ctx, result, e.probeCleanup.model, run)
 }
 
 // updateLockHeld never retries or keeps the lock. Only live contention is
@@ -169,12 +193,8 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 	if !ok {
 		return nil, false
 	}
-	clear := func() {
-		bare := model
-		bare.Probe = nil
-		e.probeCleanup = &probeCleanup{model: bare, issuance: issuance}
-		e.clearProbeException(ctx)
-	}
+	e.probeCleanup = &probeCleanup{model: model, issuance: issuance}
+	clear := func() { e.clearProbeException(ctx) }
 	invalidateQuarantineBaseline(ctx)
 	if err := e.baselineCall("probe_install", func() error { return e.plane.BaselineModel(ctx, model) }); err != nil {
 		clear()
@@ -195,7 +215,9 @@ func (e *Engine) clearProbeException(ctx context.Context) bool {
 	cleanupCtx, cancel := context.WithTimeout(localContext(ctx), 5*time.Second)
 	defer cancel()
 	invalidateQuarantineBaseline(cleanupCtx)
-	if err := e.baselineCall("probe_clear", func() error { return e.plane.BaselineModel(cleanupCtx, p.model) }); err != nil {
+	bare := p.model
+	bare.Probe = nil
+	if err := e.baselineCall("probe_clear", func() error { return e.plane.BaselineModel(cleanupCtx, bare) }); err != nil {
 		e.baselineOK = false
 		e.lastProbe.Check = api.HealthCheckStatusFailed
 		e.lastProbe.Health = api.DataHealthFailed

@@ -11,6 +11,26 @@ import (
 // The challenge's strict issue/expiry bounds still apply.
 const MaxClockSkew = 2 * time.Second
 
+const (
+	OverlayOnly        = "overlay_liveness_only"
+	ProbeBidirectional = "probe_bidirectional"
+)
+
+// ValidateTraversal is also checked at the decision boundary. A legacy
+// status or success token alone cannot satisfy an issued synthetic probe.
+func ValidateTraversal(ch Challenge, at Attestation) Reason {
+	tunnel := at.Checks.TunnelProbe
+	if ch.Probe != nil && tunnel.Status == api.HealthCheckStatusPassed {
+		d := at.Traversal
+		if tunnel.Reason != ProbeBidirectional || d == nil || d.UploadBytes == 0 || d.DownloadBytes == 0 || !d.MemberCountersUnchanged {
+			return ReasonTraversalMissing
+		}
+	} else if at.Traversal != nil || tunnel.Reason == ProbeBidirectional {
+		return ReasonBadReason
+	}
+	return ""
+}
+
 // Validate accepts an attestation only when it is bound to challenge, its
 // clock falls inside the challenge window, and the attested agent and
 // NetBird versions equal manifestVersions. now is the updater's clock.
@@ -73,6 +93,9 @@ func Validate(challenge Challenge, attestation Attestation, now time.Time, manif
 		if reason := checkReason(c.Reason); reason != "" {
 			return reason
 		}
+	}
+	if reason := ValidateTraversal(challenge, attestation); reason != "" {
+		return reason
 	}
 	if attestation.Checks.InternetOnly.Status == api.HealthCheckStatusNotRun ||
 		attestation.Checks.DNSPolicy.Status == api.HealthCheckStatusNotRun ||
@@ -139,6 +162,9 @@ func checkReason(s string) Reason {
 	case "", "baseline held", "baseline missing", "policy loaded",
 		"policy in force", "policy not in force", "not run", "probe not run",
 		"overlay up", "probe failed", "overlay_up", "overlay_down", "overlay_partial", "probe_clear_failed",
+		OverlayOnly, ProbeBidirectional, "probe_install_refused", "probe_quarantined", "probe_link_down",
+		"probe_unreadable", "probe_no_traffic", "probe_one_way", "probe_timeout", "probe_member_changed",
+		"probe_counter_reset", "probe_authority_lost", "probe_overlay_failed",
 		"probe reached the lab endpoint", "probe skipped", "probe refused":
 		return ""
 	default:

@@ -5,8 +5,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/TED-H-com/Freedom-VPN/tests/e2e/internal/probeauth"
-	"github.com/google/uuid"
 	"net"
 	"os"
 	"os/exec"
@@ -14,6 +12,8 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
+	"github.com/TED-H-com/Freedom-VPN/tests/e2e/internal/probeauth"
+	"github.com/google/uuid"
 )
 
 func probeClient() error {
@@ -39,7 +39,7 @@ func probeClient() error {
 	}
 	defer conn.Close()
 	packet := probeauth.Seal(key, id, false)
-	attempts, success := 0, 0
+	attempts, writes, success := 0, 0, 0
 	var response [256]byte
 	until := time.Now().Add(180 * time.Second)
 	for time.Now().Before(until) {
@@ -49,6 +49,7 @@ func probeClient() error {
 		_ = conn.SetDeadline(time.Now().Add(5 * time.Millisecond))
 		attempts++
 		if _, err = conn.Write(packet); err == nil {
+			writes++
 			n, e := conn.Read(response[:])
 			if e == nil {
 				got, ok := probeauth.Open(key, response[:n], true)
@@ -59,11 +60,12 @@ func probeClient() error {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]int{"attempts": attempts, "authenticated_udp_replies": success})
+	return json.NewEncoder(os.Stdout).Encode(map[string]int{"attempts": attempts, "successful_writes": writes, "write_errors": attempts - writes, "authenticated_udp_replies": success})
 }
 
 func probeWatch() error {
 	type evidence struct {
+		Complete            bool    `json:"complete"`
 		Samples             int     `json:"samples"`
 		GrantSamples        int     `json:"grant_samples"`
 		SourceElements      int     `json:"source_elements"`
@@ -76,12 +78,15 @@ func probeWatch() error {
 		ElementsAfter       int     `json:"elements_after"`
 	}
 	out := evidence{}
+	var initialUp, initialDown uint64
+	var invalid bool
 	until := time.Now().Add(180 * time.Second)
 	for time.Now().Before(until) {
+		_, stopErr := os.Stat("/var/lib/vpn-node/e2e/probe-stop")
 		raw, err := exec.Command("nft", "-j", "list", "table", "inet", "fvpn").Output()
 		if err == nil {
 			st, err := enforce.ParseState(raw)
-			if err == nil {
+			if err == nil && st.Sets["allowed_v4"] {
 				out.Samples++
 				var member uint64
 				for name, c := range st.Counters {
@@ -93,8 +98,18 @@ func probeWatch() error {
 					out.MemberBefore = member
 				}
 				out.MemberAfter = member
-				out.Up = st.Counters["probe_up"].Bytes
-				out.Down = st.Counters["probe_down"].Bytes
+				// An absent pair before the first install starts at zero.
+				// Existing counters survive a baseline replacement.
+				up, upOK := st.Counters["probe_up"]
+				down, downOK := st.Counters["probe_down"]
+				if out.Samples == 1 {
+					initialUp, initialDown = up.Bytes, down.Bytes
+				}
+				if upOK != downOK || up.Bytes < initialUp+out.Up || down.Bytes < initialDown+out.Down {
+					invalid = true
+				} else if !invalid {
+					out.Up, out.Down = up.Bytes-initialUp, down.Bytes-initialDown
+				}
 				var doc struct {
 					Items []struct {
 						Set struct {
@@ -128,13 +143,19 @@ func probeWatch() error {
 				}
 				out.ElementsAfter = sources + dests
 				if sources > 0 && dests > 0 {
+					if !upOK || !downOK || out.Samples == 1 {
+						invalid = true
+					}
 					out.GrantSamples++
 					out.SourceElements = sources
 					out.DestinationElements = dests
 				}
+				if stopErr == nil {
+					out.Complete = !invalid && upOK && downOK
+				}
 			}
 		}
-		if _, err := os.Stat("/var/lib/vpn-node/e2e/probe-stop"); err == nil {
+		if stopErr == nil {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)

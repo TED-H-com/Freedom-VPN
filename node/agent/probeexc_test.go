@@ -64,6 +64,7 @@ func countKind(calls []planeCall, kind string) int {
 
 func TestProbeException_BaselineThenClear(t *testing.T) {
 	r := newRig(t)
+	r.eng.plane = &scriptedProbePlane{memPlane: r.plane}
 	alignControlClock(r)
 	r.eng.prober = &verProbe{version: "0.76.2"}
 	r.srv.SetPublication(api.PublicationIntentUnpublished)
@@ -80,7 +81,7 @@ func TestProbeException_BaselineThenClear(t *testing.T) {
 	ch := probeChallenge(t, r, labProbe(), 0)
 	stepOK(t, r)
 	att := requireAttest(t, r, ch)
-	if att.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed {
+	if att.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed || att.Traversal == nil {
 		t.Fatalf("tunnel %+v", att.Checks.TunnelProbe)
 	}
 	var probed, cleared *enforce.Model
@@ -365,4 +366,146 @@ func holdUpdateLock(t *testing.T, r *rig) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = lock.Release() })
+}
+
+// scriptedProbePlane supplies readings only while the exact baseline model is live.
+type scriptedProbePlane struct {
+	*memPlane
+	reads, installs, removals int
+	refuse, failClear         bool
+	sample                    func(int) (probeSample, string)
+}
+
+func (p *scriptedProbePlane) BaselineModel(ctx context.Context, model enforce.Model) error {
+	if model.Probe != nil {
+		p.installs++
+		if p.refuse {
+			return context.Canceled
+		}
+	} else {
+		p.removals++
+		if p.failClear {
+			return context.Canceled
+		}
+	}
+	return p.memPlane.BaselineModel(ctx, model)
+}
+
+func (p *scriptedProbePlane) readProbe(_ context.Context, m enforce.Model) (probeSample, string) {
+	if m.Probe == nil || p.last.Probe != m.Probe || len(p.last.Bindings) != 0 {
+		return probeSample{}, "probe_unreadable"
+	}
+	p.reads++
+	if p.sample != nil {
+		return p.sample(p.reads)
+	}
+	return traversalSample(p.reads), ""
+}
+
+func traversalSample(read int) probeSample {
+	counter := enforce.CounterValue{Bytes: uint64(read) * 77, Packets: uint64(read)}
+	return probeSample{up: counter, down: counter, members: map[string]enforce.CounterValue{"u_test": {Bytes: 123, Packets: 1}}}
+}
+
+func TestAT25_OverlayUpWithoutTraversalFailsClosed(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"zero", "probe_no_traffic"}, {"retained", "probe_no_traffic"}, {"upload only", "probe_one_way"},
+		{"down", "probe_link_down"}, {"refused", "probe_install_refused"}, {"quarantine", "probe_quarantined"},
+		{"member change", "probe_member_changed"}, {"reset", "probe_counter_reset"}, {"unreadable", "probe_unreadable"},
+		{"timeout", "probe_timeout"}, {"cleanup", "probe_clear_failed"}, {"valid", healthattest.ProbeBidirectional},
+		{"stale", ""}, {"wrong challenge", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t)
+			alignControlClock(r)
+			r.eng.prober = netbirdProber{
+				run: func(context.Context) ([]byte, error) {
+					return []byte(`{"daemonVersion":"0.76.2","management":{"connected":true},"relays":{"total":1,"available":1}}`), nil
+				},
+				iface: func(string) error { return nil },
+			}
+			enrollBoot(t, r)
+			stepOK(t, r)
+			holdUpdateLock(t, r)
+			ch := probeChallenge(t, r, labProbe(), 0)
+			p := &scriptedProbePlane{memPlane: r.plane, refuse: tc.name == "refused", failClear: tc.name == "cleanup"}
+			r.eng.plane = p
+			p.sample = func(read int) (probeSample, string) {
+				s := traversalSample(read)
+				if tc.name == "zero" {
+					return probeSample{}, ""
+				}
+				if read == 1 {
+					return s, ""
+				}
+				switch tc.name {
+				case "retained":
+					return traversalSample(1), ""
+				case "upload only":
+					s.down = traversalSample(1).down
+				case "down":
+					return probeSample{}, "probe_link_down"
+				case "quarantine":
+					r.eng.quarantinePending = true
+				case "member change":
+					s.members["u_test"] = enforce.CounterValue{Bytes: 456, Packets: 2}
+				case "reset":
+					s.up = enforce.CounterValue{}
+				case "unreadable":
+					return probeSample{}, "probe_unreadable"
+				case "timeout":
+					time.Sleep(probeTimeout)
+				case "stale":
+					r.clock.Advance(45 * time.Second)
+				case "wrong challenge":
+					replacement := ch
+					replacement.Nonce = strings.Repeat("a", 64)
+					if err := healthattest.WriteChallenge(r.eng.cfg.JournalDir, replacement); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return s, ""
+			}
+			r.eng.answerHealthOnBoot(t.Context())
+			if p.installs != 1 || p.removals != 1 || (!p.failClear && p.last.Probe != nil) {
+				t.Fatalf("install/clear %d/%d", p.installs, p.removals)
+			}
+			if tc.want == "" {
+				if _, _, err := healthattest.ReadAttestation(r.eng.cfg.JournalDir); err == nil {
+					t.Fatal("answered stale or replaced challenge")
+				}
+				return
+			}
+			at := requireAttest(t, r, ch)
+			wantPass := tc.name == "valid"
+			if got := at.Checks.TunnelProbe; got.Reason != tc.want || (got.Status == api.HealthCheckStatusPassed) != wantPass || (at.Traversal != nil) != wantPass {
+				t.Fatalf("tunnel %+v traversal %+v", got, at.Traversal)
+			}
+			if wantPass && (at.Traversal.UploadBytes != 77 || at.Traversal.DownloadBytes != 77 || !at.Traversal.MemberCountersUnchanged) {
+				t.Fatalf("absolute counters used: %+v", at.Traversal)
+			}
+			p.failClear = false
+			r.eng.answerHealthOnBoot(t.Context())
+			if next := requireAttest(t, r, ch); next.Checks.TunnelProbe != at.Checks.TunnelProbe || p.installs != 1 || p.last.Probe != nil {
+				t.Fatalf("repeated poll changed one-shot result: %+v", next.Checks)
+			}
+		})
+	}
+}
+
+func TestAT25_ProbeExpiryCannotFallBackToOriginalTimeout(t *testing.T) {
+	for _, name := range []string{"probe_v4", "probe_dst_v4"} {
+		raw := `{"nftables":[{"set":{"table":"fvpn","name":"` + name + `","elem":[{"elem":{"timeout":40,"expires":0}}]}}]}`
+		if probeTimersLive([]byte(raw)) || !probeTimersLive([]byte(strings.Replace(raw, `"expires":0`, `"expires":39`, 1))) {
+			t.Fatal("incorrect live timer for", name)
+		}
+	}
+}
+
+func TestAT25_ProbeLinksMustBeUp(t *testing.T) {
+	dp := enforce.Datapath{MemberIngress: "fvmb0", Uplink: "fvup0"}
+	raw := `[{"ifname":"fvmb0","flags":["UP"],"operstate":"UNKNOWN"},{"ifname":"fvup0","flags":["UP"],"operstate":"UP"}]`
+	if !probeLinksUp([]byte(raw), dp) || probeLinksUp([]byte(strings.Replace(raw, "UNKNOWN", "DOWN", 1)), dp) || probeLinksUp([]byte(strings.Replace(raw, `["UP"]`, `[]`, 1)), dp) {
+		t.Fatal("probe links must exist and be up")
+	}
 }

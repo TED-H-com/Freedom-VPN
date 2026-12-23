@@ -594,8 +594,8 @@ func TestReviewR11_ClearFailureNextStep(t *testing.T) {
 		t.Fatalf("same challenge installed again: %+v", fp.calls)
 	}
 	next := requireAttest(t, r, ch)
-	if next.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed || next.Checks.TunnelProbe.Reason != "overlay_up" {
-		t.Fatalf("next attestation did not move on to the new probe: %+v", next.Checks.TunnelProbe)
+	if next.Checks.TunnelProbe.Status != api.HealthCheckStatusFailed || next.Checks.TunnelProbe.Reason != "probe_clear_failed" || next.Traversal != nil {
+		t.Fatalf("ordinary overlay poll erased failed cleanup for the same issuance: %+v", next.Checks.TunnelProbe)
 	}
 	if r.eng.lastProbe.Detail == "probe_clear_failed" {
 		t.Fatal("next step kept the cleanup failure as the current probe result")

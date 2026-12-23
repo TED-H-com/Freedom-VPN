@@ -211,6 +211,11 @@ func (n NodeChecks) readOnce(bound healthattest.Challenge, prior healthattest.Ob
 }
 
 func (n NodeChecks) decide(v ReleaseView, bound healthattest.Challenge, at *healthattest.Attestation, reason healthattest.Reason, phase string) checkSnap {
+	if at != nil && (reason == "" || reason == healthattest.ReasonNotRun) {
+		if rejected := healthattest.ValidateTraversal(bound, *at); rejected != "" {
+			reason = rejected
+		}
+	}
 	h := api.UpdateHealth{
 		Processes:        checkProcesses(v),
 		IdentityAndState: checkPersistent(v),

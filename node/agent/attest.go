@@ -159,6 +159,9 @@ func (e *Engine) answerHealth(ctx context.Context) {
 		Published:      d.Publication,
 		Checks:         checks,
 	}
+	if ch.Probe != nil {
+		e.attestTraversal(ctx, ch, &att)
+	}
 	sig := healthSignature(att)
 	if e.healthNonce == att.Nonce && e.healthSig == sig && attestFileOK(e.cfg.JournalDir) {
 		return
@@ -221,6 +224,9 @@ func attestChecks(d Decision, probe ProbeResult, omitted bool) (healthattest.Che
 		return healthattest.Checks{}, false
 	}
 	reason := tunnelReason(tunnel, probe.Detail)
+	if tunnel == api.HealthCheckStatusPassed {
+		reason = healthattest.OverlayOnly
+	}
 	if omitted {
 		// The shared attestation vocabulary already has this fixed token.
 		// NodeCheck.detail and its issuer refusal class never become Reason.

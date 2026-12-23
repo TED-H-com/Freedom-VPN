@@ -141,19 +141,23 @@ func (r *probeFixture) startProbeCapture(ctx context.Context, note func(string, 
 	container := r.lab.node + "-probe"
 	_, _ = r.lab.docker(container, "rm", "-f", "/var/lib/vpn-node/e2e/probe-stop")
 	_, _ = r.lab.docker(r.lab.node, "rm", "-f", "/var/lib/vpn-node/e2e/probe-stop")
+	unavailable := func() bool {
+		note("blocker", "Probe instrumentation could not be initialized")
+		return false
+	}
 	id := uuid.NewString()
 	_, err := r.originProbe(ctx, "PUT", id)
 	if err != nil {
-		return func() bool { return false }
+		return unavailable
 	}
 	secret, e := r.lab.secret("origin.secret")
 	if e != nil {
-		return func() bool { return false }
+		return unavailable
 	}
 	put := exec.CommandContext(ctx, "docker", "exec", "-i", container, "sh", "-c", "umask 077; cat > /var/lib/vpn-node/e2e/probe.secret")
 	put.Stdin = strings.NewReader(secret)
 	if put.Run() != nil {
-		return func() bool { return false }
+		return unavailable
 	}
 	var peerOut, watchOut bytes.Buffer
 	peer := exec.CommandContext(ctx, "docker", "exec", container, "fvpn-e2e-nodeconfig", "probe-client", id)
@@ -173,29 +177,19 @@ func (r *probeFixture) startProbeCapture(ctx context.Context, note func(string, 
 		}
 		_, _ = r.lab.docker(container, "rm", "-f", "/var/lib/vpn-node/e2e/probe.secret")
 		note("probe_traffic", strings.TrimSpace(peerOut.String()))
-		var peerResult struct {
-			Replies int `json:"authenticated_udp_replies"`
-		}
-		_ = json.Unmarshal(peerOut.Bytes(), &peerResult)
 		note("probe_window", strings.TrimSpace(watchOut.String()))
-		origin, _ := r.originProbe(ctx, "GET", id)
+		origin, originErr := r.originProbe(ctx, "GET", id)
 		note("probe_origin_receipt", origin)
-		var a struct {
-			Requests int    `json:"requests"`
-			Source   string `json:"source_address"`
+		ok := false
+		if pe != nil || we != nil || originErr != nil {
+			note("blocker", "Probe client, nft observer or origin read failed")
+		} else {
+			key, reason := assessProbe(peerOut.Bytes(), watchOut.Bytes(), []byte(origin), id, r.targetSNAT())
+			ok = key == ""
+			if !ok {
+				note(key, reason)
+			}
 		}
-		_ = json.Unmarshal([]byte(origin), &a)
-		var w struct {
-			Grant    int     `json:"grant_samples"`
-			Timeout  float64 `json:"max_timeout_seconds"`
-			Up       uint64  `json:"probe_up_bytes"`
-			Down     uint64  `json:"probe_down_bytes"`
-			Before   uint64  `json:"member_bytes_before"`
-			After    uint64  `json:"member_bytes_after"`
-			Elements int     `json:"elements_after"`
-		}
-		_ = json.Unmarshal(watchOut.Bytes(), &w)
-		ok := pe == nil && we == nil && peerResult.Replies > 0 && a.Requests > 0 && a.Source == r.targetSNAT() && w.Grant > 0 && w.Timeout > 0 && w.Timeout <= 45 && w.Up > 0 && w.Down > 0 && w.Before == w.After && w.Elements == 0
 		note("probe_traversal_verified", strconv.FormatBool(ok))
 		// No challenge/attestation is copied to public evidence.
 		_ = os.Remove(filepath.Join(r.lab.state, strings.TrimPrefix(r.lab.node, r.lab.prefix+"-"), "var", "e2e", "probe-stop"))

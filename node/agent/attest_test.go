@@ -86,7 +86,7 @@ func TestHealthAttest_AnswersMatchingChallenge(t *testing.T) {
 	if att.Checks.DNSPolicy.Status != api.HealthCheckStatusPassed || att.Checks.DNSPolicy.Reason != "policy in force" {
 		t.Fatalf("dns %+v", att.Checks.DNSPolicy)
 	}
-	if att.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed || att.Checks.TunnelProbe.Reason != "overlay_up" {
+	if att.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed || att.Checks.TunnelProbe.Reason != healthattest.OverlayOnly || att.Traversal != nil {
 		t.Fatalf("tunnel %+v", att.Checks.TunnelProbe)
 	}
 	if r.eng.serving || r.plane.applies != 0 || p.last.Published {
