@@ -130,21 +130,100 @@ func TestD089_SeedRefusalKeepsInstalledTreeAndJournal(t *testing.T) {
 	assertBaseline(t, r.Baseline, out)
 	before := seededStatus(t, c, rel1.ReleaseID)
 	key := sha(t, c, "/var/lib/vpn-node/identity/key.pem")
+	const journal = "/var/lib/vpn-node/install/journal.json"
+	const receipt = "/var/lib/vpn-node/install/baseline.json"
+	const updater = "/etc/vpn-node/updater.json"
+	const agent = "/opt/vpn-node/current/fvpn-agent"
+	journalHash, receiptHash, program := sha(t, c, journal), sha(t, c, receipt), sha(t, c, agent)
+	unchanged := func() {
+		t.Helper()
+		if strings.TrimSpace(mustExec(t, c, "readlink", "/opt/vpn-node/current")) != "releases/"+rel1.ReleaseID || sha(t, c, agent) != program || sha(t, c, journal) != journalHash ||
+			before != seededStatus(t, c, rel1.ReleaseID) || key != sha(t, c, "/var/lib/vpn-node/identity/key.pem") {
+			t.Fatal("refusal changed the installed release, install journal, updater seed or identity")
+		}
+	}
 	_, out, code = doInstall(t, c, relIn("2", rel2.ReleaseID), url, ca, bundle, "")
+	if code != installer.ExitFailed || !strings.Contains(out, "installed_state") || !strings.Contains(out, "use upgrade") || strings.Contains(out, "baseline_failed") {
+		t.Fatalf("different journal release: %d %s", code, installerDiagnostic(out))
+	}
+	unchanged()
+	mustExec(t, c, "test", "!", "-e", "/opt/vpn-node/releases/"+rel2.ReleaseID)
+	if sha(t, c, receipt) != receiptHash {
+		t.Fatal("refused release reached the seed step")
+	}
+
+	// The same-release fast path reaches the installed updater. Have that
+	// updater refuse its current release using the lab revocation list.
+	original := mustExec(t, c, "cat", updater)
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(original), &config); err != nil {
+		t.Fatal(err)
+	}
+	config["revoked_release_ids"], _ = json.Marshal([]string{rel1.ReleaseID})
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStdin(t, c, updater, string(raw), "0644")
+	_, out, code = doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
+	writeStdin(t, c, updater, original, "0644")
 	if code != installer.ExitFailed || !strings.Contains(out, "baseline_failed") {
-		t.Fatalf("different journal seed: %d %s", code, installerDiagnostic(out))
+		t.Fatalf("same-release seed refusal: %d %s", code, installerDiagnostic(out))
 	}
-	if got := strings.TrimSpace(mustExec(t, c, "readlink", "/opt/vpn-node/current")); got != "releases/"+rel2.ReleaseID {
-		t.Fatal("seed refusal rolled back the completed installation")
-	}
-	if before != seededStatus(t, c, rel1.ReleaseID) || key != sha(t, c, "/var/lib/vpn-node/identity/key.pem") {
-		t.Fatal("seed refusal changed established journal or identity")
-	}
+	unchanged()
 	check := mustCheck(t, c, installer.ExitDrifted)
-	if check.Baseline.Status != "failed" || check.Baseline.Seed == nil ||
-		!strings.Contains(check.Baseline.Seed.Stderr, "seed refused: current release differs from journal") ||
-		!strings.Contains(strings.Join(check.Drifts, ","), "current") {
-		t.Fatalf("seed refusal diagnostics: %+v", check)
+	if check.Baseline.Status != "failed" || check.Baseline.Seed == nil || !strings.Contains(check.Baseline.Seed.Stderr, "seed release is revoked") ||
+		!strings.Contains(strings.Join(check.Drifts, ","), "baseline") {
+		t.Fatal("missing updater refusal or baseline drift")
 	}
-	t.Log("real seed refused different journal; installed tree kept; original baseline and identity unchanged; check reports baseline/current drift")
+	r, out, code = doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "")
+	if code != 0 {
+		t.Fatalf("seed retry: %d %s", code, installerDiagnostic(out))
+	}
+	assertBaseline(t, r.Baseline, out)
+	unchanged()
+}
+
+// A legacy crash after unlink and a stalled oneshot exercise real systemd
+// in one installation. Neither problem should leave remove locked out.
+func TestPKG01_ReplayAndCancelStart(t *testing.T) {
+	const c = "fvpn-w5-node-installer-start-replay"
+	startSystemd(t, c)
+	stage(t, c)
+	url, ca, bundle := startControl(t, c)
+	const unit = "fvpn-agent.service"
+	const file = "/etc/systemd/system/" + unit
+	const evidence = "/var/lib/vpn-node/install"
+	mustExec(t, c, "mkdir", "-m", "0700", "-p", evidence)
+	writeStdin(t, c, file, "[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n", "0644")
+	mustExec(t, c, "systemctl", "daemon-reload")
+	mustExec(t, c, "systemctl", "enable", unit)
+	mustExec(t, c, "systemctl", "disable", unit)
+	mustExec(t, c, "rm", file)
+	out, code := dexec(t, c, "systemctl", "is-enabled", unit)
+	t.Logf("is-enabled after unlink exited %d with %q", code, strings.TrimSpace(out))
+	if code == 0 {
+		t.Fatal("removed unit still enabled")
+	}
+	writeStdin(t, c, evidence+"/journal.json", `{"phase":"open","records":[
+		{"action":"reload"},
+		{"action":"write","path":"/etc/systemd/system/fvpn-agent.service","prev":"absent"},
+		{"action":"enable","path":"fvpn-agent.service","data":"fvpn-agent.service","prev":"absent"}]}`, "0600")
+
+	const up = "fvpn-node-netbird-up.service"
+	const overrides = "/run/systemd/system/" + up + ".d"
+	mustExec(t, c, "mkdir", "-p", overrides)
+	writeStdin(t, c, overrides+"/stall.conf", "[Service]\nExecStart=\nExecStart=/bin/sleep infinity\nTimeoutStartSec=infinity\n", "0644")
+	writeStdin(t, c, "/run/w5-token", token1+"\n", "0600")
+	_, out, code = doInstall(t, c, relIn("1", rel1.ReleaseID), url, ca, bundle, "/run/w5-token")
+	if code != installer.ExitFailed || !strings.Contains(out, up) || !strings.Contains(out, "did not finish in time") || !strings.Contains(out, "start job was stopped") {
+		t.Fatalf("stalled start: %d %s", code, installerDiagnostic(out))
+	}
+	state, status := dexec(t, c, "systemctl", "is-active", up)
+	jobs := mustExec(t, c, "systemctl", "list-jobs", "--no-legend", "--no-pager")
+	t.Logf("after cancellation is-active exited %d with %q", status, strings.TrimSpace(state))
+	if strings.TrimSpace(state) != "inactive" || strings.Contains(jobs, up) {
+		t.Fatal("NetBird start job survived installer failure")
+	}
+	mustExec(t, c, "/usr/local/bin/fvpn-node-install", "remove")
 }

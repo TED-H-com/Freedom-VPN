@@ -71,7 +71,7 @@ func openRegular(path string) (*os.File, error) {
 	return f, nil
 }
 
-func readUnit(path string) ([]byte, error) {
+func readRegular(path string) ([]byte, error) {
 	f, err := openRegular(path)
 	if err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func readUnit(path string) ([]byte, error) {
 func installUnits(j *Journal, l Layout, releaseID string) error {
 	srcDir := l.unitSourceDir(releaseID)
 	for _, name := range requiredUnits {
-		raw, err := readUnit(filepath.Join(srcDir, name))
+		raw, err := readRegular(filepath.Join(srcDir, name))
 		if err != nil {
 			return errf(ExitFailed, "failed", "cannot read the systemd unit %s from the release in %s: %s", name, srcDir, fileWords(err))
 		}
@@ -98,11 +98,11 @@ func installUnits(j *Journal, l Layout, releaseID string) error {
 func unitsMatch(l Layout, releaseID string) bool {
 	srcDir := l.unitSourceDir(releaseID)
 	for _, name := range requiredUnits {
-		raw, err := readUnit(filepath.Join(srcDir, name))
+		raw, err := readRegular(filepath.Join(srcDir, name))
 		if err != nil {
 			return false
 		}
-		got, err := readUnit(filepath.Join(l.SystemdDir, name))
+		got, err := readRegular(filepath.Join(l.SystemdDir, name))
 		if err != nil {
 			return false
 		}

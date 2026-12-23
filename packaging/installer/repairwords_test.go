@@ -129,7 +129,7 @@ func Test6_3_RollbackWordsSayWhatWasPutBack(t *testing.T) {
 }
 
 func Test6_2_ReenrollSaysWhyItCouldNotNameTheNewIdentity(t *testing.T) {
-	notStarted := "; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started"
+	notStarted := "; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started. " + wantReenrollmentRecovery
 
 	t.Run("updater settings invalid", func(t *testing.T) {
 		env, token := installed(t)

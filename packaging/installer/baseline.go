@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
+	"github.com/TED-H-com/Freedom-VPN/packaging/release"
 	"github.com/google/uuid"
 )
 
@@ -78,7 +79,7 @@ func seedBaseline(ctx context.Context, env *Env) (*BaselineResult, error) {
 		}
 		fmt.Fprintf(env.stderr(), "baseline: %s (seed probe exit %d, stderr %q)\n", r.Status, r.Probe.ExitCode, r.Probe.Stderr)
 		if err != nil {
-			return r, err
+			return r, errf(ExitFailed, "baseline_failed", "cannot record the baseline result in %s: %s. Restore write access and rerun install with the same release", l.baselineFile(), writeWords(err))
 		}
 		return r, cause
 	}
@@ -102,6 +103,11 @@ func seedBaseline(ctx context.Context, env *Env) (*BaselineResult, error) {
 		return finish(errf(ExitFailed, "baseline_failed", "the current release link %s points to %s, which is not a release directory in %s, so the updater does not record it; %s", l.CurrentLink, tree, l.ReleasesDir, baselineKept))
 	}
 	r.TreePath, r.ManifestPath = tree, l.releaseManifest(id.String())
+	if _, err := os.Lstat(r.ManifestPath); errors.Is(err, os.ErrNotExist) {
+		if err := restoreSeedManifest(ctx, l, id.String()); err != nil {
+			return finish(errf(ExitFailed, "baseline_failed", "cannot restore the current manifest from the update journal. Rerun install with the signed release %s and its archive", id))
+		}
+	}
 	seed := captureCommand(ctx, env, l.updaterBin(), "seed", "--config", l.updaterConfig(), "--manifest", r.ManifestPath, "--tree", tree)
 	r.Seed = &seed
 	if seed.ExitCode != 0 {
@@ -113,7 +119,7 @@ func seedBaseline(ctx context.Context, env *Env) (*BaselineResult, error) {
 
 // baselineKept says what a baseline refusal leaves in place. Seeding runs
 // after the release is installed, and a refusal undoes none of it.
-const baselineKept = "the installed release stays in place, and check --json baseline shows what the updater printed"
+const baselineKept = "the installed release stays in place, and check --json baseline shows what the updater printed. Correct the problem and rerun install with the same release"
 
 // seedWords says why a seed probe or seed run did not succeed. With said,
 // it adds the first line the updater printed, which names its reason.
@@ -151,4 +157,25 @@ func readBaseline(l Layout) *BaselineResult {
 		return &BaselineResult{Status: "unreadable"}
 	}
 	return &r
+}
+
+// Central updates keep the envelope under its digest. Recover the installer's
+// copy from the journal's active release and let seed reverify it normally.
+func restoreSeedManifest(ctx context.Context, l Layout, id string) error {
+	db, err := openReadOnly(filepath.Join(l.UpdateJournal, "journal.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var raw []byte
+	var digest string
+	if err := db.QueryRowContext(ctx, `SELECT manifest_envelope, manifest_sha256 FROM releases
+		WHERE release_id=? AND release_id=(SELECT value FROM meta WHERE key='current_release_id')`, id).Scan(&raw, &digest); err != nil {
+		return err
+	}
+	sum, err := release.EnvelopeSHA256(raw)
+	if err != nil || sum != digest {
+		return errUnverifiedTree
+	}
+	return fsutil.WriteFileAtomic(l.releaseManifest(id), raw, 0600)
 }

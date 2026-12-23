@@ -86,6 +86,10 @@ func (s systemdManager) Start(ctx context.Context, unit string) error {
 	if !errors.As(err, &u) {
 		return err
 	}
+	if unit == UnitNetbirdUp {
+		// Finish the bounded reads and stop even if the caller cancelled.
+		ctx = context.WithoutCancel(ctx)
+	}
 	// systemctl does not forward the unit's own logs. Read the result
 	// systemd recorded and the unit's last log line so a failed start
 	// says which unit stopped and why (§6.3).
@@ -94,6 +98,15 @@ func (s systemdManager) Start(ctx context.Context, unit string) error {
 	}
 	if out, jerr := s.env.output(ctx, "journalctl", "-u", unit, "--no-pager", "-n", "40", "-o", "cat"); jerr == nil {
 		u.LastLog = lastLine(string(out))
+	}
+	if unit == UnitNetbirdUp {
+		// Killing systemctl leaves the start job queued. Stop it only after
+		// reading the evidence above, since stopping can replace both lines.
+		state, stopErr, queryErr := stopAndCheck(ctx, s, unit)
+		if stopErr != nil || queryErr != nil || unitRunning(state) {
+			return errf(ExitFailed, "failed", "%s. Could not confirm cancellation of %s. Run systemctl stop %s and confirm it is inactive before you retry", unitWords(u), unit, unit)
+		}
+		return errf(ExitFailed, "failed", "%s. The start job was stopped. Check the setup key and NetBird connection, then retry the same command", unitWords(u))
 	}
 	return u
 }

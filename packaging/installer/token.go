@@ -51,7 +51,13 @@ func checkTokenFile(path, from string) error {
 // shredFile overwrites the file with zeros, syncs, and removes it.
 // A missing file is success. The contents are never logged (§6.1).
 func shredFile(path string) error {
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	return shredOriginal(path, nil)
+}
+
+// A successful agent normally removed the file itself. If it did not,
+// check the actual descriptor against the file supplied to the agent.
+func shredOriginal(path string, original os.FileInfo) error {
+	f, err := os.OpenFile(path, os.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -62,6 +68,10 @@ func shredFile(path string) error {
 	if err != nil {
 		_ = f.Close()
 		return err
+	}
+	if !st.Mode().IsRegular() || original != nil && (!os.SameFile(original, st) || st.Size() != original.Size() || st.ModTime() != original.ModTime()) {
+		_ = f.Close()
+		return os.ErrInvalid
 	}
 	if st.Size() > 0 {
 		zeros := make([]byte, st.Size())
@@ -76,6 +86,16 @@ func shredFile(path string) error {
 	}
 	if err := f.Close(); err != nil {
 		return err
+	}
+	atPath, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(atPath, st) {
+		return os.ErrInvalid
 	}
 	return os.Remove(path)
 }

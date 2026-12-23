@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
 
 // Remove stops and disables the product units and deletes only the nft
@@ -16,18 +18,28 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	if env == nil {
 		env = &Env{}
 	}
+	l := env.layout()
+	if _, err := os.Lstat(l.VarDir); errors.Is(err, os.ErrNotExist) && purgeTailOnly(l) {
+		return &Result{Status: statusRemoved, Message: "nothing is installed"}, nil
+	}
 	if err := requireSystemd(env); err != nil {
 		return nil, err
 	}
-	l := env.layout()
 	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
 		return nil, err
 	}
 	defer operation.Release()
 	defer lk.Release()
-	if err := requireNoReenrollment(l); err != nil {
-		return nil, err
+	if !purge {
+		if err := requireNoReenrollment(l); err != nil {
+			return nil, err
+		}
+	}
+	// A previous lock acquisition can leave update.lock and its parent
+	// without any installation. Do not issue service or network commands.
+	if _, err := os.Lstat(l.InstallDir); errors.Is(err, os.ErrNotExist) && purgeTailOnly(l) {
+		return &Result{Status: statusRemoved, Message: "nothing is installed"}, nil
 	}
 	journal, err := readInstallJournal(l)
 	if err != nil {
@@ -35,6 +47,12 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	}
 	if journal.Phase == "open" {
 		return nil, errf(ExitFailed, "failed", "the install journal %s is still open. Rerun the interrupted install to reconcile its changes before retrying remove", l.journalFile())
+	}
+	// Older purges removed owned.json and journal.json in unspecified
+	// order. Only finish local cleanup if all preceding steps are evident.
+	if purge && journal.Phase == "committed" && purgeTailOnly(l) {
+		_ = lk.Release()
+		return finishPurge(l, "")
 	}
 	if _, err := loadOwned(l); err != nil {
 		return nil, err
@@ -70,19 +88,31 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	if err := removeOwnedNetwork(ctx, env); err != nil {
 		return nil, removeStopped(err, purge)
 	}
+	if !purge {
+		marker := filepath.Join(l.VarDir, "firstboot.pending")
+		if pending, err := activationPending(marker); err != nil {
+			return nil, err
+		} else if pending {
+			enrolled, err := enrollmentCommitted(ctx, l)
+			if err != nil {
+				return nil, err
+			}
+			if enrolled {
+				if err := clearActivation(marker); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	msg := "removed: units and owned network objects; identity, usage store and update journal kept"
 	if purge {
 		_ = lk.Release()
-		for _, p := range []string{
-			l.IdentityDir, l.RetiredDir, l.StateDir, l.UpdateJournal,
-			l.StagingDir, l.OptDir, l.EtcDir, l.InstallDir, l.LockPath,
-		} {
+		for _, p := range purgePaths(l) {
 			if err := os.RemoveAll(p); err != nil && !os.IsNotExist(err) {
 				return nil, errf(ExitFailed, "failed", "purge could not delete %s: %s; purge stopped at this path and left the ones after it, so run fvpn-node-install remove --purge again once that is fixed", p, removeWords(err))
 			}
 		}
-		_ = os.RemoveAll(l.VarDir)
-		msg = "purge: removed identity, usage store and update journal"
+		return finishPurge(l, reloaded)
 	}
 	return &Result{Status: statusRemoved, Message: msg + reloaded}, nil
 }
@@ -157,4 +187,40 @@ func removeStopped(err error, purge bool) error {
 		left += " and did not purge identity, the usage store or the update journal"
 	}
 	return errf(e.Exit, e.Code, "%s; %s; run %s again once that is fixed", e.Msg, left, command)
+}
+
+func purgePaths(l Layout) []string {
+	// Keep the binding until its identity and state are gone. Remove it
+	// before retiring the install directory so a retry cannot overlook it.
+	return []string{l.IdentityDir, l.RetiredDir, l.StateDir, l.UpdateJournal, l.StagingDir, l.OptDir, l.EtcDir, reenrollmentPath(l)}
+}
+
+func purgeTailOnly(l Layout) bool {
+	paths := append(purgePaths(l), l.ownedFile())
+	for _, unit := range requiredUnits {
+		paths = append(paths, filepath.Join(l.SystemdDir, unit))
+	}
+	for _, p := range paths {
+		if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+	}
+	return true
+}
+
+func finishPurge(l Layout, reloaded string) (*Result, error) {
+	// Retire the journal durably before deleting the cleared ownership
+	// record. A retry can then distinguish this from lost live claims.
+	if err := os.Remove(l.journalFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, stepRefusal(err, "cannot retire the install journal. Restore access and rerun remove --purge")
+	}
+	if err := fsutil.SyncDir(l.InstallDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, stepRefusal(err, "cannot save journal removal. Restore access and rerun remove --purge")
+	}
+	for _, p := range []string{l.InstallDir, l.LockPath, l.VarDir} {
+		if err := os.RemoveAll(p); err != nil {
+			return nil, stepRefusal(err, "cannot finish deleting %s. Restore access and rerun remove --purge", p)
+		}
+	}
+	return &Result{Status: statusRemoved, Message: "purge: removed identity, usage store and update journal" + reloaded}, nil
 }

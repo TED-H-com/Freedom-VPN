@@ -241,7 +241,7 @@ func seedHelp() ([]byte, error) {
 }
 
 func Test6_3_SeedBaselineSaysWhyTheUpdaterHasNoBaseline(t *testing.T) {
-	kept := "; the installed release stays in place, and check --json baseline shows what the updater printed"
+	kept := "; the installed release stays in place, and check --json baseline shows what the updater printed. Correct the problem and rerun install with the same release"
 	exit1 := func(out string) func() ([]byte, error) {
 		return func() ([]byte, error) { return []byte(out), exec.Command("sh", "-c", "exit 1").Run() }
 	}

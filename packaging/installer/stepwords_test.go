@@ -42,7 +42,7 @@ func Test6_3_InstallNamesTheFileStepItCouldNotFinish(t *testing.T) {
 		journal := env.Layout.journalFile()
 		blockWithDir(t, journal)
 		_, err := Install(context.Background(), env, req)
-		want := "failed: cannot read the install journal " + journal + ": it is a directory"
+		want := "failed: cannot read the install journal " + journal + ": it is a directory. Restore the original regular file and retry the same command"
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}
@@ -156,7 +156,7 @@ func Test6_2_ReenrollSaysTheAgentEnrolledWhenItCannotRecordTheAddress(t *testing
 	token := filepath.Join(dir, "token-re")
 	writeToken(t, token)
 	_, err := ReenrollAt(context.Background(), env, token, testPublicOrigin)
-	want := "failed: cannot create the directory " + etc + ": something else is already at that path; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started"
+	want := "failed: cannot create the directory " + etc + ": something else is already at that path; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started. " + wantReenrollmentRecovery
 	if got := refusalText(t, err, ExitFailed); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}

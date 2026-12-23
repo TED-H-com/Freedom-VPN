@@ -187,10 +187,13 @@ func lockRefusal(l Layout, err error) error {
 		return errf(ExitBusy, "busy", "another installer or updater run holds the update lock %s; run this again when it has finished", l.LockPath)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
-		return errf(ExitFailed, "failed", "cannot take the update lock %s: %s", l.LockPath, fileWords(err))
 	default:
-		return errf(ExitFailed, "failed", "cannot take the update lock %s: it could not be opened or locked", l.LockPath)
+		reason := writeWords(err)
+		var errno syscall.Errno
+		if reason == "it could not be written" && errors.As(err, &errno) {
+			reason = errno.Error()
+		}
+		return errf(ExitFailed, "failed", "cannot take the update lock %s: %s. Restore a writable lock file and directory, then retry the same command", l.LockPath, reason)
 	}
 }
 

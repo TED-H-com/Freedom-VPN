@@ -2,6 +2,8 @@ package installer
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -70,13 +72,17 @@ func enrollmentCommitted(ctx context.Context, l Layout) (bool, error) {
 }
 
 // Keep the in-flight request in the agent's private working directories,
-// separate from the old identity. Only the intended origin is recorded.
+// separate from the old identity. Bind retries to the original token path
+// without recording its name or reading the token.
 type pendingReenrollment struct {
-	Origin  string `json:"origin"`
-	Pending bool   `json:"pending"`
+	TokenPathHash string `json:"token_path_hash,omitempty"`
+	Origin        string `json:"origin"`
+	Pending       bool   `json:"pending"`
 }
 
 func reenrollmentPath(l Layout) string { return filepath.Join(l.VarDir, "reenroll.pending") }
+
+const reenrollmentRecovery = "Retry reenroll with the same token file path and original enrollment address, or run remove --purge to give up this installation and install again"
 
 func readReenrollment(l Layout) (pendingReenrollment, bool, error) {
 	var r pendingReenrollment
@@ -85,7 +91,7 @@ func readReenrollment(l Layout) (pendingReenrollment, bool, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return r, false, nil
 	}
-	refused := errf(ExitFailed, "failed", "cannot read the pending reenrollment. Restore the intact reenroll.pending record and retry reenroll with the original token file")
+	refused := errf(ExitFailed, "failed", "cannot read the pending reenrollment. Restore the intact reenroll.pending record before retrying. %s", reenrollmentRecovery)
 	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
 		return r, false, refused
 	}
@@ -102,31 +108,36 @@ func requireNoReenrollment(l Layout) error {
 		return err
 	}
 	if pending {
-		return errf(ExitFailed, "failed", "reenrollment is unfinished. Retry reenroll with the same token file before continuing")
+		return errf(ExitFailed, "failed", "reenrollment is unfinished. %s", reenrollmentRecovery)
 	}
 	return nil
 }
 
-func markReenrollment(l Layout, target string) error {
-	raw, err := marshalIndent(pendingReenrollment{Origin: target, Pending: true})
+func tokenPathHash(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", errf(ExitFailed, "failed", "cannot resolve the token path. Retry reenroll with the absolute path to the original token file")
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func markReenrollment(l Layout, target, tokenHash string) error {
+	raw, err := marshalIndent(pendingReenrollment{Origin: target, Pending: true, TokenPathHash: tokenHash})
 	if err != nil {
 		return err
 	}
 	return fsutil.WriteFileAtomic(reenrollmentPath(l), raw, 0o600)
 }
 
-// Before contacting control, the agent durably stores its key, CSR and
-// request. An inspection failure cannot prove that nothing was sent.
-func enrollmentStarted(l Layout) bool {
-	for _, file := range identityNames {
-		if _, err := os.Lstat(filepath.Join(l.IdentityDir, file)); !errors.Is(err, os.ErrNotExist) {
-			return true
+// An agent that has published a certificate or node record may have
+// succeeded. A key and database alone precede the first request.
+func neverAccepted(l Layout, err error) bool {
+	for _, file := range []string{"cert.pem", "node.json"} {
+		if _, statErr := os.Lstat(filepath.Join(l.IdentityDir, file)); !errors.Is(statErr, os.ErrNotExist) {
+			return false
 		}
 	}
-	for _, file := range stateNamesBound {
-		if _, err := os.Lstat(filepath.Join(l.StateDir, file)); !errors.Is(err, os.ErrNotExist) {
-			return true
-		}
-	}
-	return false
+	_, statErr := os.Lstat(filepath.Join(l.IdentityDir, "enrollment.json"))
+	return errors.Is(statErr, os.ErrNotExist) || statErr == nil && errors.Is(err, errEnrollmentRejected)
 }

@@ -40,7 +40,7 @@ func Reenroll(ctx context.Context, env *Env, tokenFile string) (*Result, error) 
 // ReenrollAt is Reenroll with an explicit enrollment origin. A non-empty
 // enrollURL replaces the recorded origin for this and later enrollments;
 // empty uses the recorded one.
-func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Result, error) {
+func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (result *Result, err error) {
 	if env == nil {
 		env = &Env{}
 	}
@@ -55,13 +55,55 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if err != nil {
 		return nil, err
 	}
+	// Check the marker while still holding the operation lock. This covers
+	// failures during both enrollment and activation, but excludes refusals
+	// that restored the old identity and failures after enrollment completed.
+	defer func() {
+		if err == nil {
+			return
+		}
+		if _, statErr := os.Lstat(reenrollmentPath(l)); !errors.Is(statErr, os.ErrNotExist) {
+			e := AsError(err)
+			err = errf(e.Exit, e.Code, "%s. %s", e.Msg, reenrollmentRecovery)
+		}
+	}()
+	// A new retirement must never overlap an unsealed install. A pending
+	// request from an older build has priority over rollback on every path.
+	if !resume {
+		journal, err := readInstallJournal(l)
+		if err != nil {
+			return nil, err
+		}
+		if journal.Phase == "open" {
+			return nil, errf(ExitFailed, "failed", "the install journal is still open. Rerun the interrupted install before retrying reenroll")
+		}
+	}
 	committed, err := enrollmentCommitted(ctx, l)
 	if err != nil {
 		return nil, err
 	}
-	if !resume || !committed {
+	tokenHash, err := tokenPathHash(tokenFile)
+	if err != nil {
+		return nil, err
+	}
+	if resume && prior.TokenPathHash != "" && prior.TokenPathHash != tokenHash {
+		return nil, errf(ExitFailed, "failed", "the pending reenrollment used a different --token-file path")
+	}
+	var tokenInfo os.FileInfo
+	if resume && committed {
+		// The agent commits before neutralizing the file. It may have
+		// failed to remove it, or a new token may now occupy that path.
+		// Never overwrite a replacement during recovery.
+		if _, err := os.Lstat(tokenFile); !errors.Is(err, os.ErrNotExist) {
+			return nil, consumedTokenRefusal()
+		}
+	} else {
 		if err := checkTokenFile(tokenFile, "--token-file"); err != nil {
 			return nil, err
+		}
+		tokenInfo, err = os.Lstat(tokenFile)
+		if err != nil || !tokenInfo.Mode().IsRegular() {
+			return nil, errf(ExitFailed, "failed", "the token file changed. Check the original file and retry reenroll")
 		}
 	}
 	if err := requireSystemd(env); err != nil {
@@ -88,7 +130,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	}
 	if resume {
 		if enrollURL != "" && target != prior.Origin {
-			return nil, errf(ExitFailed, "failed", "a pending reenrollment uses a different origin. Retry reenroll with the original enrollment address")
+			return nil, errf(ExitFailed, "failed", "the pending reenrollment used a different origin")
 		}
 		target = prior.Origin
 	} else if err := reenrollReach(ctx, env, l, target, from); err != nil {
@@ -102,7 +144,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	for i, unit := range stopOrder {
 		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
 		if resume && (queryErr != nil || unitRunning(state)) {
-			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped. Stop the service and retry reenroll to resume the pending identity", unit)
+			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped. Stop the service before retrying", unit)
 		}
 		if queryErr != nil {
 			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped: %s; reenroll kept the old identity and the token file", unit, unitWords(queryErr))
@@ -168,21 +210,29 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 			return nil, retireRefusal(dest, err, moved)
 		}
 
-		if err := markReenrollment(l, target); err != nil {
+		if err := markReenrollment(l, target, tokenHash); err != nil {
 			if _, statErr := os.Lstat(reenrollmentPath(l)); !os.IsNotExist(statErr) {
-				return nil, errf(ExitFailed, "failed", "cannot confirm the pending reenrollment record. Restore disk access and retry reenroll with the same token file")
+				return nil, errf(ExitFailed, "failed", "cannot confirm the pending reenrollment record. Restore disk access")
 			}
 			return nil, retireRefusal(dest, err, moved)
 		}
 	}
 	if !resume || !committed {
 		if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
-			if !resume && !enrollmentStarted(l) && clearActivation(reenrollmentPath(l)) == nil {
+			if done, checkErr := enrollmentCommitted(ctx, l); checkErr == nil && done && fileExists(tokenFile) {
+				return nil, consumedTokenRefusal()
+			}
+			if !resume && neverAccepted(l, err) && discardRejected(l) == nil && clearActivation(reenrollmentPath(l)) == nil {
+				if errors.Is(err, errEnrollmentRejected) {
+					return nil, errf(ExitFailed, "failed", "enrollment was refused before completion. %s. Check the token and retry reenroll with the correct --enroll-url", putBack(dest, moved))
+				}
 				return nil, errf(ExitFailed, "failed", "enrollment failed: %s; %s; the token file %s was kept", enrollWords(err), putBack(dest, moved), tokenFile)
 			}
-			return nil, errf(ExitFailed, "failed", "enrollment failed: %s. Services remain stopped. Keep the pending identity and database together and retry reenroll with the same token file", enrollWords(err))
+			return nil, errf(ExitFailed, "failed", "enrollment failed: %s. Services remain stopped. Keep the pending identity and database together", enrollWords(err))
 		}
-		_ = shredFile(tokenFile)
+		if err := shredOriginal(tokenFile, tokenInfo); err != nil {
+			return nil, consumedTokenRefusal()
+		}
 	}
 	if recorded.EnrollURL != target {
 		if err := recordEnrollURL(l, target); err != nil {
@@ -198,9 +248,8 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 			return nil, startRefusal(unit, "the node enrolled with its new identity", err)
 		}
 	}
-	baseline, err := seedBaseline(ctx, env)
-	if err != nil {
-		return nil, err
+	if err := checkActivation(ctx, env.services()); err != nil {
+		return nil, errf(ExitFailed, "failed", "%s. Check the service", AsError(err).Msg)
 	}
 	node, err := readNode(l)
 	if err != nil {
@@ -208,6 +257,12 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	}
 	if err := clearActivation(reenrollmentPath(l)); err != nil {
 		return nil, err
+	}
+	// Enrollment is complete. A baseline failure must be retried through
+	// same-release install, without retiring the new identity again.
+	baseline, err := seedBaseline(ctx, env)
+	if err != nil {
+		return nil, errf(ExitFailed, "baseline_failed", "reenrollment completed. %s", AsError(err).Msg)
 	}
 	return &Result{
 		Status: statusReenrolled, IncarnationID: node.NodeIncarnationID, Baseline: baseline,
@@ -369,4 +424,24 @@ func refreshUpdaterIdentity(l Layout) error {
 // agent holds its new identity and the updater settings do not name it yet.
 func identityRefusal(format string, args ...any) error {
 	return errf(ExitFailed, "failed", "%s; the agent has enrolled with its new identity, but the updater settings do not name it yet, so the node's services were not started", fmt.Sprintf(format, args...))
+}
+
+// Only called after all prior incarnation files have been retired and
+// the first attempt is known to have failed before acceptance.
+func discardRejected(l Layout) error {
+	for _, dir := range []struct {
+		path  string
+		names []string
+	}{{l.IdentityDir, identityNames}, {l.StateDir, stateNamesBound}} {
+		for _, name := range dir.names {
+			if err := os.Remove(filepath.Join(dir.path, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func consumedTokenRefusal() error {
+	return errf(ExitFailed, "failed", "enrollment committed but token cleanup is unconfirmed. Delete the consumed token file or move any replacement aside")
 }

@@ -86,10 +86,12 @@ func journalCurrent(ctx context.Context, l Layout, upgrade bool) (cur installedS
 	}
 	if id == "" && !seeded && target == l.releaseDir(cur.ReleaseID) {
 		if !history {
-			pending, err := activationPending(filepath.Join(l.InstallDir, "activation.pending"))
-			if err != nil || (!upgrade && !pending) {
+			if _, err := activationPending(filepath.Join(l.InstallDir, "activation.pending")); err != nil {
 				return cur, has, false, refused
 			}
+			// Earlier builds cleared activation.pending before seed. A valid
+			// history-free journal still pins install to the recorded release
+			// and digest, even when the seed receipt was never written.
 			return cur, has, true, nil
 		}
 		// A failed checkpoint before the first switch leaves a sealed job
@@ -158,7 +160,7 @@ func verifyCurrentTree(ctx context.Context, l Layout) error {
 	if !has || cur.ReleaseID != id {
 		return errUnverifiedTree
 	}
-	raw, err := os.ReadFile(l.releaseManifest(id))
+	raw, err := readRegular(l.releaseManifest(id))
 	if err != nil {
 		return errUnverifiedTree
 	}

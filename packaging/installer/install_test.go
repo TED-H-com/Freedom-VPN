@@ -487,6 +487,7 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 		},
 	}
 	enabled := map[string]bool{}
+	netbirdInstalled := false
 	env.Command = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		line := filepath.Base(name) + " " + strings.Join(args, " ")
 		*calls = append(*calls, line)
@@ -511,6 +512,19 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 				case "enable", "disable":
 					enabled[args[1]] = args[0] == "enable"
 				}
+			}
+		case "dpkg-query":
+			out := "dpkg\tinstalled\n"
+			if netbirdInstalled {
+				out += "netbird\tinstalled\n"
+			}
+			return []byte(out), nil
+		case "apt-get":
+			switch args[0] {
+			case "install":
+				netbirdInstalled = true
+			case "remove":
+				netbirdInstalled = false
 			}
 		case "curl":
 			return nil, os.WriteFile(args[2], []byte("TEST ONLY download"), 0o600)

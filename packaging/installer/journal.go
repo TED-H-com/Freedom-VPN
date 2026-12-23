@@ -66,12 +66,16 @@ func (j *Journal) flush() error {
 func readInstallJournal(l Layout) (journalFile, error) {
 	var f journalFile
 	path := l.journalFile()
-	raw, err := os.ReadFile(path)
+	raw, err := readRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return f, nil
 	}
 	if err != nil {
-		return f, readRefusal(err, "cannot read the install journal %s", path)
+		why := fileWords(err)
+		if errors.Is(err, os.ErrInvalid) {
+			why = "it is not a regular file"
+		}
+		return f, errf(ExitFailed, "failed", "cannot read the install journal %s: %s. Restore the original regular file and retry the same command", path, why)
 	}
 	if json.Unmarshal(raw, &f) != nil || !f.validPhase() {
 		return f, errf(ExitFailed, "failed", "the install journal %s is damaged. Restore the last intact journal and rerun install before removing the node", path)
@@ -261,6 +265,13 @@ func (j *Journal) Rollback(ctx context.Context) error {
 			continue
 		}
 		r.Undone = true
+		// Persist a confirmed disable before deleting its unit file. After
+		// removal is-enabled may no longer have an answer.
+		if r.Action == "enable" {
+			if err := j.flush(); err != nil {
+				return stepRefusal(err, "cannot save unit rollback progress in %s, restore write access and retry install", j.path)
+			}
+		}
 	}
 	// Restart only when the prior tree, settings and unit state are intact.
 	// Persist progress before releasing the shared lock for the first start.
@@ -391,6 +402,15 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		if !slices.Contains(requiredUnits, rec.Data) {
 			return errf(ExitFailed, "failed", "unknown enabled unit. Restore the install journal before retrying")
 		}
+		// Legacy rollback saved progress only after removing the files.
+		// Require evidence this attempt created the unit and that it is
+		// gone. Never interpret an is-enabled error as "disabled".
+		path := filepath.Join(j.env.layout().SystemdDir, rec.Data)
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) && slices.ContainsFunc(j.file.Records[j.file.Commit:], func(r Record) bool {
+			return r.Action == "write" && r.Path == path && r.Prev == "absent"
+		}) {
+			return nil
+		}
 		services := j.env.services()
 		if err := services.Disable(ctx, rec.Data); err != nil {
 			return errf(ExitFailed, "failed", "cannot disable %s: %s. Restore systemd access and retry install", rec.Data, unitWords(err))
@@ -445,11 +465,25 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		}
 		return nil
 	case "package":
-		if rec.Data != "netbird" || !rec.Confirmed {
+		if rec.Data != "netbird" {
 			return errf(ExitFailed, "failed", "cannot confirm package ownership. Check package history and reconcile the install journal before retrying")
+		}
+		if !rec.Confirmed {
+			present, err := netbirdPackage(ctx, j.env)
+			if err != nil || !present {
+				return err
+			}
+			return errf(ExitFailed, "failed", "netbird is installed but ownership was not confirmed. Check APT history, run apt-get remove netbird only if this install added it, then retry install")
 		}
 		if err := j.env.run(ctx, "apt-get", "remove", "-y", rec.Data); err != nil {
 			return errf(ExitFailed, "failed", "cannot remove the package %s that this run installed: %s", plainValue(rec.Data), childWords("apt-get remove "+rec.Data, "apt-get", err))
+		}
+		present, err := netbirdPackage(ctx, j.env)
+		if err != nil {
+			return err
+		}
+		if present {
+			return errf(ExitFailed, "failed", "netbird is still installed. Check apt-get remove netbird and retry install")
 		}
 		return nil
 	default:
@@ -660,7 +694,7 @@ func restoreRefusal(err error, path, backup string) error {
 }
 
 // A recorded intent is not proof of creation. Persist confirmation only
-// once both creation and marking succeeded.
+// after verifying the created object or installed package.
 func (j *Journal) confirmCreation() error {
 	rec := &j.file.Records[len(j.file.Records)-1]
 	rec.Confirmed = true

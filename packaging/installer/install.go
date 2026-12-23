@@ -121,13 +121,6 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return nil, err
 		}
 	}
-	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
-		out, verr := env.output(ctx, "netbird", "version")
-		if verr != nil || !netbirdVersionOK(string(out)) {
-			return nil, errf(ExitDependency, "NETBIRD_VERSION", "%s; %s", netbirdVersionWords(path, out, verr), netbirdKeepWords)
-		}
-	}
-
 	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
 		return nil, err
@@ -150,12 +143,19 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if !trustedParents(l) {
 		return nil, errf(ExitFailed, "failed", "%s", errUnverifiedTree)
 	}
-	if err := recoverJournal(ctx, env, &lk); err != nil {
-		return nil, err
-	}
 	if err := requireNoReenrollment(l); err != nil {
 		return nil, err
 	}
+	if err := recoverJournal(ctx, env, &lk); err != nil {
+		return nil, err
+	}
+	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
+		out, verr := env.output(ctx, "netbird", "version")
+		if verr != nil || !netbirdVersionOK(string(out)) {
+			return nil, errf(ExitDependency, "NETBIRD_VERSION", "%s; %s", netbirdVersionWords(path, out, verr), netbirdKeepWords)
+		}
+	}
+
 	enrolled, err = enrollmentCommitted(ctx, l)
 	if err != nil {
 		return nil, err
@@ -424,11 +424,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := j.Finish(); err != nil {
 		return nil, errf(ExitFailed, "failed", "cannot record the finished install in the install journal %s: %s; the release is installed and its services were started", l.journalFile(), writeWords(err))
 	}
-	if err := clearActivation(activation); err != nil {
-		return nil, err
-	}
 	baseline, err := seedBaseline(ctx, env)
 	if err != nil {
+		return nil, err
+	}
+	if err := clearActivation(activation); err != nil {
 		return nil, err
 	}
 	node, _ := readNode(l)

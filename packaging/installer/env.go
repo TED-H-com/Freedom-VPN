@@ -72,11 +72,16 @@ const queryTimeout = 5 * time.Second
 
 func hostCommandContext(ctx context.Context, name string, args []string) (context.Context, context.CancelFunc) {
 	switch name {
-	case "ip", "nft", "journalctl":
+	case "ip", "nft", "journalctl", "dpkg-query":
 		return context.WithTimeout(ctx, queryTimeout)
 	case "systemctl":
 		if len(args) > 0 {
 			switch args[0] {
+			case "start":
+				// Also cover older units without a systemd start timeout.
+				if len(args) == 2 && args[1] == UnitNetbirdUp {
+					return context.WithTimeout(ctx, 120*time.Second)
+				}
 			case "stop", "disable", "enable", "daemon-reload":
 				return context.WithTimeout(ctx, replaceStopTimeout)
 			case "is-active", "is-enabled", "show":
@@ -115,7 +120,7 @@ func (e *Env) execute(ctx context.Context, capture bool, name string, args ...st
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = cleanEnv(os.Environ())
-	if cancel != nil {
+	if _, bounded := ctx.Deadline(); bounded {
 		// Bound waits on pipes inherited by a grandchild.
 		cmd.WaitDelay = time.Second
 	}

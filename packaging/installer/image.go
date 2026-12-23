@@ -274,12 +274,18 @@ func NetbirdUp(ctx context.Context, env *Env) error {
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	return env.run(ctx, "netbird", "up", "--daemon-addr", l.netbirdAddr(),
+	client, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	err = env.run(client, "netbird", "up", "--daemon-addr", l.netbirdAddr(),
 		"--setup-key-file", key,
 		"--management-url", cfg.ManagementURL,
 		"--interface-name", cfg.InterfaceName,
 		"--disable-dns", "--disable-ipv6", "--disable-firewall",
 		"--log-level", "warn", "--log-file", "console")
+	if client.Err() != nil {
+		return errf(ExitFailed, "failed", "NetBird did not connect within 60 seconds. Check the connection and retry systemctl start %s", UnitNetbirdUp)
+	}
+	return err
 }
 
 func fileExists(path string) bool {

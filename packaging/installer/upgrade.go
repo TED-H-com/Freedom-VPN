@@ -48,10 +48,10 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	}
 	defer operation.Release()
 	defer func() { _ = lk.Release() }()
-	if err := recoverJournal(ctx, env, &lk); err != nil {
+	if err := requireNoReenrollment(l); err != nil {
 		return nil, err
 	}
-	if err := requireNoReenrollment(l); err != nil {
+	if err := recoverJournal(ctx, env, &lk); err != nil {
 		return nil, err
 	}
 	cur, err := upgradeCurrent(ctx, env)

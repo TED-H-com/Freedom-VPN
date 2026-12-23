@@ -208,7 +208,7 @@ func Test6_2_ReenrollAndFirstBootSayWhichServicesDidNotStart(t *testing.T) {
 		useSystemd(t, env, unitFake{fail: "systemctl start " + UnitAgent, err: exitStatus(t, 1), result: "exit-code"})
 		_, err := Reenroll(context.Background(), env, token)
 		want := "failed: starting " + UnitAgent + failed + "; the node enrolled with its new identity, but " +
-			UnitNetbird + ", " + UnitNetbirdUp + " and " + UnitTimer + " were not started; journalctl -u " + UnitAgent + " says why " + UnitAgent + " did not start"
+			UnitNetbird + ", " + UnitNetbirdUp + " and " + UnitTimer + " were not started; journalctl -u " + UnitAgent + " says why " + UnitAgent + " did not start. " + wantReenrollmentRecovery
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}

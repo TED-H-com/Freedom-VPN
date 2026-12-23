@@ -36,6 +36,7 @@ func TestPKG01_StopAndQueryFailure(t *testing.T) {
 				next := env.Command
 				env.Services = systemdManager{env: env}
 				inactive := exitStatus(t, 3)
+				active := map[string]bool{}
 				env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 					if name == "systemctl" {
 						switch strings.Join(args, " ") {
@@ -53,7 +54,13 @@ func TestPKG01_StopAndQueryFailure(t *testing.T) {
 						case "show --property=LoadState --value " + UnitAgent:
 							return []byte("not-found\n"), nil
 						}
-						if args[0] == "is-active" {
+						switch args[0] {
+						case "start", "stop":
+							active[args[1]] = args[0] == "start"
+						case "is-active":
+							if active[args[1]] {
+								return []byte("active\n"), nil
+							}
 							return []byte("inactive\n"), inactive
 						}
 					}

@@ -43,6 +43,13 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 		}
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "%s; the installer uses %s to install netbird %s from pkgs.netbird.io", missingToolsWords(missing), them, NetBirdPin)
 	}
+	present, err := netbirdPackage(ctx, env)
+	if err != nil {
+		return false, err
+	}
+	if present {
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "dpkg lists netbird but the client is missing. Repair the existing netbird package before retrying install")
+	}
 	l := env.layout()
 	if err := j.MkdirAll(filepathDir(l.Keyring), 0o755); err != nil {
 		return false, err
@@ -86,8 +93,22 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 	if err := env.run(ctx, "apt-get", "update"); err != nil {
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot read the package lists after adding the NetBird repository in %s: %s", l.AptList, childWords("apt-get update", "apt-get", err))
 	}
+	if err := j.Note("package", "netbird", "netbird", "install "+NetBirdPin+" from pkgs.netbird.io"); err != nil {
+		return false, err
+	}
 	if err := env.run(ctx, "apt-get", "install", "-y", "--no-install-recommends", "netbird="+NetBirdPin); err != nil {
 		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "cannot install netbird %s: %s", NetBirdPin, childWords("apt-get install netbird="+NetBirdPin, "apt-get", err))
+	}
+	// Confirm the change independently of the binary that APT installed.
+	present, err = netbirdPackage(ctx, env)
+	if err != nil {
+		return false, err
+	}
+	if !present {
+		return false, errf(ExitDependency, "DEPENDENCY_UNAVAILABLE", "APT finished without installing netbird. Check the package lists and retry install")
+	}
+	if err := j.confirmCreation(); err != nil {
+		return false, err
 	}
 	out, err := env.output(ctx, "netbird", "version")
 	if err != nil || !netbirdVersionOK(string(out)) {
@@ -96,9 +117,6 @@ func ensureNetbird(ctx context.Context, env *Env, j *Journal) (bool, error) {
 			path = ""
 		}
 		return false, errf(ExitDependency, "NETBIRD_VERSION", "after installing netbird %s from pkgs.netbird.io, %s", NetBirdPin, netbirdVersionWords(path, out, err))
-	}
-	if err := j.record(Record{Action: "package", Path: "netbird", Data: "netbird", Confirmed: true, Note: "installed " + NetBirdPin + " from pkgs.netbird.io"}); err != nil {
-		return false, errf(ExitFailed, "failed", "netbird was installed but its ownership could not be recorded. Check the package and the install journal before retrying")
 	}
 	return true, nil
 }
@@ -138,4 +156,42 @@ func netbirdVersionOK(out string) bool {
 		}
 	}
 	return false
+}
+
+// A failed single-package lookup cannot establish absence. Require a
+// successful inventory containing dpkg itself. Residual configuration is
+// the normal state after apt-get remove. Partial installs need inspection.
+func netbirdPackage(ctx context.Context, env *Env) (bool, error) {
+	refused := errf(ExitFailed, "failed", "cannot confirm the netbird package state. Check dpkg --audit, repair the package database and retry install")
+	out, err := env.output(ctx, "dpkg-query", "-W", `${Package}\t${db:Status-Status}\n`)
+	if err != nil {
+		return false, refused
+	}
+	var valid, found, present bool
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(out), "\n"), "\n") {
+		name, state, ok := strings.Cut(line, "\t")
+		if !ok || name == "" || state == "" {
+			return false, refused
+		}
+		switch name {
+		case "dpkg":
+			valid = state == "installed"
+		case "netbird":
+			if found {
+				return false, refused
+			}
+			found = true
+			switch state {
+			case "installed":
+				present = true
+			case "not-installed", "config-files":
+			default:
+				return false, refused
+			}
+		}
+	}
+	if !valid {
+		return false, refused
+	}
+	return present, nil
 }

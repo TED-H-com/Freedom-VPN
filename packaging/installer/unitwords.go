@@ -48,10 +48,16 @@ func unitWords(err error) string {
 }
 
 // resultWords says in words what systemd's Result property records for a
-// unit that did not start. An empty or successful result says nothing.
+// unit that did not start. The bounded NetBird start can time out while
+// systemd still reports success, so report that observation too.
 func resultWords(unit, result string) string {
 	switch result {
-	case "", "success":
+	case "":
+		return ""
+	case "success":
+		if unit == UnitNetbirdUp {
+			return "Result=success at the time of the check"
+		}
 		return ""
 	case "exit-code":
 		return "the unit's program exited with an error"

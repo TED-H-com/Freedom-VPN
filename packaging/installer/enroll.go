@@ -1,12 +1,15 @@
 package installer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
@@ -57,7 +60,18 @@ func enrollAgent(ctx context.Context, env *Env, l Layout, tokenFile, enrollURL s
 			config = copyPath
 		}
 	}
-	if err := env.run(ctx, l.agentBin(), "enroll", "-config", config, "-token-file", tokenFile); err != nil {
+	var diagnostic bytes.Buffer
+	child := *env
+	child.Stderr = io.MultiWriter(env.stderr(), &diagnostic)
+	out, err := child.execute(ctx, false, l.agentBin(), "enroll", "-config", config, "-token-file", tokenFile)
+	if err != nil {
+		// Command stand-ins return combined output. A real agent writes to stderr.
+		if env.Command != nil {
+			diagnostic.Write(out)
+		}
+		if enrollmentRejected(diagnostic.String(), err) {
+			return errors.Join(err, errEnrollmentRejected)
+		}
 		// The agent emits its own redacted diagnostics. Never echo arbitrary
 		// command output or a response body through the installer refusal.
 		var exit *exec.ExitError
@@ -135,4 +149,39 @@ func recordEnrollURL(l Layout, enrollURL string) error {
 		return stepRefusal(err, "cannot write the first-boot settings %s", l.firstbootFile())
 	}
 	return nil
+}
+
+var errEnrollmentRejected = errors.New("enrollment rejected")
+
+// The agent CLI has one failure exit for both refusal and transport loss.
+// Only explicit refusals and endpoint mismatches are conclusive. The agent
+// reports just the last attempt, so even a dial failure can follow a lost reply.
+func enrollmentRejected(output string, err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		return false
+	}
+	// Startup diagnostics, including the test-mode notice, can precede the
+	// agent's terminal enrollment result.
+	reason, ok := strings.CutPrefix(lastLine(output), "fvpn-agent: enrollment failed: ")
+	if !ok || strings.ContainsAny(reason, "\r\n") || strings.HasPrefix(reason, "control refused the enrollment (HTTP 408") {
+		return false
+	}
+	for _, prefix := range []string{
+		"control_url does not lead to control's enrollment route (HTTP 404",
+		"control_url does not lead to control's enrollment route (HTTP 405",
+		"control refused the enrollment (HTTP 4",
+		"control does not know this enrollment code;",
+		"this enrollment code has expired;", "this enrollment code was revoked;",
+		"this enrollment code was already used by another install;",
+		"the node this enrollment code installed has since been revoked or retired,",
+		"this node already has an active install;",
+		"control_url leads to control's agent listener,", "control's TLS certificate ",
+		"control_url's address answers without TLS;",
+	} {
+		if strings.HasPrefix(reason, prefix) {
+			return true
+		}
+	}
+	return false
 }
