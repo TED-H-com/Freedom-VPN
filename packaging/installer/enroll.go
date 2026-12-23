@@ -76,6 +76,9 @@ func readFirstboot(l Layout) (firstbootConfig, error) {
 		return cfg, errf(ExitFailed, "failed", "the first-boot settings %s are not valid JSON", l.firstbootFile())
 	}
 	if got.TokenFile != "" {
+		if !filepath.IsAbs(got.TokenFile) {
+			return cfg, errf(ExitFailed, "failed", "set token_file in %s to an absolute path. Locate any previously staged token and move it outside the image before retrying image-prepare", l.firstbootFile())
+		}
 		cfg.TokenFile = got.TokenFile
 	}
 	if got.EnrollURL != "" {

@@ -20,15 +20,21 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 		return nil, err
 	}
 	l := env.layout()
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		if errors.Is(err, errBusy) {
-			return nil, lockRefusal(l, err)
-		}
-		lk = nil
+		return nil, err
 	}
-	if lk != nil {
-		defer lk.Release()
+	defer operation.Release()
+	defer lk.Release()
+	journal, err := readInstallJournal(l)
+	if err != nil {
+		return nil, err
+	}
+	if journal.Phase == "open" {
+		return nil, errf(ExitFailed, "failed", "the install journal %s is still open. Rerun the interrupted install to reconcile its changes before retrying remove", l.journalFile())
+	}
+	if _, err := loadOwned(l); err != nil {
+		return nil, err
 	}
 	// A unit that is still running after its stop keeps using the network
 	// objects, identity and state that come after it, so remove stops there.
@@ -63,13 +69,10 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	}
 	msg := "removed: units and owned network objects; identity, usage store and update journal kept"
 	if purge {
-		if lk != nil {
-			_ = lk.Release()
-			lk = nil
-		}
+		_ = lk.Release()
 		for _, p := range []string{
 			l.IdentityDir, l.RetiredDir, l.StateDir, l.UpdateJournal,
-			l.StagingDir, l.InstallDir, l.OptDir, l.EtcDir, l.LockPath,
+			l.StagingDir, l.OptDir, l.EtcDir, l.InstallDir, l.LockPath,
 		} {
 			if err := os.RemoveAll(p); err != nil && !os.IsNotExist(err) {
 				return nil, errf(ExitFailed, "failed", "purge could not delete %s: %s; purge stopped at this path and left the ones after it, so run fvpn-node-install remove --purge again once that is fixed", p, removeWords(err))

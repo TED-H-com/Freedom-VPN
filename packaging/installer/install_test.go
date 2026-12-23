@@ -444,6 +444,11 @@ func installerTestNow() time.Time {
 
 func baseEnv(t *testing.T, root string) *Env {
 	t.Helper()
+	return baseEnvWithNetwork(t, root, newRemovalNetwork())
+}
+
+func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env {
+	t.Helper()
 	l := DefaultLayout().WithRoot(root)
 	if err := os.MkdirAll(filepath.Dir(l.OSRelease), 0o755); err != nil {
 		t.Fatal(err)
@@ -520,11 +525,8 @@ func baseEnv(t *testing.T, root string) *Env {
 				return nil, errors.New("no such table")
 			}
 		case "ip":
-			if len(args) >= 2 && args[0] == "link" && args[1] == "show" {
-				return nil, errors.New("no such link")
-			}
-			if len(args) >= 1 && args[0] == "netns" && len(args) > 1 && args[1] == "list" {
-				return []byte(""), nil
+			if !(len(args) >= 3 && args[0] == "link" && strings.HasPrefix(args[2], "fvw") && len(args[2]) == 15) {
+				return network.command(t, l, args)
 			}
 		case "netbird":
 			if len(args) > 0 && args[0] == "version" {

@@ -50,6 +50,10 @@ func TestPKG01_RepairOwnedForwardingFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := enableForwarding(j, l); err == nil || readTrim(t, l.sysctlFile()) != "net.ipv4.ip_forward = 0" {
+		t.Fatal("repair overwrote a changed drop-in")
+	}
+	mustRemove(t, l.sysctlFile())
 	if err := enableForwarding(j, l); err != nil || !forwardingOn(l) {
 		t.Fatalf("owned file not repaired: %v", err)
 	}

@@ -69,10 +69,11 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 	if err := reenrollReach(ctx, env, l, target, from); err != nil {
 		return nil, err
 	}
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		return nil, lockRefusal(l, err)
+		return nil, err
 	}
+	defer operation.Release()
 	released := false
 	release := func() {
 		if !released && lk != nil {
@@ -91,6 +92,9 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (*Re
 		if unitRunning(state) {
 			return nil, reenrollStillRunning(unit, state, stopErr, stopOrder[:i], stopOrder[i+1:])
 		}
+	}
+	if err := requireUnitFiles(l); err != nil {
+		return nil, err
 	}
 	stamp := env.now().UTC().Format("20060102T150405Z")
 	dest := filepath.Join(l.RetiredDir, stamp)

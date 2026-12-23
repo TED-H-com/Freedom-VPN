@@ -1,7 +1,6 @@
 package installer
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -22,62 +21,70 @@ func readOwned(l Layout) ownedState {
 // Simulate names being reused independently of the installer's ownership file.
 type removalNetwork struct {
 	links   map[string]string
+	index   int
 	netns   bool
 	loAlias string
 	fail    string
 	ignore  string
 }
 
+func networkStandIn(t *testing.T) (*Env, *removalNetwork) {
+	t.Helper()
+	net := newRemovalNetwork()
+	return baseEnvWithNetwork(t, t.TempDir(), net), net
+}
+
+func newRemovalNetwork() *removalNetwork {
+	return &removalNetwork{links: map[string]string{}, index: 2}
+}
+
+func (net *removalNetwork) command(t *testing.T, l Layout, args []string) ([]byte, error) {
+	line := strings.Join(args, " ")
+	switch line {
+	case net.fail:
+		return nil, errors.New("TEST ONLY network command failed")
+	case net.ignore:
+		return nil, nil
+	case "netns list":
+		if net.netns {
+			return []byte("fvpn (id: 0)\n"), nil
+		}
+	case "netns add fvpn":
+		net.netns = true
+		path := filepath.Join(filepath.Dir(l.RunDir), "netns", "fvpn")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		mustWrite(t, path, "TEST ONLY namespace")
+	case "netns delete fvpn":
+		net.netns = false
+		net.loAlias = ""
+	case "-n fvpn link set dev lo alias " + ownerComment:
+		net.loAlias = ownerComment
+	case "-n fvpn -j -d link show dev lo":
+		return fmt.Appendf(nil, `[{"ifindex":1,"ifname":"lo","ifalias":%q}]`, net.loAlias), nil
+	case "link add fvmb0 alias " + ownerComment + " type dummy", "link add fvup0 alias " + ownerComment + " type dummy":
+		net.links[args[2]] = ownerComment
+	case "-o link show type dummy", "-o link show":
+		var out []byte
+		for link := range net.links {
+			out = fmt.Appendf(out, "2: %s: <BROADCAST> mtu 1500\n", link)
+		}
+		return out, nil
+	case "-j -d link show dev fvmb0", "-j -d link show dev fvup0":
+		link := args[5]
+		return fmt.Appendf(nil, `[{"ifindex":%d,"ifname":%q,"ifalias":%q,"linkinfo":{"info_kind":"dummy"}}]`, net.index, link, net.links[link]), nil
+	case "link delete fvmb0", "link delete fvup0":
+		delete(net.links, args[2])
+	default:
+		t.Fatalf("unexpected ip command: %s", line)
+	}
+	return nil, nil
+}
+
 func removalFixture(t *testing.T) (*Env, *removalNetwork) {
 	t.Helper()
-	dir := t.TempDir()
-	env := baseEnv(t, dir)
-	net := &removalNetwork{links: map[string]string{}}
-	next := env.Command
-	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if name != "ip" || strings.Contains(strings.Join(args, " "), "fvwprobe") {
-			return next(ctx, name, args...)
-		}
-		line := strings.Join(args, " ")
-		switch line {
-		case net.fail:
-			return nil, errors.New("TEST ONLY network command failed")
-		case net.ignore:
-			return nil, nil
-		case "netns list":
-			if net.netns {
-				return []byte("fvpn (id: 0)\n"), nil
-			}
-		case "netns add fvpn":
-			net.netns = true
-		case "netns delete fvpn":
-			net.netns = false
-		case "-n fvpn link set dev lo alias " + ownerComment:
-			net.loAlias = ownerComment
-		case "-n fvpn -j -d link show dev lo":
-			return fmt.Appendf(nil, `[{"ifname":"lo","ifalias":%q}]`, net.loAlias), nil
-		case "link show fvmb0", "link show fvup0":
-			return nil, errors.New("TEST ONLY no link yet")
-		case "link add fvmb0 type dummy", "link add fvup0 type dummy":
-			net.links[args[2]] = ""
-		case "link set dev fvmb0 alias " + ownerComment, "link set dev fvup0 alias " + ownerComment:
-			net.links[args[3]] = args[5]
-		case "-o link show type dummy":
-			var out []byte
-			for link := range net.links {
-				out = fmt.Appendf(out, "2: %s: <BROADCAST> mtu 1500\n", link)
-			}
-			return out, nil
-		case "-j -d link show dev fvmb0", "-j -d link show dev fvup0":
-			link := args[5]
-			return fmt.Appendf(nil, `[{"ifname":%q,"ifalias":%q,"linkinfo":{"info_kind":"dummy"}}]`, link, net.links[link]), nil
-		case "link delete fvmb0", "link delete fvup0":
-			delete(net.links, args[2])
-		default:
-			t.Fatalf("unexpected ip command: %s", line)
-		}
-		return nil, nil
-	}
+	env, net := networkStandIn(t)
 	l := env.Layout
 	j, err := openJournal(env)
 	if err != nil {

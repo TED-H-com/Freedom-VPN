@@ -32,14 +32,14 @@ func forwardingDropIn(l Layout) (present, matches bool, err error) {
 		return false, false, err
 	}
 	if !info.Mode().IsRegular() {
-		return false, false, errf(ExitFailed, "failed", "the forwarding file %s is not a regular file", path)
+		return false, false, errf(ExitFailed, "failed", "the forwarding file %s is not a regular file. Review it and move it aside before retrying", path)
 	}
 	conf, err := os.ReadFile(path)
 	return true, string(conf) == forwardingConf, err
 }
 
 // Check before enrollment and again before writing. An existing matching
-// file needs no write, even to its mode. Only repair drift on our own file.
+// file needs no write, even to its mode. A historical claim cannot identify a replacement.
 func needForwardingWrite(l Layout) (bool, error) {
 	present, matches, err := forwardingDropIn(l)
 	if errors.Is(err, syscall.ENOTDIR) {
@@ -51,14 +51,32 @@ func needForwardingWrite(l Layout) (bool, error) {
 	if !present || matches {
 		return !present, nil
 	}
-	st, err := loadOwned(l)
+	return false, errf(ExitFailed, "failed", "the forwarding file %s differs from the installer settings. Review it and move it aside before retrying install", l.sysctlFile())
+}
+
+// Publish without replacing a file that appeared after the last inspection.
+func createForwardingFile(j *Journal, l Layout) error {
+	path := l.sysctlFile()
+	dir, err := os.MkdirTemp(l.SysctlDir, ".fvpn-*")
 	if err != nil {
-		return false, err
+		return stepRefusal(err, "cannot stage %s, check the forwarding directory and retry", path)
 	}
-	if !st.CreatedSysctlFile {
-		return false, errf(ExitFailed, "failed", "the installer did not create the forwarding file %s; move it aside before installing so its settings are kept", l.sysctlFile())
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "forwarding")
+	if err := fsutil.WriteFileAtomic(tmp, []byte(forwardingConf), 0o644); err != nil {
+		return stepRefusal(err, "cannot stage %s, check the forwarding directory and retry", path)
 	}
-	return true, nil
+	if err := j.record(Record{Action: "write", Path: path, Prev: "absent", Mode: "0644"}); err != nil {
+		return err
+	}
+	if err := os.Link(tmp, path); err != nil {
+		j.file.Records[len(j.file.Records)-1].Undone = true
+		return stepRefusal(err, "cannot create %s, check the forwarding settings before retrying", path)
+	}
+	if err := fsutil.SyncDir(l.SysctlDir); err != nil {
+		return stepRefusal(err, "cannot save %s, check the forwarding directory and retry", path)
+	}
+	return nil
 }
 
 // enableForwarding turns on IPv4 forwarding, which the installer enables
@@ -75,7 +93,7 @@ func enableForwarding(j *Journal, l Layout) error {
 		if err := os.MkdirAll(l.SysctlDir, 0o755); err != nil {
 			return stepRefusal(err, "cannot create the directory %s for the setting that keeps IPv4 forwarding on", l.SysctlDir)
 		}
-		if err := j.WriteFile(l.sysctlFile(), []byte(forwardingConf), 0o644); err != nil {
+		if err := createForwardingFile(j, l); err != nil {
 			return err
 		}
 	}
@@ -146,26 +164,50 @@ func removeForwarding(l Layout, st ownedState) error {
 			return err
 		}
 	}
-	if st.EnabledIPForward {
-		cur, err := os.ReadFile(l.ProcIPForward)
-		if err != nil {
-			return readRefusal(err, "cannot read the IPv4 forwarding control %s", l.ProcIPForward)
+	if !st.EnabledIPForward {
+		return nil
+	}
+	return st.restoreForwarding(l, func(state ownedState) error { return state.saveRemaining(l) })
+}
+
+func (st ownedState) restoreForwarding(l Layout, save func(ownedState) error) error {
+	if err := restoreIPForward(l, st.ForwardingCleanupPending, func() error {
+		st.ForwardingCleanupPending = true
+		return save(st)
+	}); err != nil {
+		return err
+	}
+	st.EnabledIPForward = false
+	st.ForwardingCleanupPending = false
+	return save(st)
+}
+
+// Once a write may have happened, a live 1 could belong to another
+// workload. Both rollback and removal must persist intent before writing.
+func restoreIPForward(l Layout, pending bool, begin func() error) error {
+	cur, err := os.ReadFile(l.ProcIPForward)
+	if err != nil {
+		return readRefusal(err, "restore read access to the IPv4 forwarding control %s and retry", l.ProcIPForward)
+	}
+	switch strings.TrimSpace(string(cur)) {
+	case "0":
+		return nil
+	case "1":
+		if pending {
+			return errf(ExitFailed, "failed", "IPv4 forwarding is on after interrupted cleanup. Check which workloads need it, restore 0 only when safe and retry")
 		}
-		switch strings.TrimSpace(string(cur)) {
-		case "0":
-		case "1":
-			if err := os.WriteFile(l.ProcIPForward, []byte("0\n"), 0o644); err != nil {
-				return stepRefusal(err, "cannot turn IPv4 forwarding back off in %s", l.ProcIPForward)
-			}
-			cur, err := os.ReadFile(l.ProcIPForward)
-			if err != nil || strings.TrimSpace(string(cur)) != "0" {
-				return errf(ExitFailed, "failed", "cannot confirm that IPv4 forwarding is off in %s", l.ProcIPForward)
-			}
-		default:
-			return errf(ExitFailed, "failed", "the IPv4 forwarding control %s holds neither 0 nor 1", l.ProcIPForward)
-		}
-		st.EnabledIPForward = false
-		return st.saveRemaining(l)
+	default:
+		return errf(ExitFailed, "failed", "the IPv4 forwarding control %s holds neither 0 nor 1. Check its value before retrying", l.ProcIPForward)
+	}
+	if err := begin(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(l.ProcIPForward, []byte("0\n"), 0o644); err != nil {
+		return stepRefusal(err, "cannot turn off IPv4 forwarding in %s, check the running value before retrying", l.ProcIPForward)
+	}
+	cur, err = os.ReadFile(l.ProcIPForward)
+	if err != nil || strings.TrimSpace(string(cur)) != "0" {
+		return errf(ExitFailed, "failed", "cannot confirm that IPv4 forwarding is off in %s. Check the running value before retrying", l.ProcIPForward)
 	}
 	return nil
 }

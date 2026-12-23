@@ -88,7 +88,9 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 			return rep.currentProblem + " " + status + " says which release the updater switched to."
 		}
 		return l.CurrentLink + " does not lead to release " + rep.ReleaseID + ". A check while an update runs can see this for a moment, so check again once the update has finished; " + status + " says which release the updater switched to."
-	case strings.HasPrefix(d, "unit "+UnitUpdater+" "):
+	case d == "unit "+UnitUpdater+" unknown":
+		return "Check could not confirm the updater service state. Check systemd with `systemctl status " + UnitUpdater + "` and rerun check."
+	case d == "unit "+UnitUpdater+" failed":
 		return "The updater's last run failed. " + status + " names the stage and the error."
 	case strings.HasPrefix(d, "unit "):
 		name, state, _ := strings.Cut(strings.TrimPrefix(d, "unit "), " ")
@@ -242,7 +244,7 @@ func forwardingWords(l Layout) string {
 	case err != nil:
 		said = append(said, "Check could not read "+l.sysctlFile()+": "+fileWords(err)+", so it cannot tell whether IPv4 forwarding stays on after a reboot.")
 	case string(conf) != forwardingConf:
-		said = append(said, l.sysctlFile()+" differs from the file install wrote, so IPv4 forwarding may be off after a reboot.")
+		said = append(said, l.sysctlFile()+" differs from the file install wrote, so IPv4 forwarding may be off after a reboot. Review the changed file and move it aside before retrying install.")
 	}
 	return strings.Join(said, " ")
 }

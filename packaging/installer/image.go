@@ -29,13 +29,13 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	}
 	// Check before writing even the lock metadata, then check again under
 	// the shared lock so reenroll cannot retire another key during cleanup.
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		return nil, lockRefusal(l, err)
+		return nil, err
 	}
+	defer operation.Release()
 	defer lk.Release()
-	recorded, err := imagePreflight(l, force)
-	if err != nil {
+	if _, err := imagePreflight(l, force); err != nil {
 		return nil, err
 	}
 	// A unit that is still running after its stop could write a key, state
@@ -49,6 +49,14 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 		if unitRunning(state) {
 			return nil, imageStillRunning(unit, state, stopErr, stopOrder[i+1:])
 		}
+	}
+	if err := requireUnitFiles(l); err != nil {
+		return nil, err
+	}
+	// A final atomic write can be interrupted by the stop itself.
+	recorded, err := imagePreflight(l, force)
+	if err != nil {
+		return nil, err
 	}
 	// A file that stays behind would be cloned with the disk, so each
 	// deletion that fails stops image-prepare and names the file.
@@ -127,6 +135,17 @@ func imagePreflight(l Layout, force bool) (firstbootConfig, error) {
 	if len(entries) != 0 {
 		return cfg, imageRefusal("remove the retired identities in %s or move them outside the image first", l.RetiredDir)
 	}
+	entries, err = os.ReadDir(l.IdentityDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return cfg, imageRefusal("cannot inspect %s for temporary identity files, restore access and retry", l.IdentityDir)
+	}
+	for _, entry := range entries {
+		for _, name := range identityNames {
+			if strings.HasPrefix(entry.Name(), "."+name+".tmp-") {
+				return cfg, imageRefusal("an interrupted identity write remains in %s. Move the temporary identity files outside the image before retrying", l.IdentityDir)
+			}
+		}
+	}
 	if !force && (identityPresent(l) || fileExists(filepath.Join(l.IdentityDir, "key.pem"))) {
 		return cfg, errf(ExitFailed, "identity_present", "refusing to strip an enrolled identity without --i-am-building-an-image")
 	}
@@ -140,10 +159,11 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 		env = &Env{}
 	}
 	l := env.layout()
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		return nil, lockRefusal(l, err)
+		return nil, err
 	}
+	defer operation.Release()
 	defer lk.Release()
 	activation := filepath.Join(l.VarDir, "firstboot.pending")
 	pending, err := activationPending(activation)

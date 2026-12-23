@@ -180,3 +180,15 @@ func extractRelease(artifact, dest, arch string, v Verified, l Layout) error {
 	}
 	return nil
 }
+
+// A successful stop, including for an absent unit, says nothing about
+// whether the next identity can be started. Check before retiring the old one.
+func requireUnitFiles(l Layout) error {
+	for _, unit := range requiredUnits {
+		info, err := os.Lstat(filepath.Join(l.SystemdDir, unit))
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return errf(ExitFailed, "failed", "required unit %s is missing or unavailable. Restore the unit files from the verified release, reload systemd and retry before changing the identity", unit)
+		}
+	}
+	return nil
+}

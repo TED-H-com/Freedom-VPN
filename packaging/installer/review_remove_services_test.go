@@ -16,6 +16,10 @@ func TestPKG01_StopAndQueryFailure(t *testing.T) {
 				env, token := installed(t)
 				l := env.Layout
 				unitPath := filepath.Join(l.SystemdDir, UnitAgent)
+				unit, err := os.ReadFile(unitPath)
+				if err != nil {
+					t.Fatal(err)
+				}
 				if file == "deleted" {
 					if err := os.Remove(unitPath); err != nil {
 						t.Fatal(err)
@@ -41,7 +45,9 @@ func TestPKG01_StopAndQueryFailure(t *testing.T) {
 							}
 						case "disable " + UnitAgent:
 							disabled = true
-							if file == "deleted" {
+							fallthrough
+						case "start " + UnitAgent, "enable " + UnitAgent:
+							if !fileExists(unitPath) {
 								return nil, errors.New("TEST ONLY missing unit")
 							}
 						case "show --property=LoadState --value " + UnitAgent:
@@ -73,6 +79,14 @@ func TestPKG01_StopAndQueryFailure(t *testing.T) {
 					t.Fatal("continued cleanup after an unconfirmed stop")
 				}
 				failing = false
+				if file == "deleted" && op != "remove" {
+					if err := run(); err == nil || !strings.Contains(err.Error(), UnitAgent) || hashFile(t, key) != before || !fileExists(usage) || !fileExists(token) || fileExists(l.RetiredDir) {
+						t.Fatalf("missing agent unit did not prevent destructive changes: %v", err)
+					}
+					if err := os.WriteFile(unitPath, unit, 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if err := run(); err != nil {
 					t.Fatalf("retry: %v", err)
 				}

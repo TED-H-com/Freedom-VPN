@@ -119,10 +119,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		}
 	}
 
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		return nil, lockRefusal(l, err)
+		return nil, err
 	}
+	defer operation.Release()
 	released := false
 	release := func() {
 		if !released {
@@ -134,6 +135,13 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 
 	if err := prepareJournal(env); err != nil {
 		return nil, err
+	}
+	ownership, err := readOwnership(l, true)
+	if err != nil {
+		return nil, err
+	}
+	if ownership.ForwardingCleanupPending {
+		return nil, errf(ExitFailed, "failed", "IPv4 forwarding cleanup is unfinished. Reconcile the running setting and finish remove before retrying install")
 	}
 	cur, has, journaled, err := installCurrent(ctx, l)
 	if err != nil {
@@ -199,6 +207,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	enrollmentStarted := false
 	fail := func(e error) (*Result, error) {
 		return nil, installFailure(e, j.Rollback(ctx), l, enrollmentStarted)
+	}
+	// Rollback cannot restore prior unit enablement. Refuse an existing
+	// conflict before touching services, then recheck at the actual write.
+	if _, err := needForwardingWrite(l); err != nil {
+		return fail(err)
 	}
 	if err := makeDirs(j, l); err != nil {
 		return fail(err)

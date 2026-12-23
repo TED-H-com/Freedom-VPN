@@ -14,11 +14,12 @@ import (
 // Result systemd records for the unit and the unit's journal. With noRead
 // the result and the journal cannot be read.
 type unitFake struct {
-	fail   string
-	err    error
-	result string
-	log    string
-	noRead bool
+	fail     string
+	err      error
+	result   string
+	log      string
+	noRead   bool
+	noActive bool
 }
 
 // useSystemd makes env control units through systemctl, as on a real host,
@@ -33,6 +34,9 @@ func useSystemd(t *testing.T, env *Env, f unitFake) {
 		case line == f.fail:
 			return nil, f.err
 		case strings.HasPrefix(line, "systemctl is-active "):
+			if f.noActive {
+				return nil, nil
+			}
 			// The stop succeeded. A blank response cannot confirm that.
 			return []byte("inactive\n"), nil
 		case strings.HasPrefix(line, "systemctl show ") || strings.HasPrefix(line, "journalctl "):
@@ -166,7 +170,7 @@ func Test6_3_InstallSaysWhatSystemdDidWithTheUnits(t *testing.T) {
 	t.Run("a unit whose program exits with an error", func(t *testing.T) {
 		dir := t.TempDir()
 		env := baseEnv(t, dir)
-		useSystemd(t, env, unitFake{fail: "systemctl start " + UnitAgent, err: exitStatus(t, 1), result: "exit-code",
+		useSystemd(t, env, unitFake{fail: "systemctl start " + UnitAgent, err: exitStatus(t, 1), result: "exit-code", noActive: true,
 			log: "fvpn-agent: cannot read /etc/vpn-node/agent.json: TEST ONLY reason\n"})
 		fx := mustRelease(t, dir, "019a0000-0000-7000-8000-0000000000c1", "1")
 		_, err := Install(context.Background(), env, mustReq(t, dir, fx))

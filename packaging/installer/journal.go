@@ -34,16 +34,18 @@ type journalFile struct {
 
 // Record is one intended host change and the previous value.
 type Record struct {
-	Action   string `json:"action"`
-	Path     string `json:"path"`
-	Prev     string `json:"prev,omitempty"`
-	PrevMode string `json:"prev_mode,omitempty"`
-	Mode     string `json:"mode,omitempty"`
-	Backup   string `json:"backup,omitempty"`
-	Data     string `json:"data,omitempty"`
-	Sticky   bool   `json:"sticky,omitempty"`
-	Undone   bool   `json:"undone,omitempty"`
-	Note     string `json:"note,omitempty"`
+	ForwardingCleanupPending bool   `json:"forwarding_cleanup_pending,omitempty"`
+	Action                   string `json:"action"`
+	Path                     string `json:"path"`
+	Prev                     string `json:"prev,omitempty"`
+	PrevMode                 string `json:"prev_mode,omitempty"`
+	Mode                     string `json:"mode,omitempty"`
+	Backup                   string `json:"backup,omitempty"`
+	Data                     string `json:"data,omitempty"`
+	Sticky                   bool   `json:"sticky,omitempty"`
+	Confirmed                bool   `json:"confirmed,omitempty"`
+	Undone                   bool   `json:"undone,omitempty"`
+	Note                     string `json:"note,omitempty"`
 }
 
 func (j *Journal) flush() error {
@@ -55,22 +57,48 @@ func (j *Journal) flush() error {
 	return fsutil.WriteFileAtomic(j.path, raw, 0o600)
 }
 
+// Installation and removal must agree on which changes still need undo.
+func readInstallJournal(l Layout) (journalFile, error) {
+	var f journalFile
+	path := l.journalFile()
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		return f, readRefusal(err, "cannot read the install journal %s", path)
+	}
+	if json.Unmarshal(raw, &f) != nil || !f.validPhase() {
+		return f, errf(ExitFailed, "failed", "the install journal %s is damaged. Restore the last intact journal and rerun install before removing the node", path)
+	}
+	return f, nil
+}
+
+func (f journalFile) validPhase() bool {
+	if f.Commit < 0 || f.Commit > len(f.Records) {
+		return false
+	}
+	switch f.Phase {
+	case "open":
+		return !f.Undone
+	case "committed":
+		return !f.Undone && f.Commit == len(f.Records)
+	case "rolled_back":
+		return f.Undone
+	default:
+		return false
+	}
+}
+
 // prepareJournal rolls back an open attempt and rotates the file so the
 // next attempt starts clean. A committed or already-rolled-back file is
 // rotated and left as evidence.
 func prepareJournal(env *Env) error {
 	l := env.layout()
 	path := l.journalFile()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return readRefusal(err, "cannot read the install journal %s", path)
-	}
-	var f journalFile
-	if json.Unmarshal(raw, &f) != nil || f.Phase != "open" || f.Undone {
-		return nil
+	f, err := readInstallJournal(l)
+	if err != nil || f.Phase != "open" {
+		return err
 	}
 	j := &Journal{env: env, path: path, file: f}
 	if err := j.Rollback(context.Background()); err != nil {
@@ -181,7 +209,7 @@ func (j *Journal) Rollback(ctx context.Context) error {
 		if r.Undone {
 			continue
 		}
-		if err := j.undo(ctx, *r); err != nil {
+		if err := j.rollbackRecord(ctx, r); err != nil {
 			// Reverse order matters: do not stop the watchdog after a
 			// failed agent stop, or restore services before their files.
 			j.file.Phase = "open"
@@ -195,6 +223,22 @@ func (j *Journal) Rollback(ctx context.Context) error {
 	j.file.Undone = true
 	j.file.Phase = "rolled_back"
 	return j.flush()
+}
+
+func (j *Journal) rollbackRecord(ctx context.Context, rec *Record) error {
+	if rec.Action != "sysctl" {
+		return j.undo(ctx, *rec)
+	}
+	if rec.Path != j.env.layout().ProcIPForward || rec.Prev != "0" {
+		return errf(ExitFailed, "failed", "rollback refused to change %s: it is not the IPv4 forwarding setting %s that install turns on", rec.Path, j.env.layout().ProcIPForward)
+	}
+	return restoreIPForward(j.env.layout(), rec.ForwardingCleanupPending, func() error {
+		rec.ForwardingCleanupPending = true
+		if err := j.flush(); err != nil {
+			return stepRefusal(err, "cannot record forwarding cleanup in %s, restore write access and retry", j.path)
+		}
+		return nil
+	})
 }
 
 func (j *Journal) undo(ctx context.Context, rec Record) error {
@@ -223,6 +267,15 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		}
 		return nil
 	case "write":
+		if l := j.env.layout(); rec.Path == l.sysctlFile() {
+			present, matches, err := forwardingDropIn(l)
+			if err != nil {
+				return readRefusal(err, "check the forwarding file %s before retrying rollback", rec.Path)
+			}
+			if present && !matches {
+				return nil
+			}
+		}
 		if !j.env.layout().owns(rec.Path) {
 			return outsideRefusal("remove or restore", rec.Path)
 		}
@@ -260,20 +313,17 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			return errf(ExitFailed, "failed", "rollback refused to delete the nft table %s: it is not the installer's marker table %s", plainValue(rec.Data), j.env.layout().markerTable())
 		}
 		return removeMarker(ctx, j.env)
-	case "netns":
-		_ = j.env.run(ctx, "ip", "netns", "delete", rec.Data)
-		return nil
-	case "sysctl":
-		if rec.Path != j.env.layout().ProcIPForward || rec.Prev != "0" {
-			return errf(ExitFailed, "failed", "rollback refused to change %s: it is not the IPv4 forwarding setting %s that install turns on", rec.Path, j.env.layout().ProcIPForward)
+	case "netns", "link":
+		if rec.Action == "netns" && rec.Data != j.env.layout().NetnsName || rec.Action == "link" && !ifNameRE.MatchString(rec.Data) {
+			return errf(ExitFailed, "failed", "invalid network object in the install journal. Restore the correct journal before retrying install")
 		}
-		if err := os.WriteFile(rec.Path, []byte(rec.Prev+"\n"), 0o644); err != nil {
-			return stepRefusal(err, "cannot turn IPv4 forwarding back off in %s", rec.Path)
+		if !rec.Confirmed {
+			if present, err := ipObjectPresent(ctx, j.env, rec.Action, rec.Data); err != nil || !present {
+				return err
+			}
+			return errf(ExitFailed, "failed", "creation of %s %s was not confirmed. Check its owner and move it aside before retrying install", rec.Action, rec.Data)
 		}
-		return nil
-	case "link":
-		_ = j.env.run(ctx, "ip", "link", "delete", rec.Data)
-		return nil
+		return removeIPObject(ctx, j.env, rec.Action, rec.Data)
 	case "start":
 		services := j.env.services()
 		if rec.Data == UnitWatchdog {
@@ -499,4 +549,15 @@ func restoreRefusal(err error, path, backup string) error {
 		return errf(ExitFailed, "failed", "cannot put back the earlier %s: its copy %s could not be read: %s", path, backup, fileWords(err))
 	}
 	return stepRefusal(err, "cannot put back the earlier %s from its copy %s", path, backup)
+}
+
+// A recorded intent is not proof of creation. Persist confirmation only
+// once both creation and marking succeeded.
+func (j *Journal) confirmCreation() error {
+	rec := &j.file.Records[len(j.file.Records)-1]
+	rec.Confirmed = true
+	if err := j.flush(); err != nil {
+		return stepRefusal(err, "cannot record creation of %s %s, check the journal before retrying install", rec.Action, rec.Data)
+	}
+	return nil
 }

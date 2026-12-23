@@ -207,11 +207,20 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 				rep.Drifts = append(rep.Drifts, "unit "+unit+" "+state)
 			}
 		}
-		up, _ := env.services().Active(ctx, UnitUpdater)
-		rep.Units[UnitUpdater] = up
-		if up == "failed" {
-			rep.Drifts = append(rep.Drifts, "unit "+UnitUpdater+" failed")
+		up, queryErr := env.services().Active(ctx, UnitUpdater)
+		if queryErr != nil {
+			up = "unknown"
 		}
+		switch up {
+		case "inactive", "active", "activating", "deactivating", "reloading", "refreshing":
+		// The updater is a oneshot, normally inactive between timer fires.
+		case "failed":
+			rep.Drifts = append(rep.Drifts, "unit "+UnitUpdater+" failed")
+		default:
+			up = "unknown"
+			rep.Drifts = append(rep.Drifts, "unit "+UnitUpdater+" unknown")
+		}
+		rep.Units[UnitUpdater] = up
 		if !identityPresent(l) {
 			rep.Drifts = append(rep.Drifts, "identity")
 			rep.identityProblem = identityWords(l)

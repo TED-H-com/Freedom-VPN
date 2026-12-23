@@ -89,7 +89,7 @@ func TestPKG01_CheckSaysWhichPartOfIPv4ForwardingIsOff(t *testing.T) {
 		{"the drop-in was changed", func(t *testing.T, l Layout) {
 			writeHostFile(t, l.sysctlFile(), "net.ipv4.ip_forward = 0\n")
 		}, func(l Layout) string {
-			return l.sysctlFile() + " differs from the file install wrote, so IPv4 forwarding may be off after a reboot."
+			return l.sysctlFile() + " differs from the file install wrote, so IPv4 forwarding may be off after a reboot. Review the changed file and move it aside before retrying install."
 		}},
 		{"the drop-in cannot be read", func(t *testing.T, l Layout) {
 			if err := os.Remove(l.sysctlFile()); err != nil {

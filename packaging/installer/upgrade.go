@@ -51,10 +51,11 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 		return nil, err
 	}
 	l := env.layout()
-	lk, err := tryLock(ctx, l)
+	operation, lk, err := lockInstaller(ctx, l)
 	if err != nil {
-		return nil, lockRefusal(l, err)
+		return nil, err
 	}
+	defer operation.Release()
 	defer lk.Release()
 	cur, err := upgradeCurrent(ctx, env)
 	if err != nil {

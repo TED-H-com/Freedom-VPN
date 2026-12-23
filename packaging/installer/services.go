@@ -155,8 +155,18 @@ func (s systemdManager) Active(ctx context.Context, unit string) (string, error)
 // stopAndCheck always asks for the resulting state, even if stop failed.
 // A query error must never turn into permission to clean up.
 func stopAndCheck(ctx context.Context, services ServiceManager, unit string) (state string, stopErr, queryErr error) {
-	stopErr = services.Stop(ctx, unit)
-	state, queryErr = services.Active(ctx, unit)
+	stopCtx, stopCancel := context.WithTimeout(ctx, replaceStopTimeout)
+	stopErr = services.Stop(stopCtx, unit)
+	if stopCtx.Err() != nil {
+		stopErr = stopCtx.Err()
+	}
+	stopCancel()
+	queryCtx, queryCancel := context.WithTimeout(ctx, queryTimeout)
+	state, queryErr = services.Active(queryCtx, unit)
+	if queryCtx.Err() != nil {
+		queryErr = queryCtx.Err()
+	}
+	queryCancel()
 	if queryErr == nil && (state == "" || state == "unknown") {
 		queryErr = errors.New("the service manager did not report a service state")
 	}
