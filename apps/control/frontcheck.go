@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -247,6 +248,9 @@ func checkAddress(raw string) (host, address string, err error) {
 		if b <= ' ' || b > '~' {
 			return "", "", errCheckHostNotASCII
 		}
+	}
+	if !config.SafeHTTPSHost(u) {
+		return "", "", errCheckURL
 	}
 	port := u.Port()
 	if port == "" {

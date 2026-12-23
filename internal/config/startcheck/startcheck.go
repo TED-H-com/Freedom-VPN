@@ -55,46 +55,51 @@ func Skipped(setting, reason string) Result { return Result{Setting: setting, Sk
 
 const databaseSetting = "database_url_file"
 
-func readDatabaseURL(path string) (string, bool, error) {
+func readDatabaseURL(path string, opts db.OpenOptions) (*db.Prepared, error) {
 	dsn, err := config.ReadSecretSetting(databaseSetting, path)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
-	unverified, err := db.UnverifiedNetworkTransport(dsn)
+	prepared, err := db.Prepare(dsn, opts)
 	if err != nil {
-		return "", false, &config.SettingError{Name: databaseSetting, Err: err}
+		return nil, &config.SettingError{Name: databaseSetting, Err: err}
 	}
-	return dsn, unverified, nil
+	return prepared, nil
 }
 
 // StartupDatabaseURL warns once on a direct start. Packaged units run the
 // stricter offline check before starting either service.
-func StartupDatabaseURL(path string, log *slog.Logger) (string, error) {
-	dsn, unverified, err := readDatabaseURL(path)
-	if unverified {
+func StartupDatabaseURL(path string, log *slog.Logger, opts db.OpenOptions) (*db.Prepared, error) {
+	prepared, err := readDatabaseURL(path, opts)
+	if err == nil && prepared.UnverifiedNetworkTransport() {
 		log.Warn(db.UnverifiedTransportWarning)
 	}
-	return dsn, err
+	return prepared, err
 }
 
 // DatabaseURL rejects unverified remote transport for both check modes,
 // including the worker's second read before opening the feed inventory.
-func DatabaseURL(path string) (string, error) {
-	dsn, unverified, err := readDatabaseURL(path)
-	if unverified {
-		return "", &config.SettingError{Name: databaseSetting, Err: errors.New(db.UnverifiedTransportWarning)}
+func DatabaseURL(path string, opts db.OpenOptions) (*db.Prepared, error) {
+	prepared, err := readDatabaseURL(path, opts)
+	if err == nil && prepared.UnverifiedNetworkTransport() {
+		return nil, &config.SettingError{Name: databaseSetting, Err: errors.New(db.UnverifiedTransportWarning)}
 	}
-	return dsn, err
+	return prepared, err
 }
 
-// Database skips a rejected URL file and otherwise connects once and closes
-// the connection. It reads and writes nothing.
-func Database(ctx context.Context, databaseURLFile string) Result {
-	dsn, err := DatabaseURL(databaseURLFile)
-	if err != nil {
-		return Skipped("database", "database_url_file did not pass its check")
+// Database skips only an already reported failure. Revalidate the file for
+// the actual dial because it may have been replaced after the offline check.
+func Database(ctx context.Context, databaseURLFile string, offline ...Result) Result {
+	for _, r := range offline {
+		if r.Setting == databaseSetting && r.Err != nil {
+			return Skipped("database", "database_url_file did not pass its check")
+		}
 	}
-	return Run("database", func() error { return db.Ping(ctx, dsn, db.DefaultConnectTimeout) })
+	prepared, err := DatabaseURL(databaseURLFile, db.OpenOptions{})
+	if err != nil {
+		return Result{Setting: databaseSetting, Err: err}
+	}
+	return Run("database", func() error { return prepared.Ping(ctx) })
 }
 
 // Report keeps stdout machine-readable for successful offline checks. The

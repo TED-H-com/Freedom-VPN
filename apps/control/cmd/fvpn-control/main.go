@@ -84,15 +84,15 @@ func run(log *slog.Logger, out io.Writer) error {
 	log.Info("effective configuration", "build", buildinfo.Line("fvpn-control"), "config", c.Effective())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	dsn, e := startcheck.StartupDatabaseURL(c.DatabaseURLFile, log)
-	if e != nil {
-		return e
-	}
 	poolOptions, e := control.PoolOptions(c)
 	if e != nil {
 		return e
 	}
-	pool, e := db.Open(ctx, dsn, poolOptions)
+	prepared, e := startcheck.StartupDatabaseURL(c.DatabaseURLFile, log, poolOptions)
+	if e != nil {
+		return e
+	}
+	pool, e := prepared.Open(ctx)
 	if e != nil {
 		return e
 	}
@@ -138,7 +138,7 @@ func checkConfig(c config.Config, loadErr error, connections bool, out, diagnost
 	if loadErr == nil {
 		results = append(results, control.CheckConfig(context.Background(), c)...)
 		if connections {
-			results = append(results, control.CheckConnections(context.Background(), c, nil, nil)...)
+			results = append(results, control.CheckConnections(context.Background(), c, nil, nil, results...)...)
 			notChecked = control.CheckConnectionsNotReached
 		}
 	}

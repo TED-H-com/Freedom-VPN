@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 
@@ -60,12 +61,12 @@ func (c Nodes) Validate() error {
 		return errors.New("too many retired node CA certificates")
 	}
 	files := map[string]bool{c.CACertificateFile: true}
-	for _, f := range c.RetiredCACertificateFiles {
+	for i, f := range c.RetiredCACertificateFiles {
 		if f == "" {
-			return errors.New("empty retired node CA certificate file")
+			return &SettingError{Name: fmt.Sprintf("retired_ca_certificate_files[%d]", i), Err: errors.New("empty retired node CA certificate file")}
 		}
 		if files[f] {
-			return errors.New("retired node CA certificate file repeats a node CA file: " + f)
+			return &SettingError{Name: fmt.Sprintf("retired_ca_certificate_files[%d]", i), Err: errors.New("retired node CA certificate file repeats a node CA file")}
 		}
 		files[f] = true
 	}

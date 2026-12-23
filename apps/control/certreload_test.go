@@ -330,3 +330,67 @@ func TestAPI01_ControlListenersServeReloadedIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestAPI01_ReloadersReportPersistentPEMFailureOnce(t *testing.T) {
+	dir := t.TempDir()
+	ca := newReloadTestCA(t)
+	first := ca.issue(10, time.Now().Add(time.Hour), false)
+	cert, key := writeReloadPair(t, dir, first)
+	identity, err := loadServerIdentity(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "agent-ca.pem")
+	writeReloadFile(t, root, ca.pem())
+	trust, _, err := loadAgentTrust(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	identity.logger = slog.New(slog.NewTextHandler(&out, nil))
+	trust.logger = identity.logger
+	poll := func(wantError bool) {
+		t.Helper()
+		changed, e := identity.reload()
+		identity.log(t.Context(), changed, e)
+		if (e != nil) != wantError || changed == wantError {
+			t.Fatal("unexpected TLS reload result")
+		}
+		changed, e = trust.reload()
+		trust.log(t.Context(), changed, e)
+		if (e != nil) != wantError || changed == wantError {
+			t.Fatal("unexpected trust reload result")
+		}
+	}
+	bad := make([]byte, 1<<20+1)
+	writeReloadFile(t, key, bad)
+	writeReloadFile(t, root, bad)
+	for range 3 {
+		poll(true)
+	}
+	if servedSerial(t, identity) != 10 || !trusts(t, trust, ca) {
+		t.Fatal("lost last good material")
+	}
+	checkWarnings := func(want int) {
+		t.Helper()
+		for _, setting := range []string{"tls_key_file", "agent_ca_file"} {
+			if got := strings.Count(out.String(), setting); got != want {
+				t.Errorf("%s: %d warnings, want %d", setting, got, want)
+			}
+		}
+	}
+	checkWarnings(1)
+	next := newReloadTestCA(t)
+	writeReloadPair(t, dir, next.issue(11, time.Now().Add(time.Hour), false))
+	writeReloadFile(t, root, next.pem())
+	poll(false)
+	if servedSerial(t, identity) != 11 || !trusts(t, trust, next) {
+		t.Fatal("failed to install repaired material")
+	}
+	writeReloadFile(t, key, bad)
+	writeReloadFile(t, root, bad)
+	for range 2 {
+		poll(true)
+	}
+	checkWarnings(2)
+}

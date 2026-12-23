@@ -73,7 +73,7 @@ func TestAUTH01_CheckIssuerReadsTheDiscoveryDocumentAndSaysWhyNot(t *testing.T) 
 		client *http.Client
 		want   string
 	}{
-		{"another issuer", slash.URL, slash.Client(), `the discovery document names the issuer "` + slash.URL + `/", not oidc_issuer "` + slash.URL + `"; they must match exactly, trailing slash included`},
+		{"another issuer", slash.URL, slash.Client(), "the discovery document issuer must match oidc_issuer exactly, trailing slash included"},
 		{"http error", missing.URL, missing.Client(), "the identity provider answered 404 Not Found for its discovery document"},
 		{"not json", garbled.URL, garbled.Client(), "the identity provider's discovery document is not the JSON control expects"},
 		{"untrusted certificate", good.URL, &http.Client{Timeout: time.Second, Transport: &http.Transport{}}, "the identity provider's TLS certificate is signed by an authority this host does not trust"},
@@ -100,5 +100,13 @@ func TestAUTH01_IssuerMismatchOmitsCredentials(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "oidc_issuer") || strings.Contains(err.Error(), "MARK-") {
 			t.Error("issuer mismatch missing or includes sensitive values")
 		}
+	}
+}
+
+func TestAUTH01_DiscoveredIssuerPathIsPrivate(t *testing.T) {
+	server := discoveryServer(t, "", http.StatusOK, `{"issuer":"https://id.example.invalid/realm;access_token=MARK-signed"}`)
+	err := CheckIssuer(t.Context(), server.URL, server.Client())
+	if err == nil || !strings.Contains(err.Error(), "oidc_issuer") || strings.Contains(err.Error(), "MARK-") || strings.Contains(err.Error(), server.URL) {
+		t.Error("mismatch should explain exact matching without either issuer")
 	}
 }

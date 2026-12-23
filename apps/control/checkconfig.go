@@ -42,8 +42,8 @@ const StripeLater = "members cannot start a checkout or open Stripe's billing po
 // check skip the check that needs them. client reaches the identity provider
 // and stripe reaches Stripe; nil uses the client a start uses.
 // fvpn-control -check-connections prints the results after CheckConfig's.
-func CheckConnections(ctx context.Context, c config.Config, client, stripe *http.Client) []startcheck.Result {
-	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+func CheckConnections(ctx context.Context, c config.Config, client, stripe *http.Client, offline ...startcheck.Result) []startcheck.Result {
+	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile, offline...)}
 	if c.ValidateControl() != nil {
 		out = append(out, startcheck.Skipped("oidc_issuer", "control settings did not pass their check"))
 	} else {

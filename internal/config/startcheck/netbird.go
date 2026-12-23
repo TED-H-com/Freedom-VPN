@@ -11,6 +11,9 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/netbird"
 )
 
+// MemberNetBirdTimeout matches the default in netbird.New.
+const MemberNetBirdTimeout = 10 * time.Second
+
 // NetBirdFile is one configuration file's NetBird settings: Setting names the
 // file's own setting, such as members_config_file, and the other fields are
 // its netbird_url, netbird_deployment and netbird_token_file. Loaded is false
@@ -56,7 +59,7 @@ func NetBird(ctx context.Context, files []NetBirdFile, client *http.Client, late
 			continue
 		}
 		if f.Timeout == 0 {
-			f.Timeout = 10 * time.Second // netbird.New default for member jobs
+			f.Timeout = MemberNetBirdTimeout
 		}
 		key := target{f.URL, f.Deployment, f.TokenFile, f.Timeout}
 		if g := at[key]; g != nil {

@@ -228,7 +228,7 @@ func TestAPI01_WorkerCheckConnectionsReachesTheDatabaseNetBirdAndStripe(t *testi
 	c.DatabaseURLFile = filepath.Join(t.TempDir(), "absent")
 	c.MembersConfigFile = filepath.Join(t.TempDir(), "absent")
 	c.NodesConfigFile = filepath.Join(t.TempDir(), "absent")
-	out = lines(CheckConnections(context.Background(), c, Clients{NetBird: nb.Client(), Stripe: stripe, Storage: storage}))
+	out = lines(CheckConnections(context.Background(), c, Clients{NetBird: nb.Client(), Stripe: stripe, Storage: storage}, CheckConfig(t.Context(), c)...))
 	for _, line := range []string{
 		"\nskip  database: database_url_file did not pass its check\n",
 		"\nskip  NetBird (members_config_file): members_config_file did not pass its check\n",
@@ -286,7 +286,8 @@ func TestSEC02_MalformedStorageOriginLabel(t *testing.T) {
 	}
 }
 
-func TestAT28_NetBirdCheckUsesNodeFetchTimeout(t *testing.T) {
+func delayedNetBirdChecks(t *testing.T, jobSeconds, fetchSeconds int) (int32, string) {
+	t.Helper()
 	var calls atomic.Int32
 	nb := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
@@ -298,6 +299,7 @@ func TestAT28_NetBirdCheckUsesNodeFetchTimeout(t *testing.T) {
 	}))
 	defer nb.Close()
 	c := workerCheckFixture(t)
+	c.WorkerJobSeconds = jobSeconds
 	c.MetricsAddress = "127.0.0.1:0"
 	c.DatabaseURLFile = ""
 	pointAtNetBird(t, &c, nb)
@@ -305,7 +307,7 @@ func TestAT28_NetBirdCheckUsesNodeFetchTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.FetchSeconds = 1
+	n.FetchSeconds = fetchSeconds
 	raw, err := json.Marshal(n)
 	if err != nil {
 		t.Fatal(err)
@@ -320,8 +322,20 @@ func TestAT28_NetBirdCheckUsesNodeFetchTimeout(t *testing.T) {
 	if _, err = startcheck.Write(&out, "fvpn-worker", results, ""); err != nil {
 		t.Fatal(err)
 	}
-	if calls.Load() != 2 || !strings.Contains(out.String(), "ok    NetBird (members_config_file)") || !strings.Contains(out.String(), "FAIL  NetBird (nodes_config_file)") {
-		t.Fatalf("got %d requests, expected separate member success and node timeout:\n%s", calls.Load(), out.String())
+	return calls.Load(), out.String()
+}
+
+func TestAT28_NetBirdCheckHonorsJobDeadline(t *testing.T) {
+	calls, out := delayedNetBirdChecks(t, 1, 20)
+	if calls != 1 || !strings.Contains(out, "FAIL  NetBird (members_config_file and nodes_config_file)") {
+		t.Fatalf("got %d requests, expected a single job timeout:\n%s", calls, out)
+	}
+}
+
+func TestAT28_NetBirdCheckUsesNodeFetchTimeout(t *testing.T) {
+	calls, out := delayedNetBirdChecks(t, 40, 1)
+	if calls != 2 || !strings.Contains(out, "ok    NetBird (members_config_file)") || !strings.Contains(out, "FAIL  NetBird (nodes_config_file)") {
+		t.Fatalf("got %d requests, expected separate member success and node timeout:\n%s", calls, out)
 	}
 }
 
@@ -334,5 +348,20 @@ func TestSEC02_FeedPoolRevalidatesRotatedDatabaseFile(t *testing.T) {
 	results := checkFeeds(t.Context(), c, startcheck.Result{Setting: "database"}, nil)
 	if len(results) != 1 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "database_url_file") || !strings.Contains(results[0].Err.Error(), "verified TLS") {
 		t.Fatal("did not reject the replacement DSN before opening the feed pool")
+	}
+}
+
+func TestSEC02_StorageHostAndPortAreValidatedBeforeDisplay(t *testing.T) {
+	storage, requests := storageFake(t, false)
+	n := config.Nodes{FetchSeconds: 1, ReleaseOrigins: []string{
+		"https://storage.example.invalid&signature=MARK-signed",
+		"https://MARK-empty..example.invalid",
+		"https://MARK-port.example.invalid:65536",
+		"https://[MARK-brackets.example.invalid]",
+	}}
+	var out bytes.Buffer
+	failed, err := startcheck.Write(&out, "fvpn-worker", checkStorage(t.Context(), &n, storage), "")
+	if err != nil || failed != len(n.ReleaseOrigins) || strings.Contains(strings.ToLower(out.String()), "mark-") || len(requests()) != 0 {
+		t.Error("malformed storage host was displayed or contacted")
 	}
 }

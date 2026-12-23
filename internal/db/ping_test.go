@@ -3,7 +3,10 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -180,5 +183,30 @@ func TestSEC02_PingReasonsNeverRepeatTheDriverError(t *testing.T) {
 	got := connectReason(driver, time.Second)
 	if got.Error() != "database connection failed" {
 		t.Fatalf("connectReason(unknown) = %q, want the generic reason", got)
+	}
+}
+
+func TestSEC02_RetryUsesOriginalService(t *testing.T) {
+	clearPGEnv(t)
+	service := filepath.Join(t.TempDir(), "service.conf")
+	t.Setenv("PGSERVICEFILE", service)
+	write := func(host, port string) error {
+		return os.WriteFile(service, fmt.Appendf(nil, "[test]\nhost=%s\nport=%s\nsslmode=disable\n", host, port), 0600)
+	}
+	addr, calls := fakePostgresEach(t, func(n int, _ net.Conn, backend *pgproto3.Backend) {
+		if n == 1 {
+			if err := write("0.0.0.0", "1"); err != nil {
+				t.Error(err)
+			}
+		}
+		refuse(backend)
+	})
+	host, port, _ := net.SplitHostPort(addr)
+	if err := write(host, port); err != nil {
+		t.Fatal(err)
+	}
+	_, err := OpenWithReason(t.Context(), "service=test", OpenOptions{})
+	if err == nil || !strings.Contains(err.Error(), "28P01") || calls.Load() != 2 {
+		t.Fatalf("original service saw %d attempts, want two: %v", calls.Load(), err)
 	}
 }

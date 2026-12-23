@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
 	"github.com/TED-H-com/Freedom-VPN/internal/config/startcheck"
@@ -89,19 +87,22 @@ type Clients struct {
 // fails here as it would stop a start. The worker never reaches the identity
 // provider. fvpn-worker -check-connections prints the results after
 // CheckConfig's.
-func CheckConnections(ctx context.Context, c config.Config, clients Clients) []startcheck.Result {
-	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile)}
+func CheckConnections(ctx context.Context, c config.Config, clients Clients, offline ...startcheck.Result) []startcheck.Result {
+	out := []startcheck.Result{startcheck.Database(ctx, c.DatabaseURLFile, offline...)}
+	// The dispatcher deadline also bounds the adapter request. Group by
+	// the shorter timeout so a successful check fits the job budget.
+	job := time.Duration(c.WorkerJobSeconds) * time.Second
 	var loaded *config.Members
 	members := startcheck.NetBirdFile{Setting: "members_config_file"}
 	if m, e := config.LoadMembersForIssuer(c.MembersConfigFile, c.OIDCIssuer); e == nil {
 		loaded = &m
-		members = startcheck.NetBirdFile{Setting: members.Setting, Loaded: true, URL: m.NetBirdURL, Deployment: m.NetBirdDeployment, TokenFile: m.NetBirdTokenFile}
+		members = startcheck.NetBirdFile{Setting: members.Setting, Loaded: true, URL: m.NetBirdURL, Deployment: m.NetBirdDeployment, TokenFile: m.NetBirdTokenFile, Timeout: min(job, startcheck.MemberNetBirdTimeout)}
 	}
 	nodes := startcheck.NetBirdFile{Setting: "nodes_config_file"}
 	var loadedNodes *config.Nodes
 	if n, e := config.LoadNodes(c.NodesConfigFile); e == nil {
 		loadedNodes = &n
-		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile, Timeout: time.Duration(n.FetchSeconds) * time.Second}
+		nodes = startcheck.NetBirdFile{Setting: nodes.Setting, Loaded: true, URL: n.NetBirdURL, Deployment: n.NetBirdDeployment, TokenFile: n.NetBirdTokenFile, Timeout: min(job, time.Duration(n.FetchSeconds)*time.Second)}
 	}
 	out = append(out, startcheck.NetBird(ctx, []startcheck.NetBirdFile{members, nodes}, clients.NetBird, NetBirdLater)...)
 	out = append(out, startcheck.Stripe(ctx, "members_config_file", loaded, clients.Stripe, StripeLater))
@@ -121,12 +122,11 @@ func checkStorage(ctx context.Context, n *config.Nodes, client *http.Client) []s
 	seen := map[string]bool{}
 	var out []startcheck.Result
 	for _, origin := range n.ReleaseOrigins {
-		u, err := url.Parse(origin)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || len(u.Host) > 260 || strings.Contains(u.Host, "%") || strings.IndexFunc(u.Host, unicode.IsSpace) >= 0 || strings.IndexFunc(u.Host, unicode.IsControl) >= 0 {
+		host := strings.ToLower(config.DisplayOrigin(origin))
+		if host == "" {
 			out = append(out, startcheck.Result{Setting: storageLabel + " (nodes_config_file: release_origins)", Err: errors.New("the origin is not an HTTPS origin")})
 			continue
 		}
-		host := strings.ToLower(u.Host)
 		if seen[host] {
 			continue
 		}
@@ -160,11 +160,11 @@ func checkFeeds(ctx context.Context, c config.Config, database startcheck.Result
 		r.Later = FeedLater
 		return []startcheck.Result{r}
 	}
-	dsn, err := startcheck.DatabaseURL(c.DatabaseURLFile)
+	prepared, err := startcheck.DatabaseURL(c.DatabaseURLFile, db.OpenOptions{MaxConns: 1})
 	if err != nil {
 		return failed(errors.New("could not read the active threat feeds: database_url_file failed revalidation: " + err.Error()))
 	}
-	pool, err := db.OpenWithReason(ctx, dsn, db.OpenOptions{MaxConns: 1})
+	pool, err := prepared.OpenWithReason(ctx)
 	if err != nil {
 		return failed(errors.New("could not read the active threat feeds: " + err.Error()))
 	}

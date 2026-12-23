@@ -4222,7 +4222,7 @@
    "plan": true
   },
   {
-   "sql": "SELECT r.id,coalesce(r.payload->>'feed_code',''),r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' AND ($2::uuid IS NULL OR (coalesce(r.payload->>'feed_code',''),r.id)>($1,$2)) ORDER BY 2,1 LIMIT $3",
+   "sql": "SELECT r.id,d.id,r.payload,s.last_good_content FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id WHERE r.type='threat_feed' AND ($1::uuid IS NULL OR d.id>$1) ORDER BY d.id LIMIT $2",
    "roles": [
     "fvpn_worker"
    ],

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/config"
@@ -20,6 +19,7 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/internal/nodes"
 	"github.com/TED-H-com/Freedom-VPN/internal/pki"
 	"github.com/TED-H-com/Freedom-VPN/internal/releases"
+	"github.com/TED-H-com/Freedom-VPN/internal/secretfile"
 	"github.com/TED-H-com/Freedom-VPN/internal/signing"
 	"github.com/TED-H-com/Freedom-VPN/pkg/api"
 	"github.com/TED-H-com/Freedom-VPN/pkg/canonjson"
@@ -133,18 +133,19 @@ func authority(ctx context.Context, c config.Nodes, log *slog.Logger) (*signing.
 		return nil, nil, nil, &config.SettingError{Name: "ca_key_id", Err: e}
 	}
 	now := time.Now()
-	for _, f := range c.RetiredCACertificateFiles {
+	for i, f := range c.RetiredCACertificateFiles {
+		setting := fmt.Sprintf("retired_ca_certificate_files[%d]", i)
 		rder, re := readCertificatePEM(f, "invalid retired node CA PEM")
 		if re == nil {
 			ca, re = ca.WithRetired(rder)
 		}
 		if re != nil {
-			return nil, nil, nil, &config.SettingError{Name: "retired_ca_certificate_files", Err: fmt.Errorf("retired node CA certificate %s: %w", f, re)}
+			return nil, nil, nil, &config.SettingError{Name: setting, Err: re}
 		}
 		// WithRetired parsed it; one outside its validity authenticates
 		// nothing, so keep serving and say so once.
 		if r, pe := x509.ParseCertificate(rder); pe == nil && log != nil && (now.Before(r.NotBefore) || now.After(r.NotAfter)) {
-			log.Warn("retired node CA certificate is not valid now", "file", f, "not_before", r.NotBefore.UTC().Format(time.RFC3339), "not_after", r.NotAfter.UTC().Format(time.RFC3339))
+			log.Warn("retired node CA certificate is not valid now", "setting", setting, "not_before", r.NotBefore.UTC().Format(time.RFC3339), "not_after", r.NotAfter.UTC().Format(time.RFC3339))
 		}
 	}
 	trust, e := provider.TrustBundle(ctx)
@@ -160,9 +161,9 @@ func authority(ctx context.Context, c config.Nodes, log *slog.Logger) (*signing.
 
 // readCertificatePEM reads a file holding exactly one PEM certificate block.
 func readCertificatePEM(path, invalid string) ([]byte, error) {
-	raw, e := os.ReadFile(path)
+	raw, e := secretfile.Read(path, 1<<20, 0)
 	if e != nil {
-		return nil, e
+		return nil, errors.New("cannot read CA certificate: expected a regular PEM file of at most 1 MiB")
 	}
 	block, rest := pem.Decode(raw)
 	if block == nil || block.Type != "CERTIFICATE" || len(rest) != 0 {

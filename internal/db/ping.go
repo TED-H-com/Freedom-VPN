@@ -31,10 +31,17 @@ func Ping(ctx context.Context, dsn string, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = DefaultConnectTimeout
 	}
-	cfg, err := poolConfig(dsn, OpenOptions{ConnectTimeout: timeout})
+	p, err := Prepare(dsn, OpenOptions{ConnectTimeout: timeout})
 	if err != nil {
 		return err
 	}
+	return p.Ping(ctx)
+}
+
+// Ping uses the already parsed settings for the single diagnostic connection.
+func (p *Prepared) Ping(ctx context.Context) error {
+	cfg := p.cfg
+	timeout := cfg.ConnConfig.ConnectTimeout
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	conn, err := pgx.ConnectConfig(ctx, cfg.ConnConfig)
@@ -95,11 +102,20 @@ func connectReason(err error, timeout time.Duration) error {
 // the second connection succeeds. A server that does not answer is waited for
 // twice, once by each connection.
 func OpenWithReason(ctx context.Context, dsn string, opts OpenOptions) (*pgxpool.Pool, error) {
-	pool, err := Open(ctx, dsn, opts)
+	p, err := Prepare(dsn, opts)
+	if err != nil {
+		return nil, err
+	}
+	return p.OpenWithReason(ctx)
+}
+
+// OpenWithReason reuses the same checked hosts and TLS settings on the retry.
+func (p *Prepared) OpenWithReason(ctx context.Context) (*pgxpool.Pool, error) {
+	pool, err := p.Open(ctx)
 	if err == nil || ctx.Err() != nil {
 		return pool, err
 	}
-	reason := Ping(ctx, dsn, opts.ConnectTimeout)
+	reason := p.Ping(ctx)
 	if reason == nil || ctx.Err() != nil || reason.Error() == err.Error() {
 		return nil, err
 	}

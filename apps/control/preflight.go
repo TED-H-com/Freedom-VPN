@@ -31,7 +31,7 @@ func checkIdentity(c config.Config) error {
 }
 
 func checkAgentCA(path string) error {
-	data, err := readPEM(path, "agent_ca_file", errors.New("cannot read agent CA"))
+	data, err := readPEM(path, errAgentCABounds, errors.New("cannot read agent CA"))
 	if err != nil {
 		return err
 	}
@@ -45,15 +45,24 @@ func checkAgentCA(path string) error {
 	return nil
 }
 
+// Stable per-setting errors let the reloaders recognize an unchanged
+// failure across polls and report a new failure after recovery.
+var (
+	errPEMBounds     = errors.New("must be a regular PEM file of at most 1 MiB")
+	errAgentCABounds = &config.SettingError{Name: "agent_ca_file", Err: errPEMBounds}
+	errTLSKeyBounds  = &config.SettingError{Name: "tls_key_file", Err: errPEMBounds}
+	errTLSCertBounds = &config.SettingError{Name: "tls_certificate_file", Err: errPEMBounds}
+)
+
 // Every TLS chain, private key and agent CA bundle is a regular file of at
 // most 1 MiB, both at startup and on rotation. Never expose the file path.
-func readPEM(path, setting string, unreadable error) ([]byte, error) {
+func readPEM(path string, bounds, unreadable error) ([]byte, error) {
 	data, err := secretfile.Read(path, 1<<20, 0)
 	if err == nil {
 		return data, nil
 	}
 	if errors.Is(err, secretfile.ErrTooLarge) || errors.Is(err, secretfile.ErrNotRegular) {
-		return nil, &config.SettingError{Name: setting, Err: errors.New("must be a regular PEM file of at most 1 MiB")}
+		return nil, bounds
 	}
 	return nil, unreadable
 }

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -288,6 +289,46 @@ func DisplayAddress(raw string) string {
 	return raw
 }
 
+var dnsLabel = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+// SafeHTTPSHost checks the authority before it becomes a log or metric label.
+// url.Parse alone accepts punctuation such as "&signature=" in a host.
+func SafeHTTPSHost(u *url.URL) bool {
+	if u.Scheme != "https" || u.User != nil || len(u.Host) > 260 || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return false
+		}
+	}
+	host := u.Hostname()
+	bracketed := strings.HasPrefix(u.Host, "[")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Zone() == "" && ip.Is6() == bracketed
+	}
+	host = strings.TrimSuffix(host, ".")
+	if bracketed || len(host) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if !dnsLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
+// DisplayOrigin returns just the safe authority of an HTTPS origin.
+func DisplayOrigin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || !SafeHTTPSHost(u) || strings.ContainsAny(raw, "?#") || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
+		return ""
+	}
+	return u.Host
+}
+
 // Effective never includes secret contents, file locations, issuer or client IDs.
 func (c Config) Effective() map[string]any {
 	b, _ := json.Marshal(c)
@@ -295,7 +336,11 @@ func (c Config) Effective() map[string]any {
 	_ = json.Unmarshal(b, &m)
 	for k, value := range m {
 		address, _ := value.(string)
-		if strings.Contains(k, "file") || strings.HasPrefix(k, "oidc_") || (strings.HasSuffix(k, "_address") && DisplayAddress(address) == "") {
+		switch {
+		case strings.Contains(k, "file"), strings.HasPrefix(k, "oidc_"),
+			k == "public_origin" && (DisplayOrigin(address) == "" || strings.HasSuffix(address, "/")),
+			k == "trusted_proxies" && c.validateTrustedProxies() != nil,
+			strings.HasSuffix(k, "_address") && DisplayAddress(address) == "":
 			m[k] = "[REDACTED]"
 		}
 	}

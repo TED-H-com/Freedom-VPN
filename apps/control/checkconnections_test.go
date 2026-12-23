@@ -134,7 +134,7 @@ func TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndSt
 
 	c, client = connectionsFixture(t, "/")
 	out = connectionLines(t, CheckConnections(context.Background(), c, client, stripe))
-	if want := "\nFAIL  oidc_issuer: the discovery document names the issuer \"" + c.OIDCIssuer + "/\", not oidc_issuer \"" + c.OIDCIssuer + "\""; !strings.Contains(out, want) {
+	if want := "\nFAIL  oidc_issuer: the discovery document issuer must match oidc_issuer exactly, trailing slash included"; !strings.Contains(out, want) || strings.Contains(out, c.OIDCIssuer) {
 		t.Fatalf("issuer mismatch printed:\n%s\nwant a line containing %q", out, want)
 	}
 
@@ -166,7 +166,7 @@ func TestAPI01_ControlCheckConnectionsReachesTheDatabaseTheIdentityProviderAndSt
 	c.PublicOrigin = "http://vpn.example.com"
 	c.DatabaseURLFile = filepath.Join(t.TempDir(), "absent")
 	c.MembersConfigFile = filepath.Join(t.TempDir(), "absent")
-	out = connectionLines(t, CheckConnections(context.Background(), c, client, stripe))
+	out = connectionLines(t, CheckConnections(context.Background(), c, client, stripe, CheckConfig(t.Context(), c)...))
 	for _, line := range []string{"\nskip  database: database_url_file did not pass its check\n", "\nskip  oidc_issuer: control settings did not pass their check\n", "\nskip  Stripe (members_config_file): members_config_file did not pass its check\n"} {
 		if !strings.Contains(out, line) {
 			t.Fatalf("output:\n%s\nwant the line %q", out, strings.TrimSpace(line))

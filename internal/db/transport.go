@@ -17,20 +17,25 @@ const UnverifiedTransportWarning = "database connection can leave this host with
 // check reads the configuration only: it opens no connection and resolves no
 // name. Errors omit the DSN, which may contain credentials.
 func UnverifiedNetworkTransport(dsn string) (bool, error) {
-	pool, err := poolConfig(dsn, OpenOptions{})
+	p, err := Prepare(dsn, OpenOptions{})
 	if err != nil {
 		return false, err
 	}
-	cfg := pool.ConnConfig
+	return p.UnverifiedNetworkTransport(), nil
+}
+
+// UnverifiedNetworkTransport checks every host that a dial may use.
+func (p *Prepared) UnverifiedNetworkTransport() bool {
+	cfg := p.cfg.ConnConfig
 	if unverified(cfg.Host, cfg.TLSConfig != nil && !cfg.TLSConfig.InsecureSkipVerify) {
-		return true, nil
+		return true
 	}
 	for _, f := range cfg.Fallbacks {
 		if unverified(f.Host, f.TLSConfig != nil && !f.TLSConfig.InsecureSkipVerify) {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 func unverified(host string, verifiedTLS bool) bool {

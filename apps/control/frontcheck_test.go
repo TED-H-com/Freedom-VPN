@@ -486,3 +486,11 @@ func TestSEC02_FrontCheckLogsAReasonNotTheTLSError(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestSEC02_TLSMetricAndLogHostsRejectMalformedAuthority(t *testing.T) {
+	for _, raw := range []string{"https://example.invalid&signature=MARK-host/api", "https://MARK-host.example.invalid:99999/realm", "https://[MARK-host.example.invalid]"} {
+		if host, addr, err := checkAddress(raw); err == nil || host != "" || addr != "" {
+			t.Error("unsafe host accepted for TLS metrics and logs")
+		}
+	}
+}

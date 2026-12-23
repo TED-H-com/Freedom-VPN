@@ -86,7 +86,7 @@ func TestMain_ControlServesItsPoolMetrics(t *testing.T) {
 }
 
 // TestMain_ControlSizesItsPoolFromTheSetting reads run in main.go: the one
-// db.Open call must take the options control.PoolOptions returns for the loaded
+// prepared.Open call must use the options control.PoolOptions returns for the loaded
 // configuration, so control_db_max_connections sizes the pool control serves
 // from. PoolOptions itself is tested in package control.
 func TestMain_ControlSizesItsPoolFromTheSetting(t *testing.T) {
@@ -119,6 +119,7 @@ func TestMain_ControlSizesItsPoolFromTheSetting(t *testing.T) {
 	}
 	loaded := ""
 	options, optionsAt := "", token.NoPos
+	prepared, preparedAt := "", token.NoPos
 	opens, sized := 0, false
 	ast.Inspect(run.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -136,16 +137,19 @@ func TestMain_ControlSizesItsPoolFromTheSetting(t *testing.T) {
 			if selector(call.Fun, "control", "PoolOptions") && len(call.Args) == 1 && loaded != "" && ident(call.Args[0]) == loaded {
 				options, optionsAt = ident(n.Lhs[0]), n.Pos()
 			}
+			if selector(call.Fun, "startcheck", "StartupDatabaseURL") && len(call.Args) == 3 && options != "" && n.Pos() > optionsAt && ident(call.Args[2]) == options {
+				prepared, preparedAt = ident(n.Lhs[0]), n.Pos()
+			}
 		case *ast.CallExpr:
-			if selector(n.Fun, "db", "Open") {
+			if selector(n.Fun, "db", "Open") || (prepared != "" && selector(n.Fun, prepared, "Open")) {
 				opens++
-				sized = len(n.Args) == 3 && options != "" && n.Pos() > optionsAt && ident(n.Args[2]) == options
+				sized = len(n.Args) == 1 && n.Pos() > preparedAt && selector(n.Fun, prepared, "Open")
 			}
 		}
 		return true
 	})
 	if opens != 1 || !sized {
-		t.Fatalf("run must open its one pool with db.Open(ctx, dsn, opts), where opts comes from control.PoolOptions on the configuration config.Load returned; found %d db.Open calls", opens)
+		t.Fatalf("run must open its one pool using the checked settings and options from control.PoolOptions on the configuration config.Load returned; found %d pool opens", opens)
 	}
 }
 

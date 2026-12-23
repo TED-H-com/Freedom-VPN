@@ -81,7 +81,7 @@ func TestAPI01_WorkerCheckConnectionsOpensMetricsAddressAndClosesIt(t *testing.T
 	run := func(address string) string {
 		c.MetricsAddress = address
 		var out bytes.Buffer
-		if _, err := startcheck.Write(&out, "fvpn-worker", CheckConnections(context.Background(), c, Clients{}), CheckConnectionsNotReached); err != nil {
+		if _, err := startcheck.Write(&out, "fvpn-worker", CheckConnections(context.Background(), c, Clients{}, CheckConfig(t.Context(), c)...), CheckConnectionsNotReached); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()

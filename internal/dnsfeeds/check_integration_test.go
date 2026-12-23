@@ -213,3 +213,74 @@ func TestD054_CheckBoundsLiveSnapshots(t *testing.T) {
 		t.Error("check modified feed state")
 	}
 }
+
+// Swapping codes across a page boundary must neither duplicate the first
+// definition nor hide the last. Each definition stays active throughout.
+func TestD054_CheckPaginatesAcrossRevisionActivation(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	ps := policies.NewStore(pool, policies.WithClock(func() time.Time { return now }))
+	actor := uuid.New()
+	type definition struct {
+		id      uuid.UUID
+		version string
+	}
+	revisions := map[uuid.UUID]uuid.UUID{}
+	activate := func(d *definition, code string) {
+		t.Helper()
+		p := testPayload("example.invalid\n", now)
+		p.FeedCode = code
+		p.Attribution.SetNull()
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		input := policies.CreateRevisionInput{Type: api.PolicyTypeThreatFeed, SchemaVersion: 1, Payload: raw, Reason: "TEST ONLY feed", ActorID: actor}
+		if d.id == uuid.Nil {
+			input.Code = &code
+			d.version = "1"
+		} else {
+			input.DefinitionID = &d.id
+		}
+		rev, err := ps.CreateRevision(ctx, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := ps.ActivateRevision(ctx, policies.ActivateRevisionInput{DefinitionID: rev.DefinitionID, RevisionID: rev.RevisionID, ExpectedVersion: d.version, Reason: "TEST ONLY approve", ActorID: actor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.id = rev.DefinitionID
+		d.version = active.ResourceVersion.String()
+		revisions[rev.RevisionID] = d.id
+	}
+	defs := make([]definition, feedPageSize+1)
+	for i := range defs {
+		activate(&defs[i], fmt.Sprintf("test-%03d", i))
+	}
+	calls := 0
+	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			activate(&defs[0], "zzz-forward")
+			activate(&defs[len(defs)-1], "aaa-back")
+		}
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: http.NoBody}, nil
+	})}
+	report, err := Check(ctx, pool, client, DefaultMaxRemovalPercent, now)
+	if err != nil || len(report) != len(defs) || calls != len(defs) {
+		t.Fatalf("%d results, %d requests: %v", len(report), calls, err)
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, c := range report {
+		if id := revisions[c.Revision]; id == uuid.Nil || seen[id] {
+			t.Fatal("missing or duplicate feed definition after activation")
+		} else {
+			seen[id] = true
+		}
+		if i > 0 && report[i-1].FeedCode > c.FeedCode {
+			t.Fatal("unordered feed report")
+		}
+	}
+}

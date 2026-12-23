@@ -84,11 +84,11 @@ func run(log *slog.Logger, out io.Writer) error {
 	if e != nil {
 		return e
 	}
-	dsn, e := startcheck.StartupDatabaseURL(c.DatabaseURLFile, log)
+	prepared, e := startcheck.StartupDatabaseURL(c.DatabaseURLFile, log, db.OpenOptions{MaxConns: maxConns})
 	if e != nil {
 		return e
 	}
-	pool, e := db.Open(ctx, dsn, db.OpenOptions{MaxConns: maxConns})
+	pool, e := prepared.Open(ctx)
 	if e != nil {
 		return e
 	}
@@ -117,7 +117,7 @@ func checkConfig(c config.Config, loadErr error, connections bool, out, diagnost
 	if loadErr == nil {
 		results = append(results, worker.CheckConfig(context.Background(), c)...)
 		if connections {
-			results = append(results, worker.CheckConnections(context.Background(), c, worker.Clients{})...)
+			results = append(results, worker.CheckConnections(context.Background(), c, worker.Clients{}, results...)...)
 			notChecked = worker.CheckConnectionsNotReached
 		}
 	}

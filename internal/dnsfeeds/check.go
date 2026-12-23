@@ -1,11 +1,14 @@
 package dnsfeeds
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/internal/db"
@@ -69,21 +72,21 @@ func storedContent(ctx context.Context, q rowQuerier, rev uuid.UUID, hash, appro
 	return &previous, nil
 }
 
-// Page by the same stable pair used to order the report. A missing code
-// must still advance the cursor so an unreadable revision cannot stall it.
+// An activation changes both the code and revision, but never the
+// definition ID. Only the latter is safe as a cursor across page reads.
 const feedPageSize = 32
-const activeFeedsSQL = `SELECT r.id,coalesce(r.payload->>'feed_code',''),r.payload,s.last_good_content
+const activeFeedsSQL = `SELECT r.id,d.id,r.payload,s.last_good_content
 	FROM policy_definitions d JOIN policy_revisions r ON r.id=d.active_revision_id
 	LEFT JOIN dns_feed_refresh_state s ON s.feed_revision_id=r.id
 	WHERE r.type='threat_feed'
-	AND ($2::uuid IS NULL OR (coalesce(r.payload->>'feed_code',''),r.id)>($1,$2))
-	ORDER BY 2,1 LIMIT $3`
+	AND ($1::uuid IS NULL OR d.id>$1)
+	ORDER BY d.id LIMIT $2`
 
 type feedRow struct {
-	ID      uuid.UUID
-	Code    string
-	Payload []byte
-	Hash    *string
+	ID         uuid.UUID
+	Definition uuid.UUID
+	Payload    []byte
+	Hash       *string
 }
 
 // Check judges each active feed as a refresh would, without changing stored
@@ -94,13 +97,12 @@ func Check(ctx context.Context, pool *pgxpool.Pool, client *http.Client, maxRemo
 		return nil, errors.New("could not read the active threat feeds: no database connection")
 	}
 	var feeds []Checked
-	var code string
 	var after *uuid.UUID
 	readOnly := db.TxOptions{TxOptions: pgx.TxOptions{AccessMode: pgx.ReadOnly}}
 	for {
 		var page []feedRow
 		err := db.InTx(ctx, pool, readOnly, func(tx pgx.Tx) error {
-			rows, err := tx.Query(ctx, activeFeedsSQL, code, after, feedPageSize)
+			rows, err := tx.Query(ctx, activeFeedsSQL, after, feedPageSize)
 			if err != nil {
 				return err
 			}
@@ -128,10 +130,16 @@ func Check(ctx context.Context, pool *pgxpool.Pool, client *http.Client, maxRemo
 			feeds = append(feeds, checked)
 		}
 		if len(page) < feedPageSize {
+			slices.SortFunc(feeds, func(a, b Checked) int {
+				if order := strings.Compare(a.FeedCode, b.FeedCode); order != 0 {
+					return order
+				}
+				return bytes.Compare(a.Revision[:], b.Revision[:])
+			})
 			return feeds, nil
 		}
-		last := page[len(page)-1]
-		code, after = last.Code, &last.ID
+		last := page[len(page)-1].Definition
+		after = &last
 	}
 }
 

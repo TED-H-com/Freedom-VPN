@@ -78,11 +78,11 @@ func (s *serverIdentity) getCertificate(*tls.ClientHelloInfo) (*tls.Certificate,
 }
 
 func (s *serverIdentity) read() ([]byte, []byte, error) {
-	certificatePEM, err := readPEM(s.certificateFile, "tls_certificate_file", errIdentityUnreadable)
+	certificatePEM, err := readPEM(s.certificateFile, errTLSCertBounds, errIdentityUnreadable)
 	if err != nil {
 		return nil, nil, err
 	}
-	keyPEM, err := readPEM(s.keyFile, "tls_key_file", errIdentityUnreadable)
+	keyPEM, err := readPEM(s.keyFile, errTLSKeyBounds, errIdentityUnreadable)
 	if err != nil {
 		return nil, nil, err
 	}

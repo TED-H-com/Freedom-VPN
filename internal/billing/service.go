@@ -46,7 +46,8 @@ func ValidateReturnURLs(urls []string) error {
 	}
 	for _, raw := range urls {
 		u, e := url.Parse(raw)
-		if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || len(raw) > 2048 {
+		// The request schemas require the literal prefix. url.Parse folds case.
+		if e != nil || !strings.HasPrefix(raw, "https://") || u.Host == "" || u.User != nil || u.Fragment != "" || len(raw) > 2048 {
 			return ErrReturnURL
 		}
 	}
