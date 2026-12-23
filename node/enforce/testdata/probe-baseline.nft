@@ -12,6 +12,8 @@ add counter inet fvpn ctdenyd
 add counter inet fvpn probe_up
 add counter inet fvpn probe_down
 add counter inet fvpn ctbadns
+add counter inet fvpn probe_dns_up
+add counter inet fvpn probe_dns_down
 add set inet fvpn allowed_v4 { type ipv4_addr; flags timeout; }
 flush set inet fvpn allowed_v4
 add set inet fvpn denied_v4 { type ipv4_addr; flags interval; auto-merge; }
@@ -46,18 +48,18 @@ add rule inet fvpn forward iifname "fv-fh" meta nfproto ipv6 counter name "ctv6"
 add rule inet fvpn forward oifname "fv-fh" meta nfproto ipv6 counter name "ctv6" drop
 add rule inet fvpn forward iifname "fv-fh" ct state invalid counter name "ctinv" drop
 add rule inet fvpn forward oifname "fv-fh" ct state invalid counter name "ctinv" drop
-add rule inet fvpn forward iifname "fv-fh" oifname "fv-ih" ip saddr @probe_v4 ip daddr @resolver_v4 tcp dport 53 counter name "probe_up" accept
-add rule inet fvpn forward iifname "fv-fh" oifname "fv-ih" ip saddr @probe_v4 ip daddr @resolver_v4 udp dport 53 counter name "probe_up" accept
+add rule inet fvpn forward iifname "fv-fh" oifname "fv-ih" ip saddr @probe_v4 ip daddr @resolver_v4 tcp dport 53 counter name "probe_dns_up" accept
+add rule inet fvpn forward iifname "fv-fh" oifname "fv-ih" ip saddr @probe_v4 ip daddr @resolver_v4 udp dport 53 counter name "probe_dns_up" accept
 add rule inet fvpn forward iifname "fv-fh" oifname "fv-ih" ip daddr @resolver_v4 counter name "ctbadns" drop
 add rule inet fvpn forward iifname "fv-fh" ip daddr @denied_v4 counter name "ctdeny" drop
 add rule inet fvpn forward iifname "fv-fh" ip daddr @host_v4 counter name "cthost" drop
 add rule inet fvpn forward iifname "fv-fh" oifname "fv-ih" ip saddr @probe_v4 ip daddr . meta l4proto . th dport @probe_dst_v4 counter name "probe_up" accept
-add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @resolver_v4 ip daddr @probe_v4 tcp sport 53 ct state established,related counter name "probe_down" accept
-add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @resolver_v4 ip daddr @probe_v4 udp sport 53 ct state established,related counter name "probe_down" accept
+add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @resolver_v4 ip daddr @probe_v4 tcp sport 53 ct state established,related counter name "probe_dns_down" accept
+add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @resolver_v4 ip daddr @probe_v4 udp sport 53 ct state established,related counter name "probe_dns_down" accept
 add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @resolver_v4 counter name "ctdenyd" drop
 add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @denied_v4 counter name "ctdenyd" drop
 add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip saddr @host_v4 counter name "ctdenyd" drop
-add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip daddr @probe_v4 ct state established,related counter name "probe_down" accept
+add rule inet fvpn forward iifname "fv-ih" oifname "fv-fh" ip daddr @probe_v4 ip saddr . meta l4proto . th sport @probe_dst_v4 ct state established counter name "probe_down" accept
 add rule inet fvpn forward iifname "fv-fh" counter name "ctbase" drop
 add rule inet fvpn forward oifname "fv-fh" counter name "ctbase" drop
 add rule inet fvpn input iifname "fv-fh" counter name "ctin" drop

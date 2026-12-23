@@ -204,12 +204,19 @@ func VerifyBaseline(raw []byte, m Model) error {
 // baseline is true when any other forward accept is a failure.
 func verifyProbe(rs Ruleset, m Model, baseline bool) error {
 	fwd := rs.Chains["forward"]
+	for chain, ch := range rs.Chains {
+		for _, r := range ch.Rules {
+			if (r.Counter == counterProbeUp || r.Counter == counterProbeDown) && (chain != "forward" || r.Verdict != "accept" || r.Tainted) {
+				return checkf(ReasonIsolation, "probe counter outside endpoint accept")
+			}
+		}
+	}
 	if m.Probe == nil {
 		for _, rule := range fwd.Rules {
 			if rule.Verdict != "accept" {
 				continue
 			}
-			if rule.Counter == counterProbeUp || rule.Counter == counterProbeDown {
+			if rule.Counter == counterProbeUp || rule.Counter == counterProbeDown || rule.Counter == counterProbeDNSUp || rule.Counter == counterProbeDNSDown {
 				return checkf(ReasonIsolation, "probe accept is present without a probe exception")
 			}
 			if baseline {
@@ -233,6 +240,11 @@ func verifyProbe(rs Ruleset, m Model, baseline bool) error {
 	if m.Probe.ResolverDNS {
 		if err := verifyResolverSet(rs, m); err != nil {
 			return err
+		}
+		for _, name := range []string{counterProbeDNSUp, counterProbeDNSDown} {
+			if _, ok := rs.Counters[name]; !ok {
+				return checkf(ReasonIsolation, "missing counter %s", name)
+			}
 		}
 	}
 	if _, ok := rs.Counters[counterProbeUp]; !ok {
@@ -286,7 +298,7 @@ func verifyProbe(rs Ruleset, m Model, baseline bool) error {
 				// A probe-source accept that is not the port-53 pair or the
 				// destination tuple would outlive the exception's shape.
 				// Serving and baseline both fail closed (§13.9).
-				if probeScopedAccept(rule) {
+				if probeScopedAccept(rule) || rule.Counter == counterProbeUp || rule.Counter == counterProbeDown {
 					return checkf(ReasonIsolation, "probe source accept is wider than the DNS or tuple exception")
 				}
 				if !baseline && servingAcceptKind(rule, m) != "" {
@@ -330,7 +342,7 @@ func verifyProbe(rs Ruleset, m Model, baseline bool) error {
 	if wantDNS > 0 && (dnsIdx < 0 || denyIdx < 0 || dnsIdx > denyIdx) {
 		return checkf(ReasonIsolation, "probe DNS accept is not before the deny drop")
 	}
-	if downIdx < 0 || (denyIdx >= 0 && downIdx < denyIdx) {
+	if wantDown > 0 && (downIdx < 0 || (denyIdx >= 0 && downIdx < denyIdx)) {
 		return checkf(ReasonIsolation, "probe download accept is before the deny drop")
 	}
 	if !hasProbeSNAT(rs.Chains["postrouting"], m) {
@@ -346,7 +358,7 @@ func expectedProbeAccepts(p *ProbeException) (tuple, dns, down int) {
 	if p.ResolverDNS {
 		dns = 2
 	}
-	down = 1
+	down = tuple
 	return tuple, dns, down
 }
 
@@ -356,25 +368,27 @@ func classifyProbeRule(rule RuleView, m Model) string {
 	if rule.Verdict != "accept" {
 		return ""
 	}
-	if rule.Counter == counterProbeDown && exactNames(rule.IIF, up) && exactNames(rule.OIF, in) && exactNames(rule.DaddrSets, setProbeV4) && len(rule.SaddrSets) == 0 && len(rule.ConcatSets) == 0 && len(rule.Dports) == 0 && len(rule.Sports) == 0 && len(rule.L4Protos) == 0 && rule.CTEstablished {
+	if rule.Counter == counterProbeDown && exactNames(rule.IIF, up) && exactNames(rule.OIF, in) && exactNames(rule.DaddrSets, setProbeV4) && len(rule.SaddrSets) == 0 &&
+		exactNames(rule.ConcatSets, setProbeDstV4) && rule.probeSocket == "saddr" && rule.establishedOnly &&
+		len(rule.Dports) == 0 && len(rule.Sports) == 0 && len(rule.L4Protos) == 0 && !rule.ICMPMatch {
 		return "down"
 	}
-	if rule.Counter == counterProbeDown && exactNames(rule.IIF, up) && exactNames(rule.OIF, in) &&
+	if rule.Counter == counterProbeDNSDown && exactNames(rule.IIF, up) && exactNames(rule.OIF, in) &&
 		exactNames(rule.DaddrSets, setProbeV4) && exactNames(rule.SaddrSets, "resolver_v4") &&
 		len(rule.ConcatSets) == 0 && len(rule.Dports) == 0 && len(rule.Sports) == 1 && rule.Sports[0] == 53 &&
 		len(rule.L4Protos) == 1 && (rule.L4Protos[0] == "tcp" || rule.L4Protos[0] == "udp") &&
 		len(rule.Saddrs) == 0 && len(rule.Daddrs) == 0 && len(rule.NegSets) == 0 && rule.CTEstablished {
 		return "dns-down"
 	}
-	if rule.Counter != counterProbeUp || !exactNames(rule.IIF, in) || !exactNames(rule.OIF, up) || !exactNames(rule.SaddrSets, setProbeV4) || rule.CTEstablished {
+	if !exactNames(rule.IIF, in) || !exactNames(rule.OIF, up) || !exactNames(rule.SaddrSets, setProbeV4) || rule.CTEstablished {
 		return ""
 	}
-	if exactNames(rule.ConcatSets, setProbeDstV4) && len(rule.DaddrSets) == 0 && len(rule.Dports) == 0 && len(rule.L4Protos) == 0 {
+	if rule.Counter == counterProbeUp && rule.probeSocket == "daddr" && !rule.ICMPMatch && exactNames(rule.ConcatSets, setProbeDstV4) && len(rule.DaddrSets) == 0 && len(rule.Dports) == 0 && len(rule.L4Protos) == 0 {
 		return "tuple"
 	}
 	// One L4 protocol, one destination port, one destination set. Anything
 	// else is not the resolver carve-out and must not count as it.
-	if exactNames(rule.DaddrSets, "resolver_v4") && len(rule.ConcatSets) == 0 && len(rule.Dports) == 1 && rule.Dports[0] == 53 && len(rule.L4Protos) == 1 && (rule.L4Protos[0] == "tcp" || rule.L4Protos[0] == "udp") {
+	if rule.Counter == counterProbeDNSUp && exactNames(rule.DaddrSets, "resolver_v4") && len(rule.ConcatSets) == 0 && len(rule.Dports) == 1 && rule.Dports[0] == 53 && len(rule.L4Protos) == 1 && (rule.L4Protos[0] == "tcp" || rule.L4Protos[0] == "udp") {
 		return "dns"
 	}
 	return ""
@@ -1047,7 +1061,7 @@ func verifyIsolationDrops(ch ChainView, m Model) error {
 			if rule.Verdict != "accept" || i <= resIdx {
 				continue
 			}
-			if strings.HasPrefix(rule.Counter, "nu_") || (rule.Counter == counterProbeUp && hasName(rule.DaddrSets, "resolver_v4")) {
+			if strings.HasPrefix(rule.Counter, "nu_") || rule.Counter == counterProbeDNSUp {
 				return checkf(ReasonIsolation, "DNS accept is not before the resolver drop")
 			}
 		}

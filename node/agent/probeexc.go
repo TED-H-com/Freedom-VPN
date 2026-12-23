@@ -20,25 +20,28 @@ import (
 const maxProbeTargets = 4
 
 // probeIssuance survives process restarts. The monotonic deadline belongs to
-// one boot and can only shrink. Cleared issuances cannot be opened again.
+// one boot and can only shrink. Only an interrupted installation that never
+// reached measurement or cleanup may resume under the original cap.
 type probeIssuance struct {
 	Nonce    string        `json:"nonce"`
 	Hash     string        `json:"hash"`
 	IssuedAt time.Time     `json:"issued_at"`
 	Deadline time.Duration `json:"deadline_ns,string"`
+	Spent    bool          `json:"spent,omitempty"`
 	Cleared  bool          `json:"cleared"`
 }
 
 const probeIssuanceKey = "probe_issuance"
 
 type probeCleanup struct {
-	model    enforce.Model
-	issuance probeIssuance
+	model                 enforce.Model
+	issuance              probeIssuance
+	workUntil, clearUntil time.Time
 }
 
 // The ordinary overlay check runs independently of installation authority.
 // Only the bounded, single-use exception can supply candidate traversal.
-func (e *Engine) withProbeException(ctx context.Context, run func()) {
+func (e *Engine) withProbeException(ctx context.Context, run func(context.Context)) {
 	if e.probeCleanup != nil && !e.clearProbeException(ctx) {
 		return
 	}
@@ -48,12 +51,12 @@ func (e *Engine) withProbeException(ctx context.Context, run func()) {
 		e.probedChallenge = &ch
 	}
 	if !ok || ch.Probe == nil || (e.candidateProbe != nil && e.candidateProbe.challenge.Same(ch)) {
-		run()
+		run(localWorkContext(ctx))
 		return
 	}
 	now := e.trustedNow()
 	if !e.anchorOK || !now.After(ch.IssuedAt) || !now.Before(ch.ExpiresAt) {
-		run()
+		run(localWorkContext(ctx))
 		return
 	}
 	result := &candidateProbe{challenge: ch}
@@ -63,8 +66,12 @@ func (e *Engine) withProbeException(ctx context.Context, run func()) {
 		result.failure = "probe_install_refused"
 		if e.probeCleanup != nil {
 			result.failure = "probe_clear_failed"
+			work, cancel := context.WithDeadline(localWorkContext(ctx), e.probeCleanup.workUntil)
+			defer cancel()
+			run(work)
+			return
 		}
-		run()
+		run(localWorkContext(ctx))
 		return
 	}
 	result.deadline = e.probeCleanup.issuance.Deadline
@@ -79,7 +86,16 @@ func (e *Engine) withProbeException(ctx context.Context, run func()) {
 			result.traversal = nil
 		}
 	}()
-	e.measureProbe(ctx, result, e.probeCleanup.model, run)
+	work, cancel := context.WithDeadline(localWorkContext(ctx), e.probeCleanup.workUntil)
+	defer cancel()
+	if !e.spendProbe(work) {
+		result.failure = "probe_unreadable"
+		if work.Err() != nil {
+			result.failure = "probe_timeout"
+		}
+		return
+	}
+	e.measureProbe(work, result, e.probeCleanup.model, run)
 }
 
 // updateLockHeld never retries or keeps the lock. Only live contention is
@@ -137,7 +153,7 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 			return nil, false
 		}
 		if old.Nonce == ch.Nonce {
-			if old.Hash != issuance.Hash || old.Cleared || old.Deadline <= e.clock.Mono() {
+			if old.Hash != issuance.Hash || old.Spent || old.Cleared || old.Deadline <= e.clock.Mono() {
 				return nil, false
 			}
 			if old.Deadline < issuance.Deadline {
@@ -193,10 +209,25 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 	if !ok {
 		return nil, false
 	}
-	e.probeCleanup = &probeCleanup{model: model, issuance: issuance}
+	// Reserve up to the existing five-second removal budget, or half
+	// the available window when the issuance or local deadline is near.
+	// Installation and measurement share the earlier cutoff.
+	start := time.Now()
+	window := min(issuance.Deadline-e.clock.Mono(), ch.ExpiresAt.Sub(e.trustedNow()))
+	if end, bounded := ctx.Deadline(); bounded {
+		window = min(window, end.Sub(start))
+	}
+	if window <= 0 {
+		return nil, false
+	}
+	clearUntil := start.Add(window)
+	workUntil := clearUntil.Add(-min(probeClearLimit, window/2))
+	installCtx, cancel := context.WithDeadline(ctx, workUntil)
+	defer cancel()
+	e.probeCleanup = &probeCleanup{model: model, issuance: issuance, workUntil: workUntil, clearUntil: clearUntil}
 	clear := func() { e.clearProbeException(ctx) }
 	invalidateQuarantineBaseline(ctx)
-	if err := e.baselineCall("probe_install", func() error { return e.plane.BaselineModel(ctx, model) }); err != nil {
+	if err := e.baselineCall("probe_install", func() error { return e.plane.BaselineModel(installCtx, model) }); err != nil {
 		clear()
 		e.log.Warn("probe exception", "err", "not installed")
 		return nil, false
@@ -205,6 +236,24 @@ func (e *Engine) installProbeException(ctx context.Context, ch healthattest.Chal
 	return clear, true
 }
 
+// Spend the attempt before measuring, independently of the later removal
+// receipt. A crash or failed removal must never buy another measurement.
+func (e *Engine) spendProbe(ctx context.Context) bool {
+	p := e.probeCleanup
+	if p.issuance.Spent {
+		return true
+	}
+	spent := p.issuance
+	spent.Spent = true
+	if !e.saveProbeIssuance(ctx, spent) {
+		return false
+	}
+	p.issuance = spent
+	return true
+}
+
+const probeClearLimit = 5 * time.Second
+
 // Retrying a clear never reinstalls the exception or extends its timeout.
 // Failure keeps the durable nonce uncleared and is reflected in the heartbeat.
 func (e *Engine) clearProbeException(ctx context.Context) bool {
@@ -212,8 +261,21 @@ func (e *Engine) clearProbeException(ctx context.Context) bool {
 	if p == nil {
 		return true
 	}
-	cleanupCtx, cancel := context.WithTimeout(localContext(ctx), 5*time.Second)
+	// The first removal shares the original cap. Recovery after expiry
+	// must still try to restore the bare baseline with its own bounded pass.
+	now := time.Now()
+	end := now.Add(probeClearLimit)
+	if remaining := p.issuance.Deadline - e.clock.Mono(); remaining > 0 && remaining < probeClearLimit {
+		end = now.Add(remaining)
+	}
+	if p.clearUntil.After(now) && p.clearUntil.Before(end) {
+		end = p.clearUntil
+	}
+	cleanupCtx, cancel := context.WithDeadline(localContext(ctx), end)
 	defer cancel()
+	// Partial installs can reach cleanup without measuring. Always attempt
+	// removal, even when durable storage is unavailable.
+	e.spendProbe(cleanupCtx)
 	invalidateQuarantineBaseline(cleanupCtx)
 	bare := p.model
 	bare.Probe = nil

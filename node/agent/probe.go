@@ -133,6 +133,10 @@ func (p netbirdProber) Probe(ctx context.Context, req ProbeRequest) ProbeResult 
 			timeout = probeTimeout
 		}
 		for _, addr := range targets {
+			if ctx.Err() != nil {
+				egressOK = false
+				break
+			}
 			if p.dialAddr(ctx, addr, timeout) != nil {
 				egressOK = false
 			}

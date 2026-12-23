@@ -269,3 +269,17 @@ func TestEgressProbeConfig(t *testing.T) {
 		t.Fatal("unknown field was accepted")
 	}
 }
+
+func TestAT25_ExpiredMeasurementStopsSequentialDials(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls := 0
+	p := netbirdProber{
+		run:  func(context.Context) ([]byte, error) { return []byte(`{"management":{"connected":true}}`), nil },
+		dial: func(ctx context.Context, _ string) error { calls++; cancel(); return ctx.Err() },
+	}
+	got := p.Probe(ctx, ProbeRequest{Targets: []string{"192.0.2.10:443", "192.0.2.11:443"}, Timeout: 10 * time.Second})
+	if calls != 1 || got.Check == api.HealthCheckStatusPassed {
+		t.Fatalf("dials=%d status=%s", calls, got.Check)
+	}
+}

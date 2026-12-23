@@ -155,11 +155,11 @@ func (e *Engine) sampleProbe(ctx context.Context, result *candidateProbe, model 
 // Start both deltas after the verified installation. Counters from earlier
 // challenges survive a baseline replacement. Poll only inside the existing
 // probe budget and the original, possibly restart-capped issuance deadline.
-func (e *Engine) measureProbe(ctx context.Context, result *candidateProbe, model enforce.Model, run func()) {
+func (e *Engine) measureProbe(ctx context.Context, result *candidateProbe, model enforce.Model, run func(context.Context)) {
 	readCtx, cancel := context.WithTimeout(ctx, min(probeTimeout, result.deadline-e.clock.Mono()))
 	defer cancel()
 	before, reason := e.sampleProbe(readCtx, result, model)
-	run() // Observe the actual NetBird version even when read-back failed.
+	run(readCtx) // Observe the actual NetBird version even when read-back failed.
 	if reason != "" {
 		result.failure = reason
 		return
@@ -170,6 +170,11 @@ func (e *Engine) measureProbe(ctx context.Context, result *candidateProbe, model
 	}
 	if !e.lastProbe.Ran || e.lastProbe.Check != api.HealthCheckStatusPassed {
 		result.failure = "probe_overlay_failed"
+		return
+	}
+	if model.Probe == nil || len(model.Probe.Destinations) == 0 {
+		// A resolver-only grant has no endpoint traffic to measure.
+		result.failure = "probe_no_traffic"
 		return
 	}
 	last := before

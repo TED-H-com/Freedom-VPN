@@ -22,7 +22,8 @@ func ValidateTraversal(ch Challenge, at Attestation) Reason {
 	tunnel := at.Checks.TunnelProbe
 	if ch.Probe != nil && tunnel.Status == api.HealthCheckStatusPassed {
 		d := at.Traversal
-		if tunnel.Reason != ProbeBidirectional || d == nil || d.UploadBytes == 0 || d.DownloadBytes == 0 || !d.MemberCountersUnchanged {
+		if len(ch.Probe.Destinations) == 0 || tunnel.Reason != ProbeBidirectional ||
+			d == nil || d.UploadBytes == 0 || d.DownloadBytes == 0 || !d.MemberCountersUnchanged {
 			return ReasonTraversalMissing
 		}
 	} else if at.Traversal != nil || tunnel.Reason == ProbeBidirectional {

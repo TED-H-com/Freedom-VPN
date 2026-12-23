@@ -47,10 +47,12 @@
 // behind the invalid, IPv6, deny, and host drops and before any member accept.
 // Resolver DNS is the same early hole as member DNS, because the resolver
 // prefix is inside the deny set, and a drop of every other port to that set
-// follows it. The download accept is established,related back to the probe
-// /32. Both sets carry the kernel timeout from ExpiresAt, at most
-// ProbeMaxSeconds. TimeoutCeilSeconds and the remaining lifetime already in
-// State cap a re-render so a live set is not given a fresh full window.
+// follows it. Only established replies from the permitted sockets to
+// the probe /32 count toward probe_down. Resolver DNS has separate diagnostic
+// counters and cannot advance probe_up or probe_down. Both sets carry the
+// kernel timeout from ExpiresAt, at most ProbeMaxSeconds. TimeoutCeilSeconds
+// and the remaining lifetime in State cap a re-render so a live set is
+// not given a fresh full window.
 // Verify rejects a prefix wider than /32, an element it cannot parse, an
 // original timeout above ProbeMaxSeconds, or a remaining lifetime past the
 // model window, as ReasonProbeUnbounded.
@@ -58,6 +60,6 @@
 // is no separate withdraw call. ApplyBaseline is that path with a nil probe,
 // which is what the agent and the watchdog call, including after a failed
 // serving apply. probe_up and probe_down are diagnostic_v1 and are not member
-// usage. The caller authenticates the test peer before it puts the address
-// in SourceV4.
+// usage. The rules match the configured peer address. They do not
+// authenticate a remote endpoint or establish its view of the egress IP.
 package enforce

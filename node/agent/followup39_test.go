@@ -329,7 +329,7 @@ func TestR22_M3_ProbeClearRetriesWithoutBurningNonceOrExtendingLifetime(t *testi
 	r.clock.Advance(time.Second)
 	r.eng.plane = r.plane
 	ran := false
-	r.eng.withProbeException(t.Context(), func() { ran = true })
+	r.eng.withProbeException(t.Context(), func(context.Context) { ran = true })
 	if !ran || r.eng.probeCleanup != nil || r.plane.last.Probe != nil {
 		t.Fatal("clear retry failed")
 	}

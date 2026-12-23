@@ -1010,7 +1010,7 @@ func (e *Engine) input() Input {
 
 func (e *Engine) refreshProbe(ctx context.Context) {
 	e.prepareProbe(ctx)
-	e.withProbeException(ctx, func() {
+	e.withProbeException(ctx, func(probeCtx context.Context) {
 		p := e.prober
 		if p == nil {
 			nb := newNetbirdProber(e.cfg)
@@ -1019,12 +1019,6 @@ func (e *Engine) refreshProbe(ctx context.Context) {
 		published := e.desired != nil && e.desired.PublicationIntent == api.PublicationIntentPublished
 		targets, timeout, source, bad := egressTargets(e.desired, e.desiredOK, e.cfg.EgressProbeTarget)
 		e.probeSource = probeSourceDetail(source, bad)
-		probeCtx := localWorkContext(ctx)
-		if pending := e.probeCleanup; pending != nil {
-			var cancel context.CancelFunc
-			probeCtx, cancel = context.WithTimeout(probeCtx, pending.issuance.Deadline-e.clock.Mono())
-			defer cancel()
-		}
 		e.lastProbe = p.Probe(probeCtx, ProbeRequest{
 			Published: published,
 			Targets:   targets,

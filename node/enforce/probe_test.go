@@ -232,21 +232,21 @@ func probeServingFixture(m Model, assignments map[uuid.UUID]uint16, bounded bool
 			map[string]any{"rule": map[string]any{"family": "inet", "table": "fvpn", "chain": "forward", "comment": fmt.Sprintf("fvpn_generation=%d fvpn_metering=%s", m.Generation, MeteringVersion), "expr": []any{map[string]any{"match": map[string]any{"left": "never", "right": "never"}}}}},
 			ruleExpr("forward", matchMeta("nfproto", "ipv6"), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchPayload("!=", "saddr", "@allowed_v4"), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("tcp", 53), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("udp", 53), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("tcp", 53), namedCounter(counterProbeDNSUp), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("udp", 53), namedCounter(counterProbeDNSUp), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchPayload("==", "daddr", "@resolver_v4"), namedCounter(counterBadDNS), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchPayload("==", "daddr", "@denied_v4"), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchPayload("==", "daddr", "@host_v4"), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchConcat("@probe_dst_v4"), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchProbeTuple("daddr", "dport"), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", addr), namedCounter(up), manglePriority(classid), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchPayload("!=", "daddr", "@allowed_v4"), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchCTState("!=", "established", "related"), namedCounter(counterNoDown), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("tcp", 53), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("udp", 53), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("tcp", 53), matchEstablished(), namedCounter(counterProbeDNSDown), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("udp", 53), matchEstablished(), namedCounter(counterProbeDNSDown), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), namedCounter(counterDeniedDown), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@denied_v4"), namedCounter(counterDeniedDown), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@host_v4"), namedCounter(counterDeniedDown), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "daddr", "@probe_v4"), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "daddr", "@probe_v4"), matchProbeTuple("saddr", "sport"), matchCTState("in", "established"), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "daddr", addr), namedCounter(dn), manglePriority(classid), map[string]any{"accept": nil}),
 			map[string]any{"chain": map[string]any{"family": "inet", "table": "fvpn", "name": "input", "type": "filter", "hook": "input", "prio": -150, "policy": "accept"}},
 			ruleExpr("input", matchMetaIface("iifname", in), map[string]any{"drop": nil}),
@@ -257,6 +257,8 @@ func probeServingFixture(m Model, assignments map[uuid.UUID]uint16, bounded bool
 			ruleExpr("postrouting", matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), map[string]any{"snat": map[string]any{"addr": m.Datapath.SNAT.String()}}),
 			map[string]any{"counter": map[string]any{"table": "fvpn", "name": up, "packets": 1, "bytes": 100}},
 			map[string]any{"counter": map[string]any{"table": "fvpn", "name": dn, "packets": 1, "bytes": 100}},
+			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeDNSUp}},
+			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeDNSDown}},
 			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeUp, "packets": 0, "bytes": 0}},
 			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeDown, "packets": 0, "bytes": 0}},
 			map[string]any{"set": map[string]any{"table": "fvpn", "name": "probe_v4", "elem": []any{elemVal("100.64.8.1", timeout)}}},
@@ -284,22 +286,24 @@ func probeBaselineFixture(m Model, bounded bool) []byte {
 			map[string]any{"chain": map[string]any{"family": "inet", "table": "fvpn", "name": "forward", "type": "filter", "hook": "forward", "prio": -150, "policy": "drop"}},
 			map[string]any{"rule": map[string]any{"family": "inet", "table": "fvpn", "chain": "forward", "comment": "fvpn_generation=0 fvpn_baseline=1 fvpn_metering=" + MeteringVersion, "expr": []any{map[string]any{"match": map[string]any{"left": "never", "right": "never"}}}}},
 			ruleExpr("forward", matchMeta("nfproto", "ipv6"), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("tcp", 53), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("udp", 53), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("tcp", 53), namedCounter(counterProbeDNSUp), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchPayload("==", "daddr", "@resolver_v4"), matchDport("udp", 53), namedCounter(counterProbeDNSUp), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchPayload("==", "daddr", "@denied_v4"), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchPayload("==", "daddr", "@host_v4"), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchConcat("@probe_dst_v4"), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("tcp", 53), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("udp", 53), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", in), matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), matchProbeTuple("daddr", "dport"), namedCounter(counterProbeUp), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("tcp", 53), matchEstablished(), namedCounter(counterProbeDNSDown), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), matchPayload("==", "daddr", "@probe_v4"), matchSport("udp", 53), matchEstablished(), namedCounter(counterProbeDNSDown), map[string]any{"accept": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@resolver_v4"), namedCounter(counterDeniedDown), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@denied_v4"), namedCounter(counterDeniedDown), map[string]any{"drop": nil}),
 			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "saddr", "@host_v4"), namedCounter(counterDeniedDown), map[string]any{"drop": nil}),
-			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "daddr", "@probe_v4"), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
+			ruleExpr("forward", matchMetaIface("iifname", ul), matchMetaIface("oifname", in), matchPayload("==", "daddr", "@probe_v4"), matchProbeTuple("saddr", "sport"), matchCTState("in", "established"), namedCounter(counterProbeDown), map[string]any{"accept": nil}),
 			map[string]any{"chain": map[string]any{"family": "inet", "table": "fvpn", "name": "input", "type": "filter", "hook": "input", "prio": -150, "policy": "accept"}},
 			ruleExpr("input", matchMetaIface("iifname", in), map[string]any{"drop": nil}),
 			map[string]any{"chain": map[string]any{"family": "inet", "table": "fvpn", "name": "output", "type": "filter", "hook": "output", "prio": -150, "policy": "accept"}},
 			map[string]any{"chain": map[string]any{"family": "inet", "table": "fvpn", "name": "postrouting", "type": "nat", "hook": "postrouting", "prio": 100, "policy": "accept"}},
 			ruleExpr("postrouting", matchMetaIface("oifname", ul), matchPayload("==", "saddr", "@probe_v4"), map[string]any{"snat": map[string]any{"addr": m.Datapath.SNAT.String()}}),
+			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeDNSUp}},
+			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeDNSDown}},
 			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeUp, "packets": 0, "bytes": 0}},
 			map[string]any{"counter": map[string]any{"table": "fvpn", "name": counterProbeDown, "packets": 0, "bytes": 0}},
 			map[string]any{"set": map[string]any{"table": "fvpn", "name": "probe_v4", "elem": []any{elemVal("100.64.8.1", timeout)}}},
@@ -358,10 +362,6 @@ func matchDport(proto string, port int) map[string]any {
 
 func matchSport(proto string, port int) map[string]any {
 	return map[string]any{"match": map[string]any{"op": "==", "left": map[string]any{"payload": map[string]any{"protocol": proto, "field": "sport"}}, "right": port}}
-}
-
-func matchConcat(set string) map[string]any {
-	return map[string]any{"match": map[string]any{"op": "==", "left": map[string]any{"concat": []any{}}, "right": set}}
 }
 
 func matchEstablished() map[string]any {
@@ -476,4 +476,82 @@ func elemVal(val any, extra map[string]any) map[string]any {
 		body[k] = v
 	}
 	return map[string]any{"elem": body}
+}
+
+// Endpoint counters may be driven only by the issued sockets. Resolver
+// exchanges and related ICMP errors must never supply either delta.
+func TestAT25_ProbeEndpointCounters(t *testing.T) {
+	m := probeModel()
+	base, err := RenderBaseline(m, State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"probe_up", "probe_down"} {
+		if strings.Count(base, `counter name "`+token+`" accept`) != 1 {
+			t.Errorf("%s shared with resolver traffic", token)
+		}
+	}
+	if !strings.Contains(base, `ip daddr @probe_v4 ip saddr . meta l4proto . th sport @probe_dst_v4 ct state established counter name "probe_down" accept`) {
+		t.Error("probe return is not scoped to established endpoint replies")
+	}
+	raw := probeBaselineFixture(m, true)
+	if err := VerifyBaseline(raw, m); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Items []map[string]json.RawMessage `json:"nftables"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range doc.Items {
+		if item["rule"] == nil {
+			continue
+		}
+		var rule struct {
+			Chain string `json:"chain"`
+			Expr  []any  `json:"expr"`
+		}
+		if err := json.Unmarshal(item["rule"], &rule); err != nil {
+			t.Fatal(err)
+		}
+		expr := rule.Expr
+		if rule.Chain != "forward" || len(expr) < 4 {
+			continue
+		}
+		body := string(item["rule"])
+		edits := map[string][]any{}
+		n := 3
+		switch {
+		case strings.Contains(body, "@resolver_v4") && strings.Contains(body, "@probe_v4"):
+			n = len(expr) - 2
+			counter := counterProbeUp
+			if strings.Contains(body, "sport") {
+				counter = counterProbeDown
+			}
+			edits["DNS counted as endpoint"] = []any{namedCounter(counter), map[string]any{"accept": nil}}
+		case strings.Contains(body, `"probe_down"`):
+			edits["unrestricted return"] = []any{matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}}
+			edits["related return"] = []any{matchProbeTuple("saddr", "sport"), matchEstablished(), namedCounter(counterProbeDown), map[string]any{"accept": nil}}
+			edits["wrong reply socket"] = []any{matchProbeTuple("saddr", "dport"), matchCTState("in", "established"), namedCounter(counterProbeDown), map[string]any{"accept": nil}}
+		case strings.Contains(body, `"probe_up"`):
+			edits["counter before match"] = []any{namedCounter(counterProbeUp), matchProbeTuple("daddr", "dport"), map[string]any{"accept": nil}}
+			edits["wrong upload socket"] = []any{matchProbeTuple("daddr", "sport"), namedCounter(counterProbeUp), map[string]any{"accept": nil}}
+		}
+		for name, tail := range edits {
+			mutated := append(append([]any{}, expr[:n]...), tail...)
+			replacement, _ := json.Marshal(ruleExpr(rule.Chain, mutated...)["rule"])
+			if err := VerifyBaseline([]byte(strings.Replace(string(raw), body, string(replacement), 1)), m); err == nil {
+				t.Errorf("%s accepted", name)
+			}
+		}
+	}
+}
+
+func matchProbeTuple(addr, port string) map[string]any {
+	return map[string]any{"match": map[string]any{"op": "==", "left": map[string]any{"concat": []any{
+		map[string]any{"payload": map[string]any{"protocol": "ip", "field": addr}},
+		map[string]any{"meta": map[string]any{"key": "l4proto"}},
+		map[string]any{"payload": map[string]any{"protocol": "th", "field": port}},
+	}}, "right": "@probe_dst_v4"}}
 }

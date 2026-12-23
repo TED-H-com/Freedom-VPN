@@ -371,18 +371,21 @@ func holdUpdateLock(t *testing.T, r *rig) {
 // scriptedProbePlane supplies readings only while the exact baseline model is live.
 type scriptedProbePlane struct {
 	*memPlane
-	reads, installs, removals int
-	refuse, failClear         bool
-	sample                    func(int) (probeSample, string)
+	reads, installs, removals           int
+	installUntil, readUntil, clearUntil time.Time
+	refuse, failClear                   bool
+	sample                              func(int) (probeSample, string)
 }
 
 func (p *scriptedProbePlane) BaselineModel(ctx context.Context, model enforce.Model) error {
 	if model.Probe != nil {
+		p.installUntil, _ = ctx.Deadline()
 		p.installs++
 		if p.refuse {
 			return context.Canceled
 		}
 	} else {
+		p.clearUntil, _ = ctx.Deadline()
 		p.removals++
 		if p.failClear {
 			return context.Canceled
@@ -391,7 +394,8 @@ func (p *scriptedProbePlane) BaselineModel(ctx context.Context, model enforce.Mo
 	return p.memPlane.BaselineModel(ctx, model)
 }
 
-func (p *scriptedProbePlane) readProbe(_ context.Context, m enforce.Model) (probeSample, string) {
+func (p *scriptedProbePlane) readProbe(ctx context.Context, m enforce.Model) (probeSample, string) {
+	p.readUntil, _ = ctx.Deadline()
 	if m.Probe == nil || p.last.Probe != m.Probe || len(p.last.Bindings) != 0 {
 		return probeSample{}, "probe_unreadable"
 	}
@@ -413,7 +417,7 @@ func TestAT25_OverlayUpWithoutTraversalFailsClosed(t *testing.T) {
 		{"down", "probe_link_down"}, {"refused", "probe_install_refused"}, {"quarantine", "probe_quarantined"},
 		{"member change", "probe_member_changed"}, {"reset", "probe_counter_reset"}, {"unreadable", "probe_unreadable"},
 		{"timeout", "probe_timeout"}, {"cleanup", "probe_clear_failed"}, {"valid", healthattest.ProbeBidirectional},
-		{"stale", ""}, {"wrong challenge", ""},
+		{"resolver only", "probe_no_traffic"}, {"stale", ""}, {"wrong challenge", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
@@ -427,7 +431,13 @@ func TestAT25_OverlayUpWithoutTraversalFailsClosed(t *testing.T) {
 			enrollBoot(t, r)
 			stepOK(t, r)
 			holdUpdateLock(t, r)
-			ch := probeChallenge(t, r, labProbe(), 0)
+			req := labProbe()
+			if tc.name == "resolver only" {
+				req.Destinations = nil
+				req.ResolverDNS = true
+				r.eng.desired.Dns.ResolverIpv4 = []string{"198.51.100.53"}
+			}
+			ch := probeChallenge(t, r, req, 0)
 			p := &scriptedProbePlane{memPlane: r.plane, refuse: tc.name == "refused", failClear: tc.name == "cleanup"}
 			r.eng.plane = p
 			p.sample = func(read int) (probeSample, string) {
@@ -507,5 +517,118 @@ func TestAT25_ProbeLinksMustBeUp(t *testing.T) {
 	raw := `[{"ifname":"fvmb0","flags":["UP"],"operstate":"UNKNOWN"},{"ifname":"fvup0","flags":["UP"],"operstate":"UP"}]`
 	if !probeLinksUp([]byte(raw), dp) || probeLinksUp([]byte(strings.Replace(raw, "UNKNOWN", "DOWN", 1)), dp) || probeLinksUp([]byte(strings.Replace(raw, `["UP"]`, `[]`, 1)), dp) {
 		t.Fatal("probe links must exist and be up")
+	}
+}
+
+func TestAT25_FailedCleanupSurvivesRestart(t *testing.T) {
+	r := newRig(t)
+	alignControlClock(r)
+	r.eng.prober = &verProbe{version: "0.76.2"}
+	r.srv.SetPublication(api.PublicationIntentUnpublished)
+	enrollBoot(t, r)
+	stepOK(t, r)
+	holdUpdateLock(t, r)
+	ch := probeChallenge(t, r, labProbe(), 0)
+	p := &scriptedProbePlane{memPlane: r.plane, failClear: true}
+	r.eng.plane = p
+	r.eng.answerHealthOnBoot(t.Context())
+	if at := requireAttest(t, r, ch); at.Checks.TunnelProbe.Reason != "probe_clear_failed" || at.Traversal != nil || p.last.Probe == nil {
+		t.Fatal("expected pending removal and a failed attestation")
+	}
+	p.failClear = false
+	restartEngine(t, r, p)
+	r.eng.answerHealthOnBoot(t.Context())
+	if at := requireAttest(t, r, ch); at.Checks.TunnelProbe.Status != api.HealthCheckStatusFailed || at.Traversal != nil || p.installs != 1 || p.last.Probe != nil {
+		t.Fatalf("restart reopened spent attempt: installs=%d tunnel=%+v", p.installs, at.Checks.TunnelProbe)
+	}
+	r.clock.Advance(time.Second)
+	fresh := probeChallenge(t, r, labProbe(), 0)
+	r.eng.answerHealthOnBoot(t.Context())
+	if at := requireAttest(t, r, fresh); at.Checks.TunnelProbe.Status != api.HealthCheckStatusPassed || at.Traversal == nil || p.installs != 2 || p.last.Probe != nil {
+		t.Fatalf("fresh issuance: installs=%d tunnel=%+v", p.installs, at.Checks.TunnelProbe)
+	}
+}
+
+type probeListingExecutor struct {
+	enforce.Executor
+	listing []byte
+}
+
+func (ex *probeListingExecutor) Output(_ context.Context, name string, _ ...string) ([]byte, error) {
+	if name == "nft" {
+		return ex.listing, nil
+	}
+	return []byte(`[{"ifname":"fv-fh","flags":["UP"]},{"ifname":"fv-ih","flags":["UP"]}]`), nil
+}
+
+// Exercise SystemPlane's real listing checks alongside scripted measurements.
+// TEST ONLY, the fixture uses a documentation subnet for the permitted socket.
+func TestAT25_ProbeListingSeparatesResolverTraffic(t *testing.T) {
+	now := time.Now()
+	m := enforce.Model{
+		Now: now, Datapath: enforce.Datapath{MemberIngress: "fv-fh", Uplink: "fv-ih", SNAT: netip.MustParseAddr("192.0.2.37")},
+		DeniedV4:  []netip.Prefix{netip.MustParsePrefix("198.51.100.0/24")},
+		Resolvers: []netip.Addr{netip.MustParseAddr("198.51.100.53")},
+		Probe: &enforce.ProbeException{PeerID: "peer-probe", SourceV4: netip.MustParsePrefix("100.64.8.1/32"),
+			Destinations: []enforce.ProbeDestination{{AddrV4: netip.MustParsePrefix("203.0.113.10/32"), Proto: "tcp", Port: 80}},
+			ResolverDNS:  true, ExpiresAt: now.Add(30 * time.Second)},
+	}
+	ex := &probeListingExecutor{listing: readFile(t, "testdata/probe-endpoint.json")}
+	p := SystemPlane{Executor: ex}
+	before, why := p.readProbe(t.Context(), m)
+	if why != "" || before.up.Bytes != 0 || before.down.Bytes != 0 || len(before.members) != 0 {
+		t.Fatalf("resolver exchange: %+v %s", before, why)
+	}
+	ex.listing = []byte(strings.ReplaceAll(string(ex.listing), `"bytes":0`, `"bytes":51`))
+	after, why := p.readProbe(t.Context(), m)
+	if why != "" || after.up.Bytes != 51 || after.down.Bytes != 51 || len(after.members) != 0 {
+		t.Fatalf("endpoint exchange: %+v %s", after, why)
+	}
+	ex.listing = []byte(strings.ReplaceAll(string(ex.listing), `"probe_dns_down"`, `"probe_down"`))
+	if _, why := p.readProbe(t.Context(), m); why != "probe_unreadable" {
+		t.Fatal("accepted shared reply counter")
+	}
+}
+
+func TestAT25_ProbeWorkReservesRemovalTime(t *testing.T) {
+	r := newRig(t)
+	alignControlClock(r)
+	r.eng.prober = &verProbe{version: "0.76.2"}
+	r.srv.SetPublication(api.PublicationIntentUnpublished)
+	enrollBoot(t, r)
+	stepOK(t, r)
+	holdUpdateLock(t, r)
+	r.eng.cfg.EgressProbeTarget = "192.0.2.80:443"
+	for _, tc := range []struct {
+		name       string
+		ttl, local time.Duration
+	}{
+		{"local budget", 45 * time.Second, 3 * time.Second},
+		{"issuance", 5 * time.Second, 10 * time.Second},
+		{"measurement", 45 * time.Second, 10 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r.clock.Advance(time.Second)
+			ch := probeChallenge(t, r, labProbe(), tc.ttl)
+			p := &scriptedProbePlane{memPlane: r.plane}
+			r.eng.plane = p
+			var dialUntil time.Time
+			r.eng.prober = netbirdProber{
+				run: func(context.Context) ([]byte, error) {
+					return []byte(`{"daemonVersion":"0.76.2","management":{"connected":true}}`), nil
+				},
+				dial: func(ctx context.Context, _ string) error { dialUntil, _ = ctx.Deadline(); return nil },
+			}
+			ctx, cancel := newLocalBudget(t.Context(), tc.local)
+			defer cancel()
+			r.eng.answerHealthOnBoot(ctx)
+			outer, _ := ctx.Deadline()
+			if dialUntil.IsZero() || p.readUntil.IsZero() || dialUntil.After(p.readUntil) || p.readUntil.After(p.installUntil) || !p.installUntil.Before(outer) || !p.readUntil.Before(p.clearUntil) || p.clearUntil.After(outer) || p.clearUntil.After(time.Now().Add(ch.ExpiresAt.Sub(r.clock.Wall()))) {
+				t.Fatalf("deadlines for dial=%v read=%v install=%v removal=%v outer=%v", dialUntil, p.readUntil, p.installUntil, p.clearUntil, outer)
+			}
+			if at := requireAttest(t, r, ch); at.Traversal == nil || p.last.Probe != nil {
+				t.Fatal("valid probe not measured and cleared")
+			}
+		})
 	}
 }

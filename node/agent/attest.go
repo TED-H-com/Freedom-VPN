@@ -223,10 +223,10 @@ func attestChecks(d Decision, probe ProbeResult, omitted bool) (healthattest.Che
 	if !okI || !okD || !okT || !internet.Valid() || !dns.Valid() || !tunnel.Valid() {
 		return healthattest.Checks{}, false
 	}
+	// Keep the previous updater's wire vocabulary. Without an issued
+	// probe these reasons describe overlay liveness only. attestTraversal
+	// separately requires endpoint counters for an issued probe.
 	reason := tunnelReason(tunnel, probe.Detail)
-	if tunnel == api.HealthCheckStatusPassed {
-		reason = healthattest.OverlayOnly
-	}
 	if omitted {
 		// The shared attestation vocabulary already has this fixed token.
 		// NodeCheck.detail and its issuer refusal class never become Reason.
@@ -265,7 +265,7 @@ func tunnelReason(st api.HealthCheckStatus, detail string) string {
 	if st == api.HealthCheckStatusNotRun {
 		return "probe not run"
 	}
-	if detailToken(detail) {
+	if detail != healthattest.OverlayOnly && detailToken(detail) {
 		return detail
 	}
 	if st == api.HealthCheckStatusPassed {

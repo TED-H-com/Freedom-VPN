@@ -65,7 +65,7 @@ func goodAttest(ch healthattest.Challenge, published api.PublicationIntent) heal
 		Checks: healthattest.Checks{
 			InternetOnly: healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "baseline held"},
 			DNSPolicy:    healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "policy loaded"},
-			TunnelProbe:  healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: healthattest.OverlayOnly},
+			TunnelProbe:  healthattest.Check{Status: api.HealthCheckStatusPassed, Reason: "overlay_up"},
 		},
 	}
 	if ch.Probe != nil {
@@ -508,6 +508,14 @@ func TestAT25_RequiredTraversalDecision(t *testing.T) {
 			if tc.edit == nil {
 				if reason != "" || got == nil || snap.health.TunnelProbe != api.HealthCheckStatusPassed {
 					t.Fatalf("valid traversal refused: %s %+v", reason, snap.detail)
+				}
+				dnsOnly := ch
+				probe := *ch.Probe
+				probe.Destinations = nil
+				probe.ResolverDNS = true
+				dnsOnly.Probe = &probe
+				if got := nc.decide(ReleaseView{}, dnsOnly, &at, "", "candidate"); got.detail.Reason != string(healthattest.ReasonTraversalMissing) {
+					t.Fatal("accepted endpoint counters for a resolver-only challenge")
 				}
 			} else if reason != healthattest.ReasonTraversalMissing || got != nil || snap.detail.Reason != string(reason) || snap.health.TunnelProbe != api.HealthCheckStatusFailed {
 				t.Fatalf("missing proof accepted: %s %+v", reason, snap.detail)
