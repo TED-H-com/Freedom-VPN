@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.
+**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
 
 **2026-10-31 服務通知（#351 截止）：** DNS 的 TTL 是快取最長有效時間，
 不保證期間內每次查詢答案相同；較早送出的上游請求若較晚完成，可能覆蓋較新的
@@ -56,7 +56,7 @@ This document provides the complete Member Guide in Traditional Chinese (`zh-TW`
 
 Freedom VPN v1 設計採用官方 **NetBird 客戶端** 搭配 **Freedom VPN 會員入口網站（Member Portal）**（`https://vpn.example.com/member`）。
 
-> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下列候選版本指尚待實機驗證的 NetBird 客戶端。Freedom VPN v1.0.0 已正式發行。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。
+> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下列候選版本指尚待實機驗證的 NetBird 客戶端。Freedom VPN 的發行狀態請見[版本紀錄](../../CHANGELOG.md)與 [GitHub Releases](https://github.com/TED-H-com/Freedom-VPN/releases)。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。
 
 | 平台 | 候選客戶端版本 (`docs/netbird/VERSIONS.md`) | 目標作業系統基準 | 實機驗收狀態 (`AT01`, `AT09`, `AT21`) |
 |---|---|---|---|

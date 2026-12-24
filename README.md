@@ -4,7 +4,7 @@
 
 [Project website](https://ted-h-com.github.io/Freedom-VPN/en/) · [專案網站](https://ted-h-com.github.io/Freedom-VPN/) · [Delivery guide](docs/DELIVERY.en.md)
 
-**[Download v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)** · [Latest release](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [Verify a download](packaging/distribution/VERIFY.md) · [Changelog](CHANGELOG.md)
+**[Download v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)** · [Latest release](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [Verify a download](packaging/distribution/VERIFY.md) · [Changelog](CHANGELOG.md)
 
 Freedom VPN is an open-source platform for running a membership-based VPN on
 your own hosts. Self-hosted NetBird coordinates connections. Freedom VPN manages
@@ -12,13 +12,16 @@ subscriptions, devices, usage and Ubuntu exit nodes.
 
 ## Release status
 
-**v1.0.0 is the first formal release**, marked Latest on GitHub. The project
-published the software and the project site without deploying a production service,
-registering a domain or opening provider accounts. **There is no hosted
-Freedom VPN service.** Supply your own hosts, domain, identity provider and
-payment account. The six archives have no operator signature.
-The [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)
-remains downloadable.
+**v1.0.1** changes how nodes protect forwarding at boot, how central services
+check PostgreSQL files and how the installer handles a wrong-node token.
+Operators can [review unmarked preview objects](docs/node/install.md#recover-preview-network-objects) and resume a
+[guided first start](docs/handover/first-deployment.md#guided-first-start-test-only)
+in isolated staging. An administrator must still publish each exit.
+
+**There is no hosted or paid Freedom VPN service and no production deployment.**
+Supply your own hosts, domain and provider accounts. Check GitHub Releases for
+publication status and downloads, including the
+[superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6).
 
 - **Members** can follow setup steps for their system, copy the exit name shown
   in NetBird, and check daily usage and renewal status.
@@ -33,7 +36,7 @@ The [device activity integration test](internal/members/httpadapter/activity_int
 checks admin-only traffic and connection filters. The [D164 Linux isolation lab](docs/e2e/at/isolation/d164-acceptance.md)
 recorded 27 passes and 2 blocked cases. On the v1.0.0 release tree,
 1,701 portal tests passed across 157 test files.
-On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed.
+On the [v1.0.0 baseline run](https://github.com/TED-H-com/Freedom-VPN/actions/runs/51529448538), 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed.
 [Portal CI](.github/workflows/portal.yml)
 exercises the browser against test services. [Release dry run](.github/workflows/release.yml)
 runs `make release-checks` and a node release rehearsal. Started manually from
@@ -48,8 +51,8 @@ The [Installer workflow](.github/workflows/installer.yml) runs lint, library tes
 
 - **Not yet measured on real devices** — Windows, macOS, iOS and Android sign-in,
   exit selection, traffic, network changes and DNS failover (AT01, AT09, AT21).
-  Member IPv6 (AT11) and the full set of crash, reboot, NetBird and updater
-  transitions (AT13) still need testing.
+  Member IPv6 (AT11) remains blocked. The full set of crash, reboot, NetBird
+  and updater transitions (AT13) still needs testing.
 - **Hardware and networks** — Test Ubuntu 24.04 LTS on physical amd64 and arm64
   hosts, including double NAT, direct and relay paths, MTU and capacity under
   load (AT05, AT09, AT23). Cross-compilation and emulation cannot establish
@@ -68,21 +71,21 @@ and [member guide](docs/handover/member-guide.md) for limits and test steps.
 ### Known limits
 
 - **Tunnel probe** — Synthetic probe attestation verifies local bidirectional forwarding through the permitted sockets, but production still lacks an authenticated, challenge-bound endpoint receipt confirming remote identity and the observed public egress address.
-- **PostgreSQL files** — The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.
-- **Re-enrollment** — Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
-- **Installer compatibility** — Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control.
-- **Boot recovery** — At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.
+- **PostgreSQL files** — Use regular files of at most 1 MiB for selected PostgreSQL inputs, including password and system CA override files. To suppress password-file lookup, set `passfile=''` in a keyword DSN or `passfile=` in a URI query. Protect paths through startup and TLS use. A change that disappears between checks can still evade detection.
+- **Re-enrollment** — Before `reenroll` moves an identity, it verifies that the active agent protects the database. If that check fails, services and the token stay untouched. A confirmed mismatch with retained usage stops activation after the token is spent. Check both records in control. If an older agent blocks a pending move, preserve all files and seek [operator recovery](docs/node/install-troubleshooting.md#re-enrollment-stopped). Pending requests block normal upgrades.
+- **Installer compatibility** — For unmarked preview objects, run `fvpn-node-install adopt-preview-network` to review them. Only confirm independently verified, idle objects with `--confirm-ownership` and the returned review ID. Prevent name reuse through removal. Package ownership still needs separate verification. A preview rollback can restart previously inactive units. Only update journal schemas 1 and 2 supply release history. A malformed enrollment reply needs repair at control.
+- **Boot recovery** — Use the updated installer to put the boot protection in place. NetBird requires a successful baseline and a fresh check of live enforcement before each start. A failed check keeps NetBird down. The boot checker survives rollback. For incompatible boot units, use [boot-only repair](docs/node/install.md#repair-boot-protection-only). If recovery cannot start, member forwarding stays blocked until an independent updater completes it.
 - **Route withdrawal** — After an upgrade, a withdrawal stays `partially_succeeded` if the original installation cannot be verified. Check the exit’s current intent and the new operation for it. Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
 
 ## Download and verify
 
-Choose an archive and `SHA256SUMS` from [v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0).
+Choose an archive and `SHA256SUMS` from [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1).
 Linux includes the API, worker, tools, units and portal. Each desktop ZIP
 contains the official NetBird 0.82.0 installer and `START.txt`.
 
 The server archive includes all six central settings files, the nginx site
 and headers, and a pgBackRest example in `examples/`. Follow `server/START.txt`
-through the checks and the one command that enables both services.
+to prepare the host. For isolated staging, use the included `activate.py`.
 
 | System | amd64 | arm64 |
 |---|---|---|
@@ -209,6 +212,8 @@ no browsing destinations. Discovery records a device authorization denial only w
 
 ### Local measurements
 
+These measurements are from v1.0.0 and #725. They were not repeated for v1.0.1.
+
 The member and admin device lists share pagination logic. Admin filters feed
 both the API request and its cache key. If authorization fails because of
 membership or device limits, the audit uses the peer from the original device
@@ -285,7 +290,15 @@ bash deploy/central/build-dist.sh -arch amd64 -out dist
    for all six files under `/etc/fvpn/`, including `nodes.json` and `policies.json`.
    Replace test settings and follow Step 10 for file ownership and permissions.
 
-With both services stopped, run these commands as root. Each settings check
+**Isolated staging (TEST ONLY)** — From the verified `server/` directory, follow
+[guided activation](docs/handover/first-deployment.md#guided-first-start-test-only).
+Start with `python3 -I activate.py dry-run` and run preflight. Remove the NetBird
+default policy and verify the result yourself before confirming `apply`.
+After an interruption, check `status`, repair the cause and resume. Finish
+the remaining Step 12 checks and skip the manual start below. Sign test node
+updates with dedicated TEST ONLY keys.
+
+**Manual startup** — With both services stopped, run these commands as root. Each settings check
 runs as `fvpn` with the environment from its [shipped unit](deploy/central/systemd).
 
 ```sh
@@ -394,8 +407,8 @@ and [acceptance records](docs/e2e/README.md) retain the engineering history.
 <details>
 <summary>Recorded engineering checkpoints</summary>
 
-**Latest archived checkpoint** · [follow-up 111](docs/handover/follow-up-111.md), #714 through #725 at 5ea308e6.
-**Previous archived checkpoint** · [follow-up 110](docs/handover/follow-up-110.md), #700 through #713 at 52b95b21.
+**Latest archived checkpoint** · [follow-up 112](docs/handover/follow-up-112.md), #726 at e2613805 and the v1.0.1 source changes.
+**Previous archived checkpoint** · [follow-up 111](docs/handover/follow-up-111.md), #714 through #725 at 5ea308e6.
 
 </details>
 

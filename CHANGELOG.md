@@ -1,5 +1,25 @@
 # Changelog / 版本紀錄
 
+## [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1) · 2026-12-24
+
+- **Node startup** — Use the updated [node installer](docs/node/install.md#units). NetBird requires a verified forwarding baseline and checks live enforcement again before each daemon start. If verification fails, NetBird stays down. The boot checker survives release rollback. For incompatible boot units, see [boot-only repair](docs/node/install.md#repair-boot-protection-only).
+- **PostgreSQL** — Preflight rejects malformed bracketed hosts, checks the files selected by the driver, including system CA overrides, and detects persistent file replacements during parsing. Selected files must be regular and at most 1 MiB. To disable password-file lookup, use `passfile=''` in a keyword DSN or `passfile=` in a URI query. Keep paths stable through TLS use.
+- **Re-enrollment** — Before starting or resuming an identity move, the installer verifies that the active agent checks for an interrupted move before opening SQLite. Failure leaves services and the token untouched. A confirmed usage mismatch stops activation before the setup-key wait. Check both records in control. [Recovery](docs/node/install-troubleshooting.md#re-enrollment-stopped) may require operator intervention on older releases. A pending request blocks normal upgrades. An accepted original identity can resume activation without another move.
+- **Preview recovery** — [Review unmarked network objects](docs/node/install.md#recover-preview-network-objects) with `adopt-preview-network`. Verify exclusive ownership and idleness independently before passing the review ID to `--confirm-ownership`. Keep both review files until cleanup finishes. A recreated object must match its recorded boot and exact binding. Upgrade or remove separately.
+- **First start** — [Guided activation](docs/handover/first-deployment.md#guided-first-start-test-only) in the Linux server archive checks the two central services and can resume after interruption. Use only in isolated staging. Verify NetBird policy removal manually. Exit publication remains an explicit administrator action.
+- **Portal** — Wide tables keep Chinese headings together on small screens. Focus the table region and use the arrow keys to scroll sideways.
+
+[Verify](packaging/distribution/VERIFY.md) the six unsigned archives with `SHA256SUMS` and GitHub build provenance. Test node updates use dedicated TEST ONLY signing keys. No hosted VPN service or production deployment. Member IPv6 remains blocked. See [verification limits](docs/DELIVERY.en.md#verification-scope-and-known-limits).
+
+- **節點啟動** — 請用新版[節點安裝程式](docs/node/install.md#units)部署防護。NetBird 須先通過基準檢查，每次啟動前還會重新核對核心防護。驗證失敗就不啟動。開機檢查程式不受版本回復影響。若開機單元不相容，請參閱[單獨修復開機防護](docs/node/install.md#repair-boot-protection-only)。
+- **PostgreSQL** — 預檢會拒絕方括號格式錯誤的主機位址，依驅動程式選用的設定檢查檔案（含另行指定的系統 CA），並偵測解析前後仍可見的替換。檔案須為不超過 1 MiB 的一般檔案。要停用密碼檔查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。使用 TLS 期間請保持路徑不變。
+- **重新註冊** — 移動身分或接續移動前，安裝程式須確認目前的代理程式會在開啟 SQLite 前檢查移動是否中斷。若無法確認，就不會停止服務或耗用權杖。若確認用量歸屬衝突，會在等待設定金鑰前停止啟用。請在控制端核對兩筆紀錄。舊版可能須由維運人員[協助復原](docs/node/install-troubleshooting.md#排除安裝問題)。請求未完成時一般升級會遭拒。若原節點已獲接受，可直接接續啟用。
+- **預覽版復原** — 用 `adopt-preview-network` [檢視未標記的網路物件](docs/node/install.md#recover-preview-network-objects)。另行核實專屬擁有權並確認物件閒置後，才能透過 `--confirm-ownership` 傳入檢視 ID。請保留兩份檢視紀錄直到清理完成。重建的物件仍須符合所記錄的開機及物件識別資料。升級或移除需另行執行。
+- **首次啟動** — Linux 伺服器套件的[啟動引導](docs/handover/first-deployment.md#guided-first-start-test-only)會檢查兩個中央服務，中斷後可接續執行，僅供隔離測試。請自行核對 NetBird 預設政策已移除。出口仍須由管理員另行上架。
+- **入口網站** — 在小螢幕上，寬表格的中文欄名不再逐字換行。將焦點移至表格區域，即可用方向鍵左右捲動。
+
+六個壓縮檔未經營運者簽署，請用 `SHA256SUMS` 與 GitHub 建置來源證明[驗證](packaging/distribution/VERIFY.md)。測試節點更新另用專用的 TEST ONLY 簽章金鑰。專案未提供代管服務，也未部署正式環境。會員端 IPv6 仍受阻。詳見[驗證界線](docs/DELIVERY.md#驗證範圍與已知限制)。
+
 ## [v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0) · 2026-12-23
 
 First formal release for self-hosting, marked Latest on GitHub. The project

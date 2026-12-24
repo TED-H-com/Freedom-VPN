@@ -6,6 +6,8 @@ Placeholders use angle brackets. Example names use `example.com`. Example addres
 
 ## Before you start
 
+For an isolated **TEST ONLY** rehearsal, the Linux server archive includes a [guided first start](#guided-first-start-test-only) for the two central services in Step 12. It can resume after an interruption. You still provision the dependencies, verify NetBird policy removal and complete the remaining checks. Use separate test keys for [signed node releases](../updates/release-process.md). Keep member access closed. Only an administrator can publish the exit in Step 17.
+
 The operator decides everything below that spends money, creates provider accounts, changes DNS for a real domain, enables live payments or serves real users. Nothing in this walkthrough does any of these on its own.
 
 - **Hosts.**
@@ -74,7 +76,9 @@ It prints `MaxRetentionSec=7day` and `MaxFileSec=1day`. journald starts a new jo
 
 ## Step 2. Build the binaries and install them where the units run them
 
-This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation run the [central bundle builder](../../deploy/central/build-dist.sh) from the repository root. Choose `-arch arm64` for an arm64 host.
+**Using the server archive.** [Verify the archive](../../packaging/distribution/VERIFY.md), then run `sha256sum -c central.sha256` inside `server/`. Follow the first-install commands in `START.txt` once, skipping anything already done in Step 1. Install from `bin/` and `systemd/` and keep the entire verified directory together, including `activate.py` beside `systemd/`. Prepare the installed examples through Step 11. Skip the flat build below. Never overwrite an existing configuration with examples.
+
+**Building from source.** This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation run the [central bundle builder](../../deploy/central/build-dist.sh) from the repository root. Choose `-arch arm64` for an arm64 host.
 
 ```sh
 deploy/central/build-dist.sh -arch amd64 -out dist
@@ -147,6 +151,8 @@ stat -c '%n %s %U:%G %a' /etc/fvpn/secrets/*
 The vault key shows size `32`. Every file a central service reads shows `fvpn:fvpn 600`, and `pgbackrest-repo.env` shows `root:postgres 600`. No file is readable by other users. Remove `/root/fvpn-generated` once its values are in place.
 
 ## Step 4. Provision PostgreSQL, roles and migrations
+
+Review the [PostgreSQL file checks](../db/README.md) for each role. If the role needs no password file, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. A selected password file must be a regular file no larger than 1 MiB, even over a Unix socket.
 
 Follow [PostgreSQL provisioning](deploy.md#31-postgresql-17-server--wal-archiving-configuration), [roles](deploy.md#32-least-privilege-database-roles-docsdbreadmemd) and [migrations](deploy.md#33-running-forward-migrations-fvpn-migrate). On a single central host there is one more option. A database on its own host follows the TLS procedure after the read-back below.
 
@@ -529,7 +535,7 @@ Write `/etc/fvpn/control.json`, `/etc/fvpn/members.json`, `/etc/fvpn/nodes.json`
   - `release_origins` is `["https://releases.example.com"]`.
   - `dns_resolver_ipv4` is `["<central-overlay-ip>"]`, the central host's NetBird address from Step 16. At least one resolver address is required (`internal/config/nodes.go:74`). If it is not known yet, finish Step 16's NetBird peer part first.
 
-Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. With both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, tests the database connection if the settings pass and reads Stripe prices. Control also reads OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.
+Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. On the guided path, Step 12 runs the checks for you. On the manual path, with both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, tests the database connection if the settings pass and reads Stripe prices. Control also reads OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.
 
 The worker reads the NetBird group list once per distinct combination of `netbird_url`, `netbird_deployment`, `netbird_token_file` and effective timeout. The timeout is the shorter of `worker_job_seconds` and the adapter timeout (10 seconds for members, `fetch_seconds` for nodes). The worker also checks each active threat feed without saving it and sends one `HEAD` to the root of each distinct release origin within `fetch_seconds`. Check that each host resolves to public addresses, answers and serves a certificate the worker trusts. Check each `release storage` result before Step 13. The worker omits unsafe host names. An empty explicit port uses port 443. For an international host the worker displays the ASCII form and sends the request using the configured host. A failed verification requires signing again under a new release ID.
 
@@ -628,6 +634,49 @@ Expect `ok`, then `1` (the SPA fallback served `index.html`), then `404` from co
 
 ## Step 12. Enable, start and read back the central units
 
+Choose one startup path. After either one, continue with the [shared checks](#checks-after-either-startup-path).
+
+### Guided first start (TEST ONLY)
+
+Work as root in the verified `server/` directory with Python 3.10+, curl, runuser and systemd. Use a dedicated, isolated Linux test deployment, a fresh migrated database with grants, test providers and separate keys. Keep public access closed. There must be no members or queued exit changes. Starting the worker can process jobs.
+
+- Use the unprivileged `fvpn` user and group, the Step 10 paths and both unmodified packaged units under `/etc/systemd/system/`. No drop-ins. Check manager and process overrides privately, especially `FVPN_*`, `PG*`, `SSL_CERT_*` and proxy settings. Do not copy environment contents into diagnostics.
+- Use unique lowercase JSON keys in `control.json` and `policies.json`. Set `migrate_on_start` and billing `live_mode` to false. Point `policies_config_file` at `/etc/fvpn/policies.json` with `fup_mode` set to `shadow`. Use the packaged role DSN files. Control must answer on loopback port 8443, with control and worker metrics on `127.0.0.1` ports 9091 and 9092 respectively.
+- Replace `control.example.com` with the control certificate DNS name alone. The helper verifies TLS on loopback with `/etc/fvpn/certs/server-ca.pem`. For a different test CA, add `--ca-file` with its absolute path to preflight, apply and status. Keep files unchanged throughout. Run one preflight or apply at a time. If another is running, let it finish.
+
+```sh
+python3 -I activate.py dry-run
+/usr/local/bin/fvpn-control -version
+/usr/local/bin/fvpn-worker -version
+systemctl daemon-reload
+python3 -I activate.py preflight --control-host control.example.com
+```
+
+`dry-run` only prints the plan. Match both installed builds to the verified archive. Preflight runs both `-check-config` checks as `fvpn` and requires test billing. For stopped units it runs `-check-connections`, contacting dependencies and temporarily binding ports. For a running unit it probes readiness and shadow mode instead. It changes no unit. Stop on any error.
+
+The helper needs access to each running process’s executable and environment under `/proc`. With `Type=simple`, systemd can report a start before the service binary runs. Immediately after its own start request, the helper allows up to two seconds for the systemd launcher to switch to the installed binary with the same PID and invocation ID. A change of process or an unverified environment stops activation. Investigate locally without copying environment contents into a report.
+
+Confirm that the configured NetBird deployment is the dedicated test instance. Remove its default policy and check the result yourself.
+
+```sh
+(cd /etc/fvpn && runuser -u fvpn -- /usr/bin/env -i FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy)
+```
+
+Require `{"status":"done","step":"remove-default-policy"}`. Read the NetBird policy list again and verify no source or destination uses `All`. The flag below signals your confirmation. The helper does not remove or inspect those policies. Only after both prerequisites are true, run each command and check its exit status.
+
+```sh
+python3 -I activate.py apply --control-host control.example.com --confirm-test-only --default-policy-removed
+python3 -I activate.py status --control-host control.example.com
+```
+
+`apply` repeats preflight, starts only missing services and verifies control before starting the worker. Both `/readyz` responses must be HTTP 200. Control must return `ready` followed by a newline. The worker must return an empty body. HTTP 202 is pending. The helper rechecks both services and their shadow metrics before enabling any units that are still disabled at boot. `status` only observes. Require both services to be active, ready, in shadow mode and enabled. This does not verify the HTTPS front or authorize an exit.
+
+**Resume after a failure.** A unit may still be running. Keep access closed, let any pending job settle and run `status`. Inspect the affected journal privately. For a failed unit, fix the cause before using `systemctl reset-failed` on that unit. If the worker is running alone, stop it and investigate. If settings changed or are uncertain, stop worker then control, correct the inputs and repeat preflight. Recheck the two confirmations and repeat `apply` and `status`. The helper never stops or restarts services. Skip the manual start below.
+
+首次啟動引導僅供隔離測試。先用 `dry-run` 查看計畫，再執行 `preflight`。確認是專用的測試環境，且沒有會員或待處理的出口變更。請自行移除 NetBird 的預設政策並讀回清單，確認沒有政策使用 `All`，才可執行 `apply`。中斷時用 `status` 查看狀態。若設定有變或無法確認，先停 Worker 再停 Control，修正後重做預檢。確認條件仍成立後重跑 `apply` 與 `status`。兩個服務皆就緒後仍須完成後續檢查，出口須由管理員另行上架。
+
+### Manual first start
+
 First remove NetBird's `Default` policy. `fvpn-netbird-bootstrap` reads NetBird's URL, deployment and token from the nodes configuration that `control.json` names. It takes the adapters' lock in the control database, so it never races the worker (`internal/netbird/cmd/fvpn-netbird-bootstrap/main.go`). Run it as the service account, which can read those files:
 
 ```sh
@@ -638,7 +687,7 @@ It prints `{"status":"done","step":"remove-default-policy"}`, and a rerun prints
 
 A settings failure names the flag or setting and the reason without disclosing the configured path or value. A database failure as `fvpn_control` gives the reason without the database address. For `remove-default-policy` it leaves NetBird unchanged and the same command can run again.
 
-Install the two [service units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) from Step 2’s verified directory. Check the builds, start control first, check it, and only then start the worker.
+Install the two [service units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) from Step 2’s verified directory. If you already installed them from the server archive, skip the first line below. Check the builds, start control first, check it, and only then start the worker.
 
 ```sh
 install -o root -g root -m 0644 fvpn-control.service fvpn-worker.service /etc/systemd/system/
@@ -656,9 +705,11 @@ curl -s http://127.0.0.1:9091/metrics | grep '^fvpn_fup_mode_override.* 1$'
 curl -s http://127.0.0.1:9092/metrics | grep '^fvpn_fup_mode_override.* 1$'
 ```
 
+### Checks after either startup path
+
 Match the `build` field in each `effective configuration` record to its version line. If `listening address unusable` appears, check the address and port in the named setting, including whether another service holds the port. The worker opens its metrics listener before starting jobs.
 
-`/readyz` on control pings the database (`apps/control/server.go:192`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:1107`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
+`/readyz` on control pings the database (`apps/control/server.go:192`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:1107`), which the unit sets to `127.0.0.1:9092`. On the guided path, also run the two metrics commands from the manual block to inspect the individual values. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine="policies"` and `engine="usage"`, and the worker prints one, for `engine="policies"`. Each must show `mode="shadow"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:
 
 ```sh
 curl -sS --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:9443/healthz; echo "exit=$?"
@@ -976,9 +1027,9 @@ ip route show default
 
 Each listener refuses the other's routes with `Use the authenticated listener.` (`internal/httpapi/middleware.go:487`). So the installer takes both: `--enroll-url` is the public listener and `--control-url` is the agent listener. It enrolls once at the enroll URL with a temporary copy of the agent config, then writes only the agent listener into `agent.json` and `updater.json` (`packaging/installer/enroll.go:30`, [install docs](../node/install.md#authenticated-updater-reporting-f10-02-136-13103)). It records the enroll URL so that `reenroll` and first boot use it too. The lab uses the same split (`tests/e2e/cmd/fvpn-e2e-prepare/main.go:386`). On real hosts this is an **operator procedure** that has not been run end to end.
 
-Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).
 
-執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。
 
 Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
 
@@ -1132,7 +1183,7 @@ Read-back:
 
 ## Step 17. Publish the exit and read back end to end
 
-Publish the exit and set the fleet lease ceiling, as in [the installer and publication](deploy.md#94-node-host-installer-fvpn-node-install-239-installing-systemd-units-and-publishing-the-exit-51-6165-73-135-163-enr01enr04-at06-at07-d-057-docsnodeinstallmd) and [fleet configuration](deploy.md#95-configuring-the-fleet-offline-lease-ceiling-getput-apiv1adminfleet-config-d-065-176-179-145-163-at29-docsnodesreadmemd-docsnodeswiringmd-internalnodeshttpwirefleet_configgo). Publishing creates a NetBird route for `0.0.0.0/0` through the exit peer, distributed to the paid groups (`internal/netbird/operations.go:390`).
+Stop here during a central-only rehearsal. For an authorized end-to-end test, the administrator must explicitly publish the exit and set the fleet lease ceiling, as in [the installer and publication](deploy.md#94-node-host-installer-fvpn-node-install-239-installing-systemd-units-and-publishing-the-exit-51-6165-73-135-163-enr01enr04-at06-at07-d-057-docsnodeinstallmd) and [fleet configuration](deploy.md#95-configuring-the-fleet-offline-lease-ceiling-getput-apiv1adminfleet-config-d-065-176-179-145-163-at29-docsnodesreadmemd-docsnodeswiringmd-internalnodeshttpwirefleet_configgo). Publishing creates a NetBird route for `0.0.0.0/0` through the exit peer, distributed to the paid groups (`internal/netbird/operations.go:390`).
 
 Read-back:
 

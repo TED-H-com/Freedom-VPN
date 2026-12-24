@@ -1,0 +1,1106 @@
+[
+  {
+    "path": "CHANGELOG.md",
+    "offset": 27,
+    "before": "",
+    "after": "\n## [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1) · 2026-12-24\n\n- **Node startup** — Use the updated [node installer](docs/node/install.md#units). NetBird requires a verified forwarding baseline and checks live enforcement again before each daemon start. If verification fails, NetBird stays down. The boot checker survives release rollback. For incompatible boot units, see [boot-only repair](docs/node/install.md#repair-boot-protection-only).\n- **PostgreSQL** — Preflight rejects malformed bracketed hosts, checks the files selected by the driver, including system CA overrides, and detects persistent file replacements during parsing. Selected files must be regular and at most 1 MiB. To disable password-file lookup, use `passfile=''` in a keyword DSN or `passfile=` in a URI query. Keep paths stable through TLS use.\n- **Re-enrollment** — Before starting or resuming an identity move, the installer verifies that the active agent checks for an interrupted move before opening SQLite. Failure leaves services and the token untouched. A confirmed usage mismatch stops activation before the setup-key wait. Check both records in control. [Recovery](docs/node/install-troubleshooting.md#re-enrollment-stopped) may require operator intervention on older releases. A pending request blocks normal upgrades. An accepted original identity can resume activation without another move.\n- **Preview recovery** — [Review unmarked network objects](docs/node/install.md#recover-preview-network-objects) with `adopt-preview-network`. Verify exclusive ownership and idleness independently before passing the review ID to `--confirm-ownership`. Keep both review files until cleanup finishes. A recreated object must match its recorded boot and exact binding. Upgrade or remove separately.\n- **First start** — [Guided activation](docs/handover/first-deployment.md#guided-first-start-test-only) in the Linux server archive checks the two central services and can resume after interruption. Use only in isolated staging. Verify NetBird policy removal manually. Exit publication remains an explicit administrator action.\n- **Portal** — Wide tables keep Chinese headings together on small screens. Focus the table region and use the arrow keys to scroll sideways.\n\n[Verify](packaging/distribution/VERIFY.md) the six unsigned archives with `SHA256SUMS` and GitHub build provenance. Test node updates use dedicated TEST ONLY signing keys. No hosted VPN service or production deployment. Member IPv6 remains blocked. See [verification limits](docs/DELIVERY.en.md#verification-scope-and-known-limits).\n\n- **節點啟動** — 請用新版[節點安裝程式](docs/node/install.md#units)部署防護。NetBird 須先通過基準檢查，每次啟動前還會重新核對核心防護。驗證失敗就不啟動。開機檢查程式不受版本回復影響。若開機單元不相容，請參閱[單獨修復開機防護](docs/node/install.md#repair-boot-protection-only)。\n- **PostgreSQL** — 預檢會拒絕方括號格式錯誤的主機位址，依驅動程式選用的設定檢查檔案（含另行指定的系統 CA），並偵測解析前後仍可見的替換。檔案須為不超過 1 MiB 的一般檔案。要停用密碼檔查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。使用 TLS 期間請保持路徑不變。\n- **重新註冊** — 移動身分或接續移動前，安裝程式須確認目前的代理程式會在開啟 SQLite 前檢查移動是否中斷。若無法確認，就不會停止服務或耗用權杖。若確認用量歸屬衝突，會在等待設定金鑰前停止啟用。請在控制端核對兩筆紀錄。舊版可能須由維運人員[協助復原](docs/node/install-troubleshooting.md#排除安裝問題)。請求未完成時一般升級會遭拒。若原節點已獲接受，可直接接續啟用。\n- **預覽版復原** — 用 `adopt-preview-network` [檢視未標記的網路物件](docs/node/install.md#recover-preview-network-objects)。另行核實專屬擁有權並確認物件閒置後，才能透過 `--confirm-ownership` 傳入檢視 ID。請保留兩份檢視紀錄直到清理完成。重建的物件仍須符合所記錄的開機及物件識別資料。升級或移除需另行執行。\n- **首次啟動** — Linux 伺服器套件的[啟動引導](docs/handover/first-deployment.md#guided-first-start-test-only)會檢查兩個中央服務，中斷後可接續執行，僅供隔離測試。請自行核對 NetBird 預設政策已移除。出口仍須由管理員另行上架。\n- **入口網站** — 在小螢幕上，寬表格的中文欄名不再逐字換行。將焦點移至表格區域，即可用方向鍵左右捲動。\n\n六個壓縮檔未經營運者簽署，請用 `SHA256SUMS` 與 GitHub 建置來源證明[驗證](packaging/distribution/VERIFY.md)。測試節點更新另用專用的 TEST ONLY 簽章金鑰。專案未提供代管服務，也未部署正式環境。會員端 IPv6 仍受阻。詳見[驗證界線](docs/DELIVERY.md#驗證範圍與已知限制)。\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 228,
+    "before": "**[Download v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)** · [Latest release](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [Verify a download](packaging/distribution/VERIFY.md) · [Changelog](CHANGELOG.md)\n",
+    "after": "**[Download v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)** · [Latest release](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [Verify a download](packaging/distribution/VERIFY.md) · [Changelog](CHANGELOG.md)\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 708,
+    "before": "**v1.0.0 is the first formal release**, marked Latest on GitHub. The project\npublished the software and the project site without deploying a production service,\nregistering a domain or opening provider accounts. **There is no hosted\nFreedom VPN service.** Supply your own hosts, domain, identity provider and\npayment account. The six archives have no operator signature.\nThe [superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)\nremains downloadable.\n",
+    "after": "**v1.0.1** changes how nodes protect forwarding at boot, how central services\ncheck PostgreSQL files and how the installer handles a wrong-node token.\nOperators can [review unmarked preview objects](docs/node/install.md#recover-preview-network-objects) and resume a\n[guided first start](docs/handover/first-deployment.md#guided-first-start-test-only)\nin isolated staging. An administrator must still publish each exit.\n\n**There is no hosted or paid Freedom VPN service and no production deployment.**\nSupply your own hosts, domain and provider accounts. Check GitHub Releases for\npublication status and downloads, including the\n[superseded preview](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6).\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 2020,
+    "before": "On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed.\n",
+    "after": "On the [v1.0.0 baseline run](https://github.com/TED-H-com/Freedom-VPN/actions/runs/51529448538), 32 of 33 end-to-end scenarios passed, 1 was blocked (`member-ipv6`) and 0 failed.\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 3726,
+    "before": "  Member IPv6 (AT11) and the full set of crash, reboot, NetBird and updater\n  transitions (AT13) still need testing.\n",
+    "after": "  Member IPv6 (AT11) remains blocked. The full set of crash, reboot, NetBird\n  and updater transitions (AT13) still needs testing.\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 5135,
+    "before": "- **PostgreSQL files** — The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.\n- **Re-enrollment** — Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n- **Installer compatibility** — Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control.\n- **Boot recovery** — At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.\n",
+    "after": "- **PostgreSQL files** — Use regular files of at most 1 MiB for selected PostgreSQL inputs, including password and system CA override files. To suppress password-file lookup, set `passfile=''` in a keyword DSN or `passfile=` in a URI query. Protect paths through startup and TLS use. A change that disappears between checks can still evade detection.\n- **Re-enrollment** — Before `reenroll` moves an identity, it verifies that the active agent protects the database. If that check fails, services and the token stay untouched. A confirmed mismatch with retained usage stops activation after the token is spent. Check both records in control. If an older agent blocks a pending move, preserve all files and seek [operator recovery](docs/node/install-troubleshooting.md#re-enrollment-stopped). Pending requests block normal upgrades.\n- **Installer compatibility** — For unmarked preview objects, run `fvpn-node-install adopt-preview-network` to review them. Only confirm independently verified, idle objects with `--confirm-ownership` and the returned review ID. Prevent name reuse through removal. Package ownership still needs separate verification. A preview rollback can restart previously inactive units. Only update journal schemas 1 and 2 supply release history. A malformed enrollment reply needs repair at control.\n- **Boot recovery** — Use the updated installer to put the boot protection in place. NetBird requires a successful baseline and a fresh check of live enforcement before each start. A failed check keeps NetBird down. The boot checker survives rollback. For incompatible boot units, use [boot-only repair](docs/node/install.md#repair-boot-protection-only). If recovery cannot start, member forwarding stays blocked until an independent updater completes it.\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 7904,
+    "before": "Choose an archive and `SHA256SUMS` from [v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0).\n",
+    "after": "Choose an archive and `SHA256SUMS` from [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1).\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 8310,
+    "before": "through the checks and the one command that enables both services.\n",
+    "after": "to prepare the host. For isolated staging, use the included `activate.py`.\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 15416,
+    "before": "",
+    "after": "These measurements are from v1.0.0 and #725. They were not repeated for v1.0.1.\n\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 19406,
+    "before": "With both services stopped, run these commands as root. Each settings check\n",
+    "after": "**Isolated staging (TEST ONLY)** — From the verified `server/` directory, follow\n[guided activation](docs/handover/first-deployment.md#guided-first-start-test-only).\nStart with `python3 -I activate.py dry-run` and run preflight. Remove the NetBird\ndefault policy and verify the result yourself before confirming `apply`.\nAfter an interruption, check `status`, repair the cause and resume. Finish\nthe remaining Step 12 checks and skip the manual start below. Sign test node\nupdates with dedicated TEST ONLY keys.\n\n**Manual startup** — With both services stopped, run these commands as root. Each settings check\n"
+  },
+  {
+    "path": "README.md",
+    "offset": 24763,
+    "before": "**Latest archived checkpoint** · [follow-up 111](docs/handover/follow-up-111.md), #714 through #725 at 5ea308e6.\n**Previous archived checkpoint** · [follow-up 110](docs/handover/follow-up-110.md), #700 through #713 at 52b95b21.\n",
+    "after": "**Latest archived checkpoint** · [follow-up 112](docs/handover/follow-up-112.md), #726 at e2613805 and the v1.0.1 source changes.\n**Previous archived checkpoint** · [follow-up 111](docs/handover/follow-up-111.md), #714 through #725 at 5ea308e6.\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 217,
+    "before": "**[下載 v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)** · [最新版本](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [驗證下載檔](packaging/distribution/VERIFY.md) · [版本紀錄](CHANGELOG.md)\n",
+    "after": "**[下載 v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)** · [最新版本](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [驗證下載檔](packaging/distribution/VERIFY.md) · [版本紀錄](CHANGELOG.md)\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 670,
+    "before": "**v1.0.0 是首個正式版**，GitHub 標示為 Latest。本次上線範圍為 GitHub Release\n及專案網站。**專案沒有提供代管 VPN 服務**，也沒有部署正式環境、申請帳號或註冊網域。\n請自備主機、網域、身分驗證服務與金流帳號。\n六個壓縮檔均未經營運者簽署。已由正式版取代的\n[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。\n",
+    "after": "**v1.0.1** 改善節點開機防護、PostgreSQL 檔案預檢與重新註冊復原。\n預覽版留下的網路物件須經[人工核對](docs/node/install.md#recover-preview-network-objects)才能接管。Linux 伺服器套件新增可接續的\n[首次啟動引導](docs/handover/first-deployment.md#guided-first-start-test-only)，僅供隔離測試。出口仍須由管理員上架。\n\n**專案沒有提供代管或收費 VPN 服務**，也沒有部署正式環境。請自備主機、網域與服務帳號。\n發行狀態及下載檔以 GitHub Releases 為準。[舊版預覽檔](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)另列於歷史紀錄。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 1913,
+    "before": "代管執行器上的端對端測試共 33 個情境，32 個通過、1 個受阻（`member-ipv6`）、0 個失敗。\n",
+    "after": "[v1.0.0 基準版本的端對端測試](https://github.com/TED-H-com/Freedom-VPN/actions/runs/51529448538)共 33 個情境，32 個通過、1 個受阻（`member-ipv6`）、0 個失敗。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 3479,
+    "before": "- **會員裝置** — Windows、macOS、iOS 與 Android 的登入、選擇出口、流量轉送、切換網路與 DNS 備援仍待真機實測（AT01、AT09、AT21）。會員端 IPv6 處理（AT11），以及當機、重新開機、NetBird 異常與更新期間的完整故障切換情境（AT13）也尚未驗完。\n",
+    "after": "- **會員裝置** — Windows、macOS、iOS 與 Android 的登入、選擇出口、流量轉送、切換網路與 DNS 備援仍待真機實測（AT01、AT09、AT21）。會員端 IPv6（AT11）仍受阻。當機、重新開機、NetBird 異常與更新期間的完整故障切換情境（AT13）也尚未驗完。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 5067,
+    "before": "- **PostgreSQL 檔案** — 設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 `sslmode=disable`，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。\n- **重新註冊** — 執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n- **安裝程式相容性** — 安裝、復原或移除期間，請您避免讓其他工作負載重用網路介面或網路命名空間的名稱，因為最後一次確認擁有權後，在標記或刪除物件前，該名稱仍可能改指其他物件。舊版安裝程式建立的虛擬網路介面（dummy）和網路命名空間沒有擁有權標記，如果這些物件仍存在，移除程序可能在刪除服務單元後停止。若舊版紀錄無法證明套件的擁有權，請先人工核對。安裝程式只能從格式版本為 1 或 2 的更新日誌讀取版本歷程。復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。若控制端傳回的註冊回應格式錯誤，安裝程式無法修正。\n- **開機復原** — 開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。若服務管理員拒絕代理程式提出的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。\n",
+    "after": "- **PostgreSQL 檔案** — 選用的 PostgreSQL 檔案（含密碼檔與另行指定的系統 CA 檔案）須為不超過 1 MiB 的一般檔案。要停用密碼檔查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。啟動及使用 TLS 時請保護路徑。兩次檢查之間若短暫替換檔案，仍可能無法偵測。\n- **重新註冊** — `reenroll` 移動身分前須確認目前的代理程式能保護資料庫。若無法確認，就不會停止服務或耗用權杖。若確認新身分與保留用量分屬不同節點，啟用會停止，此時權杖已耗用。請在控制端核對兩筆紀錄。請求未完成時無法一般升級。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](docs/node/install-troubleshooting.md#排除安裝問題)。\n- **安裝程式相容性** — 預覽版若留下未標記物件，請先執行 `fvpn-node-install adopt-preview-network`。另行核實擁有權並確認物件閒置後，才可用 `--confirm-ownership` 和傳回的檢視 ID 確認。移除完成前請避免名稱被重用。套件歸屬須另查。預覽版回復時可能啟動原先停用的服務。版本歷程僅支援更新日誌格式 1、2。註冊回應格式錯誤須由控制端修正。\n- **開機復原** — 請用新版安裝程式部署開機防護。每次啟動 NetBird 前，基準服務都須成功，且須再次核對核心的即時防護。檢查失敗時 NetBird 不會啟動。開機檢查程式不受版本回復影響。若開機單元不相容，請參閱[單獨修復開機防護](docs/node/install.md#repair-boot-protection-only)。若無法啟動復原作業，會員轉送會持續封鎖，直到獨立的更新程式完成復原。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 8039,
+    "before": "請至 [v1.0.0 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)下載對應的壓縮檔與\n",
+    "after": "請至 [v1.0.1 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)下載對應的壓縮檔與\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 8448,
+    "before": "請依 `server/START.txt` 完成檢查，再用其中的一行指令啟用兩個服務。\n",
+    "after": "請依 `server/START.txt` 準備環境。隔離測試可用 `activate.py` 引導首次啟動。\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 15226,
+    "before": "",
+    "after": "以下保留 v1.0.0 與 #725 的量測結果。v1.0.1 未重新量測。\n\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 19396,
+    "before": "兩個服務都尚未啟動時，請以 root 身分執行下列指令。設定檢查以 `fvpn` 身分執行，\n",
+    "after": "**隔離測試環境（TEST ONLY）** 可從已驗證的 `server/` 目錄依[啟動引導](docs/handover/first-deployment.md#guided-first-start-test-only)\n執行 `python3 -I activate.py dry-run`、`preflight`。請先自行移除 NetBird 預設政策並核對結果，再確認執行 `apply`。\n中斷後先以 `status` 檢查，修正問題後再接續。請完成步驟 12 的其餘檢查，略過下方手動啟動流程。\n測試節點更新請使用獨立的 TEST ONLY 簽章金鑰。\n\n**手動啟動** 前，請先確認兩個服務都已停止。請以 root 身分執行下列指令。設定檢查以 `fvpn` 身分執行，\n"
+  },
+  {
+    "path": "README.zh-TW.md",
+    "offset": 24774,
+    "before": "**最近封存的交付切點** · [follow-up 111](docs/handover/follow-up-111.md)，#714 至 #725，版本 5ea308e6。\n**前次封存的交付切點** · [follow-up 110](docs/handover/follow-up-110.md)，#700 至 #713，版本 52b95b21。\n",
+    "after": "**最近封存的交付切點** · [follow-up 112](docs/handover/follow-up-112.md)，#726（e2613805）及 v1.0.1 原始碼變更。\n**前次封存的交付切點** · [follow-up 111](docs/handover/follow-up-111.md)，#714 至 #725，版本 5ea308e6。\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 110,
+    "before": "[v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0) is the\nfirst formal release, marked Latest on GitHub. The project published the\nsoftware and the project site. It operates no hosted VPN and provisioned no\nproduction hosts, domains or accounts. Operators deploy Freedom VPN and\nNetBird on their own infrastructure with their own providers.\n",
+    "after": "[v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1) is for self-hosting.\nCheck GitHub Releases for publication status. The project operates no hosted\nor paid VPN service and has no production deployment. Operators supply the\nhosts and providers for Freedom VPN and NetBird.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 472,
+    "before": "The archives have no operator signature. No operator signing key exists for\nthis release. [Verify the download](../packaging/distribution/VERIFY.md) with\n`SHA256SUMS`, the GitHub Actions run and a build provenance attestation if the\nworkflow supplies one. Exit nodes use a separate signed update process.\nReview the [verification limits](#verification-scope-and-known-limits) before\noffering access to members.\n",
+    "after": "[Verify downloads](../packaging/distribution/VERIFY.md) against the shared\n`SHA256SUMS`, workflow run and GitHub build provenance for each of the six archives.\nThere is no operator signature. Sign node updates separately and use dedicated\nTEST ONLY keys for isolated staging. Review the [verification limits](#verification-scope-and-known-limits)\nbefore offering access to members.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 3601,
+    "before": "",
+    "after": "**2026-12-24 · v1.0.1** — NetBird startup requires live forwarding protection.\nPostgreSQL checks follow driver file selection. The [node installer](node/install.md)\nstops early on a proven usage conflict and requires explicit review of unmarked\npreview objects. The Linux server archive includes [`activate.py`](handover/first-deployment.md#guided-first-start-test-only)\nfor resumable first activation in isolated staging. Exit publication still requires an administrator.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 4848,
+    "before": "",
+    "after": "\n[Follow-up 112](handover/follow-up-112.md) records the v1.0.0 merge (#726 at `e2613805`) and the subsequent v1.0.1 changes to node startup, database configuration, re-enrollment, preview recovery, portal tables and staging activation. See the source list there for the exact cutoff.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 61634,
+    "before": "The [merge record](ROADMAP.md) tracks current implementation;\n[follow-up 111](handover/follow-up-111.md) preserves #714 through #725\nat `5ea308e6`. The earlier [follow-up 110](handover/follow-up-110.md)\nretains #700 through #713 at `52b95b21`. Later results have their own acceptance records.\n",
+    "after": "The [merge record](ROADMAP.md) tracks implementation.\n[Follow-up 112](handover/follow-up-112.md) separates the released baseline\nfrom the v1.0.1 source changes. [Follow-up 111](handover/follow-up-111.md)\npreserves #714 through #725 at `5ea308e6`. Later results have their own acceptance records.\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 62197,
+    "before": "checks packaging and systemd units. Its manual run on `main` schedules\n",
+    "after": "checks packaging and systemd units. A manual run on `main`, a `release/*` branch or a version tag schedules\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 63882,
+    "before": "",
+    "after": "The [v1.0.0 baseline run](https://github.com/TED-H-com/Freedom-VPN/actions/runs/51529448538) recorded 32 passed, 1 blocked and 0 failed. The blocked scenario is `member-ipv6`. This result covers v1.0.0 only.\n\nIn isolated Linux staging, candidate `4159b311` passed guided cold start, recovery from a partial start, repeat activation and restart with PostgreSQL 17, Keycloak, NetBird and systemd. Its bundled portal established an administrator session after Keycloak verified a password and one-time code. It rejected logout without a CSRF token, revoked the session on normal logout and denied administrator access to a non-administrator.\n\nOn the Nodes page in English and Traditional Chinese at 390, 768 and 1440 CSS pixels, table headings stayed within the tested height limit. The table region took keyboard focus and scrolled with the Right Arrow key. The page had no horizontal overflow. This rehearsal predates the final node recovery change at `742c1156`.\n\nThis rehearsal covered central services and administrator access. It created no member account and published no exit. Stripe was a test fixture only. A separate logical restore matched data, owners and visible grants for 92 tables. It did not exercise pgBackRest or point-in-time recovery. Native arm64 operation, operator probes and production deployment remain unverified.\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.en.md",
+    "offset": 65767,
+    "before": "| PostgreSQL files | The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with `sslmode=disable` on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too. |\n| Re-enrollment | Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`. |\n| Installer compatibility | Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control. |\n| Boot recovery | At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery. |\n",
+    "after": "| PostgreSQL files | Use regular files of at most 1 MiB for selected PostgreSQL inputs, including password and system CA override files. To suppress password-file lookup, set `passfile=''` in a keyword DSN or `passfile=` in a URI query. Protect paths through startup and TLS use. A change that disappears between checks can still evade detection. |\n| Re-enrollment | Before `reenroll` moves an identity, it verifies that the active agent protects the database. If that check fails, services and the token stay untouched. A confirmed mismatch with retained usage stops activation after the token is spent. Check both records in control. If an older agent blocks a pending move, preserve all files and seek [operator recovery](node/install-troubleshooting.md#re-enrollment-stopped). Pending requests block normal upgrades. |\n| Installer compatibility | For unmarked preview objects, run `fvpn-node-install adopt-preview-network` to review them. Only confirm independently verified, idle objects with `--confirm-ownership` and the returned review ID. Prevent name reuse through removal. Package ownership still needs separate verification. A preview rollback can restart previously inactive units. Only update journal schemas 1 and 2 supply release history. A malformed enrollment reply needs repair at control. |\n| Boot recovery | Use the updated installer to put the boot protection in place. NetBird requires a successful baseline and a fresh check of live enforcement before each start. A failed check keeps NetBird down. The boot checker survives rollback. For incompatible boot units, use [boot-only repair](node/install.md#repair-boot-protection-only). If recovery cannot start, member forwarding stays blocked until an independent updater completes it. |\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 113,
+    "before": "[v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)\n是首個正式版，GitHub 標示為 Latest。本次發布軟體與專案網站，未提供代管 VPN 服務，\n也沒有部署正式主機、註冊網域或申請帳號。營運者須自備主機及各項服務帳號，自行部署 Freedom VPN 與 NetBird。\n",
+    "after": "[v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1) 供自行部署，發行狀態以 GitHub Releases 為準。\n專案未提供代管或收費 VPN 服務，也未部署正式環境。請自備主機與服務帳號，自行部署 Freedom VPN 和 NetBird。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 446,
+    "before": "本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。請依[驗證指南](../packaging/distribution/VERIFY.md)\n核對 `SHA256SUMS` 與 GitHub Actions 建置紀錄。若工作流程提供建置來源證明，請一併驗證。\n出口節點另走簽章更新流程。開放會員使用前請先查看[驗證範圍與已知限制](#驗證範圍與已知限制)。\n",
+    "after": "[驗證下載檔](../packaging/distribution/VERIFY.md)時，請核對六個壓縮檔共用的 `SHA256SUMS`、工作流程與各檔的 GitHub 建置來源證明。\n壓縮檔未經營運者簽署。節點更新另走簽章流程，隔離測試須用專用的 TEST ONLY 金鑰。\n開放會員使用前請查看[驗證範圍與已知限制](#驗證範圍與已知限制)。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 3137,
+    "before": "",
+    "after": "**2026-12-24 · v1.0.1** — NetBird 啟動前須核對核心防護。PostgreSQL 預檢依驅動程式的優先順序檢查檔案。\n[節點安裝程式](node/install.md)會在確認用量歸屬衝突時提前停止，預覽版網路物件則須另行檢視並確認。\nLinux 伺服器套件的 [`activate.py`](handover/first-deployment.md#guided-first-start-test-only)\n可接續隔離測試環境的首次啟動。出口仍須由管理員另行上架。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 4450,
+    "before": "",
+    "after": "\n[Follow-up 112](handover/follow-up-112.md) 記錄 v1.0.0 合併版本（#726，`e2613805`）與後續 v1.0.1 的節點啟動、資料庫設定、重新註冊、預覽版復原、入口網站表格與測試環境啟動引導。收錄範圍請見該頁的原始碼版本清單。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 58492,
+    "before": "[合併紀錄](ROADMAP.md) 追蹤目前實作；[follow-up 111](handover/follow-up-111.md)\n保存 `5ea308e6` 的 #714 至 #725 交付切點。較早的\n[follow-up 110](handover/follow-up-110.md) 保留 `52b95b21` 的 #700 至 #713。後續成果以各項驗收紀錄為準。\n",
+    "after": "[合併紀錄](ROADMAP.md) 追蹤目前實作。[Follow-up 112](handover/follow-up-112.md)\n分列已發行版本與 v1.0.1 的原始碼變更。\n[Follow-up 111](handover/follow-up-111.md) 保留 `5ea308e6` 的 #714 至 #725。後續成果以各項驗收紀錄為準。\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 59074,
+    "before": "在 `main` 手動執行時，還會排程[原生平台測試](../tests/release/native_smoke.py)，\n",
+    "after": "從 `main`、`release/*` 分支或版本標籤手動執行時，還會排程[原生平台測試](../tests/release/native_smoke.py)，\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 60699,
+    "before": "",
+    "after": "[v1.0.0 基準測試](https://github.com/TED-H-com/Freedom-VPN/actions/runs/51529448538)共 32 項通過、1 項受阻、0 項失敗。`member-ipv6` 仍受阻，工作流程保留此結果。這份紀錄只涵蓋 v1.0.0。\n\n在隔離的 Linux 測試環境中，候選版本 `4159b311` 搭配 PostgreSQL 17、Keycloak、NetBird 與 systemd，通過首次啟動、部分啟動後接續、重複執行與重新啟動測試。隨附的入口網站透過 Keycloak 驗證管理員密碼與一次性驗證碼後建立工作階段。系統拒絕缺少 CSRF 權杖的登出請求，正常登出時撤銷工作階段，並拒絕非管理員取得管理員權限。\n\n在 390、768、1440 CSS 像素寬的視窗中，繁體中文與英文節點頁面的表格欄名都符合測試的高度限制。表格區域可取得鍵盤焦點，按向右鍵即可捲動，整頁未出現水平溢位。這次演練早於 `742c1156` 的節點復原修正。\n\n這次演練只涵蓋中央服務與管理員存取，未建立會員帳號，也未上架出口。Stripe 僅用測試替身。另在獨立資料庫還原邏輯備份，核對 92 張資料表的資料、擁有者與可見權限，範圍不含 pgBackRest 或時間點還原。原生 arm64 執行、營運者端探測與正式環境仍待實測。\n\n"
+  },
+  {
+    "path": "docs/DELIVERY.md",
+    "offset": 62398,
+    "before": "| PostgreSQL 檔案 | 設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 `sslmode=disable`，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。 |\n| 重新註冊 | 執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。 |\n| 安裝程式相容性 | 安裝、復原或移除期間，請您避免讓其他工作負載重用網路介面或網路命名空間的名稱，因為最後一次確認擁有權後，在標記或刪除物件前，該名稱仍可能改指其他物件。舊版安裝程式建立的虛擬網路介面（dummy）和網路命名空間沒有擁有權標記，如果這些物件仍存在，移除程序可能在刪除服務單元後停止。若舊版紀錄無法證明套件的擁有權，請先人工核對。安裝程式只能從格式版本為 1 或 2 的更新日誌讀取版本歷程。復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。若控制端傳回的註冊回應格式錯誤，安裝程式無法修正。 |\n| 開機復原 | 開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。若服務管理員拒絕代理程式提出的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。 |\n",
+    "after": "| PostgreSQL 檔案 | 選用的 PostgreSQL 檔案（含密碼檔與另行指定的系統 CA 檔案）須為不超過 1 MiB 的一般檔案。要停用密碼檔查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。啟動及使用 TLS 時請保護路徑。兩次檢查之間若短暫替換檔案，仍可能無法偵測。 |\n| 重新註冊 | `reenroll` 移動身分前須確認目前的代理程式能保護資料庫。若無法確認，就不會停止服務或耗用權杖。若確認新身分與保留用量分屬不同節點，啟用會停止，此時權杖已耗用。請在控制端核對兩筆紀錄。請求未完成時無法一般升級。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](node/install-troubleshooting.md#排除安裝問題)。 |\n| 安裝程式相容性 | 預覽版若留下未標記物件，請先執行 `fvpn-node-install adopt-preview-network`。另行核實擁有權並確認物件閒置後，才可用 `--confirm-ownership` 和傳回的檢視 ID 確認。移除完成前請避免名稱被重用。套件歸屬須另查。預覽版回復時可能啟動原先停用的服務。版本歷程僅支援更新日誌格式 1、2。註冊回應格式錯誤須由控制端修正。 |\n| 開機復原 | 請用新版安裝程式部署開機防護。每次啟動 NetBird 前，基準服務都須成功，且須再次核對核心的即時防護。檢查失敗時 NetBird 不會啟動。開機檢查程式不受版本回復影響。若開機單元不相容，請參閱[單獨修復開機防護](node/install.md#repair-boot-protection-only)。若無法啟動復原作業，會員轉送會持續封鎖，直到獨立的更新程式完成復原。 |\n"
+  },
+  {
+    "path": "docs/ROADMAP.md",
+    "offset": 297677,
+    "before": "",
+    "after": "| v1.0.1 handover | [Follow-up 112](handover/follow-up-112.md) records #726 at `e2613805`, subsequent source changes and verification limits. | source review |\n"
+  },
+  {
+    "path": "docs/ROADMAP.md",
+    "offset": 470265,
+    "before": "the Linux lab and CI evidence from the following work. The v1.0.0 release does\nnot close the outstanding acceptance cases.\n",
+    "after": "the Linux lab and CI evidence from the following work. These acceptance cases\nremain open for v1.0.1.\n"
+  },
+  {
+    "path": "docs/control/COMPOSITION.md",
+    "offset": 8929,
+    "before": "Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The same limit applies to the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.\n",
+    "after": "Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.\n"
+  },
+  {
+    "path": "docs/control/COMPOSITION.md",
+    "offset": 10055,
+    "before": "請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。選用的 PostgreSQL 服務設定檔，以及 pgx 透過 `sslrootcert`、`sslcert` 或 `sslkey` 讀取的檔案（含預設路徑）也適用相同限制。若未提供密碼，即使使用 Unix 通訊端連線，預檢仍會檢查透過 `passfile`、`PGPASSFILE` 或預設路徑 `~/.pgpass` 選用的密碼檔。預檢只會拒絕具名管道（FIFO）及超過 1 MiB 的一般檔案。您仍可設定 `PGPASSFILE=/dev/null`。使用 TCP 連線時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA 憑證。此模式下會略過用戶端憑證與私密金鑰，但若設定 `sslrootcert=system`，則會強制使用 `verify-full`。請您在檢查與啟動期間保持 PostgreSQL 相關檔案不變。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。\n",
+    "after": "請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。\n"
+  },
+  {
+    "path": "docs/control/COMPOSITION.md",
+    "offset": 11319,
+    "before": "The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.\n",
+    "after": "PostgreSQL uses the explicit DSN first, then the selected service section, environment settings and defaults. A DSN can override `PGSERVICE` and `PGSERVICEFILE`. If the effective password is empty, pgx consults the selected password file even on a Unix socket. To suppress the lookup, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. An empty environment variable does not suppress `~/.pgpass`. A selected `/dev/null` is a device and fails preflight.\n"
+  },
+  {
+    "path": "docs/control/COMPOSITION.md",
+    "offset": 11670,
+    "before": "設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。\n",
+    "after": "Use regular files of at most 1 MiB each for the selected service and password files, CA, client certificate and key, including home defaults. Socket-only connections skip TLS files. For TCP, pgx v5.11.0 reads the root CA even with `sslmode=disable` but skips the client pair unless `sslrootcert=system` forces `verify-full`. When Go system roots apply, preflight also checks `SSL_CERT_FILE` and eligible files directly in each `SSL_CERT_DIR` directory. Go manages OS defaults and the trust cache.\n\nUse brackets only for IPv6 literals in a PostgreSQL URI. Malformed bracketed hosts are refused before driver parsing. Preflight checks file identity, size, mode and modification time around parsing. Keep paths and parent directories protected and stable through startup and TLS use. The driver reopens files, so a temporary swap, a change preserving metadata or a FIFO substituted after a check can still escape detection or block startup.\n\nPostgreSQL 設定依序採用連線字串（DSN）、選定的服務區段、環境變數與預設值。DSN 可覆寫 `PGSERVICE` 和 `PGSERVICEFILE`。若最後採用的密碼為空，即使走 Unix 通訊端，pgx 也會查詢密碼檔。要停用查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。將環境變數留空仍可能選用 `~/.pgpass`。若選用 `/dev/null`，預檢會因它是裝置檔而拒絕。\n\n選用的服務設定檔、密碼檔、根 CA、用戶端憑證與私密金鑰（含家目錄的預設檔案）都須為不超過 1 MiB 的一般檔案。只走 Unix 通訊端時略過 TLS 檔案。使用 TCP 時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA，並略過用戶端憑證與金鑰，但 `sslrootcert=system` 會強制使用 `verify-full`。使用 Go 系統信任根時，預檢也涵蓋 `SSL_CERT_FILE` 與 `SSL_CERT_DIR` 各目錄下符合條件的檔案。作業系統預設值與信任快取由 Go 管理。\n\nPostgreSQL URI 的方括號只用於 IPv6 位址。格式有誤時會在驅動程式解析前拒絕。系統會在解析前後比對檔案身分、大小、模式與修改時間。請保護檔案與上層目錄，在啟動及使用 TLS 期間保持不變。驅動程式會自行重新開檔，短暫替換或保留中繼資料的更動仍可能未被察覺，檢查後若換成具名管道也可能阻塞。\n"
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 1963,
+    "before": "Use regular files of at most 1 MiB each for the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup.\n",
+    "after": ""
+  },
+  {
+    "path": "docs/db/README.md",
+    "offset": 2658,
+    "before": "The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.\n",
+    "after": "PostgreSQL uses the explicit DSN first, then the selected service section, environment settings and defaults. A DSN can override `PGSERVICE` and `PGSERVICEFILE`. If the effective password is empty, pgx consults the selected password file even on a Unix socket. To suppress the lookup, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. An empty environment variable does not suppress `~/.pgpass`. A selected `/dev/null` is a device and fails preflight.\n\nUse regular files of at most 1 MiB each for the selected service and password files, CA, client certificate and key, including home defaults. Socket-only connections skip TLS files. For TCP, pgx v5.11.0 reads the root CA even with `sslmode=disable` but skips the client pair unless `sslrootcert=system` forces `verify-full`. When Go system roots apply, preflight also checks `SSL_CERT_FILE` and eligible files directly in each `SSL_CERT_DIR` directory. Go manages OS defaults and the trust cache.\n\nUse brackets only for IPv6 literals in a PostgreSQL URI. Malformed bracketed hosts are refused before driver parsing. Preflight checks file identity, size, mode and modification time around parsing. Keep paths and parent directories protected and stable through startup and TLS use. The driver reopens files, so a temporary swap, a change preserving metadata or a FIFO substituted after a check can still escape detection or block startup.\n\n"
+  },
+  {
+    "path": "docs/handover/00-index.md",
+    "offset": 394,
+    "before": "**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/11-database-and-retention.md",
+    "offset": 32,
+    "before": "**Current cut:** [follow-up 111](follow-up-111.md).\n",
+    "after": "**Current cut:** [follow-up 112](follow-up-112.md).\n"
+  },
+  {
+    "path": "docs/handover/README.md",
+    "offset": 53,
+    "before": "**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; consolidated deliveries and guide revisions.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 437,
+    "before": "**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 49139,
+    "before": "Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The same limit applies to the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.\n",
+    "after": "Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 50265,
+    "before": "請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。選用的 PostgreSQL 服務設定檔，以及 pgx 透過 `sslrootcert`、`sslcert` 或 `sslkey` 讀取的檔案（含預設路徑）也適用相同限制。若未提供密碼，即使使用 Unix 通訊端連線，預檢仍會檢查透過 `passfile`、`PGPASSFILE` 或預設路徑 `~/.pgpass` 選用的密碼檔。預檢只會拒絕具名管道（FIFO）及超過 1 MiB 的一般檔案。您仍可設定 `PGPASSFILE=/dev/null`。使用 TCP 連線時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA 憑證。此模式下會略過用戶端憑證與私密金鑰，但若設定 `sslrootcert=system`，則會強制使用 `verify-full`。請您在檢查與啟動期間保持 PostgreSQL 相關檔案不變。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。\n",
+    "after": "請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 51529,
+    "before": "The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.\n",
+    "after": "PostgreSQL uses the explicit DSN first, then the selected service section, environment settings and defaults. A DSN can override `PGSERVICE` and `PGSERVICEFILE`. If the effective password is empty, pgx consults the selected password file even on a Unix socket. To suppress the lookup, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. An empty environment variable does not suppress `~/.pgpass`. A selected `/dev/null` is a device and fails preflight.\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 51880,
+    "before": "設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。\n",
+    "after": "Use regular files of at most 1 MiB each for the selected service and password files, CA, client certificate and key, including home defaults. Socket-only connections skip TLS files. For TCP, pgx v5.11.0 reads the root CA even with `sslmode=disable` but skips the client pair unless `sslrootcert=system` forces `verify-full`. When Go system roots apply, preflight also checks `SSL_CERT_FILE` and eligible files directly in each `SSL_CERT_DIR` directory. Go manages OS defaults and the trust cache.\n\nUse brackets only for IPv6 literals in a PostgreSQL URI. Malformed bracketed hosts are refused before driver parsing. Preflight checks file identity, size, mode and modification time around parsing. Keep paths and parent directories protected and stable through startup and TLS use. The driver reopens files, so a temporary swap, a change preserving metadata or a FIFO substituted after a check can still escape detection or block startup.\n\nPostgreSQL 設定依序採用連線字串（DSN）、選定的服務區段、環境變數與預設值。DSN 可覆寫 `PGSERVICE` 和 `PGSERVICEFILE`。若最後採用的密碼為空，即使走 Unix 通訊端，pgx 也會查詢密碼檔。要停用查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。將環境變數留空仍可能選用 `~/.pgpass`。若選用 `/dev/null`，預檢會因它是裝置檔而拒絕。\n\n選用的服務設定檔、密碼檔、根 CA、用戶端憑證與私密金鑰（含家目錄的預設檔案）都須為不超過 1 MiB 的一般檔案。只走 Unix 通訊端時略過 TLS 檔案。使用 TCP 時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA，並略過用戶端憑證與金鑰，但 `sslrootcert=system` 會強制使用 `verify-full`。使用 Go 系統信任根時，預檢也涵蓋 `SSL_CERT_FILE` 與 `SSL_CERT_DIR` 各目錄下符合條件的檔案。作業系統預設值與信任快取由 Go 管理。\n\nPostgreSQL URI 的方括號只用於 IPv6 位址。格式有誤時會在驅動程式解析前拒絕。系統會在解析前後比對檔案身分、大小、模式與修改時間。請保護檔案與上層目錄，在啟動及使用 TLS 期間保持不變。驅動程式會自行重新開檔，短暫替換或保留中繼資料的更動仍可能未被察覺，檢查後若換成具名管道也可能阻塞。\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 78057,
+    "before": "",
+    "after": "For **TEST ONLY** isolated staging with the verified Linux server archive, use the [guided first start](first-deployment.md#guided-first-start-test-only) in place of the manual start. It checks both configurations and starts missing services, with readiness and shadow checks before boot enablement. Operators still remove and verify the NetBird default policy. An administrator publishes an exit separately.\n\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 105363,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 106008,
+    "before": "執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "docs/handover/deploy.md",
+    "offset": 110135,
+    "before": "For host provisioning and lifecycle commands, follow [`docs/node/install.md`](../node/install.md) (`#239`) and [operator guide §3.1](operator-guide.md#31-enrolling-a-new-node-or-reinstalling-an-existing-node-post-apiv1adminenrollments). That runbook covers verified install, `already_current` re-runs, `check`, staged `upgrade`, `remove`, `reenroll --token-file`, and `image-prepare` / `firstboot`. In particular, `/var/lib/vpn-node/update-staging/pending-release.json` is staging evidence, not confirmation that `current` moved; D-080 pending-file consumption is merged (#253), seed is merged (#269), and central installer-result acceptance is merged in fleet-update follow-up 10 (#273, D-089 / D-097), with keyed HTTP replay in #277. Installer mutations use journal-first rollback under `/var/lib/vpn-node/install/` and preserve `usage.db` on re-enrollment. AT07 still needs the assembled and hardware proofs listed in the operator guide.\n",
+    "after": "For host provisioning and lifecycle commands, follow [`docs/node/install.md`](../node/install.md) (`#239`) and [operator guide §3.1](operator-guide.md#31-enrolling-a-new-node-or-reinstalling-an-existing-node-post-apiv1adminenrollments). That runbook covers verified install, `already_current` re-runs, `check`, staged `upgrade`, `remove`, [preview ownership review](../node/install.md#recover-preview-network-objects), `reenroll --token-file`, and `image-prepare` / `firstboot`. In particular, `/var/lib/vpn-node/update-staging/pending-release.json` is staging evidence, not confirmation that `current` moved; D-080 pending-file consumption is merged (#253), seed is merged (#269), and central installer-result acceptance is merged in fleet-update follow-up 10 (#273, D-089 / D-097), with keyed HTTP replay in #277. Installer mutations use journal-first rollback under `/var/lib/vpn-node/install/` and preserve `usage.db` on re-enrollment. AT07 still needs the assembled and hardware proofs listed in the operator guide.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 1195,
+    "before": "",
+    "after": "\nFor an isolated **TEST ONLY** rehearsal, the Linux server archive includes a [guided first start](#guided-first-start-test-only) for the two central services in Step 12. It can resume after an interruption. You still provision the dependencies, verify NetBird policy removal and complete the remaining checks. Use separate test keys for [signed node releases](../updates/release-process.md). Keep member access closed. Only an administrator can publish the exit in Step 17.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 6593,
+    "before": "This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation run the [central bundle builder](../../deploy/central/build-dist.sh) from the repository root. Choose `-arch arm64` for an arm64 host.\n",
+    "after": "**Using the server archive.** [Verify the archive](../../packaging/distribution/VERIFY.md), then run `sha256sum -c central.sha256` inside `server/`. Follow the first-install commands in `START.txt` once, skipping anything already done in Step 1. Install from `bin/` and `systemd/` and keep the entire verified directory together, including `activate.py` beside `systemd/`. Prepare the installed examples through Step 11. Skip the flat build below. Never overwrite an existing configuration with examples.\n\n**Building from source.** This step turns build output into the files that the `ExecStart` lines name. The units run `/usr/local/bin/fvpn-control` and `/usr/local/bin/fvpn-worker`. The backup verify unit runs `/usr/local/bin/fvpn-migrate` (`deploy/backup/systemd/fvpn-backup-verify.service`). On the build workstation run the [central bundle builder](../../deploy/central/build-dist.sh) from the repository root. Choose `-arch arm64` for an arm64 host.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 11394,
+    "before": "",
+    "after": "\nReview the [PostgreSQL file checks](../db/README.md) for each role. If the role needs no password file, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. A selected password file must be a regular file no larger than 1 MiB, even over a Unix socket.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 50163,
+    "before": "Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. With both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, tests the database connection if the settings pass and reads Stripe prices. Control also reads OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.\n",
+    "after": "Read-back: `runuser -u fvpn -- cat /etc/fvpn/control.json >/dev/null` succeeds. On the guided path, Step 12 runs the checks for you. On the manual path, with both units stopped, run [the four checks in deployment §7.2](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) under the service account with each unit’s environment. `-check-config` checks the files and settings offline. `-check-connections` repeats that check, tests the database connection if the settings pass and reads Stripe prices. Control also reads OIDC discovery. On an issuer mismatch the check says `the discovery document issuer must match oidc_issuer exactly, trailing slash included` without repeating either value.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 57856,
+    "before": "",
+    "after": "Choose one startup path. After either one, continue with the [shared checks](#checks-after-either-startup-path).\n\n### Guided first start (TEST ONLY)\n\nWork as root in the verified `server/` directory with Python 3.10+, curl, runuser and systemd. Use a dedicated, isolated Linux test deployment, a fresh migrated database with grants, test providers and separate keys. Keep public access closed. There must be no members or queued exit changes. Starting the worker can process jobs.\n\n- Use the unprivileged `fvpn` user and group, the Step 10 paths and both unmodified packaged units under `/etc/systemd/system/`. No drop-ins. Check manager and process overrides privately, especially `FVPN_*`, `PG*`, `SSL_CERT_*` and proxy settings. Do not copy environment contents into diagnostics.\n- Use unique lowercase JSON keys in `control.json` and `policies.json`. Set `migrate_on_start` and billing `live_mode` to false. Point `policies_config_file` at `/etc/fvpn/policies.json` with `fup_mode` set to `shadow`. Use the packaged role DSN files. Control must answer on loopback port 8443, with control and worker metrics on `127.0.0.1` ports 9091 and 9092 respectively.\n- Replace `control.example.com` with the control certificate DNS name alone. The helper verifies TLS on loopback with `/etc/fvpn/certs/server-ca.pem`. For a different test CA, add `--ca-file` with its absolute path to preflight, apply and status. Keep files unchanged throughout. Run one preflight or apply at a time. If another is running, let it finish.\n\n```sh\npython3 -I activate.py dry-run\n/usr/local/bin/fvpn-control -version\n/usr/local/bin/fvpn-worker -version\nsystemctl daemon-reload\npython3 -I activate.py preflight --control-host control.example.com\n```\n\n`dry-run` only prints the plan. Match both installed builds to the verified archive. Preflight runs both `-check-config` checks as `fvpn` and requires test billing. For stopped units it runs `-check-connections`, contacting dependencies and temporarily binding ports. For a running unit it probes readiness and shadow mode instead. It changes no unit. Stop on any error.\n\nThe helper needs access to each running process’s executable and environment under `/proc`. With `Type=simple`, systemd can report a start before the service binary runs. Immediately after its own start request, the helper allows up to two seconds for the systemd launcher to switch to the installed binary with the same PID and invocation ID. A change of process or an unverified environment stops activation. Investigate locally without copying environment contents into a report.\n\nConfirm that the configured NetBird deployment is the dedicated test instance. Remove its default policy and check the result yourself.\n\n```sh\n(cd /etc/fvpn && runuser -u fvpn -- /usr/bin/env -i FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy)\n```\n\nRequire `{\"status\":\"done\",\"step\":\"remove-default-policy\"}`. Read the NetBird policy list again and verify no source or destination uses `All`. The flag below signals your confirmation. The helper does not remove or inspect those policies. Only after both prerequisites are true, run each command and check its exit status.\n\n```sh\npython3 -I activate.py apply --control-host control.example.com --confirm-test-only --default-policy-removed\npython3 -I activate.py status --control-host control.example.com\n```\n\n`apply` repeats preflight, starts only missing services and verifies control before starting the worker. Both `/readyz` responses must be HTTP 200. Control must return `ready` followed by a newline. The worker must return an empty body. HTTP 202 is pending. The helper rechecks both services and their shadow metrics before enabling any units that are still disabled at boot. `status` only observes. Require both services to be active, ready, in shadow mode and enabled. This does not verify the HTTPS front or authorize an exit.\n\n**Resume after a failure.** A unit may still be running. Keep access closed, let any pending job settle and run `status`. Inspect the affected journal privately. For a failed unit, fix the cause before using `systemctl reset-failed` on that unit. If the worker is running alone, stop it and investigate. If settings changed or are uncertain, stop worker then control, correct the inputs and repeat preflight. Recheck the two confirmations and repeat `apply` and `status`. The helper never stops or restarts services. Skip the manual start below.\n\n首次啟動引導僅供隔離測試。先用 `dry-run` 查看計畫，再執行 `preflight`。確認是專用的測試環境，且沒有會員或待處理的出口變更。請自行移除 NetBird 的預設政策並讀回清單，確認沒有政策使用 `All`，才可執行 `apply`。中斷時用 `status` 查看狀態。若設定有變或無法確認，先停 Worker 再停 Control，修正後重做預檢。確認條件仍成立後重跑 `apply` 與 `status`。兩個服務皆就緒後仍須完成後續檢查，出口須由管理員另行上架。\n\n### Manual first start\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 58934,
+    "before": "Install the two [service units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) from Step 2’s verified directory. Check the builds, start control first, check it, and only then start the worker.\n",
+    "after": "Install the two [service units](deploy.md#72-starting-fvpn-control-and-fvpn-worker-under-systemd) from Step 2’s verified directory. If you already installed them from the server archive, skip the first line below. Check the builds, start control first, check it, and only then start the worker.\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 59873,
+    "before": "",
+    "after": "### Checks after either startup path\n\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 60160,
+    "before": "`/readyz` on control pings the database (`apps/control/server.go:192`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:1107`), which the unit sets to `127.0.0.1:9092`. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine=\"policies\"` and `engine=\"usage\"`, and the worker prints one, for `engine=\"policies\"`. Each must show `mode=\"shadow\"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:\n",
+    "after": "`/readyz` on control pings the database (`apps/control/server.go:192`). The worker serves `/metrics`, `/healthz` and `/readyz` on its metrics address (`apps/worker/worker.go:1107`), which the unit sets to `127.0.0.1:9092`. On the guided path, also run the two metrics commands from the manual block to inspect the individual values. The two `grep` lines read back the fair-use mode each running engine loaded from the policies file (`internal/fup/metrics.go`). Control prints two lines, for `engine=\"policies\"` and `engine=\"usage\"`, and the worker prints one, for `engine=\"policies\"`. Each must show `mode=\"shadow\"`. Both services also log `fair-use mode override loaded` at startup. Editing the policies file does not change a running engine, so after any change restart both units and read these lines again. The agent listener must refuse a client without a certificate:\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 92997,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 93642,
+    "before": "執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "docs/handover/first-deployment.md",
+    "offset": 109014,
+    "before": "Publish the exit and set the fleet lease ceiling, as in [the installer and publication](deploy.md#94-node-host-installer-fvpn-node-install-239-installing-systemd-units-and-publishing-the-exit-51-6165-73-135-163-enr01enr04-at06-at07-d-057-docsnodeinstallmd) and [fleet configuration](deploy.md#95-configuring-the-fleet-offline-lease-ceiling-getput-apiv1adminfleet-config-d-065-176-179-145-163-at29-docsnodesreadmemd-docsnodeswiringmd-internalnodeshttpwirefleet_configgo). Publishing creates a NetBird route for `0.0.0.0/0` through the exit peer, distributed to the paid groups (`internal/netbird/operations.go:390`).\n",
+    "after": "Stop here during a central-only rehearsal. For an authorized end-to-end test, the administrator must explicitly publish the exit and set the fleet lease ceiling, as in [the installer and publication](deploy.md#94-node-host-installer-fvpn-node-install-239-installing-systemd-units-and-publishing-the-exit-51-6165-73-135-163-enr01enr04-at06-at07-d-057-docsnodeinstallmd) and [fleet configuration](deploy.md#95-configuring-the-fleet-offline-lease-ceiling-getput-apiv1adminfleet-config-d-065-176-179-145-163-at29-docsnodesreadmemd-docsnodeswiringmd-internalnodeshttpwirefleet_configgo). Publishing creates a NetBird route for `0.0.0.0/0` through the exit peer, distributed to the paid groups (`internal/netbird/operations.go:390`).\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 459,
+    "before": "**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/member-guide.md",
+    "offset": 4295,
+    "before": "> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下列候選版本指尚待實機驗證的 NetBird 客戶端。Freedom VPN v1.0.0 已正式發行。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。\n",
+    "after": "> **重要狀態說明（`§7.3`、`§19.1`、`docs/netbird/VERSIONS.md`）**：下列候選版本指尚待實機驗證的 NetBird 客戶端。Freedom VPN 的發行狀態請見[版本紀錄](../../CHANGELOG.md)與 [GitHub Releases](https://github.com/TED-H-com/Freedom-VPN/releases)。Linux 容器環境之測試結果不代表桌面或行動端原生 App 相容性已驗證；正式支援聲明將於完成四平台實機驗收（`AT01`、`AT09`、`AT21`）並附上帶日期之實測紀錄後定案。\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 2319,
+    "before": "**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 11826,
+    "before": "",
+    "after": "\nFor a node predating v1.0.1, use the verified new installer for the [upgrade](../node/install.md#upgrade). Switching the current release alone cannot add the [boot protection units](../node/install.md#units). The installer copies `fvpn-watchdog` outside the release tree so boot checks still work after rollback. If re-enrollment is pending and old boot files prevent activation, follow [`upgrade --repair-boot-only`](../node/install.md#repair-boot-protection-only). After `boot_repaired`, an accepted original identity can resume activation. Repair leaves the selected agent unchanged. If it cannot protect a pending identity move, preserve state and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped). Resolve any [unmarked preview objects](../node/install.md#recover-preview-network-objects) separately.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 72617,
+    "before": "  3. On a host with the earlier installation run `fvpn-node-install reenroll --token-file <operator-token-file>` with a regular mode-`0600` file. It moves the old identity and agent store before invoking `fvpn-agent enroll`. Running the agent’s enrollment command alone while it still has an identity does nothing. On a replacement host follow [token intake](../node/install.md#token-intake-182-enr03). A new `incarnation_id` and mTLS certificate are issued under the same `node_id` (starting unfrozen with `mapping_frozen = false`).\n",
+    "after": "  3. On a host with the earlier installation, first confirm a [compatible active agent](../node/install-troubleshooting.md#re-enrollment-stopped). Run `fvpn-node-install reenroll --token-file <operator-token-file>` with a regular mode-`0600` file. It moves the old identity and agent store before invoking `fvpn-agent enroll`. Running the agent’s enrollment command alone while it still has an identity does nothing. On a replacement host follow [token intake](../node/install.md#token-intake-182-enr03). A new `incarnation_id` and mTLS certificate are issued under the same `node_id` (starting unfrozen with `mapping_frozen = false`).\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 79430,
+    "before": "  - `upgrade` stages the verified archive and `/var/lib/vpn-node/update-staging/pending-release.json`, then starts the updater service. It does not move `current`. The updater consumes it on its next `run` or `fvpn-updater apply --pending` (#253); staging is not a completed upgrade. Use `upgrade` once the update journal manages the release. Check the local seed and central result separately.\n",
+    "after": "  - Ordinary `upgrade` installs the verified boot helper and unit pair, stages the verified archive and `/var/lib/vpn-node/update-staging/pending-release.json`, then starts the updater service. It does not move `current`. The updater consumes it on its next `run` or `fvpn-updater apply --pending` (#253); staging is not a completed upgrade. Use `upgrade` once the update journal manages the release. Check the local seed and central result separately.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 80728,
+    "before": "    Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "    Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 81377,
+    "before": "    執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "    請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 83915,
+    "before": "**What a refusal says.** See [installer diagnostics](../node/install.md#what-a-refusal-says) before retrying.\n",
+    "after": "**What a refusal says.** See [installer diagnostics](../node/install.md#what-a-refusal-says) and [recovery steps](../node/install-troubleshooting.md) before retrying.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 85060,
+    "before": "- Exit 3 `busy` names the lock. A missing `node.json`, damaged settings file or unit still running after a stop prevents identity retirement. A failed move lists what was restored. For a missing configuration, `fvpn-agent status -config missing.json` prints `fvpn-agent: cannot use the configuration at missing.json: there is no file there.` After an enrollment failure `fvpn-agent: enrollment failed:` explains the refusal or connection problem without disclosing the code. Finish an interrupted `install` before a new `reenroll`. After a definite refusal or an incompatible endpoint, check that the installer restored the previous identity. You can then correct `--enroll-url` and retry. If the request is still pending, keep the key, request and database together even after a connection failure. Services stay stopped after an enrollment failure. If enrollment committed but token cleanup failed, delete only the consumed token or move a replacement aside. Retry `reenroll` with the original `--token-file` path even though the file is now absent. If updating `updater.json` failed after enrollment, fix the named settings before starting services. For first boot inspect the unit’s log with the [first-boot journal command](../node/install.md#image-prepare-63-enr03). A failed enrollment keeps the token for another attempt at the next boot.\n",
+    "after": "- Exit 3 `busy` names the lock. A missing `node.json`, damaged settings file or unit still running after a stop prevents identity retirement. If `reenroll.pending` still records `retiring`, keep services stopped and both directories intact. Follow [interrupted re-enrollment recovery](../node/install-troubleshooting.md#re-enrollment-stopped) at the saved origin and absolute token path. For an older record without an origin, supply the original `--enroll-url` when retrying with a token. For a missing configuration, `fvpn-agent status -config missing.json` prints `fvpn-agent: cannot use the configuration at missing.json: there is no file there.` After an enrollment failure `fvpn-agent: enrollment failed:` explains the refusal or connection problem without disclosing the code. Finish an interrupted `install` before a new `reenroll`. After a definite refusal or an incompatible endpoint, check that the installer restored the previous identity. You can then correct `--enroll-url` and retry. If the request is still pending, keep the key, request and database together even after a connection failure. Services stay stopped after an enrollment failure. If enrollment committed but token cleanup failed, delete only the consumed token or move a replacement aside. Retry `reenroll` with the original `--token-file` path even though the file is now absent. If updating `updater.json` failed after enrollment, fix the named settings before starting services. For first boot inspect the unit’s log with the [first-boot journal command](../node/install.md#image-prepare-63-enr03). A failed enrollment keeps the token for another attempt at the next boot.\n"
+  },
+  {
+    "path": "docs/handover/operator-guide.md",
+    "offset": 87779,
+    "before": "- `fvpn-node-netbird-up.service` waits up to 60 seconds for `setup.key` and gives `netbird up` 60 seconds. The installer waits up to 120 seconds for the start, including on older unit files. On failure it checks systemd’s result and the last unit log line before stopping the job (5 seconds per query, 20 seconds to stop and 5 seconds for a separate state check). If cancellation is confirmed, check the setup key and NetBird connection, then retry the same command. If the cancellation cannot be confirmed, run `systemctl stop fvpn-node-netbird-up.service` and check that `systemctl is-active fvpn-node-netbird-up.service` prints `inactive` or `failed` before retrying.\n",
+    "after": "- For unmarked preview links or namespaces, [review ownership](../node/install.md#recover-preview-network-objects) before confirming anything. Keep the journals, `owned.json`, `preview-network.json` and `preview-network.id`. [Resolve missing records or incomplete marking](../node/install-troubleshooting.md#a-preview-network-object-has-no-ownership-mark) before removal or image preparation.\n- A proven usage mismatch or a terminal bootstrap refusal can end the wait early. `fvpn-node-netbird-up.service` waits up to 60 seconds for `setup.key` and gives `netbird up` 60 seconds. The installer waits up to 120 seconds for the start, including on older unit files. On failure it checks systemd’s result and the last unit log line before stopping the job (5 seconds per query, 20 seconds to stop and 5 seconds for a separate state check). If cancellation is confirmed, check the setup key and NetBird connection, then retry the same command. If the cancellation cannot be confirmed, run `systemctl stop fvpn-node-netbird-up.service` and check that `systemctl is-active fvpn-node-netbird-up.service` prints `inactive` or `failed` before retrying.\n"
+  },
+  {
+    "path": "docs/handover/restore-drill.md",
+    "offset": 446,
+    "before": "**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 3060,
+    "before": "are undisturbed on a failed connection check.\n",
+    "after": "are undisturbed on a failed connection check. A pending retry keeps that\noriginal address even if the default changes. For a legacy record without\nan address, pass the original `--enroll-url` when retrying with a token.\nIf the installer stopped while moving files, preserve `reenroll.pending`\nand both directories. Follow the [recovery steps](install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 4983,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 5628,
+    "before": "執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 7729,
+    "before": "Use the packaged units in `deploy/node/systemd/` together. The templates in `node/agent/systemd/` are historical and can stall recovery.\n",
+    "after": "Use the packaged units in `deploy/node/systemd/` together. Use the [new installer](install.md#upgrade) to install the independent `fvpn-boot-watchdog` before changing identity. A [boot-only repair](install.md#repair-boot-protection-only) leaves the active agent unchanged. Before retiring an identity, [verify agent compatibility](install-troubleshooting.md#re-enrollment-stopped). The templates in `node/agent/systemd/` are historical and can stall recovery.\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 7867,
+    "before": "請整套使用 `deploy/node/systemd/` 隨附的服務單元。`node/agent/systemd/` 中的範本僅供查閱歷史紀錄，使用這些範本可能導致復原作業停滯。\n",
+    "after": "請整套使用 `deploy/node/systemd/` 隨附的服務單元。單獨修復開機防護不會更換代理程式。移動身分前須確認目前的代理程式相容。`node/agent/systemd/` 中的範本僅供查閱歷史紀錄，使用這些範本可能導致復原作業停滯。\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 8631,
+    "before": "At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed.\n",
+    "after": "The watchdog and agent can start independently of NetBird. NetBird requires `fvpn-baseline.service` and runs a read-only `verify-enforcement` check before every daemon start, including restarts. A failed check prevents startup even when the oneshot remains active. It neither waits for the recovery lock nor rewrites rules or extends a timeout. Passing this check does not authorize member forwarding.\n"
+  },
+  {
+    "path": "docs/node/README.md",
+    "offset": 8800,
+    "before": "開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。\n",
+    "after": "看門狗與代理程式的啟動無須等待 NetBird。NetBird 須先通過 `fvpn-baseline.service`，每次啟動或重新啟動前還要用 `verify-enforcement` 唯讀檢查核心防護。即使基準服務仍顯示啟用，檢查失敗也不會啟動 NetBird。檢查不等候復原鎖、不改寫規則，也不延長逾時。通過檢查不代表取得會員流量轉送授權。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 274,
+    "before": "The binary lives in the signed release archive next to `fvpn-agent`, `fvpn-updater`, and `fvpn-watchdog`. `deploy/node/install.sh` is only a download bootstrap. It does not enroll a node, install packages, or keep a secret.\n",
+    "after": "The binary lives in the [signed node release](../updates/release-process.md) next to `fvpn-agent`, `fvpn-updater`, and `fvpn-watchdog`. `deploy/node/install.sh` is only a download bootstrap. It does not enroll a node, install packages, or keep a secret.\n\nThe six [public distribution archives](../../packaging/distribution/VERIFY.md) cover the central server and desktop clients. Use dedicated TEST ONLY signing keys for isolated staging node releases.\n\nFor a failed start, interrupted re-enrollment or ownership refusal, see [installer troubleshooting](install-troubleshooting.md).\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 12415,
+    "before": "11. Seal the installation, release the update lock and start units that are not already active in this order — `fvpn-updater-recover.service`, `fvpn-watchdog.service`, `fvpn-agent.service`, `fvpn-netbird.service`, `fvpn-node-netbird-up.service` and `fvpn-updater.timer`. Check activation before marking the installation journal complete. The installer lock spans startup and rollback.\n",
+    "after": "11. Seal the installation, release the update lock and start units that are not already active in this order — `fvpn-baseline.service`, `fvpn-updater-recover.service`, `fvpn-watchdog.service`, `fvpn-agent.service`, `fvpn-netbird.service`, `fvpn-node-netbird-up.service` and `fvpn-updater.timer`. Check activation before marking the installation journal complete. The installer lock spans startup and rollback.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 19348,
+    "before": "",
+    "after": "\n### Recover preview network objects\n\nUse the verified new installer on the original host only for unmarked dummy links or the `fvpn` namespace recorded by a committed preview installation. Keep `owned.json`, the install journal and its rotated history. Prevent reuse throughout review, marking and removal. A name or creation intent alone cannot prove ownership.\n\n1. Run `fvpn-node-install adopt-preview-network --json`. The review takes the installer locks without changing ownership. Exit 0 with `status=review_required` means **review only**. Compare the listed names, interface indices, link addresses and namespace device/inode with independent host records. Verify exclusive, uninterrupted ownership and no use by another workload. The eligible dummy links must be idle and down. The namespace may have only an unused, down loopback. Stop if evidence is missing, ambiguous or inconsistent.\n2. Only after that review, set the shell variable `review_id` to the exact value returned by the review. It binds the approval to this boot, release and observed objects. It cannot establish their history.\n\n   ```sh\n   fvpn-node-install adopt-preview-network --confirm-ownership \"${review_id:?review required}\" --json\n   ```\n\n3. Require `status=adopted`. Before the first mark the installer saves the review in `/var/lib/vpn-node/install/preview-network.json` and its ID in `preview-network.id` (both mode `0600`). It sets the ownership aliases, then reads back the entire set before recording success. Run the intended upgrade or removal separately. Adoption grants no package ownership and creates or deletes no links or namespaces.\n\n**If marking stops partway**, keep both files and the installation history. Pending confirmation blocks installation, upgrade, removal and image preparation. Review again on the same boot and confirm only if the ID and bindings still match. After a reboot, a changed binding or a foreign mark, stop and investigate. Never fabricate an alias or delete the receipt to bypass refusal.\n\n**After adoption**, a same-release repair can recreate an object lost on reboot. The installer checks absence, creates the object, marks it and verifies the live result. It saves the new boot and binding under `recreated` before confirming creation in the journal. The confirming journal entry includes the exact creation binding (`preview_creation`). The installer carries active repair bindings in `owned.json` under `preview_creations`. Rollback uses the journal entry even if the ownership file has yet to change or has already been restored. Surviving objects keep their original bindings. A matching name cannot refresh a binding. Keep both review files until cleanup retires the network claims. For missing or inconsistent records, follow [preview recovery](install-troubleshooting.md#a-preview-network-object-has-no-ownership-mark).\n\n預覽版若留下未標記的虛擬介面或 `fvpn` 命名空間，請先執行上述檢視指令。`review_required` 僅代表可供核對。請另查主機紀錄，確定物件自建立以來都屬於這次安裝、未被重用且目前閒置，才可用該次 `review_id` 確認。確認中斷時請保留 `preview-network.json`、`preview-network.id` 與安裝日誌。若已重開機或物件有變更，請停止並查明原因。看到 `adopted` 後再另行升級或移除。接管完成後，若同版本修復重新建立了已消失的物件，安裝程式會驗證並在 `recreated` 記錄新物件與該次開機的識別資料。確認建立時會把同一份識別資料寫入日誌的 `preview_creation`，供回復時核對。`owned.json` 的 `preview_creations` 保留尚未清除的重建紀錄。其餘物件仍須符合原紀錄。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 38546,
+    "before": "",
+    "after": "A `units` drift can also indicate a missing, changed or unclaimed boot checker or baseline. Resolve [ownership](#units) before attempting repair.\n\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 40721,
+    "before": "`upgrade` verifies the signed release, checks for unfinished re-enrollment, reconciles an open install journal and compares the release sequence with the current release under both locks, before extraction or staging. A lower sequence, or an equal sequence with a different release ID, returns `DOWNGRADE` / exit 1 without changing the release trees, staging files, pending record or marker. The same release ID with a different manifest returns `IMMUTABLE`. After an updater switch, the active release sequence comes from its digest-checked journal envelope; `installed.json` remains install history. Unreadable current-release evidence is refused.\n",
+    "after": "On nodes that predate the [boot checks](#units), use the new installer and a compatible signed node release before changing identity. Updater-only release switches cannot install systemd units. A normal upgrade installs the boot helper and both units, reloads systemd, verifies the loaded files and enables the baseline before handing off to the updater. Staging does not restart a running NetBird daemon.\n\nThe installer journals these changes. If it cannot verify and enable protection, it attempts to restore the previous files and makes no handoff. If writing the pending release fails after the first verified migration, the new protection stays in place. When replacing an already verified and enabled set, rollback can restore the previous set instead. Check the journal and updater status before retrying.\n\nOrdinary `upgrade` verifies the signed release, checks for unfinished re-enrollment, reconciles an open install journal and compares the release sequence with the current release under both locks, before extraction or staging. A lower sequence, or an equal sequence with a different release ID, returns `DOWNGRADE` / exit 1 without changing the release trees, staging files, pending record or marker. The same release ID with a different manifest returns `IMMUTABLE`. After an updater switch, the active release sequence comes from its digest-checked journal envelope; `installed.json` remains install history. Unreadable current-release evidence is refused.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 41875,
+    "before": "The installer does not move `current`. It releases the shared lock and starts `fvpn-updater.service`. The updater consumes the record on its next `run`, or explicitly with:\n",
+    "after": "For a normal upgrade the installer leaves `current` unchanged. It releases the shared lock and starts `fvpn-updater.service`. The updater consumes the record on its next `run`, or explicitly with:\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 46620,
+    "before": "",
+    "after": "### Repair boot protection only\n\nIf a pending re-enrollment prevents a normal upgrade and activation cannot continue with the old units, preserve `reenroll.pending`, the identity files, usage and installer history. Use the **new** verified installer. Set `manifest`, `artifact` and `trust` to the signed node manifest, matching archive and trusted release keys.\n\n```sh\nfvpn-node-install upgrade --repair-boot-only --manifest \"$manifest\" --artifact \"$artifact\" --trust \"$trust\" --json\n```\n\nRequire `status=boot_repaired`. Repair checks the signature, current tree, release sequence and local records. It can retain the archive and extracted release, install the helper and units and enable the baseline. It does not write a pending release, change `current`, start the updater, consume a token or complete enrollment. For an accepted original identity, [resume activation](#reenroll-62-at07) at the recorded path and address with the consumed token absent. Boot repair cannot add the database guard to an older agent. If the pending operation requires an identity move and the active agent lacks that guard, [preserve state and involve the operator](install-troubleshooting.md#re-enrollment-stopped).\n\nIf `boot-ownership.json` records `fvpn-netbird.service`, repair can restore a missing unit. It refuses an existing replacement whose digest or ownership checks fail. It checks before rotating the journal and again before writing boot files. The verified archive and extracted release may already be cached. Preserve the conflicting unit and investigate who owns it before retrying.\n\nIf rollback stops during a write, preserve the install journal and its backups. Each file is restored by atomic rename. A power interruption can still leave the helper, units and ownership record from different revisions. Fix the storage problem and rerun the interrupted operation so the journal can finish recovery. Keep forwarding closed until the checks pass.\n\nFinish an unrelated open install or pending [preview adoption](#recover-preview-network-objects) separately. Only explicit repair can recognize an older, unclaimed boot-unit pair. Both files must match the legacy form derived from the signed units. The helper and ownership record must be absent and a trusted committed installer journal must show writes of both units, including creation of a previously absent baseline. Preserve rotated journals. With missing evidence or custom files, stop and reconcile ownership. Do not replace a custom service or fabricate a claim.\n\n若重新註冊尚未完成，舊版開機防護又使啟用無法繼續，請保留身分、用量與安裝日誌，用已驗證的新版安裝程式及相容的已簽署節點套件執行上方修復指令。`boot_repaired` 僅表示已修復開機防護，不會切換版本或耗用權杖。若原節點身分已獲接受，請確認已耗用的權杖檔案不在原路徑，沿用原路徑及位址接續啟用。修復無法替舊版代理程式加上資料庫防護。若還需移動身分但目前版本不相容，請保留現況並洽維運人員。修復可補回遺失的服務單元。若已記錄的 NetBird 單元遭替換，或無法證明擁有權，請保留檔案並核對紀錄。回復作業逐一替換檔案，若中斷請保留日誌與備份，排除儲存問題後重試原作業。\n\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 49471,
+    "before": "For an installed node, `remove` takes both locks. Both modes refuse an open or unreadable installation journal. Rerun the interrupted `install` to reconcile an open journal. For unfinished re-enrollment, follow the [retry or purge instructions](#reenroll-62-at07). Cleanup of units and network objects requires complete ownership evidence. After requesting a stop, the installer accepts `inactive` or `failed` from a successful state query as proof that the unit has stopped. A failed query, an empty answer or any other state (including `unknown`) stops the cleanup. Once the stop is confirmed, the installer disables the unit and deletes its file before moving to the next unit. If a check or deletion fails, it names the unit and the work left. A failed disable leaves the file in place for retry. A failed `systemctl daemon-reload` after deletion is reported but cleanup continues.\n",
+    "after": "For an installed node, `remove` takes both locks. Both modes refuse an open or unreadable installation journal. Rerun the interrupted `install` to reconcile an open journal. For unfinished re-enrollment, follow the [re-enrollment recovery steps](#reenroll-62-at07). Cleanup of units and network objects requires complete ownership evidence. After requesting a stop, the installer accepts `inactive` or `failed` from a successful state query as proof that the unit has stopped. A failed query, an empty answer or any other state (including `unknown`) stops the cleanup. Once the stop is confirmed, the installer disables the unit and deletes its file before moving to the next unit. If a check or deletion fails, it names the unit and the work left. A failed disable leaves the file in place for retry. A failed `systemctl daemon-reload` after deletion is reported but cleanup continues.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 51414,
+    "before": "After the units, removal checks the exact hookless `inet fvpn_install` marker and refuses unexpected contents. It processes only recorded claims in `/var/lib/vpn-node/install/owned.json`, checking dummy type and alias, interface index or namespace binding and subsequent absence. It saves the remaining claims as cleanup proceeds. Neither removal nor purge deletes the agent’s `inet fvpn` table or chains, even with legacy `created_table` evidence.\n",
+    "after": "Both removal modes verify ownership before touching the baseline and delete the owned helper and its ownership record after removing the units. A custom or unclaimed baseline or helper blocks removal, including purge. After the units, removal checks the exact hookless `inet fvpn_install` marker and refuses unexpected contents. It processes only recorded claims in `/var/lib/vpn-node/install/owned.json`, checking dummy type and alias, interface index or namespace binding and subsequent absence. It saves the remaining claims as cleanup proceeds. Neither removal nor purge deletes the agent’s `inet fvpn` table or chains, even with legacy `created_table` evidence.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 52207,
+    "before": "Preserve `owned.json` and the installation journal. Verify live objects against the ownership record and workload inventory. Coordinate with their owners to move them aside, or remove only confirmed unused installer objects. Leave uncertain objects untouched. Retry the original removal command with the original purge choice.\n",
+    "after": "Preserve `owned.json` and the installation journal. For eligible unmarked objects, follow [preview recovery](#recover-preview-network-objects), then repeat the original removal command with the same purge choice. Leave uncertain objects untouched.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 52535,
+    "before": "請您保留 `owned.json` 和安裝日誌，對照主機的工作負載清單，逐一核對現有介面與命名空間的擁有權。請與擁有者協調移開相關物件，或只刪除已確認由安裝程式建立且無人使用的物件。擁有權不明時請勿變更。完成核對後，請重試原本的移除指令，維持原先是否使用 `--purge` 的選擇。\n",
+    "after": "請保留 `owned.json` 和安裝日誌。未標記物件若符合條件，請依[預覽版復原步驟](#recover-preview-network-objects)核對，完成後再依原先的清除選項重試移除。擁有權不明時請勿變更。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 56177,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 56822,
+    "before": "執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 58385,
+    "before": "`--token-file` is required. A new `reenroll` uses `--enroll-url <https-origin>` when supplied. Otherwise it uses the recorded `enroll_url` or, if that is empty, `control_url` from `agent.json`. It checks the address before stopping any unit, trusting the installed `/etc/vpn-node/ca.pem`. If it cannot connect, it exits 5 with `DEPENDENCY_UNAVAILABLE`, names the address, its source and the cause, and leaves the current identity and services in place. When `agent.json` names no control URL, enrollment itself reports that.\n",
+    "after": "`--token-file` is required. A new `reenroll` uses `--enroll-url <https-origin>` when supplied. Otherwise it uses the recorded `enroll_url` or, if that is empty, `control_url` from `agent.json`. It checks the address before stopping any unit, trusting the installed `/etc/vpn-node/ca.pem`. If it cannot connect, it exits 5 with `DEPENDENCY_UNAVAILABLE`, names the address, its source and the cause, and leaves the current identity and services in place. If no usable address can be determined, restore the settings before retrying. The installer refuses to stop services without an enrollment address.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 58911,
+    "before": "For both new and resumed `reenroll` requests, the installer verifies the current tree and requests a stop for each unit. After each stop request, a successful state query must show `inactive` or `failed`. The installer then checks the required unit files. For a new request it moves the identity files (including `setup.key` and `setup.meta`), the NetBird state and the agent store (`agent.db`, its WAL and SHM, and `desired-state.json`) to `/var/lib/vpn-node/identity.retired/<utc>/`. It sets that directory to mode 0700 and keeps it after success. If the timestamp is already in use, it adds a unique suffix. `fvpn-agent enroll` is a no-op while `agent.db` still records an identity, so those files have to move with the certificate. `usage.db` stays in place.\n",
+    "after": "**Check the active release before starting.** If there is no pending request, use [ordinary upgrade](#upgrade) as needed and confirm the verified compatible release is active. Staging the archive or installing the boot helper is insufficient. Before a new retirement, a wrong-node replacement or a continuation of `retiring`, the installer probes the verified `/opt/vpn-node/current/fvpn-agent reenroll-protocol` under the update lock. It requires a successful exit and exactly `fvpn-reenroll-v1 guard-retiring` followed by a newline within five seconds. Exit 1 from the installer on a failed probe leaves services, identity, pending state and token untouched.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 59675,
+    "before": "Before invoking the agent, the installer writes the enrollment origin and a hash of the absolute token file path to `/var/lib/vpn-node/reenroll.pending` (mode `0600`). A pending retry skips the connection check and identity retirement. It uses the recorded origin and refuses a different `--enroll-url`. The token path must match the recorded hash. Each refusal that reports unfinished re-enrollment gives both recovery options above. `firstboot` checks for the same condition.\n",
+    "after": "**If a request is already pending**, ordinary upgrade is blocked. An older agent cannot protect a split database. Boot repair does not change the agent. Stop and preserve both directories for operator recovery if a required probe fails. Do not force a release switch, clear the marker or purge. When control has already accepted the original node and no move remains, activation can resume on an older release without the probe or a new enrollment exchange. Keep the consumed token absent at the same path. All other identity, tree, boot and activation checks still apply.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 60154,
+    "before": "無論是首次執行或接續執行 `reenroll`，安裝程式都必須在要求停止服務後，成功查詢到每個單元的狀態為 `inactive` 或 `failed`，才會繼續。安裝程式會將註冊位址與權杖檔案絕對路徑的雜湊值寫入 `reenroll.pending`。接續重試時會沿用原位址，略過連線預檢，也不會再移動身分檔案。若指定其他 `--enroll-url`，或權杖檔案路徑與紀錄不符，安裝程式會拒絕重試。凡是指出重新註冊尚未完成的訊息，都會列出上述兩種處理方式。\n",
+    "after": "**開始前先確認實際使用的版本。** 若尚無待處理請求，請視需要先升級並確認相容版本已生效。首次移動身分、替換錯誤身分及接續 `retiring` 時，安裝程式都會直接查驗 `current` 的代理程式。僅備妥套件或修復開機防護都無法取代這項檢查。若已有待處理請求且檢查失敗，一般升級也會遭拒。請保留兩邊的檔案並洽維運人員，切勿強制切換、刪除標記或清除資料。若原節點已獲接受且無須再移動身分，舊版也可接續啟用。請讓原權杖路徑保持空白，仍須通過其他檢查。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 60711,
+    "before": "When `reenroll` stops, its last line says why and what is left. A new request on a node with no `node.json` is refused before anything stops, and the line names that path. A held lock exits 3 `busy` and names the lock file. A damaged `firstboot.json` is named before identity retirement. When a unit is still running after its stop on a new request, `reenroll` stops there, names the unit and its state, and does not move the identity, so the node keeps its old identity. A move into `identity.retired/<utc>/` that fails names the file or folder it could not move, create or read, says whether permission was denied, the disk was full or the folder is on another file system, and says what was put back.\n",
+    "after": "For both new and resumed `reenroll` requests, the installer verifies the current tree. Before the first stop, `reenroll` and `image-prepare` check required units, loaded boot units, ownership digests and helper compatibility. They repeat the check after stopping services. First boot checks compatibility before enrolling. If a pending re-enrollment cannot pass this check, see [repair boot protection only](#repair-boot-protection-only). After each stop request, a successful state query must show `inactive` or `failed`. For a new `reenroll` request the installer moves the identity files (including `setup.key` and `setup.meta`), the NetBird state and the agent store (`agent.db`, its WAL and SHM, and `desired-state.json`) to `/var/lib/vpn-node/identity.retired/<utc>/`. It sets that directory to mode 0700 and keeps it after success. If the timestamp is already in use, it adds a unique suffix. `fvpn-agent enroll` is a no-op while `agent.db` still records an identity, so those files have to move with the certificate. `usage.db` stays in place.\n\nBefore the first move, the installer rechecks the stopped identity against `agent.db` (SQLite `user_version` 1, 2 or 3). For a wrong-node replacement it also rechecks the usage mismatch. It saves the resolved enrollment origin, a hash of the absolute token path and a `retiring` record in `/var/lib/vpn-node/reenroll.pending` (mode `0600`). The record identifies the destination directory, incarnation and whether this is a replacement. The installer rechecks that the agent is stopped. On startup a compatible agent reads the marker before opening SQLite. While `retiring` is present, it leaves the database and its WAL untouched, even after a reboot. After an interruption, keep both sides of the move intact and retry the same command only with a compatible active agent. The installer finishes in that directory, refuses collisions, reunites the database with its sidecars and syncs the directories before clearing `retiring` and invoking the agent.\n\nA pending retry skips the connection check. It uses the saved origin even if the default in `agent.json` changed. A different `--enroll-url` or a token path that does not match the recorded hash is refused. If an older marker lacks the origin, supply the original address with `--enroll-url` before retrying with a token. Once retirement is complete, only a proven wrong-node enrollment with a recorded token path hash permits retiring another identity. That replacement preserves both retired identities and starts a fresh certificate request. It cannot undo acceptance by control. See [recovery by last confirmed step](install-troubleshooting.md#re-enrollment-stopped).\n\n`reenroll` 與 `image-prepare` 在停止服務前後都會核對開機防護、已載入的服務單元與擁有權。首次開機也會在註冊前檢查相容性。安裝程式確認服務停止後，會再次核對身分與 `agent.db`（SQLite 結構版本 1、2 或 3）。移動檔案前，先將實際註冊位址、權杖絕對路徑的雜湊與 `retiring` 紀錄寫入 `reenroll.pending`。寫入後會再次確認代理程式已停止。相容的代理程式會在開啟 SQLite 前讀取標記，即使重新開機，只要仍有 `retiring` 就不會開啟資料庫。若中斷，請保留原目錄與移入目錄的檔案，確認目前版本相容後再重試原指令。安裝程式會接續移動，遇到同名檔案就停止。\n\n重試時沿用原位址，略過連線預檢。若舊紀錄未保存位址，用權杖重試時須透過 `--enroll-url` 指定原位址。只有證實節點不符且已記錄權杖路徑雜湊時，才可另存錯誤身分並重新申請憑證。控制端已接受的註冊不會因此撤銷。\n\nWhen `reenroll` stops, its last line says why and what is left. A new request on a node with no `node.json` is refused before anything stops, and the line names that path. A held lock exits 3 `busy` and names the lock file. A damaged `firstboot.json` is named before identity retirement. When a unit is still running after its stop on a new request, `reenroll` stops there, names the unit and its state, and does not move the identity, so the node keeps its old identity. A failed move on a new request can put the previous identity back and leave services stopped. Check the last line and the pending record before retrying. Never start an agent over a partially moved database.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 64914,
+    "before": "If enrollment committed but token cleanup failed, delete the consumed token file or move any replacement aside, then rerun `reenroll` with the original `--token-file` path even though the file is now absent. A retry after commit skips enrollment and requires the path to be clear. It never overwrites a replacement token.\n",
+    "after": "If enrollment committed but token cleanup failed, delete the consumed token file or move any replacement aside, then rerun `reenroll` with the original `--token-file` path even though the file is now absent. This cleanup retry requires an empty path and skips enrollment. A confirmed usage mismatch needs the separate fresh-token procedure above. It never overwrites a replacement token.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 65237,
+    "before": "若註冊已完成，但權杖檔案清理失敗，請刪除已使用的權杖檔案，或將後來放入的替代檔案移至其他位置，再使用原本的 `--token-file` 路徑重新執行 `reenroll`，即使該檔案已不存在也一樣。重試時會略過已完成的註冊，並確認原路徑已清空，不會覆寫替代權杖。\n",
+    "after": "若註冊已完成，但權杖檔案清理失敗，請刪除已使用的權杖檔案，或將後來放入的替代檔案移至其他位置，再使用原本的 `--token-file` 路徑重新執行 `reenroll`，即使該檔案已不存在也一樣。清理重試會略過已完成的註冊，並確認原路徑已清空，不會覆寫替代權杖。若另有已確認的用量歸屬衝突，請依上方步驟使用新權杖。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 65581,
+    "before": "After token cleanup, the installer saves the enrollment address, refreshes the identity in `updater.json`, releases the shared update lock and starts the units. It checks activation and clears `reenroll.pending` before seeding. After a central update, `reenroll` can recover a missing signed manifest for the current release from the updater journal. It checks the envelope against the journal digest and restores the file for the updater to verify. If seeding fails, `baseline_failed` leaves enrollment complete. Correct the reported problem and rerun `install` with the same signed release and archive.\n",
+    "after": "After token cleanup, if there is no confirmed usage conflict, the installer saves the enrollment address, refreshes the identity in `updater.json`, releases the shared update lock and starts the units. It checks activation and clears `reenroll.pending` before seeding. After a central update, `reenroll` can recover a missing signed manifest for the current release from the updater journal. It checks the envelope against the journal digest and restores the file for the updater to verify. If seeding fails, `baseline_failed` leaves enrollment complete. Correct the reported problem and rerun `install` with the same signed release and archive.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 67020,
+    "before": "A different `node_id` still returns `ErrIdentity` on retry. The agent logs `usage store`, cannot start the meter and returns from each step before requesting bootstrap. Forwarding stays off. The enrollment command saves the identity. Only the running agent can fetch the bootstrap credential and write `setup.key`.\n",
+    "after": "If the installer cannot establish a conflict, for example because a store was unreadable, it cannot authorize replacement. If the agent runs with a different `node_id`, opening that ledger still returns `ErrIdentity` on retry. The agent logs `usage store`, cannot start the meter and returns from each step before requesting bootstrap. Forwarding stays off. The enrollment command saves the identity. Only the running agent can fetch the bootstrap credential and write `setup.key`.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 67654,
+    "before": "",
+    "after": "\nFinish any [preview marking](#recover-preview-network-objects) on the original host first. Even `image-prepare --i-am-building-an-image` refuses incomplete marking. The installer checks before stopping services and again before erasing files.\n\n預覽版網路物件若尚未標記完成，即使加上 `--i-am-building-an-image` 也無法準備映像檔。請先在原主機完成核對與標記。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 73068,
+    "before": "| `/var/lib/vpn-node/install` | 0700 | installer journal, `owned.json` and `baseline.json` |\n",
+    "after": "| `/var/lib/vpn-node/install` | 0700 | installer journal, `owned.json`, `baseline.json`, `boot-ownership.json` and any `preview-network.json` receipt and `preview-network.id` |\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 73323,
+    "before": "",
+    "after": "| `/opt/vpn-node/fvpn-boot-watchdog` | 0755 | installer-owned boot helper, independent of the selected release |\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 73638,
+    "before": "When upgrading a pre-release node, install the matching agent and updater, replace `fvpn-agent.service`, `fvpn-updater-recover.service` and `fvpn-updater.service` with the packaged units, then run `systemctl daemon-reload` before rebooting.\n",
+    "after": "Use the new verified installer to [upgrade](#upgrade) older nodes. A release switch alone does not install the new systemd dependencies. Check the installed units and the result of the boot protection checks before returning the node to service.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 73880,
+    "before": "若您從預發行版升級節點，請安裝相符版本的代理程式與更新程式，以隨附的新版單元取代已安裝的 `fvpn-agent.service`、`fvpn-updater-recover.service` 及 `fvpn-updater.service`，再執行 `systemctl daemon-reload` 重新載入服務管理員設定，然後重新開機。\n",
+    "after": "舊版節點請用已驗證的新版安裝程式[升級](#upgrade)。單獨切換版本不會安裝新的 systemd 相依關係。請先核對已安裝的服務單元與開機防護檢查結果，再恢復服務。\n\nBoth boot commands use `/opt/vpn-node/fvpn-boot-watchdog`, a verified copy of the signed release’s watchdog. They keep working independently of `current` when the updater rolls back or collects the candidate. The periodic watchdog and agent still use the selected release. `/var/lib/vpn-node/install/boot-ownership.json` records SHA-256 digests for the helper, `fvpn-baseline.service` and `fvpn-netbird.service`. Keep the files root-controlled. Investigate mismatches, alternate unit paths, masks, drop-ins or stale loaded units before proceeding. A successful compatibility probe alone proves no kernel state.\n\n兩個開機檢查都使用安裝程式從已驗證套件複製的 `/opt/vpn-node/fvpn-boot-watchdog`，即使更新程式回復版本或清除候選版本，也不依賴 `current`。請保護 `boot-ownership.json`。若檔案摘要不符或有自訂單元，請先查明原因。若重新註冊期間遇到開機單元不相容，請參閱[單獨修復開機防護](#repair-boot-protection-only)。\n\n`fvpn-baseline.service` runs before updater recovery, the watchdog and the agent. Its `boot-baseline` command takes the node lock. It accepts verified drop rules, or verifies existing serving rules against a fresh same-boot heartbeat and the matching stored model. If no serving or adoption state needs preserving, it can install the drop rules and read them back. Lock contention, unresolved adoption or failed verification stops this step. A table name alone is insufficient.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 74995,
+    "before": "- NetBird and first boot each want and follow `network-online.target` independently. NetBird-up requires NetBird and follows both NetBird and the agent.\n",
+    "after": "- NetBird and first boot each want and follow `network-online.target`. NetBird also sets `Requires` and `After` for the baseline. NetBird-up requires NetBird and follows both NetBird and the agent.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 75697,
+    "before": "At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed.\n",
+    "after": "The watchdog and agent can start independently of NetBird. NetBird requires `fvpn-baseline.service` and runs a read-only `verify-enforcement` check before every daemon start, including restarts. A failed check prevents startup even when the oneshot remains active. It neither waits for the recovery lock nor rewrites rules or extends a timeout. Passing this check does not authorize member forwarding.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 75866,
+    "before": "開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。\n",
+    "after": "看門狗與代理程式的啟動無須等待 NetBird。NetBird 須先通過 `fvpn-baseline.service`，每次啟動或重新啟動前還要用 `verify-enforcement` 唯讀檢查核心防護。即使基準服務仍顯示啟用，檢查失敗也不會啟動 NetBird。檢查不等候復原鎖、不改寫規則，也不延長逾時。通過檢查不代表取得會員流量轉送授權。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 77415,
+    "before": "",
+    "after": "| `fvpn-baseline.service` | `CAP_NET_ADMIN` only | Verify or establish kernel protection before NetBird. `Type=oneshot`, `RemainAfterExit=yes`. |\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 79657,
+    "before": "`fvpn-node-netbird-up.service` runs `fvpn-node-install netbird-up`. It waits up to 60 seconds for `setup.key` from the running agent, then allows `netbird up` another 60 seconds. The installer releases the shared update lock before starting services and retains its operation lock throughout activation.\n",
+    "after": "`fvpn-node-netbird-up.service` runs `fvpn-node-install netbird-up`. It waits up to 60 seconds for a regular `setup.key` file from the running agent, then allows `netbird up` another 60 seconds. Polling reads `node.json` only as a regular file. A named pipe cannot hold the poll open, even without a usage database. During the wait a confirmed usage conflict or, without a key, a matching committed incarnation marked revoked, frozen or bootstrap-lost ends the attempt early. The installer releases the shared update lock before starting services and retains its operation lock throughout activation.\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 79962,
+    "before": "`fvpn-node-netbird-up.service` 執行 `fvpn-node-install netbird-up`，最多等待代理程式寫入 `setup.key` 60 秒，接著最多等待 `netbird up` 執行 60 秒。安裝程式會在啟動服務前釋放共用更新鎖，並在啟用服務期間持續持有安裝作業鎖。\n",
+    "after": "`fvpn-node-netbird-up.service` 執行 `fvpn-node-install netbird-up`，最多等待代理程式寫入 `setup.key` 60 秒，接著最多等待 `netbird up` 執行 60 秒。等待期間只接受一般檔案形式的 `node.json` 與 `setup.key`。若確認用量歸屬衝突，或缺少金鑰且目前身分已有撤銷、凍結或引導金鑰遺失的紀錄，便會提前停止。安裝程式會在啟動服務前釋放共用更新鎖，並在啟用服務期間持續持有安裝作業鎖。\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 85244,
+    "before": "| 0 | ok | `installed`, `already_current`, `repaired`, `healthy`, `staged` when the updater service start was accepted, `removed`, `reenrolled`, `prepared`, `enrolled` |\n",
+    "after": "| 0 | ok | `installed`, `already_current`, `repaired`, `healthy`, `review_required` (review only), `adopted`, `boot_repaired`, `staged` when the updater service start was accepted, `removed`, `reenrolled`, `prepared`, `enrolled` |\n"
+  },
+  {
+    "path": "docs/node/install.md",
+    "offset": 101040,
+    "before": "The [boot tests](../../tests/installer/boot_test.go) queue the packaged units under real systemd with delayed network and agent startup. They interrupt `switched` and `rolling_back`, then check the journal, running binaries, health evidence and forwarding block. With the timer stopped, a separate test interrupts `checking` and checks that the agent requests an independent updater run.\n",
+    "after": "The [boot tests](../../tests/installer/boot_test.go) check that a failed baseline prevents NetBird startup and that restarts recheck live protection. They queue the packaged units under real systemd with delayed network and agent startup. They interrupt `switched` and `rolling_back`, then check the journal, running binaries, health evidence and forwarding block. With the timer stopped, a separate test interrupts `checking` and checks that the agent requests an independent updater run.\n"
+  },
+  {
+    "path": "docs/node/usage-meter.md",
+    "offset": 9597,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/node/usage-store.md",
+    "offset": 624,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/node/usage-upload.md",
+    "offset": 5266,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/nodes/README.md",
+    "offset": 63524,
+    "before": "   - Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "   - Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/nodes/WIRING.md",
+    "offset": 64695,
+    "before": "  Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "  Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/ops/README.md",
+    "offset": 419,
+    "before": "**Archived cut:** [follow-up 111](../handover/follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n**Earlier archived cut:** [follow-up 110](../handover/follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.\n",
+    "after": "**Archived cut:** [follow-up 112](../handover/follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](../handover/follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.\n"
+  },
+  {
+    "path": "docs/portal/README.md",
+    "offset": 17396,
+    "before": "- Every table says what it lists: screens draw tables through `TableRegion` (`src/components/common/TableRegion.tsx`), which names the table after its page or section heading, so a screen reader announces the list instead of a bare table. A table wider than the screen scrolls sideways inside a region with the same name that takes keyboard focus, so a reader without a mouse can reach it with Tab and scroll it with the arrow keys; a table that fits adds no stop to the Tab order. `Test18_EveryTableTheScreensDrawIsATableRegion` in `src/components/common/__tests__/table_region.test.tsx` fails when a screen draws a table or a `table-wrapper` box of its own.\n",
+    "after": "- Every table says what it lists: screens draw tables through `TableRegion` (`src/components/common/TableRegion.tsx`), which names the table after its page or section heading, so a screen reader announces the list instead of a bare table. A table wider than the screen scrolls sideways inside a region with the same name that takes keyboard focus, so a reader without a mouse can reach it with Tab and scroll it with the arrow keys; a table that fits adds no stop to the Tab order. On screen, header rows with five or more columns keep Chinese words together so the Nodes list can scroll without stacking individual characters. Compact tables and printed headings retain normal wrapping. `Test18_EveryTableTheScreensDrawIsATableRegion` in `src/components/common/__tests__/table_region.test.tsx` fails when a screen draws a table or a `table-wrapper` box of its own.\n"
+  },
+  {
+    "path": "docs/portal/README.md",
+    "offset": 80004,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n"
+  },
+  {
+    "path": "docs/portal/README.md",
+    "offset": 80649,
+    "before": "執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "docs/reviews/README.md",
+    "offset": 55,
+    "before": "**Archived cut:** [follow-up 111](../handover/follow-up-111.md), #714 through #725 at `5ea308e6`; consolidated deliveries and guide revisions.\n**Earlier archived cut:** [follow-up 110](../handover/follow-up-110.md), #700 through #713 at `52b95b21`; the registers below retain that cut's content.\n",
+    "after": "**Archived cut:** [follow-up 112](../handover/follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.\n**Earlier archived cut:** [follow-up 111](../handover/follow-up-111.md), #714 through #725 at `5ea308e6`; consolidated deliveries and guide revisions.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 146,
+    "before": "    <title>Freedom VPN v1.0.0 — Self-hosted member VPN platform</title>\n",
+    "after": "    <title>Freedom VPN v1.0.1 — Self-hosted member VPN platform</title>\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 255,
+    "before": "      content=\"Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided.\"\n",
+    "after": "      content=\"Download Freedom VPN v1.0.1 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided.\"\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 660,
+    "before": "      content=\"Freedom VPN v1.0.0 — Self-hosted member VPN platform\"\n",
+    "after": "      content=\"Freedom VPN v1.0.1 — Self-hosted member VPN platform\"\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 780,
+    "before": "      content=\"Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided.\"\n",
+    "after": "      content=\"Download Freedom VPN v1.0.1 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided.\"\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 1289,
+    "before": "      content=\"Freedom VPN v1.0.0 — Self-hosted member VPN platform\"\n",
+    "after": "      content=\"Freedom VPN v1.0.1 — Self-hosted member VPN platform\"\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 1410,
+    "before": "      content=\"Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided.\"\n",
+    "after": "      content=\"Download Freedom VPN v1.0.1 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided.\"\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 3162,
+    "before": "          <p class=\"eyebrow\">First formal release · <span>v1.0.0</span></p>\n",
+    "after": "          <p class=\"eyebrow\">Self-hosted · <span>v1.0.1</span></p>\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 3686,
+    "before": "            hosted Freedom VPN service. You supply the hosts, domain and\n",
+    "after": "            hosted or paid Freedom VPN service. You supply the hosts, domain and\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 3837,
+    "before": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0\"\n              >Download v1.0.0<span aria-hidden=\"true\"> ↗</span></a\n",
+    "after": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1\"\n              >Download v1.0.1<span aria-hidden=\"true\"> ↗</span></a\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 7153,
+    "before": "              Check the build, settings and connections before starting the\n              central services. See which step failed during node installation.\n",
+    "after": "              Use <a href=\"https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/first-deployment.md#guided-first-start-test-only\">guided activation</a>\n              with <code>activate.py</code> in isolated staging. Resume after interruptions.\n              An administrator still publishes each exit.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 7740,
+    "before": "            In the #725 test with 32 known devices for one member, a local PostgreSQL 17\n",
+    "after": "            The v1.0.0 measurement from #725 used 32 known devices for one member. A local PostgreSQL 17\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 7907,
+    "before": "            inventory now takes one NetBird request instead of five.\n",
+    "after": "            inventory took one NetBird request instead of five.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 15484,
+    "before": "              In v1.0.0 the initial member script is 429,530 bytes (132,625 compressed).\n",
+    "after": "              In v1.0.0 the initial member script was 429,530 bytes (132,625 compressed).\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 16134,
+    "before": "          <p class=\"eyebrow\">GitHub Releases · Latest</p>\n          <h2 id=\"download-title\">Download v1.0.0</h2>\n",
+    "after": "          <p class=\"eyebrow\">GitHub Releases</p>\n          <h2 id=\"download-title\">Download v1.0.1</h2>\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 16409,
+    "before": "            release. The superseded preview remains available.\n",
+    "after": "            release. See the <a href=\"https://github.com/TED-H-com/Freedom-VPN/blob/main/CHANGELOG.md\">changes to node startup,\n            PostgreSQL checks, re-enrollment and preview recovery</a>.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 16519,
+    "before": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0\"\n",
+    "after": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1\"\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 21575,
+    "before": "              On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (<code>member-ipv6</code>) and 0 failed.\n",
+    "after": "              On the v1.0.0 baseline, 32 of 33 end-to-end scenarios passed, 1 was blocked (<code>member-ipv6</code>) and 0 failed.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 23099,
+    "before": "                IPv6 and full fault transitions remain open (AT11, AT13).\n",
+    "after": "                IPv6 remains blocked. Full fault transitions remain open (AT11, AT13).\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 23968,
+    "before": "                The project deployed no production service and opened no\n                accounts. Validate your identity provider and MFA, payment\n",
+    "after": "                There is no production deployment. Stripe uses a test fixture only. Validate your identity provider and MFA, payment\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 24930,
+    "before": "                The PostgreSQL file pre-check skips <code>SSL_CERT_FILE</code> when <code>sslrootcert=system</code> and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with <code>sslmode=disable</code> on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.\n",
+    "after": "                Use regular files of at most 1 MiB for selected PostgreSQL inputs, including password and system CA override files. To suppress password-file lookup, set <code>passfile=''</code> in a keyword DSN or <code>passfile=</code> in a URI query. Protect paths through startup and TLS use. A change that disappears between checks can still evade detection.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 25601,
+    "before": "                Use a token for the same node record with <code>reenroll</code>. With another node’s token, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for it. <code>reenroll</code> reports the failed unit and both recovery options. Unfinished re-enrollment blocks <code>remove</code>, <code>install</code>, <code>upgrade</code> and <code>image-prepare</code>. Retry <code>reenroll</code> with the original token file path and enrollment address, or run <code>remove --purge</code> to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run <code>install</code>.\n",
+    "after": "                Before <code>reenroll</code> moves an identity, it verifies that the active agent protects the database. If that check fails, services and the token stay untouched. A confirmed mismatch with retained usage stops activation after the token is spent. Check both records in control. If an older agent blocks a pending move, preserve all files and seek <a href=\"https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/node/install-troubleshooting.md#re-enrollment-stopped\">operator recovery</a>. Pending requests block normal upgrades.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 26515,
+    "before": "                Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control.\n",
+    "after": "                For unmarked preview objects, run <code>fvpn-node-install adopt-preview-network</code> to review them. Only confirm independently verified, idle objects with <code>--confirm-ownership</code> and the returned review ID. Prevent name reuse through removal. Package ownership still needs separate verification. A preview rollback can restart previously inactive units. Only update journal schemas 1 and 2 supply release history. A malformed enrollment reply needs repair at control.\n"
+  },
+  {
+    "path": "docs/site/en/index.html",
+    "offset": 27403,
+    "before": "                At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.\n",
+    "after": "                Use the updated installer to put the boot protection in place. NetBird requires a successful baseline and a fresh check of live enforcement before each start. A failed check keeps NetBird down. If recovery cannot start, member forwarding stays blocked until an independent updater completes it.\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 149,
+    "before": "    <title>Freedom VPN v1.0.0 — 自架會員制 VPN 平台</title>\n",
+    "after": "    <title>Freedom VPN v1.0.1 — 自架會員制 VPN 平台</title>\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 253,
+    "before": "      content=\"下載自架會員制 VPN 平台 Freedom VPN v1.0.0，核對 Linux 伺服器與 NetBird 桌面端發行檔，查看部署前仍須實測的項目。專案未提供代管 VPN 服務。\"\n",
+    "after": "      content=\"下載自架會員制 VPN 平台 Freedom VPN v1.0.1，核對 Linux 伺服器與 NetBird 桌面端發行檔，查看部署前仍須實測的項目。專案未提供代管 VPN 服務。\"\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 619,
+    "before": "    <meta property=\"og:title\" content=\"Freedom VPN v1.0.0 — 自架會員制 VPN 平台\" />\n",
+    "after": "    <meta property=\"og:title\" content=\"Freedom VPN v1.0.1 — 自架會員制 VPN 平台\" />\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 754,
+    "before": "      content=\"下載自架會員制 VPN 平台 Freedom VPN v1.0.0，核對 Linux 伺服器與 NetBird 桌面端發行檔，查看部署前仍須實測的項目。專案未提供代管 VPN 服務。\"\n",
+    "after": "      content=\"下載自架會員制 VPN 平台 Freedom VPN v1.0.1，核對 Linux 伺服器與 NetBird 桌面端發行檔，查看部署前仍須實測的項目。專案未提供代管 VPN 服務。\"\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 1220,
+    "before": "    <meta name=\"twitter:title\" content=\"Freedom VPN v1.0.0 — 自架會員制 VPN 平台\" />\n",
+    "after": "    <meta name=\"twitter:title\" content=\"Freedom VPN v1.0.1 — 自架會員制 VPN 平台\" />\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 1357,
+    "before": "      content=\"下載自架會員制 VPN 平台 Freedom VPN v1.0.0，核對 Linux 伺服器與 NetBird 桌面端發行檔，查看部署前仍須實測的項目。專案未提供代管 VPN 服務。\"\n",
+    "after": "      content=\"下載自架會員制 VPN 平台 Freedom VPN v1.0.1，核對 Linux 伺服器與 NetBird 桌面端發行檔，查看部署前仍須實測的項目。專案未提供代管 VPN 服務。\"\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 3060,
+    "before": "          <p class=\"eyebrow\">首個正式版 · v1.0.0</p>\n",
+    "after": "          <p class=\"eyebrow\">自行部署 · v1.0.1</p>\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 3492,
+    "before": "            本次上線範圍為軟體與專案網站。專案未提供代管 VPN 服務。\n",
+    "after": "            專案提供軟體與文件，未提供代管或收費 VPN 服務。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 3702,
+    "before": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0\"\n              >下載 v1.0.0<span aria-hidden=\"true\"> ↗</span></a\n",
+    "after": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1\"\n              >下載 v1.0.1<span aria-hidden=\"true\"> ↗</span></a\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 6793,
+    "before": "              啟動中央服務前先核對版本、設定與連線。節點安裝失敗時，可從訊息查明出錯的步驟。\n",
+    "after": "              隔離測試可用 <code>activate.py</code> 的<a href=\"https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/first-deployment.md#guided-first-start-test-only\">首次啟動引導</a>預檢，中斷後可接續執行。出口仍須由管理員另行上架。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 7322,
+    "before": "            在 #725 的本機測試中，同一會員有 32 台已知裝置時， PostgreSQL 17 實測每輪呼叫從 136 次降至\n",
+    "after": "            v1.0.0 沿用的 #725 本機量測顯示，同一會員有 32 台已知裝置時，PostgreSQL 17 實測每輪呼叫從 136 次降至\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 14367,
+    "before": "              請您執行 <code>make release-bundles</code> 建置六個發行套件。\n",
+    "after": "              請執行 <code>make release-bundles</code> 建置六個發行套件。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 15360,
+    "before": "          <p class=\"eyebrow\">GitHub Releases · 最新正式版</p>\n          <h2 id=\"download-title\">下載 v1.0.0</h2>\n",
+    "after": "          <p class=\"eyebrow\">GitHub Releases</p>\n          <h2 id=\"download-title\">下載 v1.0.1</h2>\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 15596,
+    "before": "            並從同一發行頁下載 <code>SHA256SUMS</code>。已由正式版取代的預覽版仍可下載。\n",
+    "after": "            並從同一發行頁下載 <code>SHA256SUMS</code>。請參閱<a href=\"https://github.com/TED-H-com/Freedom-VPN/blob/main/CHANGELOG.md\">節點啟動、PostgreSQL 預檢、重新註冊與預覽版復原的變更說明</a>。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 15758,
+    "before": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0\"\n              >查看六個發行檔<span aria-hidden=\"true\"> ↗</span></a\n",
+    "after": "            <a class=\"button primary\" href=\"https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1\"\n              >查看六個壓縮檔<span aria-hidden=\"true\"> ↗</span></a\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 20476,
+    "before": "              代管執行器上的端對端測試共 33 個情境，32 個通過、1 個受阻（<code>member-ipv6</code>）、0 個失敗。\n",
+    "after": "              v1.0.0 基準版本的端對端測試共 33 個情境，32 個通過、1 個受阻（<code>member-ipv6</code>）、0 個失敗。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 21980,
+    "before": "                （AT01、AT09、AT21）。會員端 IPv6 與完整故障切換情境仍待驗（AT11、AT13）。\n",
+    "after": "                （AT01、AT09、AT21）。會員端 IPv6 仍受阻，完整故障切換情境仍待驗（AT11、AT13）。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 22825,
+    "before": "                專案沒有部署正式環境或申請帳號。請自行驗證身分提供者與多因素驗證、\n",
+    "after": "                專案沒有部署正式環境。Stripe 僅使用測試替身。請自行驗證身分提供者與多因素驗證、\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 23735,
+    "before": "                設定 <code>sslrootcert=system</code> 時，PostgreSQL 檔案預檢會略過 <code>SSL_CERT_FILE</code>，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 <code>sslmode=disable</code>，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。\n",
+    "after": "                選用的 PostgreSQL 檔案（含密碼檔與另行指定的系統 CA 檔案）須為不超過 1 MiB 的一般檔案。要停用密碼檔查詢，請在關鍵字格式的 DSN 設定 <code>passfile=''</code>，或在 URI 查詢參數中加入 <code>passfile=</code>。啟動及使用 TLS 時請保護路徑。兩次檢查之間若短暫替換檔案，仍可能無法偵測。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 24461,
+    "before": "                執行 <code>reenroll</code> 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 <code>setup.key</code>。<code>fvpn-node-netbird-up.service</code> 等待該檔案 60 秒後逾時，<code>reenroll</code> 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 <code>remove</code>、<code>install</code>、<code>upgrade</code> 和 <code>image-prepare</code>。請使用原本的權杖檔案路徑及註冊位址重試 <code>reenroll</code>，或執行 <code>remove --purge</code>，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 <code>install</code>。\n",
+    "after": "                <code>reenroll</code> 移動身分前須確認目前的代理程式能保護資料庫。若無法確認，就不會停止服務或耗用權杖。若確認新身分與保留用量分屬不同節點，啟用會停止，此時權杖已耗用。請在控制端核對兩筆紀錄。請求未完成時無法一般升級。若舊版代理程式使移動無法繼續，請保留所有檔案並洽<a href=\"https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/node/install-troubleshooting.md#排除安裝問題\">維運人員處理</a>。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 25455,
+    "before": "                安裝、復原或移除期間，請您避免讓其他工作負載重用網路介面或網路命名空間的名稱，因為最後一次確認擁有權後，在標記或刪除物件前，該名稱仍可能改指其他物件。舊版安裝程式建立的虛擬網路介面（dummy）和網路命名空間沒有擁有權標記，如果這些物件仍存在，移除程序可能在刪除服務單元後停止。若舊版紀錄無法證明套件的擁有權，請先人工核對。安裝程式只能從格式版本為 1 或 2 的更新日誌讀取版本歷程。復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。若控制端傳回的註冊回應格式錯誤，安裝程式無法修正。\n",
+    "after": "                預覽版若留下未標記物件，請先執行 <code>fvpn-node-install adopt-preview-network</code>。另行核實擁有權並確認物件閒置後，才可用 <code>--confirm-ownership</code> 和傳回的檢視 ID 確認。移除完成前請避免名稱被重用。套件歸屬須另查。預覽版回復時可能啟動原先停用的服務。版本歷程僅支援更新日誌格式 1、2。註冊回應格式錯誤須由控制端修正。\n"
+  },
+  {
+    "path": "docs/site/index.html",
+    "offset": 26406,
+    "before": "                開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。若服務管理員拒絕代理程式提出的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。\n",
+    "after": "                請用新版安裝程式部署開機防護。每次啟動 NetBird 前，基準服務都須成功，且須再次核對核心的即時防護。檢查失敗時 NetBird 不會啟動。若無法啟動復原作業，會員轉送會持續封鎖，直到獨立的更新程式完成復原。\n"
+  },
+  {
+    "path": "docs/updates/node-updater.md",
+    "offset": 20101,
+    "before": "Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.\n",
+    "after": "For a node predating v1.0.1, use the verified new installer for the [upgrade](../node/install.md#upgrade). Switching the current release alone cannot add the [boot protection units](../node/install.md#units). The installer keeps `/opt/vpn-node/fvpn-boot-watchdog` independent of `current` across rollback. If re-enrollment is pending and old boot files prevent activation, follow [`upgrade --repair-boot-only`](../node/install.md#repair-boot-protection-only). After `boot_repaired`, an accepted original identity can resume activation. Repair leaves the selected agent unchanged. If it cannot protect a pending identity move, preserve state and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped). Resolve any [unmarked preview objects](../node/install.md#recover-preview-network-objects) separately.\n"
+  },
+  {
+    "path": "docs/updates/node-updater.md",
+    "offset": 20746,
+    "before": "執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。\n",
+    "after": "Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).\n\n請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。\n"
+  },
+  {
+    "path": "packaging/distribution/VERIFY.md",
+    "offset": 0,
+    "before": "# Verify Freedom VPN v1.0.0 / 驗證下載檔\n",
+    "after": "# Verify Freedom VPN v1.0.1 / 驗證下載檔\n"
+  },
+  {
+    "path": "packaging/distribution/VERIFY.md",
+    "offset": 133,
+    "before": "[v1.0.0 release](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0).\nThe two Linux server archives and four desktop ZIPs share this list.\n",
+    "after": "[v1.0.1 release](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1).\nThe seven expected assets are two Linux server archives, four desktop ZIPs and their shared checksum list.\n"
+  },
+  {
+    "path": "packaging/distribution/VERIFY.md",
+    "offset": 441,
+    "before": "從 [v1.0.0 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)\n下載符合系統與處理器的檔案，以及六個檔案共用的 `SHA256SUMS`。\n",
+    "after": "從 [v1.0.1 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)\n下載符合系統與處理器的檔案與 `SHA256SUMS`。應有七個發行檔，包含兩個 Linux 伺服器套件、四個桌面端 ZIP 與共用的雜湊清單。\n"
+  },
+  {
+    "path": "packaging/distribution/VERIFY.md",
+    "offset": 2490,
+    "before": "to check binaries, systemd units, examples and portal files. Exit nodes use their own\n",
+    "after": "to check binaries, systemd units, examples, portal files and `activate.py`.\nRead the [TEST ONLY activation instructions](../../docs/handover/first-deployment.md#guided-first-start-test-only) before running the helper.\nUse dedicated TEST ONLY keys for staging nodes. Exit nodes use their own\n"
+  },
+  {
+    "path": "packaging/distribution/VERIFY.md",
+    "offset": 2749,
+    "before": "systemd 單元、範例與入口網站檔案。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。\n",
+    "after": "systemd 單元、範例、入口網站檔案與 `activate.py`。執行前請先閱讀[隔離測試啟動引導](../../docs/handover/first-deployment.md#guided-first-start-test-only)。\n測試節點須用專用的 TEST ONLY 金鑰。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。\n"
+  }
+]

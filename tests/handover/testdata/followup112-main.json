@@ -1,0 +1,68 @@
+{
+  "source_commit": "742c11568acd400c1e024f3e0a2703751ea98564",
+  "merged_prs": [
+    726
+  ],
+  "merge_commit": "e26138059744fc61b9b5f6e3b5c5ae11ee534228",
+  "first_parent": "5ea308e6ef42780d9dc530e3640f0a2881b1e613",
+  "pre_merge_head": "5932b86bf59f85b2a1da76b66856775126be0600",
+  "merge_subject": "Merge #726: release v1.0.0 with Sprints 88 to 269",
+  "commits": [
+    {
+      "commit": "53f87cd41fd09428a2c0f2f8affcfe5884cc6dbb",
+      "subject": "fix(db): validate PostgreSQL file inputs and detect replacements"
+    },
+    {
+      "commit": "3ba2f7fef9ef386158546943edbfc945fc8fde9d",
+      "subject": "feat(deploy): guide resumable staging activation of central services"
+    },
+    {
+      "commit": "27a14e24e9629d624170f328b8263eec7d37389f",
+      "subject": "fix(node): require verified forwarding protection before NetBird starts"
+    },
+    {
+      "commit": "c6cff9f7a3a1fdebf5df04424f936435c66cba8c",
+      "subject": "fix(deploy): isolate first-start checks and refresh readiness before enablement"
+    },
+    {
+      "commit": "ca12f2b18b4c160c312eca54bfa2b0fe77c40843",
+      "subject": "ci(at-secops): cover agentstore changes in pull requests"
+    },
+    {
+      "commit": "6ef8d16e8f1c8ebd16042c3cd37e6d39b3ece399",
+      "subject": "fix(installer): stop reenrollment promptly on retained ledger mismatch"
+    },
+    {
+      "commit": "ee396e12fcda7bdbdd46589299429b4d489b4a29",
+      "subject": "fix(installer): require explicit confirmation for preview network ownership"
+    },
+    {
+      "commit": "a63aa6f1b9c86fd50b751432daca2d7d7ea96f15",
+      "subject": "fix(deploy): verify service exec before checking the launch environment"
+    },
+    {
+      "commit": "ff3d01037a73fd1c0eb3b7a9cc71c271a5fb0757",
+      "subject": "fix(installer): preserve verified NetBird boot protection across rollback"
+    },
+    {
+      "commit": "dea8092bda808a15507a2bfece98e361ff898a2b",
+      "subject": "fix(installer): recover interrupted enrollment and preview ownership safely"
+    },
+    {
+      "commit": "e8821f30970f24e8b1df2a5904a6f3cf361adcf2",
+      "subject": "fix(installer): make boot rollback atomic and protect replaced NetBird units"
+    },
+    {
+      "commit": "7ff44e50e241b3d80c2125c82f89bcd778a346ea",
+      "subject": "fix(portal): keep wide Chinese table headings readable on small screens"
+    },
+    {
+      "commit": "4159b311b4ef133bc49109b30ecbac1ca0404f3e",
+      "subject": "chore(release): label distribution kits for v1.0.1"
+    },
+    {
+      "commit": "742c11568acd400c1e024f3e0a2703751ea98564",
+      "subject": "fix(installer): guard interrupted retirement and retain preview creation bindings"
+    }
+  ]
+}
