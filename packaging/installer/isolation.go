@@ -343,6 +343,13 @@ func removeOwnedNetwork(ctx context.Context, env *Env) error {
 			return err
 		}
 	}
+	if err := os.Remove(l.previewFile()); err == nil {
+		if err := fsutil.SyncDir(l.InstallDir); err != nil {
+			return stepRefusal(err, "cannot save preview confirmation removal")
+		}
+	} else if !os.IsNotExist(err) {
+		return stepRefusal(err, "cannot retire preview confirmation")
+	}
 	return removeForwarding(l, st)
 }
 
@@ -444,6 +451,9 @@ func removeIPObject(ctx context.Context, env *Env, kind, name string) error {
 	}
 	index, err := inspectIPObject(ctx, env, kind, name, ownerComment)
 	if err != nil {
+		return errf(ExitFailed, "failed", "%s. For unmarked preview objects only, review ownership with fvpn-node-install adopt-preview-network", AsError(err).Msg)
+	}
+	if err := verifyPreviewRemoval(ctx, env, kind, name, index, binding); err != nil {
 		return err
 	}
 	// ip deletes by name. Check the binding again as late as possible.

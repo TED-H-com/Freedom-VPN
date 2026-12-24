@@ -146,6 +146,9 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := requireNoReenrollment(l); err != nil {
 		return nil, err
 	}
+	if err := requireFinishedPreview(l); err != nil {
+		return nil, err
+	}
 	if err := recoverJournal(ctx, env, &lk); err != nil {
 		return nil, err
 	}

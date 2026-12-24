@@ -48,6 +48,9 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	}
 	defer operation.Release()
 	defer func() { _ = lk.Release() }()
+	if err := requireFinishedPreview(l); err != nil {
+		return nil, err
+	}
 	if err := requireNoReenrollment(l); err != nil {
 		return nil, err
 	}

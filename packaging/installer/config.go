@@ -57,6 +57,7 @@ type InstallRequest struct {
 
 // Result is the machine-readable outcome. Status already_current is exit 0.
 type Result struct {
+	ReviewID       string          `json:"review_id,omitempty"`
 	Status         string          `json:"status"`
 	ReleaseID      string          `json:"release_id,omitempty"`
 	ManifestSHA256 string          `json:"manifest_sha256,omitempty"`

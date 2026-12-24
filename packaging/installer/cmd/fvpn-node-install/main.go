@@ -21,7 +21,7 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-const usageLine = "usage: fvpn-node-install <install|check|upgrade|remove|reenroll|image-prepare|firstboot|verify-archive|netbird-up|version>"
+const usageLine = "usage: fvpn-node-install <install|check|upgrade|remove|adopt-preview-network|reenroll|image-prepare|firstboot|verify-archive|netbird-up|version>"
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if err := installer.RejectTokenArgv(args); err != nil {
@@ -48,6 +48,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdCheck(args[1:], stdout, stderr)
 	case "upgrade":
 		return cmdUpgrade(args[1:], stdout, stderr)
+	case "adopt-preview-network":
+		return cmdPreview(args[1:], stdout, stderr)
 	case "remove":
 		return cmdRemove(args[1:], stdout, stderr)
 	case "reenroll":
@@ -300,5 +302,33 @@ func cmdNetbird(args []string, stderr io.Writer) int {
 	if err := installer.NetbirdUp(context.Background(), envOf(nil, stderr)); err != nil {
 		return fail(stderr, err)
 	}
+	return installer.ExitOK
+}
+
+func cmdPreview(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("adopt-preview-network", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "write JSON")
+	confirm := ""
+	fs.Func("confirm-ownership", "confirm these exact unused objects belong to this preview install using its review ID", func(value string) error {
+		if confirm != "" || len(value) != 64 {
+			return fmt.Errorf("supply one review ID from adopt-preview-network")
+		}
+		for _, c := range value {
+			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+				return fmt.Errorf("invalid review ID")
+			}
+		}
+		confirm = value
+		return nil
+	})
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return installer.ExitUsage
+	}
+	res, err := installer.AdoptPreviewNetwork(context.Background(), envOf(stdout, stderr), confirm)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	printResult(stdout, *asJSON, res)
 	return installer.ExitOK
 }

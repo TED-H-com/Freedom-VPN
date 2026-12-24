@@ -31,6 +31,9 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	}
 	defer operation.Release()
 	defer lk.Release()
+	if err := requireFinishedPreview(l); err != nil {
+		return nil, err
+	}
 	if !purge {
 		if err := requireNoReenrollment(l); err != nil {
 			return nil, err
