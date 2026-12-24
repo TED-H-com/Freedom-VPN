@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 
+	"github.com/TED-H-com/Freedom-VPN/node/agent/reenrollment"
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
 
@@ -82,41 +82,17 @@ func enrollmentRows(ctx context.Context, l Layout, node nodeInfo, path string) (
 	return true, nil
 }
 
-// Keep the in-flight request in the agent's private working directories,
-// separate from the old identity. Bind retries to the original token path
-// without recording its name or reading the token.
-type pendingReenrollment struct {
-	Retiring      *retirement `json:"retiring,omitempty"`
-	TokenPathHash string      `json:"token_path_hash,omitempty"`
-	Origin        string      `json:"origin"`
-	Pending       bool        `json:"pending"`
-}
+type pendingReenrollment reenrollment.Record
 
-// An interrupted retirement is distinct from a pending request. No agent
-// may run until all of this incarnation's files are out of its working tree.
-type retirement struct {
-	Directory   string `json:"directory"`
-	Incarnation string `json:"incarnation"`
-	Replacement bool   `json:"replacement,omitempty"`
-}
-
-func reenrollmentPath(l Layout) string { return filepath.Join(l.VarDir, "reenroll.pending") }
+func reenrollmentPath(l Layout) string { return reenrollment.Path(l.VarDir) }
 
 const reenrollmentRecovery = "Retry reenroll with the same token file path and original enrollment address, or run remove --purge to give up this installation and install again"
 
 func readReenrollment(l Layout) (pendingReenrollment, bool, error) {
-	var r pendingReenrollment
-	path := reenrollmentPath(l)
-	st, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return r, false, nil
-	}
+	marker, err := reenrollment.Read(l.VarDir)
+	r := pendingReenrollment(marker)
 	refused := errf(ExitFailed, "failed", "cannot read the pending reenrollment. Restore the intact reenroll.pending record before retrying. %s", reenrollmentRecovery)
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0o600 {
-		return r, false, refused
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(raw, &r) != nil || !r.Pending || (r.Origin != "" && originProblem(r.Origin, true) != "") {
+	if err != nil || (r.Origin != "" && originProblem(r.Origin, true) != "") {
 		return r, false, refused
 	}
 	if move := r.Retiring; move != nil {
@@ -125,7 +101,7 @@ func readReenrollment(l Layout) (pendingReenrollment, bool, error) {
 			return r, false, refused
 		}
 	}
-	return r, true, nil
+	return r, r.Pending, nil
 }
 
 func requireNoReenrollment(l Layout) error {

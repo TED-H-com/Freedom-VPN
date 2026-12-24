@@ -3,16 +3,159 @@ package installer
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/node/agent"
 	"github.com/google/uuid"
 	"golang.org/x/sys/unix"
 )
+
+// Exercise the installed executable for the probe. Enrollment itself stays
+// on the local fixture. Both releases carry the same agent version metadata.
+func TestAT07_RetirementRequiresGuardedCurrent(t *testing.T) {
+	dir := t.TempDir()
+	env := baseEnv(t, dir)
+	l := env.Layout
+	install := func(seq, body string) {
+		t.Helper()
+		stub := []byte("#!/bin/sh\nexit 0\n")
+		fx, err := buildReleaseFixtureAt(filepath.Join(dir, "release-"+seq), unitDir(t), uuid.NewString(), seq, map[string][]byte{
+			"fvpn-agent": []byte("#!/bin/sh\n" + body), "fvpn-updater": stub, "fvpn-watchdog": stub, "fvpn-node-install": stub,
+		}, installerTestNow())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Install(t.Context(), env, mustReq(t, dir, fx)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install("1", "echo 'usage: fvpn-agent' >&2\nexit 2\n")
+	token := filepath.Join(dir, "retry")
+	writeToken(t, token)
+	inc := readInc(t, l)
+	probes := 0
+	next := env.Command
+	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == l.agentBin() && len(args) == 1 && args[0] == "reenroll-protocol" {
+			probes++
+			if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > queryTimeout {
+				t.Fatal("unbounded agent probe")
+			}
+			return exec.CommandContext(ctx, name, args...).Output()
+		}
+		return next(ctx, name, args...)
+	}
+	checkGuardRefusal(t, env, token)
+	if probes != 1 || !unitActive(t, env.Services, UnitAgent) || fileExists(reenrollmentPath(l)) {
+		t.Fatal("old current was not probed before retirement")
+	}
+	install("2", "echo 'fvpn-reenroll-v1 guard-retiring'\n")
+	result, err := Reenroll(t.Context(), env, token)
+	if err != nil || probes != 2 || result.IncarnationID == inc || fileExists(token) || fileExists(reenrollmentPath(l)) || !unitActive(t, env.Services, UnitAgent) {
+		t.Fatalf("retry with guarded current: probes=%d, error=%v", probes, err)
+	}
+}
+
+func checkGuardRefusal(t *testing.T, env *Env, token string) {
+	t.Helper()
+	l := env.Layout
+	identity, state := trustHostSnapshot(t, l.IdentityDir), trustHostSnapshot(t, l.StateDir)
+	fresh := hashFile(t, token)
+	services := &recordingServices{MemServices: env.Services.(*MemServices)}
+	next := env.Command
+	defer func() { env.Services, env.Command = services.MemServices, next }()
+	env.Services = services
+	calls := recordEnroll(t, env)
+	_, err := Reenroll(t.Context(), env, token)
+	if err == nil || !strings.Contains(err.Error(), "current agent") || !strings.Contains(err.Error(), "compatible release") || strings.Contains(err.Error(), "--purge") {
+		t.Errorf("expected actionable compatibility refusal, got %v", err)
+	}
+	if ops := services.take(); len(ops) != 0 || len(*calls) != 0 {
+		t.Errorf("unsafe service or enrollment operations: %v, exchanges=%d", ops, len(*calls))
+	}
+	if !fileExists(token) || hashFile(t, token) != fresh || !maps.Equal(identity, trustHostSnapshot(t, l.IdentityDir)) || !maps.Equal(state, trustHostSnapshot(t, l.StateDir)) {
+		t.Fatal("incompatible current changed the token, identity or stores")
+	}
+}
+
+func TestAT07_RetirementGuardOnRetry(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		name := "wrong node"
+		if interrupted {
+			name = "interrupted move"
+		}
+		t.Run(name, func(t *testing.T) {
+			env, token, _ := wrongCandidate(t, testPublicOrigin)
+			l := env.Layout
+			if interrupted {
+				prior, _, err := readReenrollment(l)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := beginRetirement(t.Context(), env, prior.Origin, prior.TokenPathHash, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			marker := hashFile(t, reenrollmentPath(l))
+			next := env.Command
+			env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				if name == l.agentBin() && args[0] == "reenroll-protocol" {
+					if interrupted {
+						return []byte("fvpn-reenroll-v2 unknown\n"), nil
+					}
+					return nil, nil // Silent success is insufficient.
+				}
+				return next(ctx, name, args...)
+			}
+			checkGuardRefusal(t, env, token)
+			if hashFile(t, reenrollmentPath(l)) != marker {
+				t.Fatal("changed the pending recovery record")
+			}
+		})
+	}
+}
+
+func TestAT07_AcceptedResumeOnLegacyCurrent(t *testing.T) {
+	env, token := installed(t)
+	l := env.Layout
+	owner, err := readNode(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usageOwner(t, l, owner)
+	ledger, key := hashFile(t, l.usageDB()), hashFile(t, filepath.Join(l.IdentityDir, "key.pem"))
+	hash, err := tokenPathHash(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := markReenrollment(l, testPublicOrigin, hash); err != nil {
+		t.Fatal(err)
+	}
+	mustRemove(t, token)
+	if err := env.Services.Stop(t.Context(), UnitAgent); err != nil {
+		t.Fatal(err)
+	}
+	next := env.Command
+	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == l.agentBin() {
+			t.Fatalf("activation-only retry invoked agent %s", args[0])
+		}
+		return next(ctx, name, args...)
+	}
+	r, err := Reenroll(t.Context(), env, token)
+	if err != nil || r.IncarnationID != owner.NodeIncarnationID || fileExists(reenrollmentPath(l)) || !unitActive(t, env.Services, UnitAgent) ||
+		hashFile(t, l.usageDB()) != ledger || hashFile(t, filepath.Join(l.IdentityDir, "key.pem")) != key {
+		t.Fatalf("accepted enrollment did not activate intact: %v", err)
+	}
+}
 
 // Commit a different node, then put a fresh token at the same path.
 func wrongCandidate(t *testing.T, origin string) (*Env, string, nodeInfo) {
@@ -41,9 +184,14 @@ func leaveEnrollmentWAL(t *testing.T, store string) {
 	}
 	defer db.Close()
 	if _, err := db.Exec(`PRAGMA journal_mode=WAL;
+ CREATE TEMP TABLE issued AS SELECT * FROM identity;
+ DELETE FROM identity;
  UPDATE enrollment SET status='pending';
  PRAGMA wal_checkpoint(TRUNCATE);
- UPDATE enrollment SET status='enrolled'`); err != nil {
+ BEGIN;
+ UPDATE enrollment SET status='enrolled';
+ INSERT INTO identity SELECT * FROM issued;
+ COMMIT`); err != nil {
 		t.Fatal(err)
 	}
 	main, err := os.ReadFile(store)
@@ -61,13 +209,56 @@ func leaveEnrollmentWAL(t *testing.T, store string) {
 	mustWrite(t, store+"-wal", string(wal))
 }
 
+// Start the actual agent without running the system or control loops. The
+// test executable is unpackaged. Use only the fixture's config and boot ID.
+func startDuringReenroll(t *testing.T, l Layout) error {
+	t.Helper()
+	cfg, err := agent.LoadConfig(l.agentConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.CurrentReleasePath = filepath.Join(l.OptDir, "unpackaged")
+	e, err := agent.Start(agent.Options{Config: cfg})
+	if err != nil {
+		return err
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return nil
+}
+
+// The child still starts with reenroll.pending present, after the retiring
+// field is cleared. Supply the test exchange result in the real schema.
+func commitAfterRetirement(t *testing.T, l Layout, n nodeInfo) error {
+	t.Helper()
+	if err := startDuringReenroll(t, l); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", filepath.Join(l.StateDir, "agent.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	now := installerTestNow().Format(time.RFC3339)
+	_, err = db.Exec(`BEGIN;
+ INSERT INTO enrollment(id,enrollment_request_id,node_incarnation_id,status,node_id,created_at,enrolled_at)
+ VALUES (1,?1,?2,'enrolled',?3,?4,?4);
+ INSERT INTO identity VALUES (1,?3,?2,'1',?4,'TEST ONLY');
+ COMMIT`, uuid.NewString(), n.NodeIncarnationID, n.NodeID, now)
+	return err
+}
+
 func TestAT07_InterruptedCorrection(t *testing.T) {
 	for _, stage := range []struct {
 		name             string
 		legacy, splitWAL bool
+		reboot, complete bool
 	}{
-		{"legacy", true, false}, {"legacy WAL", true, true},
-		{"identity moved", false, false}, {"database moved", false, true},
+		{name: "legacy", legacy: true}, {name: "legacy WAL", legacy: true, splitWAL: true},
+		{name: "identity moved"}, {name: "database moved", splitWAL: true},
+		{name: "restart after main rename", splitWAL: true, reboot: true},
+		{name: "restart after all moves", splitWAL: true, reboot: true, complete: true},
 	} {
 		t.Run(stage.name, func(t *testing.T) {
 			env, token, owner := wrongCandidate(t, testPublicOrigin)
@@ -75,6 +266,17 @@ func TestAT07_InterruptedCorrection(t *testing.T) {
 			key := filepath.Join(l.IdentityDir, "key.pem")
 			store := filepath.Join(l.StateDir, "agent.db")
 			var wal string
+			if stage.reboot {
+				// Replace the minimal stand-in with the real agent schema.
+				n, err := readNode(l)
+				if err != nil {
+					t.Fatal(err)
+				}
+				mustRemove(t, store)
+				if err := commitAfterRetirement(t, l, n); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if stage.splitWAL {
 				leaveEnrollmentWAL(t, store)
 				wal = hashFile(t, store+"-wal")
@@ -92,11 +294,11 @@ func TestAT07_InterruptedCorrection(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				r, err := beginRetirement(t.Context(), env, pending.Origin, pending.TokenPathHash, true)
+				pending, err = beginRetirement(t.Context(), env, pending.Origin, pending.TokenPathHash, true)
 				if err != nil {
 					t.Fatal(err)
 				}
-				dest = filepath.Join(l.RetiredDir, r.Retiring.Directory)
+				dest = filepath.Join(l.RetiredDir, pending.Retiring.Directory)
 			}
 			for _, name := range identityNames {
 				if err := os.Rename(filepath.Join(l.IdentityDir, name), filepath.Join(dest, name)); err != nil && !os.IsNotExist(err) {
@@ -107,6 +309,24 @@ func TestAT07_InterruptedCorrection(t *testing.T) {
 			if stage.splitWAL {
 				if err := os.Rename(store, retired); err != nil {
 					t.Fatal(err)
+				}
+			}
+			if stage.reboot {
+				sidecar := store + "-wal"
+				if stage.complete {
+					var moved [][2]string
+					if err := finishRetirement(t.Context(), l, pending.Retiring, dest, &moved); err != nil {
+						t.Fatal(err)
+					}
+					sidecar = retired + "-wal"
+				}
+				mustWrite(t, l.ProcBootID, uuid.NewString())
+				err := startDuringReenroll(t, l)
+				if !errors.Is(err, agent.ErrRetiring) || fileExists(store) || !fileExists(sidecar) || hashFile(t, sidecar) != wal {
+					t.Errorf("startup while retiring: error=%v working database=%v WAL present=%v", err, fileExists(store), fileExists(sidecar))
+				}
+				if hashFile(t, token) != fresh || hashFile(t, l.usageDB()) != ledger {
+					t.Fatal("startup changed token or usage")
 				}
 			}
 			next := env.Command
@@ -134,7 +354,30 @@ func TestAT07_InterruptedCorrection(t *testing.T) {
 				}
 				mustWrite(t, l.nodeFile(), string(raw))
 				mustWrite(t, key, "TEST ONLY fresh key")
+				if stage.reboot {
+					return nil, commitAfterRetirement(t, l, owner)
+				}
 				return nil, fakeEnrollmentDB(l, owner, uuid.NewString(), true)
+			}
+			if stage.complete {
+				// An unexplained working DB alongside a retired main
+				// file must be preserved for operator investigation.
+				db, err := sql.Open("sqlite", store)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = db.Exec("CREATE TABLE unrelated(id INTEGER PRIMARY KEY)")
+				if closeErr := db.Close(); err != nil || closeErr != nil {
+					t.Fatalf("unexpected DB fixture: %v, %v", err, closeErr)
+				}
+				unexpected := hashFile(t, store)
+				if _, err := Reenroll(t.Context(), env, token); err == nil || attempts != 0 ||
+					hashFile(t, store) != unexpected || hashFile(t, retired) != oldDB || hashFile(t, token) != fresh {
+					t.Fatalf("unexplained working store was discarded or used: %v", err)
+				}
+				if err := os.Rename(store, store+".saved"); err != nil {
+					t.Fatal(err)
+				}
 			}
 			r, err := Reenroll(t.Context(), env, token)
 			if stage.legacy {
@@ -152,6 +395,11 @@ func TestAT07_InterruptedCorrection(t *testing.T) {
 			}
 			if hashFile(t, filepath.Join(dest, "key.pem")) != oldKey || hashFile(t, l.usageDB()) != ledger {
 				t.Fatal("changed retired key or retained usage")
+			}
+			if stage.reboot {
+				if err := startDuringReenroll(t, l); err != nil {
+					t.Fatalf("agent blocked after reenrollment: %v", err)
+				}
 			}
 		})
 	}

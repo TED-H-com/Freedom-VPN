@@ -496,6 +496,75 @@ func TestPKG01_PreviewMissingReceipt(t *testing.T) {
 	}
 }
 
+func TestPKG01_PreviewMissingReceiptAfterRepair(t *testing.T) {
+	for _, loss := range []string{"intact", "receipt only", "both files"} {
+		t.Run(loss, func(t *testing.T) {
+			ctx := t.Context()
+			env, n, _, req := previewInstallation(t)
+			l := env.Layout
+			override := previewListings(t, env, n)
+			if _, err := AdoptPreviewNetwork(ctx, env, previewID(t, env)); err != nil {
+				t.Fatal(err)
+			}
+			delete(n.links, "fvup0")
+			if err := env.Services.Stop(ctx, UnitBaseline); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Install(ctx, env, req); err != nil {
+				t.Fatal(err)
+			}
+			var intent, confirmed bool
+			ok := checkPreviewJournals(l, func(records []Record) bool {
+				for _, r := range records {
+					if r.Action == "link" && r.Path == "fvup0" && !r.Undone {
+						intent = intent || !r.Confirmed
+						confirmed = confirmed || r.Confirmed
+					}
+				}
+				return true
+			})
+			if !ok || !intent || !confirmed {
+				t.Fatal("fixture needs both the original preview and a confirmed repair")
+			}
+			if loss != "intact" {
+				if err := os.Rename(l.previewFile(), l.previewFile()+".saved"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if loss == "both files" {
+				mustRemove(t, l.previewIDFile())
+			}
+			// Only the repaired name now denotes a stable foreign dummy.
+			// Both inspections see the same copied alias, new index and MAC.
+			const link = "-j -d link show dev fvup0"
+			const addr = "-j address show dev fvup0"
+			n.index += 100
+			for _, query := range []string{link, addr} {
+				raw, err := env.output(ctx, "ip", strings.Fields(query)...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				override[query] = string(raw)
+			}
+			n.index -= 100
+			if _, err := Remove(ctx, env, true); err == nil || n.links["fvup0"] != ownerComment ||
+				n.links["fvmb0"] != ownerComment || !n.netns || !identityPresent(l) {
+				t.Fatalf("lost a network object or identity: links=%v namespace=%v err=%v", n.links, n.netns, err)
+			}
+			delete(override, link)
+			delete(override, addr)
+			if loss != "intact" {
+				if err := os.Rename(l.previewFile()+".saved", l.previewFile()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := Remove(ctx, env, true); err != nil {
+				t.Fatalf("matching restored evidence did not permit cleanup: %v", err)
+			}
+		})
+	}
+}
+
 func TestPKG01_PreviewHistoryAllowsRollbackOfNewCreation(t *testing.T) {
 	// Before any adoption the old objects can also disappear on reboot.
 	// Old intent alone must not prevent undo of this run's proven add.
@@ -512,6 +581,41 @@ func TestPKG01_PreviewHistoryAllowsRollbackOfNewCreation(t *testing.T) {
 	}
 	if err := prepareJournal(env); err != nil || n.netns || len(n.links) != 2 {
 		t.Fatalf("failed to undo just the confirmed creation: %v", err)
+	}
+}
+
+func TestPKG01_PreviewRepairRollbackWithoutReceipts(t *testing.T) {
+	ctx := t.Context()
+	env, n, _ := previewFixture(t)
+	l := env.Layout
+	override := previewListings(t, env, n)
+	if _, err := AdoptPreviewNetwork(ctx, env, previewID(t, env)); err != nil {
+		t.Fatal(err)
+	}
+	delete(n.links, "fvup0")
+	j, err := openJournal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureLink(ctx, env, j, "fvup0"); err != nil {
+		t.Fatal(err)
+	}
+	// Crash after confirmation, before writeOwned. Only the active
+	// journal can identify this creation. Even a reused index must match.
+	mustRemove(t, l.previewFile())
+	mustRemove(t, l.previewIDFile())
+	const show = "-j -d link show dev fvup0"
+	raw, err := env.output(ctx, "ip", strings.Fields(show)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	override[show] = strings.Replace(string(raw), "02:00:00", "02:01:00", 1)
+	if err := prepareJournal(env); err == nil || len(n.links) != 2 || !n.netns {
+		t.Fatalf("rollback removed a foreign replacement: %v", err)
+	}
+	delete(override, show)
+	if err := prepareJournal(env); err != nil || len(n.links) != 1 || n.links["fvmb0"] != ownerComment || !n.netns {
+		t.Fatalf("rollback did not remove just its own creation: %v", err)
 	}
 }
 

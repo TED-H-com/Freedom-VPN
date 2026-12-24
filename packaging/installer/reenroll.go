@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/TED-H-com/Freedom-VPN/node/agent/reenrollment"
 	"github.com/TED-H-com/Freedom-VPN/node/updater"
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 	"github.com/google/uuid"
@@ -29,6 +30,15 @@ var identityNames = []string{
 // whose incarnation disagrees with the mTLS identity (403). The old
 // incarnation's unacknowledged events stay on disk, unuploaded.
 var stateNamesBound = []string{"agent.db", "agent.db-wal", "agent.db-shm", "desired-state.json"}
+
+// The update lock keeps current on the tree verified by ReenrollAt.
+// A rollback can leave an older agent behind a compatible boot helper.
+func supportsRetirement(ctx context.Context, env *Env, l Layout) bool {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	out, err := env.output(ctx, l.agentBin(), reenrollment.ProtocolCommand)
+	return err == nil && ctx.Err() == nil && string(out) == reenrollment.ProtocolReply
+}
 
 // Reenroll stops serving, retires the local identity, and enrolls a new
 // incarnation with fvpn-agent (§6.2, AT07). The usage store is not moved.
@@ -55,6 +65,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	if err != nil {
 		return nil, err
 	}
+	recovery := reenrollmentRecovery
 	// Check the marker while still holding the operation lock. This covers
 	// failures during both enrollment and activation, but excludes refusals
 	// that restored the old identity and failures after enrollment completed.
@@ -64,7 +75,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 		}
 		if _, statErr := os.Lstat(reenrollmentPath(l)); !errors.Is(statErr, os.ErrNotExist) {
 			e := AsError(err)
-			err = errf(e.Exit, e.Code, "%s. %s", e.Msg, reenrollmentRecovery)
+			err = errf(e.Exit, e.Code, "%s. %s", e.Msg, recovery)
 		}
 	}()
 	// A new retirement must never overlap an unsealed install. A pending
@@ -170,6 +181,12 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	if err := requireBootUnits(ctx, env); err != nil {
 		return nil, err
 	}
+	// Activation of an accepted original identity needs no further moves.
+	newRetirement := !resume || replace
+	if (newRetirement || prior.Retiring != nil) && !supportsRetirement(ctx, env, l) {
+		recovery = "Keep the pending record, identity, usage and token intact. Pending reenrollment blocks a normal upgrade. Ask the operator to restore a verified compatible current agent"
+		return nil, errf(ExitFailed, "failed", "cannot confirm that the current agent protects the database during retirement. A verified compatible release must be active before retrying reenroll")
+	}
 	// A unit that is still running after its stop keeps using the identity,
 	// so reenroll stops there before it moves anything.
 	for i, unit := range stopOrder {
@@ -194,18 +211,24 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	}
 	var dest string
 	var moved [][2]string
-	if !resume || replace {
+	if newRetirement {
 		prior, err = beginRetirement(ctx, env, target, tokenHash, replace)
 		if err != nil {
 			return nil, err
 		}
 	}
 	if prior.Retiring != nil {
+		// A service started just before publication could already have
+		// passed its marker check. Confirm it is still stopped before
+		// touching the store. Later starts see the durable retirement.
+		if state, err := env.services().Active(ctx, UnitAgent); err != nil || unitRunning(state) {
+			return nil, errf(ExitFailed, "failed", "cannot confirm that %s remains stopped. Stop the service before retrying", UnitAgent)
+		}
 		dest = filepath.Join(l.RetiredDir, prior.Retiring.Directory)
-		if err := prior.Retiring.finish(ctx, l, dest, &moved); err != nil {
+		if err := finishRetirement(ctx, l, prior.Retiring, dest, &moved); err != nil {
 			// A fresh, synchronous failure can put the old identity
 			// back. An interrupted move must retain its retry record.
-			if !resume && restore(moved) == nil && clearActivation(reenrollmentPath(l)) == nil {
+			if !resume && restore(moved) == nil && syncRetirement(l, dest) == nil && clearActivation(reenrollmentPath(l)) == nil {
 				return nil, errf(ExitFailed, "failed", "%s. The old identity is in place and services remain stopped", AsError(err).Msg)
 			}
 			return nil, err
@@ -224,7 +247,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 			}
 		}
 	}
-	if !resume || !committed || replace {
+	if newRetirement || !committed {
 		if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
 			if done, checkErr := enrollmentCommitted(ctx, l); checkErr == nil && done && fileExists(tokenFile) {
 				return nil, consumedTokenRefusal()
@@ -396,7 +419,7 @@ func beginRetirement(ctx context.Context, env *Env, target, tokenHash string, re
 	}
 
 	prior := pendingReenrollment{Origin: target, Pending: true, TokenPathHash: tokenHash,
-		Retiring: &retirement{Directory: filepath.Base(dest), Incarnation: node.NodeIncarnationID, Replacement: replace}}
+		Retiring: &reenrollment.Retirement{Directory: filepath.Base(dest), Incarnation: node.NodeIncarnationID, Replacement: replace}}
 	if err := fsutil.SyncDir(l.RetiredDir); err != nil {
 		return pendingReenrollment{}, retireRefusal(dest, err, nil)
 	}
@@ -408,7 +431,7 @@ func beginRetirement(ctx context.Context, env *Env, target, tokenHash string, re
 
 // A retry can see files on both sides of the rename. Never overwrite
 // an earlier retirement or open a database while its WAL is split.
-func (r retirement) finish(ctx context.Context, l Layout, dest string, moved *[][2]string) error {
+func finishRetirement(ctx context.Context, l Layout, r *reenrollment.Retirement, dest string, moved *[][2]string) error {
 	st, err := os.Lstat(dest)
 	if err != nil || !st.IsDir() || !trustedReleaseEntry(st) {
 		return unconfirmedEnrollment()
@@ -429,6 +452,11 @@ func (r retirement) finish(ctx context.Context, l Layout, dest string, moved *[]
 		return unconfirmedEnrollment()
 	}
 	if !dbMoved {
+		// An unexpected new main file cannot explain the old WAL. Do
+		// not even open that pair, or overwrite either database.
+		if _, err := os.Lstat(filepath.Join(dest, "state-agent.db")); !errors.Is(err, os.ErrNotExist) {
+			return unconfirmedEnrollment()
+		}
 		if done, err := enrollmentRows(ctx, candidate, node, store); err != nil || !done {
 			return unconfirmedEnrollment()
 		}
@@ -467,6 +495,10 @@ func (r retirement) finish(ctx context.Context, l Layout, dest string, moved *[]
 		return stepRefusal(err, "cannot finish retiring the identity into %s", dest)
 	}
 
+	return syncRetirement(l, dest)
+}
+
+func syncRetirement(l Layout, dest string) error {
 	for _, dir := range []string{l.IdentityDir, l.StateDir, l.NetbirdLib, l.NetbirdEtc,
 		filepath.Join(dest, "netbird-lib"), filepath.Join(dest, "netbird-etc"), dest} {
 		if err := fsutil.SyncDir(dir); err != nil && !errors.Is(err, os.ErrNotExist) {

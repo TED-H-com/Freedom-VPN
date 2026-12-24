@@ -491,6 +491,9 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 	env.Command = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		line := filepath.Base(name) + " " + strings.Join(args, " ")
 		*calls = append(*calls, line)
+		if name == l.agentBin() && len(args) == 1 && args[0] == "reenroll-protocol" {
+			return []byte("fvpn-reenroll-v1 guard-retiring\n"), nil
+		}
 		if strings.HasSuffix(name, "fvpn-agent") && len(args) > 0 && args[0] == "enroll" {
 			if err := writeFakeIdentity(l); err != nil {
 				return nil, err

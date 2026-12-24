@@ -192,7 +192,7 @@ func (j *Journal) confirmNetworkCreation(ctx context.Context, index int, ns *os.
 	if p == nil {
 		return j.confirmCreation()
 	}
-	rec := j.file.Records[len(j.file.Records)-1]
+	rec := &j.file.Records[len(j.file.Records)-1]
 	if !p.Verified || rec.Prev != "absent" || rec.Path != rec.Data || rec.Undone {
 		return previewRefusal("Cannot confirm network creation during preview recovery")
 	}
@@ -212,10 +212,14 @@ func (j *Journal) confirmNetworkCreation(ctx context.Context, index int, ns *os.
 		if p.Recreated == nil {
 			p.Recreated = make(map[string]previewCreation)
 		}
-		p.Recreated[obj.Kind+"/"+obj.Name] = previewCreation{Boot: boot, Object: live}
+		creation := previewCreation{Boot: boot, Object: live}
+		p.Recreated[obj.Kind+"/"+obj.Name] = creation
 		if err := p.save(l); err != nil {
 			return err
 		}
+		// Persist the binding in the same write as confirmation. During
+		// rollback owned.json may already have been restored.
+		rec.PreviewCreation = &creation
 		break
 	}
 	return j.confirmCreation()
@@ -223,29 +227,44 @@ func (j *Journal) confirmNetworkCreation(ctx context.Context, index int, ns *os.
 
 // An adopted object must still match its reviewed binding when removal
 // starts, even if a replacement has copied the installer's alias.
-func verifyPreviewRemoval(ctx context.Context, env *Env, kind, name string, index int, ns *os.File) error {
+func verifyPreviewRemoval(ctx context.Context, env *Env, kind, name string, index int, ns *os.File, creation *previewCreation) error {
 	l := env.layout()
 	p, err := readPreviewReceipt(l)
 	if err != nil {
 		return err
 	}
 	if p == nil {
+		// A confirmed repair carries independent, exact creation evidence.
+		// In particular, an open journal can still undo its own creation.
+		if creation != nil {
+			return creation.verify(ctx, env, kind, name, index, ns)
+		}
 		return checkMissingPreview(l, kind, name)
 	}
 	for _, obj := range p.Review.Objects {
 		if obj.Kind != kind || obj.Name != name {
 			continue
 		}
-		expected := p.Review.Boot
+		expected := previewCreation{Boot: p.Review.Boot, Object: obj}
 		if replacement, ok := p.Recreated[kind+"/"+name]; ok {
-			obj, expected = replacement.Object, replacement.Boot
+			expected = replacement
 		}
-		boot, err := readRegular(l.ProcBootID)
-		if err != nil || !p.Verified || obj.Kind != kind || obj.Name != name || index != obj.Index ||
-			!validNodeID(expected) || string(bytes.TrimSpace(boot)) != expected {
+		if !p.Verified || creation != nil && *creation != expected {
 			return bindingChanged(kind, name)
 		}
-		return obj.verify(ctx, env, ns)
+		return expected.verify(ctx, env, kind, name, index, ns)
+	}
+	if creation != nil {
+		return bindingChanged(kind, name)
 	}
 	return nil
+}
+
+func (c previewCreation) verify(ctx context.Context, env *Env, kind, name string, index int, ns *os.File) error {
+	boot, err := readRegular(env.layout().ProcBootID)
+	if err != nil || c.Object.Kind != kind || c.Object.Name != name || index != c.Object.Index ||
+		!validNodeID(c.Boot) || string(bytes.TrimSpace(boot)) != c.Boot {
+		return bindingChanged(kind, name)
+	}
+	return c.Object.verify(ctx, env, ns)
 }

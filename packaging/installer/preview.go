@@ -156,7 +156,9 @@ func checkMissingPreview(l Layout, kind, name string) error {
 	ok := checkPreviewJournals(l, func(records []Record) bool {
 		for _, rec := range records {
 			if rec.Action == kind && rec.Path == name && rec.Data == name && rec.Prev == "absent" && !rec.Undone {
-				if rec.Confirmed {
+				// A preview repair never grants ordinary alias-only
+				// ownership, even if an older owned.json was restored.
+				if rec.Confirmed && rec.PreviewCreation == nil {
 					created = true
 				} else {
 					intent = true

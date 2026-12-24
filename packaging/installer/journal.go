@@ -51,6 +51,8 @@ type Record struct {
 	Confirmed                bool   `json:"confirmed,omitempty"`
 	Undone                   bool   `json:"undone,omitempty"`
 	Note                     string `json:"note,omitempty"`
+	// Rollback can run after the prior ownership record has been restored.
+	PreviewCreation *previewCreation `json:"preview_creation,omitempty"`
 }
 
 func (j *Journal) flush() error {
@@ -432,7 +434,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			}
 			return errf(ExitFailed, "failed", "creation of %s %s was not confirmed. Check its owner and move it aside before retrying install", rec.Action, rec.Data)
 		}
-		return removeIPObject(ctx, j.env, rec.Action, rec.Data)
+		return removeIPObject(ctx, j.env, rec.Action, rec.Data, rec.PreviewCreation)
 	case "enable":
 		if !slices.Contains(requiredUnits, rec.Data) {
 			return errf(ExitFailed, "failed", "unknown enabled unit. Restore the install journal before retrying")
