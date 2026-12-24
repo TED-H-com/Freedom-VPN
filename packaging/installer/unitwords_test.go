@@ -27,13 +27,19 @@ type unitFake struct {
 func useSystemd(t *testing.T, env *Env, f unitFake) {
 	t.Helper()
 	next := env.Command
+	active := make(map[string]bool)
 	env.Services = systemdManager{env: env}
 	env.Command = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		line := name + " " + strings.Join(args, " ")
 		switch {
 		case line == f.fail:
 			return nil, f.err
+		case name == "systemctl" && len(args) == 2 && (args[0] == "start" || args[0] == "stop"):
+			active[args[1]] = args[0] == "start"
 		case strings.HasPrefix(line, "systemctl is-active "):
+			if active[args[1]] {
+				return []byte("active\n"), nil
+			}
 			if f.noActive {
 				return nil, nil
 			}

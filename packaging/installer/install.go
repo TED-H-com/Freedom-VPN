@@ -203,7 +203,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return nil, err
 		}
 	}
-	if ready && unitsMatch(l, id) {
+	if ready && unitsMatch(l, id) && baselineActive(ctx, env.services()) && baselineEnabled(ctx, env.services()) {
 		if err := repairUpdaterReporting(ctx, env, req); err != nil {
 			return nil, err
 		}
@@ -285,6 +285,14 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	}
 	if has && !same {
 		for _, unit := range stopOrder {
+			// Releases before the boot gate have no such job to stop.
+			if unit == UnitBaseline {
+				if _, err := os.Lstat(filepath.Join(l.SystemdDir, unit)); os.IsNotExist(err) {
+					if state, err := env.services().Active(ctx, unit); err == nil && state == "inactive" {
+						continue
+					}
+				}
+			}
 			if err := j.recordStop(ctx, unit, "stop requested for binary replace"); err != nil {
 				return fail(err)
 			}
@@ -299,34 +307,8 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return fail(err)
 		}
 	}
-	// In reverse order, disable new links while their unit files still
-	// exist, restore the files, reload systemd, and only then restart.
-	if err := j.Note("reload", "", "", "restore systemd units"); err != nil {
+	if err := installUnitSet(ctx, j, id, requiredUnits, requiredUnits); err != nil {
 		return fail(err)
-	}
-	if err := installUnits(j, l, id); err != nil {
-		return fail(err)
-	}
-	if err := env.services().DaemonReload(ctx); err != nil {
-		return fail(errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err)))
-	}
-	for _, unit := range requiredUnits {
-		enabled, err := env.services().Enabled(ctx, unit)
-		if err != nil {
-			return fail(err)
-		}
-		if enabled {
-			continue
-		}
-		if err := j.Note("enable", unit, unit, "previously disabled"); err != nil {
-			return fail(err)
-		}
-		if err := env.services().Enable(ctx, unit); err != nil {
-			return fail(errf(ExitFailed, "failed", "enabling %s failed: %s", unit, unitWords(err)))
-		}
-		if enabled, err := env.services().Enabled(ctx, unit); err != nil || !enabled {
-			return fail(errf(ExitFailed, "failed", "cannot confirm that %s is enabled. Check systemd and retry install", unit))
-		}
 	}
 	if err := writePublic(j, l, req); err != nil {
 		return fail(err)
@@ -414,7 +396,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		if err := j.Note("start", unit, unit, "started"); err != nil {
 			return nil, j.startFailure(ctx, err)
 		}
-		if err := env.services().Start(ctx, unit); err != nil {
+		if err := startUnit(ctx, env.services(), unit); err != nil {
 			return nil, j.startFailure(ctx, errf(ExitFailed, "failed", "starting %s failed: %s; journalctl -u %s says why", unit, unitWords(err), unit))
 		}
 	}

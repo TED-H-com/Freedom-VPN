@@ -460,7 +460,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			}
 			j.beforeRestart = nil
 		}
-		if err := j.env.services().Start(ctx, rec.Data); err != nil {
+		if err := startUnit(ctx, j.env.services(), rec.Data); err != nil {
 			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, unitWords(err))
 		}
 		return nil

@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
@@ -80,9 +81,44 @@ func readRegular(path string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-func installUnits(j *Journal, l Layout, releaseID string) error {
+func installUnitSet(ctx context.Context, j *Journal, id string, names, enable []string) error {
+	env := j.env
+	l := env.layout()
+	// In reverse order, disable new links while their unit files still
+	// exist, restore the files, reload systemd, and only then restart.
+	if err := j.Note("reload", "", "", "restore systemd units"); err != nil {
+		return err
+	}
+	if err := installUnits(j, l, id, names); err != nil {
+		return err
+	}
+	if err := env.services().DaemonReload(ctx); err != nil {
+		return errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err))
+	}
+	for _, unit := range enable {
+		enabled, err := env.services().Enabled(ctx, unit)
+		if err != nil {
+			return err
+		}
+		if enabled {
+			continue
+		}
+		if err := j.Note("enable", unit, unit, "previously disabled"); err != nil {
+			return err
+		}
+		if err := env.services().Enable(ctx, unit); err != nil {
+			return errf(ExitFailed, "failed", "enabling %s failed: %s", unit, unitWords(err))
+		}
+		if enabled, err := env.services().Enabled(ctx, unit); err != nil || !enabled {
+			return errf(ExitFailed, "failed", "cannot confirm that %s is enabled. Check systemd and retry install", unit)
+		}
+	}
+	return nil
+}
+
+func installUnits(j *Journal, l Layout, releaseID string, names []string) error {
 	srcDir := l.unitSourceDir(releaseID)
-	for _, name := range requiredUnits {
+	for _, name := range names {
 		raw, err := readRegular(filepath.Join(srcDir, name))
 		if err != nil {
 			return errf(ExitFailed, "failed", "cannot read the systemd unit %s from the release in %s: %s", name, srcDir, fileWords(err))
@@ -96,8 +132,12 @@ func installUnits(j *Journal, l Layout, releaseID string) error {
 }
 
 func unitsMatch(l Layout, releaseID string) bool {
+	return unitSetMatches(l, releaseID, requiredUnits)
+}
+
+func unitSetMatches(l Layout, releaseID string, names []string) bool {
 	srcDir := l.unitSourceDir(releaseID)
-	for _, name := range requiredUnits {
+	for _, name := range names {
 		raw, err := readRegular(filepath.Join(srcDir, name))
 		if err != nil {
 			return false
@@ -232,7 +272,13 @@ func verifyRelease(artifact, dest, arch string, v Verified, l Layout, publish bo
 		}
 	}
 	for _, name := range requiredUnits {
-		if st, err := os.Stat(filepath.Join(tree, "lib", "systemd", name)); err != nil || !st.Mode().IsRegular() {
+		st, err := os.Stat(filepath.Join(tree, "lib", "systemd", name))
+		// Historical archives may predate this unit. Only allow that
+		// when comparing the entire current tree to its signed archive.
+		if !publish && name == UnitBaseline && os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
 			return errf(ExitFailed, "failed", "the release archive has no systemd unit %s, so it is not a complete node release", name)
 		}
 	}

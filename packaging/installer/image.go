@@ -224,7 +224,7 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 		}
 	}
 	for _, unit := range startOrder {
-		if err := env.services().Start(ctx, unit); err != nil {
+		if err := startUnit(ctx, env.services(), unit); err != nil {
 			return nil, startRefusal(unit, "the node enrolled", err)
 		}
 	}

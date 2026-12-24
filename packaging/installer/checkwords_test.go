@@ -124,7 +124,7 @@ func TestPKG01_EveryCheckDriftHasWords(t *testing.T) {
 		"updater_recovery_required", "directory /var/lib/vpn-node/state",
 		"mode /var/lib/vpn-node/state", "units", "current",
 		"unit " + UnitAgent + " inactive", "unit " + UnitUpdater + " failed",
-		"identity", "ip_forward", "baseline", "pending_release",
+		"identity", "ip_forward", "baseline", "baseline_enablement", "pending_release",
 		"netbird", "netbird_version", "netbird_daemon",
 	}
 	sites := regexp.MustCompile(`rep\.Drifts = append\(rep\.Drifts, "([^"]*)"`).FindAllStringSubmatch(string(src), -1)
