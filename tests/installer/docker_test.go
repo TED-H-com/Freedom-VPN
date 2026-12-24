@@ -627,6 +627,21 @@ func TestInstallLifecycle(t *testing.T) {
 	if _, code := dexec(t, name, "test", "!", "-e", "/run/w5-token2"); code != 0 {
 		t.Fatal("reenroll token was not consumed")
 	}
+	mustExec(t, name, "test", "-x", "/opt/vpn-node/fvpn-boot-watchdog")
+	mustExec(t, name, "test", "-s", "/var/lib/vpn-node/install/boot-ownership.json")
+	analyze, analyzeCode := dexec(t, name, "systemd-analyze", "verify",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-agent.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-baseline.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-watchdog.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater.timer",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater-recover.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-netbird.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-node-netbird-up.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-node-firstboot.service")
+	if analyzeCode != 0 || strings.Contains(analyze, "Unknown key") || strings.Contains(analyze, "Failed to parse") {
+		t.Fatalf("systemd-analyze %d\n%s", analyzeCode, analyze)
+	}
 	rmOut, rmCode := dexec(t, name, "/usr/local/bin/fvpn-node-install", "remove", "--json")
 	if rmCode != 0 || !strings.Contains(rmOut, "identity, usage store and update journal kept") {
 		t.Fatalf("remove %d\n%s", rmCode, installerDiagnostic(rmOut))
@@ -645,20 +660,9 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 	assertMarkerRemoved(t, name)
 	mustExec(t, name, "test", "!", "-e", "/etc/systemd/system/fvpn-baseline.service")
+	mustExec(t, name, "test", "!", "-e", "/opt/vpn-node/fvpn-boot-watchdog")
+	mustExec(t, name, "test", "!", "-e", "/var/lib/vpn-node/install/boot-ownership.json")
 	assertForeign(t, name, defRoute, resolv)
-	analyze, analyzeCode := dexec(t, name, "systemd-analyze", "verify",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-agent.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-baseline.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-watchdog.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater.timer",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater-recover.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-netbird.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-node-netbird-up.service",
-		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-node-firstboot.service")
-	if analyzeCode != 0 || strings.Contains(analyze, "Unknown key") || strings.Contains(analyze, "Failed to parse") {
-		t.Fatalf("systemd-analyze %d\n%s", analyzeCode, analyze)
-	}
 }
 
 func TestRemovePurge(t *testing.T) {

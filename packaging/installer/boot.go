@@ -54,9 +54,7 @@ func trustedBootFile(path, digest string) bool {
 	return err == nil && bootDigest(raw) == digest
 }
 
-// A missing file can be repaired or already removed. An existing file
-// without an intact matching claim is never ours to stop or overwrite.
-func bootOwnership(l Layout) (bootClaim, error) {
+func readBootClaim(l Layout) (bootClaim, error) {
 	var c bootClaim
 	raw, err := readRegular(l.bootOwnership())
 	if !os.IsNotExist(err) {
@@ -64,6 +62,16 @@ func bootOwnership(l Layout) (bootClaim, error) {
 		if err != nil || statErr != nil || !trustedBootDir(l.InstallDir) || !trustedReleaseEntry(st) || json.Unmarshal(raw, &c) != nil || len(c.Helper) != 64 || len(c.Baseline) != 64 || len(c.Netbird) != 64 {
 			return c, bootConflict(l.bootOwnership())
 		}
+	}
+	return c, nil
+}
+
+// A missing file can be repaired or already removed. An existing file
+// without an intact matching claim is never ours to stop or overwrite.
+func bootOwnership(l Layout) (bootClaim, error) {
+	c, err := readBootClaim(l)
+	if err != nil {
+		return c, err
 	}
 	for _, f := range []struct{ path, digest string }{{l.baselineUnit(), c.Baseline}, {l.bootHelper(), c.Helper}} {
 		if _, err := os.Lstat(f.path); os.IsNotExist(err) {
@@ -74,6 +82,19 @@ func bootOwnership(l Layout) (bootClaim, error) {
 		}
 	}
 	return c, nil
+}
+
+// Repair may reconstruct a missing daemon, but must preserve a replacement.
+// The pre-claim migration has its own checks in legacyBootPair.
+func (c bootClaim) checkRepairDaemon(l Layout) error {
+	if c.Netbird == "" {
+		return nil
+	}
+	path := filepath.Join(l.SystemdDir, UnitNetbird)
+	if _, err := os.Lstat(path); !os.IsNotExist(err) && (!trustedBootDir(l.SystemdDir) || !trustedBootFile(path, c.Netbird)) {
+		return bootConflict(path)
+	}
+	return nil
 }
 
 // Check alternate fragment locations too. An unrelated vendor or runtime
@@ -201,8 +222,14 @@ func installBootFiles(ctx context.Context, j *Journal, id string, legacy bool) e
 	if err := checkBaselineFragment(ctx, env); err != nil {
 		return err
 	}
-	if _, err := bootOwnership(l); err != nil && !(legacy && legacyBootFiles(l, id)) {
+	prior, err := bootOwnership(l)
+	if err != nil && !(legacy && legacyBootFiles(l, id)) {
 		return err
+	}
+	if j.file.BootRepair {
+		if err := prior.checkRepairDaemon(l); err != nil {
+			return err
+		}
 	}
 	if err := j.WriteFile(l.bootHelper(), helper, 0755); err != nil {
 		return err

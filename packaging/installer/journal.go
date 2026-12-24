@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
@@ -140,6 +139,16 @@ func openJournal(env *Env) (*Journal, error) {
 
 func openOperationJournal(env *Env, repair bool) (*Journal, error) {
 	l := env.layout()
+	if repair {
+		// Refuse a replaced daemon before rotating the existing journal.
+		c, err := readBootClaim(l)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.checkRepairDaemon(l); err != nil {
+			return nil, err
+		}
+	}
 	if err := os.MkdirAll(l.InstallDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -666,31 +675,51 @@ func (j *Journal) Note(action, path, data, note string) error {
 	return j.record(Record{Action: action, Path: path, Data: data, Note: note, Prev: "absent"})
 }
 
+// Persist a backup before recording it. On restore, a short write must
+// leave the complete live version recognizable by the next rollback.
 func copyFile(src, dst string, mode os.FileMode) error {
 	in, err := openRegular(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+	dir := filepath.Dir(dst)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if st, err := os.Lstat(dst); err == nil && !st.Mode().IsRegular() {
 		return os.ErrInvalid
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, mode)
+	out, err := os.CreateTemp(dir, ".journal-copy-*")
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(out, in)
-	closeErr := out.Close()
-	if copyErr != nil {
-		return copyErr
+	published := false
+	defer func() {
+		if !published {
+			_ = out.Close()
+			_ = os.Remove(out.Name())
+		}
+	}()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
 	}
-	if closeErr != nil {
-		return closeErr
+	if err := out.Chmod(mode); err != nil {
+		return err
 	}
-	return os.Chmod(dst, mode)
+	if err := out.Sync(); err != nil {
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(out.Name(), dst); err != nil {
+		return err
+	}
+	published = true
+	return fsutil.SyncDir(dir)
 }
 
 func parseMode(s string) (os.FileMode, error) {
