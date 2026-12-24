@@ -14,7 +14,7 @@ Type=simple
 # NetBird's relative update-result cleanup must stay inside its writable state.
 WorkingDirectory=/var/lib/netbird
 # Recheck the kernel on every start. The completed oneshot may be old.
-ExecStartPre=/opt/vpn-node/current/fvpn-watchdog verify-enforcement -config /etc/vpn-node/agent.json
+ExecStartPre=/opt/vpn-node/fvpn-boot-watchdog verify-enforcement -config /etc/vpn-node/agent.json
 ExecStart=/usr/bin/netbird service run --daemon-addr unix:///run/fvpn-netbird/netbird.sock --log-level warn --log-file console
 Restart=on-failure
 RestartSec=2s

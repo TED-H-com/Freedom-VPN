@@ -195,6 +195,9 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		if !unitsMatch(l, rep.ReleaseID) {
 			rep.Drifts = append(rep.Drifts, "units")
 			rep.unitsProblem = unitsWords(l, rep.ReleaseID)
+			if rep.unitsProblem == "" {
+				rep.unitsProblem = UnitBaseline + " or its verified boot checker is missing, changed or unclaimed"
+			}
 		}
 		target, err := filepath.EvalSymlinks(l.CurrentLink)
 		if err != nil || target != l.releaseDir(rep.ReleaseID) {

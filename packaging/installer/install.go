@@ -152,6 +152,9 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 	if err := recoverJournal(ctx, env, &lk); err != nil {
 		return nil, err
 	}
+	if err := checkBootOwner(ctx, env); err != nil {
+		return nil, err
+	}
 	if path, lookErr := env.look("netbird"); lookErr == nil && path != "" {
 		out, verr := env.output(ctx, "netbird", "version")
 		if verr != nil || !netbirdVersionOK(string(out)) {
@@ -290,10 +293,11 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 		for _, unit := range stopOrder {
 			// Releases before the boot gate have no such job to stop.
 			if unit == UnitBaseline {
-				if _, err := os.Lstat(filepath.Join(l.SystemdDir, unit)); os.IsNotExist(err) {
-					if state, err := env.services().Active(ctx, unit); err == nil && state == "inactive" {
-						continue
-					}
+				if err := checkBootOwner(ctx, env); err != nil {
+					return fail(err)
+				}
+				if _, err := os.Lstat(l.baselineUnit()); os.IsNotExist(err) {
+					continue
 				}
 			}
 			if err := j.recordStop(ctx, unit, "stop requested for binary replace"); err != nil {
@@ -310,7 +314,7 @@ func Install(ctx context.Context, env *Env, req InstallRequest) (*Result, error)
 			return fail(err)
 		}
 	}
-	if err := installUnitSet(ctx, j, id, requiredUnits, requiredUnits); err != nil {
+	if err := installUnitSet(ctx, j, id, requiredUnits, requiredUnits, false); err != nil {
 		return fail(err)
 	}
 	if err := writePublic(j, l, req); err != nil {

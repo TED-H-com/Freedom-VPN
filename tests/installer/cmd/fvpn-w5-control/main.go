@@ -45,6 +45,7 @@ func main() {
 	tokenFile := flag.String("token-file", "", "file containing one enrollment token")
 	extra := flag.String("extra-token-file", "", "file containing a second enrollment token")
 	other := flag.String("other-node-token-file", "", "TEST ONLY enrollment for a different node")
+	serving := flag.Bool("serving-health", false, "TEST ONLY published member and lease for the isolated boot lab")
 	health := flag.Bool("upgrade-health", false, "TEST ONLY signed unpublished health fixture with a real TCP listener")
 	receipt := flag.String("upgrade-receipt", "", "TEST ONLY read a job's sealed receipt without changing the journal")
 	stream := flag.String("usage-stream", "", "TEST ONLY fingerprint the active or retired usage stream for an incarnation")
@@ -65,8 +66,8 @@ func main() {
 	}
 	// serve blocks on success. A return is a setup failure. The message
 	// stays fixed so a token path is not copied into the log.
-	if *health {
-		_ = serveUpgrade(*dir, *tokenFile, *extra)
+	if *health || *serving {
+		_ = serveUpgrade(*dir, *tokenFile, *extra, *serving)
 	} else {
 		_ = serve(*dir, *tokenFile, *extra, *other)
 	}
@@ -149,7 +150,7 @@ func readUpgradeReceipt(job string) error {
 	return err
 }
 
-func serveUpgrade(dir, tokenFile, extraFile string) error {
+func serveUpgrade(dir, tokenFile, extraFile string, serving bool) error {
 	if dir == "" || tokenFile == "" {
 		return fmt.Errorf("dir and token file are required")
 	}
@@ -185,10 +186,21 @@ func serveUpgrade(dir, tokenFile, extraFile string) error {
 			_ = conn.Close()
 		}
 	}()
-	srv.SetFixture(fakecontrol.UpgradeHealthFixture(
+	fixture := fakecontrol.UpgradeHealthFixture(
 		uuid.MustParse("019a0000-0000-7000-8000-0000000000c1"),
 		api.EgressProbeTarget{Address: "127.0.0.1", Port: probe.Addr().(*net.TCPAddr).Port, Protocol: api.EgressProbeTargetProtocolTcp},
-	))
+	)
+	if serving {
+		now := time.Now().UTC()
+		fixture.Publication = api.PublicationIntentPublished
+		fixture.Resolvers = []string{"198.51.100.53"}
+		fixture.Bindings = []api.DeviceBinding{{
+			AllowedIpv4: []string{"100.64.1.1/32"}, AllowedIpv6: []string{},
+			BindingRevision: 1, DeviceId: uuid.Must(uuid.NewV7()), MemberId: uuid.Must(uuid.NewV7()), PeerId: "peer-a1",
+			ValidFrom: now.Add(-time.Minute), ValidUntil: now.Add(time.Hour),
+		}}
+	}
+	srv.SetFixture(fixture)
 	// Local test control can stop only the probe listener. Signed control stays
 	// available so a stopped listener must fail the candidate's actual TCP check.
 	mux := http.NewServeMux()

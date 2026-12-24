@@ -81,7 +81,7 @@ func readRegular(path string) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-func installUnitSet(ctx context.Context, j *Journal, id string, names, enable []string) error {
+func installUnitSet(ctx context.Context, j *Journal, id string, names, enable []string, legacy bool) error {
 	env := j.env
 	l := env.layout()
 	// In reverse order, disable new links while their unit files still
@@ -89,11 +89,20 @@ func installUnitSet(ctx context.Context, j *Journal, id string, names, enable []
 	if err := j.Note("reload", "", "", "restore systemd units"); err != nil {
 		return err
 	}
+	if err := installBootFiles(ctx, j, id, legacy); err != nil {
+		return err
+	}
 	if err := installUnits(j, l, id, names); err != nil {
 		return err
 	}
 	if err := env.services().DaemonReload(ctx); err != nil {
 		return errf(ExitFailed, "failed", "reloading systemd after installing the units failed: %s", unitWords(err))
+	}
+	if err := checkLoadedBootPair(ctx, env); err != nil {
+		return err
+	}
+	if !bootFilesMatch(l) {
+		return bootConflict(l.baselineUnit())
 	}
 	for _, unit := range enable {
 		enabled, err := env.services().Enabled(ctx, unit)
@@ -119,6 +128,9 @@ func installUnitSet(ctx context.Context, j *Journal, id string, names, enable []
 func installUnits(j *Journal, l Layout, releaseID string, names []string) error {
 	srcDir := l.unitSourceDir(releaseID)
 	for _, name := range names {
+		if name == UnitBaseline || name == UnitNetbird {
+			continue
+		}
 		raw, err := readRegular(filepath.Join(srcDir, name))
 		if err != nil {
 			return errf(ExitFailed, "failed", "cannot read the systemd unit %s from the release in %s: %s", name, srcDir, fileWords(err))
@@ -132,6 +144,15 @@ func installUnits(j *Journal, l Layout, releaseID string, names []string) error 
 }
 
 func unitsMatch(l Layout, releaseID string) bool {
+	if !bootFilesMatch(l) {
+		return false
+	}
+	// The previous release may predate the gate. The installed pair then
+	// belongs to the verified installer migration, independent of current.
+	if _, err := os.Lstat(filepath.Join(l.unitSourceDir(releaseID), UnitBaseline)); os.IsNotExist(err) {
+		names := slices.DeleteFunc(slices.Clone(requiredUnits), func(u string) bool { return u == UnitBaseline || u == UnitNetbird })
+		return unitSetMatches(l, releaseID, names)
+	}
 	return unitSetMatches(l, releaseID, requiredUnits)
 }
 

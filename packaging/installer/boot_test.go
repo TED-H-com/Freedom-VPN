@@ -28,7 +28,7 @@ func TestAT25_NetbirdRequiresVerifiedBaseline(t *testing.T) {
 	daemon := read(UnitNetbird)
 	for _, line := range []string{
 		"Requires=" + UnitBaseline, "After=network-online.target " + UnitBaseline,
-		"ExecStartPre=/opt/vpn-node/current/fvpn-watchdog verify-enforcement -config /etc/vpn-node/agent.json",
+		"ExecStartPre=/opt/vpn-node/fvpn-boot-watchdog verify-enforcement -config /etc/vpn-node/agent.json",
 		"ProtectSystem=strict", "ReadWritePaths=-/var/lib/netbird -/etc/netbird /run/fvpn-netbird",
 	} {
 		if !strings.Contains(daemon, "\n"+line+"\n") {
@@ -38,7 +38,7 @@ func TestAT25_NetbirdRequiresVerifiedBaseline(t *testing.T) {
 	baseline := read(UnitBaseline)
 	for _, line := range []string{
 		"Type=oneshot", "RemainAfterExit=yes", "Before=" + UnitRecover + " " + UnitWatchdog + " " + UnitAgent,
-		"ExecStart=/opt/vpn-node/current/fvpn-watchdog boot-baseline -config /etc/vpn-node/agent.json",
+		"ExecStart=/opt/vpn-node/fvpn-boot-watchdog boot-baseline -config /etc/vpn-node/agent.json",
 		"ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "NoNewPrivileges=yes",
 		"CapabilityBoundingSet=CAP_NET_ADMIN", "AmbientCapabilities=CAP_NET_ADMIN",
 		"WantedBy=multi-user.target",

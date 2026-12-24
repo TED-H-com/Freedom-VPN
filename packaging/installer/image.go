@@ -38,10 +38,18 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	if _, err := imagePreflight(l, force); err != nil {
 		return nil, err
 	}
+	if err := requireBootUnits(ctx, env); err != nil {
+		return nil, err
+	}
 	// A unit that is still running after its stop could write a key, state
 	// or NetBird file again after it was deleted, so image-prepare stops
 	// there before it deletes anything.
 	for i, unit := range stopOrder {
+		if unit == UnitBaseline {
+			if err := checkBootOwner(ctx, env); err != nil {
+				return nil, err
+			}
+		}
 		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
 		if queryErr != nil {
 			return nil, imageRefusal("cannot confirm that %s stopped: %s; image-prepare did not delete any generated file or empty the machine ID", unit, unitWords(queryErr))
@@ -50,7 +58,7 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 			return nil, imageStillRunning(unit, state, stopErr, stopOrder[i+1:])
 		}
 	}
-	if err := requireUnitFiles(l); err != nil {
+	if err := requireBootUnits(ctx, env); err != nil {
 		return nil, err
 	}
 	// A final atomic write can be interrupted by the stop itself.
@@ -170,6 +178,9 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	defer lk.Release()
 	if err := verifyCurrentTree(ctx, l); err != nil {
 		return nil, errf(ExitFailed, "failed", "%s", err)
+	}
+	if err := requireBootUnits(ctx, env); err != nil {
+		return nil, err
 	}
 	activation := filepath.Join(l.VarDir, "firstboot.pending")
 	pending, err := activationPending(activation)

@@ -31,10 +31,11 @@ type Journal struct {
 }
 
 type journalFile struct {
-	Phase   string   `json:"phase"`
-	Commit  int      `json:"commit"`
-	Undone  bool     `json:"undone"`
-	Records []Record `json:"records"`
+	BootRepair bool     `json:"boot_repair,omitempty"`
+	Phase      string   `json:"phase"`
+	Commit     int      `json:"commit"`
+	Undone     bool     `json:"undone"`
+	Records    []Record `json:"records"`
 }
 
 // Record is one intended host change and the previous value.
@@ -134,6 +135,10 @@ func rotateJournal(env *Env, path string) error {
 }
 
 func openJournal(env *Env) (*Journal, error) {
+	return openOperationJournal(env, false)
+}
+
+func openOperationJournal(env *Env, repair bool) (*Journal, error) {
 	l := env.layout()
 	if err := os.MkdirAll(l.InstallDir, 0o700); err != nil {
 		return nil, err
@@ -152,7 +157,7 @@ func openJournal(env *Env) (*Journal, error) {
 	if err := os.Chmod(l.blobDir(), 0o700); err != nil {
 		return nil, err
 	}
-	j := &Journal{env: env, path: l.journalFile(), file: journalFile{Phase: "open"}}
+	j := &Journal{env: env, path: l.journalFile(), file: journalFile{Phase: "open", BootRepair: repair}}
 	if err := j.flush(); err != nil {
 		return nil, err
 	}
@@ -248,6 +253,12 @@ func (j *Journal) Rollback(ctx context.Context) error {
 			if first == nil {
 				first = err
 			}
+			l := j.env.layout()
+			if r.Data == UnitBaseline || l.bootFile(r.Path) {
+				// Keep the boot dependency and its evidence together until retry.
+				blocked = append(blocked, l.bootHelper(), l.bootOwnership(), l.baselineUnit(), filepath.Join(l.SystemdDir, UnitNetbird))
+				reloadBlocked = true
+			}
 			switch r.Action {
 			case "start":
 				servicesBlocked = true
@@ -316,6 +327,11 @@ func (j *Journal) rollbackRecord(ctx context.Context, rec *Record) error {
 }
 
 func (j *Journal) undo(ctx context.Context, rec Record) error {
+	if rec.Data == UnitBaseline && (rec.Action == "enable" || rec.Action == "start" || rec.Action == "stop") {
+		if err := checkBootOwner(ctx, j.env); err != nil {
+			return err
+		}
+	}
 	switch rec.Action {
 	case "mkdir":
 		if rec.Prev != "absent" || rec.Sticky {
@@ -341,6 +357,16 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		}
 		return nil
 	case "write":
+		if l := j.env.layout(); rec.Path == l.baselineUnit() || rec.Data != "" && l.bootFile(rec.Path) {
+			// An interrupted write may still have its original bytes. Never
+			// delete a replacement, including on retry of an older journal.
+			if _, err := os.Lstat(rec.Path); !os.IsNotExist(err) && !trustedBootFile(rec.Path, rec.Data) {
+				if old, err := readRegular(rec.Backup); err == nil && trustedBootFile(rec.Path, bootDigest(old)) {
+					return nil
+				}
+				return bootConflict(rec.Path)
+			}
+		}
 		if l := j.env.layout(); rec.Path == l.sysctlFile() {
 			present, matches, err := forwardingDropIn(l)
 			if err != nil {
@@ -569,10 +595,18 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 
 // WriteFile records the previous bytes, then replaces the file.
 func (j *Journal) WriteFile(path string, data []byte, mode os.FileMode) error {
-	return j.replaceFile(path, mode, func() error { return fsutil.WriteFileAtomic(path, data, mode) })
+	var digest string
+	if j.env.layout().bootFile(path) {
+		digest = bootDigest(data)
+	}
+	return j.replaceFileWithDigest(path, mode, digest, func() error { return fsutil.WriteFileAtomic(path, data, mode) })
 }
 
 func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error) error {
+	return j.replaceFileWithDigest(path, mode, "", write)
+}
+
+func (j *Journal) replaceFileWithDigest(path string, mode os.FileMode, digest string, write func() error) error {
 	prev := "absent"
 	prevMode := ""
 	backup := ""
@@ -593,7 +627,7 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		return readRefusal(err, "cannot look at %s", path)
 	}
 	if err := j.record(Record{
-		Action: "write", Path: path, Prev: prev, PrevMode: prevMode,
+		Action: "write", Path: path, Prev: prev, PrevMode: prevMode, Data: digest,
 		Mode: fmt.Sprintf("%04o", mode.Perm()), Backup: backup,
 	}); err != nil {
 		return err

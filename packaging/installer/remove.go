@@ -31,6 +31,9 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	}
 	defer operation.Release()
 	defer lk.Release()
+	if err := checkBootOwner(ctx, env); err != nil {
+		return nil, err
+	}
 	if err := requireFinishedPreview(l); err != nil {
 		return nil, err
 	}
@@ -63,6 +66,14 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	// A unit that is still running after its stop keeps using the network
 	// objects, identity and state that come after it, so remove stops there.
 	for i, unit := range stopOrder {
+		if unit == UnitBaseline {
+			if err := checkBootOwner(ctx, env); err != nil {
+				return nil, err
+			}
+			if _, err := os.Lstat(l.baselineUnit()); os.IsNotExist(err) {
+				continue
+			}
+		}
 		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
 		if queryErr != nil {
 			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped: %s; %s", unit, unitWords(queryErr), removeLeft(stopOrder[i+1:], purge))
@@ -77,6 +88,11 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 			}
 			return nil, errf(ExitFailed, "failed", "disabling %s failed: %s; remove kept its unit file %s so a second run can disable it; %s", unit, unitWords(err), file, removeLeft(stopOrder[i+1:], purge))
 		}
+		if unit == UnitBaseline {
+			if err := checkBootOwner(ctx, env); err != nil {
+				return nil, err
+			}
+		}
 		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, errf(ExitFailed, "failed", "cannot delete the unit file %s: %s; %s", file, removeWords(err), removeLeft(stopOrder[i+1:], purge))
 		}
@@ -87,6 +103,9 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 	reloaded := ""
 	if err := env.services().DaemonReload(ctx); err != nil {
 		reloaded = "; systemd could not reload its unit list: " + unitWords(err) + "; systemctl may still list the removed units until systemctl daemon-reload succeeds"
+	}
+	if err := removeBootFiles(l); err != nil {
+		return nil, err
 	}
 	if err := removeOwnedNetwork(ctx, env); err != nil {
 		return nil, removeStopped(err, purge)
@@ -123,6 +142,11 @@ func Remove(ctx context.Context, env *Env, purge bool) (*Result, error) {
 // A deleted unit file alone says nothing about a unit still loaded by
 // systemd. Ignore a failed disable only if systemd confirms absence too.
 func disableUnit(ctx context.Context, env *Env, unit string) error {
+	if unit == UnitBaseline {
+		if err := checkBootOwner(ctx, env); err != nil {
+			return err
+		}
+	}
 	services := env.services()
 	err := services.Disable(ctx, unit)
 	if err == nil {

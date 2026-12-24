@@ -146,9 +146,17 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	if err := verifyCurrentTree(ctx, l); err != nil {
 		return nil, errf(ExitFailed, "failed", "%s", err)
 	}
+	if err := requireBootUnits(ctx, env); err != nil {
+		return nil, err
+	}
 	// A unit that is still running after its stop keeps using the identity,
 	// so reenroll stops there before it moves anything.
 	for i, unit := range stopOrder {
+		if unit == UnitBaseline {
+			if err := checkBootOwner(ctx, env); err != nil {
+				return nil, err
+			}
+		}
 		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
 		if resume && (queryErr != nil || unitRunning(state)) {
 			return nil, errf(ExitFailed, "failed", "cannot confirm that %s stopped. Stop the service before retrying", unit)
@@ -160,7 +168,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 			return nil, reenrollStillRunning(unit, state, stopErr, stopOrder[:i], stopOrder[i+1:])
 		}
 	}
-	if err := requireUnitFiles(l); err != nil {
+	if err := requireBootUnits(ctx, env); err != nil {
 		return nil, err
 	}
 	var dest string

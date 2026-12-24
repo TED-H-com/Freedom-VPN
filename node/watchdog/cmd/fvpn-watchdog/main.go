@@ -32,6 +32,13 @@ func main() {
 		})
 		stop()
 		os.Exit(code)
+	case "boot-protocol":
+		// The installer probes a verified copy before publishing the units.
+		// This reports CLI compatibility only, never enforcement readiness.
+		if len(os.Args) != 2 {
+			os.Exit(2)
+		}
+		fmt.Println("fvpn-boot-v1 boot-baseline verify-enforcement")
 	case "version":
 		fmt.Println(buildinfo.Line("fvpn-watchdog"))
 	default:

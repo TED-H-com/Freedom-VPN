@@ -533,6 +533,10 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 				return nil, err
 			}
 			return nil, os.WriteFile(args[4], []byte("TEST ONLY dearmored key"), 0o600)
+		case "fvpn-boot-watchdog", "fvpn-watchdog":
+			if len(args) == 1 && args[0] == "boot-protocol" {
+				return []byte("fvpn-boot-v1 boot-baseline verify-enforcement\n"), nil
+			}
 		case "fvpn-updater":
 			if len(args) > 0 && args[0] == "seed" {
 				return []byte("fvpn-updater: unknown command \"seed\"\n"), exec.Command("sh", "-c", "exit 64").Run()

@@ -27,6 +27,16 @@ type pendingRelease struct {
 // Upgrade verifies an archive, stages it under releases/<release_id>, and
 // asks the updater to run. A busy lock exits without staging (§13.5).
 func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPath string) (*Result, error) {
+	return upgrade(ctx, env, manifestPath, artifactPath, trustPath, false)
+}
+
+// RepairBoot uses the same verified archive and downgrade checks as Upgrade.
+// It never hands off a release, starts services or changes enrollment state.
+func RepairBoot(ctx context.Context, env *Env, manifestPath, artifactPath, trustPath string) (*Result, error) {
+	return upgrade(ctx, env, manifestPath, artifactPath, trustPath, true)
+}
+
+func upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPath string, repair bool) (*Result, error) {
 	if env == nil {
 		env = &Env{}
 	}
@@ -51,7 +61,14 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	if err := requireFinishedPreview(l); err != nil {
 		return nil, err
 	}
-	if err := requireNoReenrollment(l); err != nil {
+	if repair {
+		if _, _, err := readReenrollment(l); err != nil {
+			return nil, err
+		}
+		if journal, err := readInstallJournal(l); err != nil || journal.Phase == "open" && !journal.BootRepair {
+			return nil, errf(ExitFailed, "failed", "cannot repair boot protection during an unfinished install")
+		}
+	} else if err := requireNoReenrollment(l); err != nil {
 		return nil, err
 	}
 	if err := recoverJournal(ctx, env, &lk); err != nil {
@@ -75,8 +92,13 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	if err := verifyCurrentTree(ctx, l); err != nil {
 		return nil, installedStateRefusal(err.Error())
 	}
-	if err := reconcileMarker(ctx, env); err != nil {
-		return nil, err
+	if !repair {
+		if err := checkBootOwner(ctx, env); err != nil {
+			return nil, err
+		}
+		if err := reconcileMarker(ctx, env); err != nil {
+			return nil, err
+		}
 	}
 
 	dest := l.releaseDir(id)
@@ -101,12 +123,18 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	if err := extractRelease(staged, dest, p.Arch, verified, l); err != nil {
 		return nil, err
 	}
+	if repair {
+		if _, err := loadOwned(l); err != nil {
+			return nil, err
+		}
+		if err := upgradeBootUnits(ctx, env, id, nil); err != nil {
+			return nil, err
+		}
+		return &Result{Status: "boot_repaired", ReleaseID: id, Message: "Verified boot protection installed. No release switch requested. Resume the pending operation."}, nil
+	}
 	manifest := l.releaseManifest(id)
 	if err := fsutil.WriteFileAtomic(manifest, verified.Raw, 0o600); err != nil {
 		return nil, notStaged("write the release manifest", manifest, err)
-	}
-	if err := upgradeBootUnits(ctx, env, id); err != nil {
-		return nil, err
 	}
 	requestID := uuid.NewString()
 	cmd := l.updaterBin() + " run -config " + l.updaterConfig()
@@ -118,8 +146,8 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	if err != nil {
 		return nil, err
 	}
-	if err := fsutil.WriteFileAtomic(l.pendingUpgrade(), raw, 0o600); err != nil {
-		return nil, notStaged("write the pending release record", l.pendingUpgrade(), err)
+	if err := upgradeBootUnits(ctx, env, id, raw); err != nil {
+		return nil, err
 	}
 	if err := lk.Release(); err != nil {
 		return nil, err
@@ -143,8 +171,7 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 		}, errf(ExitFailed, "updater_failed", "release %s is staged, but starting %s failed: %s; fvpn-updater status says what the updater did with the release",
 			id, UnitUpdater, unitWords(err))
 	}
-	// The updater may leave the old release active. Only start the new
-	// command once the verified release is current and the lock is free.
+	// The updater takes the node lock itself. Do not launch the writer under it.
 	if current, err := filepath.EvalSymlinks(l.CurrentLink); err == nil && current == dest && !baselineActive(ctx, env.services()) {
 		if err := startUnit(ctx, env.services(), UnitBaseline); err != nil {
 			return nil, errf(ExitFailed, "failed", "release %s was staged but starting %s failed: %s", id, UnitBaseline, unitWords(err))
@@ -158,28 +185,48 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	}, nil
 }
 
-// The updater switches current and restarts the agent and watchdog. It
-// leaves systemd files in place. Install the verified dependency pair
-// before handoff, without restarting NetBird or running staged programs.
-// The units always use current, so an older watchdog lacking the checks
-// fails closed if a boot or daemon restart interrupts the upgrade.
-func upgradeBootUnits(ctx context.Context, env *Env, id string) error {
+// Journal the helper, both units, the claim, enablement and handoff together.
+// Never undo the first successful migration to an ungated daemon on a
+// pending-record fault. A previous verified set can instead be restored.
+func upgradeBootUnits(ctx context.Context, env *Env, id string, pending []byte) error {
 	l := env.layout()
-	names := []string{UnitBaseline, UnitNetbird}
-	if unitSetMatches(l, id, names) {
-		enabled, err := env.services().Enabled(ctx, UnitBaseline)
-		if err != nil || enabled {
+	protected := bootFilesMatch(l) && baselineEnabled(ctx, env.services()) && probeBootHelper(ctx, env, l.bootHelper()) == nil
+	repair := pending == nil
+	if err := checkBaselineFragment(ctx, env); err != nil {
+		return err
+	}
+	legacy := false
+	if _, err := bootOwnership(l); err != nil {
+		if !repair || !legacyBootPair(l, id) {
 			return err
 		}
+		legacy = true
 	}
-	j, err := openJournal(env)
+	j, err := openOperationJournal(env, repair)
 	if err != nil {
 		return stepRefusal(err, "cannot start the install journal in %s", l.InstallDir)
 	}
-	if err := installUnitSet(ctx, j, id, names, []string{UnitBaseline}); err != nil {
-		return installFailure(err, j.Rollback(ctx), l, false)
+	fail := func(err error) error { return installFailure(err, j.Rollback(context.WithoutCancel(ctx)), l, false) }
+	if err := installUnitSet(ctx, j, id, []string{UnitBaseline, UnitNetbird}, []string{UnitBaseline}, legacy); err != nil {
+		return fail(err)
 	}
-	return j.Finish()
+	if !repair {
+		if !protected {
+			if err := j.Seal(); err != nil {
+				return fail(err)
+			}
+		}
+		if err := j.WriteFile(l.pendingUpgrade(), pending, 0600); err != nil {
+			return fail(err)
+		}
+	}
+	commit := j.file.Commit
+	if err := j.Finish(); err != nil {
+		j.file.Commit = commit
+		j.file.Phase = "open"
+		return fail(err)
+	}
+	return nil
 }
 
 // upgradeCurrent runs under the shared lock, before any staging or marker

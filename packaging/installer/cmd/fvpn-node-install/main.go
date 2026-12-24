@@ -179,6 +179,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 
 func cmdUpgrade(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("upgrade", flag.ContinueOnError)
+	repair := fs.Bool("repair-boot-only", false, "repair verified boot protection without switching releases or consuming a token")
 	fs.SetOutput(stderr)
 	manifest := fs.String("manifest", "", "signed release manifest")
 	artifact := fs.String("artifact", "", "release archive")
@@ -187,7 +188,11 @@ func cmdUpgrade(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return installer.ExitUsage
 	}
-	res, err := installer.Upgrade(context.Background(), envOf(stdout, stderr), *manifest, *artifact, *trust)
+	action := installer.Upgrade
+	if *repair {
+		action = installer.RepairBoot
+	}
+	res, err := action(context.Background(), envOf(stdout, stderr), *manifest, *artifact, *trust)
 	if res != nil {
 		printResult(stdout, *asJSON, res)
 	}

@@ -26,6 +26,7 @@ mkdir -p "$root/opt/vpn-node/current" "$root/usr/bin"
 for name in fvpn-agent fvpn-watchdog fvpn-updater fvpn-node-install; do
   install -m0755 /bin/true "$root/opt/vpn-node/current/$name"
 done
+install -m0755 /bin/true "$root/opt/vpn-node/fvpn-boot-watchdog"
 for name in flock true netbird; do
   install -m0755 /bin/true "$root/usr/bin/$name"
 done
