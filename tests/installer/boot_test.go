@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
+	"github.com/TED-H-com/Freedom-VPN/packaging/installer"
 )
 
 // TestAT25_SystemdBootRecovery queues the packaged jobs together in the
@@ -129,7 +130,18 @@ func interruptBootUpgrade(t *testing.T, c, point string) {
 	writeStdin(t, c, drop+"/stage.conf", "[Service]\nExecCondition=/bin/false\n", "0644")
 	mustExec(t, c, "systemctl", "daemon-reload")
 	next := relIn("2", rel2.ReleaseID)
-	mustExec(t, c, "/usr/local/bin/fvpn-node-install", "upgrade", "--json", "--manifest", next.Manifest, "--artifact", next.Artifact, "--trust", next.Trust)
+	// All lock waits and attempts share the original dexec deadline.
+	deadline := time.Now().Add(4 * time.Minute)
+	run := func(args ...string) (string, int) {
+		t.Helper()
+		return runCmd(t, time.Until(deadline), "docker", append([]string{"exec", c}, args...)...)
+	}
+	stageOut, stageCode := stageBootUpgrade(t, run, "/usr/local/bin/fvpn-node-install", "upgrade", "--json",
+		"--manifest", next.Manifest, "--artifact", next.Artifact, "--trust", next.Trust)
+	var staged installer.Result
+	if stageCode != 0 || decodeJSON(stageOut, &staged) != nil || staged.Status != "staged" || staged.ReleaseID != next.ID || staged.RequestID == "" {
+		t.Fatalf("stage before %s interruption: exit %d\n%s", point, stageCode, installerDiagnostic(stageOut))
+	}
 	mustExec(t, c, "rm", drop+"/stage.conf")
 
 	// TEST ONLY: the updater appends the release directory as $1. Kill
@@ -160,7 +172,7 @@ func interruptBootUpgrade(t *testing.T, c, point string) {
 		t.Fatal(err)
 	}
 	writeStdin(t, c, "/run/interrupt.json", string(raw), "0600")
-	out, code := dexec(t, c, "/opt/vpn-node/current/fvpn-updater", "apply", "-config", "/run/interrupt.json", "-pending", "/var/lib/vpn-node/update-staging/pending-release.json")
+	out, code := dexec(t, c, "/opt/vpn-node/current/fvpn-updater", "apply", "-config", "/run/interrupt.json", "-pending", bootPending)
 	if code != 137 {
 		t.Fatalf("interrupt %s: exit %d %s", point, code, out)
 	}
