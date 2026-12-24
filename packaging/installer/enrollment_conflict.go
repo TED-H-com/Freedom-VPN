@@ -16,12 +16,20 @@ const wrongUsageOwner = "the retained usage database belongs to another node. Su
 // settlement succeeds. Neither an active service nor an old heartbeat can
 // distinguish those failures from a permanently incompatible identity.
 func usageConflict(ctx context.Context, l Layout) bool {
+	n, err := readNode(l)
+	if err != nil || !ledgerMismatch(ctx, l, n) {
+		return false
+	}
+	committed, err := enrollmentCommitted(ctx, l)
+	return err == nil && committed
+}
+
+func ledgerMismatch(ctx context.Context, l Layout, n nodeInfo) bool {
 	info, err := os.Lstat(l.usageDB())
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	n, err := readNode(l)
-	if err != nil || !validNodeID(n.NodeID) || !validNodeID(n.NodeIncarnationID) {
+	if !validNodeID(n.NodeID) || !validNodeID(n.NodeIncarnationID) {
 		return false
 	}
 	db, err := openReadOnly(l.usageDB())
@@ -35,8 +43,7 @@ func usageConflict(ctx context.Context, l Layout) bool {
 		!validNodeID(owner) || !validNodeID(incarnation) || owner == n.NodeID {
 		return false
 	}
-	committed, err := enrollmentCommitted(ctx, l)
-	return err == nil && committed
+	return true
 }
 
 func validNodeID(s string) bool {
@@ -64,7 +71,8 @@ func bootstrapRefused(ctx context.Context, l Layout) bool {
 	err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM meta WHERE value='1'
 		AND key IN ('revoked','identity_frozen','bootstrap_lost'))
 		FROM identity i JOIN enrollment e ON i.id=e.id AND e.node_incarnation_id=i.node_incarnation_id
-		WHERE i.id=1 AND e.status='enrolled' AND i.node_id=? AND i.node_incarnation_id=?`,
+		WHERE i.id=1 AND e.status='enrolled' AND i.node_id=? AND i.node_incarnation_id=?
+		AND (SELECT user_version FROM pragma_user_version) IN (1,2,3)`,
 		n.NodeID, n.NodeIncarnationID).Scan(&terminal)
 	return err == nil && terminal
 }

@@ -241,13 +241,14 @@ func ensureNetns(ctx context.Context, env *Env, j *Journal) error {
 	if err := env.run(ctx, "ip", "-n", name, "link", "set", "dev", "lo", "alias", ownerComment); err != nil {
 		return errf(ExitFailed, "failed", "cannot mark namespace %s. Check its owner and move it aside before retrying install", name)
 	}
-	if _, err := inspectIPObject(ctx, env, "netns", name, ownerComment); err != nil {
+	index, err := inspectIPObject(ctx, env, "netns", name, ownerComment)
+	if err != nil {
 		return err
 	}
 	if !sameNamespace(binding) {
 		return bindingChanged("netns", name)
 	}
-	return j.confirmCreation()
+	return j.confirmNetworkCreation(ctx, index, binding)
 }
 
 func netnsPresent(list, name string) bool {
@@ -294,7 +295,7 @@ func ensureLink(ctx context.Context, env *Env, j *Journal, name string) error {
 	if marked != index {
 		return bindingChanged("link", name)
 	}
-	return j.confirmCreation()
+	return j.confirmNetworkCreation(ctx, marked, nil)
 }
 
 // Save each completed step before touching the next object. A retry must
@@ -342,6 +343,9 @@ func removeOwnedNetwork(ctx context.Context, env *Env) error {
 		if err := st.saveRemaining(l); err != nil {
 			return err
 		}
+	}
+	if err := os.Remove(l.previewIDFile()); err != nil && !os.IsNotExist(err) {
+		return stepRefusal(err, "cannot retire the preview review ID")
 	}
 	if err := os.Remove(l.previewFile()); err == nil {
 		if err := fsutil.SyncDir(l.InstallDir); err != nil {

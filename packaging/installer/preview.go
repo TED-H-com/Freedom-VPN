@@ -38,6 +38,14 @@ type previewReceipt struct {
 	Review   previewReview `json:"review"`
 	ID       string        `json:"review_id"`
 	Verified bool          `json:"verified"`
+	// Preserve the operator's review. Only an installer creation can
+	// supersede one of its bindings, independently of the surviving ones.
+	Recreated map[string]previewCreation `json:"recreated,omitempty"`
+}
+
+type previewCreation struct {
+	Boot   string         `json:"boot"`
+	Object previewBinding `json:"object"`
 }
 
 func (r previewReview) id() string {
@@ -54,6 +62,10 @@ func (r previewReview) id() string {
 
 func (l Layout) previewFile() string { return filepath.Join(l.InstallDir, "preview-network.json") }
 
+// Once marking starts a missing receipt must not turn a copied alias into
+// deletion authority. Keep the review ID separately until cleanup finishes.
+func (l Layout) previewIDFile() string { return filepath.Join(l.InstallDir, "preview-network.id") }
+
 func previewRefusal(why string) error {
 	return errf(ExitFailed, "PREVIEW_OWNERSHIP", "%s. Verify local install history and ownership of the unused preview objects before retrying fvpn-node-install adopt-preview-network", why)
 }
@@ -66,12 +78,17 @@ func trustedPreviewFile(path string) bool {
 func readPreviewReceipt(l Layout) (*previewReceipt, error) {
 	path := l.previewFile()
 	raw, err := readRegular(path)
-	if errors.Is(err, os.ErrNotExist) {
+	id, idErr := readRegular(l.previewIDFile())
+	if errors.Is(err, os.ErrNotExist) && errors.Is(idErr, os.ErrNotExist) {
 		return nil, nil
 	}
 	var p previewReceipt
-	if err != nil || !trustedPreviewFile(path) || json.Unmarshal(raw, &p) != nil || p.ID == "" || p.ID != p.Review.id() || len(p.Review.Objects) == 0 {
-		return nil, previewRefusal("Cannot verify the saved preview ownership confirmation")
+	if err != nil || !trustedPreviewFile(path) || json.Unmarshal(raw, &p) != nil || p.ID == "" || p.ID != p.Review.id() || len(p.Review.Objects) == 0 ||
+		!p.Verified && len(p.Recreated) != 0 {
+		return nil, previewRefusal("Cannot verify the saved preview ownership confirmation. Restore the matching preview-network.json")
+	}
+	if !errors.Is(idErr, os.ErrNotExist) && (idErr != nil || !trustedPreviewFile(l.previewIDFile()) || string(id) != p.ID) {
+		return nil, previewRefusal("Restore the matching preview-network.json and review ID from this installation")
 	}
 	return &p, nil
 }
@@ -95,21 +112,18 @@ func (p previewReceipt) save(l Layout) error {
 	if err := fsutil.WriteFileAtomic(l.previewFile(), raw, 0o600); err != nil {
 		return stepRefusal(err, "cannot record preview ownership in %s", l.previewFile())
 	}
+	if err := fsutil.WriteFileAtomic(l.previewIDFile(), []byte(p.ID), 0o600); err != nil {
+		return stepRefusal(err, "cannot record the preview review ID")
+	}
 	return nil
 }
 
 // Marker reconciliation and later upgrades rotate the original journal.
-// Require one unambiguous committed installation covering every claim.
-func previewHistory(l Layout, objects []previewBinding, member, uplink string) bool {
-	current, err := readInstallJournal(l)
-	if err != nil || current.Phase != "committed" {
-		return false
-	}
+func checkPreviewJournals(l Layout, check func([]Record) bool) bool {
 	entries, err := os.ReadDir(l.InstallDir)
 	if err != nil {
 		return false
 	}
-	found := false
 	for _, e := range entries {
 		path := filepath.Join(l.InstallDir, e.Name())
 		if path != l.journalFile() {
@@ -125,12 +139,49 @@ func previewHistory(l Layout, objects []previewBinding, member, uplink string) b
 		if err != nil || !trustedPreviewFile(path) || json.Unmarshal(raw, &j) != nil || !j.validPhase() {
 			return false
 		}
-		if j.Phase != "committed" {
-			continue
+		// The active journal can also prove a creation during rollback.
+		// Operator review separately requires a committed current journal.
+		if (j.Phase == "committed" || path == l.journalFile() && j.Phase == "open") && !check(j.Records) {
+			return false
 		}
+	}
+	return true
+}
+
+// Old receipts had no separate ID. With only a restored preview journal,
+// a matching alias could be a copy. A subsequent ordinary installation
+// can establish its own confirmed creation after a non-purging removal.
+func checkMissingPreview(l Layout, kind, name string) error {
+	var intent, created bool
+	ok := checkPreviewJournals(l, func(records []Record) bool {
+		for _, rec := range records {
+			if rec.Action == kind && rec.Path == name && rec.Data == name && rec.Prev == "absent" && !rec.Undone {
+				if rec.Confirmed {
+					created = true
+				} else {
+					intent = true
+				}
+			}
+		}
+		return true
+	})
+	if !ok || intent && !created {
+		return previewRefusal("Cannot confirm ownership of " + kind + " " + name + ". Restore the matching installation history and preview-network.json")
+	}
+	return nil
+}
+
+// Require one unambiguous committed installation covering every claim.
+func previewHistory(l Layout, objects []previewBinding, member, uplink string) bool {
+	current, err := readInstallJournal(l)
+	if err != nil || current.Phase != "committed" {
+		return false
+	}
+	found := false
+	ok := checkPreviewJournals(l, func(records []Record) bool {
 		var owned, installed, configured bool
 		seen := make(map[string]bool)
-		for _, rec := range j.Records {
+		for _, rec := range records {
 			if rec.Action == "write" && !rec.Undone {
 				switch rec.Path {
 				case l.ownedFile():
@@ -160,7 +211,7 @@ func previewHistory(l Layout, objects []previewBinding, member, uplink string) b
 			seen[key] = true
 		}
 		if len(seen) == 0 {
-			continue
+			return true
 		}
 		if found || !owned || !installed || !configured {
 			return false
@@ -171,8 +222,9 @@ func previewHistory(l Layout, objects []previewBinding, member, uplink string) b
 			}
 		}
 		found = true
-	}
-	return found
+		return true
+	})
+	return ok && found
 }
 
 func previewCandidates(ctx context.Context, env *Env) (previewReview, error) {
@@ -307,10 +359,8 @@ func AdoptPreviewNetwork(ctx context.Context, env *Env, confirm string) (*Result
 		// Individual ip changes cannot be one kernel transaction. Persist intent
 		// first, then publish completion only after reading back the whole set.
 		pending := previewReceipt{ID: id, Review: review}
-		if prior == nil {
-			if err := pending.save(l); err != nil {
-				return nil, err
-			}
+		if err := pending.save(l); err != nil {
+			return nil, err
 		}
 		for _, obj := range unmarked {
 			if err := obj.mark(ctx, env, ns); err != nil {

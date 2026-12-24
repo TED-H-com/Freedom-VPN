@@ -128,6 +128,9 @@ func imagePreflight(l Layout, force bool) (firstbootConfig, error) {
 	if err := requireNoReenrollment(l); err != nil {
 		return firstbootConfig{}, err
 	}
+	if err := requireFinishedPreview(l); err != nil {
+		return firstbootConfig{}, err
+	}
 	cfg, err := readFirstboot(l)
 	if err != nil {
 		return cfg, err
@@ -271,27 +274,33 @@ func NetbirdUp(ctx context.Context, env *Env) error {
 		return errf(ExitFailed, "failed", "the NetBird settings %s have no management_url", l.netbirdFile())
 	}
 	key := filepath.Join(l.IdentityDir, "setup.key")
-	deadline := time.Now().Add(60 * time.Second)
+	wait, stop := context.WithTimeout(ctx, 60*time.Second)
+	defer stop()
 	for {
-		if usageConflict(ctx, l) {
+		if ctx.Err() != nil {
+			return errf(ExitFailed, "failed", "the setup key file %s was not written before the wait was stopped", key)
+		}
+		if wait.Err() != nil {
+			return errf(ExitFailed, "failed", "the setup key file %s was not written within 60 seconds; enrollment writes it", key)
+		}
+		if usageConflict(wait, l) {
 			return errf(ExitFailed, "failed", "%s. %s", wrongUsageOwner, reenrollmentRecovery)
 		}
 		if st, err := os.Lstat(key); err == nil && st.Mode().IsRegular() {
+			if wait.Err() != nil {
+				continue
+			}
 			break
 		}
-		if bootstrapRefused(ctx, l) {
+		if bootstrapRefused(wait, l) {
 			return errf(ExitFailed, "failed", "the enrolled identity cannot obtain a NetBird setup key. %s", reenrollmentRecovery)
 		}
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return errf(ExitFailed, "failed", "the setup key file %s was not written within 60 seconds; enrollment writes it", key)
-		}
 		select {
-		case <-ctx.Done():
-			return errf(ExitFailed, "failed", "the setup key file %s was not written before the wait was stopped", key)
-		case <-time.After(min(remaining, 200*time.Millisecond)):
+		case <-wait.Done():
+		case <-time.After(200 * time.Millisecond):
 		}
 	}
+	stop()
 	client, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	err = env.run(client, "netbird", "up", "--daemon-addr", l.netbirdAddr(),

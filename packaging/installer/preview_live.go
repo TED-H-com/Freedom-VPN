@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -179,20 +180,69 @@ func uniquePreviewNamespace(ns *os.File, l Layout) bool {
 	return err == nil && current.Mode().IsRegular() && os.SameFile(pinned, current)
 }
 
+// Called only after a successful absence check, exclusive creation, mark
+// and read-back. Save the new binding before the journal can authorize
+// rollback, so replay and normal removal use exactly the same evidence.
+func (j *Journal) confirmNetworkCreation(ctx context.Context, index int, ns *os.File) error {
+	l := j.env.layout()
+	p, err := readPreviewReceipt(l)
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return j.confirmCreation()
+	}
+	rec := j.file.Records[len(j.file.Records)-1]
+	if !p.Verified || rec.Prev != "absent" || rec.Path != rec.Data || rec.Undone {
+		return previewRefusal("Cannot confirm network creation during preview recovery")
+	}
+	for _, obj := range p.Review.Objects {
+		if obj.Kind != rec.Action || obj.Name != rec.Path {
+			continue
+		}
+		raw, err := readRegular(l.ProcBootID)
+		boot := strings.TrimSpace(string(raw))
+		if err != nil || !validNodeID(boot) {
+			return previewRefusal("Cannot verify the current boot")
+		}
+		live, marked, err := obj.inspect(ctx, j.env, ns)
+		if err != nil || !marked || live.Index != index {
+			return bindingChanged(obj.Kind, obj.Name)
+		}
+		if p.Recreated == nil {
+			p.Recreated = make(map[string]previewCreation)
+		}
+		p.Recreated[obj.Kind+"/"+obj.Name] = previewCreation{Boot: boot, Object: live}
+		if err := p.save(l); err != nil {
+			return err
+		}
+		break
+	}
+	return j.confirmCreation()
+}
+
 // An adopted object must still match its reviewed binding when removal
 // starts, even if a replacement has copied the installer's alias.
 func verifyPreviewRemoval(ctx context.Context, env *Env, kind, name string, index int, ns *os.File) error {
 	l := env.layout()
 	p, err := readPreviewReceipt(l)
-	if err != nil || p == nil {
+	if err != nil {
 		return err
+	}
+	if p == nil {
+		return checkMissingPreview(l, kind, name)
 	}
 	for _, obj := range p.Review.Objects {
 		if obj.Kind != kind || obj.Name != name {
 			continue
 		}
+		expected := p.Review.Boot
+		if replacement, ok := p.Recreated[kind+"/"+name]; ok {
+			obj, expected = replacement.Object, replacement.Boot
+		}
 		boot, err := readRegular(l.ProcBootID)
-		if err != nil || !p.Verified || index != obj.Index || string(bytes.TrimSpace(boot)) != p.Review.Boot {
+		if err != nil || !p.Verified || obj.Kind != kind || obj.Name != name || index != obj.Index ||
+			!validNodeID(expected) || string(bytes.TrimSpace(boot)) != expected {
 			return bindingChanged(kind, name)
 		}
 		return obj.verify(ctx, env, ns)

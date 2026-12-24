@@ -78,9 +78,12 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 			return nil, errf(ExitFailed, "failed", "the install journal is still open. Rerun the interrupted install before retrying reenroll")
 		}
 	}
-	committed, err := enrollmentCommitted(ctx, l)
-	if err != nil {
-		return nil, err
+	var committed bool
+	if prior.Retiring == nil {
+		committed, err = enrollmentCommitted(ctx, l)
+		if err != nil {
+			return nil, err
+		}
 	}
 	tokenHash, err := tokenPathHash(tokenFile)
 	if err != nil {
@@ -136,12 +139,30 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 		from = "--enroll-url"
 	}
 	if resume {
-		if enrollURL != "" && target != prior.Origin {
+		if prior.Origin == "" {
+			// Older markers omitted the default. A restored agent.json
+			// cannot establish where an earlier request was sent.
+			if enrollURL == "" && (!committed || replace) {
+				return nil, errf(ExitFailed, "failed", "the pending reenrollment did not record an origin. Specify the original address with --enroll-url")
+			}
+		} else if enrollURL != "" && target != prior.Origin {
 			return nil, errf(ExitFailed, "failed", "the pending reenrollment used a different origin")
+		} else {
+			target = prior.Origin
 		}
-		target = prior.Origin
-	} else if err := reenrollReach(ctx, env, l, target, from); err != nil {
-		return nil, err
+	} else {
+		if target == "" {
+			current, ok := agentControlURL(l)
+			from = "control_url in " + l.agentConfig()
+			cfg, loadErr := updater.LoadConfig(l.updaterConfig())
+			target, err = originFlag(from, current, loadErr == nil && cfg.AllowLoopback)
+			if !ok || err != nil {
+				return nil, errf(ExitFailed, "failed", "cannot determine the enrollment origin. Restore %s before retrying", from)
+			}
+		}
+		if err := reenrollReach(ctx, env, l, target, from); err != nil {
+			return nil, err
+		}
 	}
 	if err := verifyCurrentTree(ctx, l); err != nil {
 		return nil, errf(ExitFailed, "failed", "%s", err)
@@ -173,66 +194,34 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	}
 	var dest string
 	var moved [][2]string
-	if replace && !usageConflict(ctx, l) {
-		return nil, consumedTokenRefusal()
-	}
 	if !resume || replace {
-		stamp := env.now().UTC().Format("20060102T150405Z")
-		dest = filepath.Join(l.RetiredDir, stamp)
-		if err := os.MkdirAll(l.RetiredDir, 0o700); err != nil {
-			return nil, retireRefusal(dest, err, nil)
+		prior, err = beginRetirement(ctx, env, target, tokenHash, replace)
+		if err != nil {
+			return nil, err
 		}
-		// Never merge two retired identities when the clock repeats a second.
-		if err := os.Mkdir(dest, 0700); errors.Is(err, os.ErrExist) {
-			unique, err := os.MkdirTemp(l.RetiredDir, stamp+"-*")
-			if err != nil {
-				return nil, retireRefusal(dest, err, nil)
+	}
+	if prior.Retiring != nil {
+		dest = filepath.Join(l.RetiredDir, prior.Retiring.Directory)
+		if err := prior.Retiring.finish(ctx, l, dest, &moved); err != nil {
+			// A fresh, synchronous failure can put the old identity
+			// back. An interrupted move must retain its retry record.
+			if !resume && restore(moved) == nil && clearActivation(reenrollmentPath(l)) == nil {
+				return nil, errf(ExitFailed, "failed", "%s. The old identity is in place and services remain stopped", AsError(err).Msg)
 			}
-			dest = unique
-		} else if err != nil {
-			return nil, retireRefusal(dest, err, nil)
+			return nil, err
 		}
-		if err := os.Chmod(l.RetiredDir, 0o700); err != nil && !os.IsNotExist(err) {
-			return nil, retireRefusal(dest, err, nil)
-		}
-
-		move := func(src, dst string) error {
-			if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
-				return nil
-			} else if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-				return err
-			}
-			if err := os.Rename(src, dst); err != nil {
-				return err
-			}
-			moved = append(moved, [2]string{src, dst})
-			return nil
-		}
-		for _, name := range identityNames {
-			if err := move(filepath.Join(l.IdentityDir, name), filepath.Join(dest, name)); err != nil {
-				return nil, retireRefusal(dest, err, moved)
-			}
-		}
-		for _, name := range stateNamesBound {
-			if err := move(filepath.Join(l.StateDir, name), filepath.Join(dest, "state-"+name)); err != nil {
-				return nil, retireRefusal(dest, err, moved)
-			}
-		}
-		if err := moveTree(l.NetbirdLib, filepath.Join(dest, "netbird-lib"), &moved); err != nil {
-			return nil, retireRefusal(dest, err, moved)
-		}
-		if err := moveTree(l.NetbirdEtc, filepath.Join(dest, "netbird-etc"), &moved); err != nil {
-			return nil, retireRefusal(dest, err, moved)
-		}
-
 		if err := markReenrollment(l, target, tokenHash); err != nil {
-			if _, statErr := os.Lstat(reenrollmentPath(l)); !os.IsNotExist(statErr) {
-				return nil, errf(ExitFailed, "failed", "cannot confirm the pending reenrollment record. Restore disk access")
+			return nil, errf(ExitFailed, "failed", "cannot confirm the pending reenrollment record. Restore disk access")
+		}
+	} else if !committed {
+		if err := checkPendingAgent(ctx, l); err != nil {
+			return nil, err
+		}
+		if prior.Origin == "" {
+			prior.Origin = target
+			if err := prior.save(l); err != nil {
+				return nil, stepRefusal(err, "cannot record the original enrollment address")
 			}
-			return nil, retireRefusal(dest, err, moved)
 		}
 	}
 	if !resume || !committed || replace {
@@ -376,6 +365,124 @@ func moveWords(err error) string {
 	return "the move failed"
 }
 
+// Recheck the stopped candidate before persisting the destination, original
+// token path hash and effective origin together, ahead of the first rename.
+func beginRetirement(ctx context.Context, env *Env, target, tokenHash string, replace bool) (pendingReenrollment, error) {
+	l := env.layout()
+	node, err := readNode(l)
+	if err != nil || !validNodeID(node.NodeIncarnationID) || replace && !ledgerMismatch(ctx, l, node) {
+		return pendingReenrollment{}, unconfirmedEnrollment()
+	}
+	if done, err := enrollmentRows(ctx, l, node, filepath.Join(l.StateDir, "agent.db")); err != nil || !done {
+		return pendingReenrollment{}, unconfirmedEnrollment()
+	}
+	stamp := env.now().UTC().Format("20060102T150405Z")
+	dest := filepath.Join(l.RetiredDir, stamp)
+	if err := os.MkdirAll(l.RetiredDir, 0o700); err != nil {
+		return pendingReenrollment{}, retireRefusal(dest, err, nil)
+	}
+	// Never merge two retired identities when the clock repeats a second.
+	if err := os.Mkdir(dest, 0700); errors.Is(err, os.ErrExist) {
+		unique, err := os.MkdirTemp(l.RetiredDir, stamp+"-*")
+		if err != nil {
+			return pendingReenrollment{}, retireRefusal(dest, err, nil)
+		}
+		dest = unique
+	} else if err != nil {
+		return pendingReenrollment{}, retireRefusal(dest, err, nil)
+	}
+	if err := os.Chmod(l.RetiredDir, 0o700); err != nil && !os.IsNotExist(err) {
+		return pendingReenrollment{}, retireRefusal(dest, err, nil)
+	}
+
+	prior := pendingReenrollment{Origin: target, Pending: true, TokenPathHash: tokenHash,
+		Retiring: &retirement{Directory: filepath.Base(dest), Incarnation: node.NodeIncarnationID, Replacement: replace}}
+	if err := fsutil.SyncDir(l.RetiredDir); err != nil {
+		return pendingReenrollment{}, retireRefusal(dest, err, nil)
+	}
+	if err := prior.save(l); err != nil {
+		return pendingReenrollment{}, stepRefusal(err, "cannot record the pending retirement")
+	}
+	return prior, nil
+}
+
+// A retry can see files on both sides of the rename. Never overwrite
+// an earlier retirement or open a database while its WAL is split.
+func (r retirement) finish(ctx context.Context, l Layout, dest string, moved *[][2]string) error {
+	st, err := os.Lstat(dest)
+	if err != nil || !st.IsDir() || !trustedReleaseEntry(st) {
+		return unconfirmedEnrollment()
+	}
+	candidate := l
+	if _, err := os.Lstat(l.nodeFile()); errors.Is(err, os.ErrNotExist) {
+		candidate.IdentityDir = dest
+	}
+	node, err := readNode(candidate)
+	if err != nil || node.NodeIncarnationID != r.Incarnation || r.Replacement && !ledgerMismatch(ctx, l, node) {
+		return unconfirmedEnrollment()
+	}
+	store := filepath.Join(l.StateDir, "agent.db")
+	_, statErr := os.Lstat(store)
+	dbMoved := errors.Is(statErr, os.ErrNotExist)
+	if dbMoved && candidate.IdentityDir != dest {
+		// The database is always moved after the entire identity.
+		return unconfirmedEnrollment()
+	}
+	if !dbMoved {
+		if done, err := enrollmentRows(ctx, candidate, node, store); err != nil || !done {
+			return unconfirmedEnrollment()
+		}
+	}
+	move := func(src, dst string) error {
+		if _, err := os.Lstat(src); errors.Is(err, os.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if err := retireFile(src, dst); err != nil {
+			return err
+		}
+		*moved = append(*moved, [2]string{src, dst})
+		return nil
+	}
+	for _, name := range identityNames {
+		if err := move(filepath.Join(l.IdentityDir, name), filepath.Join(dest, name)); err != nil {
+			return stepRefusal(err, "cannot finish retiring the identity into %s", dest)
+		}
+	}
+	for _, name := range stateNamesBound {
+		if err := move(filepath.Join(l.StateDir, name), filepath.Join(dest, "state-"+name)); err != nil {
+			return stepRefusal(err, "cannot finish retiring the identity into %s", dest)
+		}
+	}
+	if dbMoved {
+		if done, err := enrollmentRows(ctx, candidate, node, filepath.Join(dest, "state-agent.db")); err != nil || !done {
+			return unconfirmedEnrollment()
+		}
+	}
+	if err := moveTree(l.NetbirdLib, filepath.Join(dest, "netbird-lib"), moved); err != nil {
+		return stepRefusal(err, "cannot finish retiring the identity into %s", dest)
+	}
+	if err := moveTree(l.NetbirdEtc, filepath.Join(dest, "netbird-etc"), moved); err != nil {
+		return stepRefusal(err, "cannot finish retiring the identity into %s", dest)
+	}
+
+	for _, dir := range []string{l.IdentityDir, l.StateDir, l.NetbirdLib, l.NetbirdEtc,
+		filepath.Join(dest, "netbird-lib"), filepath.Join(dest, "netbird-etc"), dest} {
+		if err := fsutil.SyncDir(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return stepRefusal(err, "cannot save retirement of %s", dir)
+		}
+	}
+	return nil
+}
+
+func retireFile(src, dst string) error {
+	if _, err := os.Lstat(dst); !errors.Is(err, os.ErrNotExist) {
+		return os.ErrExist
+	}
+	return os.Rename(src, dst)
+}
+
 func moveTree(src, dst string, moved *[][2]string) error {
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -390,7 +497,7 @@ func moveTree(src, dst string, moved *[][2]string) error {
 	for _, e := range entries {
 		from := filepath.Join(src, e.Name())
 		to := filepath.Join(dst, e.Name())
-		if err := os.Rename(from, to); err != nil {
+		if err := retireFile(from, to); err != nil {
 			return err
 		}
 		*moved = append(*moved, [2]string{from, to})

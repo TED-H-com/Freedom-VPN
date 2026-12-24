@@ -16,9 +16,16 @@ import (
 // journal format, which recorded intent without a confirmation field.
 func previewFixture(t *testing.T) (*Env, *removalNetwork, journalFile) {
 	t.Helper()
+	env, network, j, _ := previewInstallation(t)
+	return env, network, j
+}
+
+func previewInstallation(t *testing.T) (*Env, *removalNetwork, journalFile, InstallRequest) {
+	t.Helper()
 	env, network := networkStandIn(t)
 	dir := t.TempDir()
-	if _, err := Install(t.Context(), env, mustReq(t, dir, mustRelease(t, dir, uuid.NewString(), "1"))); err != nil {
+	req := mustReq(t, dir, mustRelease(t, dir, uuid.NewString(), "1"))
+	if _, err := Install(t.Context(), env, req); err != nil {
 		t.Fatal(err)
 	}
 	l := env.Layout
@@ -36,7 +43,7 @@ func previewFixture(t *testing.T) (*Env, *removalNetwork, journalFile) {
 		network.links[name] = ""
 	}
 	network.loAlias = ""
-	return env, network, j
+	return env, network, j, req
 }
 
 func savePreviewJournal(t *testing.T, path string, j journalFile) {
@@ -363,5 +370,175 @@ func TestPKG01_PreviewLegacyRecordUpgrade(t *testing.T) {
 	}
 	if len(n.links) != 0 || n.netns {
 		t.Fatal("purge left adopted network state")
+	}
+}
+
+func TestPKG01_PreviewRepairAfterReboot(t *testing.T) {
+	for _, step := range []string{"purge", "rollback", "replay"} {
+		t.Run(step, func(t *testing.T) {
+			ctx := t.Context()
+			env, n, _, req := previewInstallation(t)
+			l := env.Layout
+			previewListings(t, env, n)
+			id := previewID(t, env)
+			if _, err := AdoptPreviewNetwork(ctx, env, id); err != nil {
+				t.Fatal(err)
+			}
+			mustWrite(t, l.ProcBootID, uuid.NewString())
+			mustRemove(t, filepath.Join(filepath.Dir(l.RunDir), "netns", l.NetnsName))
+			clear(n.links)
+			n.netns = false
+			n.index += 10
+			if err := env.Services.Stop(ctx, UnitBaseline); err != nil {
+				t.Fatal(err)
+			}
+			if step == "replay" {
+				// Crash immediately after the first confirmed creation.
+				j, err := openJournal(env)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := ensureNetns(ctx, env, j); err != nil {
+					t.Fatal(err)
+				}
+				if err := prepareJournal(env); err != nil || n.netns {
+					t.Fatalf("confirmed namespace stranded on recovery: %v", err)
+				}
+			}
+			if step == "rollback" {
+				n.fail = "link add fvmb0 type dummy"
+				_, err := Install(ctx, env, req)
+				j, readErr := readInstallJournal(l)
+				if err == nil || readErr != nil || j.Phase != "rolled_back" || n.netns {
+					t.Fatalf("failed repair stranded confirmed namespace: phase=%s error=%v", j.Phase, err)
+				}
+				n.fail = ""
+			}
+			if _, err := Install(ctx, env, req); err != nil || !n.netns || len(n.links) != 2 {
+				t.Fatalf("full repair failed: %v", err)
+			}
+			if _, err := Remove(ctx, env, true); err != nil || n.netns || len(n.links) != 0 {
+				t.Fatalf("could not purge confirmed creations: %v", err)
+			}
+		})
+	}
+}
+
+func TestPKG01_PreviewPartialRepairKeepsSurvivingBinding(t *testing.T) {
+	ctx := t.Context()
+	env, n, _, req := previewInstallation(t)
+	override := previewListings(t, env, n)
+	if _, err := AdoptPreviewNetwork(ctx, env, previewID(t, env)); err != nil {
+		t.Fatal(err)
+	}
+	delete(n.links, "fvup0")
+	// A new address on just the re-created device, with a reused index.
+	const show = "-j -d link show dev fvup0"
+	next := env.Command
+	env.Command = func(ctx context.Context, cmd string, args ...string) ([]byte, error) {
+		out, err := next(ctx, cmd, args...)
+		if cmd == "ip" && strings.Join(args, " ") == show {
+			return []byte(strings.Replace(string(out), "02:00:00", "02:01:00", 1)), err
+		}
+		return out, err
+	}
+	if err := env.Services.Stop(ctx, UnitBaseline); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(ctx, env, req); err != nil {
+		t.Fatal(err)
+	}
+	const kept = "-j -d link show dev fvmb0"
+	raw, err := env.output(ctx, "ip", strings.Fields(kept)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	override[kept] = strings.Replace(string(raw), "02:00:00", "02:02:00", 1)
+	if _, err := Remove(ctx, env, false); err == nil || len(n.links) != 1 || n.links["fvmb0"] != ownerComment || !n.netns {
+		t.Fatalf("expected only the proven creation to be removed: links=%v error=%v", n.links, err)
+	}
+	delete(override, kept)
+	if _, err := Remove(ctx, env, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPKG01_PreviewMissingReceipt(t *testing.T) {
+	env, n, _ := previewFixture(t)
+	l := env.Layout
+	previewListings(t, env, n)
+	if _, err := AdoptPreviewNetwork(t.Context(), env, previewID(t, env)); err != nil {
+		t.Fatal(err)
+	}
+	// Only the rotated install journal still records the original creation.
+	if err := reconcileMarker(t.Context(), env); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(l.previewFile(), l.previewFile()+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	n.index++
+	if _, err := Remove(t.Context(), env, true); err == nil || len(n.links) != 2 || !n.netns || !identityPresent(l) {
+		t.Fatalf("lost receipt allowed deletion by copied alias: %v", err)
+	}
+	// A partial restore from before adoption may omit both new files.
+	// Retained unconfirmed journal history still cannot authorize deletion.
+	mustRemove(t, l.previewIDFile())
+	if _, err := Remove(t.Context(), env, true); err == nil || len(n.links) != 2 || !n.netns || !identityPresent(l) {
+		t.Fatalf("preview history alone allowed deletion by copied alias: %v", err)
+	}
+	n.index--
+	if err := os.Rename(l.previewFile()+".saved", l.previewFile()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Remove(t.Context(), env, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPKG01_PreviewHistoryAllowsRollbackOfNewCreation(t *testing.T) {
+	// Before any adoption the old objects can also disappear on reboot.
+	// Old intent alone must not prevent undo of this run's proven add.
+	env, n, _ := previewFixture(t)
+	l := env.Layout
+	mustRemove(t, filepath.Join(filepath.Dir(l.RunDir), "netns", l.NetnsName))
+	n.netns = false
+	j, err := openJournal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureNetns(t.Context(), env, j); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareJournal(env); err != nil || n.netns || len(n.links) != 2 {
+		t.Fatalf("failed to undo just the confirmed creation: %v", err)
+	}
+}
+
+func TestENR03_ImageRequiresFinishedPreview(t *testing.T) {
+	env, n, _ := previewFixture(t)
+	l := env.Layout
+	previewListings(t, env, n)
+	id := previewID(t, env)
+	n.fail = "-n fvpn link set dev lo alias " + ownerComment
+	if _, err := AdoptPreviewNetwork(t.Context(), env, id); err == nil {
+		t.Fatal("expected interrupted marking")
+	}
+	receipt, node := hashFile(t, l.previewFile()), hashFile(t, l.nodeFile())
+	if _, err := ImagePrepare(t.Context(), env, true); err == nil || !strings.Contains(err.Error(), "incomplete") || !unitActive(t, env.Services, UnitAgent) || hashFile(t, l.nodeFile()) != node || hashFile(t, l.previewFile()) != receipt {
+		t.Fatalf("prepared an image with pending marking: %v", err)
+	}
+	n.fail = ""
+	boot := readTrim(t, l.ProcBootID)
+	mustWrite(t, l.ProcBootID, uuid.NewString())
+	if _, err := AdoptPreviewNetwork(t.Context(), env, id); err == nil || n.loAlias != "" {
+		t.Fatal("resumed a pending review on a new boot")
+	}
+	mustWrite(t, l.ProcBootID, boot)
+	if _, err := AdoptPreviewNetwork(t.Context(), env, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImagePrepare(t.Context(), env, true); err != nil {
+		t.Fatal(err)
 	}
 }
