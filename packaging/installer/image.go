@@ -262,16 +262,23 @@ func NetbirdUp(ctx context.Context, env *Env) error {
 	key := filepath.Join(l.IdentityDir, "setup.key")
 	deadline := time.Now().Add(60 * time.Second)
 	for {
+		if usageConflict(ctx, l) {
+			return errf(ExitFailed, "failed", "%s. %s", wrongUsageOwner, reenrollmentRecovery)
+		}
 		if st, err := os.Lstat(key); err == nil && st.Mode().IsRegular() {
 			break
 		}
-		if time.Now().After(deadline) {
+		if bootstrapRefused(ctx, l) {
+			return errf(ExitFailed, "failed", "the enrolled identity cannot obtain a NetBird setup key. %s", reenrollmentRecovery)
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
 			return errf(ExitFailed, "failed", "the setup key file %s was not written within 60 seconds; enrollment writes it", key)
 		}
 		select {
 		case <-ctx.Done():
 			return errf(ExitFailed, "failed", "the setup key file %s was not written before the wait was stopped", key)
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(min(remaining, 200*time.Millisecond)):
 		}
 	}
 	client, cancel := context.WithTimeout(ctx, 60*time.Second)

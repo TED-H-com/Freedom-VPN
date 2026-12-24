@@ -89,8 +89,15 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	if resume && prior.TokenPathHash != "" && prior.TokenPathHash != tokenHash {
 		return nil, errf(ExitFailed, "failed", "the pending reenrollment used a different --token-file path")
 	}
+	// Control can accept a token for another node. The old request is
+	// then committed, so a corrected token must get a fresh key and
+	// incarnation. Keep both identities and the original retry binding.
+	replace := resume && committed && prior.TokenPathHash != "" && usageConflict(ctx, l)
+	if replace && !fileExists(tokenFile) {
+		return nil, errf(ExitFailed, "failed", "%s", wrongUsageOwner)
+	}
 	var tokenInfo os.FileInfo
-	if resume && committed {
+	if resume && committed && !replace {
 		// The agent commits before neutralizing the file. It may have
 		// failed to remove it, or a new token may now occupy that path.
 		// Never overwrite a replacement during recovery.
@@ -158,7 +165,10 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	}
 	var dest string
 	var moved [][2]string
-	if !resume {
+	if replace && !usageConflict(ctx, l) {
+		return nil, consumedTokenRefusal()
+	}
+	if !resume || replace {
 		stamp := env.now().UTC().Format("20060102T150405Z")
 		dest = filepath.Join(l.RetiredDir, stamp)
 		if err := os.MkdirAll(l.RetiredDir, 0o700); err != nil {
@@ -217,7 +227,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 			return nil, retireRefusal(dest, err, moved)
 		}
 	}
-	if !resume || !committed {
+	if !resume || !committed || replace {
 		if err := enrollAgent(ctx, env, l, tokenFile, target); err != nil {
 			if done, checkErr := enrollmentCommitted(ctx, l); checkErr == nil && done && fileExists(tokenFile) {
 				return nil, consumedTokenRefusal()
@@ -233,6 +243,9 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 		if err := shredOriginal(tokenFile, tokenInfo); err != nil {
 			return nil, consumedTokenRefusal()
 		}
+	}
+	if usageConflict(ctx, l) {
+		return nil, errf(ExitFailed, "failed", "%s", wrongUsageOwner)
 	}
 	if recorded.EnrollURL != target {
 		if err := recordEnrollURL(l, target); err != nil {
