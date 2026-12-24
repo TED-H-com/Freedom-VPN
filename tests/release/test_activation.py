@@ -89,6 +89,9 @@ case "$1" in
         if [[ -f $role.pid ]]; then
             echo ActiveState=active
             echo MainPID="$(<"$role.pid")"
+            if [[ ,${3#--property=}, == *,InvocationID,* ]]; then
+                printf 'InvocationID=%032x\n' "$(<"$role.pid")"
+            fi
         else
             echo ActiveState=inactive
             echo MainPID=0
@@ -174,6 +177,10 @@ class Activation(unittest.TestCase):
         h.UNITS = self.root / "units"
         h.PROC = self.root / "proc"
         h.BIN = self.root / "bin"
+        h.SYSTEMD = self.root / "lib/systemd"
+        h.SYSTEMD.mkdir(parents=True)
+        for name in ("systemd", "systemd-executor"):
+            (h.SYSTEMD / name).touch()
         h.PATH = str(h.BIN)
         h.ATTEMPTS = 2
         h.BIN.mkdir()
@@ -182,6 +189,7 @@ class Activation(unittest.TestCase):
             role = "worker" if pid in (124, 235) else "control"
             directory = h.PROC / str(pid)
             directory.mkdir(parents=True)
+            (directory / "exe").symlink_to(h.BIN / ("fvpn-" + role))
             env = f"LANG=C\0FVPN_DATABASE_URL_FILE={self.root}/secrets/database-{role}.url\0"
             if role == "worker":
                 env += "FVPN_METRICS_ADDRESS=127.0.0.1:9092\0"
@@ -201,15 +209,25 @@ class Activation(unittest.TestCase):
         path.write_text(data)
         return path
 
-    def invoke(self, action, code=0, flags=None, uid=0):
+    def invoke(self, action, code=0, flags=None, uid=0, on_wait=None):
         self.events.write_text("")
         if flags is None:
             flags = HOST + (CONFIRM if action == "apply" else [])
         output = io.StringIO()
-        with (patch.object(os, "geteuid", return_value=uid), patch("time.sleep"),
+        self.elapsed = 0
+
+        def sleep(seconds):
+            self.elapsed += seconds
+            self.assertLess(self.elapsed, 10, "unbounded wait")
+            if on_wait:
+                on_wait()
+
+        with (patch.object(os, "geteuid", return_value=uid), patch.object(self.helper, "time") as clock,
               patch.object(self.helper, "service_credentials", return_value={}),
               patch.dict(os.environ, FVPN_MIGRATE_ON_START="true", HTTPS_PROXY="TEST-ONLY-PRIVATE"),
               contextlib.redirect_stdout(output), contextlib.redirect_stderr(output)):
+            clock.sleep.side_effect = sleep
+            clock.monotonic.side_effect = lambda: self.elapsed
             try:
                 result = self.helper.main([action, *flags])
             except SystemExit as exc:
@@ -225,6 +243,88 @@ class Activation(unittest.TestCase):
         if code:
             self.assertNotIn("Central services ready", text)
         return text
+
+    @contextlib.contextmanager
+    def launching(self, role, image):
+        proc = self.helper.PROC / ("123" if role == "control" else "124")
+        exe = proc / "exe"
+        binary = exe.readlink()
+        env = proc / "environ"
+        expected = env.read_bytes()
+        exe.unlink()
+        exe.symlink_to(image)
+
+        def finish_exec():
+            exe.unlink()
+            exe.symlink_to(binary)
+            env.write_bytes(expected)
+
+        try:
+            yield env, finish_exec
+        finally:
+            finish_exec()
+            for name in self.helper.ROLES:
+                for suffix in (".pid", ".enabled", ".override"):
+                    (self.root / (name + suffix)).unlink(missing_ok=True)
+
+    def test_SEC01_simple_start_waits_for_each_exec_before_reading_environment(self):
+        for role, launcher in (("control", "systemd"), ("worker", "systemd-executor")):
+            with self.subTest(role=role), self.launching(role, self.helper.SYSTEMD / launcher) as (env, finish):
+                env.write_bytes(b"LANG=C\0")
+
+                def after_delay():
+                    self.assertNotIn(role + " readyz", self.events.read_text())
+                    if self.elapsed >= 0.5:
+                        finish()
+
+                self.invoke("apply", on_wait=after_delay)
+                self.assertGreaterEqual(self.elapsed, 0.5)
+                self.assertEqual(self.writes, ["start control", "start worker", "enable control", "enable worker"])
+
+    def test_SEC01_launch_rejects_changed_identity_or_real_override_before_probe(self):
+        launcher = self.helper.SYSTEMD / "systemd-executor"
+        for role in self.helper.ROLES:
+            for fault in ("pid", "invocation", "stopped", "environment"):
+                with self.subTest(role=role, fault=fault), self.launching(role, launcher) as (env, finish):
+                    def replace():
+                        self.assertTrue((env.parent / "exe").samefile(launcher), "retried an invalid service")
+                        finish()
+                        if fault == "pid":
+                            self.write(role + ".pid", "234" if role == "control" else "235")
+                        elif fault == "invocation":
+                            self.write(role + ".override", "InvocationID=" + "a" * 32)
+                        elif fault == "stopped":
+                            (self.root / (role + ".pid")).unlink()
+                        else:
+                            env.write_bytes(env.read_bytes() + b"FVPN_MIGRATE_ON_START=TEST-ONLY-PRIVATE\0")
+
+                    message = self.invoke("apply", 1, on_wait=replace)
+                    self.assertIn("environment" if fault == "environment" else "changed", message)
+                    self.assertNotIn(role + " readyz", self.calls)
+                    self.assertEqual(self.writes, ["start control"] if role == "control" else
+                                     ["start control", "start worker"])
+
+    def test_SEC01_launch_wait_is_bounded_and_only_for_new_systemd_children(self):
+        impostor = self.write("systemd")
+        launcher = self.helper.SYSTEMD / "systemd-executor"
+        for role in self.helper.ROLES:
+            wrong_role = self.helper.BIN / ("fvpn-worker" if role == "control" else "fvpn-control")
+            for image in (impostor, wrong_role, launcher):
+                with self.subTest(role=role, image=image.name), self.launching(role, image):
+                    message = self.invoke("apply", 1)
+                    self.assertNotIn(role + " readyz", self.calls)
+                    self.assertEqual(self.writes, ["start control"] if role == "control" else
+                                     ["start control", "start worker"])
+                    if image == launcher:
+                        self.assertIn(role + " launch timed out", message)
+                        self.assertGreater(self.elapsed, 0)
+                        self.assertLessEqual(self.elapsed, 2.01)
+                    else:
+                        self.assertEqual(self.elapsed, 0)
+                    for action in ("status", "preflight", "apply"):
+                        self.invoke(action, 1)
+                        self.assertEqual(self.elapsed, 0)
+                        self.assertEqual(self.writes, [])
 
     def test_SEC01_bootstrap_uses_only_preflight_inputs(self):
         template = Path("packaging/distribution/build.sh").read_text()

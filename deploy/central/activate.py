@@ -16,6 +16,7 @@ from typing import NamedTuple
 CONFIG = Path("/etc/fvpn")
 BIN = Path("/usr/local/bin")
 UNITS = Path("/etc/systemd/system")
+SYSTEMD = Path("/usr/lib/systemd")
 PROC = Path("/proc")
 SHIPPED = Path(__file__).resolve().parent / "systemd"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
@@ -41,6 +42,7 @@ class Refusal(Exception):
 class Unit(NamedTuple):
     pid: int
     enabled: bool
+    invocation: str
 
 
 class Parser(argparse.ArgumentParser):
@@ -179,30 +181,41 @@ def manager_environment():
             raise Refusal(failure)
 
 
-def unit_environment(role, info, pid):
+def unit_environment(role, info, pid, starting):
+    """Return False only for a newly requested unit still in systemd before exec."""
     expected = sorted(f"{key}={value}" for key, value in role_environment(role).items())
     if (sorted(info["Environment"].split()) != expected
             or any(info.get(key) for key in ("EnvironmentFiles", "PassEnvironment", "UnsetEnvironment", "PAMName"))):
         raise Refusal(f"Unexpected {role} environment. Restore the packaged units and run systemctl daemon-reload.")
     if pid:
         # A running service may have inherited overrides since removed.
-        failure = (f"Cannot verify the running {role} environment. Stop worker then control, "
+        failure = (f"Cannot verify the running {role} executable or environment. Stop worker then control, "
                    "check overrides privately and repeat preflight.")
         try:
-            entries = (PROC / str(pid) / "environ").read_bytes().split(b"\0")
+            process = PROC / str(pid)
+            image = (process / "exe").stat()
+            if not os.path.samestat(image, (BIN / ("fvpn-" + role)).stat()):
+                if starting and any(os.path.samestat(image, (SYSTEMD / name).stat())
+                                    for name in ("systemd", "systemd-executor")):
+                    return False
+                raise Refusal(failure)
+            entries = (process / "environ").read_bytes().split(b"\0")
+            if not os.path.samestat(image, (process / "exe").stat()):
+                raise Refusal(failure)
         except OSError:
             raise Refusal(failure) from None
         actual = sorted(entry for entry in entries if affects_checks(entry.partition(b"=")[0]))
         if actual != [item.encode() for item in expected]:
             raise Refusal(failure)
+    return True
 
 
-def unit(role):
+def unit_snapshot(role, starting, timeout=30):
     name = f"fvpn-{role}.service"
     failure = f"Cannot verify {name}. Check the installed unit, drop-ins and systemctl daemon-reload."
-    props = ("LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,MainPID,UnitFileState,"
+    props = ("LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,MainPID,InvocationID,UnitFileState,"
              "Environment,EnvironmentFiles,PassEnvironment,UnsetEnvironment,PAMName")
-    result = run(["systemctl", "show", "--all", "--property=" + props, name], failure)
+    result = run(["systemctl", "show", "--all", "--property=" + props, name], failure, timeout)
     try:
         info = dict(line.split("=", 1) for line in result.decode().splitlines())
         installed = UNITS / name
@@ -214,12 +227,36 @@ def unit(role):
         pid = int(info["MainPID"])
         if info["ActiveState"] == "failed":
             raise Refusal(f"{name} failed. Inspect its journal, fix the cause and run systemctl reset-failed {name}.")
-        if pid < 0 or info["ActiveState"] != ("active" if pid else "inactive"):
+        invocation = info["InvocationID"] if pid else ""
+        if (pid < 0 or pid == 1 or info["ActiveState"] != ("active" if pid else "inactive")
+                or pid and (not re.fullmatch("[0-9a-f]{32}", invocation) or invocation == "0" * 32)):
             raise Refusal(f"{name} state is uncertain. Wait for jobs to settle and retry status.")
-        unit_environment(role, info, pid)
-        return Unit(pid, info["UnitFileState"] == "enabled")
+        state = Unit(pid, info["UnitFileState"] == "enabled", invocation)
+        return state, unit_environment(role, info, pid, starting)
     except (KeyError, OSError, ValueError):
         raise Refusal(failure) from None
+
+
+def unit(role, *, starting=False):
+    state, executed = unit_snapshot(role, starting)
+    if executed:
+        return state
+    # Type=simple can report a successful start before exec. Follow only
+    # this PID and systemd invocation, with one deadline for all rechecks.
+    remaining = 2
+    deadline = time.monotonic() + remaining
+    while remaining > 0:
+        time.sleep(min(0.05, remaining))
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        current, executed = unit_snapshot(role, starting, remaining)
+        if current != state:
+            raise Refusal(f"{role} changed during launch. Inspect its journal and retry status.")
+        remaining = deadline - time.monotonic()
+        if executed and remaining > 0:
+            return state
+    raise Refusal(f"{role} launch timed out. Inspect its journal and retry status.")
 
 
 def fetch(url, label, *options):
@@ -324,7 +361,7 @@ def activate(args):
         if not running[role].pid:
             print(f"Requesting {role} start", flush=True)
             run(["systemctl", "start", f"fvpn-{role}.service"], f"Check the {role} start job and unit journal.")
-            running[role] = unit(role)
+            running[role] = unit(role, starting=True)
         ready(role, args, running[role], ATTEMPTS)
         # A peer can restart while this service is coming up. Recheck both
         # before starting worker and again before making startup persistent.
