@@ -2,9 +2,11 @@
 
 import argparse
 import fcntl
+import grp
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import subprocess
 import sys
@@ -14,6 +16,7 @@ from typing import NamedTuple
 CONFIG = Path("/etc/fvpn")
 BIN = Path("/usr/local/bin")
 UNITS = Path("/etc/systemd/system")
+PROC = Path("/proc")
 SHIPPED = Path(__file__).resolve().parent / "systemd"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 ROLES = ("control", "worker")
@@ -69,12 +72,16 @@ def arguments(argv):
     return args
 
 
-def run(command, failure, timeout=30):
+def run(command, failure, timeout=30, *, env=None, **credentials):
     # No shell, inherited service overrides, proxy settings or child diagnostics.
+    if env is None:
+        env = {"PATH": PATH, "LC_ALL": "C"}
     try:
-        return subprocess.run(command, cwd=CONFIG, env={"PATH": PATH, "LC_ALL": "C"},
+        return subprocess.run(command, cwd=CONFIG, env=env, **credentials,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               check=True, timeout=timeout).stdout
+    except subprocess.TimeoutExpired:
+        raise Refusal("Command timed out. " + failure) from None
     except (OSError, subprocess.SubprocessError):
         raise Refusal(failure) from None
 
@@ -119,15 +126,33 @@ def staging(args):
         raise Refusal("Install the Step 7 server CA or specify --ca-file.")
 
 
+def role_environment(role):
+    env = {"FVPN_DATABASE_URL_FILE": f"{CONFIG}/secrets/database-{role}.url"}
+    if role == "worker":
+        env["FVPN_METRICS_ADDRESS"] = METRICS[role]
+    return env
+
+
+def service_credentials():
+    try:
+        uid = pwd.getpwnam("fvpn").pw_uid
+        gid = grp.getgrnam("fvpn").gr_gid
+        groups = os.getgrouplist("fvpn", gid)
+    except (KeyError, OSError):
+        raise Refusal("Check the fvpn service account and group in START.txt.") from None
+    if not uid or not gid or 0 in groups:
+        raise Refusal("Use an unprivileged fvpn service account and group.")
+    return {"user": uid, "group": gid, "extra_groups": groups}
+
+
 def check(role, flag):
     binary = BIN / ("fvpn-" + role)
-    env = [f"FVPN_DATABASE_URL_FILE={CONFIG}/secrets/database-{role}.url"]
-    if role == "worker":
-        env.append("FVPN_METRICS_ADDRESS=" + METRICS[role])
     print(f"Checking {role} {flag} as fvpn", flush=True)
-    output = run(["runuser", "-u", "fvpn", "--", "/usr/bin/env", "-i", *env,
-                  binary, "-config", CONFIG / "control.json", flag],
-                 f"{role} {flag} failed. Use its manual START.txt check as fvpn to diagnose locally.", 180)
+    # Run the Go binary directly so subprocess.run kills and reaps the check
+    # itself on timeout, before the enclosing activation lock is released.
+    output = run([binary, "-config", CONFIG / "control.json", flag],
+                 f"{role} {flag} failed. Use its manual START.txt check as fvpn to diagnose locally.",
+                 180, env=role_environment(role), **service_credentials())
     if flag == "-check-config":
         try:
             report = json.loads(output)
@@ -137,10 +162,46 @@ def check(role, flag):
             raise Refusal(f"{role} did not confirm live_mode=false. Check Step 9 and the installed build.")
 
 
+def affects_checks(name):
+    return (name.startswith((b"FVPN_", b"PG", b"SSL_CERT_"))
+            or name.upper() in (b"HTTP_PROXY", b"HTTPS_PROXY", b"NO_PROXY"))
+
+
+def manager_environment():
+    # Global service defaults and IPC overrides are separate from PID 1's
+    # own environment (PassEnvironment). Never evaluate or display values.
+    failure = ("Cannot confirm a clean systemd service environment. Check global overrides privately. "
+               "After changes stop worker then control and repeat preflight.")
+    block = run(["systemctl", "show-environment"], failure)
+    for line in block.splitlines():
+        name, sep, _ = line.partition(b"=")
+        if not sep or not re.fullmatch(rb"[A-Za-z_][A-Za-z_0-9]*", name) or affects_checks(name):
+            raise Refusal(failure)
+
+
+def unit_environment(role, info, pid):
+    expected = sorted(f"{key}={value}" for key, value in role_environment(role).items())
+    if (sorted(info["Environment"].split()) != expected
+            or any(info.get(key) for key in ("EnvironmentFiles", "PassEnvironment", "UnsetEnvironment", "PAMName"))):
+        raise Refusal(f"Unexpected {role} environment. Restore the packaged units and run systemctl daemon-reload.")
+    if pid:
+        # A running service may have inherited overrides since removed.
+        failure = (f"Cannot verify the running {role} environment. Stop worker then control, "
+                   "check overrides privately and repeat preflight.")
+        try:
+            entries = (PROC / str(pid) / "environ").read_bytes().split(b"\0")
+        except OSError:
+            raise Refusal(failure) from None
+        actual = sorted(entry for entry in entries if affects_checks(entry.partition(b"=")[0]))
+        if actual != [item.encode() for item in expected]:
+            raise Refusal(failure)
+
+
 def unit(role):
     name = f"fvpn-{role}.service"
     failure = f"Cannot verify {name}. Check the installed unit, drop-ins and systemctl daemon-reload."
-    props = "LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,MainPID,UnitFileState"
+    props = ("LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,MainPID,UnitFileState,"
+             "Environment,EnvironmentFiles,PassEnvironment,UnsetEnvironment,PAMName")
     result = run(["systemctl", "show", "--all", "--property=" + props, name], failure)
     try:
         info = dict(line.split("=", 1) for line in result.decode().splitlines())
@@ -155,6 +216,7 @@ def unit(role):
             raise Refusal(f"{name} failed. Inspect its journal, fix the cause and run systemctl reset-failed {name}.")
         if pid < 0 or info["ActiveState"] != ("active" if pid else "inactive"):
             raise Refusal(f"{name} state is uncertain. Wait for jobs to settle and retry status.")
+        unit_environment(role, info, pid)
         return Unit(pid, info["UnitFileState"] == "enabled")
     except (KeyError, OSError, ValueError):
         raise Refusal(failure) from None
@@ -196,6 +258,7 @@ def unchanged(states):
     for role, state in states.items():
         if unit(role) != state:
             raise Refusal(f"{role} changed during read-back. Inspect its journal and retry status.")
+    manager_environment()
 
 
 def ready(role, args, state, attempts=1):
@@ -214,16 +277,21 @@ def ready(role, args, state, attempts=1):
 
 def observe():
     states = {role: unit(role) for role in ROLES}
+    manager_environment()
     for role, state in states.items():
         print(f"Observed {role} {'active' if state.pid else 'inactive'}, {'enabled' if state.enabled else 'disabled'}")
     return states
 
 
-def status(args):
-    states = observe()
+def verify_pair(args, states):
     for role in ROLES:
         ready(role, args, states[role])
     unchanged(states)
+
+
+def status(args):
+    states = observe()
+    verify_pair(args, states)
     if not all(state.enabled for state in states.values()):
         raise Refusal("Startup at boot is disabled. Review prerequisites and resume with apply.")
     print("Central services ready and enabled. Continue Step 12 checks. Keep exits unpublished.")
@@ -265,6 +333,8 @@ def activate(args):
     print("5. Enable startup at boot and read back both units")
     missing = [f"fvpn-{role}.service" for role in ROLES if not running[role].enabled]
     if missing:
+        # Worker startup and retries may have made the control probe stale.
+        verify_pair(args, running)
         run(["systemctl", "enable", *missing], "Enablement uncertain. Check systemctl is-enabled for both units.")
     status(args)
 

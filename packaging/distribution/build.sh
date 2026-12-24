@@ -150,11 +150,13 @@ Choose this path for an isolated rehearsal after steps 1–3. Work as root in th
 verified server/ directory with Python 3.10+, curl, runuser and systemd. Keep
 public access closed. Use a fresh test database, separate keys and test providers,
 with no members or queued exit changes. Starting worker can process queued jobs.
-Keep the packaged units unchanged and free of drop-ins. Check both installed
-versions. Replace control.example.com with the DNS name on the control certificate.
+Keep the packaged units unchanged and free of drop-ins. Use the fvpn account
+and group. Root needs access to each service's /proc/PID/environ. Check both
+installed versions. Replace control.example.com with the control certificate DNS name.
 完成 1–3 後，可在獨立測試主機上以 root 從已驗證的 server/ 目錄執行。需備妥 Python 3.10+、
 curl、runuser 及 systemd。保持對外關閉，使用獨立金鑰、測試服務與全新的測試資料庫。
 不得有會員或待執行的出口變更，Worker 啟動後會處理工作。保留原始服務單元，不加覆寫設定。
+使用 fvpn 帳號與群組，root 須能讀取兩個服務的 /proc/PID/environ。
 核對兩個版本，並將 control.example.com 換成控制服務憑證上的名稱。
 
 python3 -I activate.py dry-run
@@ -167,13 +169,14 @@ Preflight runs both local checks as fvpn, then checks connections for stopped
 units only. These checks contact the configured dependencies and bind ports
 briefly. Running units must pass readiness and shadow checks instead. Use the
 Step 10 paths, including /etc/fvpn/policies.json. Keep all inputs unchanged.
-Stop on failure. Only on the dedicated test NetBird instance, follow Step 12
-to remove Default and verify no policy uses All before confirming below.
+Stop on failure. Confirm the target is the dedicated test NetBird instance
+before removing Default. Follow Step 12 and verify no policy uses All on that
+instance before confirming below.
 預檢以 fvpn 檢查本機設定，僅對停止的服務測試相依服務連線並短暫開啟監聽埠。
 執行中的服務須通過就緒及 shadow 檢查。沿用步驟 10 的路徑，執行期間請勿改動設定。
-失敗即停止。僅在專用測試 NetBird 上依步驟 12 移除 Default，確認沒有政策使用 All 後才繼續。
+失敗即停止。先核對目標是專用測試 NetBird，再依步驟 12 移除 Default，確認該處沒有政策使用 All 後才繼續。
 
-runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy
+(cd /etc/fvpn && runuser -u fvpn -- /usr/bin/env -i FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy)
 
 python3 -I activate.py apply --control-host control.example.com --confirm-test-only --default-policy-removed
 python3 -I activate.py status --control-host control.example.com
@@ -184,14 +187,17 @@ TLS on loopback port 8443 with /etc/fvpn/certs/server-ca.pem (override with
 --ca-file ABSOLUTE_PATH). Metrics use 127.0.0.1 ports 9091 and 9092. Both
 /readyz checks require HTTP 200. HTTP 202 is pending. Status only observes.
 After interruption or failure, run status, fix the reported stage and repeat
-apply. It never stops or restarts services. After settings changes, stop worker
-then control before repeating preflight and apply. Skip the manual start below.
+apply. It never stops or restarts services. Check systemd service defaults and
+runtime overrides privately for FVPN_*, PG*, SSL_CERT_* or proxy settings.
+If inputs changed or are uncertain, stop worker then control, correct the
+settings and repeat preflight and apply. Skip the manual start below.
 Finish the remaining Step 12 checks, including agent mTLS refusal and the HTTPS
 front. Central readiness does not authorize publication. Keep exits unpublished.
 apply 重做預檢，只啟動未執行的服務。先確認 Control，再啟動 Worker。兩者皆通過才設定開機啟動。
 Control 在本機 8443 埠驗證 TLS，預設使用 /etc/fvpn/certs/server-ca.pem，可用 --ca-file 指定絕對路徑。
 兩個 /readyz 都須回傳 HTTP 200，202 仍在處理中。中斷或失敗後用 status 查詢，修正後重跑 apply。
-工具不會停止或重啟服務。若已改設定，先停 Worker 再停 Control，重跑 preflight 與 apply。
+工具不會停止或重啟服務。私下檢查 systemd 服務預設值及執行期覆寫中的 FVPN_*、PG*、SSL_CERT_* 及代理設定。
+若設定已改或不確定，先停 Worker 再停 Control，修正後重跑 preflight 與 apply。
 略過下方手動啟動流程，完成步驟 12 其餘檢查，包括確認代理程式端拒絕無憑證連線及驗證 HTTPS 前端。
 中央就緒後仍須保持出口未上架。
 
@@ -214,7 +220,7 @@ prints 200. A 202 response is pending.
 在專用 NetBird 部署移除允許所有連線的 Default 政策。先啟動 Control，換成自己的主機名稱。
 任一 /readyz 未顯示 200 即停止，202 仍在處理中。
 
-runuser -u fvpn -- /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy
+(cd /etc/fvpn && runuser -u fvpn -- /usr/bin/env -i FVPN_DATABASE_URL_FILE=/etc/fvpn/secrets/database-control.url /usr/local/bin/fvpn-netbird-bootstrap -config /etc/fvpn/control.json remove-default-policy)
 systemctl daemon-reload
 systemctl enable --now fvpn-control.service
 curl -q -fsS --noproxy '*' -o /dev/null -w '%{http_code}\n' --cacert /etc/fvpn/certs/server-ca.pem https://control.example.com:8443/readyz

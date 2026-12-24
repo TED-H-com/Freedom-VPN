@@ -7,7 +7,10 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
+import signal
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,17 +19,23 @@ HELPER = Path("deploy/central/activate.py")
 HOST = ["--control-host", "control.example.com"]
 CONFIRM = ["--confirm-test-only", "--default-policy-removed"]
 
-# Commands run in the isolated configuration directory. Only these executables
-# appear on the helper's PATH. The real env runs the fake unit binaries.
+# Only fixture executables appear on PATH. The manual bootstrap uses real env -i.
 RUNUSER = r"""
-[[ "$1 $2 $3 $4 $5" == "-u fvpn -- /usr/bin/env -i" ]]
-[[ -z ${FVPN_MIGRATE_ON_START+x} && -z ${HTTPS_PROXY+x} ]]
+[[ "$1 $2 $3" == "-u fvpn --" ]]
 shift 3
 exec "$@"
 """
 
+BOOTSTRAP = r"""
+[[ "$1" == -config && "$2" == "$PWD/control.json" && "$3" == remove-default-policy && $# == 3 ]]
+[[ "$FVPN_DATABASE_URL_FILE" == "$PWD/secrets/database-control.url" ]]
+[[ -z ${FVPN_NODES_CONFIG_FILE+x} && -z ${PGSERVICE+x} && -z ${HTTPS_PROXY+x} ]]
+echo bootstrap >>events
+"""
+
 BINARY = r"""
 role=${0##*fvpn-}
+[[ -z ${FVPN_MIGRATE_ON_START+x} && -z ${HTTPS_PROXY+x} ]]
 [[ "$1" == -config && "$2" == "$PWD/control.json" && $# == 3 ]]
 [[ "$FVPN_DATABASE_URL_FILE" == "$PWD/secrets/database-$role.url" ]]
 if [[ $role == worker ]]; then
@@ -35,6 +44,7 @@ else
     [[ -z ${FVPN_METRICS_ADDRESS+x} ]]
 fi
 echo "$role $3" >>events
+if [[ -e "$role$3.slow" ]]; then echo $$ >slow.pid; exec /bin/sleep 5; fi
 if [[ -e "$role$3.fail" ]]; then echo TEST-ONLY-PRIVATE; exit 1; fi
 case "$3" in
     -check-config)
@@ -42,6 +52,7 @@ case "$3" in
         else echo '{"billing_live":false}'; fi ;;
     -check-connections)
         [[ ! -e $role.pid ]]
+        if [[ -f manager.late ]]; then echo "$(<manager.late)" >manager; fi
         echo 'All 10 checks passed.' ;;
     *) exit 90 ;;
 esac
@@ -49,8 +60,15 @@ esac
 
 SYSTEMCTL = r"""
 case "$1" in
+    show-environment)
+        echo manager >>events
+        [[ ! -f manager.fail ]]
+        if [[ -f manager ]]; then echo "$(<manager)"; else echo "LANG=C"; fi ;;
     show)
         [[ $2 == --all && $3 == --property=* ]]
+        for prop in Environment EnvironmentFiles PassEnvironment UnsetEnvironment PAMName; do
+            [[ ,${3#--property=}, == *",$prop,"* ]]
+        done
         name=$4
         role=${name#fvpn-}
         role=${role%.service}
@@ -60,6 +78,13 @@ case "$1" in
         echo FragmentPath="$PWD/units/$name"
         echo DropInPaths=
         echo NeedDaemonReload=no
+        env="FVPN_DATABASE_URL_FILE=$PWD/secrets/database-$role.url"
+        if [[ $role == worker ]]; then env="FVPN_METRICS_ADDRESS=127.0.0.1:9092 $env"; fi
+        echo "Environment=$env"
+        echo EnvironmentFiles=
+        echo PassEnvironment=
+        echo UnsetEnvironment=
+        echo PAMName=
         if [[ -f $role.enabled ]]; then echo UnitFileState=enabled; else echo UnitFileState=disabled; fi
         if [[ -f $role.pid ]]; then
             echo ActiveState=active
@@ -78,7 +103,8 @@ case "$1" in
             echo "$verb $role" >>events
             if [[ $verb == start ]]; then
                 [[ ! -e $role.pid ]]
-                echo 123 >"$role.pid"
+                if [[ $role == control ]]; then echo 123 >"$role.pid"; else echo 124 >"$role.pid"; fi
+                if [[ -f manager.start ]]; then echo "$(<manager.start)" >manager; fi
             elif [[ ! -e $role.ignore ]]; then
                 >"$role.enabled"
             fi
@@ -117,11 +143,22 @@ else
         done
     done
 fi
-if [[ -f $role.change ]]; then echo 234 >"$role.pid"; fi
+if [[ -f $role.change ]]; then
+    if [[ $role == control ]]; then echo 234 >control.pid; else echo 235 >worker.pid; fi
+fi
 if [[ $role == worker && -f restart-control ]]; then echo 345 >control.pid; fi
 code=200
 if [[ -f $role.$path.code ]]; then code=$(<"$role.$path.code"); fi
 printf '\n%s' "$code"
+if [[ $role == worker && $path == metrics && -f after-worker ]]; then
+    case "$(<after-worker)" in
+        unavailable) echo 503 >control.readyz.code ;;
+        shadow) echo missing >control.metrics.body ;;
+        pending) echo 202 >worker.readyz.code ;;
+        restart-control) >control.change ;;
+        restart-worker) >worker.change ;;
+    esac
+fi
 """
 
 
@@ -135,17 +172,27 @@ class Activation(unittest.TestCase):
         spec.loader.exec_module(h)
         h.CONFIG = self.root
         h.UNITS = self.root / "units"
+        h.PROC = self.root / "proc"
         h.BIN = self.root / "bin"
         h.PATH = str(h.BIN)
         h.ATTEMPTS = 2
         h.BIN.mkdir()
         shutil.copytree(h.SHIPPED, h.UNITS)
+        for pid in (123, 124, 234, 235, 345):
+            role = "worker" if pid in (124, 235) else "control"
+            directory = h.PROC / str(pid)
+            directory.mkdir(parents=True)
+            env = f"LANG=C\0FVPN_DATABASE_URL_FILE={self.root}/secrets/database-{role}.url\0"
+            if role == "worker":
+                env += "FVPN_METRICS_ADDRESS=127.0.0.1:9092\0"
+            (directory / "environ").write_text(env)
         (self.root / "certs").mkdir()
         self.write("certs/server-ca.pem")
         self.write("control.json", json.dumps({"policies_config_file": str(self.root / "policies.json")}))
         self.write("policies.json", '{"fup_mode":"shadow"}')
         self.events = self.write("events", "")
-        for name, script in (("runuser", RUNUSER), ("fvpn-control", BINARY), ("fvpn-worker", BINARY),
+        for name, script in (("runuser", RUNUSER), ("fvpn-netbird-bootstrap", BOOTSTRAP),
+                             ("fvpn-control", BINARY), ("fvpn-worker", BINARY),
                              ("systemctl", SYSTEMCTL), ("curl", CURL)):
             self.write("bin/" + name, "#!/bin/bash\nset -eu\necho TEST-ONLY-PRIVATE >&2\n" + script).chmod(0o700)
 
@@ -160,6 +207,7 @@ class Activation(unittest.TestCase):
             flags = HOST + (CONFIRM if action == "apply" else [])
         output = io.StringIO()
         with (patch.object(os, "geteuid", return_value=uid), patch("time.sleep"),
+              patch.object(self.helper, "service_credentials", return_value={}),
               patch.dict(os.environ, FVPN_MIGRATE_ON_START="true", HTTPS_PROXY="TEST-ONLY-PRIVATE"),
               contextlib.redirect_stdout(output), contextlib.redirect_stderr(output)):
             try:
@@ -178,6 +226,127 @@ class Activation(unittest.TestCase):
             self.assertNotIn("Central services ready", text)
         return text
 
+    def test_SEC01_bootstrap_uses_only_preflight_inputs(self):
+        template = Path("packaging/distribution/build.sh").read_text()
+        lines = [line for line in template.splitlines() if " remove-default-policy" in line]
+        self.assertEqual(len(lines), 2)
+        binary = self.helper.BIN / "fvpn-netbird-bootstrap"
+        for line in lines:
+            self.assertIn("/usr/local/bin/fvpn-netbird-bootstrap", line)
+            command = line.replace("/etc/fvpn", shlex.quote(str(self.root)))
+            command = command.replace("/usr/local/bin/fvpn-netbird-bootstrap", shlex.quote(str(binary)))
+            result = subprocess.run(["/bin/bash", "-ec", command + '\ntest "$PWD" = "$PATH"'],
+                                    cwd=self.helper.BIN, capture_output=True, timeout=5,
+                                    env=dict(PATH=str(self.helper.BIN), FVPN_NODES_CONFIG_FILE="stale",
+                                             FVPN_DATABASE_URL_FILE="stale", PGSERVICE="stale", HTTPS_PROXY="stale"))
+            self.assertEqual(result.returncode, 0)
+        self.assertEqual(self.events.read_text().splitlines(), ["bootstrap", "bootstrap"])
+
+    def test_SEC01_reject_manager_overrides_before_checks_and_start(self):
+        for key in ("FVPN_MIGRATE_ON_START", "FVPN_MEMBERS_CONFIG_FILE", "PGSERVICE", "HTTPS_PROXY"):
+            marker = self.write("manager", "LANG=C\n" + key + "=TEST-ONLY-PRIVATE")
+            self.assertIn("environment", self.invoke("preflight", 1))
+            self.assertFalse(any("-check-" in call for call in self.calls))
+            marker.unlink()
+        for file in ("manager.fail", "manager", "manager.late"):
+            marker = self.write(file, "invalid" if file == "manager" else "FVPN_MIGRATE_ON_START=TEST-ONLY-PRIVATE")
+            self.assertIn("environment", self.invoke("apply", 1))
+            self.assertEqual(self.writes, [])
+            marker.unlink()
+        self.write("manager", "LANG=C\nOTHER=FVPN_MEMBERS_CONFIG_FILE")
+        self.write("manager.start", "FVPN_MEMBERS_CONFIG_FILE=TEST-ONLY-PRIVATE")
+        self.assertIn("environment", self.invoke("apply", 1))
+        self.assertEqual(self.writes, ["start control"])
+
+    def test_SEC01_reject_loaded_unit_and_previously_inherited_overrides(self):
+        for prop in ("Environment", "EnvironmentFiles", "PassEnvironment", "UnsetEnvironment", "PAMName"):
+            marker = self.write("worker.override", prop + "=TEST-ONLY-PRIVATE")
+            self.invoke("apply", 1)
+            self.assertEqual(self.writes, [])
+            marker.unlink()
+        self.invoke("apply")
+        env = self.root / "proc/123/environ"
+        env.write_bytes(env.read_bytes() + b"FVPN_MEMBERS_CONFIG_FILE=TEST-ONLY-PRIVATE\0")
+        for action in ("status", "preflight", "apply"):
+            self.assertIn("environment", self.invoke(action, 1))
+            self.assertEqual(self.writes, [])
+        env.unlink()
+        self.invoke("status", 1)
+
+    def test_SEC01_direct_check_drops_root_groups(self):
+        h = self.helper
+        with (patch("pwd.getpwnam") as account, patch("grp.getgrnam") as group,
+              patch("os.getgrouplist", return_value=[42, 43]) as groups, patch("subprocess.run") as run):
+            account.return_value.pw_uid = 41
+            group.return_value.gr_gid = 42
+            h.check("worker", "-check-connections")
+            args, options = run.call_args
+            self.assertEqual(args[0], [h.BIN / "fvpn-worker", "-config", h.CONFIG / "control.json",
+                                       "-check-connections"])
+            account.assert_called_once_with("fvpn")
+            group.assert_called_once_with("fvpn")
+            groups.assert_called_once_with("fvpn", 42)
+            self.assertEqual((options["user"], options["group"], options["extra_groups"]), (41, 42, [42, 43]))
+            self.assertEqual(options["env"], {"FVPN_DATABASE_URL_FILE": str(h.CONFIG / "secrets/database-worker.url"),
+                                              "FVPN_METRICS_ADDRESS": "127.0.0.1:9092"})
+            groups.return_value = [0, 42]
+            with self.assertRaises(h.Refusal):
+                h.check("control", "-check-config")
+            account.side_effect = KeyError
+            with self.assertRaises(h.Refusal):
+                h.check("control", "-check-config")
+            run.assert_called_once()
+
+    def test_timed_out_check_is_reaped_before_unlock(self):
+        slow = self.write("worker-check-connections.slow")
+        run = self.helper.run
+        popen = subprocess.Popen
+        children = []
+
+        def track(*args, **kwargs):
+            children.append(popen(*args, **kwargs))
+            return children[-1]
+
+        def bounded(command, failure, timeout=30, **kwargs):
+            if "-check-connections" not in command or "fvpn-worker" not in str(command):
+                return run(command, failure, timeout, **kwargs)
+            try:
+                return run(command, failure, 0.3, **kwargs)
+            finally:
+                pid = int((self.root / "slow.pid").read_text())
+                self.assertEqual(children[-1].pid, pid)
+                self.assertEqual(children[-1].returncode, -signal.SIGKILL)
+                with self.assertRaises(ChildProcessError):
+                    os.waitpid(pid, os.WNOHANG)
+                fd = os.open(self.root, os.O_RDONLY)
+                try:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                finally:
+                    os.close(fd)
+
+        with patch("subprocess.Popen", track), patch.object(self.helper, "run", bounded):
+            self.assertIn("timed out", self.invoke("apply", 1))
+        self.assertEqual(self.writes, [])
+        slow.unlink()
+        self.invoke("preflight")
+
+    def test_API01_both_services_need_fresh_evidence_before_enable(self):
+        for fault, effect, reason in (("unavailable", "control.readyz.code", "control /readyz needs HTTP 200"),
+                                      ("shadow", "control.metrics.body", "shadow mode unconfirmed"),
+                                      ("pending", "worker.readyz.code", "202"),
+                                      ("restart-control", "control.change", "control changed"),
+                                      ("restart-worker", "worker.change", "worker changed")):
+            for role in self.helper.ROLES:
+                (self.root / (role + ".pid")).unlink(missing_ok=True)
+            marker = self.write("after-worker", fault)
+            self.assertIn(reason, self.invoke("apply", 1))
+            self.assertEqual(self.writes, ["start control", "start worker"])
+            marker.unlink()
+            (self.root / effect).unlink()
+        self.invoke("apply")
+        self.assertEqual(self.writes, ["enable control", "enable worker"])
+
     def test_dry_run_and_refusals_have_no_side_effects(self):
         plan = self.invoke("dry-run", flags=[], uid=1000)
         self.assertLess(plan.index("-check-config"), plan.index("-check-connections"))
@@ -193,16 +362,20 @@ class Activation(unittest.TestCase):
 
     def test_preflight_apply_status_resume_and_restart(self):
         self.invoke("status", 1)
-        self.assertEqual(self.calls, ["show control", "show worker"])
+        observed = ["show control", "show worker", "manager"]
+        self.assertEqual(self.calls, observed)
         checks = ["control -check-config", "worker -check-config",
                   "control -check-connections", "worker -check-connections"]
         self.invoke("preflight")
-        self.assertEqual(self.calls[2:], checks + ["show control", "show worker"])
+        self.assertEqual(self.calls, observed + checks + observed)
         self.invoke("apply")
         self.assertEqual(self.writes, ["start control", "start worker", "enable control", "enable worker"])
-        self.assertEqual(self.calls[2:6], checks)
+        self.assertEqual(self.calls[3:7], checks)
         self.assertLess(self.calls.index("control metrics"), self.calls.index("start worker"))
         self.assertLess(self.calls.index("worker metrics"), self.calls.index("enable control"))
+        enabled = self.calls.index("enable control")
+        self.assertEqual(self.calls[enabled-7:enabled], ["control readyz", "control metrics",
+                                                       "worker readyz", "worker metrics", *observed])
         self.assertIn("Central services ready", self.invoke("status"))
         self.assertNotIn("control -check-config", self.calls)
         self.invoke("apply")
@@ -212,7 +385,7 @@ class Activation(unittest.TestCase):
             (self.root / (role + ".pid")).unlink()
         self.invoke("apply")
         self.assertEqual(self.writes, ["start control", "start worker"])
-        self.assertEqual(self.calls[2:6], checks)
+        self.assertEqual(self.calls[3:7], checks)
 
     def test_interruption_after_start_and_partial_enable_resume_from_readback(self):
         lost = self.write("control.start.fail")
