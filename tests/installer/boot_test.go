@@ -4,9 +4,13 @@ package installertest
 
 import (
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/TED-H-com/Freedom-VPN/node/enforce"
+	"github.com/TED-H-com/Freedom-VPN/packaging/installer"
 )
 
 // TestAT25_SystemdBootRecovery queues the packaged jobs together in the
@@ -37,6 +41,7 @@ func TestAT25_SystemdBootRecovery(t *testing.T) {
 				t.Fatalf("wrong interruption: %+v", before)
 			}
 			mustExec(t, c, "test", "-s", "/var/lib/vpn-node/update-journal/forwarding.blocked")
+			assertFailedBootBlocksNetbird(t, c)
 			queueDelayedBoot(t, c)
 			final := bootJournal(t, c)
 			if final.Job == "" || final.Job != before.Job || final.Stage != tc.terminal || final.State != tc.state ||
@@ -61,6 +66,7 @@ func TestAT25_SystemdBootRecovery(t *testing.T) {
 			if check := mustCheck(t, c, 0); check.Status != "healthy" || check.ReleaseID != tc.release {
 				t.Fatalf("installer drift after recovery: %+v", check)
 			}
+			assertNetbirdRestart(t, c)
 		})
 	}
 }
@@ -124,7 +130,18 @@ func interruptBootUpgrade(t *testing.T, c, point string) {
 	writeStdin(t, c, drop+"/stage.conf", "[Service]\nExecCondition=/bin/false\n", "0644")
 	mustExec(t, c, "systemctl", "daemon-reload")
 	next := relIn("2", rel2.ReleaseID)
-	mustExec(t, c, "/usr/local/bin/fvpn-node-install", "upgrade", "--json", "--manifest", next.Manifest, "--artifact", next.Artifact, "--trust", next.Trust)
+	// All lock waits and attempts share the original dexec deadline.
+	deadline := time.Now().Add(4 * time.Minute)
+	run := func(args ...string) (string, int) {
+		t.Helper()
+		return runCmd(t, time.Until(deadline), "docker", append([]string{"exec", c}, args...)...)
+	}
+	stageOut, stageCode := stageBootUpgrade(t, run, "/usr/local/bin/fvpn-node-install", "upgrade", "--json",
+		"--manifest", next.Manifest, "--artifact", next.Artifact, "--trust", next.Trust)
+	var staged installer.Result
+	if stageCode != 0 || decodeJSON(stageOut, &staged) != nil || staged.Status != "staged" || staged.ReleaseID != next.ID || staged.RequestID == "" {
+		t.Fatalf("stage before %s interruption: exit %d\n%s", point, stageCode, installerDiagnostic(stageOut))
+	}
 	mustExec(t, c, "rm", drop+"/stage.conf")
 
 	// TEST ONLY: the updater appends the release directory as $1. Kill
@@ -155,15 +172,66 @@ func interruptBootUpgrade(t *testing.T, c, point string) {
 		t.Fatal(err)
 	}
 	writeStdin(t, c, "/run/interrupt.json", string(raw), "0600")
-	out, code := dexec(t, c, "/opt/vpn-node/current/fvpn-updater", "apply", "-config", "/run/interrupt.json", "-pending", "/var/lib/vpn-node/update-staging/pending-release.json")
+	out, code := dexec(t, c, "/opt/vpn-node/current/fvpn-updater", "apply", "-config", "/run/interrupt.json", "-pending", bootPending)
 	if code != 137 {
 		t.Fatalf("interrupt %s: exit %d %s", point, code, out)
 	}
 }
 
+// Simulate loss of the volatile kernel and heartbeat state in this isolated
+// PID 1. Deny the real oneshot CAP_NET_ADMIN for the first activation.
+func assertFailedBootBlocksNetbird(t *testing.T, c string) {
+	t.Helper()
+	const drop = "/run/systemd/system/fvpn-baseline.service.d"
+	mustExec(t, c, "systemctl", "stop", "fvpn-agent", "fvpn-watchdog", "fvpn-updater-recover", "fvpn-netbird", "fvpn-baseline")
+	mustExec(t, c, "rm", "-f", "/run/vpn-node/heartbeat")
+	mustExec(t, c, "nft", "delete", "table", "inet", "fvpn")
+	mustExec(t, c, "mkdir", "-p", drop)
+	writeStdin(t, c, drop+"/deny.conf", "[Service]\nAmbientCapabilities=\nCapabilityBoundingSet=\n", "0644")
+	mustExec(t, c, "sh", "-ec", `
+systemctl daemon-reload
+if systemctl start fvpn-netbird.service; then exit 1; fi
+systemctl is-failed --quiet fvpn-baseline.service
+test "$(systemctl show -p ActiveState --value fvpn-netbird.service)" = inactive
+test "$(systemctl show -p MainPID --value fvpn-netbird.service)" = 0
+test ! -S /run/fvpn-netbird/netbird.sock
+if nft list table inet fvpn; then exit 1; fi
+systemctl reset-failed fvpn-baseline.service
+`)
+	mustExec(t, c, "rm", drop+"/deny.conf")
+	t.Log("AT25 denied the baseline write and systemd blocked NetBird")
+}
+
+func assertNetbirdRestart(t *testing.T, c string) {
+	t.Helper()
+	// No other writer can repair the table or obscure an unexpected rewrite.
+	mustExec(t, c, "systemctl", "stop", "fvpn-updater.timer", "fvpn-updater.service", "fvpn-agent", "fvpn-watchdog")
+	activation := func() string {
+		return mustExec(t, c, "systemctl", "show", "-p", "ActiveEnterTimestampMonotonic", "--value", "fvpn-baseline")
+	}
+	list := func() string { return mustExec(t, c, "nft", "-j", "list", "table", "inet", "fvpn") }
+	started, before := activation(), list()
+	mustExec(t, c, "systemctl", "restart", "fvpn-netbird")
+	mustExec(t, c, "timeout", "20", "sh", "-ec", "until test -S /run/fvpn-netbird/netbird.sock; do sleep 0.2; done")
+	if started != activation() || before != list() {
+		t.Fatal("daemon restart ran the baseline again or changed live rules")
+	}
+	// A successful oneshot cannot authorize a later start on its own.
+	mustExec(t, c, "sh", "-ec", `
+systemctl stop fvpn-netbird.service
+nft delete table inet fvpn
+systemctl is-active --quiet fvpn-baseline.service
+if systemctl start fvpn-netbird.service; then exit 1; fi
+systemctl stop fvpn-netbird.service
+test ! -S /run/fvpn-netbird/netbird.sock
+if nft list table inet fvpn; then exit 1; fi
+`)
+	t.Log("AT25 NetBird restart preserved the rules and refused a missing table with an active oneshot")
+}
+
 func queueDelayedBoot(t *testing.T, c string) {
 	t.Helper()
-	mustExec(t, c, "systemctl", "stop", "fvpn-agent", "fvpn-watchdog", "fvpn-updater-recover", "fvpn-netbird", "network-online.target")
+	mustExec(t, c, "systemctl", "stop", "network-online.target")
 	// Delay network readiness past the 45s challenge TTL. After READY,
 	// hold the queued start past run's independent 10s contention budget.
 	const units = "/run/systemd/system/"
@@ -176,7 +244,11 @@ TimeoutStartSec=65s
 ExecStart=/usr/bin/sleep 50
 RemainAfterExit=yes
 `, "0644")
-	mustExec(t, c, "mkdir", "-p", units+"fvpn-watchdog.service.d")
+	mustExec(t, c, "mkdir", "-p", units+"fvpn-watchdog.service.d", units+"fvpn-netbird.service.d")
+	// Last pre-start command, in NetBird's own sandbox, before the daemon.
+	writeStdin(t, c, units+"fvpn-netbird.service.d/observe.conf", `[Service]
+ExecStartPre=/bin/sh -ec 'nft -j list ruleset > /run/fvpn-netbird/boot-rules.json'
+`, "0644")
 	writeStdin(t, c, units+"fvpn-watchdog.service.d/delay.conf", "[Service]\nExecStartPre=/usr/bin/sleep 12\n", "0644")
 	mustExec(t, c, "systemctl", "daemon-reload")
 	// Join the regular oneshot separately. A rollback can legitimately
@@ -187,6 +259,13 @@ systemctl start fvpn-updater.service
 systemctl is-active --quiet fvpn-updater-recover.service
 test "$(systemctl show -p MainPID --value fvpn-updater-recover.service)" = 0
 test "$(systemctl show -p Result --value fvpn-updater.service)" = success
+systemctl is-active --quiet fvpn-baseline.service
+systemctl is-active --quiet fvpn-netbird.service
+test "$(systemctl show -p Result --value fvpn-baseline.service)" = success
+baseline=$(systemctl show -p ActiveEnterTimestampMonotonic --value fvpn-baseline.service)
+test "$baseline" -gt 0
+test "$(systemctl show -p ExecMainStartTimestampMonotonic --value fvpn-updater-recover.service)" -ge "$baseline"
+test "$(systemctl show -p ExecMainStartTimestampMonotonic --value fvpn-netbird.service)" -ge "$baseline"
 network=$(systemctl show -p ActiveEnterTimestampMonotonic --value fvpn-test-network.service)
 test "$(systemctl show -p ActiveEnterTimestampMonotonic --value fvpn-updater-recover.service)" -lt "$network"
 test "$(systemctl show -p ExecMainStartTimestampMonotonic --value fvpn-agent.service)" -ge "$network"
@@ -194,4 +273,12 @@ test "$(systemctl show -p ExecMainStartTimestampMonotonic --value fvpn-agent.ser
 	if code != 0 {
 		t.Fatalf("boot jobs failed: %d %s", code, out)
 	}
+	raw := mustExec(t, c, "cat", "/run/fvpn-netbird/boot-rules.json")
+	model := enforce.Model{Datapath: enforce.Datapath{
+		MemberIngress: "fvmb0", Uplink: "fvup0", SNAT: netip.MustParseAddr("192.0.2.1"),
+	}}
+	if err := enforce.VerifyBaseline([]byte(raw), model); err != nil {
+		t.Fatalf("kernel protection before NetBird startup: %v", err)
+	}
+	t.Log("AT25 kernel drop rules verified before NetBird, baseline completed before recovery and daemon startup")
 }

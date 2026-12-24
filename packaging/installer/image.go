@@ -38,10 +38,18 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 	if _, err := imagePreflight(l, force); err != nil {
 		return nil, err
 	}
+	if err := requireBootUnits(ctx, env); err != nil {
+		return nil, err
+	}
 	// A unit that is still running after its stop could write a key, state
 	// or NetBird file again after it was deleted, so image-prepare stops
 	// there before it deletes anything.
 	for i, unit := range stopOrder {
+		if unit == UnitBaseline {
+			if err := checkBootOwner(ctx, env); err != nil {
+				return nil, err
+			}
+		}
 		state, stopErr, queryErr := stopAndCheck(ctx, env.services(), unit)
 		if queryErr != nil {
 			return nil, imageRefusal("cannot confirm that %s stopped: %s; image-prepare did not delete any generated file or empty the machine ID", unit, unitWords(queryErr))
@@ -50,7 +58,7 @@ func ImagePrepare(ctx context.Context, env *Env, force bool) (*Result, error) {
 			return nil, imageStillRunning(unit, state, stopErr, stopOrder[i+1:])
 		}
 	}
-	if err := requireUnitFiles(l); err != nil {
+	if err := requireBootUnits(ctx, env); err != nil {
 		return nil, err
 	}
 	// A final atomic write can be interrupted by the stop itself.
@@ -120,6 +128,9 @@ func imagePreflight(l Layout, force bool) (firstbootConfig, error) {
 	if err := requireNoReenrollment(l); err != nil {
 		return firstbootConfig{}, err
 	}
+	if err := requireFinishedPreview(l); err != nil {
+		return firstbootConfig{}, err
+	}
 	cfg, err := readFirstboot(l)
 	if err != nil {
 		return cfg, err
@@ -170,6 +181,9 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 	defer lk.Release()
 	if err := verifyCurrentTree(ctx, l); err != nil {
 		return nil, errf(ExitFailed, "failed", "%s", err)
+	}
+	if err := requireBootUnits(ctx, env); err != nil {
+		return nil, err
 	}
 	activation := filepath.Join(l.VarDir, "firstboot.pending")
 	pending, err := activationPending(activation)
@@ -224,7 +238,7 @@ func FirstBoot(ctx context.Context, env *Env) (*Result, error) {
 		}
 	}
 	for _, unit := range startOrder {
-		if err := env.services().Start(ctx, unit); err != nil {
+		if err := startUnit(ctx, env.services(), unit); err != nil {
 			return nil, startRefusal(unit, "the node enrolled", err)
 		}
 	}
@@ -260,20 +274,33 @@ func NetbirdUp(ctx context.Context, env *Env) error {
 		return errf(ExitFailed, "failed", "the NetBird settings %s have no management_url", l.netbirdFile())
 	}
 	key := filepath.Join(l.IdentityDir, "setup.key")
-	deadline := time.Now().Add(60 * time.Second)
+	wait, stop := context.WithTimeout(ctx, 60*time.Second)
+	defer stop()
 	for {
-		if st, err := os.Lstat(key); err == nil && st.Mode().IsRegular() {
-			break
+		if ctx.Err() != nil {
+			return errf(ExitFailed, "failed", "the setup key file %s was not written before the wait was stopped", key)
 		}
-		if time.Now().After(deadline) {
+		if wait.Err() != nil {
 			return errf(ExitFailed, "failed", "the setup key file %s was not written within 60 seconds; enrollment writes it", key)
 		}
+		if usageConflict(wait, l) {
+			return errf(ExitFailed, "failed", "%s. %s", wrongUsageOwner, reenrollmentRecovery)
+		}
+		if st, err := os.Lstat(key); err == nil && st.Mode().IsRegular() {
+			if wait.Err() != nil {
+				continue
+			}
+			break
+		}
+		if bootstrapRefused(wait, l) {
+			return errf(ExitFailed, "failed", "the enrolled identity cannot obtain a NetBird setup key. %s", reenrollmentRecovery)
+		}
 		select {
-		case <-ctx.Done():
-			return errf(ExitFailed, "failed", "the setup key file %s was not written before the wait was stopped", key)
+		case <-wait.Done():
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+	stop()
 	client, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	err = env.run(client, "netbird", "up", "--daemon-addr", l.netbirdAddr(),

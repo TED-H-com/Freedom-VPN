@@ -500,6 +500,13 @@ a:hover {
   color: var(--text-primary);
 }
 
+/* Wide tables can scroll on screen. Let compact tables and print still wrap. */
+@media screen {
+  .data-table tr:has(> th:nth-child(5)) > th {
+    word-break: keep-all;
+  }
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

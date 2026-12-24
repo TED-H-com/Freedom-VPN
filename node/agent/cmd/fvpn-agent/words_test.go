@@ -34,6 +34,17 @@ func noRawErrorText(t *testing.T, line string) {
 	}
 }
 
+func TestAT07_RetirementSkipsOnlyAutomaticRun(t *testing.T) {
+	open := func(string) (runEngine, error) { return nil, agent.ErrRetiring }
+	args := []string{"-config", "test-only"}
+	if runWithOpen(args, true, open) != 0 || runWithOpen(args, false, open) == 0 {
+		t.Fatal("retirement must suppress daemon retries but refuse a manual step")
+	}
+	if runWithOpen(args, true, func(string) (runEngine, error) { return nil, fs.ErrPermission }) == 0 {
+		t.Fatal("unrelated startup failure suppressed")
+	}
+}
+
 // An enrollment code that cannot be read is named with its file and what is
 // wrong with it. Nothing is sent to control, the configuration is not even
 // read and the code itself is never printed.

@@ -3,21 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Freedom VPN v1.0.0 — Self-hosted member VPN platform</title>
+    <title>Freedom VPN v1.0.1 — Self-hosted member VPN platform</title>
     <meta
       name="description"
-      content="Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
+      content="Download Freedom VPN v1.0.1 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
     />
     <meta name="theme-color" content="#f8fafc" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Freedom VPN" />
     <meta
       property="og:title"
-      content="Freedom VPN v1.0.0 — Self-hosted member VPN platform"
+      content="Freedom VPN v1.0.1 — Self-hosted member VPN platform"
     />
     <meta
       property="og:description"
-      content="Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
+      content="Download Freedom VPN v1.0.1 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
     />
     <meta
       property="og:url"
@@ -28,11 +28,11 @@
     <meta name="twitter:card" content="summary" />
     <meta
       name="twitter:title"
-      content="Freedom VPN v1.0.0 — Self-hosted member VPN platform"
+      content="Freedom VPN v1.0.1 — Self-hosted member VPN platform"
     />
     <meta
       name="twitter:description"
-      content="Download Freedom VPN v1.0.0 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
+      content="Download Freedom VPN v1.0.1 for self-hosting. Verify the Linux server and NetBird desktop downloads, then review the tests your deployment still needs. No hosted VPN service is provided."
     />
     <link rel="canonical" href="https://ted-h-com.github.io/Freedom-VPN/en/" />
     <link
@@ -79,7 +79,7 @@
         aria-labelledby="hero-title"
       >
         <div class="hero-copy">
-          <p class="eyebrow">First formal release · <span>v1.0.0</span></p>
+          <p class="eyebrow">Self-hosted · <span>v1.0.1</span></p>
           <h1 id="hero-title">Self-hosted VPN<br /><span>for your members</span></h1>
           <p class="hero-intro">
             Run the open-source platform on your Linux hosts. Manage
@@ -88,12 +88,12 @@
           </p>
           <p class="release-note">
             The project publishes the software and this site. There is no
-            hosted Freedom VPN service. You supply the hosts, domain and
+            hosted or paid Freedom VPN service. You supply the hosts, domain and
             provider accounts.
           </p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0"
-              >Download v1.0.0<span aria-hidden="true"> ↗</span></a
+            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1"
+              >Download v1.0.1<span aria-hidden="true"> ↗</span></a
             ><a class="text-link" href="#download"
               >Verify the download<span aria-hidden="true"> ↓</span></a
             >
@@ -173,8 +173,9 @@
           <div class="use">
             <h3>Operators</h3>
             <p>
-              Check the build, settings and connections before starting the
-              central services. See which step failed during node installation.
+              Use <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/first-deployment.md#guided-first-start-test-only">guided activation</a>
+              with <code>activate.py</code> in isolated staging. Resume after interruptions.
+              An administrator still publishes each exit.
             </p>
           </div>
         </div>
@@ -192,9 +193,9 @@
             </h2>
           </div>
           <p>
-            In the #725 test with 32 known devices for one member, a local PostgreSQL 17
+            The v1.0.0 measurement from #725 used 32 known devices for one member. A local PostgreSQL 17
             trace counted 12 calls per poll, down from 136. Fetching the peer
-            inventory now takes one NetBird request instead of five.
+            inventory took one NetBird request instead of five.
           </p>
         </div>
         <div class="feature-grid">
@@ -379,7 +380,7 @@
               separate signed release.
             </p>
             <p>
-              In v1.0.0 the initial member script is 429,530 bytes (132,625 compressed).
+              In v1.0.0 the initial member script was 429,530 bytes (132,625 compressed).
               The <code>AdminRoutes</code> script is 467,992 bytes (110,229 compressed) and loads only after administrator authorization.
             </p>
             <a
@@ -392,15 +393,16 @@
       </section>
       <section class="section container release-grid" id="download" aria-labelledby="download-title">
         <div>
-          <p class="eyebrow">GitHub Releases · Latest</p>
-          <h2 id="download-title">Download v1.0.0</h2>
+          <p class="eyebrow">GitHub Releases</p>
+          <h2 id="download-title">Download v1.0.1</h2>
           <p>
             Pick the Linux server archive or a Windows or macOS ZIP for
             your processor. Download <code>SHA256SUMS</code> from the same
-            release. The superseded preview remains available.
+            release. See the <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/CHANGELOG.md">changes to node startup,
+            PostgreSQL checks, re-enrollment and preview recovery</a>.
           </p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0"
+            <a class="button primary" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1"
               >View all six archives<span aria-hidden="true"> ↗</span></a
             ><a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6"
               >Superseded preview<span aria-hidden="true"> ↗</span></a
@@ -521,7 +523,7 @@
               The device activity integration test checks admin filters.
               The D164 Linux isolation lab recorded 27 passes and 2 blocked
               cases. On v1.0.0, 1,701 portal tests passed across 157 test files.
-              On the hosted runner, 32 of 33 end-to-end scenarios passed, 1 was blocked (<code>member-ipv6</code>) and 0 failed.
+              On the v1.0.0 baseline, 32 of 33 end-to-end scenarios passed, 1 was blocked (<code>member-ipv6</code>) and 0 failed.
               Portal CI runs browser tests. Release dry run checks
               packaging and units. Its manual native checks cover command
               help, CLI versions and UI files.
@@ -536,7 +538,7 @@
               <p>
                 Test Windows, macOS, iOS and Android sign-in, exit traffic,
                 network changes and DNS failover (AT01, AT09, AT21). Member
-                IPv6 and full fault transitions remain open (AT11, AT13).
+                IPv6 remains blocked. Full fault transitions remain open (AT11, AT13).
                 Exit isolation offers no device kill switch or LAN control.
                 If the route drops, ordinary Internet access may resume.
                 Private DNS and DoH can bypass resolver policy. There is no
@@ -555,8 +557,7 @@
             <div class="use">
               <h3>Operator accounts</h3>
               <p>
-                The project deployed no production service and opened no
-                accounts. Validate your identity provider and MFA, payment
+                There is no production deployment. Stripe uses a test fixture only. Validate your identity provider and MFA, payment
                 sandbox (AT03, AT04), commercially licensed DNS threat feed (AT22),
                 domain, TLS, DNS lists and operating settings. Test your
                 providers together before accepting live payments.
@@ -574,25 +575,25 @@
             <div class="use">
               <h3>PostgreSQL files</h3>
               <p>
-                The PostgreSQL file pre-check skips <code>SSL_CERT_FILE</code> when <code>sslrootcert=system</code> and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected. The driver reads the root CA file even with <code>sslmode=disable</code> on TCP connections, so the 1 MiB and regular-file rule applies to it in that mode too.
+                Use regular files of at most 1 MiB for selected PostgreSQL inputs, including password and system CA override files. To suppress password-file lookup, set <code>passfile=''</code> in a keyword DSN or <code>passfile=</code> in a URI query. Protect paths through startup and TLS use. A change that disappears between checks can still evade detection.
               </p>
             </div>
             <div class="use">
               <h3>Re-enrollment</h3>
               <p>
-                Use a token for the same node record with <code>reenroll</code>. With another node’s token, the agent refuses the retained usage store and never writes <code>setup.key</code>. After 60 seconds <code>fvpn-node-netbird-up.service</code> times out waiting for it. <code>reenroll</code> reports the failed unit and both recovery options. Unfinished re-enrollment blocks <code>remove</code>, <code>install</code>, <code>upgrade</code> and <code>image-prepare</code>. Retry <code>reenroll</code> with the original token file path and enrollment address, or run <code>remove --purge</code> to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run <code>install</code>.
+                Before <code>reenroll</code> moves an identity, it verifies that the active agent protects the database. If that check fails, services and the token stay untouched. A confirmed mismatch with retained usage stops activation after the token is spent. Check both records in control. If an older agent blocks a pending move, preserve all files and seek <a href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/node/install-troubleshooting.md#re-enrollment-stopped">operator recovery</a>. Pending requests block normal upgrades.
               </p>
             </div>
             <div class="use">
               <h3>Installer compatibility</h3>
               <p>
-                Keep other workloads from reusing link or namespace names during installation, rollback or removal because a name can change between the final ownership check and marking or deletion. Older installers left dummy links and network namespaces unmarked, so removal can stop after deleting the service units if those objects are still present. Verify uncertain package ownership manually. The installer reads release history only from update journal schemas 1 and 2. When recovering an unfinished installation made by the preview build, rollback may start a unit that was inactive before, because that installer recorded stop requests without recording whether the unit was active. The installer cannot repair a malformed enrollment reply from control.
+                For unmarked preview objects, run <code>fvpn-node-install adopt-preview-network</code> to review them. Only confirm independently verified, idle objects with <code>--confirm-ownership</code> and the returned review ID. Prevent name reuse through removal. Package ownership still needs separate verification. A preview rollback can restart previously inactive units. Only update journal schemas 1 and 2 supply release history. A malformed enrollment reply needs repair at control.
               </p>
             </div>
             <div class="use">
               <h3>Boot recovery</h3>
               <p>
-                At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed. If the service manager refuses the agent’s request to start the updater, member forwarding remains blocked until an independent updater completes recovery.
+                Use the updated installer to put the boot protection in place. NetBird requires a successful baseline and a fresh check of live enforcement before each start. A failed check keeps NetBird down. If recovery cannot start, member forwarding stays blocked until an independent updater completes it.
               </p>
             </div>
             <div class="use">

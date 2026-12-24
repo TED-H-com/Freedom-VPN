@@ -15,10 +15,13 @@ checker = runpy.run_path(str(Path(__file__).with_name("check-bundles.py")))
 REVISION = "0" * 40
 PORTAL = "server/portal/"
 EXAMPLES = "server/examples/"
+HELPER = "server/activate.py"
+SOURCE = Path("deploy/central/activate.py")
 
 
 def server_files():
     files = dict.fromkeys(checker["REQUIRED"], b"TEST ONLY")
+    files[HELPER] = SOURCE.read_bytes()
     files["server/REVISION"] = (REVISION + "\n").encode()
     for name in checker["BINARIES"]:
         files[name] = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00TEST ONLY"
@@ -37,7 +40,7 @@ def server_files():
 def checksums(files):
     return [f"{hashlib.sha256(data).hexdigest()}  {name[7:]}\n"
             for name, data in sorted(files.items())
-            if name.startswith(("server/bin/", "server/systemd/", EXAMPLES, PORTAL))]
+            if name == HELPER or name.startswith(("server/bin/", "server/systemd/", EXAMPLES, PORTAL))]
 
 
 def write_server(archive, files, manifest=None):
@@ -94,6 +97,14 @@ class CentralChecksums(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaisesRegex(ValueError, "differs from source"):
                     self.check()
                 self.files[name] = data
+
+    def test_activation_helper_is_required_and_matches_source_even_if_rehashed(self):
+        del self.files[HELPER]
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            self.check()
+        self.files[HELPER] = SOURCE.read_bytes() + b"\n"
+        with self.assertRaisesRegex(ValueError, "differs from source"):
+            self.check()
 
     def test_reject_credentials_before_comparing_with_source(self):
         for name, data in (("control.json", b'{"oidc_secret":"TEST ONLY"}'),
@@ -158,6 +169,11 @@ esac
         staged = {EXAMPLES + file.name: file.read_bytes() for file in (server / "examples").iterdir()}
         self.assertEqual(set(staged), set(checker["EXAMPLES"]))
         manifest = (server / "central.sha256").read_text().splitlines(keepends=True)
+        self.assertEqual((server / "activate.py").read_bytes(), SOURCE.read_bytes())
+        self.assertIn(checksums({HELPER: SOURCE.read_bytes()})[0], manifest)
+        plan = subprocess.run(["python3", "-I", "activate.py", "dry-run"], cwd=server,
+                              check=True, capture_output=True, text=True)
+        self.assertIn("TEST ONLY", plan.stdout)
         for name, data in staged.items():
             self.assertEqual(data, Path(checker["EXAMPLES"][name]).read_bytes(), name)
             checker["check_example"](name, data)
@@ -173,6 +189,9 @@ esac
     def test_unit_checks_match_docs(self):
         guide = Path("docs/handover/deploy.md").read_text()
         start = Path("packaging/distribution/build.sh").read_text().split('cat >"$server/START.txt" <<EOF\n')[1].split('\nEOF')[0]
+        for action in ("dry-run", "preflight", "status", "apply"):
+            self.assertIn(f"python3 -I activate.py {action}", start)
+        self.assertIn("--confirm-test-only --default-policy-removed", start)
         enable = "systemctl enable --now fvpn-control.service fvpn-worker.service"
         self.assertIn(enable, Path("docs/handover/first-deployment.md").read_text().splitlines())
         self.assertLess(start.index("fvpn-migrate up"), start.index("fvpn-migrate grants"))

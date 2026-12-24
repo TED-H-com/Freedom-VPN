@@ -4,18 +4,19 @@
 
 [專案網站](https://ted-h-com.github.io/Freedom-VPN/) · [Project website](https://ted-h-com.github.io/Freedom-VPN/en/) · [交付導覽](docs/DELIVERY.md)
 
-**[下載 v1.0.0](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)** · [最新版本](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [驗證下載檔](packaging/distribution/VERIFY.md) · [版本紀錄](CHANGELOG.md)
+**[下載 v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)** · [最新版本](https://github.com/TED-H-com/Freedom-VPN/releases/latest) · [驗證下載檔](packaging/distribution/VERIFY.md) · [版本紀錄](CHANGELOG.md)
 
 Freedom VPN 是自架會員制 VPN 的開源平台。您可以在自己的主機上管理訂閱、
 裝置、用量與各地的 Ubuntu 出口節點，透過自架的 NetBird 協調連線。
 
 ## 發行狀態
 
-**v1.0.0 是首個正式版**，GitHub 標示為 Latest。本次上線範圍為 GitHub Release
-及專案網站。**專案沒有提供代管 VPN 服務**，也沒有部署正式環境、申請帳號或註冊網域。
-請自備主機、網域、身分驗證服務與金流帳號。
-六個壓縮檔均未經營運者簽署。已由正式版取代的
-[預覽版](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)仍可下載。
+**v1.0.1** 改善節點開機防護、PostgreSQL 檔案預檢與重新註冊復原。
+預覽版留下的網路物件須經[人工核對](docs/node/install.md#recover-preview-network-objects)才能接管。Linux 伺服器套件新增可接續的
+[首次啟動引導](docs/handover/first-deployment.md#guided-first-start-test-only)，僅供隔離測試。出口仍須由管理員上架。
+
+**專案沒有提供代管或收費 VPN 服務**，也沒有部署正式環境。請自備主機、網域與服務帳號。
+發行狀態及下載檔以 GitHub Releases 為準。[舊版預覽檔](https://github.com/TED-H-com/Freedom-VPN/releases/tag/preview-20261222-5ea308e6)另列於歷史紀錄。
 
 - **會員**可依自己的作業系統查看設定步驟、複製 NetBird 顯示的出口名稱，並查詢每日用量與續訂狀態。
 - **管理員**可分開查詢連線與流量紀錄、依請求 ID 搜尋稽核紀錄，並針對更新失敗的單一節點重試。
@@ -26,7 +27,7 @@ Freedom VPN 是自架會員制 VPN 的開源平台。您可以在自己的主機
 [裝置活動整合測試](internal/members/httpadapter/activity_integration_test.go)檢查後台專用的流量與連線篩選。
 [D164 Linux 隔離實驗](docs/e2e/at/isolation/d164-acceptance.md)記錄 27 項通過、2 項待驗。
 v1.0.0 的入口網站測試共 157 個測試檔，1,701 項測試通過。
-代管執行器上的端對端測試共 33 個情境，32 個通過、1 個受阻（`member-ipv6`）、0 個失敗。
+[v1.0.0 基準版本的端對端測試](https://github.com/TED-H-com/Freedom-VPN/actions/runs/51529448538)共 33 個情境，32 個通過、1 個受阻（`member-ipv6`）、0 個失敗。
 [Portal CI](.github/workflows/portal.yml)以瀏覽器搭配測試服務驗證入口網站。
 [Release dry run](.github/workflows/release.yml)執行 `make release-checks` 及節點發行演練。
 從 `main`、`release/*` 分支或版本標籤手動執行時，會備妥六個未經營運者簽署的發行套件，
@@ -37,7 +38,7 @@ v1.0.0 的入口網站測試共 157 個測試檔，1,701 項測試通過。
 
 ### 營運者仍須實測的項目
 
-- **會員裝置** — Windows、macOS、iOS 與 Android 的登入、選擇出口、流量轉送、切換網路與 DNS 備援仍待真機實測（AT01、AT09、AT21）。會員端 IPv6 處理（AT11），以及當機、重新開機、NetBird 異常與更新期間的完整故障切換情境（AT13）也尚未驗完。
+- **會員裝置** — Windows、macOS、iOS 與 Android 的登入、選擇出口、流量轉送、切換網路與 DNS 備援仍待真機實測（AT01、AT09、AT21）。會員端 IPv6（AT11）仍受阻。當機、重新開機、NetBird 異常與更新期間的完整故障切換情境（AT13）也尚未驗完。
 - **硬體與網路** — 請在 amd64 與 arm64 實體主機上以 Ubuntu 24.04 LTS 測試雙重 NAT、直連、中繼、MTU 與負載下的容量（AT05、AT09、AT23）。交叉編譯與模擬執行無法證明實際吞吐量。時鐘回撥測試（AT29）需要時鐘獨立的虛擬機。
 - **部署環境** — 請驗證自己的身分提供者與多因素驗證、網域與 TLS、金流沙盒（AT03、AT04）、取得授權的 DNS 威脅情資（AT22）、DNS 清單與營運參數。使用自選供應商的正式環境仍待實測。
 
@@ -48,20 +49,20 @@ Freedom VPN 不攔截解密 TLS 流量。限制與驗證步驟詳見[交付導�
 ### 已知限制
 
 - **隧道探測** — 合成探測證明可驗證節點經由獲准端點進行雙向轉送，但正式環境仍缺少與本次挑戰綁定且經過身分驗證的端點回執，無法確認遠端身分及其實際觀測到的公用出口 IP 位址。
-- **PostgreSQL 檔案** — 設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。使用 TCP 連線時，即使設定 `sslmode=disable`，驅動程式仍會讀取根 CA 憑證檔，因此仍須使用不超過 1 MiB 的一般檔案。
-- **重新註冊** — 執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
-- **安裝程式相容性** — 安裝、復原或移除期間，請您避免讓其他工作負載重用網路介面或網路命名空間的名稱，因為最後一次確認擁有權後，在標記或刪除物件前，該名稱仍可能改指其他物件。舊版安裝程式建立的虛擬網路介面（dummy）和網路命名空間沒有擁有權標記，如果這些物件仍存在，移除程序可能在刪除服務單元後停止。若舊版紀錄無法證明套件的擁有權，請先人工核對。安裝程式只能從格式版本為 1 或 2 的更新日誌讀取版本歷程。復原預覽版本未完成的安裝時，由於當時的安裝程式只記錄停止要求，未記錄服務原本的執行狀態，因此可能會啟動原本已停止的服務。若控制端傳回的註冊回應格式錯誤，安裝程式無法修正。
-- **開機復原** — 開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。若服務管理員拒絕代理程式提出的啟動要求，會員流量轉送會持續受封鎖，直到獨立的更新程式完成復原。
+- **PostgreSQL 檔案** — 選用的 PostgreSQL 檔案（含密碼檔與另行指定的系統 CA 檔案）須為不超過 1 MiB 的一般檔案。要停用密碼檔查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。啟動及使用 TLS 時請保護路徑。兩次檢查之間若短暫替換檔案，仍可能無法偵測。
+- **重新註冊** — `reenroll` 移動身分前須確認目前的代理程式能保護資料庫。若無法確認，就不會停止服務或耗用權杖。若確認新身分與保留用量分屬不同節點，啟用會停止，此時權杖已耗用。請在控制端核對兩筆紀錄。請求未完成時無法一般升級。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](docs/node/install-troubleshooting.md#排除安裝問題)。
+- **安裝程式相容性** — 預覽版若留下未標記物件，請先執行 `fvpn-node-install adopt-preview-network`。另行核實擁有權並確認物件閒置後，才可用 `--confirm-ownership` 和傳回的檢視 ID 確認。移除完成前請避免名稱被重用。套件歸屬須另查。預覽版回復時可能啟動原先停用的服務。版本歷程僅支援更新日誌格式 1、2。註冊回應格式錯誤須由控制端修正。
+- **開機復原** — 請用新版安裝程式部署開機防護。每次啟動 NetBird 前，基準服務都須成功，且須再次核對核心的即時防護。檢查失敗時 NetBird 不會啟動。開機檢查程式不受版本回復影響。若開機單元不相容，請參閱[單獨修復開機防護](docs/node/install.md#repair-boot-protection-only)。若無法啟動復原作業，會員轉送會持續封鎖，直到獨立的更新程式完成復原。
 - **撤回出口路由** — 升級後，若無法確認原安裝身分，撤回作業會維持 `partially_succeeded`。請核對出口目前的設定，並查看對應的新作業。撤銷節點時，系統會移除該節點在 NetBird 的路由與對等端，撤銷設定金鑰，並保留該出口的存取政策與群組。對等端刪除後，這些設定不再授予任何存取權，日後重新發布該出口時會沿用。
 
 ## 下載與驗證
 
-請至 [v1.0.0 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)下載對應的壓縮檔與
+請至 [v1.0.1 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)下載對應的壓縮檔與
 `SHA256SUMS`。Linux 套件包含 API、Worker、維運工具、服務單元與入口網站。
 桌面端 ZIP 內附 NetBird 0.82.0 官方安裝程式及 `START.txt`。
 
 中央服務套件的 `examples/` 收錄六份中央設定範例、nginx 網站與標頭設定，以及 pgBackRest 範例。
-請依 `server/START.txt` 完成檢查，再用其中的一行指令啟用兩個服務。
+請依 `server/START.txt` 準備環境。隔離測試可用 `activate.py` 引導首次啟動。
 
 | 系統 | amd64 | arm64 |
 |---|---|---|
@@ -173,6 +174,8 @@ GET /api/v1/admin/devices?connections_only=true&traffic_only=true&limit=50
 
 ### 本機量測
 
+以下保留 v1.0.0 與 #725 的量測結果。v1.0.1 未重新量測。
+
 會員與管理員的裝置清單共用分頁邏輯。後台以同一組篩選條件送出 API 請求並建立快取鍵。
 若會員資格或裝置額度不符，拒絕授權的稽核紀錄會沿用第一次查到的裝置識別資料，
 每次拒絕可省下一次資料庫查詢。
@@ -233,7 +236,12 @@ bash deploy/central/build-dist.sh -arch amd64 -out dist
    依[部署指南 §6](docs/handover/deploy.md#6-central-configuration-files-d-026-d-045)備齊
    `/etc/fvpn/` 下的六個檔案，包含 `nodes.json` 和 `policies.json`。請換掉測試值，並依步驟 10 設定檔案擁有者與權限。
 
-兩個服務都尚未啟動時，請以 root 身分執行下列指令。設定檢查以 `fvpn` 身分執行，
+**隔離測試環境（TEST ONLY）** 可從已驗證的 `server/` 目錄依[啟動引導](docs/handover/first-deployment.md#guided-first-start-test-only)
+執行 `python3 -I activate.py dry-run`、`preflight`。請先自行移除 NetBird 預設政策並核對結果，再確認執行 `apply`。
+中斷後先以 `status` 檢查，修正問題後再接續。請完成步驟 12 的其餘檢查，略過下方手動啟動流程。
+測試節點更新請使用獨立的 TEST ONLY 簽章金鑰。
+
+**手動啟動** 前，請先確認兩個服務都已停止。請以 root 身分執行下列指令。設定檢查以 `fvpn` 身分執行，
 環境變數與各自的[服務單元](deploy/central/systemd)一致。
 
 ```sh
@@ -332,8 +340,8 @@ Ubuntu 24.04 LTS 的 amd64 與 arm64。
 <details>
 <summary>工程交付紀錄</summary>
 
-**最近封存的交付切點** · [follow-up 111](docs/handover/follow-up-111.md)，#714 至 #725，版本 5ea308e6。
-**前次封存的交付切點** · [follow-up 110](docs/handover/follow-up-110.md)，#700 至 #713，版本 52b95b21。
+**最近封存的交付切點** · [follow-up 112](docs/handover/follow-up-112.md)，#726（e2613805）及 v1.0.1 原始碼變更。
+**前次封存的交付切點** · [follow-up 111](docs/handover/follow-up-111.md)，#714 至 #725，版本 5ea308e6。
 
 </details>
 

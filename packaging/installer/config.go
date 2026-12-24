@@ -57,6 +57,7 @@ type InstallRequest struct {
 
 // Result is the machine-readable outcome. Status already_current is exit 0.
 type Result struct {
+	ReviewID       string          `json:"review_id,omitempty"`
 	Status         string          `json:"status"`
 	ReleaseID      string          `json:"release_id,omitempty"`
 	ManifestSHA256 string          `json:"manifest_sha256,omitempty"`
@@ -333,7 +334,7 @@ func renderUpdater(l Layout, p Platform, manifest api.ReleaseManifest, node node
 }
 
 func readNode(l Layout) (nodeInfo, error) {
-	raw, err := os.ReadFile(l.nodeFile())
+	raw, err := readRegular(l.nodeFile())
 	if err != nil {
 		return nodeInfo{}, errf(ExitFailed, "failed", "cannot read the node identity file %s: %s", l.nodeFile(), fileWords(err))
 	}

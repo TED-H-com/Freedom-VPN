@@ -24,7 +24,8 @@ func fakeEnrollmentDB(l Layout, n nodeInfo, request string, commit bool) error {
 		return err
 	}
 	defer db.Close()
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS enrollment(id INTEGER PRIMARY KEY, enrollment_request_id TEXT, node_incarnation_id TEXT, status TEXT);
+	_, err = db.Exec(`PRAGMA user_version=3;
+ CREATE TABLE IF NOT EXISTS enrollment(id INTEGER PRIMARY KEY, enrollment_request_id TEXT, node_incarnation_id TEXT, status TEXT);
  CREATE TABLE IF NOT EXISTS identity(id INTEGER PRIMARY KEY, node_id TEXT, node_incarnation_id TEXT);
  INSERT OR IGNORE INTO enrollment VALUES(1,?,?,'pending')`, request, n.NodeIncarnationID)
 	if err != nil || !commit {

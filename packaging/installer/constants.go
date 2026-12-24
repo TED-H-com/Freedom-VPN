@@ -7,6 +7,7 @@ const NetBirdPin = "0.82.0"
 // Unit names installed from the release archive. The watchdog has no
 // PartOf, BindsTo or Requires on the agent (§17.1, "Agent 卡住或退出").
 const (
+	UnitBaseline  = "fvpn-baseline.service"
 	UnitWatchdog  = "fvpn-watchdog.service"
 	UnitAgent     = "fvpn-agent.service"
 	UnitUpdater   = "fvpn-updater.service"
@@ -19,15 +20,16 @@ const (
 
 // requiredUnits are copied out of the release tree and enabled.
 var requiredUnits = []string{
-	UnitWatchdog, UnitAgent, UnitUpdater, UnitTimer,
+	UnitBaseline, UnitWatchdog, UnitAgent, UnitUpdater, UnitTimer,
 	UnitRecover, UnitNetbird, UnitNetbirdUp, UnitFirstboot,
 }
 
-// startOrder is watchdog, agent, NetBird, then the updater (§6.3).
-// fvpn-updater-recover runs first so an open update journal is reconciled
+// Install protection before recovery takes the node lock. Recovery
+// runs next so an open update journal is reconciled
 // before member services (§13.5). netbird-up waits for the setup key file
 // the agent writes; the key is never placed on a command line (§18.2).
 var startOrder = []string{
+	UnitBaseline,
 	UnitRecover,
 	UnitWatchdog,
 	UnitAgent,
@@ -36,7 +38,7 @@ var startOrder = []string{
 	UnitTimer,
 }
 
-// stopOrder is the reverse, plus the timer's oneshot and first-boot.
+// Keep protection until the agent, NetBird, watchdog and recovery stop.
 var stopOrder = []string{
 	UnitTimer,
 	UnitUpdater,
@@ -45,6 +47,7 @@ var stopOrder = []string{
 	UnitNetbird,
 	UnitWatchdog,
 	UnitRecover,
+	UnitBaseline,
 	UnitFirstboot,
 }
 
@@ -52,6 +55,7 @@ var stopOrder = []string{
 // inactive between timer fires; that is not drift. first-boot is inactive
 // once the node is enrolled.
 var expectActive = []string{
+	UnitBaseline,
 	UnitWatchdog,
 	UnitAgent,
 	UnitNetbird,

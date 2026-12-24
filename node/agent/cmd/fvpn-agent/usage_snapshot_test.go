@@ -17,15 +17,26 @@ import (
 	"github.com/TED-H-com/Freedom-VPN/node/internal/usagestore"
 )
 
-// TestMain sends a re-exec of this test binary (`usage snapshot …` or
-// `status …`) into main. The test harness is the process entry, so that is the
+// TestMain sends a re-exec of this test binary into main for selected
+// read-only commands. The test harness is the process entry, so that is the
 // path that reaches the dispatch switch. A normal `go test` run does not take it.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && (os.Args[1] == "usage" || os.Args[1] == "status") {
+	if len(os.Args) > 1 && (os.Args[1] == "usage" || os.Args[1] == "status" || os.Args[1] == "reenroll-protocol") {
 		main()
 		return
 	}
 	os.Exit(m.Run())
+}
+
+func TestAT07_RetirementProtocol(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "reenroll-protocol")
+	cmd.Dir = t.TempDir()
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "fvpn-reenroll-v1 guard-retiring\n" {
+		t.Fatalf("agent capability without configuration: %q, %v", out, err)
+	}
+	if out, err := exec.CommandContext(t.Context(), os.Args[0], "reenroll-protocol", "extra").Output(); err == nil || len(out) != 0 {
+		t.Fatal("unexpected arguments received a capability reply")
+	}
 }
 
 func TestUsageSnapshotCommand(t *testing.T) {

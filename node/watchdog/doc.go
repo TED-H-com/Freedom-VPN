@@ -4,6 +4,6 @@
 // or an expired policy, installs the fail-closed baseline through node/enforce.
 // It never contacts the control plane and it never rewrites a serving lease.
 // A restart of this process does not restart kernel deadlines: a healthy
-// reading leaves the ruleset untouched. If the agent still holds the node
-// lock, the watchdog applies the baseline anyway. Fail-closed outranks the lock.
+// reading leaves the ruleset untouched. A periodic pass skips a busy
+// lock. The boot oneshot instead fails unless it can confirm protection.
 package watchdog

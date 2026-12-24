@@ -41,6 +41,7 @@ on:
       - 'node/agent/serving.go'
       - 'node/agent/sync.go'
       - 'node/enforce/**'
+      - 'node/internal/agentstore/**'
       - 'node/internal/nodelock/**'
       - 'node/internal/timeanchor/**'
       - 'node/nodelock/**'

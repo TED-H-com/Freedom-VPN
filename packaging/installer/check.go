@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -194,6 +195,9 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 		if !unitsMatch(l, rep.ReleaseID) {
 			rep.Drifts = append(rep.Drifts, "units")
 			rep.unitsProblem = unitsWords(l, rep.ReleaseID)
+			if rep.unitsProblem == "" {
+				rep.unitsProblem = UnitBaseline + " or its verified boot checker is missing, changed or unclaimed"
+			}
 		}
 		target, err := filepath.EvalSymlinks(l.CurrentLink)
 		if err != nil || target != l.releaseDir(rep.ReleaseID) {
@@ -201,11 +205,17 @@ func Check(ctx context.Context, env *Env) (*CheckReport, error) {
 			rep.currentProblem = currentWords(l, rep.ReleaseID, target, err)
 		}
 		for _, unit := range expectActive {
-			state, _ := env.services().Active(ctx, unit)
+			state, err := env.services().Active(ctx, unit)
+			if err != nil {
+				state = "unknown"
+			}
 			rep.Units[unit] = state
-			if state != "active" && state != "activating" {
+			if state != "active" && (state != "activating" || unit == UnitBaseline) {
 				rep.Drifts = append(rep.Drifts, "unit "+unit+" "+state)
 			}
+		}
+		if !baselineEnabled(ctx, env.services()) {
+			rep.Drifts = append(rep.Drifts, "baseline_enablement")
 		}
 		up, queryErr := env.services().Active(ctx, UnitUpdater)
 		if queryErr != nil {
@@ -394,7 +404,7 @@ func (r *CheckReport) Text() string {
 		fmt.Fprintf(&b, "updater: state=%s recovery_required=%t\n", r.Updater.State, r.Updater.RecoveryRequired)
 	}
 	fmt.Fprintf(&b, "lock_held: %t\n", r.Lock.Held)
-	for _, u := range []string{UnitWatchdog, UnitAgent, UnitNetbird, UnitRecover, UnitTimer, UnitNetbirdUp, UnitUpdater} {
+	for _, u := range slices.Concat(expectActive, []string{UnitUpdater}) {
 		if s, ok := r.Units[u]; ok {
 			fmt.Fprintf(&b, "unit %s: %s\n", u, s)
 		}

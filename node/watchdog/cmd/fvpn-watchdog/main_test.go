@@ -46,7 +46,7 @@ func newCmdRig(t *testing.T) *cmdRig {
 	r := &cmdRig{dir: dir, config: filepath.Join(dir, "agent.json"), heartbeat: filepath.Join(dir, "heartbeat"),
 		lock: filepath.Join(dir, "node.lock"), boot: filepath.Join(dir, "boot_id"), bootID: uuid.New(),
 		enf: &testEnforcer{present: true}}
-	r.writeConfig(t, `{"lock_path":"`+r.lock+`","heartbeat_path":"`+r.heartbeat+`","boot_id_file":"`+r.boot+
+	r.writeConfig(t, `{"state_dir":"`+dir+`","lock_path":"`+r.lock+`","heartbeat_path":"`+r.heartbeat+`","boot_id_file":"`+r.boot+
 		`","watchdog_stale_seconds":30,"datapath":{"member_ingress":"fv-fh","uplink":"fv-ih","snat":"192.0.2.37"}}`)
 	if err := os.WriteFile(r.boot, []byte(r.bootID.String()+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func (r *cmdRig) run(cmd string, args ...string) (int, string, string) {
 
 func Test16_3_WatchdogUsageAndStartFailuresInWords(t *testing.T) {
 	r := newCmdRig(t)
-	const usageText = "usage: fvpn-watchdog run|once|check -config path\n       fvpn-watchdog version\n"
+	const usageText = "usage: fvpn-watchdog run|once|check|boot-baseline|verify-enforcement -config path\n       fvpn-watchdog version\n"
 	for _, args := range [][]string{nil, {"-config"}, {"-nope"}, {"-config", r.config, "extra"}} {
 		if code, out, errOut := r.run("check", args...); code != 2 || out != "" || errOut != usageText {
 			t.Fatalf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)

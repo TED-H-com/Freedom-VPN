@@ -491,6 +491,9 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 	env.Command = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		line := filepath.Base(name) + " " + strings.Join(args, " ")
 		*calls = append(*calls, line)
+		if name == l.agentBin() && len(args) == 1 && args[0] == "reenroll-protocol" {
+			return []byte("fvpn-reenroll-v1 guard-retiring\n"), nil
+		}
 		if strings.HasSuffix(name, "fvpn-agent") && len(args) > 0 && args[0] == "enroll" {
 			if err := writeFakeIdentity(l); err != nil {
 				return nil, err
@@ -533,6 +536,10 @@ func baseEnvWithNetwork(t *testing.T, root string, network *removalNetwork) *Env
 				return nil, err
 			}
 			return nil, os.WriteFile(args[4], []byte("TEST ONLY dearmored key"), 0o600)
+		case "fvpn-boot-watchdog", "fvpn-watchdog":
+			if len(args) == 1 && args[0] == "boot-protocol" {
+				return []byte("fvpn-boot-v1 boot-baseline verify-enforcement\n"), nil
+			}
 		case "fvpn-updater":
 			if len(args) > 0 && args[0] == "seed" {
 				return []byte("fvpn-updater: unknown command \"seed\"\n"), exec.Command("sh", "-c", "exit 64").Run()
