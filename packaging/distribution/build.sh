@@ -35,8 +35,8 @@ cp LICENSE "$server/"
 cp -R apps/portal/dist/{index.html,assets,favicon.svg,apple-touch-icon.png,manifest.webmanifest,icon-192.png,icon-512.png,icon-maskable-512.png} "$server/portal/"
 echo "$revision" >"$server/REVISION"
 cat >"$server/START.txt" <<EOF
-Freedom VPN v1.0.0 • Linux central server / Linux 中央服務
-https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0
+Freedom VPN v1.0.1 • Linux central server / Linux 中央服務
+https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/packaging/distribution/VERIFY.md
 https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/handover/first-deployment.md
 
