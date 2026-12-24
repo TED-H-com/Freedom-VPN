@@ -50,6 +50,7 @@ func (SystemEnforcer) BaselinePresent(ctx context.Context) (bool, error) {
 // Config is the watchdog's view of agent.json. Unknown fields are ignored so
 // the agent and the watchdog can share one file.
 type Config struct {
+	StateDir                string         `json:"state_dir"`
 	LockPath                string         `json:"lock_path"`
 	HeartbeatPath           string         `json:"heartbeat_path"`
 	WatchdogStaleSeconds    int            `json:"watchdog_stale_seconds"`
@@ -203,6 +204,23 @@ func (w *Watch) Pass(ctx context.Context) (Pass, error) {
 }
 
 func (w *Watch) baselineDecision(ctx context.Context) (string, Beat, time.Duration) {
+	reason, beat, mono := w.heartbeatDecision()
+	if reason != "" {
+		return reason, beat, mono
+	}
+	readCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	ok, err := w.Enforce.BaselinePresent(readCtx)
+	if err != nil {
+		return CauseBaselineUnreadable, beat, mono
+	}
+	if !ok {
+		return CauseBaselineMissing, beat, mono
+	}
+	return "", beat, mono
+}
+
+func (w *Watch) heartbeatDecision() (string, Beat, time.Duration) {
 	// Read the atomically replaced heartbeat BEFORE sampling now. Otherwise
 	// a heartbeat written between the two reads looks like a clock rollback.
 	beat, readErr := ReadHeartbeat(w.Config.HeartbeatPath)
@@ -236,15 +254,6 @@ func (w *Watch) baselineDecision(ctx context.Context) (string, Beat, time.Durati
 	}
 	if beat.Serving && beat.PolicyExpires <= 0 {
 		return CauseServingWithoutDeadline, beat, mono
-	}
-	readCtx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	ok, err := w.Enforce.BaselinePresent(readCtx)
-	if err != nil {
-		return CauseBaselineUnreadable, beat, mono
-	}
-	if !ok {
-		return CauseBaselineMissing, beat, mono
 	}
 	return "", beat, mono
 }

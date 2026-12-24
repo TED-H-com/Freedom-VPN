@@ -244,7 +244,7 @@ func ReenrollAt(ctx context.Context, env *Env, tokenFile, enrollURL string) (res
 	}
 	_ = lk.Release()
 	for _, unit := range startOrder {
-		if err := env.services().Start(ctx, unit); err != nil {
+		if err := startUnit(ctx, env.services(), unit); err != nil {
 			return nil, startRefusal(unit, "the node enrolled with its new identity", err)
 		}
 	}

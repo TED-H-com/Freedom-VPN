@@ -1,0 +1,26 @@
+[Unit]
+Description=Verify Freedom VPN forwarding protection before NetBird
+# Recovery can hold the node lock through agent startup and health checks.
+# Install the drop rules first, without waiting for the network (§8.2, §13.5).
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Before=fvpn-updater-recover.service fvpn-watchdog.service fvpn-agent.service
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=15s
+ExecStart=/opt/vpn-node/current/fvpn-watchdog boot-baseline -config /etc/vpn-node/agent.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+ReadWritePaths=/var/lib/vpn-node
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+
+[Install]
+WantedBy=multi-user.target

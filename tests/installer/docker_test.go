@@ -644,9 +644,11 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatal("remove left the forwarding drop-in")
 	}
 	assertMarkerRemoved(t, name)
+	mustExec(t, name, "test", "!", "-e", "/etc/systemd/system/fvpn-baseline.service")
 	assertForeign(t, name, defRoute, resolv)
 	analyze, analyzeCode := dexec(t, name, "systemd-analyze", "verify",
 		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-agent.service",
+		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-baseline.service",
 		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-watchdog.service",
 		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater.service",
 		"/opt/vpn-node/releases/"+rel1.ReleaseID+"/lib/systemd/fvpn-updater.timer",
@@ -674,6 +676,7 @@ func TestRemovePurge(t *testing.T) {
 		t.Fatalf("purge %d\n%s", rmCode, installerDiagnostic(rmOut))
 	}
 	assertMarkerRemoved(t, name)
+	mustExec(t, name, "test", "!", "-e", "/etc/systemd/system/fvpn-baseline.service")
 	for _, p := range []string{"/var/lib/vpn-node/identity", "/var/lib/vpn-node/state/usage.db", "/var/lib/vpn-node/update-journal", "/opt/vpn-node"} {
 		if _, code := dexec(t, name, "test", "-e", p); code == 0 {
 			t.Fatalf("purge left %s", p)
@@ -707,6 +710,11 @@ func TestImagePrepareTwoBoots(t *testing.T) {
 	if pcode != 0 || !strings.Contains(prep, `"status": "prepared"`) {
 		t.Fatalf("image-prepare %d\n%s", pcode, installerDiagnostic(prep))
 	}
+	mustExec(t, src, "test", "-s", "/etc/systemd/system/fvpn-baseline.service")
+	mustExec(t, src, "sh", "-ec", `
+test "$(systemctl is-enabled fvpn-baseline.service)" = disabled
+test "$(systemctl show -p ActiveState --value fvpn-baseline.service)" = inactive
+`)
 	for _, p := range []string{
 		"/var/lib/vpn-node/identity/key.pem",
 		"/var/lib/vpn-node/identity/node.json",
@@ -790,6 +798,8 @@ func bootClone(t *testing.T, name string) bootID {
 		t.Fatalf("firstboot %d\n%s", fbCode, fb)
 	}
 	mustCheck(t, name, 0)
+	mustExec(t, name, "systemctl", "is-enabled", "--quiet", "fvpn-baseline.service")
+	mustExec(t, name, "systemctl", "is-active", "--quiet", "fvpn-baseline.service")
 	mustExec(t, name, "test", "!", "-e", "/var/lib/vpn-node/firstboot.token")
 	return bootID{
 		seed:    seededStatus(t, name, rel1.ReleaseID),

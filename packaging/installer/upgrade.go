@@ -102,6 +102,9 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 	if err := fsutil.WriteFileAtomic(manifest, verified.Raw, 0o600); err != nil {
 		return nil, notStaged("write the release manifest", manifest, err)
 	}
+	if err := upgradeBootUnits(ctx, env, id); err != nil {
+		return nil, err
+	}
 	requestID := uuid.NewString()
 	cmd := l.updaterBin() + " run -config " + l.updaterConfig()
 	pending := pendingRelease{
@@ -137,12 +140,43 @@ func Upgrade(ctx context.Context, env *Env, manifestPath, artifactPath, trustPat
 		}, errf(ExitFailed, "updater_failed", "release %s is staged, but starting %s failed: %s; fvpn-updater status says what the updater did with the release",
 			id, UnitUpdater, unitWords(err))
 	}
+	// The updater may leave the old release active. Only start the new
+	// command once the verified release is current and the lock is free.
+	if current, err := filepath.EvalSymlinks(l.CurrentLink); err == nil && current == dest && !baselineActive(ctx, env.services()) {
+		if err := startUnit(ctx, env.services(), UnitBaseline); err != nil {
+			return nil, errf(ExitFailed, "failed", "release %s was staged but starting %s failed: %s", id, UnitBaseline, unitWords(err))
+		}
+	}
 	return &Result{
 		Status: statusStaged, ReleaseID: id, ManifestSHA256: verified.SHA,
 		ManifestPath: manifest, RequestID: requestID,
 		UpdaterCommand: cmd,
 		Message:        "staged; updater run completed; inspect fvpn-updater status for the apply result",
 	}, nil
+}
+
+// The updater switches current and restarts the agent and watchdog. It
+// leaves systemd files in place. Install the verified dependency pair
+// before handoff, without restarting NetBird or running staged programs.
+// The units always use current, so an older watchdog lacking the checks
+// fails closed if a boot or daemon restart interrupts the upgrade.
+func upgradeBootUnits(ctx context.Context, env *Env, id string) error {
+	l := env.layout()
+	names := []string{UnitBaseline, UnitNetbird}
+	if unitSetMatches(l, id, names) {
+		enabled, err := env.services().Enabled(ctx, UnitBaseline)
+		if err != nil || enabled {
+			return err
+		}
+	}
+	j, err := openJournal(env)
+	if err != nil {
+		return stepRefusal(err, "cannot start the install journal in %s", l.InstallDir)
+	}
+	if err := installUnitSet(ctx, j, id, names, []string{UnitBaseline}); err != nil {
+		return installFailure(err, j.Rollback(ctx), l, false)
+	}
+	return j.Finish()
 }
 
 // upgradeCurrent runs under the shared lock, before any staging or marker

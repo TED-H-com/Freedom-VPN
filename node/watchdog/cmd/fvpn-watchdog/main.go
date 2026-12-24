@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/node/enforce"
 	"github.com/TED-H-com/Freedom-VPN/node/watchdog"
 	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 )
@@ -22,11 +23,12 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
-	case "run", "once", "check":
+	case "run", "once", "check", "boot-baseline", "verify-enforcement":
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := command(ctx, os.Args[1], os.Args[2:], os.Stdout, os.Stderr, deps{
-			enforce: watchdog.SystemEnforcer{},
-			log:     slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+			enforce:  watchdog.SystemEnforcer{},
+			executor: enforce.System{},
+			log:      slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		})
 		stop()
 		os.Exit(code)
@@ -39,20 +41,21 @@ func main() {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: fvpn-watchdog run|once|check -config path")
+	fmt.Fprintln(w, "usage: fvpn-watchdog run|once|check|boot-baseline|verify-enforcement -config path")
 	fmt.Fprintln(w, "       fvpn-watchdog version")
 }
 
 // deps are what a command reaches outside the process. mono is nil for the
 // real monotonic clock.
 type deps struct {
-	enforce watchdog.Enforcer
-	mono    func() (time.Duration, error)
-	log     *slog.Logger
+	enforce  watchdog.Enforcer
+	executor enforce.Executor
+	mono     func() (time.Duration, error)
+	log      *slog.Logger
 }
 
-// command runs run, once or check. run and once take the node lock and may
-// install the fail-closed baseline; check takes no lock and writes nothing.
+// Only the two systemd commands require live enforcement for success.
+// once can skip a busy lock and check reports even an unhealthy decision.
 // Exit 0 means the command did its job, 1 that it could not, 2 a usage error.
 func command(ctx context.Context, cmd string, args []string, stdout, stderr io.Writer, d deps) int {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -79,6 +82,18 @@ func command(ctx context.Context, cmd string, args []string, stdout, stderr io.W
 	}
 	w := &watchdog.Watch{Config: cfg, Enforce: d.enforce, BootID: boot, Log: d.log, NowMono: d.mono}
 	switch cmd {
+	case "boot-baseline", "verify-enforcement":
+		if cmd == "boot-baseline" {
+			err = w.BootBaseline(ctx, d.executor)
+		} else {
+			err = w.VerifyEnforcement(ctx, d.executor)
+		}
+		if err != nil {
+			// Command output and local database errors can contain private data.
+			fmt.Fprintln(stderr, "fvpn-watchdog: cannot confirm kernel forwarding protection. NetBird must stay stopped.", stepWords(cfg, err))
+			return 1
+		}
+		return 0
 	case "check":
 		p, err := w.Check(ctx)
 		if err != nil {
