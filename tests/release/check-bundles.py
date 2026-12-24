@@ -34,7 +34,8 @@ PORTAL = "server/portal"
 PNG = {"/apple-touch-icon.png": 180, "/icon-192.png": 192,
        "/icon-512.png": 512, "/icon-maskable-512.png": 512}
 INSTALL_FILES = {PORTAL + path for path in {*PNG, "/favicon.svg", "/manifest.webmanifest", "/index.html"}}
-CHECKED = BINARIES | UNITS | EXAMPLES.keys() | INSTALL_FILES
+HELPER = "server/activate.py"
+CHECKED = BINARIES | UNITS | EXAMPLES.keys() | INSTALL_FILES | {HELPER}
 REQUIRED = CHECKED | {"server/LICENSE", "server/NOTICES.txt", "server/REVISION",
                       "server/START.txt", "server/central.sha256"}
 ASSETS = Path("packaging/distribution")
@@ -142,7 +143,12 @@ def check_server(path, revision, arch):
                     raise ValueError("unexpected test worker in portal assets")
             if name in CHECKED or name.startswith(PORTAL + "/assets/"):
                 with archive.extractfile(member) as content:
-                    if name in EXAMPLES or name in INSTALL_FILES:
+                    if name == HELPER:
+                        source = Path("deploy/central/activate.py").read_bytes()
+                        if member.size != len(source) or content.read() != source:
+                            raise ValueError("activation helper differs from source")
+                        digest = hashlib.sha256(source)
+                    elif name in EXAMPLES or name in INSTALL_FILES:
                         if member.size > 1 << 20:
                             raise ValueError("oversize example or portal file")
                         data = content.read()

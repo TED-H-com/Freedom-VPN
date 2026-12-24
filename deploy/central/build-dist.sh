@@ -20,7 +20,7 @@ units and a central.sha256 checksum list.
 Options:
   -arch amd64|arm64  central host architecture (default: amd64)
   -out DIR           folder to write, created if missing (default: dist)
-  -server            stage bin/, systemd/, examples/, vault tools and Go notices for the server archive
+  -server            stage bin/, systemd/, examples/, activate.py, vault tools and Go notices for the server archive
   -h, -help          show this help and exit
 EOF
 }
@@ -123,6 +123,8 @@ for unit in deploy/central/systemd/*.service deploy/central/systemd/*.timer; do
 done
 
 if "$server"; then
+	cp deploy/central/activate.py "$out/activate.py"
+	names+=(activate.py)
 	mkdir -p "$out/examples"
 	stage_example() {
 		cp "$1" "$out/examples/$2"
