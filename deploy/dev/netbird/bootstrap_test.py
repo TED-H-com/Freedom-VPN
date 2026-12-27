@@ -12,6 +12,28 @@ with patch('labstate.lab_state', return_value=None):
 
 
 class BootstrapStateTests(unittest.TestCase):
+    def test_gateway_reset_during_instance_poll(self):
+        # Real TCP accept + early close, not a preconstructed URLError.
+        import socket
+        import threading
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            listener.settimeout(5)
+
+            def close_early():
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(5)
+                    conn.recv(4096)
+
+            worker = threading.Thread(target=close_early)
+            worker.start()
+            with patch.object(bootstrap, 'API', 'http://127.0.0.1:%d/api' % listener.getsockname()[1]):
+                with self.assertRaisesRegex(RuntimeError, '^NetBird unavailable$'):
+                    bootstrap.call('GET', '/instance')
+            worker.join()
+
     def test_private_replacement_ignores_stale_temporary_link(self):
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory)
