@@ -39,6 +39,10 @@ def log_rows(read):
     if read.get('status') != 'available':
         errors.append('log '+read.get('status', 'unavailable'))
     for number, line in enumerate(read.get('text', '').splitlines(), 1):
+        # fvpn-agent prints this one notice before structured logging starts.
+        # It is never a report. Keep original line numbers for the audit.
+        if number == 1 and line == 'TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.':
+            continue
         if not line.strip():
             continue
         try:

@@ -63,6 +63,31 @@ class CloneEvidence(unittest.TestCase):
         self.assertEqual(r['status'],'pass',r)
         self.assertTrue(all(v['status']=='established' for v in r['criteria'].values()))
 
+    def test_agent_startup_notice_is_not_transport_evidence(self):
+        notice = 'TEST ONLY. test_mode requires isolated state_dir, identity_dir, journal_dir and test_timing_path.\n'
+        for case in ('exact', 'changed', 'repeated', 'later', 'notice alone'):
+            with self.subTest(case=case):
+                m, d, s = fixture()
+                for row in d['clone-runtime.json']['snapshots']:
+                    log = row['snapshot']['logs']['agent']
+                    original = log['text']
+                    log['text'] = {
+                        'exact': notice + original,
+                        'changed': notice.replace('requires', 'bypasses') + original,
+                        'repeated': notice + notice + original,
+                        'later': original + notice,
+                        'notice alone': notice,
+                    }[case]
+                result = evaluate(m, d, s)
+                transport = result['criteria']['corrected_transport']
+                if case == 'exact':
+                    self.assertEqual(result['status'], 'pass')
+                    self.assertEqual(transport['evidence'][0]['accepted_submissions'][0]['line'], 3)
+                else:
+                    self.assertEqual(transport['status'], 'not established')
+                    if case != 'notice alone':
+                        self.assertTrue(log_rows(log)[1])
+
     def test_clone_not_created_and_early_exit(self):
         for case in ('absent','exit'):
             m,d,s=fixture()

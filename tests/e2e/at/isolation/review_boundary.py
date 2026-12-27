@@ -117,9 +117,10 @@ def validate_plan(plan):
                     for j, send in enumerate(candidate['excluded_by_original_sends']):
                         fields(send, dict(scheduled_mono_ns=decimal, phase=lambda v: isinstance(v, str)), path+'.excluded_by_original_sends['+str(j)+']', errors)
     if plan.get('qualified') is False:
-        # Keep the pre-existing check and wording; the explicit reason explains
-        # calibrated-but-empty plans without treating calibration as enough.
-        errors.append('same-run latency calibration unavailable')
+        # boundaryplan.Plan can also reject a calibrated schedule when
+        # every added send collides with one of the original cadences.
+        if len(samples) < 20:
+            errors.append('same-run latency calibration unavailable')
         reason = plan.get('unqualified_reason')
         errors.append('unqualified plan: '+(reason if isinstance(reason, str) and reason else 'qualified is false'))
     return plan, samples, added if isinstance(added, list) and all(decimal(v) for v in added) else [], errors
