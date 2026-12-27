@@ -1,0 +1,10 @@
+{
+  "role": "exit",
+  "relay_addr": "192.0.2.10:9853",
+  "peer_name": "relay.example.com",
+  "admin_addr": "127.0.0.1:954",
+  "dns_addr": "127.0.0.1:953",
+  "ca_file": "/etc/fvpn-dns-relay/ca.pem",
+  "cert_file": "/etc/fvpn-dns-relay/cert.pem",
+  "key_file": "/etc/fvpn-dns-relay/key.pem"
+}
