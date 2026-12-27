@@ -4,6 +4,9 @@ package dnsrelay
 
 import (
 	"bytes"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -75,4 +78,57 @@ func TestDNSRelayCLI(t *testing.T) {
 	start(p.central, p.central["relay_addr"])
 	p.hits.Store(0)
 	p.verify(t)
+	checkRelayUploads(t, &p, &c)
+}
+
+func checkRelayUploads(t *testing.T, p *pair, c *http.Client) {
+	t.Helper()
+	before := p.hits.Load()
+	addr := p.exit["admin_addr"]
+	// An interrupted upload must never reach the DNS policy backend.
+	broken, err := net.DialTimeout("tcp4", addr, time.Second)
+	must(t, err)
+	auth, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr, nil)
+	must(t, err)
+	auth.SetBasicAuth("test", "only")
+	_, err = fmt.Fprintf(broken, "POST /control/filtering/set_rules HTTP/1.1\r\nHost: %s\r\nAuthorization: %s\r\nContent-Type: application/json\r\nContent-Length: 5000\r\n\r\n{", addr, auth.Header.Get("Authorization"))
+	must(t, err)
+	must(t, broken.Close())
+	post := func(body []byte, want int) error {
+		req, err := http.NewRequestWithContext(t.Context(), "POST", "http://"+addr+"/control/filtering/set_rules", bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.SetBasicAuth("test", "only")
+		req.Header.Set("Content-Type", "application/json")
+		r, err := c.Do(req)
+		if err != nil {
+			return err
+		}
+		defer r.Body.Close()
+		got, err := io.ReadAll(r.Body)
+		if err != nil {
+			return err
+		}
+		if r.StatusCode != want || (want == http.StatusOK && !bytes.Equal(got, body)) {
+			return fmt.Errorf("status=%d bytes=%d wantStatus=%d input=%d", r.StatusCode, len(got), want, len(body))
+		}
+		return nil
+	}
+	must(t, post(bytes.Repeat([]byte(" "), adminLimit+1), http.StatusRequestEntityTooLarge))
+	must(t, post(append(bytes.Repeat([]byte(" "), adminLimit-2), '{', '}'), http.StatusOK))
+	const count = 24
+	results := make(chan error, count)
+	for i := range count {
+		go func() {
+			body := append(bytes.Repeat([]byte(" "), 128<<10), fmt.Sprintf(`{"id":%d}`, i)...)
+			results <- post(body, http.StatusOK)
+		}()
+	}
+	for range count {
+		must(t, <-results)
+	}
+	if p.hits.Load() != before+1+count {
+		t.Errorf("unexpected number of upstream requests: %d", p.hits.Load())
+	}
 }
