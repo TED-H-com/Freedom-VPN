@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/TED-H-com/Freedom-VPN/node/updater/fsutil"
 )
@@ -31,10 +30,11 @@ type Journal struct {
 }
 
 type journalFile struct {
-	Phase   string   `json:"phase"`
-	Commit  int      `json:"commit"`
-	Undone  bool     `json:"undone"`
-	Records []Record `json:"records"`
+	BootRepair bool     `json:"boot_repair,omitempty"`
+	Phase      string   `json:"phase"`
+	Commit     int      `json:"commit"`
+	Undone     bool     `json:"undone"`
+	Records    []Record `json:"records"`
 }
 
 // Record is one intended host change and the previous value.
@@ -51,6 +51,8 @@ type Record struct {
 	Confirmed                bool   `json:"confirmed,omitempty"`
 	Undone                   bool   `json:"undone,omitempty"`
 	Note                     string `json:"note,omitempty"`
+	// Rollback can run after the prior ownership record has been restored.
+	PreviewCreation *previewCreation `json:"preview_creation,omitempty"`
 }
 
 func (j *Journal) flush() error {
@@ -134,7 +136,21 @@ func rotateJournal(env *Env, path string) error {
 }
 
 func openJournal(env *Env) (*Journal, error) {
+	return openOperationJournal(env, false)
+}
+
+func openOperationJournal(env *Env, repair bool) (*Journal, error) {
 	l := env.layout()
+	if repair {
+		// Refuse a replaced daemon before rotating the existing journal.
+		c, err := readBootClaim(l)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.checkRepairDaemon(l); err != nil {
+			return nil, err
+		}
+	}
 	if err := os.MkdirAll(l.InstallDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -152,7 +168,7 @@ func openJournal(env *Env) (*Journal, error) {
 	if err := os.Chmod(l.blobDir(), 0o700); err != nil {
 		return nil, err
 	}
-	j := &Journal{env: env, path: l.journalFile(), file: journalFile{Phase: "open"}}
+	j := &Journal{env: env, path: l.journalFile(), file: journalFile{Phase: "open", BootRepair: repair}}
 	if err := j.flush(); err != nil {
 		return nil, err
 	}
@@ -248,6 +264,12 @@ func (j *Journal) Rollback(ctx context.Context) error {
 			if first == nil {
 				first = err
 			}
+			l := j.env.layout()
+			if r.Data == UnitBaseline || l.bootFile(r.Path) {
+				// Keep the boot dependency and its evidence together until retry.
+				blocked = append(blocked, l.bootHelper(), l.bootOwnership(), l.baselineUnit(), filepath.Join(l.SystemdDir, UnitNetbird))
+				reloadBlocked = true
+			}
 			switch r.Action {
 			case "start":
 				servicesBlocked = true
@@ -316,6 +338,11 @@ func (j *Journal) rollbackRecord(ctx context.Context, rec *Record) error {
 }
 
 func (j *Journal) undo(ctx context.Context, rec Record) error {
+	if rec.Data == UnitBaseline && (rec.Action == "enable" || rec.Action == "start" || rec.Action == "stop") {
+		if err := checkBootOwner(ctx, j.env); err != nil {
+			return err
+		}
+	}
 	switch rec.Action {
 	case "mkdir":
 		if rec.Prev != "absent" || rec.Sticky {
@@ -341,6 +368,16 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 		}
 		return nil
 	case "write":
+		if l := j.env.layout(); rec.Path == l.baselineUnit() || rec.Data != "" && l.bootFile(rec.Path) {
+			// An interrupted write may still have its original bytes. Never
+			// delete a replacement, including on retry of an older journal.
+			if _, err := os.Lstat(rec.Path); !os.IsNotExist(err) && !trustedBootFile(rec.Path, rec.Data) {
+				if old, err := readRegular(rec.Backup); err == nil && trustedBootFile(rec.Path, bootDigest(old)) {
+					return nil
+				}
+				return bootConflict(rec.Path)
+			}
+		}
 		if l := j.env.layout(); rec.Path == l.sysctlFile() {
 			present, matches, err := forwardingDropIn(l)
 			if err != nil {
@@ -397,7 +434,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			}
 			return errf(ExitFailed, "failed", "creation of %s %s was not confirmed. Check its owner and move it aside before retrying install", rec.Action, rec.Data)
 		}
-		return removeIPObject(ctx, j.env, rec.Action, rec.Data)
+		return removeIPObject(ctx, j.env, rec.Action, rec.Data, rec.PreviewCreation)
 	case "enable":
 		if !slices.Contains(requiredUnits, rec.Data) {
 			return errf(ExitFailed, "failed", "unknown enabled unit. Restore the install journal before retrying")
@@ -460,7 +497,7 @@ func (j *Journal) undo(ctx context.Context, rec Record) error {
 			}
 			j.beforeRestart = nil
 		}
-		if err := j.env.services().Start(ctx, rec.Data); err != nil {
+		if err := startUnit(ctx, j.env.services(), rec.Data); err != nil {
 			return errf(ExitFailed, "failed", "cannot restart %s: %s", rec.Data, unitWords(err))
 		}
 		return nil
@@ -569,10 +606,18 @@ func (j *Journal) MkdirAll(path string, mode os.FileMode) error {
 
 // WriteFile records the previous bytes, then replaces the file.
 func (j *Journal) WriteFile(path string, data []byte, mode os.FileMode) error {
-	return j.replaceFile(path, mode, func() error { return fsutil.WriteFileAtomic(path, data, mode) })
+	var digest string
+	if j.env.layout().bootFile(path) {
+		digest = bootDigest(data)
+	}
+	return j.replaceFileWithDigest(path, mode, digest, func() error { return fsutil.WriteFileAtomic(path, data, mode) })
 }
 
 func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error) error {
+	return j.replaceFileWithDigest(path, mode, "", write)
+}
+
+func (j *Journal) replaceFileWithDigest(path string, mode os.FileMode, digest string, write func() error) error {
 	prev := "absent"
 	prevMode := ""
 	backup := ""
@@ -593,7 +638,7 @@ func (j *Journal) replaceFile(path string, mode os.FileMode, write func() error)
 		return readRefusal(err, "cannot look at %s", path)
 	}
 	if err := j.record(Record{
-		Action: "write", Path: path, Prev: prev, PrevMode: prevMode,
+		Action: "write", Path: path, Prev: prev, PrevMode: prevMode, Data: digest,
 		Mode: fmt.Sprintf("%04o", mode.Perm()), Backup: backup,
 	}); err != nil {
 		return err
@@ -632,31 +677,51 @@ func (j *Journal) Note(action, path, data, note string) error {
 	return j.record(Record{Action: action, Path: path, Data: data, Note: note, Prev: "absent"})
 }
 
+// Persist a backup before recording it. On restore, a short write must
+// leave the complete live version recognizable by the next rollback.
 func copyFile(src, dst string, mode os.FileMode) error {
 	in, err := openRegular(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+	dir := filepath.Dir(dst)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if st, err := os.Lstat(dst); err == nil && !st.Mode().IsRegular() {
 		return os.ErrInvalid
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, mode)
+	out, err := os.CreateTemp(dir, ".journal-copy-*")
 	if err != nil {
 		return err
 	}
-	_, copyErr := io.Copy(out, in)
-	closeErr := out.Close()
-	if copyErr != nil {
-		return copyErr
+	published := false
+	defer func() {
+		if !published {
+			_ = out.Close()
+			_ = os.Remove(out.Name())
+		}
+	}()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
 	}
-	if closeErr != nil {
-		return closeErr
+	if err := out.Chmod(mode); err != nil {
+		return err
 	}
-	return os.Chmod(dst, mode)
+	if err := out.Sync(); err != nil {
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(out.Name(), dst); err != nil {
+		return err
+	}
+	published = true
+	return fsutil.SyncDir(dir)
 }
 
 func parseMode(s string) (os.FileMode, error) {

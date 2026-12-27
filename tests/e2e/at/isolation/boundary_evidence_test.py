@@ -186,6 +186,15 @@ class F2401Review(unittest.TestCase):
         self.assertFalse(result['schedule_qualified'])
         self.assertIn('unqualified plan: '+plan['unqualified_reason'], result['errors'])
         self.assertTrue(result['unchanged_evaluator_passed'])
+        self.assertEqual(result['status'], 'fail')
+        self.assertGreaterEqual(result['calibration_count'], 20)
+        self.assertNotIn('same-run latency calibration unavailable', result['errors'])
+        short = dict(plan, samples=plan['samples'][:19],
+                     unqualified_reason='same-run latency calibration unavailable: fewer than 20 samples')
+        (root/'boundary-schedule.json').write_text(json.dumps(short))
+        result = review(root)
+        self.assertFalse(result['schedule_qualified'])
+        self.assertIn('same-run latency calibration unavailable', result['errors'])
         for key in ('unqualified_reason', 'discounted_samples', 'spacing_unrounded_ns', 'cadence_gaps_ns', 'cadence_gap_rule', 'candidates'):
             for missing in (True, False):
                 wrong = copy.deepcopy(plan)

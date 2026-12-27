@@ -446,6 +446,26 @@ export function AdminNodeDetailPage(): React.ReactElement {
   const summaryKey = `node.summary.${phraseCode}` as TranslationKey;
   const isRevokedOrRetired =
     node.lifecycle_state === 'revoked' || node.lifecycle_state === 'retired';
+  // This is the latest observation, not a prediction of the worker's
+  // post-publication checks. An unpublished exit can lack probe evidence.
+  const publicationAdvice: TranslationKey[] = [];
+  if (node.lifecycle_state !== 'registered' || node.provisioning_state !== 'ready')
+    publicationAdvice.push('admin.beforePublish.setup');
+  if (node.control_status !== 'online')
+    publicationAdvice.push('admin.beforePublish.connection');
+  if (node.safety_status !== 'passed')
+    publicationAdvice.push('admin.beforePublish.isolation');
+  if (node.data_health !== 'healthy') publicationAdvice.push('admin.beforePublish.probe');
+  if (node.config_generation.applied !== node.config_generation.desired)
+    publicationAdvice.push('admin.beforePublish.config');
+  if (
+    node.dns_policy_evidence?.outcome !== 'applied' ||
+    node.checks.some((check) => check.name === 'dns_policy' && check.status !== 'passed')
+  )
+    publicationAdvice.push('admin.beforePublish.dns');
+  if (node.identity_conflict?.mapping_frozen)
+    publicationAdvice.push('admin.beforePublish.identity');
+
   // Every error the node page has for the node, newest first: control can add
   // its own, such as the node not being serviceable, after the node's.
   const recentErrors = errorsNewestFirst<NodeError>(node.recent_errors);
@@ -1188,6 +1208,35 @@ export function AdminNodeDetailPage(): React.ReactElement {
       {/* Publication vs Revoke Machine Identity actions (§5.2, §18.3, D-057) */}
       <section className="card">
         <h2>{t('admin.nodeDetail.pubActions.title')}</h2>
+
+        {!isRevokedOrRetired && (
+          <div data-testid="publication-preflight">
+            <h3>{t('admin.beforePublish.title')}</h3>
+            <div role="status">
+              {publicationAdvice.length > 0 && (
+                <ul>
+                  {publicationAdvice.map((key) => (
+                    <li key={key}>{t(key)}</li>
+                  ))}
+                </ul>
+              )}
+              <p>{t('admin.beforePublish.verify')}</p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="refresh-publication-checks"
+              disabled={nodeQuery.isFetching || savingSettings}
+              onClick={() => void nodeQuery.refetch()}
+            >
+              {t(
+                nodeQuery.isFetching
+                  ? 'admin.beforePublish.loading'
+                  : 'admin.beforePublish.refresh',
+              )}
+            </button>
+          </div>
+        )}
 
         <div
           style={{

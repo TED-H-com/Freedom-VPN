@@ -1,0 +1,32 @@
+[Unit]
+Description=Freedom VPN DNS policy relay
+Wants=network-online.target
+After=network-online.target
+Before=fvpn-agent.service
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=exec
+User=fvpn-dns-relay
+Group=fvpn-dns-relay
+ExecStartPre=/usr/local/bin/fvpn-dns-relay -check-config -config /etc/fvpn-dns-relay/relay.json
+ExecStart=/usr/local/bin/fvpn-dns-relay -config /etc/fvpn-dns-relay/relay.json
+Restart=on-failure
+RestartSec=5s
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictRealtime=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

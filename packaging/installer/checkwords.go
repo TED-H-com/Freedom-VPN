@@ -88,6 +88,8 @@ func driftReason(d string, rep *CheckReport, l Layout, status, rerun string) str
 			return rep.currentProblem + " " + status + " says which release the updater switched to."
 		}
 		return l.CurrentLink + " does not lead to release " + rep.ReleaseID + ". A check while an update runs can see this for a moment, so check again once the update has finished; " + status + " says which release the updater switched to."
+	case d == "baseline_enablement":
+		return "Check could not confirm that " + UnitBaseline + " is enabled at boot." + rerun
 	case d == "unit "+UnitUpdater+" unknown":
 		return "Check could not confirm the updater service state. Check systemd with `systemctl status " + UnitUpdater + "` and rerun check."
 	case d == "unit "+UnitUpdater+" failed":

@@ -17,6 +17,10 @@ const (
 // ErrServerCAEmpty is a server_ca_file that holds no PEM certificate.
 var ErrServerCAEmpty = errors.New("agent: server CA is empty")
 
+// ErrRetiring means the installer must finish moving the old identity
+// before the working agent database can be opened.
+var ErrRetiring = errors.New("agent: identity retirement is unfinished. Retry fvpn-node-install reenroll")
+
 // ErrActiveRelease is a running executable that is not the release the
 // current-release link and the updater journal name as current.
 var ErrActiveRelease = errActiveRelease

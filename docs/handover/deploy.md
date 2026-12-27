@@ -4,8 +4,8 @@
 
 **Current delivery:** The [delivery guide](../DELIVERY.en.md) covers current capabilities, operating entrypoints and verification scope. The follow-up snapshots below retain their historical scope and outcomes.
 
-**Archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
-**Earlier archived cut:** [follow-up 110](follow-up-110.md), #700 through #713 at `52b95b21`; source-backed changes, verification boundaries and carried gaps.
+**Archived cut:** [follow-up 112](follow-up-112.md), #726 at `e2613805` and the v1.0.1 source changes and verification limits.
+**Earlier archived cut:** [follow-up 111](follow-up-111.md), #714 through #725 at `5ea308e6`; source-backed changes, verification boundaries and carried gaps.
 
 For a first installation, the [first deployment walkthrough](first-deployment.md) orders the sections below for one central host and one exit node and adds a read-back after each step.
 
@@ -416,13 +416,21 @@ The initializer does not write the runtime JSON configurations or install servic
 
 With the §7.2 service configuration, both processes read `/etc/fvpn/control.json`. Both units check the members, DNS, nodes, policies and usage files before startup. Control loads members, nodes, policies and usage at runtime. The worker also loads DNS. Loaded domain configuration files reject unknown JSON fields, trailing data and missing files with a setting error; see [Central composition](../control/COMPOSITION.md).
 
-Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The same limit applies to the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.
+Use regular files of at most 1 MiB each for the main, members, DNS, policies and usage JSON files, the control TLS certificate chain, key and agent CA bundle, each active or retired node CA certificate, and `database_url_file`. The nodes JSON limit is 65,537 bytes. Whitespace counts. Set `installer_seconds` and `preinstalled_seconds` to 60–2,592,000 and supply 1–16 `return_urls` beginning with lowercase `https://`, each at most 2,048 bytes.
 
-請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。選用的 PostgreSQL 服務設定檔，以及 pgx 透過 `sslrootcert`、`sslcert` 或 `sslkey` 讀取的檔案（含預設路徑）也適用相同限制。若未提供密碼，即使使用 Unix 通訊端連線，預檢仍會檢查透過 `passfile`、`PGPASSFILE` 或預設路徑 `~/.pgpass` 選用的密碼檔。預檢只會拒絕具名管道（FIFO）及超過 1 MiB 的一般檔案。您仍可設定 `PGPASSFILE=/dev/null`。使用 TCP 連線時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA 憑證。此模式下會略過用戶端憑證與私密金鑰，但若設定 `sslrootcert=system`，則會強制使用 `verify-full`。請您在檢查與啟動期間保持 PostgreSQL 相關檔案不變。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。
+請您使用一般檔案。主設定、會員、DNS、政策與用量的 JSON 檔、控制服務的 TLS 憑證鏈、私密金鑰與代理程式 CA 憑證組合、每張現用或已停用的節點 CA 憑證，以及 `database_url_file`，每個檔案上限為 1 MiB。節點 JSON 檔上限為 65,537 位元組，空白字元也計入大小。請您將 `installer_seconds` 與 `preinstalled_seconds` 設為 60 至 2,592,000 秒，並在 `return_urls` 填入 1 至 16 個以小寫 `https://` 開頭的網址，每個網址最多 2,048 位元組。
 
-The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+PostgreSQL uses the explicit DSN first, then the selected service section, environment settings and defaults. A DSN can override `PGSERVICE` and `PGSERVICEFILE`. If the effective password is empty, pgx consults the selected password file even on a Unix socket. To suppress the lookup, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. An empty environment variable does not suppress `~/.pgpass`. A selected `/dev/null` is a device and fails preflight.
 
-設定 `sslrootcert=system` 時，PostgreSQL 檔案預檢會略過 `SSL_CERT_FILE`，若 URI 主機名稱的方括號內有未編碼的問號、斜線或逗號，則會略過該連線的所有檔案，因此這些檔案可能超過 1 MiB，具名管道（FIFO）也可能使檢查或啟動停滯。預檢完成後到驅動程式實際讀取前，若 PostgreSQL 檔案遭到替換，系統無法偵測。
+Use regular files of at most 1 MiB each for the selected service and password files, CA, client certificate and key, including home defaults. Socket-only connections skip TLS files. For TCP, pgx v5.11.0 reads the root CA even with `sslmode=disable` but skips the client pair unless `sslrootcert=system` forces `verify-full`. When Go system roots apply, preflight also checks `SSL_CERT_FILE` and eligible files directly in each `SSL_CERT_DIR` directory. Go manages OS defaults and the trust cache.
+
+Use brackets only for IPv6 literals in a PostgreSQL URI. Malformed bracketed hosts are refused before driver parsing. Preflight checks file identity, size, mode and modification time around parsing. Keep paths and parent directories protected and stable through startup and TLS use. The driver reopens files, so a temporary swap, a change preserving metadata or a FIFO substituted after a check can still escape detection or block startup.
+
+PostgreSQL 設定依序採用連線字串（DSN）、選定的服務區段、環境變數與預設值。DSN 可覆寫 `PGSERVICE` 和 `PGSERVICEFILE`。若最後採用的密碼為空，即使走 Unix 通訊端，pgx 也會查詢密碼檔。要停用查詢，請在關鍵字格式的 DSN 設定 `passfile=''`，或在 URI 查詢參數中加入 `passfile=`。將環境變數留空仍可能選用 `~/.pgpass`。若選用 `/dev/null`，預檢會因它是裝置檔而拒絕。
+
+選用的服務設定檔、密碼檔、根 CA、用戶端憑證與私密金鑰（含家目錄的預設檔案）都須為不超過 1 MiB 的一般檔案。只走 Unix 通訊端時略過 TLS 檔案。使用 TCP 時，即使設定 `sslmode=disable`，pgx v5.11.0 仍會讀取根 CA，並略過用戶端憑證與金鑰，但 `sslrootcert=system` 會強制使用 `verify-full`。使用 Go 系統信任根時，預檢也涵蓋 `SSL_CERT_FILE` 與 `SSL_CERT_DIR` 各目錄下符合條件的檔案。作業系統預設值與信任快取由 Go 管理。
+
+PostgreSQL URI 的方括號只用於 IPv6 位址。格式有誤時會在驅動程式解析前拒絕。系統會在解析前後比對檔案身分、大小、模式與修改時間。請保護檔案與上層目錄，在啟動及使用 TLS 期間保持不變。驅動程式會自行重新開檔，短暫替換或保留中繼資料的更動仍可能未被察覺，檢查後若換成具名管道也可能阻塞。
 
 ### 6.1 `/etc/fvpn/control.json`
 
@@ -788,6 +796,8 @@ Follow [Step 12](first-deployment.md#step-12-enable-start-and-read-back-the-cent
 for installation, daemon reload, enablement and startup. Compare the
 `build` in each `effective configuration` log with the version read above.
 
+For **TEST ONLY** isolated staging with the verified Linux server archive, use the [guided first start](first-deployment.md#guided-first-start-test-only) in place of the manual start. It checks both configurations and starts missing services, with readiness and shadow checks before boot enablement. Operators still remove and verify the NetBird default policy. An administrator publishes an exit separately.
+
 Verify readiness `[Verified on dev/test stack]`:
 ```bash
 curl -fsS https://vpn.example.com:8443/healthz
@@ -990,9 +1000,9 @@ The response carries `Cache-Control: no-store` and returns the one-time `token` 
 
 Give the installer the public listener as `--enroll-url` and the agent listener as `--control-url`. Enrollment then runs at the public listener and every later agent route at the agent listener, and `reenroll` and first boot enroll at the recorded `enroll_url` ([authenticated updater reporting](../node/install.md#authenticated-updater-reporting-f10-02-136-13103), #565). The server CA must authenticate both listeners.
 
-Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](../node/install-troubleshooting.md#re-enrollment-stopped).
 
-執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](../node/install-troubleshooting.md#排除安裝問題)。
 
 Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
 
@@ -1018,7 +1028,7 @@ What happens during `fvpn-agent enroll` (`§6.1`–`§6.3`, `ENR01`–`ENR04`, `
 
 ### 9.4 Node Host Installer (`fvpn-node-install`, `#239`), Installing systemd Units, and Publishing the Exit (`§5.1`, `§6.1`–`§6.5`, `§7.3`, `§13.5`, `§16.3`, `ENR01`–`ENR04`, `AT06`, `AT07`, `D-057`, `docs/node/install.md`)
 
-For host provisioning and lifecycle commands, follow [`docs/node/install.md`](../node/install.md) (`#239`) and [operator guide §3.1](operator-guide.md#31-enrolling-a-new-node-or-reinstalling-an-existing-node-post-apiv1adminenrollments). That runbook covers verified install, `already_current` re-runs, `check`, staged `upgrade`, `remove`, `reenroll --token-file`, and `image-prepare` / `firstboot`. In particular, `/var/lib/vpn-node/update-staging/pending-release.json` is staging evidence, not confirmation that `current` moved; D-080 pending-file consumption is merged (#253), seed is merged (#269), and central installer-result acceptance is merged in fleet-update follow-up 10 (#273, D-089 / D-097), with keyed HTTP replay in #277. Installer mutations use journal-first rollback under `/var/lib/vpn-node/install/` and preserve `usage.db` on re-enrollment. AT07 still needs the assembled and hardware proofs listed in the operator guide.
+For host provisioning and lifecycle commands, follow [`docs/node/install.md`](../node/install.md) (`#239`) and [operator guide §3.1](operator-guide.md#31-enrolling-a-new-node-or-reinstalling-an-existing-node-post-apiv1adminenrollments). That runbook covers verified install, `already_current` re-runs, `check`, staged `upgrade`, `remove`, [preview ownership review](../node/install.md#recover-preview-network-objects), `reenroll --token-file`, and `image-prepare` / `firstboot`. In particular, `/var/lib/vpn-node/update-staging/pending-release.json` is staging evidence, not confirmation that `current` moved; D-080 pending-file consumption is merged (#253), seed is merged (#269), and central installer-result acceptance is merged in fleet-update follow-up 10 (#273, D-089 / D-097), with keyed HTTP replay in #277. Installer mutations use journal-first rollback under `/var/lib/vpn-node/install/` and preserve `usage.db` on re-enrollment. AT07 still needs the assembled and hardware proofs listed in the operator guide.
 
 Finish an interrupted installation before starting a new `reenroll`. If the installer restores the previous identity after a refusal, check the token and correct `--enroll-url` before retrying. A pending request keeps its original enrollment address. If enrollment committed but cleanup failed, delete the consumed token or move any replacement aside and retry `reenroll` with the original `--token-file` path, with no file there.
 

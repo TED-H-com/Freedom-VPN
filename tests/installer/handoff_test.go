@@ -85,6 +85,15 @@ func assertSeedUmasks(t *testing.T, c string) {
 
 func enableUpgradeProbe(t *testing.T, c string) {
 	t.Helper()
+	enableFixtureProbe(t, c)
+	// D-125 publishes only for an actual updater block. Waiting for a quiet
+	// shutdown checkpoint here would deadlock before apply creates its latch.
+	assertNoBarrier(t, c)
+	t.Log("TEST ONLY NetBird management/relay status; signed unpublished desired/lease and real isolated TCP probe; no checkpoint before the updater block")
+}
+
+func enableFixtureProbe(t *testing.T, c string) {
+	t.Helper()
 	// TEST ONLY NetBird management/relay status, matching agent-core 24's
 	// UpgradeHealthFixture regression. The daemon/socket lifecycle remains
 	// separately real. The candidate still runs its actual kernel verifier,
@@ -104,10 +113,6 @@ func enableUpgradeProbe(t *testing.T, c string) {
 	writeStdin(t, c, "/etc/vpn-node/agent.json", string(raw), "0644")
 	mustExec(t, c, "systemctl", "start", "fvpn-agent")
 	waitPath(t, c, "/var/lib/vpn-node/state/desired-state.json")
-	// D-125 publishes only for an actual updater block. Waiting for a quiet
-	// shutdown checkpoint here would deadlock before apply creates its latch.
-	assertNoBarrier(t, c)
-	t.Log("TEST ONLY NetBird management/relay status; signed unpublished desired/lease and real isolated TCP probe; no checkpoint before the updater block")
 }
 
 func testPendingHandoff(t *testing.T, c string, baseline *installer.BaselineResult) {

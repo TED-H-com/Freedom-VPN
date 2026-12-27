@@ -18,7 +18,7 @@ func Test6_3_ImagePrepareStopsAtAUnitThatIsStillRunning(t *testing.T) {
 		want    string
 	}{
 		{"stop refused and the agent is still active", UnitAgent, errors.New("TEST ONLY stop refusal"), "active",
-			"failed: fvpn-agent.service is still active after image-prepare asked systemd to stop it; the stop failed: TEST ONLY stop refusal; image-prepare stopped there: it did not stop fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not delete any generated file or empty the machine ID" + notReady},
+			"failed: fvpn-agent.service is still active after image-prepare asked systemd to stop it; the stop failed: TEST ONLY stop refusal; image-prepare stopped there: it did not stop fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service, fvpn-baseline.service and fvpn-node-firstboot.service, and did not delete any generated file or empty the machine ID" + notReady},
 		{"the last unit is still stopping", UnitFirstboot, nil, "deactivating",
 			"failed: fvpn-node-firstboot.service is still deactivating after image-prepare asked systemd to stop it; image-prepare stopped there: it did not delete any generated file or empty the machine ID" + notReady},
 	} {
@@ -63,7 +63,7 @@ func Test6_3_RemoveStopsWhenAUnitCannotBeDisabled(t *testing.T) {
 		useSystemd(t, env, unitFake{fail: "systemctl disable " + UnitAgent, err: exitStatus(t, 1)})
 		_, err := Remove(context.Background(), env, false)
 		file := filepath.Join(env.Layout.SystemdDir, UnitAgent)
-		want := "failed: disabling " + UnitAgent + " failed: systemctl disable " + UnitAgent + " stopped with exit status 1; the line above from systemctl says why; remove kept its unit file " + file + " so a second run can disable it; remove stopped there: it did not stop or remove fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not undo the network namespace, dummy links or IPv4 forwarding the installer set up; run fvpn-node-install remove again once that is fixed"
+		want := "failed: disabling " + UnitAgent + " failed: systemctl disable " + UnitAgent + " stopped with exit status 1; the line above from systemctl says why; remove kept its unit file " + file + " so a second run can disable it; remove stopped there: it did not stop or remove fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service, fvpn-baseline.service and fvpn-node-firstboot.service, and did not undo the network namespace, dummy links or IPv4 forwarding the installer set up; run fvpn-node-install remove again once that is fixed"
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}
@@ -118,7 +118,7 @@ func Test6_2_ReenrollStopsAtAUnitThatIsStillRunning(t *testing.T) {
 	mem := env.Services.(*MemServices)
 	env.Services = &stuckServices{MemServices: mem, unit: UnitAgent, stopErr: errors.New("TEST ONLY stop refusal"), state: "active"}
 	_, err := Reenroll(context.Background(), env, token)
-	want := "failed: fvpn-agent.service is still active after reenroll asked systemd to stop it; the stop failed: TEST ONLY stop refusal; reenroll stopped there: it did not stop fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not move the identity, so the node keeps its old identity; fvpn-updater.timer, fvpn-updater.service and fvpn-node-netbird-up.service stay stopped until reenroll succeeds or they are started again"
+	want := "failed: fvpn-agent.service is still active after reenroll asked systemd to stop it; the stop failed: TEST ONLY stop refusal; reenroll stopped there: it did not stop fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service, fvpn-baseline.service and fvpn-node-firstboot.service, and did not move the identity, so the node keeps its old identity; fvpn-updater.timer, fvpn-updater.service and fvpn-node-netbird-up.service stay stopped until reenroll succeeds or they are started again"
 	if got := refusalText(t, err, ExitFailed); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
@@ -137,7 +137,7 @@ func Test6_2_ReenrollStopsAtAUnitThatIsStillRunning(t *testing.T) {
 		mem := env.Services.(*MemServices)
 		env.Services = &stuckServices{MemServices: mem, unit: UnitTimer, state: "deactivating"}
 		_, err := Reenroll(context.Background(), env, token)
-		want := "failed: fvpn-updater.timer is still deactivating after reenroll asked systemd to stop it; reenroll stopped there: it did not stop fvpn-updater.service, fvpn-node-netbird-up.service, fvpn-agent.service, fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not move the identity, so the node keeps its old identity"
+		want := "failed: fvpn-updater.timer is still deactivating after reenroll asked systemd to stop it; reenroll stopped there: it did not stop fvpn-updater.service, fvpn-node-netbird-up.service, fvpn-agent.service, fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service, fvpn-baseline.service and fvpn-node-firstboot.service, and did not move the identity, so the node keeps its old identity"
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}

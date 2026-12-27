@@ -83,3 +83,12 @@ func TestPKG01_InstallerLabRequiresIsolatedImage(t *testing.T) {
 		})
 	}
 }
+
+func TestPKG01_PreviewNoArbitraryNamesOrBlankConfirmation(t *testing.T) {
+	for _, args := range [][]string{{"fvmb0"}, {"--confirm-ownership="}, {"--confirm-ownership", "yes"}, {"--confirm-ownership", strings.Repeat("a", 64), "--confirm-ownership", strings.Repeat("a", 64)}} {
+		var out, errb strings.Builder
+		if code := run(append([]string{"adopt-preview-network"}, args...), &out, &errb); code != installer.ExitUsage {
+			t.Fatalf("unexpected exit %d", code)
+		}
+	}
+}

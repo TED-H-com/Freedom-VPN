@@ -20,7 +20,7 @@ units and a central.sha256 checksum list.
 Options:
   -arch amd64|arm64  central host architecture (default: amd64)
   -out DIR           folder to write, created if missing (default: dist)
-  -server            stage bin/, systemd/, examples/, vault tools and Go notices for the server archive
+  -server            stage bin/, systemd/, examples/, activate.py, vault tools and Go notices for the server archive
   -h, -help          show this help and exit
 EOF
 }
@@ -105,7 +105,7 @@ if "$server"; then
 	bin=bin/
 	units=systemd/
 	mkdir -p "$out/bin" "$out/systemd"
-	programs+=(internal/signing/cmd/fvpn-vault{,-init,-keys})
+	programs+=(internal/signing/cmd/fvpn-vault{,-init,-keys} internal/dnsrelay/cmd/fvpn-dns-relay)
 fi
 
 names=()
@@ -123,11 +123,17 @@ for unit in deploy/central/systemd/*.service deploy/central/systemd/*.timer; do
 done
 
 if "$server"; then
+	cp deploy/central/activate.py "$out/activate.py"
+	names+=(activate.py)
 	mkdir -p "$out/examples"
 	stage_example() {
 		cp "$1" "$out/examples/$2"
 		names+=("examples/$2")
 	}
+	stage_example deploy/central/.env.example .env.example
+	stage_example deploy/dns-relay/central.json dns-relay-central.json.example
+	stage_example deploy/dns-relay/exit.json dns-relay-exit.json.example
+	stage_example deploy/dns-relay/fvpn-dns-relay.service fvpn-dns-relay.service
 	stage_example docs/control/config.example.json control.json
 	stage_example docs/members/config.example.json members.json
 	stage_example deploy/central/examples/nodes.json nodes.json

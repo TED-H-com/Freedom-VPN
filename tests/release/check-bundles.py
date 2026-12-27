@@ -13,13 +13,17 @@ import zipfile
 TOOLS = {
     "control", "worker", "migrate", "usage-admin", "retention-purge",
     "billing-inventory", "netbird-bootstrap", "netbird-inventory",
-    "member-admin", "fup-admin", "vault", "vault-init", "vault-keys",
+    "member-admin", "fup-admin", "vault", "vault-init", "vault-keys", "dns-relay",
 }
 BINARIES = {"server/bin/fvpn-" + tool for tool in TOOLS}
 DIRECTORIES = {"server", "server/bin", "server/examples", "server/portal", "server/portal/assets", "server/systemd"}
 UNITS = {"server/systemd/fvpn-control.service", "server/systemd/fvpn-worker.service",
          "server/systemd/fvpn-retention-purge.service", "server/systemd/fvpn-retention-purge.timer"}
 EXAMPLES = {
+    "server/examples/.env.example": "deploy/central/.env.example",
+    "server/examples/dns-relay-central.json.example": "deploy/dns-relay/central.json",
+    "server/examples/dns-relay-exit.json.example": "deploy/dns-relay/exit.json",
+    "server/examples/fvpn-dns-relay.service": "deploy/dns-relay/fvpn-dns-relay.service",
     "server/examples/control.json": "docs/control/config.example.json",
     "server/examples/members.json": "docs/members/config.example.json",
     "server/examples/nodes.json": "deploy/central/examples/nodes.json",
@@ -34,7 +38,8 @@ PORTAL = "server/portal"
 PNG = {"/apple-touch-icon.png": 180, "/icon-192.png": 192,
        "/icon-512.png": 512, "/icon-maskable-512.png": 512}
 INSTALL_FILES = {PORTAL + path for path in {*PNG, "/favicon.svg", "/manifest.webmanifest", "/index.html"}}
-CHECKED = BINARIES | UNITS | EXAMPLES.keys() | INSTALL_FILES
+HELPER = "server/activate.py"
+CHECKED = BINARIES | UNITS | EXAMPLES.keys() | INSTALL_FILES | {HELPER}
 REQUIRED = CHECKED | {"server/LICENSE", "server/NOTICES.txt", "server/REVISION",
                       "server/START.txt", "server/central.sha256"}
 ASSETS = Path("packaging/distribution")
@@ -44,7 +49,7 @@ def check_example(name, data):
     # Check the source too: a credential accidentally committed there would
     # survive a byte comparison and a fresh set of archive checksums.
     text = data.decode("utf-8")
-    if name.endswith(".json"):
+    if name.endswith((".json", ".json.example")):
         # Only documented file references and public identifiers belong in
         # sensitive fields. Inspect decoded strings, including escaped values.
         allowed = {
@@ -59,6 +64,10 @@ def check_example(name, data):
             "ca_key_id": "0196ed00-0000-7000-8000-000000000010",
             "database_url_file": "secrets/database-url",
         }
+
+        if name in {"server/examples/dns-relay-central.json.example",
+                    "server/examples/dns-relay-exit.json.example"}:
+            allowed = {"key_file": "/etc/fvpn-dns-relay/key.pem"}
 
         def fields(pairs):
             obj = {}
@@ -142,7 +151,12 @@ def check_server(path, revision, arch):
                     raise ValueError("unexpected test worker in portal assets")
             if name in CHECKED or name.startswith(PORTAL + "/assets/"):
                 with archive.extractfile(member) as content:
-                    if name in EXAMPLES or name in INSTALL_FILES:
+                    if name == HELPER:
+                        source = Path("deploy/central/activate.py").read_bytes()
+                        if member.size != len(source) or content.read() != source:
+                            raise ValueError("activation helper differs from source")
+                        digest = hashlib.sha256(source)
+                    elif name in EXAMPLES or name in INSTALL_FILES:
                         if member.size > 1 << 20:
                             raise ValueError("oversize example or portal file")
                         data = content.read()

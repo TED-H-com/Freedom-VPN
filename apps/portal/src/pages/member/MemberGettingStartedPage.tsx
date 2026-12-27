@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { apiClient } from '../../api';
+import { SetupCheck } from './SetupCheck';
+import { apiClient, deriveMemberServiceState } from '../../api';
 import { useSession } from '../../context/SessionContext';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
@@ -79,7 +80,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
     queryFn: () => apiClient.getMemberSelf(),
   });
 
-  if (!selfQuery.data && selfQuery.error) {
+  if (selfQuery.error) {
     return (
       <div data-testid="member-getting-started-page">
         <div className="page-header">
@@ -107,6 +108,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
   // The operator's own NetBird management address; a server older than
   // contract revision 17 sends none (§7.3).
   const managementUrl = selfQuery.data.connection?.management_url;
+  const usable = deriveMemberServiceState(selfQuery.data).usable;
 
   return (
     <div data-testid="member-getting-started-page">
@@ -131,6 +133,8 @@ export function MemberGettingStartedPage(): React.ReactElement {
         </div>
       </div>
 
+      {!usable && <SetupCheck me={selfQuery.data} />}
+
       {/* Self-hosted Management URL */}
       <section className="card">
         <h2>{t('member.gettingStarted.mgmtUrlLabel')}</h2>
@@ -151,6 +155,7 @@ export function MemberGettingStartedPage(): React.ReactElement {
                 padding: '0.5rem 0.75rem',
                 borderRadius: 'var(--radius-sm)',
                 fontWeight: 600,
+                overflowWrap: 'anywhere',
               }}
               data-testid="management-url-code"
             >
@@ -295,18 +300,6 @@ export function MemberGettingStartedPage(): React.ReactElement {
               </div>
             )}
 
-            {/* The app lists exits by their route network ID (§18.5). */}
-            <div data-testid="exit-names">
-              <p data-testid="exit-names-note">{t('member.gettingStarted.exitNames')}</p>
-              <Link
-                to="/member/exits"
-                className="btn btn-secondary"
-                data-testid="exit-names-link"
-              >
-                {t('nav.member.exits')}
-              </Link>
-            </div>
-
             <p className="text-muted" data-testid="app-labels-note">
               {t('member.gettingStarted.appLabelsNote')}
             </p>
@@ -323,6 +316,8 @@ export function MemberGettingStartedPage(): React.ReactElement {
           </div>
         )}
       </section>
+
+      {usable && <SetupCheck me={selfQuery.data} />}
 
       {/* Revoking a lost or replaced device, then setting up the new one (§18.5) */}
       <section className="card" data-testid="device-replace">

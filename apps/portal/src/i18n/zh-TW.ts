@@ -418,6 +418,21 @@ export const zhTW = {
   'admin.nodeDetail.field.capacity': '節點總頻寬上限（上／下行）',
   'admin.nodeDetail.lastAckAt': '節點最後回報時間：{time}',
   'admin.nodeDetail.pubActions.title': '上架、設為未上架或停用出口轉送',
+  'admin.beforePublish.title': '上架前檢查',
+  'admin.beforePublish.setup': '請完成節點註冊與本機設定。若安裝中斷，請查看安裝紀錄。',
+  'admin.beforePublish.connection': '請恢復代理程式連線，等候新的心跳回報。',
+  'admin.beforePublish.isolation':
+    '隔離檢查尚無有效的通過紀錄。上架前請先確認安全檢查結果。',
+  'admin.beforePublish.probe':
+    '資料路徑尚未確認或品質下降。請查看隧道探測結果與最近一次錯誤。',
+  'admin.beforePublish.config': '請等候節點確認已套用指定設定。',
+  'admin.beforePublish.dns':
+    'DNS 防護尚未確認。請核對解析器位址、中繼服務與政策套用結果。',
+  'admin.beforePublish.identity': '請先解除裝置身分衝突，再上架出口。',
+  'admin.beforePublish.verify':
+    '請核對下方的會員群組。上架後，請確認作業結果、實際路由與轉送狀態，再通知會員使用。',
+  'admin.beforePublish.refresh': '重新讀取節點回報',
+  'admin.beforePublish.loading': '正在讀取節點回報…',
   'admin.nodeDetail.pubActions.publishBtn': '上架出口',
   'admin.nodeDetail.pubActions.disableBtn': '停用出口轉送',
   'admin.nodeDetail.pubActions.reason':
@@ -911,6 +926,16 @@ export const zhTW = {
   'member.service.fupOverrideLabel': '管理員暫時調整',
   'member.service.fupAdjustedLabel': '速度已調整',
 
+  'member.setup.title': '檢查連線設定',
+  'member.setup.refresh': '更新狀態',
+  'member.setup.checking': '檢查中…',
+  'member.setup.lookup': '查詢出口名稱，再到 NetBird 手動選取',
+  'member.setup.choose': '查詢可用出口',
+  'member.setup.changed': '目前清單中找不到剛才的出口，請重新確認可用狀態。',
+  'member.setup.usage': '本月所有裝置合計 · {total} 位元組',
+  'member.setup.observed': '此帳號最近一次用量回報時間為 {time}',
+  'member.setup.scope':
+    '在 NetBird 選取出口後，試著開啟網站，再回來更新狀態。用量回報可能延遲，也包含其他裝置的流量，無法據此確認這台裝置目前使用哪個出口。',
   'member.gettingStarted.subtitle':
     '本服務使用官方 NetBird 應用程式，搭配本服務的伺服器網址與您的帳號登入，無需手動複製任何金鑰。',
   'member.gettingStarted.mgmtUrlLabel': '伺服器網址（Management URL）',
@@ -1435,6 +1460,10 @@ export const zhTW = {
   'admin.devices.filter.trafficOnly': '只顯示有流量紀錄的裝置',
   'admin.devices.col.traffic': '最近流量區間結束時間／出口',
   'admin.devices.noTraffic': '無保留的流量紀錄',
+  'admin.memberDetail.checkExitTraffic': '核對出口流量',
+  'admin.devices.verifyTraffic':
+    '測試傳輸後，更新紀錄並核對該裝置的區間結束時間。點開回報節點，比對 NetBird 的出口名稱。舊紀錄無法確認這次測試。',
+  'admin.devices.refreshTraffic': '更新流量紀錄',
   'admin.devices.trafficHint':
     '時間取自保留紀錄中最近一次有上傳或下載的計量區間結束時間。過去有流量不代表裝置目前在線。',
   'admin.devices.memberScope': '顯示 {name} 的裝置。',

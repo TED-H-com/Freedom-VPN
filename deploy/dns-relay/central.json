@@ -1,0 +1,11 @@
+{
+  "role": "central",
+  "relay_addr": "192.0.2.10:9853",
+  "exit_ip": "198.51.100.20",
+  "peer_name": "exit.example.com",
+  "admin_addr": "127.0.0.1:3000",
+  "dns_addr": "127.0.0.1:53",
+  "ca_file": "/etc/fvpn-dns-relay/ca.pem",
+  "cert_file": "/etc/fvpn-dns-relay/cert.pem",
+  "key_file": "/etc/fvpn-dns-relay/key.pem"
+}

@@ -20,7 +20,7 @@ type recoveryServices struct {
 
 func (s *recoveryServices) Start(ctx context.Context, unit string) error {
 	s.starts = append(s.starts, unit)
-	if unit == UnitUpdater || unit == UnitRecover {
+	if unit == UnitUpdater || unit == UnitRecover || unit == UnitBaseline {
 		lk, err := tryLock(ctx, s.env.Layout)
 		if err != nil {
 			return err
@@ -57,6 +57,9 @@ func TestPKG01_RollbackRestartsOnlyActiveOutsideUpdateLock(t *testing.T) {
 	j, err := readInstallJournal(env.Layout)
 	if err != nil || !j.Undone || !unitActive(t, s, UnitRecover) || !unitActive(t, s, UnitUpdater) || unitActive(t, s, UnitFirstboot) || unitActive(t, s, UnitNetbirdUp) {
 		t.Fatalf("rollback incomplete or restarted previously inactive unit: %v, starts %v", err, s.starts)
+	}
+	if len(s.starts) == 0 || s.starts[0] != UnitBaseline || !unitActive(t, s, UnitBaseline) {
+		t.Fatalf("rollback restarted services before the baseline: %v", s.starts)
 	}
 	// Also simulate interruption before the lock-taking restart itself.
 	retry, err := openJournal(env)

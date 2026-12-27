@@ -472,10 +472,11 @@ func Test6_2_ReenrollChecksControlsEnrollmentAddressBeforeStoppingAService(t *te
 			return nil, errors.New("TEST ONLY: no dial expected")
 		}
 		before := len(*calls)
-		_, _ = Reenroll(context.Background(), env, token)
-		if len(dialed) != 0 || len(*calls) != before+1 {
-			t.Fatalf("dialed %v, enroll calls %d then %d; enrollment itself should report a missing control URL", dialed, before, len(*calls))
+		_, err = Reenroll(context.Background(), env, token)
+		if err == nil || !strings.Contains(err.Error(), "control_url") || len(dialed) != 0 || len(*calls) != before {
+			t.Fatalf("missing default origin: dialed %v, enroll calls %d then %d, error %v", dialed, before, len(*calls), err)
 		}
+		stillServing(t, env, token)
 	})
 	t.Run("answers", func(t *testing.T) {
 		env, pki, token, calls := setup(t, testPublicOrigin)

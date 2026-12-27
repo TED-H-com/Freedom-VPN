@@ -48,7 +48,11 @@ a unit for a new request, `reenroll` tries the address selected from `--enroll-u
 `enroll_url` or `agent.json`’s `control_url` in that order. Both trust only
 the server CA and send no enrollment data. Exit 5 `DEPENDENCY_UNAVAILABLE`
 names the address, source and cause. The existing identity and services
-are undisturbed on a failed connection check.
+are undisturbed on a failed connection check. A pending retry keeps that
+original address even if the default changes. For a legacy record without
+an address, pass the original `--enroll-url` when retrying with a token.
+If the installer stopped while moving files, preserve `reenroll.pending`
+and both directories. Follow the [recovery steps](install-troubleshooting.md#re-enrollment-stopped).
 
 The enrollment token is read from the file, or from stdin when the path is `-`. It is never taken from argv or the environment, including `FVPN_ENROLLMENT_TOKEN`. After a successful enrollment the file is overwritten with zeros, synced, and removed. A failed enrollment leaves the file in place. `fvpn-agent: enrollment failed:` explains a refusal or why control could not be reached, without printing the code supplied by the operator. Before work begins, an unreadable token, invalid setting or unusable local file is identified by name and cause. If enrollment committed but token cleanup failed, delete the consumed token file or move any replacement aside. To finish that `reenroll`, retry with the original `--token-file` path even though the file is now absent. See [re-enrollment recovery](install.md#reenroll-62-at07). A second `enroll` does not mint another key or incarnation (AT06, AT07).
 
@@ -58,9 +62,9 @@ For a refusal, `fvpn-agent enroll` uses only recognized error codes and otherwis
 
 控制服務拒絕註冊時，`fvpn-agent enroll` 只採用已知的錯誤碼，否則回報 HTTP 狀態。若註冊回應格式錯誤，只會顯示 `control returned an invalid enrollment response`，不會列出解碼細節。
 
-Use a token for the same node record with `reenroll`. With another node’s token, the agent refuses the retained usage store and never writes `setup.key`. After 60 seconds `fvpn-node-netbird-up.service` times out waiting for it. `reenroll` reports the failed unit and both recovery options. Unfinished re-enrollment blocks `remove`, `install`, `upgrade` and `image-prepare`. Retry `reenroll` with the original token file path and enrollment address, or run `remove --purge` to discard the request, current and retired identities, usage data and update journal before reinstalling. For a different node record, purge first, then run `install`.
+Use a token for the same node record with `reenroll`. Before moving an identity, the installer verifies that the active agent protects `agent.db` during retirement. If verification fails, services and the token stay untouched. A proven conflict between the committed identity and retained usage stops activation before the `setup.key` wait. That token is spent. Check both records in control. With a compatible agent and a recorded token path hash, retry with a fresh token for the original node at the same `--token-file` path and enrollment address. A pending request blocks ordinary `remove`, `install`, release upgrades and `image-prepare`. If an older agent blocks a pending move, preserve all files and seek [operator recovery](install-troubleshooting.md#re-enrollment-stopped).
 
-執行 `reenroll` 時，請使用同一筆節點紀錄的註冊權杖。若使用其他節點的權杖，代理程式會拒絕沿用保留的用量資料庫，也不會寫入 `setup.key`。`fvpn-node-netbird-up.service` 等待該檔案 60 秒後逾時，`reenroll` 會指出啟動失敗的服務單元及兩種處理方式。重新註冊尚未完成時，安裝程式會拒絕 `remove`、`install`、`upgrade` 和 `image-prepare`。請使用原本的權杖檔案路徑及註冊位址重試 `reenroll`，或執行 `remove --purge`，刪除待處理的請求、目前及已停用的身分、用量資料與更新日誌後，再重新安裝。若要改用另一筆節點紀錄，請先清除上述資料，再執行 `install`。
+請用同一筆節點紀錄的權杖執行 `reenroll`。移動身分前，安裝程式須確認目前的代理程式能在移動期間保護 `agent.db`。若無法確認，就不會停止服務或耗用權杖。若已寫入的身分與保留用量確屬不同節點，安裝程式會在等待 `setup.key` 前停止啟用。此時權杖已耗用，請在控制端核對兩筆紀錄。只有目前的代理程式相容且已記錄權杖路徑雜湊時，才能把原節點的新權杖放在原來的 `--token-file` 路徑，沿用原註冊位址重試。請求未完成時，系統會拒絕一般移除、`install`、版本升級與 `image-prepare`。若舊版代理程式使移動無法繼續，請保留所有檔案並洽[維運人員處理](install-troubleshooting.md#排除安裝問題)。
 
 Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
 
@@ -74,17 +78,17 @@ When recovering an unfinished installation made by the preview build, rollback m
 
 ## Boot order (§8.2, §13.5, §16.3)
 
-Use the packaged units in `deploy/node/systemd/` together. The templates in `node/agent/systemd/` are historical and can stall recovery.
+Use the packaged units in `deploy/node/systemd/` together. Use the [new installer](install.md#upgrade) to install the independent `fvpn-boot-watchdog` before changing identity. A [boot-only repair](install.md#repair-boot-protection-only) leaves the active agent unchanged. Before retiring an identity, [verify agent compatibility](install-troubleshooting.md#re-enrollment-stopped). The templates in `node/agent/systemd/` are historical and can stall recovery.
 
-請整套使用 `deploy/node/systemd/` 隨附的服務單元。`node/agent/systemd/` 中的範本僅供查閱歷史紀錄，使用這些範本可能導致復原作業停滯。
+請整套使用 `deploy/node/systemd/` 隨附的服務單元。單獨修復開機防護不會更換代理程式。移動身分前須確認目前的代理程式相容。`node/agent/systemd/` 中的範本僅供查閱歷史紀錄，使用這些範本可能導致復原作業停滯。
 
 Once recovery signals `READY=1` and the `network-online.target` job finishes, systemd starts the watchdog before the agent independently of NetBird. Recovery keeps the update lock through verification and any rollback, and the regular updater waits for recovery to exit.
 
 復原程式送出 `READY=1` 且 `network-online.target` 的啟動作業結束後，systemd 會先啟動看門狗，再啟動代理程式，兩者都無須等待 NetBird。復原程式會持續持有更新鎖，直到驗證及必要的版本回復完成，一般更新程式會等復原程式結束後才執行。
 
-At boot the watchdog and agent can start independently of NetBird, but an automatically restored tunnel may forward traffic before the kernel drop rules are installed.
+The watchdog and agent can start independently of NetBird. NetBird requires `fvpn-baseline.service` and runs a read-only `verify-enforcement` check before every daemon start, including restarts. A failed check prevents startup even when the oneshot remains active. It neither waits for the recovery lock nor rewrites rules or extends a timeout. Passing this check does not authorize member forwarding.
 
-開機時，看門狗與代理程式可各自啟動，無須等待 NetBird，但若通道自動重新連線，在核心套用丟棄封包的規則前，仍可能轉送流量。
+看門狗與代理程式的啟動無須等待 NetBird。NetBird 須先通過 `fvpn-baseline.service`，每次啟動或重新啟動前還要用 `verify-enforcement` 唯讀檢查核心防護。即使基準服務仍顯示啟用，檢查失敗也不會啟動 NetBird。檢查不等候復原鎖、不改寫規則，也不延長逾時。通過檢查不代表取得會員流量轉送授權。
 
 1. `fvpn-updater recover -boot` runs after `local-fs.target`. Both updater units accept `SuccessExitStatus=0 2`. Exit 0 clears the journal check. Exit 2 keeps members blocked.
 2. The agent checks `nft`, `tc`, `ip` and `conntrack` through its executor and loads durable identity, desired state, lease and enforcement evidence before deciding whether the live rules can be retained. The host requires nftables, iproute2 and conntrack. A missing executable keeps forwarding off and reports `DEPENDENCY_UNAVAILABLE` with `safety_check_failed` in the first observation; its log identifies only the executable name.

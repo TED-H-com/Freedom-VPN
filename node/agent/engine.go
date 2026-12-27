@@ -14,11 +14,13 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"github.com/TED-H-com/Freedom-VPN/node/agent/reenrollment"
 	"github.com/TED-H-com/Freedom-VPN/node/enforce"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/agentstore"
 	"github.com/TED-H-com/Freedom-VPN/node/internal/controlclient"
@@ -305,6 +307,17 @@ func Start(opt Options) (*Engine, error) {
 	ownStore := false
 	store := opt.Store
 	if store == nil {
+		// The installer stops the agent before publishing retirement.
+		// A reboot may start it again between the DB and WAL renames.
+		// Only retirement blocks startup. The enrollment child and later
+		// activation both run with the ordinary pending record present.
+		state, err := reenrollment.Read(filepath.Dir(filepath.Clean(opt.Config.StateDir)))
+		if err != nil {
+			return nil, startFailed(StartDatabase, opt.Config.DBPath(), err)
+		}
+		if state.Retiring != nil {
+			return nil, ErrRetiring
+		}
 		store, err = agentstore.Open(opt.Config.DBPath())
 		if err != nil {
 			return nil, startFailed(StartDatabase, opt.Config.DBPath(), err)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/TED-H-com/Freedom-VPN/node/agent"
+	"github.com/TED-H-com/Freedom-VPN/node/agent/reenrollment"
 	"github.com/TED-H-com/Freedom-VPN/pkg/buildinfo"
 )
 
@@ -23,6 +24,12 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case reenrollment.ProtocolCommand:
+		if len(os.Args) != 2 {
+			usage()
+			os.Exit(2)
+		}
+		fmt.Print(reenrollment.ProtocolReply)
 	case "enroll":
 		os.Exit(enroll(os.Args[2:], os.Stderr))
 	case "run":
@@ -116,6 +123,12 @@ func runWithOpen(args []string, loop bool, open func(string) (runEngine, error))
 		return 2
 	}
 	eng, err := open(*config)
+	if loop && errors.Is(err, agent.ErrRetiring) {
+		// The installer explicitly starts us after reenrollment. Avoid
+		// exhausting systemd's restart limit before that activation.
+		fmt.Fprintf(os.Stderr, "fvpn-agent: %s.\n", trimAgent(err.Error()))
+		return 0
+	}
 	if err != nil {
 		return openFailed(os.Stderr, err)
 	}

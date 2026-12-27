@@ -51,7 +51,7 @@ func TestAT07_InstallResumesActivation(t *testing.T) {
 }
 
 func TestENR03_FirstBootResumesActivation(t *testing.T) {
-	for _, failure := range []string{"identity", "enable", "start"} {
+	for _, failure := range []string{"identity", "enable", "baseline", "start"} {
 		t.Run(failure, func(t *testing.T) {
 			env, _ := alreadyInstalled(t)
 			l := env.Layout
@@ -62,17 +62,25 @@ func TestENR03_FirstBootResumesActivation(t *testing.T) {
 			writeToken(t, l.firstbootToken())
 			s := &failingServices{MemServices: env.Services.(*MemServices)}
 			env.Services = s
+			if enabled, err := s.Enabled(t.Context(), UnitBaseline); err != nil || enabled || unitActive(t, s, UnitBaseline) {
+				t.Fatal("image preparation left the baseline active or enabled")
+			}
 			original := readTrim(t, l.updaterConfig())
 			switch failure {
 			case "identity":
 				mustWrite(t, l.updaterConfig(), "{")
 			case "enable":
 				s.enable = UnitAgent
+			case "baseline":
+				s.start = UnitBaseline
 			case "start":
 				s.start = UnitNetbird
 			}
 			if _, err := FirstBoot(t.Context(), env); err == nil || fileExists(l.firstbootToken()) {
 				t.Fatal("expected activation failure after token consumption")
+			}
+			if failure == "baseline" && unitActive(t, s, UnitNetbird) {
+				t.Fatal("first boot started NetBird after a baseline failure")
 			}
 			inc := readInc(t, l)
 			if failure == "identity" {

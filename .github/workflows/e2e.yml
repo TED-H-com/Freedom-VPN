@@ -3,6 +3,11 @@ name: e2e
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      ipv4_trial:
+        description: "Run the isolated IPv4 trial with the nightly gate. Native member IPv6 remains unverified."
+        type: boolean
+        default: false
   schedule:
     - cron: "30 4 * * *"
 
@@ -31,6 +36,7 @@ jobs:
   stack:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    name: ${{ inputs.ipv4_trial && 'IPv4 trial (native IPv6 unverified)' || 'stack' }}
     timeout-minutes: 90
     env:
       # Records land in docs/e2e/runs/<UTC date>/nightly, apart from history.
@@ -55,7 +61,7 @@ jobs:
           npx playwright install --with-deps --only-shell --no-progress chromium
       - name: acceptance run
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.ipv4_trial }}" = "true" ]; then
             mkdir -p .agent/tmp
             set +e
             make -f mk/e2e.mk e2e-test 2>&1 | tee .agent/tmp/nightly-e2e-test.log

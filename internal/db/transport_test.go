@@ -335,21 +335,21 @@ func TestSEC02_PostgresTLSPrecheckMatchesDriverHosts(t *testing.T) {
 		{"encoded comma", "postgres://%2Fsocket%2Cexample.invalid/fvpn", ""},
 		{"URI query empty", "postgres://example.invalid/fvpn?host=", "example.invalid"},
 		{"URI query sockets", "postgres://[::1]:5432/fvpn?host=%2Fsocket,", ""},
-		{"bracketed delimiter", "postgres://[x?y]/fvpn?host=%2Fsocket", ""},
+		{"IPv6 with zone", "postgres://[2001:db8::1%25zone]/fvpn?host=%2Fsocket", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("PGHOST", tc.pgHost)
 			// With verify-full, pgx builds a TLS config for every TCP target.
 			cfg, err := pgxpool.ParseConfig(tc.dsn)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatal("pgx rejected host fixture")
 			}
 			usesTLS := cfg.ConnConfig.TLSConfig != nil
 			for _, fallback := range cfg.ConnConfig.Fallbacks {
 				usesTLS = usesTLS || fallback.TLSConfig != nil
 			}
 			t.Setenv("PGSSLROOTCERT", dir)
-			err = checkPostgresFiles(tc.dsn)
+			_, err = Prepare(tc.dsn, OpenOptions{})
 			if (err != nil) != usesTLS || (err != nil && !strings.Contains(err.Error(), "sslrootcert")) {
 				t.Errorf("driver uses TLS = %t, file check returned %v", usesTLS, err)
 			}
@@ -381,10 +381,18 @@ func TestSEC02_PostgresOptionalPasswordFile(t *testing.T) {
 				"host=/socket", "postgres:///fvpn?host=%2Fsocket",
 			} {
 				if _, err := pgxpool.ParseConfig(dsn); err != nil {
-					t.Fatalf("pgx rejected fixture %q: %v", dsn, err)
+					t.Fatal("pgx rejected password file fixture")
 				}
-				if _, err := Prepare(dsn, OpenOptions{}); err != nil {
-					t.Errorf("pre-check rejected optional passfile for %q: %v", dsn, err)
+				_, err := Prepare(dsn, OpenOptions{})
+				switch file.name {
+				case "missing", "unreadable":
+					if err != nil {
+						t.Error("pre-check rejected optional passfile")
+					}
+				default:
+					if err == nil || err.Error() != "passfile must be a regular file of at most 1 MiB" {
+						t.Error("expected redacted rejection of a nonregular password file")
+					}
 				}
 			}
 		})

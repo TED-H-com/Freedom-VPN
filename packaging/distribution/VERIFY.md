@@ -1,15 +1,15 @@
-# Verify Freedom VPN v1.0.0 / 驗證下載檔
+# Verify Freedom VPN v1.0.1 / 驗證下載檔
 
 ## GitHub Release
 
 Download the archive for your OS and CPU and `SHA256SUMS` from the
-[v1.0.0 release](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0).
-The two Linux server archives and four desktop ZIPs share this list.
+[v1.0.1 release](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1).
+The seven expected assets are two Linux server archives, four desktop ZIPs and their shared checksum list.
 **There is no operator signing key or operator signature for this release.**
 A checksum detects a difference from the list. It cannot identify the publisher.
 
-從 [v1.0.0 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0)
-下載符合系統與處理器的檔案，以及六個檔案共用的 `SHA256SUMS`。
+從 [v1.0.1 發行頁](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1)
+下載符合系統與處理器的檔案與 `SHA256SUMS`。應有七個發行檔，包含兩個 Linux 伺服器套件、四個桌面端 ZIP 與共用的雜湊清單。
 **本次發行沒有營運者簽章金鑰，檔案未經營運者簽署。** 核對雜湊值只能確認檔案與清單相符，無法證明發布者身分。
 
 1. Check the GitHub Actions run linked from the release. Match its repository
@@ -38,11 +38,14 @@ gh attestation verify <file> --repo TED-H-com/Freedom-VPN
 ```
 
 For the server, also run `sha256sum -c central.sha256` inside `server/`
-to check binaries, systemd units, examples and portal files. Exit nodes use their own
+to check binaries, systemd units, examples, portal files and `activate.py`.
+Read the [TEST ONLY activation instructions](../../docs/handover/first-deployment.md#guided-first-start-test-only) before running the helper.
+Use dedicated TEST ONLY keys for staging nodes. Exit nodes use their own
 [signed update process](../../docs/updates/release-process.md).
 
 解開伺服器套件後，請在 `server/` 執行 `sha256sum -c central.sha256`，另行核對執行檔與
-systemd 單元、範例與入口網站檔案。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。
+systemd 單元、範例、入口網站檔案與 `activate.py`。執行前請先閱讀[隔離測試啟動引導](../../docs/handover/first-deployment.md#guided-first-start-test-only)。
+測試節點須用專用的 TEST ONLY 金鑰。出口節點另走[簽章更新流程](../../docs/updates/release-process.md)。
 
 ## Optional offline signing by an operator / 營運者自行離線簽署
 

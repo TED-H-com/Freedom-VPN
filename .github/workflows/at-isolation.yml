@@ -3,6 +3,11 @@ name: at-isolation
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      rehearse_nightly:
+        description: "Rehearse the scheduled isolation check. Documented platform and fault coverage gaps stay blocked."
+        type: boolean
+        default: false
   schedule:
     - cron: "40 5 * * *"
 
@@ -27,12 +32,13 @@ jobs:
         run: make -f mk/at-isolation.mk at-isolation-lint
 
   accept:
+    name: ${{ inputs.rehearse_nightly && 'Isolation nightly rehearsal (limited coverage)' || 'accept' }}
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       FVPN_AT_EVIDENCE_DIR: .agent/nightly-records
-      FVPN_AT_SCHEDULED: ${{ github.event_name == 'schedule' && '1' || '0' }}
+      FVPN_AT_SCHEDULED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.rehearse_nightly)) && '1' || '0' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6

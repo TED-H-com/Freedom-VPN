@@ -48,6 +48,9 @@ type ownedState struct {
 	CreatedNetns       bool     `json:"created_netns"`
 	CreatedLinks       []string `json:"created_links"`
 	InstalledNetbird   bool     `json:"installed_netbird"`
+	// Keep the exact receipt binding with its active claim. A later
+	// removal and reinstall can reuse a name across journal rotations.
+	PreviewCreations map[string]*previewCreation `json:"preview_creations,omitempty"`
 	// CreatedSysctlFile is set when the installer wrote a new forwarding
 	// drop-in; EnabledIPForward when it turned forwarding on from 0.
 	CreatedSysctlFile        bool `json:"created_sysctl_file,omitempty"`
@@ -99,6 +102,11 @@ func readOwnership(l Layout, installing bool) (ownedState, error) {
 			return ownedState{}, errf(ExitFailed, "failed", "the ownership record %s names an invalid link. Verify link ownership and restore the record before retrying", path)
 		}
 	}
+	for key, creation := range st.PreviewCreations {
+		if creation == nil || key != creation.Object.Kind+"/"+creation.Object.Name || !validNodeID(creation.Boot) {
+			return ownedState{}, previewRefusal("Damaged preview creation in the ownership record")
+		}
+	}
 	return *st, nil
 }
 
@@ -111,6 +119,9 @@ func completeOwnership(raw []byte) bool {
 		return false
 	}
 	for name, value := range fields {
+		if name == "preview_creations" && len(value) > 0 && value[0] == '{' {
+			continue
+		}
 		if name != "created_links" && string(value) != "true" && string(value) != "false" {
 			return false
 		}
@@ -130,6 +141,17 @@ func writeOwned(env *Env, j *Journal) error {
 	for _, rec := range j.file.Records {
 		if rec.Undone || ((rec.Action == "netns" || rec.Action == "link") && !rec.Confirmed) {
 			continue
+		}
+		if rec.Action == "netns" || rec.Action == "link" {
+			key := rec.Action + "/" + rec.Data
+			if rec.PreviewCreation == nil {
+				delete(st.PreviewCreations, key)
+			} else {
+				if st.PreviewCreations == nil {
+					st.PreviewCreations = make(map[string]*previewCreation)
+				}
+				st.PreviewCreations[key] = rec.PreviewCreation
+			}
 		}
 		switch rec.Action {
 		case "nft-marker-table":
@@ -241,13 +263,14 @@ func ensureNetns(ctx context.Context, env *Env, j *Journal) error {
 	if err := env.run(ctx, "ip", "-n", name, "link", "set", "dev", "lo", "alias", ownerComment); err != nil {
 		return errf(ExitFailed, "failed", "cannot mark namespace %s. Check its owner and move it aside before retrying install", name)
 	}
-	if _, err := inspectIPObject(ctx, env, "netns", name, ownerComment); err != nil {
+	index, err := inspectIPObject(ctx, env, "netns", name, ownerComment)
+	if err != nil {
 		return err
 	}
 	if !sameNamespace(binding) {
 		return bindingChanged("netns", name)
 	}
-	return j.confirmCreation()
+	return j.confirmNetworkCreation(ctx, index, binding)
 }
 
 func netnsPresent(list, name string) bool {
@@ -294,7 +317,7 @@ func ensureLink(ctx context.Context, env *Env, j *Journal, name string) error {
 	if marked != index {
 		return bindingChanged("link", name)
 	}
-	return j.confirmCreation()
+	return j.confirmNetworkCreation(ctx, marked, nil)
 }
 
 // Save each completed step before touching the next object. A retry must
@@ -326,22 +349,36 @@ func removeOwnedNetwork(ctx context.Context, env *Env) error {
 		}
 	}
 	for i := len(st.CreatedLinks) - 1; i >= 0; i-- {
-		if err := removeIPObject(ctx, env, "link", st.CreatedLinks[i]); err != nil {
+		key := "link/" + st.CreatedLinks[i]
+		if err := removeIPObject(ctx, env, "link", st.CreatedLinks[i], st.PreviewCreations[key]); err != nil {
 			return err
 		}
+		delete(st.PreviewCreations, key)
 		st.CreatedLinks = st.CreatedLinks[:i]
 		if err := st.saveRemaining(l); err != nil {
 			return err
 		}
 	}
 	if st.CreatedNetns {
-		if err := removeIPObject(ctx, env, "netns", l.NetnsName); err != nil {
+		key := "netns/" + l.NetnsName
+		if err := removeIPObject(ctx, env, "netns", l.NetnsName, st.PreviewCreations[key]); err != nil {
 			return err
 		}
+		delete(st.PreviewCreations, key)
 		st.CreatedNetns = false
 		if err := st.saveRemaining(l); err != nil {
 			return err
 		}
+	}
+	if err := os.Remove(l.previewIDFile()); err != nil && !os.IsNotExist(err) {
+		return stepRefusal(err, "cannot retire the preview review ID")
+	}
+	if err := os.Remove(l.previewFile()); err == nil {
+		if err := fsutil.SyncDir(l.InstallDir); err != nil {
+			return stepRefusal(err, "cannot save preview confirmation removal")
+		}
+	} else if !os.IsNotExist(err) {
+		return stepRefusal(err, "cannot retire preview confirmation")
 	}
 	return removeForwarding(l, st)
 }
@@ -429,7 +466,7 @@ func inspectIPObject(ctx context.Context, env *Env, kind, name, alias string) (i
 	return links[0].Index, nil
 }
 
-func removeIPObject(ctx context.Context, env *Env, kind, name string) error {
+func removeIPObject(ctx context.Context, env *Env, kind, name string, creation *previewCreation) error {
 	if present, err := ipObjectPresent(ctx, env, kind, name); err != nil || !present {
 		return err
 	}
@@ -444,6 +481,9 @@ func removeIPObject(ctx context.Context, env *Env, kind, name string) error {
 	}
 	index, err := inspectIPObject(ctx, env, kind, name, ownerComment)
 	if err != nil {
+		return errf(ExitFailed, "failed", "%s. For unmarked preview objects only, review ownership with fvpn-node-install adopt-preview-network", AsError(err).Msg)
+	}
+	if err := verifyPreviewRemoval(ctx, env, kind, name, index, binding, creation); err != nil {
 		return err
 	}
 	// ip deletes by name. Check the binding again as late as possible.

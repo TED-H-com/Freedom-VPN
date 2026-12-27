@@ -41,9 +41,13 @@ go run ./internal/db/cmd/fvpn-migrate status
 The PostgreSQL file pre-check follows the driver’s host list. An empty
 host uses the driver default. A URI naming only a port keeps the service
 or environment host. A socket-only connection skips TLS files.
-Use regular files of at most 1 MiB each for the selected PostgreSQL service file and each file pgx reads through `sslrootcert`, `sslcert` or `sslkey`, including default paths. When no password is supplied, the pre-check inspects the password file selected by `passfile`, `PGPASSFILE` or the default path `~/.pgpass`, even for a Unix socket. It rejects only named pipes and regular files larger than 1 MiB. You can still set `PGPASSFILE=/dev/null`. For TCP connections, pgx v5.11.0 reads the root CA even with `sslmode=disable`. It skips the client certificate and key in that mode unless `sslrootcert=system` forces `verify-full`. Keep the PostgreSQL files unchanged during checks and startup.
 
-The PostgreSQL file pre-check skips `SSL_CERT_FILE` when `sslrootcert=system` and skips all files for a URI with a literal question mark, slash or comma inside a bracketed host, so these files can exceed 1 MiB and a named pipe can block checks or startup. A PostgreSQL file replaced between the pre-check and the driver’s own read is not detected.
+PostgreSQL uses the explicit DSN first, then the selected service section, environment settings and defaults. A DSN can override `PGSERVICE` and `PGSERVICEFILE`. If the effective password is empty, pgx consults the selected password file even on a Unix socket. To suppress the lookup, set `passfile=''` in a keyword DSN or add `passfile=` to the URI query. An empty environment variable does not suppress `~/.pgpass`. A selected `/dev/null` is a device and fails preflight.
+
+Use regular files of at most 1 MiB each for the selected service and password files, CA, client certificate and key, including home defaults. Socket-only connections skip TLS files. For TCP, pgx v5.11.0 reads the root CA even with `sslmode=disable` but skips the client pair unless `sslrootcert=system` forces `verify-full`. When Go system roots apply, preflight also checks `SSL_CERT_FILE` and eligible files directly in each `SSL_CERT_DIR` directory. Go manages OS defaults and the trust cache.
+
+Use brackets only for IPv6 literals in a PostgreSQL URI. Malformed bracketed hosts are refused before driver parsing. Preflight checks file identity, size, mode and modification time around parsing. Keep paths and parent directories protected and stable through startup and TLS use. The driver reopens files, so a temporary swap, a change preserving metadata or a FIFO substituted after a check can still escape detection or block startup.
+
 See [central startup checks](../control/COMPOSITION.md#lifecycle-and-responsibilities)
 for remote TLS and pool requirements.
 

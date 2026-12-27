@@ -37,6 +37,7 @@ on:
       - internal/pki/**
       - internal/signing/*
       - node/agent/*
+      - node/agent/reenrollment/**
       - node/dns/**
       - node/enforce/**
       - node/internal/agentstore/**
@@ -88,6 +89,7 @@ on:
       - internal/pki/**
       - internal/signing/*
       - node/agent/*
+      - node/agent/reenrollment/**
       - node/dns/**
       - node/enforce/**
       - node/internal/agentstore/**

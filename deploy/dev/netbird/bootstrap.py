@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """TEST ONLY NetBird bootstrap, using public APIs exclusively; no secret output."""
 import fcntl
+import http.client
 import json
 import os
+from pathlib import Path
 import secrets
 import tempfile
 import time
@@ -40,7 +42,10 @@ def call(method, path, data=None, token=None):
     except urllib.error.HTTPError as error:
         # Upstream response bodies may contain secrets. Never print them.
         raise RuntimeError(f'NetBird {method} failed with HTTP {error.code}') from None
-    except urllib.error.URLError:
+    except (OSError, http.client.HTTPException):
+        # During cold start Docker can accept and then reset the first
+        # connection before the gateway is listening. Only the read-only
+        # instance poll below retries. Never replay a setup POST.
         raise RuntimeError('NetBird unavailable') from None
 
 
@@ -138,5 +143,5 @@ if __name__ == '__main__':
             bootstrap()
     except Exception as error:
         # No traceback or exception payload can accidentally include a response.
-        print(str(error) if isinstance(error, RuntimeError) else 'Bootstrap state unavailable; see README recovery')
+        print(str(error) if isinstance(error, RuntimeError) else f'Bootstrap state unavailable ({type(error).__name__}); see README recovery')
         raise SystemExit(1)

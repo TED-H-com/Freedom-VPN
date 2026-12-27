@@ -1,92 +1,21 @@
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient, type ExitAvailability } from '../../api';
+import type { ExitAvailability } from '../../api';
 import { ApiErrorAlert } from '../../components/common/ApiErrorAlert';
 import { useI18n, type TranslationKey } from '../../i18n';
-import { listCutShort, pageQuery, readAllPages } from '../../lib/allPages';
+import { listCutShort } from '../../lib/allPages';
 import { loadRetry } from '../../lib/loadRetry';
 import { TableRegion } from '../../components/common/TableRegion';
-import { appExitName } from '../../lib/appExitName';
-import { useCopyText } from '../../lib/copyText';
+import { AppExitName } from '../../components/common/AppExitName';
+import { given, useMemberExits } from '../../lib/memberExits';
 
 const AVAILABILITY_LABEL: Record<ExitAvailability, TranslationKey> = {
   available: 'member.exits.availability.available',
   temporarily_unavailable: 'member.exits.availability.temporarily_unavailable',
 };
 
-// Control lists a published exit even when the operator gave it no name or
-// no region, so the page says so in words rather than leaving a blank cell.
-function given(value: string): string | null {
-  return value.trim() === '' ? null : value;
-}
-
-// The exit's name in the NetBird app, with a button that copies it, for
-// members who select the exit from the command line (§18.5).
-function AppExitNameCell({
-  exitId,
-  displayName,
-}: {
-  exitId: string;
-  displayName: string | null;
-}): React.ReactElement {
-  const { t } = useI18n();
-  const nameCopy = useCopyText();
-  const name = appExitName(exitId);
-  return (
-    <td>
-      <span className="mono" data-testid={`member-exit-app-name-${exitId}`}>
-        {name}
-      </span>{' '}
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm"
-        data-testid={`member-exit-copy-app-name-${exitId}`}
-        aria-label={
-          nameCopy.state === 'copied'
-            ? undefined
-            : t('member.exits.copyAppNameFor', { name: displayName ?? name })
-        }
-        onClick={() => void nameCopy.copy(name)}
-      >
-        {nameCopy.state === 'copied'
-          ? t('common.copied')
-          : t('member.exits.copyAppNameBtn')}
-      </button>
-      {nameCopy.state === 'failed' && (
-        <div
-          className="alert alert-warning"
-          role="alert"
-          style={{ marginTop: '0.5rem' }}
-          data-testid={`member-exit-copy-app-name-failed-${exitId}`}
-        >
-          {t('member.exits.copyAppNameFailed')}
-        </div>
-      )}
-    </td>
-  );
-}
-
 export function MemberExitsPage(): React.ReactElement {
   const { t, locale } = useI18n();
-
-  const exitsQuery = useQuery({
-    queryKey: ['member', 'exits'],
-    queryFn: () => readAllPages((cursor) => apiClient.listMemberExits(pageQuery(cursor))),
-  });
-
-  // Control pages by ID. Sort the collected rows without reordering the query cache.
-  const { compare } = new Intl.Collator(locale);
-  const items = [...(exitsQuery.data?.items ?? [])].sort((a, b) => {
-    const regionA = given(a.region);
-    const regionB = given(b.region);
-    if (regionA === null && regionB !== null) return 1;
-    if (regionB === null && regionA !== null) return -1;
-    return (
-      compare(regionA ?? '', regionB ?? '') ||
-      compare(a.display_name, b.display_name) ||
-      compare(a.exit_id, b.exit_id)
-    );
-  });
+  const { exitsQuery, items } = useMemberExits();
 
   return (
     <div data-testid="member-exits-page">
@@ -161,7 +90,13 @@ export function MemberExitsPage(): React.ReactElement {
                     </td>
                     {/* NetBird lists the exit by its route network ID, not by
                       its display name, so members need both (§18.4, §18.5). */}
-                    <AppExitNameCell exitId={exit.exit_id} displayName={displayName} />
+                    <td>
+                      <AppExitName
+                        testSuffix={exit.exit_id}
+                        exitId={exit.exit_id}
+                        displayName={displayName}
+                      />
+                    </td>
                     <td data-testid={`member-exit-region-${exit.exit_id}`}>
                       {region === null ? (
                         <span className="text-muted">{t('member.exits.noRegion')}</span>

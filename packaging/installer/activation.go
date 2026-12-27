@@ -31,6 +31,28 @@ func markFirstBootPending(path string) error {
 	return nil
 }
 
+func baselineActive(ctx context.Context, services ServiceManager) bool {
+	state, err := services.Active(ctx, UnitBaseline)
+	return err == nil && state == "active"
+}
+
+func baselineEnabled(ctx context.Context, services ServiceManager) bool {
+	enabled, err := services.Enabled(ctx, UnitBaseline)
+	return err == nil && enabled
+}
+
+// A skipped oneshot can return a successful start without ever becoming
+// active. Confirm it immediately, before any dependent start is submitted.
+func startUnit(ctx context.Context, services ServiceManager, unit string) error {
+	if err := services.Start(ctx, unit); err != nil {
+		return err
+	}
+	if unit == UnitBaseline && !baselineActive(ctx, services) {
+		return errf(ExitFailed, "failed", "cannot confirm that %s completed successfully", unit)
+	}
+	return nil
+}
+
 func checkActivation(ctx context.Context, services ServiceManager) error {
 	for _, unit := range expectActive {
 		state, err := services.Active(ctx, unit)

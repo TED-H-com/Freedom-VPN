@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -20,6 +21,15 @@ import (
 
 	iso "github.com/TED-H-com/Freedom-VPN/tests/e2e/at/isolation"
 )
+
+// The driver is overlaid from the repository root, but the probe is built
+// by the test process working in tests/e2e. Rehearse that actual invocation.
+func TestAT10_IsolationNestedBuild(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(t.TempDir(), "isolation-probe"), "at/isolation/probe_main.go", "at/isolation/observer_main.go")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build probe from test directory: %v\n%s", err, out)
+	}
+}
 
 func TestENR02_CloneRuntimeReadiness(t *testing.T) {
 	dir := t.TempDir()

@@ -115,3 +115,36 @@ it('TestNODE01_F4 keeps the old node and ETag paired and blocks publication unti
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({ group_ids: [SECONDARY_GROUP_ID] });
 });
+
+it('TestENR04 reviews the current node again without issuing a publication', async () => {
+  const { requests, client } = openNode();
+  await screen.findByTestId('publication-preflight');
+  const key = ['admin', 'node', PRIMARY_NODE_ID];
+  const current =
+    client.getQueryData<Awaited<ReturnType<typeof apiClient.getNode>>>(key)!;
+  client.setQueryData(key, {
+    ...current,
+    data: {
+      ...current.data,
+      provisioning_state: 'pending',
+      control_status: 'offline',
+      safety_status: 'expired',
+      data_health: 'unknown',
+      dns_policy_evidence: null,
+      identity_conflict: { mapping_frozen: true },
+      config_generation: { desired: '9007199254740993', applied: '9007199254740992' },
+    },
+  });
+  await screen.findByText(/Restore the agent connection/);
+  expect(screen.getByTestId('publication-preflight').querySelectorAll('li')).toHaveLength(
+    7,
+  );
+  fireEvent.click(screen.getByTestId('refresh-publication-checks'));
+  await waitFor(() =>
+    expect(screen.queryByText(/Restore the agent connection/)).toBeNull(),
+  );
+  expect(screen.getByTestId('publication-preflight').querySelectorAll('li')).toHaveLength(
+    0,
+  );
+  expect(requests).toHaveLength(0);
+});

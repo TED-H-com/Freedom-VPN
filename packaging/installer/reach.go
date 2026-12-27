@@ -137,18 +137,9 @@ func installReach(ctx context.Context, env *Env, req InstallRequest) error {
 
 // reenrollReach checks control's enrollment address before reenroll stops
 // a service, so a node whose control cannot be reached keeps serving with
-// the identity it has. target is --enroll-url or the recorded enroll_url;
-// empty means agent.json's control_url, and when agent.json gives none the
-// check is left to enrollment itself.
+// the identity it has. The caller pins the same resolved origin for retries.
 func reenrollReach(ctx context.Context, env *Env, l Layout, target, from string) error {
 	t := enrollTarget{origin: target, from: from, caFile: l.serverCA(), caFrom: "the installed control server CA " + l.serverCA()}
-	if target == "" {
-		current, ok := agentControlURL(l)
-		if !ok {
-			return nil
-		}
-		t.origin, t.from = current, "control_url in "+l.agentConfig()
-	}
 	addr, reason, err := enrollReach(ctx, env, t)
 	if err != nil {
 		return errf(ExitFailed, "failed", "%s; reenroll stopped before it stopped any service, so the node keeps serving with its current identity", AsError(err).Msg)

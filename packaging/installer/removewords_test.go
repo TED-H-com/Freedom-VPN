@@ -34,7 +34,7 @@ func (s *stuckServices) Active(ctx context.Context, unit string) (string, error)
 }
 
 func Test6_3_RemoveStopsAtAUnitThatIsStillRunning(t *testing.T) {
-	notReached := "fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service and fvpn-node-firstboot.service"
+	notReached := "fvpn-netbird.service, fvpn-watchdog.service, fvpn-updater-recover.service, fvpn-baseline.service and fvpn-node-firstboot.service"
 	for _, tc := range []struct {
 		name    string
 		stopErr error
@@ -85,7 +85,7 @@ func Test6_3_RemoveStopsAtAUnitThatIsStillRunning(t *testing.T) {
 		file := filepath.Join(env.Layout.SystemdDir, UnitWatchdog)
 		blockWithDir(t, file)
 		_, err := Remove(context.Background(), env, false)
-		want := "failed: cannot delete the unit file " + file + ": it is a directory that is not empty; remove stopped there: it did not stop or remove fvpn-updater-recover.service and fvpn-node-firstboot.service, and did not undo the network namespace, dummy links or IPv4 forwarding the installer set up; run fvpn-node-install remove again once that is fixed"
+		want := "failed: cannot delete the unit file " + file + ": it is a directory that is not empty; remove stopped there: it did not stop or remove fvpn-updater-recover.service, fvpn-baseline.service and fvpn-node-firstboot.service, and did not undo the network namespace, dummy links or IPv4 forwarding the installer set up; run fvpn-node-install remove again once that is fixed"
 		if got := refusalText(t, err, ExitFailed); got != want {
 			t.Fatalf("got  %q\nwant %q", got, want)
 		}

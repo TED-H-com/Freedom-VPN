@@ -1,8 +1,8 @@
-Freedom VPN v1.0.0 • NetBird 0.82.0 • Windows / macOS
-https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.0
-https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/packaging/distribution/VERIFY.md
+Freedom VPN v1.0.1 • NetBird 0.82.0 • Windows / macOS
+https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1
+https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.1/packaging/distribution/VERIFY.md
 
-本套件隨 Freedom VPN v1.0.0 提供，內含官方 NetBird 安裝程式，尚待實機測試。專案未提供代管 VPN 服務。
+本套件隨 Freedom VPN v1.0.1 提供，內含官方 NetBird 安裝程式，尚待實機測試。專案未提供代管 VPN 服務。
 本版沒有營運者簽章金鑰，壓縮檔未經營運者簽署。安裝前請核對發行頁上的 GitHub Actions
 建置紀錄，並比對 ZIP 的 SHA-256 與 SHA256SUMS 中的同名項目。工作流程會為清單中每個壓縮檔
 記錄 GitHub 建置來源證明。請依上方指南核對工作流程與提交版本。驗證失敗請停止安裝。
@@ -14,7 +14,7 @@ https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/packaging/distribution/VERI
    若頁面顯示「目前只顯示部分出口。」，請留意還有其他出口未列出。
    選單名稱可能依版本而異（Exit Node 或 Networks）。選定出口後，網路流量才會經過該節點。
 
-This Freedom VPN v1.0.0 package includes the official NetBird installer. Device testing is pending.
+This Freedom VPN v1.0.1 package includes the official NetBird installer. Device testing is pending.
 The project hosts no VPN service. There is no operator signing key
 or operator signature. Before installing, check the GitHub Actions run for the release
 and compare the ZIP's SHA-256 with its line in SHA256SUMS. GitHub records build
@@ -32,7 +32,7 @@ NetBird
 https://github.com/netbirdio/netbird/releases/tag/v0.82.0
 
 中央主機部署指南（僅供營運者） / Central host deployment (operators only)
-https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.0/docs/handover/first-deployment.md
+https://github.com/TED-H-com/Freedom-VPN/blob/v1.0.1/docs/handover/first-deployment.md
 中央主機通過 -check-config 與 -check-connections 後，依步驟 12 先確認 Control 的 /readyz。
 再啟用兩個服務並啟動 Worker。請勿在會員裝置執行。
 On the central host only, run -check-config and -check-connections for both services.
