@@ -440,6 +440,25 @@ export const en: Record<TranslationKey, string> = {
   'admin.nodeDetail.field.capacity': 'Node total capacity (up / down)',
   'admin.nodeDetail.lastAckAt': 'Last report from the node: {time}',
   'admin.nodeDetail.pubActions.title': 'Publish, unpublish or stop forwarding',
+  'admin.beforePublish.title': 'Before you publish',
+  'admin.beforePublish.setup':
+    'Finish enrollment and local setup. Check the installation log if setup stopped.',
+  'admin.beforePublish.connection':
+    'Restore the agent connection and wait for a fresh heartbeat.',
+  'admin.beforePublish.isolation':
+    'Isolation has no current pass. Check the safety results before publishing.',
+  'admin.beforePublish.probe':
+    'The data path is unconfirmed or degraded. Check the tunnel probe and its last error.',
+  'admin.beforePublish.config':
+    'Wait for the node to acknowledge the requested configuration.',
+  'admin.beforePublish.dns':
+    'DNS protection is unconfirmed. Check the resolver address, relay and policy result.',
+  'admin.beforePublish.identity':
+    'Resolve the device identity conflict before publishing.',
+  'admin.beforePublish.verify':
+    'Review the selected groups below. After you publish, check the operation result, observed route and forwarding status before inviting members.',
+  'admin.beforePublish.refresh': 'Refresh node report',
+  'admin.beforePublish.loading': 'Reading node report…',
   'admin.nodeDetail.pubActions.publishBtn': 'Publish exit',
   'admin.nodeDetail.pubActions.disableBtn': 'Stop exit forwarding',
   'admin.nodeDetail.pubActions.reason':

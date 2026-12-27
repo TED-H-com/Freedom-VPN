@@ -418,6 +418,21 @@ export const zhTW = {
   'admin.nodeDetail.field.capacity': '節點總頻寬上限（上／下行）',
   'admin.nodeDetail.lastAckAt': '節點最後回報時間：{time}',
   'admin.nodeDetail.pubActions.title': '上架、設為未上架或停用出口轉送',
+  'admin.beforePublish.title': '上架前檢查',
+  'admin.beforePublish.setup': '請完成節點註冊與本機設定。若安裝中斷，請查看安裝紀錄。',
+  'admin.beforePublish.connection': '請恢復代理程式連線，等候新的心跳回報。',
+  'admin.beforePublish.isolation':
+    '隔離檢查尚無有效的通過紀錄。上架前請先確認安全檢查結果。',
+  'admin.beforePublish.probe':
+    '資料路徑尚未確認或品質下降。請查看隧道探測結果與最近一次錯誤。',
+  'admin.beforePublish.config': '請等候節點確認已套用指定設定。',
+  'admin.beforePublish.dns':
+    'DNS 防護尚未確認。請核對解析器位址、中繼服務與政策套用結果。',
+  'admin.beforePublish.identity': '請先解除裝置身分衝突，再上架出口。',
+  'admin.beforePublish.verify':
+    '請核對下方的會員群組。上架後，請確認作業結果、實際路由與轉送狀態，再通知會員使用。',
+  'admin.beforePublish.refresh': '重新讀取節點回報',
+  'admin.beforePublish.loading': '正在讀取節點回報…',
   'admin.nodeDetail.pubActions.publishBtn': '上架出口',
   'admin.nodeDetail.pubActions.disableBtn': '停用出口轉送',
   'admin.nodeDetail.pubActions.reason':
