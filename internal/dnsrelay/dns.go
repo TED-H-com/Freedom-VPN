@@ -14,21 +14,26 @@ import (
 
 // The applier sends a single IN A question. Keep DNS out of the admin
 // listener and reject unrelated protocols, updates and extra records.
-func validQuestion(b []byte) bool {
+// Only send a freshly serialized question to the resolver, never the
+// original HTTP request body. Require the exact canonical wire format.
+func canonicalQuestion(b []byte) []byte {
 	if len(b) < 17 || len(b) > questionLimit || !bytes.Equal(b[4:12], []byte{0, 1, 0, 0, 0, 0, 0, 0}) {
-		return false
+		return nil
 	}
 	var p dnsmessage.Parser
 	h, err := p.Start(b)
 	if err != nil || h.Response || h.OpCode != 0 {
-		return false
+		return nil
 	}
 	q, err := p.Question()
 	if err != nil || q.Type != dnsmessage.TypeA || q.Class != dnsmessage.ClassINET {
-		return false
+		return nil
 	}
 	packed, err := (&dnsmessage.Message{Header: h, Questions: []dnsmessage.Question{q}}).Pack()
-	return err == nil && bytes.Equal(packed, b)
+	if err != nil || !bytes.Equal(packed, b) {
+		return nil
+	}
+	return packed
 }
 
 func frame(data []byte) []byte {
@@ -94,7 +99,8 @@ func (r *Relay) resolve(ctx context.Context, network string, q []byte) []byte {
 }
 
 func (r *Relay) probe(ctx context.Context, network string, q []byte) []byte {
-	if !validQuestion(q) {
+	q = canonicalQuestion(q)
+	if q == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

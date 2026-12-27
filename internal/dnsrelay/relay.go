@@ -75,10 +75,15 @@ func (r *Relay) exchange(ctx context.Context, method, path, auth, contentType st
 
 func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	// Even errors on these machine-only endpoints must not be interpreted as pages.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "no-store")
 	path := req.RequestURI
 	if r.central && req.Method == "POST" && (path == "/dns/udp" || path == "/dns/tcp") {
-		q, err := io.ReadAll(http.MaxBytesReader(w, req.Body, questionLimit))
-		if err != nil || req.Header.Get("Content-Type") != dnsType || !validQuestion(q) {
+		raw, err := io.ReadAll(http.MaxBytesReader(w, req.Body, questionLimit))
+		q := canonicalQuestion(raw)
+		if err != nil || req.Header.Get("Content-Type") != dnsType || q == nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -88,6 +93,7 @@ func (r *Relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", dnsType)
+		w.Header().Set("Content-Disposition", "attachment")
 		_, _ = w.Write(answer)
 		return
 	}

@@ -298,3 +298,44 @@ func TestDNSRelayRestrictions(t *testing.T) {
 		t.Fatal("accepted readable private key")
 	}
 }
+
+func TestDNSRelayWireResponse(t *testing.T) {
+	r := &Relay{central: true, dns: dnsBackend(t)}
+	q, err := (&dnsmessage.Message{
+		Header:    dnsmessage.Header{ID: 27, RecursionDesired: true},
+		Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName("policy.example.com."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}},
+	}).Pack()
+	must(t, err)
+	verified := canonicalQuestion(q)
+	if !bytes.Equal(verified, q) || &verified[0] == &q[0] {
+		t.Fatal("expected an independently serialized wire question")
+	}
+	for _, tc := range []struct {
+		body []byte
+		want int
+	}{
+		{q, http.StatusOK},
+		{append(bytes.Clone(q), 0), http.StatusBadRequest},
+		{q[:len(q)-1], http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/dns/udp", bytes.NewReader(tc.body))
+		req.Header.Set("Content-Type", dnsType)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		h := w.Header()
+		if w.Code != tc.want || h.Get("Cache-Control") != "no-store" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" {
+			t.Fatalf("unexpected probe status or headers: %d %v", w.Code, h)
+		}
+		if tc.want != http.StatusOK {
+			if w.Body.Len() != 0 {
+				t.Fatal("invalid input returned a response body")
+			}
+			continue
+		}
+		want := bytes.Clone(q)
+		want[2] |= 0x82
+		if h.Get("Content-Type") != dnsType || h.Get("Content-Disposition") != "attachment" || !bytes.Equal(w.Body.Bytes(), want) {
+			t.Fatal("missing binary response headers or changed DNS reply")
+		}
+	}
+}
