@@ -8,7 +8,7 @@
 `fvpn-dns-relay` 串接兩端。中繼只傳送代理程式的政策設定、讀回與驗證查詢。
 會員的 DNS 仍透過 NetBird 直接連到解析器。每組中繼僅供一台出口使用。
 
-1. 在兩端使用各自主機架構的執行檔。下方列出從原始碼建置及安裝的指令。
+1. 在兩端使用各自主機架構的 Linux 套件。執行檔位於 `server/bin/`，角色設定與服務檔位於 `server/examples/`。
    先在中央主機安裝，再安裝出口端。
 2. 使用中繼專用的私有 CA，分別簽發伺服器與用戶端憑證，設定個別的 DNS SAN
    和對應用途。只傳送 CA 公開憑證與該主機的憑證鏈，各自的私鑰留在原機。
@@ -30,7 +30,13 @@ Use one pair per exit when the exit and the central AdGuard Home instance
 run on separate hosts. Members still query the resolver through NetBird.
 Only the node's policy API requests and synthetic DNS checks use this link.
 
-Use the correct binary for each host. To build from the release checkout,
+Use the correct binary for each host. The Linux kit includes
+`bin/fvpn-dns-relay`, `examples/dns-relay-central.json.example`,
+`examples/dns-relay-exit.json.example` and `examples/fvpn-dns-relay.service`.
+For the install commands below, use the binary from `bin/` and the unit from
+`examples/` in place of the build output and the source tree unit.
+
+To build from the release checkout,
 set `GOARCH` to `amd64` or `arm64` for the destination.
 
 ```sh

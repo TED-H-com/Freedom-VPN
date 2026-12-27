@@ -77,6 +77,12 @@ and [member guide](docs/handover/member-guide.md) for limits and test steps.
 - **Boot recovery** — Use the updated installer to put the boot protection in place. NetBird requires a successful baseline and a fresh check of live enforcement before each start. A failed check keeps NetBird down. The boot checker survives rollback. For incompatible boot units, use [boot-only repair](docs/node/install.md#repair-boot-protection-only). If recovery cannot start, member forwarding stays blocked until an independent updater completes it.
 - **Route withdrawal** — After an upgrade, a withdrawal stays `partially_succeeded` if the original installation cannot be verified. Check the exit’s current intent and the new operation for it. Revoking a node removes its route and peer from NetBird and revokes its setup key. The exit’s access policy and group stay in place. They grant nothing without the peer and are reused if the exit is published again.
 
+### Verify the first exit
+
+1. Verify the Linux archive. Follow [first deployment](docs/handover/first-deployment.md) and use `server/examples/.env.example` for the isolated startup commands. Mount secrets separately.
+2. If AdGuard Home runs on another host, use the bundled [DNS policy relay](docs/dns/relay.md) with a dedicated CA. Review the node report and member groups before explicitly publishing the exit.
+3. In **Getting started**, check access and device allowance, then select the listed exit in NetBird. Refresh the account usage after a transfer. An administrator can match the device’s latest traffic interval to the reporting exit under **Devices**. Neither a login nor an older sample proves the current route.
+
 ## Download and verify
 
 Choose an archive and `SHA256SUMS` from [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1).

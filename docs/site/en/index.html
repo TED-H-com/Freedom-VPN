@@ -433,6 +433,26 @@
             sign-in, billing, the central services and the first exit.
           </p>
         </div>
+        <section class="first-exit" aria-labelledby="first-exit-title">
+          <h3 id="first-exit-title">Where did setup stop?</h3>
+          <p>Choose a symptom to see the next check. This walkthrough has no access to your devices or service.</p>
+          <details>
+            <summary>The node joined but the DNS check failed</summary>
+            <p>Refresh the node report. If AdGuard Home runs on another host, check the relay certificates and the allowed source address. Confirm the DNS policy was applied before publishing.</p>
+          </details>
+          <details>
+            <summary>I signed in but cannot find an exit</summary>
+            <p>Check access and device slots in Getting started. If the list is empty, ask the administrator to check group membership and the observed route. A publication request still needs confirmation from the node.</p>
+          </details>
+          <details>
+            <summary>Did my transfer use the selected exit?</summary>
+            <p>Match the exit name in NetBird, transfer data to an approved test site and refresh usage. Ask the administrator to compare the device’s traffic interval and reporting exit. Account totals can include other devices.</p>
+          </details>
+          <nav class="actions" aria-labelledby="first-exit-title">
+            <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/dns/relay.md">DNS relay setup</a>
+            <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/first-deployment.md">First deployment</a>
+          </nav>
+        </section>
         <ol class="doc-list">
           <li>
             <span class="index" aria-hidden="true">01</span>

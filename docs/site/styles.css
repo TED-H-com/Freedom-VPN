@@ -851,3 +851,37 @@ td {
     scroll-behavior: auto;
   }
 }
+
+.first-exit {
+  padding: var(--space-6);
+  margin-bottom: var(--space-8);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+}
+.first-exit p {
+  max-width: 70ch;
+  color: var(--text-secondary);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.first-exit details {
+  border-top: 1px solid var(--border-color);
+}
+.first-exit summary {
+  padding: var(--space-4) 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.first-exit summary::marker {
+  color: var(--primary);
+}
+.first-exit summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.first-exit details[open] summary {
+  color: var(--primary);
+}
+.first-exit .actions {
+  margin-top: var(--space-4);
+}

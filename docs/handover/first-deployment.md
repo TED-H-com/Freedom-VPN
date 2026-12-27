@@ -1105,7 +1105,7 @@ These cover a node before its exit is published and after it is unpublished; the
 3. The exit's input chain drops everything that arrives on the member interface, and everything from `100.64.0.0/10` (`node/enforce/render_nft.go:238`, `:239`). So members cannot reach a resolver on the exit host, and the exit host cannot use overlay addresses for its own traffic.
 4. In the [runbook's design](deploy.md#43-adguard-home-resolvers-v010759-12-docsdnsbackendmd-docsdnsprivacymd), members reach the resolver at its NetBird overlay address, peer to peer. Two resolvers are recommended. One resolver is accepted, but it has no redundancy. This walkthrough deploys one, on the central host. A second resolver means a second host, and adding one is the operator's decision.
 
-These facts leave one link that the product does not provide: a path from the exit agent's host-local target to the central resolver.
+For a two-host installation the [bundled policy relay](../dns/relay.md) connects the exit agent's loopback target to the central resolver. This link carries policy API calls and synthetic checks. Member DNS still uses the NetBird policy below.
 
 **Central resolver.**
 
@@ -1145,7 +1145,7 @@ It uses the paid groups that the worker created in Step 13 (`internal/netbird/pa
 
 A failed first database read as `fvpn_control` changes nothing. The command explains the failure without the database address. Once `access` begins making changes, they survive a later database error, interruption or timeout. Repeat the same arguments to apply only what is still missing.
 
-**Operator procedure: the exit's host-local target.** The product supplies no relay from the exit to an off-host resolver. The exit cannot reach `<central-overlay-ip>`, because of fact 3. A relay the operator chooses must meet all of these:
+**Operator procedure: the exit's host-local target.** Use the verified Linux kit for each host architecture. Follow [relay setup](../dns/relay.md#setup) with the central role first, then the exit. The example exit endpoints below match the bundled templates. The exit cannot reach `<central-overlay-ip>`, because of fact 3. If you supply your own relay it must meet all of these:
 
 - it listens on exit loopback;
 - it carries TCP for the admin API, and UDP plus TCP for DNS (an SSH local forward carries only TCP, so it cannot pass the UDP check);
@@ -1160,8 +1160,8 @@ Without a `dns` object, a referenced resolver document reports `not_run` / `DEPE
   "resolvers": [
     {
       "id": "central",
-      "admin_url": "http://127.0.0.1:<relay-admin-port>",
-      "dns_addr": "127.0.0.1:<relay-dns-port>",
+      "admin_url": "http://127.0.0.1:954",
+      "dns_addr": "127.0.0.1:953",
       "credentials_file": "/etc/vpn-node/resolver-central.json"
     }
   ]
@@ -1182,6 +1182,10 @@ Read-back:
 - Without a working relay, expect `not_run` or `failed`, and treat DNS policy as not applied.
 
 ## Step 17. Publish the exit and read back end to end
+
+In the admin node detail, refresh the node report. Resolve registration, safety, DNS or identity warnings before publication. A node can lack a verified data path until forwarding starts. Check the applied generation and selected groups. Refreshing does not publish anything.
+
+After the operation completes, compare the observed route and forwarding state with the target. In the member setup page, match the exit name in NetBird. Generate a transfer to an approved test destination. From the test member’s admin page, choose **Check exit traffic** and refresh the records. Compare the device, interval end and reporting node with this test. A delayed or older record is inconclusive. Use direct route and packet observations for platform acceptance.
 
 Stop here during a central-only rehearsal. For an authorized end-to-end test, the administrator must explicitly publish the exit and set the fleet lease ceiling, as in [the installer and publication](deploy.md#94-node-host-installer-fvpn-node-install-239-installing-systemd-units-and-publishing-the-exit-51-6165-73-135-163-enr01enr04-at06-at07-d-057-docsnodeinstallmd) and [fleet configuration](deploy.md#95-configuring-the-fleet-offline-lease-ceiling-getput-apiv1adminfleet-config-d-065-176-179-145-163-at29-docsnodesreadmemd-docsnodeswiringmd-internalnodeshttpwirefleet_configgo). Publishing creates a NetBird route for `0.0.0.0/0` through the exit peer, distributed to the paid groups (`internal/netbird/operations.go:390`).
 
@@ -1251,6 +1255,6 @@ A failed read is logged once as `PUBLISHED_EXITS_READ_FAILED`. While the worker 
   runuser -u fvpn -- /usr/local/bin/fvpn-usage-admin -config /etc/fvpn/control.json recovery-status
   ```
 - **What the product cannot do yet.** Each item below has an operator procedure above, where one exists:
-  - It has no relay to an off-host resolver (Step 16).
+  - The optional DNS relay serves one fixed exit per instance. You supply its CA, host certificates and source address rules (Step 16).
   - It recognises only common licence texts. Any other module needs a reviewed entry in `packaging/release/license-review.json` before `fvpn-release evidence` accepts it (Step 13).
   - It sends no alerts itself. Control exports its own certificate expiry, when each vault signing key it uses expires (Step 6), how many audit rows its reads omitted and the state of its database connection pool (Step 12) and, with `public_origin_tls_check_seconds` set, the expiry and verification result of the certificates of the front, the NetBird management host and the identity provider for the operator's monitoring (Step 7). The worker exports every registered node by its statuses, data health and checks (Step 15), published exits by their node's statuses and by observed publication state (Step 17), and the outbox backlog, how long since each worker last read it, the database's WAL archiving, when each retention purge target last succeeded, the operations that are pending, running, failed or partially succeeded, whether each active DNS profile can be served, when each threat feed approval ends, the targets of fleet update batches that need attention, wait for their node or are in progress, the usage ledger's mode and how long since it was set, the billing webhook events not yet applied, and the state of its own database connection pool (Step 12). The backup metrics timer writes the repository's newest backup of each type to a file for a node_exporter textfile collector, and the daily verify unit writes when it last passed to another file there (Step 5).

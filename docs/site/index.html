@@ -387,6 +387,26 @@
             先確認部署前需要實測的項目，再依指南設定登入、金流、中央服務與第一個出口。
           </p>
         </div>
+        <section class="first-exit" aria-labelledby="first-exit-title">
+          <h3 id="first-exit-title">第一次連線卡在哪裡？</h3>
+          <p>選擇遇到的情況，查看下一步。這份操作示例不會存取您的裝置或服務。</p>
+          <details>
+            <summary>節點已註冊，DNS 檢查卻未通過</summary>
+            <p>在節點詳情重新讀取回報。若出口與 AdGuard Home 位於不同主機，請核對中繼兩端的憑證與來源位址，確認 DNS 政策已套用後再上架。</p>
+          </details>
+          <details>
+            <summary>已登入，卻找不到出口</summary>
+            <p>在「開始使用」檢查會員資格與裝置額度。若沒有可用出口，請管理員查核群組及路由套用結果。上架請求送出後，仍須等候節點確認。</p>
+          </details>
+          <details>
+            <summary>已選出口，如何確認流量經過它？</summary>
+            <p>核對 NetBird 中的出口名稱，向獲准的測試站傳輸資料，再重新讀取用量。請管理員依會員與裝置核對流量區間及回報出口。帳號總用量可能來自其他裝置。</p>
+          </details>
+          <nav class="actions" aria-labelledby="first-exit-title">
+            <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/dns/relay.md">DNS 中繼設定</a>
+            <a class="text-link" href="https://github.com/TED-H-com/Freedom-VPN/blob/main/docs/handover/first-deployment.md">首次部署指南</a>
+          </nav>
+        </section>
         <ol class="doc-list">
           <li>
             <span class="index" aria-hidden="true">01</span>

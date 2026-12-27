@@ -38454,7 +38454,7 @@ func TestHandover_Followup112Claims(t *testing.T) {
 		}{
 			{cutDoc, "2d0a293c7c28fb734a15a03b4ff6753d2821820722ff5465db9f3d31bd319c52", 6197},
 			{troubleshooting, "ad9cb8ca836faa3595b0abb4dfb5b4aef52d5509c684e26dcb593f7638f6abbb", 12197},
-			{"tests/handover/testdata/followup112-edits.json", "06dc04a7c5694664e3411a6401da7006549c6893c8d7383346e41513f9acf3e3", 192175},
+			{"tests/handover/testdata/followup112-edits.json", "15d0af22423c84dd4b6cff9735a291801d804717d1483395ef5ec5bedea1c241", 200997},
 			{"tests/handover/testdata/followup112-historical.json", "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570", 3},
 			{"tests/handover/testdata/followup112-main.json", "850ea2268fb67bd78de70027c928048dbbe615b176890fa7da752f2bca795aad", 2658},
 			{"tests/handover/testdata/followup112-prior-assertions.json", "f977c79f65730b9777478b497fc04fa9014d7b32c769a46171121ced73d1ba11", 857},
@@ -38537,7 +38537,7 @@ func TestHandover_Followup112Claims(t *testing.T) {
 	}
 	readJSON(fixture+"followup112-edits.json", &edits)
 	t.Run("only_exact_permitted_edits", func(t *testing.T) {
-		if len(edits) != 184 {
+		if len(edits) != 192 {
 			t.Fatalf("tests/handover/testdata/followup112-edits.json: bounded edit count at the permitted-edit list")
 		}
 		used := 0

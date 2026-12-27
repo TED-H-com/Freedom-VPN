@@ -1,6 +1,9 @@
 # Changelog / 版本紀錄
 
-## [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1) · 2026-12-24
+## [v1.0.1](https://github.com/TED-H-com/Freedom-VPN/releases/tag/v1.0.1) · 2026-12-27
+
+- **First exit** — The Linux server kit includes an optional [DNS policy relay](docs/dns/relay.md) for one exit and its central resolver. Administrators can refresh node checks before publication. Members can check access, device limits, exit names and account usage on the setup page.
+- **第一個出口** — Linux 套件隨附可選用的 [DNS 政策中繼](docs/dns/relay.md)，連接單一出口與中央解析器。管理員可在上架前重新讀取節點回報。會員可在設定頁面檢查資格、裝置額度、出口名稱與帳號用量。
 
 - **Node startup** — Use the updated [node installer](docs/node/install.md#units). NetBird requires a verified forwarding baseline and checks live enforcement again before each daemon start. If verification fails, NetBird stays down. The boot checker survives release rollback. For incompatible boot units, see [boot-only repair](docs/node/install.md#repair-boot-protection-only).
 - **PostgreSQL** — Preflight rejects malformed bracketed hosts, checks the files selected by the driver, including system CA overrides, and detects persistent file replacements during parsing. Selected files must be regular and at most 1 MiB. To disable password-file lookup, use `passfile=''` in a keyword DSN or `passfile=` in a URI query. Keep paths stable through TLS use.

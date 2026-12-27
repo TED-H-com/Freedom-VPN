@@ -13,6 +13,8 @@ There is no operator signature. Sign node updates separately and use dedicated
 TEST ONLY keys for isolated staging. Review the [verification limits](#verification-scope-and-known-limits)
 before offering access to members.
 
+For a first trial, follow [guided startup](handover/first-deployment.md#guided-first-start-test-only) and the [two-host DNS relay guide](dns/relay.md). Refresh the node report before publishing. Members use Getting started to check the exit name and switch manually in NetBird.
+
 ## Existing features and operating guides
 
 | Use case | Existing implementation scope | Detailed guide |
