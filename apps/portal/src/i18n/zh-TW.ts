@@ -926,6 +926,16 @@ export const zhTW = {
   'member.service.fupOverrideLabel': '管理員暫時調整',
   'member.service.fupAdjustedLabel': '速度已調整',
 
+  'member.setup.title': '檢查連線設定',
+  'member.setup.refresh': '更新狀態',
+  'member.setup.checking': '檢查中…',
+  'member.setup.lookup': '查詢出口名稱，再到 NetBird 手動選取',
+  'member.setup.choose': '查詢可用出口',
+  'member.setup.changed': '目前清單中找不到剛才的出口，請重新確認可用狀態。',
+  'member.setup.usage': '本月所有裝置合計 · {total} 位元組',
+  'member.setup.observed': '此帳號最近一次用量回報時間為 {time}',
+  'member.setup.scope':
+    '在 NetBird 選取出口後，試著開啟網站，再回來更新狀態。用量回報可能延遲，也包含其他裝置的流量，無法據此確認這台裝置目前使用哪個出口。',
   'member.gettingStarted.subtitle':
     '本服務使用官方 NetBird 應用程式，搭配本服務的伺服器網址與您的帳號登入，無需手動複製任何金鑰。',
   'member.gettingStarted.mgmtUrlLabel': '伺服器網址（Management URL）',

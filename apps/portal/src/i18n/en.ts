@@ -1005,6 +1005,17 @@ export const en: Record<TranslationKey, string> = {
   'member.service.fupOverrideLabel': 'Temporarily adjusted by an administrator',
   'member.service.fupAdjustedLabel': 'Speed adjusted',
 
+  'member.setup.title': 'Check your setup',
+  'member.setup.refresh': 'Refresh status',
+  'member.setup.checking': 'Checking…',
+  'member.setup.lookup': 'Look up a name, then choose it in NetBird',
+  'member.setup.choose': 'Find an available exit',
+  'member.setup.changed':
+    'The previous exit is missing from this list. Check availability again.',
+  'member.setup.usage': 'This month across all devices · {total} bytes',
+  'member.setup.observed': 'Last usage report for this account — {time}',
+  'member.setup.scope':
+    'After choosing an exit in NetBird, open a website and refresh here. Reports can arrive late and include other devices. The total cannot confirm which exit this device is using.',
   'member.gettingStarted.subtitle':
     'Freedom VPN uses the official NetBird app with our server address and your account sign-in. There are no keys to copy by hand.',
   'member.gettingStarted.mgmtUrlLabel': 'Server address (management URL)',

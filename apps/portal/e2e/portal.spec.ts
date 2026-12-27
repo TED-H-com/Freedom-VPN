@@ -268,6 +268,22 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     await expect(page.getByTestId('management-url-code')).toHaveText(
       /^https:\/\/127\.0\.0\.1:\d+$/,
     );
+    const check = page.getByTestId('setup-check');
+    await expect(check).toContainText('有效');
+    await expect(check.getByTestId('setup-usage')).toContainText('本月所有裝置合計');
+    await expect(check.getByTestId('exit-names-link')).toHaveAttribute(
+      'href',
+      '/member/exits',
+    );
+    // Recheck the current account's data against control, without changing the route.
+    const refreshed = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === '/api/v1/member/usage' &&
+        res.request().method() === 'GET',
+    );
+    await check.getByTestId('setup-refresh').click();
+    expect((await refreshed).status()).toBe(200);
+    await expect(check.getByTestId('setup-refresh')).toBeEnabled();
     await page.goto('/member/dns-protection');
     await expect(page.getByTestId('dns-false-positive-body')).toContainText(
       'support@example.invalid',

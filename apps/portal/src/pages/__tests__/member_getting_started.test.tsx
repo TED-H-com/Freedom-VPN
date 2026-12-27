@@ -16,7 +16,10 @@ import {
   systemFromBrowser,
   type MemberSystem,
 } from '../../lib/memberSystem';
-import { buildMemberSelfForPersona } from '../../mocks/data';
+import {
+  buildMemberSelfForPersona,
+  CONTRACT_EXAMPLES_USED_BY_MOCKS,
+} from '../../mocks/data';
 import { setMockPersona } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
 import { assertAccessible } from '../../test/setup';
@@ -401,4 +404,104 @@ describe('Member setup guide: exit names in the NetBird app (§18.5)', () => {
       expect(appName.textContent).toBe(EXIT_APP_NAME);
     }, 20000);
   }
+});
+
+describe('Member setup checks (§18.4)', () => {
+  const exit = {
+    exit_id: 'caba5aec-4b2b-432c-9512-211a7b3e96db',
+    display_name: 'Tokyo',
+    region: 'jp-tokyo',
+    availability: 'available',
+    note: null,
+  };
+  const name = 'fvpn-exit-525d4b183cc1becbd640b559';
+
+  for (const [locale, scope, changed] of [
+    ['en', 'cannot confirm which exit', 'previous exit is missing'],
+    ['zh-TW', '無法據此確認', '找不到剛才的出口'],
+  ] as const) {
+    it(`TestEXIT02_CopyOnlyAvailableThenRefreshAfterWithdrawal_${locale}`, async () => {
+      const user = userEvent.setup();
+      const unavailable = {
+        ...exit,
+        exit_id: '14a965bb-f6b8-435d-b4f7-c78a55ece335',
+        display_name: 'Offline',
+        availability: 'temporarily_unavailable',
+      };
+      let withdrawn = false;
+      server.use(
+        http.get('/api/v1/member/usage', () =>
+          HttpResponse.json(CONTRACT_EXAMPLES_USED_BY_MOCKS.MemberUsage),
+        ),
+        http.get('/api/v1/member/exits', ({ request }) => {
+          if (new URL(request.url).searchParams.get('cursor') === 'second') {
+            return HttpResponse.json({
+              items: withdrawn ? [] : [exit],
+              next_cursor: null,
+            });
+          }
+          return HttpResponse.json({ items: [unavailable], next_cursor: 'second' });
+        }),
+      );
+      renderGuide(locale, withConnection(ADDRESS), AGENTS.linux);
+      const picker = await screen.findByTestId('setup-exit');
+      expect(picker).not.toHaveTextContent('Offline');
+      expect(picker).not.toHaveTextContent(exit.exit_id);
+      expect(screen.queryByTestId('member-exit-copy-app-name-setup')).toBeNull();
+      await user.selectOptions(picker, name);
+      await user.click(screen.getByTestId('member-exit-copy-app-name-setup'));
+      expect(await navigator.clipboard.readText()).toBe(name);
+      const usage = await screen.findByTestId('setup-usage');
+      expect(usage).toHaveTextContent('9,007,199,255,728,647');
+      expect(usage).toHaveTextContent('2026-10-28T14:00:10Z');
+      expect(usage).toHaveTextContent(scope);
+      withdrawn = true;
+      await user.click(screen.getByTestId('setup-refresh'));
+      expect(await screen.findByText(new RegExp(changed))).toBeVisible();
+      expect(screen.queryByTestId('member-exit-copy-app-name-setup')).toBeNull();
+      expect(screen.queryByTestId('setup-exit')).toBeNull();
+    });
+  }
+
+  it('TestMEM01_RefreshReplacesStaleEvidenceAndRestoresAfterFailure', async () => {
+    const user = userEvent.setup();
+    const me = withConnection(ADDRESS);
+    me.limits.authorized_device_count = me.limits.device_limit = 3;
+    renderGuide('en', me, AGENTS.linux);
+    const picker = await screen.findByTestId('setup-exit');
+    expect(screen.getByTestId('setup-check')).toHaveTextContent('3 / 3');
+    await user.selectOptions(picker, name);
+    server.use(
+      http.get('/api/v1/member/usage', () => HttpResponse.error(), { once: true }),
+      http.get('/api/v1/member/exits', () => HttpResponse.error(), { once: true }),
+    );
+    await user.click(screen.getByTestId('setup-refresh'));
+    expect(await screen.findByTestId('setup-usage-error')).toBeVisible();
+    expect(await screen.findByTestId('setup-exits-error')).toBeVisible();
+    expect(screen.queryByTestId('member-exit-copy-app-name-setup')).toBeNull();
+    expect(screen.queryByTestId('setup-usage')).toBeNull();
+    await user.click(screen.getByTestId('setup-refresh'));
+    expect(await screen.findByTestId('setup-usage')).toBeVisible();
+    expect(await screen.findByTestId('member-exit-app-name-setup')).toHaveTextContent(
+      name,
+    );
+    me.entitlement.state = 'suspended';
+    await user.click(screen.getByTestId('setup-refresh'));
+    expect(await screen.findByText('Suspended')).toBeVisible();
+    expect(screen.queryByTestId('setup-usage')).toBeNull();
+    expect(screen.queryByTestId('setup-exit')).toBeNull();
+  });
+});
+
+it('TestEXIT02_PartialExitReadNeverAnnouncesAnEmptyList', async () => {
+  server.use(
+    http.get('/api/v1/member/exits', () =>
+      HttpResponse.json({ items: [], next_cursor: 'repeat' }),
+    ),
+  );
+  renderGuide('en', withConnection(ADDRESS), AGENTS.ios);
+  const exits = await screen.findByTestId('exit-names');
+  expect(exits).toHaveTextContent('Only part of the exit list is shown.');
+  expect(exits).not.toHaveTextContent('No exit is available');
+  expect(screen.queryByTestId('setup-exit')).toBeNull();
 });
