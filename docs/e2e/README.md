@@ -602,3 +602,14 @@ preinstalled-token deadline still applies; no expired token is bypassed.
 This is a durable directory snapshot, not a VM snapshot or ENR-06 installer.
 Publication, campaign membership and update assignment remain AT24/AT26/D-089
 consumer assertions. All `node3-*` objects are included in exact-prefix teardown.
+
+### Isolated IPv4 trial / 隔離 IPv4 試用驗收
+
+Manual runs default to strict acceptance. To exercise the same complete stack
+under the scheduled IPv4 criteria, use `gh workflow run e2e.yml -f ipv4_trial=true`.
+The job identifies the trial and retains every original result. Only the documented
+`member-ipv6` blocker is expected. Other blocked rows, failures or runner errors
+fail the gate. A passing trial does not certify native IPv6 or member devices.
+
+手動執行預設採完整驗收。勾選 IPv4 試用選項會執行相同情境並沿用夜間驗收規則，
+原始結果全數保留。只有原生會員 IPv6 列得標示受阻。試用通過不代表真機或 IPv6 驗收通過。
