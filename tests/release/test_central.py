@@ -108,6 +108,8 @@ class CentralChecksums(unittest.TestCase):
 
     def test_reject_credentials_before_comparing_with_source(self):
         for name, data in (("control.json", b'{"oidc_secret":"TEST ONLY"}'),
+                           ("dns-relay-exit.json.example", b'{"key_file":"inline"}'),
+                           (".env.example", b'API_KEY=inline'),
                            ("members.json", b'{"netbird_token_file":"inline"}'),
                            ("dns.json", b'{"upstreams":["https://user:TEST@example.invalid"]}'),
                            ("portal-site.conf", b'proxy_set_header Authorization "Bearer TEST";'),

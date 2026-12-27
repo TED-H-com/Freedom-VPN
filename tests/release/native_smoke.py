@@ -107,7 +107,7 @@ def check_linux(root, arch, work):
     checker = runpy.run_path(str(Path(__file__).with_name('check-bundles.py')))
     checker['check_server'](archive, os.environ.get('GITHUB_SHA', root.name), arch)
     # Only extract allowlisted regular files, after checking the entire archive.
-    tools = ('fvpn-control', 'fvpn-worker', 'fvpn-vault-init')
+    tools = ('fvpn-control', 'fvpn-worker', 'fvpn-vault-init', 'fvpn-dns-relay')
     wanted = {'server/bin/' + tool for tool in tools} | checker['EXAMPLES'].keys()
     with tarfile.open(archive, 'r|gz') as bundle:
         for member in bundle:
@@ -121,6 +121,8 @@ def check_linux(root, arch, work):
         result = run(work / tool, '-h')
         if not all(flag in result.stdout + result.stderr for flag in (b'-config', b'-check-config')):
             raise ValueError('missing configuration flag for ' + tool)
+    if not run(work / 'fvpn-dns-relay', '-version').stdout.startswith(b'fvpn-dns-relay '):
+        raise ValueError('missing relay version')
     check_settings(work)
 
 

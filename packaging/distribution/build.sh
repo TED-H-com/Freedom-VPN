@@ -20,7 +20,7 @@ out="$work/bundles"
 mkdir -p "$TMPDIR" "$out" "$work/src"
 
 # Only tracked sources and the specific deployment examples enter the build.
-git archive "$revision" go.mod go.sum LICENSE apps internal pkg db contracts packaging deploy/central tests/release \
+git archive "$revision" go.mod go.sum LICENSE apps internal pkg db contracts packaging deploy/central deploy/dns-relay tests/release \
   docs/{control,members,dns}/config.example.json docs/usage/usage-config.example.json \
   deploy/backup/pgbackrest.conf.example | tar -x -C "$work/src"
 cd "$work/src"
@@ -82,6 +82,16 @@ install -m 0644 examples/portal-headers.conf /etc/nginx/snippets/fvpn-portal-hea
 install -m 0644 examples/portal-site.conf /etc/nginx/conf.d/portal-site.conf
 
 3. Prepare your settings / 填入自己的設定
+
+The optional examples/.env.example lists the control host and CA for the
+isolated preflight and first start. Read its commands after preparing all
+configuration files. It does not load secrets or modify services by itself.
+For AdGuard Home on a separate host, use bin/fvpn-dns-relay, the two
+examples/dns-relay-*.json.example files and examples/fvpn-dns-relay.service.
+Keep the unit disabled until the role and dedicated certificates are ready.
+隔離測試的控制端名稱、CA 路徑與啟動指令見 examples/.env.example，請另行掛載密鑰。
+跨主機 DNS 政策中繼需先選好角色及備妥專用憑證，再啟用隨附的服務範例。
+https://github.com/TED-H-com/Freedom-VPN/blob/$revision/docs/dns/relay.md
 
 Use regular files up to 1 MiB each for the main, members, DNS, policies and usage
 JSON files, the control TLS chain, key and agent CA bundle, each active or retired

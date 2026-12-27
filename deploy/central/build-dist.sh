@@ -105,7 +105,7 @@ if "$server"; then
 	bin=bin/
 	units=systemd/
 	mkdir -p "$out/bin" "$out/systemd"
-	programs+=(internal/signing/cmd/fvpn-vault{,-init,-keys})
+	programs+=(internal/signing/cmd/fvpn-vault{,-init,-keys} internal/dnsrelay/cmd/fvpn-dns-relay)
 fi
 
 names=()
@@ -130,6 +130,10 @@ if "$server"; then
 		cp "$1" "$out/examples/$2"
 		names+=("examples/$2")
 	}
+	stage_example deploy/central/.env.example .env.example
+	stage_example deploy/dns-relay/central.json dns-relay-central.json.example
+	stage_example deploy/dns-relay/exit.json dns-relay-exit.json.example
+	stage_example deploy/dns-relay/fvpn-dns-relay.service fvpn-dns-relay.service
 	stage_example docs/control/config.example.json control.json
 	stage_example docs/members/config.example.json members.json
 	stage_example deploy/central/examples/nodes.json nodes.json
