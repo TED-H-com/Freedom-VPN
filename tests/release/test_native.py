@@ -29,7 +29,14 @@ class NativeSmoke(unittest.TestCase):
                 native_smoke.check_native(root, 'linux', 'amd64')
 
             with patch.object(native_smoke, 'run') as run, patch.object(native_smoke, 'check_settings') as settings:
-                run.return_value = subprocess.CompletedProcess([], 0, b'-config -check-config', b'')
+                def smoke(path, flag):
+                    if path.name == 'fvpn-dns-relay':
+                        self.assertEqual(flag, '-version')
+                        return subprocess.CompletedProcess([], 0, b'fvpn-dns-relay v1.0.1', b'')
+                    self.assertEqual(flag, '-h')
+                    return subprocess.CompletedProcess([], 0, b'-config -check-config', b'')
+
+                run.side_effect = smoke
                 for path, data in [('server/examples/nodes.json', None),
                                    ('server/examples/control.json', b'{"password":"TEST ONLY"}'),
                                    ('server/portal/favicon.svg', None),
@@ -44,7 +51,12 @@ class NativeSmoke(unittest.TestCase):
                 run.assert_not_called()
                 settings.assert_not_called()
                 check(server_files())
-                self.assertEqual(run.call_count, 2)
+                self.assertEqual(run.call_count, 3)
+                settings.assert_called_once()
+                run.side_effect = None
+                run.return_value = subprocess.CompletedProcess([], 0, b'-config -check-config', b'')
+                with self.assertRaisesRegex(ValueError, 'missing relay version'):
+                    check(server_files())
                 settings.assert_called_once()
 
     @patch('platform.machine', return_value='arm64')
