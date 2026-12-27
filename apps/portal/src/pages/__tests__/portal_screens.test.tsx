@@ -1326,6 +1326,8 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(filter).toHaveValue('true');
     expect(row).toHaveTextContent('TEST member');
     expect(row).toHaveTextContent('2026-10-27T10:15:00Z');
+    await user.click(screen.getByRole('button', { name: '更新流量紀錄' }));
+    expect(screen.getByText(/舊紀錄無法確認這次測試/)).toBeInTheDocument();
     expect(within(row).getByText(PRIMARY_NODE_ID)).toHaveAttribute(
       'href',
       `/admin/nodes/${PRIMARY_NODE_ID}`,
@@ -1338,6 +1340,7 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     expect(
       await screen.findByTestId(`admin-device-row-${FENCED_PENDING_DEVICE_ID}`),
     ).toHaveTextContent('無保留的流量紀錄');
+    expect(screen.queryByTestId('refresh-device-traffic')).toBeNull();
     await user.selectOptions(filter, 'true');
     await waitFor(() =>
       expect(
@@ -1581,6 +1584,10 @@ describe('Portal Screens & Acceptance Tests (§18, §19 AT02/AT03/AT28/AT32)', (
     await user.click(screen.getByTestId('admin-devices-clear-filters-btn'));
     await waitFor(() => expect(requests.at(-1)?.toString()).toBe(''));
     renderAt(`/admin/members/${PRIMARY_MEMBER_ID}`);
+    expect(await screen.findByTestId('member-detail-traffic-link')).toHaveAttribute(
+      'href',
+      `/admin/devices?member_id=${PRIMARY_MEMBER_ID}&traffic_only=true`,
+    );
     expect(await screen.findByTestId('member-detail-view-devices-link')).toHaveAttribute(
       'href',
       `/admin/devices?member_id=${PRIMARY_MEMBER_ID}`,

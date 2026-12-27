@@ -1460,6 +1460,10 @@ export const zhTW = {
   'admin.devices.filter.trafficOnly': '只顯示有流量紀錄的裝置',
   'admin.devices.col.traffic': '最近流量區間結束時間／出口',
   'admin.devices.noTraffic': '無保留的流量紀錄',
+  'admin.memberDetail.checkExitTraffic': '核對出口流量',
+  'admin.devices.verifyTraffic':
+    '測試傳輸後，更新紀錄並核對該裝置的區間結束時間。點開回報節點，比對 NetBird 的出口名稱。舊紀錄無法確認這次測試。',
+  'admin.devices.refreshTraffic': '更新流量紀錄',
   'admin.devices.trafficHint':
     '時間取自保留紀錄中最近一次有上傳或下載的計量區間結束時間。過去有流量不代表裝置目前在線。',
   'admin.devices.memberScope': '顯示 {name} 的裝置。',

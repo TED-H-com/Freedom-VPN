@@ -839,6 +839,12 @@ export function AdminMemberDetailPage(): React.ReactElement {
             {t('admin.memberDetail.viewMemberDevicesLink')}
           </Link>
           <Link
+            to={`/admin/devices?member_id=${encodeURIComponent(m.member_id)}&traffic_only=true`}
+            data-testid="member-detail-traffic-link"
+          >
+            {t('admin.memberDetail.checkExitTraffic')}
+          </Link>
+          <Link
             to="/admin/devices?authorization_unconfirmed=true"
             data-testid="member-detail-view-unconfirmed-devices-link"
           >

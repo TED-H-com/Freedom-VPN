@@ -1571,6 +1571,10 @@ export const en: Record<TranslationKey, string> = {
   'admin.devices.filter.trafficOnly': 'Only devices with recorded traffic',
   'admin.devices.col.traffic': 'Latest traffic interval end / exit',
   'admin.devices.noTraffic': 'No retained traffic record',
+  'admin.memberDetail.checkExitTraffic': 'Check exit traffic',
+  'admin.devices.verifyTraffic':
+    'After a test transfer, refresh and check the interval end for this device. Open the reporting node to compare its NetBird exit name. An older record cannot confirm this test.',
+  'admin.devices.refreshTraffic': 'Refresh traffic records',
   'admin.devices.trafficHint':
     'The time shown is the end of the latest retained interval with an upload or download. A past transfer does not prove the device is online now.',
   'admin.devices.memberScope': 'Showing the devices of {name}.',

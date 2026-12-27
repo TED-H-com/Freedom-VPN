@@ -594,6 +594,25 @@ export function AdminDevicesListPage(): React.ReactElement {
           {t('admin.devices.connectionHint')} {t('admin.devices.trafficHint')}
         </p>
 
+        {trafficOnly && (
+          <div className="btn-row">
+            <span>{t('admin.devices.verifyTraffic')}</span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="refresh-device-traffic"
+              disabled={devicesQuery.isFetching}
+              onClick={() => void devicesQuery.refetch()}
+            >
+              {t(
+                devicesQuery.isFetching
+                  ? 'admin.devices.loading'
+                  : 'admin.devices.refreshTraffic',
+              )}
+            </button>
+          </div>
+        )}
+
         <TableRegion
           label={t('nav.admin.devices')}
           testId="admin-devices-table"

@@ -4,6 +4,7 @@ import {
 } from './member-screen-budget.mjs';
 import { memberScreenEvidenceDirectory } from './member-screen-evidence.mjs';
 import { publicationGateDiagnostics } from './publication-diagnostics.mjs';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { MemberSelf, NodeDetail } from '../src/api/types';
@@ -157,9 +158,38 @@ test.describe('Freedom VPN Portal Live Control Plane E2E Suite (§18, AT01–AT0
     const row = page.getByTestId(`admin-device-row-${device.device_id}`);
     await expect(row).toContainText(device.member_id);
     await expect(row).toContainText(device.last_traffic.interval_end);
+    await page.goto(`/admin/members/${device.member_id}`);
+    await page.getByTestId('member-detail-traffic-link').click();
+    await expect(page).toHaveURL(
+      `/admin/devices?member_id=${device.member_id}&traffic_only=true`,
+    );
+    await expect(row).toContainText(device.last_traffic.interval_end);
+    const refreshed = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === '/api/v1/admin/devices' &&
+        url.searchParams.get('member_id') === device.member_id &&
+        url.searchParams.get('traffic_only') === 'true'
+      );
+    });
+    await page.getByTestId('refresh-device-traffic').click();
+    expect((await refreshed).ok()).toBeTruthy();
+    await expect(row).toContainText(device.last_traffic.interval_end);
     await row.getByText(device.last_traffic.node_id).click();
     await expect(page).toHaveURL(
       new RegExp('/admin/nodes/' + device.last_traffic.node_id + '$'),
+    );
+    const check = page.getByTestId('refresh-publication-checks');
+    await expect(check).toBeEnabled();
+    const report = page.waitForResponse(
+      `**/api/v1/admin/nodes/${device.last_traffic.node_id}`,
+    );
+    await check.click();
+    const node = (await (await report).json()) as NodeDetail;
+    expect(node.exit_id).toBeTruthy();
+    const name = createHash('sha256').update(node.exit_id!).digest('hex').slice(0, 24);
+    await expect(page.getByTestId('node-status-app-exit-name')).toHaveText(
+      'fvpn-exit-' + name,
     );
   });
 
