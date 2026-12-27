@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import bootstrap
+# Importing the writer must not require or open a running lab's state.
+with patch('labstate.lab_state', return_value=None):
+    import bootstrap
 
 
 class BootstrapStateTests(unittest.TestCase):

@@ -20,6 +20,7 @@ netbird-down:
 netbird-reset:
 	python3 -B deploy/dev/netbird/reset.py
 netbird-test:
+	python3 -B deploy/dev/netbird/bootstrap_test.py
 	mkdir -p "$(NETBIRD_TMPDIR)"
 	TMPDIR="$(NETBIRD_TMPDIR)" go test ./internal/netbird/...
 netbird-vet:

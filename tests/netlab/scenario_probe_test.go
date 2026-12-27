@@ -117,8 +117,18 @@ func TestProbe_BaselineException(t *testing.T) {
 	printProbe(t, "probe dns", dns)
 	requireProbe(t, dns)
 	dnsAfter := readCounters(t, dnsModel)
-	if counterPackets(dnsAfter.Counters, "probe_up") <= counterPackets(dnsBefore.Counters, "probe_up") {
-		t.Fatal("resolver probe did not count probe_up")
+	// Resolver replies cannot serve as proof of tunnel traversal (§13.9).
+	for _, name := range []string{"probe_dns_up", "probe_dns_down"} {
+		if counterPackets(dnsAfter.Counters, name) <= counterPackets(dnsBefore.Counters, name) {
+			t.Fatalf("resolver probe did not count %s", name)
+		}
+	}
+	for _, name := range []string{"probe_up", "probe_down"} {
+		before, had := dnsBefore.Counters[name]
+		after, has := dnsAfter.Counters[name]
+		if !had || !has || after != before {
+			t.Fatalf("resolver traffic changed tunnel counter %s", name)
+		}
 	}
 	if err := sameUsage(dnsBefore.Counters, dnsAfter.Counters); err != nil {
 		t.Fatal(err)
